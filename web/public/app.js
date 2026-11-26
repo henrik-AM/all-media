@@ -13236,7 +13236,7 @@ function openKontoWechsel() {
         walze.scrollTop = Math.max(0, index) * hoehe;
       };
       const waehlen = (walze, knopf, fokus) => {
-        if (!knopf) return;
+        if (!knopf || !walze.isConnected) return;
         const teil = walze.dataset.datumTeil;
         const wert = Number(knopf.dataset.datumWert);
         if (datumTeile[teil] !== wert) {
