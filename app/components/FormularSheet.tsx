@@ -33,7 +33,7 @@ interface Props {
   visible: boolean;
   title: string;
   felder: FormularFeld[];
-  knopf?: string;
+  knopf?: string | null;
   /*
    * Was beim Oeffnen schon in den Feldern stehen soll. Beim Bearbeiten -
    * etwa des eigenen Profils - muss der jetzige Wert drinstehen: sonst
@@ -116,11 +116,11 @@ export const FormularSheet = ({ visible, title, felder, knopf = 'Fertig', vorbel
       visible={visible}
       title={title}
       onClose={() => { if (!sperre.current) onClose(); }}
-      fuss={
+      fuss={knopf ? (
         <Druck style={styles.knopf} disabled={speichert} onPress={absenden}>
           <Text style={styles.knopfText}>{speichert ? 'Wird gespeichert …' : knopf}</Text>
         </Druck>
-      }
+      ) : undefined}
     >
       {/*
         Die Tastatur hebt jetzt SheetRahmen an - das ganze Blatt samt Knopf.
