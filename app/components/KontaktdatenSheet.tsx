@@ -16,12 +16,13 @@ export function KontaktdatenSheet({ onClose, onNotice }: {
   const { user } = useContext(AuthContext);
   const { supabase } = useSupabase();
   const aktionen = useAktionen();
-  const [stand, setStand] = useState<{ nummer: string } | { fehler: string } | null>(null);
+  const [stand, setStand] = useState<{ nummer: string; kontoId: string } | { fehler: string } | null>(null);
 
   useEffect(() => {
     let aktiv = true;
     setStand(null);
-    if (!supabase) {
+    const kontoId = user?.id;
+    if (!supabase || !kontoId) {
       setStand({ fehler: 'Bitte melde dich an.' });
       return;
     }
@@ -29,7 +30,7 @@ export function KontaktdatenSheet({ onClose, onNotice }: {
       try {
         const { data, error } = await supabase.rpc('mein_profil');
         if (error || !data) throw error || new Error('Profil fehlt');
-        if (aktiv) setStand({ nummer: data.phone ?? '' });
+        if (aktiv) setStand({ nummer: data.phone ?? '', kontoId });
       } catch {
         if (aktiv) setStand({ fehler: 'Kontaktdaten konnten gerade nicht geladen werden.' });
       }
@@ -37,7 +38,7 @@ export function KontaktdatenSheet({ onClose, onNotice }: {
     return () => { aktiv = false; };
   }, [supabase, user?.id]);
 
-  const profil = stand && 'nummer' in stand ? stand : null;
+  const profil = stand && 'nummer' in stand && stand.kontoId === user?.id ? stand : null;
 
   return (
     <FormularSheet
@@ -76,8 +77,8 @@ export function KontaktdatenSheet({ onClose, onNotice }: {
 }
 
 const styles = themenStyles((farben) => ({
-  kopf: { gap: spacing.sm },
+  kopf: { gap: spacing.sm, paddingHorizontal: spacing.lg },
   text: { ...typography.body, color: farben.text2 },
   wert: { ...typography.small, color: farben.text, fontWeight: '700' },
-  status: { ...typography.body, color: farben.text2 },
+  status: { ...typography.body, color: farben.text2, paddingHorizontal: spacing.lg },
 }));
