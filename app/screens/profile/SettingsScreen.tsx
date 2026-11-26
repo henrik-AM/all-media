@@ -1437,7 +1437,7 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
         />
       )}
 
-      {offen && offen.aktion !== "engefreunde" && !offen.eingabe && (
+      {offen && offen.aktion !== 'engefreunde' && offen.aktion !== 'telefon' && !offen.eingabe && (
         <EinstellungSheet
           titel={offen.label}
           wahl={offen.wahl}
