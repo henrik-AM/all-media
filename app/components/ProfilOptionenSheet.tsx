@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { Text } from './AppText';
 import { Druck } from './Druck';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { SheetRahmen } from './SheetRahmen';
 import { MeldenSheet } from './MeldenSheet';
 import { useProfil } from '../contexts/ProfilContext';
-import { colors, radius, spacing, themenStyles, typography } from '../constants/design';
+import { useFarbthema, colors, radius, spacing, themenStyles, typography } from '../constants/design';
 import { useDaten } from '../contexts/DatenContext';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
@@ -26,6 +27,7 @@ interface Props {
  * Melden-Blatt (art 'user', Schema 102 inhalt_melden).
  */
 export const ProfilOptionenSheet = ({ visible, userId, onClose, onNotice, onBlockiert }: Props) => {
+  useFarbthema();
   const { users: alleNutzer } = useDaten();
   const { istStumm, istBlockiert, stummSchalten, blockieren } = useProfil();
   const [melden, setMelden] = useState(false);

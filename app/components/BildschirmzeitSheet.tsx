@@ -18,13 +18,14 @@
  * gleiche Texte aus gemeinsam/bildschirmzeit.js.
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ScrollView, Text, View, type ScrollViewInstance } from 'react-native';
+import { ScrollView, View, type ScrollViewInstance } from 'react-native';
+import { Text } from './AppText';
 import { Schalter } from './Schalter';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { Druck } from './Druck';
 import { SheetRahmen } from './SheetRahmen';
-import { colors, radius, spacing, themenStyles, typography } from '../constants/design';
+import { useFarbthema, colors, radius, spacing, themenStyles, typography } from '../constants/design';
 import { useBildschirmzeit } from '../contexts/BildschirmzeitContext';
 import { useSupabase } from '../contexts/SupabaseContext';
 
@@ -58,6 +59,7 @@ interface Props {
 }
 
 export const BildschirmzeitSheet = ({ ansicht, onClose }: Props) => {
+  useFarbthema();
   const { supabase } = useSupabase();
   const bz = useBildschirmzeit();
   const [stapel, setStapel] = useState<Seite[]>([ansicht]);
@@ -401,6 +403,7 @@ const ChipReihe = ({
   text: (w: number | null) => string;
   wahl: (w: number | null) => void;
 }) => {
+  useFarbthema();
   const ref = useRef<ScrollViewInstance>(null);
   const breite = useRef(0);
   const gerollt = useRef(false);

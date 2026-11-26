@@ -165,6 +165,7 @@ const LAEUFE = [
   ['explorer', '_explorer.js'],
   ['anhang', '_anhang.js'],
   ['einstellungen', '_einstellungen.js'],
+  ['e16-2-darstellung', 'e16-2-darstellung.js'],
   ['kontaktinfo', '_kontaktinfo.js'],
   ['henrik', '_henrik.js'],
   ['henrik2', '_henrik2.js'],

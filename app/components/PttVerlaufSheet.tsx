@@ -17,13 +17,14 @@
  */
 
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from './AppText';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import { SheetRahmen } from './SheetRahmen';
 import { Druck } from './Druck';
 import { Avatar } from './Avatar';
-import { colors, spacing, themenStyles, typography } from '../constants/design';
+import { useFarbthema, colors, spacing, themenStyles, typography } from '../constants/design';
 import { useSupabase } from '../contexts/SupabaseContext';
 import { ladePttSitzung } from '../lib/daten';
 import { aktiveWiedergabe, wiedergabeModusSetzen } from '../lib/tonModus';
@@ -42,6 +43,7 @@ interface Props {
 
 /** Eine Wortmeldung mit eigenem Spieler — so laeuft nie mehr als eine. */
 const Wortmeldung = ({ e }: { e: Eintrag }) => {
+  useFarbthema();
   const spieler = useAudioPlayer(e.audioUrl ? { uri: e.audioUrl } : undefined);
   const status = useAudioPlayerStatus(spieler);
   const laeuft = status.playing;
@@ -84,6 +86,7 @@ const Wortmeldung = ({ e }: { e: Eintrag }) => {
 };
 
 export const PttVerlaufSheet = ({ sitzungId, zeitpunkt, onClose }: Props) => {
+  useFarbthema();
   const { supabase } = useSupabase();
   const [eintraege, setEintraege] = useState<Eintrag[] | null>(null);
   const [fehler, setFehler] = useState(false);

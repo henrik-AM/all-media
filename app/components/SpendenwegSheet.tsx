@@ -20,11 +20,12 @@
  * Ablaufdatum, bei PayPal nach der Adresse, die sofort maskiert wird.
  */
 import React, { useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Platform, ScrollView, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Platform, ScrollView, View } from 'react-native';
+import { Text, TextInput } from './AppText';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Druck } from './Druck';
 import { SheetRahmen } from './SheetRahmen';
-import { colors, radius, spacing, themenStyles, typography } from '../constants/design';
+import { useFarbthema, colors, radius, spacing, themenStyles, typography } from '../constants/design';
 import { useSupabase } from '../contexts/SupabaseContext';
 import { AuthContext } from '../contexts/AuthContext';
 import * as A from '../lib/aktionen';
@@ -57,25 +58,28 @@ const Feld = (p: {
   tastatur?: 'default' | 'number-pad' | 'email-address';
   laenge?: number;
   kennung: string;
-}) => (
-  <View style={styles.feld}>
-    <Text style={styles.label}>{p.label}</Text>
-    <TextInput
-      style={styles.input}
-      value={p.wert}
-      onChangeText={p.setzen}
-      placeholder={p.platzhalter}
-      placeholderTextColor={colors.text3}
-      secureTextEntry={p.geheim}
-      autoCapitalize={p.geheim || p.tastatur === 'email-address' ? 'none' : 'characters'}
-      autoCorrect={false}
-      keyboardType={p.tastatur || 'default'}
-      maxLength={p.laenge}
-      accessibilityLabel={p.label}
-      testID={p.kennung}
-    />
-  </View>
-);
+}) => {
+  useFarbthema();
+  return (
+    <View style={styles.feld}>
+      <Text style={styles.label}>{p.label}</Text>
+      <TextInput
+        style={styles.input}
+        value={p.wert}
+        onChangeText={p.setzen}
+        placeholder={p.platzhalter}
+        placeholderTextColor={colors.text3}
+        secureTextEntry={p.geheim}
+        autoCapitalize={p.geheim || p.tastatur === 'email-address' ? 'none' : 'characters'}
+        autoCorrect={false}
+        keyboardType={p.tastatur || 'default'}
+        maxLength={p.laenge}
+        accessibilityLabel={p.label}
+        testID={p.kennung}
+      />
+    </View>
+  );
+};
 
 
 interface Props {
@@ -86,6 +90,7 @@ interface Props {
 }
 
 export const SpendenwegSheet = ({ visible, anfrage, bereich, onFertig }: Props) => {
+  useFarbthema();
   const { supabase } = useSupabase();
   const { user } = useContext(AuthContext);
   const [ansicht, setAnsicht] = useState<Ansicht>('laden');

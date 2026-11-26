@@ -23,10 +23,11 @@
  */
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
+import { Text, TextInput } from './AppText';
 import { Druck } from './Druck';
 import { SheetRahmen } from './SheetRahmen';
-import { colors, radius, spacing, themenStyles, typography } from '../constants/design';
+import { useFarbthema, colors, radius, spacing, themenStyles, typography } from '../constants/design';
 import { useSupabase } from '../contexts/SupabaseContext';
 import * as Aktion from '../lib/aktionen';
 
@@ -54,6 +55,7 @@ interface Zeile {
 }
 
 export const KontostatusSheet = ({ ansicht, onClose }: Props) => {
+  useFarbthema();
   const { supabase } = useSupabase();
   const [zeilen, setZeilen] = useState<Zeile[] | null>(null);
   const [fehlt, setFehlt] = useState(false);

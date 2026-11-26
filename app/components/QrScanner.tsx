@@ -1,10 +1,11 @@
 import React, { useRef, useState } from 'react';
-import { Linking, Modal, StyleSheet, Text, View } from 'react-native';
+import { Linking, Modal, StyleSheet, View } from 'react-native';
+import { Text } from './AppText';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Druck } from './Druck';
-import { colors, radius, spacing, themenStyles, typography } from '../constants/design';
+import { useFarbthema, colors, radius, spacing, themenStyles, typography } from '../constants/design';
 import { FarbfilterSchicht } from './Farbfilter';
 
 /*
@@ -42,6 +43,7 @@ interface Props {
 }
 
 export const QrScanner = ({ visible, onClose, onCode }: Props) => {
+  useFarbthema();
   const [erlaubnis, erlaubnisFragen] = useCameraPermissions();
   const insets = useSafeAreaInsets();
   const gelesen = useRef(false);

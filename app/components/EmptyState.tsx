@@ -1,7 +1,8 @@
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { Text } from './AppText';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { colors, spacing, themenStyles, typography } from '../constants/design';
+import { useFarbthema, colors, spacing, themenStyles, typography } from '../constants/design';
 
 interface Props {
   icon: React.ComponentProps<typeof Ionicons>['name'];
@@ -9,13 +10,16 @@ interface Props {
   text?: string;
 }
 
-export const EmptyState = ({ icon, title, text }: Props) => (
-  <View style={styles.wrap}>
-    <Ionicons name={icon} size={42} color={colors.text3} />
-    <Text style={styles.title}>{title}</Text>
-    {text ? <Text style={styles.text}>{text}</Text> : null}
-  </View>
-);
+export const EmptyState = ({ icon, title, text }: Props) => {
+  useFarbthema();
+  return (
+    <View style={styles.wrap}>
+      <Ionicons name={icon} size={42} color={colors.text3} />
+      <Text style={styles.title}>{title}</Text>
+      {text ? <Text style={styles.text}>{text}</Text> : null}
+    </View>
+  );
+};
 
 const styles = themenStyles((colors) => ({
   wrap: {

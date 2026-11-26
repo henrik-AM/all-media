@@ -1,5 +1,6 @@
 import React,{useEffect,useState} from 'react';
-import {Modal,View,Text,Pressable,StyleSheet} from 'react-native';
+import {Modal,View,Pressable,StyleSheet} from 'react-native';
+import { Text } from './AppText';
 import {uploadBeobachten,UploadStand} from '../lib/medien';
 import * as MedienUpload from '../../gemeinsam/upload';
 

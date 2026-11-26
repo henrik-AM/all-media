@@ -1,11 +1,11 @@
 import React, { useContext } from 'react';
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
+import { Text } from './AppText';
 import { Druck } from './Druck';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { markenVerlauf, shadow, themenStyles } from '../constants/design';
-import { ThemeContext } from '../contexts/ThemeContext';
+import { useFarbthema, markenVerlauf, shadow, themenStyles } from '../constants/design';
 import { AreaKey, SubKey, areaOf } from '../constants/navigation';
 
 interface Props {
@@ -38,7 +38,7 @@ export const INSEL_ABSTAND = 10;
 
 export const TopSwitcher = ({ area, active, onChange, zaehler }: Props) => {
   const insets = useSafeAreaInsets();
-  const { isDark } = useContext(ThemeContext);
+  const isDark = useFarbthema();
   const subs = areaOf(area).subs;
   if (!subs.length) return null;
 

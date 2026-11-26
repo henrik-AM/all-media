@@ -15,12 +15,13 @@
  * Gleiche Seite auf der Website: bzSperreHtml() in web/public/app.js.
  */
 import React, { useState } from 'react';
-import { ScrollView, Text, TextInput, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
+import { Text, TextInput } from './AppText';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Druck } from './Druck';
-import { colors, radius, spacing, themenStyles, typography } from '../constants/design';
+import { useFarbthema, colors, radius, spacing, themenStyles, typography } from '../constants/design';
 import { useBildschirmzeit } from '../contexts/BildschirmzeitContext';
 import { Bildschirmzeit, BzBereich, BzZiel, bzMeldung } from '../lib/bildschirmzeit';
 
@@ -40,6 +41,7 @@ const CODE_WAHL: { minuten: number | null; text: string }[] = [
 ];
 
 export const BildschirmzeitSperre = ({ bereich, onSchliessen, vollbild, onNotice }: Props) => {
+  useFarbthema();
   const insets = useSafeAreaInsets();
   const { status, stand, mehr, entsperren, nutzungJetzt } = useBildschirmzeit();
   const [codeOffen, setCodeOffen] = useState(false);

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ScrollView, StatusBar, StyleSheet, Text, TextInput, useWindowDimensions, View, type ScrollViewInstance } from 'react-native';
+import { ScrollView, StatusBar, StyleSheet, useWindowDimensions, View, type ScrollViewInstance } from 'react-native';
+import { Text, TextInput } from '../../components/AppText';
 import { Druck } from '../../components/Druck';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Motiv } from '../../components/Motiv';
@@ -7,7 +8,7 @@ import { istVideo, Videoflaeche, VideoSteuerung } from '../../components/Videofl
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar } from '../../components/Avatar';
 import { StoryAvatar } from '../../components/StoryAvatar';
-import { colors, radius, sizes, spacing, themenStyles, typography } from '../../constants/design';
+import { useFarbthema, colors, radius, sizes, spacing, themenStyles, typography } from '../../constants/design';
 import { useDaten } from '../../contexts/DatenContext';
 import { useProfil } from '../../contexts/ProfilContext';
 import { useReposts } from '../../contexts/RepostContext';
@@ -75,6 +76,7 @@ const zeitText = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart
  * „Wiedergabe folgt mit dem Backend".
  */
 export const ClipPlayerScreen = ({ clipId, kommentar, onBack, onOpenProfile, onOpenExplorer, onShare, onNotice }: Props) => {
+  useFarbthema();
   const { users: alleNutzer } = useDaten();
   const insets = useSafeAreaInsets();
   const { clips, clipUmschalten, raster } = useProfil();

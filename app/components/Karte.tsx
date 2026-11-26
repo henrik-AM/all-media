@@ -1,9 +1,10 @@
 import React, { forwardRef, useImperativeHandle, useMemo, useRef, useState } from 'react';
-import { Animated, PanResponder, StyleSheet, Text, View } from 'react-native';
+import { Animated, PanResponder, StyleSheet, View } from 'react-native';
+import { Text } from './AppText';
 import { Druck } from './Druck';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { avatarPair, colors, initialsOf, radius, spacing, themenStyles, typography } from '../constants/design';
+import { useFarbthema, avatarPair, colors, initialsOf, radius, spacing, themenStyles, typography } from '../constants/design';
 
 /**
  * Eine gezeichnete Stadtkarte zum Zoomen und Schieben.
@@ -62,6 +63,7 @@ const BLOECKE = [
 
 export const Karte = forwardRef<KartenSteuerung, Props>(
   ({ pins, aktiv, onPinPress, hoehe = 320, vollbild, onVollbild }, ref) => {
+  useFarbthema();
     const [zoom, setZoom] = useState(MIN_ZOOM);
     // Die Breite steht erst nach dem Layout fest - vorher ein Schaetzwert.
     const [breite, setBreite] = useState(340);

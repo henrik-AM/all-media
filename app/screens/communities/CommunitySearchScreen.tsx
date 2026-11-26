@@ -1,11 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from '../../components/AppText';
 import { Druck } from '../../components/Druck';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Avatar } from '../../components/Avatar';
 import { EmptyState } from '../../components/EmptyState';
 import { SearchBar } from '../../components/SearchBar';
-import { colors, radius, spacing, themenStyles, typography } from '../../constants/design';
+import { useFarbthema, colors, radius, spacing, themenStyles, typography } from '../../constants/design';
 import { useDaten } from '../../contexts/DatenContext';
 import { useProfil } from '../../contexts/ProfilContext';
 import { Community } from '../../types';
@@ -67,6 +68,7 @@ export const CommunitySearchScreen = ({
   onBeitreten,
   suchen,
 }: Props) => {
+  useFarbthema();
   const { users: geladeneNutzer } = useDaten();
   // Aus ProfilContext, nicht aus useDaten(): dort steht „Angefragt" sofort nach dem Antippen.
   const { communities: geladeneCommunities, istBlockiert } = useProfil();

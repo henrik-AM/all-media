@@ -1,12 +1,13 @@
 import React, { useMemo, useState } from 'react';
-import { FlatList, StyleSheet, Text, View } from 'react-native';
+import { FlatList, StyleSheet, View } from 'react-native';
+import { Text } from '../../components/AppText';
 import { Druck } from '../../components/Druck';
 import { LinearGradient } from 'expo-linear-gradient';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Avatar } from '../../components/Avatar';
 import { EmptyState } from '../../components/EmptyState';
 import { SearchBar } from '../../components/SearchBar';
-import {
+import { useFarbthema,
   brandGradient,
   colors,
   radius,
@@ -59,6 +60,7 @@ interface Props {
  * verschiedene Wirklichkeiten.
  */
 export const CommunityChatsScreen = ({ onOpenChat, onNewChat, onChatOptionen }: Props) => {
+  useFarbthema();
   const { communityChats } = useDaten();
   // „Vorschau anzeigen" — dieselbe Regel wie in der Messenger-Chatliste.
   const { an } = useEinstellungen();

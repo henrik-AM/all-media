@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { FlatList, StyleSheet, Text, TextInput, View, type TextInputInstance } from 'react-native';
+import { FlatList, StyleSheet, View, type TextInputInstance } from 'react-native';
+import { Text, TextInput } from '../../components/AppText';
 import { Schalter } from '../../components/Schalter';
 import { Druck } from '../../components/Druck';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { colors, radius, spacing, themenStyles, typography } from '../../constants/design';
+import { useFarbthema, colors, radius, spacing, themenStyles, typography } from '../../constants/design';
 import { useSupabase } from '../../contexts/SupabaseContext';
 import { useDaten } from '../../contexts/DatenContext';
 import { useEinstellungen } from '../../contexts/EinstellungenContext';
@@ -43,6 +44,7 @@ const zweistellig = (n: number) => String(n).padStart(2, '0');
  * entscheidet der Host, ob die Aufzeichnung als Querformat-Video erscheint.
  */
 export const LivestreamScreen = ({ onEnd, onStart, onNotice }: Props) => {
+  useFarbthema();
   const insets = useSafeAreaInsets();
   const { supabase } = useSupabase();
   const { ichId } = useDaten();

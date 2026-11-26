@@ -19,13 +19,14 @@
  */
 
 import React from 'react';
-import { Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Modal, ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from './AppText';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Druck } from './Druck';
 import { Motiv } from './Motiv';
 import { EmptyState } from './EmptyState';
-import { colors, spacing, themenStyles, typography } from '../constants/design';
+import { useFarbthema, colors, spacing, themenStyles, typography } from '../constants/design';
 import { useKachelHoehe } from '../lib/raster';
 import * as Aktion from '../lib/aktionen';
 import { FarbfilterSchicht } from './Farbfilter';
@@ -61,6 +62,7 @@ export const SammlungOrdner = ({
   leerText,
   children,
 }: Props) => {
+  useFarbthema();
   const kachelHoehe = useKachelHoehe();
   const insets = useSafeAreaInsets();
   const s = offen?.sammlung;

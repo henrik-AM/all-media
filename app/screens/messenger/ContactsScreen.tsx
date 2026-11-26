@@ -1,12 +1,13 @@
 import React, { useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from '../../components/AppText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Druck } from '../../components/Druck';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Avatar } from '../../components/Avatar';
 import { EmptyState } from '../../components/EmptyState';
 import { SearchBar } from '../../components/SearchBar';
-import { colors, sizes, spacing, themenStyles, typography } from '../../constants/design';
+import { useFarbthema, colors, sizes, spacing, themenStyles, typography } from '../../constants/design';
 import { Contact } from '../../types';
 
 interface Props {
@@ -18,6 +19,7 @@ interface Props {
 }
 
 export const ContactsScreen = ({ contacts, onBack, onOpenContact, onAddContact }: Props) => {
+  useFarbthema();
   /*
    * Kontakte liegen als eigene Seite ueber allem - ohne die obere Leiste, die
    * sonst den Platz fuer Uhrzeit und Notch frei haelt. Ohne diesen Abstand

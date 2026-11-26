@@ -25,13 +25,14 @@
  */
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from './AppText';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Avatar } from './Avatar';
 import { Druck } from './Druck';
 import { SheetRahmen } from './SheetRahmen';
 import { FilterBild } from './FilterBild';
-import { colors, radius, spacing, themenStyles, typography } from '../constants/design';
+import { useFarbthema, colors, radius, spacing, themenStyles, typography } from '../constants/design';
 import { useDaten } from '../contexts/DatenContext';
 
 /*
@@ -71,6 +72,7 @@ interface Props {
 }
 
 export const InsightSheet = ({ visible, uri, filter, onClose, onSenden }: Props) => {
+  useFarbthema();
   const { contacts, users, insightZiele, insightStreaks } = useDaten();
 
   const [gewaehlt, setGewaehlt] = useState<string[]>([]);

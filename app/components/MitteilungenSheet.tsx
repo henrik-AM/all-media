@@ -1,12 +1,13 @@
 import React, { useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from './AppText';
 import { Druck } from './Druck';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { SheetRahmen } from './SheetRahmen';
 import { EmptyState } from './EmptyState';
 import { useProfil } from '../contexts/ProfilContext';
 import { useAktionen } from '../lib/useAktionen';
-import { colors, radius, spacing, themenStyles, typography } from '../constants/design';
+import { useFarbthema, colors, radius, spacing, themenStyles, typography } from '../constants/design';
 import { MitteilungsBereich, MitteilungsZiel } from '../types';
 
 interface Props {
@@ -21,6 +22,7 @@ interface Props {
 
 /** Prototyp-Frames "VP + Mitteilung" und "CP + Mitteilungen". */
 export const MitteilungenSheet = ({ visible, bereich, onClose, onOpen, onNotice }: Props) => {
+  useFarbthema();
   const { mitteilungen, alsGelesen, alleGelesen, mitteilungWeg } = useProfil();
   const aktion = useAktionen();
   const liste = mitteilungen(bereich);

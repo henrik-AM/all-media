@@ -1,5 +1,6 @@
 import React, { useContext, useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from './AppText';
 import { Druck } from './Druck';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Avatar } from './Avatar';
@@ -8,7 +9,7 @@ import { SichtbarkeitSheet } from './SichtbarkeitSheet';
 import { SammlungZuordnen } from './SammlungZuordnen';
 import { MeldenSheet } from './MeldenSheet';
 import { useProfil } from '../contexts/ProfilContext';
-import { colors, radius, sizes, spacing, themenStyles, typography } from '../constants/design';
+import { useFarbthema, colors, radius, sizes, spacing, themenStyles, typography } from '../constants/design';
 import { useDaten } from '../contexts/DatenContext';
 import { useSupabase } from '../contexts/SupabaseContext';
 import { AuthContext } from '../contexts/AuthContext';
@@ -36,6 +37,7 @@ interface AnsichtenProps {
  * Alter der Story statt mit den Zuschauern.
  */
 export const StoryAnsichtenSheet = ({ story, onClose, onOpenProfile }: AnsichtenProps) => {
+  useFarbthema();
   const { users: alleNutzer } = useDaten();
   const { supabase } = useSupabase();
   const { user } = useContext(AuthContext);
@@ -111,6 +113,7 @@ interface OptionenProps {
 }
 
 export const StoryOptionenSheet = ({ story, eigene, onClose, onDelete, onNotice }: OptionenProps) => {
+  useFarbthema();
   const { users: alleNutzer, sichtbarkeit, neuLaden } = useDaten();
   const { stummSchalten } = useProfil();
   const { supabase } = useSupabase();

@@ -3,15 +3,15 @@ import {
   Keyboard,
   ScrollView,
   StyleSheet,
-  Text,
-  TextInput,
+
   View,
 } from 'react-native';
+import { Text, TextInput } from './AppText';
 import { Druck } from './Druck';
 import { SheetRahmen } from './SheetRahmen';
 import { AuswahlZeile, Karte } from './EinstellungBausteine';
 import { MarkierungsEingabe } from './MarkierungsEingabe';
-import { colors, radius, spacing, themenStyles, typography } from '../constants/design';
+import { useFarbthema, colors, radius, spacing, themenStyles, typography } from '../constants/design';
 
 export interface FormularFeld {
   key: string;
@@ -61,6 +61,7 @@ interface Props {
  * neuen Kanal und die Beschreibung zu einer Aufnahme.
  */
 export const FormularSheet = ({ visible, title, felder, knopf = 'Fertig', vorbelegung, onClose, onSubmit, kopf, unten }: Props) => {
+  useFarbthema();
   const [werte, setWerte] = useState<Record<string, string>>({});
   /*
    * Fehler stehen im Blatt. Als Hinweis des Bildschirms lagen sie hinter dem

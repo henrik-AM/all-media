@@ -7,10 +7,10 @@ import {
   Modal,
   Platform,
   StyleSheet,
-  Text,
-  TextInput,
+
   View,
 } from 'react-native';
+import { Text, TextInput } from '../../components/AppText';
 import { Druck } from '../../components/Druck';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -20,7 +20,7 @@ import { Motiv } from '../../components/Motiv';
 // ins Vollformat. Videoflaeche entscheidet an der Adresse selbst, ob ein
 // Video laeuft oder ein Standbild steht.
 import { Videoflaeche, istVideo } from '../../components/Videoflaeche';
-import { colors, radius, shadow, sizes, spacing, themenStyles, typography } from '../../constants/design';
+import { useFarbthema, colors, radius, shadow, sizes, spacing, themenStyles, typography } from '../../constants/design';
 import { useDaten } from '../../contexts/DatenContext';
 import { useSupabase } from '../../contexts/SupabaseContext';
 import { ICH as CURRENT_USER_ID, chatZeit, ladeChatStand, ladeChatZustand, ladeKanalNachrichten, ladeNachrichten } from '../../lib/daten';
@@ -159,6 +159,7 @@ export const ChatDetailScreen = ({
   onOpenStory,
   onOpenBeitrag,
 }: Props) => {
+  useFarbthema();
   const [anhangOffen, setAnhangOffen] = useState(false);
   // Kasten 28/6.3: GIFs und Sticker hinter dem Knopf rechts im Eingabefeld.
   const [gifStickerOffen, setGifStickerOffen] = useState(false);

@@ -36,10 +36,10 @@ import {
   Platform,
   ScrollView,
   StyleSheet,
-  Text,
-  TextInput,
+
   View,
 } from 'react-native';
+import { Text, TextInput } from '../../components/AppText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Druck } from '../../components/Druck';
@@ -47,7 +47,7 @@ import { Avatar } from '../../components/Avatar';
 import { Videoflaeche } from '../../components/Videoflaeche';
 import { BEZUG_BREITE, StoryOverlaySchicht, schriftStil } from '../../components/StoryOverlaySchicht';
 import { FILTER } from '../../constants/filter';
-import { colors, radius, spacing, themenStyles, typography } from '../../constants/design';
+import { useFarbthema, colors, radius, spacing, themenStyles, typography } from '../../constants/design';
 import { useAktionen } from '../../lib/useAktionen';
 import { StoryOverlays, StoryText } from '../../types';
 import { MarkierungsEingabe } from '../../components/MarkierungsEingabe';
@@ -108,6 +108,7 @@ const Ziehbar = ({
   children: React.ReactNode;
   testID?: string;
 }) => {
+  useFarbthema();
   const start = useRef({ x, y });
   const bewegt = useRef(false);
   const aktuell = useRef({ x, y, flaeche, onVerschoben, onTippen });
@@ -150,6 +151,7 @@ export const StoryEditorScreen = ({
   onPosten,
   onNotice,
 }: Props) => {
+  useFarbthema();
   const insets = useSafeAreaInsets();
   const aktion = useAktionen(onNotice);
   const [flaeche, setFlaeche] = useState({ w: BEZUG_BREITE, h: 700 });

@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from './AppText';
 import { Druck } from './Druck';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Avatar } from './Avatar';
 import { SheetRahmen } from './SheetRahmen';
-import { colors, radius, sizes, spacing, themenStyles, typography } from '../constants/design';
+import { useFarbthema, colors, radius, sizes, spacing, themenStyles, typography } from '../constants/design';
 import { ausGalerie } from '../lib/aufnehmen';
 import * as DocumentPicker from 'expo-document-picker';
 import { useDaten } from '../contexts/DatenContext';
@@ -119,6 +120,7 @@ export const AnhangSheet = ({
   ohne = [],
   onNotice,
 }: Props) => {
+  useFarbthema();
   const { users: alleNutzer } = useDaten();
   const [schritt, setSchritt] = useState<Schritt>('menue');
 

@@ -1,5 +1,6 @@
 import React, { useContext, useState } from 'react';
-import { ActivityIndicator, Text, View } from 'react-native';
+import { ActivityIndicator, View } from 'react-native';
+import { Text } from './AppText';
 import { Avatar } from './Avatar';
 import { ActionSheet } from './ActionSheet';
 import { Druck } from './Druck';
@@ -8,7 +9,7 @@ import { useSupabase } from '../contexts/SupabaseContext';
 import { useDaten } from '../contexts/DatenContext';
 import { fotoHochladen } from '../lib/profilbild';
 import * as Aktion from '../lib/aktionen';
-import { colors, spacing, themenStyles, typography } from '../constants/design';
+import { useFarbthema, colors, spacing, themenStyles, typography } from '../constants/design';
 
 /**
  * Das eigene Profilbild ändern (Kasten 12.5).
@@ -71,6 +72,7 @@ export const ProfilbildSheet = ({
   onClose: () => void;
   onNotice: (text: string) => void;
 }) => {
+  useFarbthema();
   const { aendern, hatBild } = useProfilbild(onNotice);
   return (
     <ActionSheet
@@ -98,6 +100,7 @@ export const ProfilbildSheet = ({
  * über dem Formular.
  */
 export const ProfilbildKopf = ({ name, onNotice }: { name: string; onNotice: (text: string) => void }) => {
+  useFarbthema();
   const { aendern, laedt, vorschau, hatBild } = useProfilbild(onNotice);
   return (
     <View style={styles.kopf} testID="profilbild-kopf">
@@ -131,17 +134,20 @@ export const ProfilbildKopf = ({ name, onNotice }: { name: string; onNotice: (te
  * „Profil bearbeiten", die in den Abschnitt „Konto" der Einstellungen führt.
  * Gleicher Text auf der Website (#pbEinstellungen in openProfilBearbeiten).
  */
-export const WeitereEinstellungenHinweis = ({ onPress }: { onPress: () => void }) => (
-  <Druck
-    style={styles.hinweis}
-    onPress={onPress}
-    accessibilityRole="link"
-    accessibilityLabel="Weitere Bearbeitungen unter Einstellungen"
-    testID="profil-weitere-einstellungen"
-  >
-    <Text style={styles.hinweisText}>Weitere Bearbeitungen unter Einstellungen</Text>
-  </Druck>
-);
+export const WeitereEinstellungenHinweis = ({ onPress }: { onPress: () => void }) => {
+  useFarbthema();
+  return (
+    <Druck
+      style={styles.hinweis}
+      onPress={onPress}
+      accessibilityRole="link"
+      accessibilityLabel="Weitere Bearbeitungen unter Einstellungen"
+      testID="profil-weitere-einstellungen"
+    >
+      <Text style={styles.hinweisText}>Weitere Bearbeitungen unter Einstellungen</Text>
+    </Druck>
+  );
+};
 
 const styles = themenStyles((colors) => ({
   hinweis: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: spacing.xs, alignItems: 'center' },

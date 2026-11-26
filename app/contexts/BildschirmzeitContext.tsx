@@ -35,12 +35,13 @@
  * Gegenstück auf der Website: bz… in web/public/app.js.
  */
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { AppState, Modal, Text, View } from 'react-native';
+import { AppState, Modal, View } from 'react-native';
+import { Text } from '../components/AppText';
 
 import { AuthContext } from './AuthContext';
 import { useSupabase } from './SupabaseContext';
 import { Druck } from '../components/Druck';
-import { colors, radius, spacing, themenStyles, typography } from '../constants/design';
+import { useFarbthema, colors, radius, spacing, themenStyles, typography } from '../constants/design';
 import {
   Bildschirmzeit,
   BzAntwort,
@@ -92,6 +93,7 @@ export const BildschirmzeitProvider = ({
   children: React.ReactNode;
   onNotice: (text: string) => void;
 }) => {
+  useFarbthema();
   const { supabase } = useSupabase();
   const { user } = useContext(AuthContext);
   const [stand, setStand] = useState<BzStand | null>(null);

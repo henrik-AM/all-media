@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { FlatList, StyleSheet, Text, View } from 'react-native';
+import { FlatList, StyleSheet, View } from 'react-native';
+import { Text } from '../../components/AppText';
 import { Druck } from '../../components/Druck';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { EmptyState } from '../../components/EmptyState';
@@ -7,7 +8,7 @@ import { FilterPille, FilterPillen } from '../../components/FilterPillen';
 import { SearchBar } from '../../components/SearchBar';
 import { Avatar } from '../../components/Avatar';
 import { PersonenVorschlaege } from '../../components/PersonenVorschlaege';
-import { colors, radius, spacing, themenStyles, typography } from '../../constants/design';
+import { useFarbthema, colors, radius, spacing, themenStyles, typography } from '../../constants/design';
 import { useProfil } from '../../contexts/ProfilContext';
 import { Community } from '../../types';
 
@@ -39,6 +40,7 @@ interface Props {
 }
 
 export const CommunitiesScreen = ({ onOpenCommunity, onNotice, onCreateChannel, onOpenProfile }: Props) => {
+  useFarbthema();
   const { communities, kanalBeitreten, kanalGelesen } = useProfil();
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Filter>('alle');

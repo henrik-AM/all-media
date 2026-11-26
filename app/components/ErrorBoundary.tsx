@@ -1,5 +1,6 @@
 import React, { ReactNode, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { Text } from './AppText';
 import { Druck } from './Druck';
 import { colors, spacing, typography } from '../constants/design';
 import Ionicons from '@expo/vector-icons/Ionicons';

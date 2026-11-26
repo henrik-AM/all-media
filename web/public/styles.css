@@ -275,7 +275,7 @@ ul { margin: 0; padding: 0; list-style: none; }
   flex: 0 0 auto;
   height: var(--nav-h);
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   border-top: 1px solid var(--border);
   background: var(--surface);
   padding-bottom: env(safe-area-inset-bottom);
@@ -292,7 +292,15 @@ ul { margin: 0; padding: 0; list-style: none; }
 }
 .navbtn__icon { display: grid; place-items: center; }
 .navbtn__icon svg { width: 23px; height: 23px; }
-.navbtn__label { font-size: 0.65625rem; font-weight: 600; letter-spacing: .01em; }
+.navbtn__label {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.65625rem;
+  font-weight: 600;
+  letter-spacing: .01em;
+}
 /*
   Farbe allein traegt die Auswahl nicht - bei 23px-Symbolen sieht man den
   Unterschied zwischen Grau und Violett kaum. Der kurze Strich oben ist sofort

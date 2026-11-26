@@ -1,8 +1,9 @@
 import React from 'react';
-import { Image, Modal, StyleSheet, Text, View } from 'react-native';
+import { Image, Modal, StyleSheet, View } from 'react-native';
+import { Text } from './AppText';
 import { Druck } from './Druck';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { colors, radius, spacing, themenStyles, typography } from '../constants/design';
+import { useFarbthema, colors, radius, spacing, themenStyles, typography } from '../constants/design';
 
 import { FarbfilterSchicht } from './Farbfilter';
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
@@ -42,40 +43,43 @@ export const ActionSheet = ({
   vorschauUri,
   onSelect,
   onClose,
-}: Props) => (
-  <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-    <Druck style={styles.backdrop} onPress={onClose} />
-    <View style={styles.sheet}>
-      <View style={styles.handle} />
-      <Text style={styles.title}>{title}</Text>
-      {Boolean(untertitel) && <Text style={styles.untertitel}>{untertitel}</Text>}
-      {vorschauUri && <Image source={{ uri: vorschauUri }} style={styles.vorschau} />}
-      {items.map((item) => (
-        <Druck
-          key={item.key}
-          style={({ pressed }) => [
-            styles.item,
-            item.gefahr && styles.itemGefahr,
-            pressed && styles.itemPressed,
-          ]}
-          onPress={() => onSelect(item.key)}
-        >
-          <View style={styles.icon}>
-            <Ionicons
-              name={item.icon}
-              size={18}
-              color={item.gefahr ? colors.danger : colors.text2}
-            />
-          </View>
-          <Text style={[styles.label, item.gefahr && styles.labelGefahr]}>{item.label}</Text>
-          <Ionicons name="chevron-forward" size={18} color={colors.text3} />
-        </Druck>
-      ))}
-      {/* Kasten 21: Farbfilter auch in diesem Fenster (eigenes Fenster = eigene Fläche). */}
-      <FarbfilterSchicht radius={20} />
-    </View>
-  </Modal>
-);
+}: Props) => {
+  useFarbthema();
+  return (
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+      <Druck style={styles.backdrop} onPress={onClose} />
+      <View style={styles.sheet}>
+        <View style={styles.handle} />
+        <Text style={styles.title}>{title}</Text>
+        {Boolean(untertitel) && <Text style={styles.untertitel}>{untertitel}</Text>}
+        {vorschauUri && <Image source={{ uri: vorschauUri }} style={styles.vorschau} />}
+        {items.map((item) => (
+          <Druck
+            key={item.key}
+            style={({ pressed }) => [
+              styles.item,
+              item.gefahr && styles.itemGefahr,
+              pressed && styles.itemPressed,
+            ]}
+            onPress={() => onSelect(item.key)}
+          >
+            <View style={styles.icon}>
+              <Ionicons
+                name={item.icon}
+                size={18}
+                color={item.gefahr ? colors.danger : colors.text2}
+              />
+            </View>
+            <Text style={[styles.label, item.gefahr && styles.labelGefahr]}>{item.label}</Text>
+            <Ionicons name="chevron-forward" size={18} color={colors.text3} />
+          </Druck>
+        ))}
+        {/* Kasten 21: Farbfilter auch in diesem Fenster (eigenes Fenster = eigene Fläche). */}
+        <FarbfilterSchicht radius={20} />
+      </View>
+    </Modal>
+  );
+};
 
 const styles = themenStyles((colors) => ({
   backdrop: { flex: 1, backgroundColor: 'rgba(6,8,12,0.52)' },

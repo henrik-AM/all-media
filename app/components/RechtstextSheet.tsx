@@ -10,12 +10,13 @@
  * Einstellungen. Ohne `id` zeigt das Blatt die Liste aller Dokumente.
  */
 import React, { useState } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
+import { Text } from './AppText';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { Druck } from './Druck';
 import { SheetRahmen } from './SheetRahmen';
-import { colors, spacing, themenStyles, typography } from '../constants/design';
+import { useFarbthema, colors, spacing, themenStyles, typography } from '../constants/design';
 
 const Rechtstexte = require('../../gemeinsam/rechtstexte') as typeof import('../../gemeinsam/rechtstexte');
 
@@ -26,6 +27,7 @@ interface Props {
 }
 
 export const RechtstextSheet = ({ id, onClose }: Props) => {
+  useFarbthema();
   const [offen, setOffen] = useState<string | null>(id ?? null);
   const dok = offen ? Rechtstexte.dokument(offen) : null;
 

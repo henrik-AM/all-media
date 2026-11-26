@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from '../../components/AppText';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Druck } from '../../components/Druck';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -7,7 +8,7 @@ import { Motiv } from '../../components/Motiv';
 import { Avatar } from '../../components/Avatar';
 import { StoryAvatar } from '../../components/StoryAvatar';
 import { EmptyState } from '../../components/EmptyState';
-import { colors, radius, sizes, spacing, themenStyles, typography } from '../../constants/design';
+import { useFarbthema, colors, radius, sizes, spacing, themenStyles, typography } from '../../constants/design';
 import { useDaten } from '../../contexts/DatenContext';
 import { NameMitPronomen, ProfilLinks } from '../../components/ProfilAngaben';
 import { useAktionen } from '../../lib/useAktionen';
@@ -51,6 +52,7 @@ interface Props {
 }
 
 export const UserProfileScreen = ({ userId, onBack, onMessage, onAvatarPress, onBlockiert, onOpenFollowers, onOpenFollowing, onOpenKachel, onNotice }: Props) => {
+  useFarbthema();
   const { profile: alleProfile, users: alleNutzer, ichId, personMerken } = useDaten();
   const kachelHoehe = useKachelHoehe();
   const { istStumm, istBlockiert } = useProfil();

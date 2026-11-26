@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from '../../components/AppText';
 import { Druck } from '../../components/Druck';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Motiv } from '../../components/Motiv';
@@ -7,7 +8,7 @@ import { Avatar } from '../../components/Avatar';
 import { StoryAvatar } from '../../components/StoryAvatar';
 import { EmptyState } from '../../components/EmptyState';
 import { SearchBar } from '../../components/SearchBar';
-import { colors, radius, spacing, themenStyles, typography } from '../../constants/design';
+import { useFarbthema, colors, radius, spacing, themenStyles, typography } from '../../constants/design';
 import { useDaten } from '../../contexts/DatenContext';
 import { ExplorerZiel } from './ExplorerScreen';
 import { useProfil } from '../../contexts/ProfilContext';
@@ -39,14 +40,17 @@ interface Props {
 const compact = (n: number) =>
   n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1).replace('.', ',')}k` : String(n);
 
-const Section = ({ title, children, onTitlePress }: { title: string; children: React.ReactNode; onTitlePress?: () => void }) => (
-  <View style={styles.section}>
-    <Druck style={styles.sectionHeadPress} onPress={onTitlePress} disabled={!onTitlePress}>
-      <Text style={styles.sectionHead}>{title} →</Text>
-    </Druck>
-    {children}
-  </View>
-);
+const Section = ({ title, children, onTitlePress }: { title: string; children: React.ReactNode; onTitlePress?: () => void }) => {
+  useFarbthema();
+  return (
+    <View style={styles.section}>
+      <Druck style={styles.sectionHeadPress} onPress={onTitlePress} disabled={!onTitlePress}>
+        <Text style={styles.sectionHead}>{title} →</Text>
+      </Druck>
+      {children}
+    </View>
+  );
+};
 
 const Row = ({
   id,
@@ -65,27 +69,31 @@ const Row = ({
   title: string;
   sub: string;
   onPress: () => void;
-}) => (
-  <Druck style={styles.row} onPress={onPress}>
-    <View style={[styles.rowThumb, !id && styles.rowThumbKategorie]}>
-      {id ? (
-        <Motiv id={id} icon={icon} iconSize={18} style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }} />
-      ) : (
-        <Ionicons name={icon} size={18} color={colors.brand} />
-      )}
-    </View>
-    <View style={styles.rowText}>
-      <Text style={styles.rowTitle}>{title}</Text>
-      <Text style={styles.rowSub}>{sub}</Text>
-    </View>
-  </Druck>
-);
+}) => {
+  useFarbthema();
+  return (
+    <Druck style={styles.row} onPress={onPress}>
+      <View style={[styles.rowThumb, !id && styles.rowThumbKategorie]}>
+        {id ? (
+          <Motiv id={id} icon={icon} iconSize={18} style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }} />
+        ) : (
+          <Ionicons name={icon} size={18} color={colors.brand} />
+        )}
+      </View>
+      <View style={styles.rowText}>
+        <Text style={styles.rowTitle}>{title}</Text>
+        <Text style={styles.rowSub}>{sub}</Text>
+      </View>
+    </Druck>
+  );
+};
 
 /**
  * Prototyp-Frame "Video - Suche": Explorer mit den Abschnitten Reels,
  * Querformat, Beiträge, Profile, Hashtags, Standorte und Sounds.
  */
 export const VideoSearchScreen = ({ onOpenProfile, onOpenExplorer, onOpenEintrag, onNotice }: Props) => {
+  useFarbthema();
   const { hashtags: alleHashtags, places: alleOrte, posts: alleBeitraege, sounds: alleSounds, users: alleNutzer, videos: alleVideos } = useDaten();
   const kachelHoehe = useKachelHoehe();
   // Eigene Aufnahmen sollen auch ueber die Suche zu finden sein.

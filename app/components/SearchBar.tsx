@@ -1,9 +1,10 @@
 import React from 'react';
-import { StyleSheet, TextInput, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { TextInput } from './AppText';
 import { Druck } from './Druck';
 import { LinearGradient } from 'expo-linear-gradient';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { brandGradient, colors, radius, shadow, spacing, themenStyles, typography } from '../constants/design';
+import { useFarbthema, brandGradient, colors, radius, shadow, spacing, themenStyles, typography } from '../constants/design';
 
 interface Props {
   value: string;
@@ -20,44 +21,47 @@ interface Props {
  * Der Plus-Knopf trägt den Markenverlauf und einen farbigen Schatten. Er ist
  * damit die einzige echte Farbfläche auf dem Bildschirm und wird zum Blickziel.
  */
-export const SearchBar = ({ value, onChangeText, placeholder = 'Suchen', onAdd }: Props) => (
-  <View style={styles.row}>
-    <View style={styles.box}>
-      <Ionicons name="search" size={17} color={colors.text3} />
-      <TextInput
-        style={styles.input}
-        value={value}
-        onChangeText={onChangeText}
-        placeholder={placeholder}
-        placeholderTextColor={colors.text3}
-        autoCorrect={false}
-        returnKeyType="search"
-        clearButtonMode="never"
-      />
-      {value.length > 0 && (
-        <Druck onPress={() => onChangeText('')} hitSlop={8}>
-          <Ionicons name="close-circle" size={17} color={colors.text3} />
+export const SearchBar = ({ value, onChangeText, placeholder = 'Suchen', onAdd }: Props) => {
+  useFarbthema();
+  return (
+    <View style={styles.row}>
+      <View style={styles.box}>
+        <Ionicons name="search" size={17} color={colors.text3} />
+        <TextInput
+          style={styles.input}
+          value={value}
+          onChangeText={onChangeText}
+          placeholder={placeholder}
+          placeholderTextColor={colors.text3}
+          autoCorrect={false}
+          returnKeyType="search"
+          clearButtonMode="never"
+        />
+        {value.length > 0 && (
+          <Druck onPress={() => onChangeText('')} hitSlop={8}>
+            <Ionicons name="close-circle" size={17} color={colors.text3} />
+          </Druck>
+        )}
+      </View>
+      {onAdd && (
+        <Druck
+          style={({ pressed }) => [styles.addWrap, pressed && styles.addPressed]}
+          onPress={onAdd}
+          accessibilityLabel="Neu"
+        >
+          <LinearGradient
+            colors={brandGradient}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={styles.add}
+          >
+            <Ionicons name="add" size={22} color={colors.white} />
+          </LinearGradient>
         </Druck>
       )}
     </View>
-    {onAdd && (
-      <Druck
-        style={({ pressed }) => [styles.addWrap, pressed && styles.addPressed]}
-        onPress={onAdd}
-        accessibilityLabel="Neu"
-      >
-        <LinearGradient
-          colors={brandGradient}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={styles.add}
-        >
-          <Ionicons name="add" size={22} color={colors.white} />
-        </LinearGradient>
-      </Druck>
-    )}
-  </View>
-);
+  );
+};
 
 const styles = themenStyles((colors) => ({
   row: {

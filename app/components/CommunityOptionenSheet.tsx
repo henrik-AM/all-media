@@ -18,12 +18,13 @@
  */
 
 import React, { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { Text } from './AppText';
 import { Schalter } from './Schalter';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Druck } from './Druck';
 import { SheetRahmen } from './SheetRahmen';
-import { colors, radius, spacing, themenStyles, typography } from '../constants/design';
+import { useFarbthema, colors, radius, spacing, themenStyles, typography } from '../constants/design';
 import { useAktionen } from '../lib/useAktionen';
 import { Community } from '../types';
 
@@ -47,6 +48,7 @@ export const CommunityOptionenSheet = ({
   onPtt,
   onNotice,
 }: Props) => {
+  useFarbthema();
   const aktionen = useAktionen(onNotice);
   const [stumm, setStumm] = useState(Boolean(community.stumm));
   const [laeuft, setLaeuft] = useState(false);

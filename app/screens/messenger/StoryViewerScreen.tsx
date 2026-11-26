@@ -1,12 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, Image, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Animated, Easing, Image, StyleSheet, View } from 'react-native';
+import { Text, TextInput } from '../../components/AppText';
 import { Druck } from '../../components/Druck';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Motiv } from '../../components/Motiv';
 import { Avatar } from '../../components/Avatar';
-import { colors, radius, shadow, sizes, spacing, themenStyles, typography } from '../../constants/design';
+import { useFarbthema, colors, radius, shadow, sizes, spacing, themenStyles, typography } from '../../constants/design';
 import { useDaten } from '../../contexts/DatenContext';
 import { StoryAnsichtenSheet, StoryOptionenSheet } from '../../components/StoryOptionenSheet';
 import { useZiehenZumSchliessen } from '../../lib/ziehen';
@@ -92,6 +93,7 @@ export const StoryViewerScreen = ({
   standbild = false,
   highlight,
 }: Props) => {
+  useFarbthema();
   const { users: alleNutzer } = useDaten();
   // Das Herz an einer Story stand bisher nur im Bildschirm — beim naechsten
   // Oeffnen war es wieder grau. Die Website schreibt nach story_likes.

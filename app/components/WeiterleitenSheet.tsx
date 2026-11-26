@@ -12,12 +12,13 @@
  */
 
 import React, { useState } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
+import { Text } from './AppText';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Avatar } from './Avatar';
 import { Druck } from './Druck';
 import { SheetRahmen } from './SheetRahmen';
-import { colors, radius, spacing, themenStyles, typography } from '../constants/design';
+import { useFarbthema, colors, radius, spacing, themenStyles, typography } from '../constants/design';
 import { Chat } from '../types';
 
 interface Props {
@@ -37,6 +38,7 @@ export const WeiterleitenSheet = ({
   onClose,
   onWeiterleiten,
 }: Props) => {
+  useFarbthema();
   const [gewaehlt, setGewaehlt] = useState<string[]>([]);
 
   const ziele = chats.filter((c) => c.id !== ausserId);

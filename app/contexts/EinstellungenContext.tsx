@@ -140,10 +140,10 @@ export const EinstellungenProvider = ({ children }: { children: React.ReactNode 
 
   const setzen = useCallback(
     async (schluessel: string, neuerWert: string) => {
+      if (!supabase || !user?.id) return false;
       const vorher = einstellungen?.[schluessel];
       setEinstellungen((prev) => ({ ...(prev ?? {}), [schluessel]: neuerWert }));
 
-      if (!supabase || !user?.id) return false;
       try {
         await schreibeEinstellung(supabase, user.id, schluessel, neuerWert);
         /*

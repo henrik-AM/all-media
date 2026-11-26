@@ -11,11 +11,11 @@ import {
   LayoutChangeEvent,
   Pressable,
   StyleSheet,
-  Text,
   View,
   RefreshControl,
   type ListViewToken,
 } from 'react-native';
+import { Text } from '../../components/AppText';
 import { Druck } from '../../components/Druck';
 import { Glocke } from '../../components/Glocke';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -24,7 +24,7 @@ import { Avatar } from '../../components/Avatar';
 import { StoryAvatar } from '../../components/StoryAvatar';
 import { CommentSheet } from '../../components/CommentSheet';
 import { BeitragOptionenSheet, OptionenBeitrag } from '../../components/BeitragOptionenSheet';
-import { colors, radius, sizes, spacing, themenStyles, typography } from '../../constants/design';
+import { useFarbthema, colors, radius, sizes, spacing, themenStyles, typography } from '../../constants/design';
 import { useDaten } from '../../contexts/DatenContext';
 import { useProfil } from '../../contexts/ProfilContext';
 import { useEinstellungen } from '../../contexts/EinstellungenContext';
@@ -67,6 +67,7 @@ export const VideoFeedScreen = ({
   onNotice,
   onOpenExplorer,
 }: Props) => {
+  useFarbthema();
   const ziel = useZielOeffnen(onOpenExplorer, onNotice);
   const { users: alleNutzer, videos: alleVideos, keinInteresse, neuLaden } = useDaten();
   const { istRepostet, umschalten } = useReposts();

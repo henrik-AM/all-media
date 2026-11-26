@@ -2,20 +2,21 @@ import React from 'react';
 import {
   ScrollView,
   StyleSheet,
-  Text,
   View,
 } from 'react-native';
+import { Text } from '../components/AppText';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Druck } from '../components/Druck';
 import { LinearGradient } from 'expo-linear-gradient';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { brandGradient, colors, radius, shadow, spacing, themenStyles, typography } from '../constants/design';
+import { useFarbthema, brandGradient, colors, radius, shadow, spacing, themenStyles, typography } from '../constants/design';
 
 interface Props {
   onSelectMethod: (method: 'email' | 'phone' | 'google' | 'apple') => void;
 }
 
 export const AuthMethodScreen = ({ onSelectMethod }: Props) => {
+  useFarbthema();
   const methods = [
     {
       id: 'email',

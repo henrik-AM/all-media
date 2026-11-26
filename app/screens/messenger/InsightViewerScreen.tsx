@@ -20,12 +20,13 @@
  */
 
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, StyleSheet, Text, View } from 'react-native';
+import { Animated, StyleSheet, View } from 'react-native';
+import { Text } from '../../components/AppText';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Druck } from '../../components/Druck';
 import { FilterBild } from '../../components/FilterBild';
-import { colors, radius, spacing, themenStyles, typography } from '../../constants/design';
+import { useFarbthema, colors, radius, spacing, themenStyles, typography } from '../../constants/design';
 import { useDaten } from '../../contexts/DatenContext';
 import { useAktionen } from '../../lib/useAktionen';
 import { Insight } from '../../types';
@@ -38,6 +39,7 @@ interface Props {
 }
 
 export const InsightViewerScreen = ({ insights, onClose, onNotice }: Props) => {
+  useFarbthema();
   const insets = useSafeAreaInsets();
   const { users, insightStreaks, neuLaden } = useDaten();
   const aktionen = useAktionen(onNotice);

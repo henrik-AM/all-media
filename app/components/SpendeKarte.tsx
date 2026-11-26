@@ -1,10 +1,11 @@
 import React, { useCallback, useContext, useEffect, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { Text } from './AppText';
 import { Druck } from './Druck';
 import { SheetRahmen } from './SheetRahmen';
 import { ActionSheet } from './ActionSheet';
 import { FormularSheet } from './FormularSheet';
-import { colors, radius, spacing, themenStyles, typography } from '../constants/design';
+import { useFarbthema, colors, radius, spacing, themenStyles, typography } from '../constants/design';
 import { useSupabase } from '../contexts/SupabaseContext';
 import { AuthContext } from '../contexts/AuthContext';
 import { useAktionen } from '../lib/useAktionen';
@@ -46,6 +47,7 @@ interface Props {
  * web/public/app.js.
  */
 export const SpendeKarte = ({ spende, empfaengerId, name, onNotice }: Props) => {
+  useFarbthema();
   const { supabase } = useSupabase();
   const { user } = useContext(AuthContext);
   const aktionen = useAktionen(onNotice);
@@ -185,12 +187,15 @@ export const SpendeKarte = ({ spende, empfaengerId, name, onNotice }: Props) => 
   );
 };
 
-const Zeile = ({ label, wert }: { label: string; wert: string }) => (
-  <View style={styles.zeile}>
-    <Text style={styles.zeileLabel}>{label}</Text>
-    <Text style={styles.zeileWert}>{wert}</Text>
-  </View>
-);
+const Zeile = ({ label, wert }: { label: string; wert: string }) => {
+  useFarbthema();
+  return (
+    <View style={styles.zeile}>
+      <Text style={styles.zeileLabel}>{label}</Text>
+      <Text style={styles.zeileWert}>{wert}</Text>
+    </View>
+  );
+};
 
 const styles = themenStyles((colors) => ({
   karte: {

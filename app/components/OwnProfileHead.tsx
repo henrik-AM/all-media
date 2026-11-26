@@ -1,11 +1,12 @@
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { Text } from './AppText';
 import { Druck } from './Druck';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Avatar } from './Avatar';
 import { StoryAvatar } from './StoryAvatar';
 import { NameMitPronomen, ProfilLinks } from './ProfilAngaben';
-import { colors, sizes, spacing, themenStyles, typography } from '../constants/design';
+import { useFarbthema, colors, sizes, spacing, themenStyles, typography } from '../constants/design';
 
 interface Stat {
   label: string;
@@ -48,101 +49,104 @@ interface Props {
  * Glocke/Plus/Menü, darunter Bild links neben den Zahlen, dann Name,
  * Biografie und Link linksbündig.
  */
-export const OwnProfileHead = ({ handle, stats, name, bio, pronomen, links, onNotice, onAction, onStat, onBearbeiten, onAvatarPress, storyBereich, onOnlinePunkt, onlineSichtbar = true, ungelesen = 0 }: Props) => (
-  <View>
-    {/*
-      * Kasten 12.2: Henrik am 21.09.2026 „Nutzername sitzt waagerecht zu weit
-      * links statt mittig." Der Name stand mit flex:1 in derselben Zeile wie
-      * die drei Knoepfe — zentriert wurde er also in der Restbreite links
-      * davon, nicht im Bildschirm. Jetzt liegt er ueber die volle Breite mit
-      * gleichem Rand links und rechts; die Knoepfe liegen darueber. So macht
-      * es die Website seit jeher (.oprof__handle, position:absolute).
-      */}
-    <View style={styles.bar}>
-      <Text style={styles.handle} numberOfLines={1} testID="profil-handle">{handle}</Text>
-      <View style={styles.actions}>
-        <Druck
-          onPress={() => onAction('bell')}
-          hitSlop={8}
-          accessibilityLabel={ungelesen ? `Mitteilungen, ${ungelesen} ungelesen` : 'Mitteilungen'}
-        >
-          <Ionicons name={ungelesen > 0 ? "notifications" : "notifications-off-outline"} size={21} color={ungelesen > 0 ? colors.text : colors.text3} />
-          {ungelesen > 0 && <View style={styles.dot} />}
-        </Druck>
-        <Druck onPress={() => onAction('create')} hitSlop={8}>
-          <Ionicons name="add-circle-outline" size={21} color={colors.text} />
-        </Druck>
-        <Druck onPress={() => onAction('menu')} hitSlop={8}>
-          <Ionicons name="settings-outline" size={21} color={colors.text} />
-        </Druck>
-      </View>
-    </View>
-
-    <View style={styles.top}>
-      <Druck disabled={!onAvatarPress} onPress={onAvatarPress}>
-        <View>
-          {/* Der Name stand hier fest als "Du" - die Initiale im Kreis war
-              deshalb "D", waehrend direkt darunter "Henrik" steht. Jetzt kommt
-              der Name von aussen, wie ueberall sonst. */}
-          {/* Kasten 11.2: die eigene Story als Ring am eigenen Profil. Nur
-              wenn der Bereich Storys hat (Videos); Communitys haben keine. */}
-          {storyBereich ? (
-            <StoryAvatar
-              id="me"
-              name={name}
-              size={sizes.avatarXl + 6}
-              bereich={storyBereich}
-              onPressOhneStory={onAvatarPress}
-            />
-          ) : (
-            <Avatar id="me" name={name} size={sizes.avatarXl} />
-          )}
-          {onOnlinePunkt ? null : <View style={[styles.online, !onlineSichtbar && styles.onlineAus]} />}
-        </View>
-      </Druck>
+export const OwnProfileHead = ({ handle, stats, name, bio, pronomen, links, onNotice, onAction, onStat, onBearbeiten, onAvatarPress, storyBereich, onOnlinePunkt, onlineSichtbar = true, ungelesen = 0 }: Props) => {
+  useFarbthema();
+  return (
+    <View>
       {/*
-        * Der Punkt als eigener Knopf ueber dem Bild, nicht im Knopf des
-        * Bildes: sonst oeffnete ein Tipp auf den Punkt das Profilbild.
+        * Kasten 12.2: Henrik am 21.09.2026 „Nutzername sitzt waagerecht zu weit
+        * links statt mittig." Der Name stand mit flex:1 in derselben Zeile wie
+        * die drei Knoepfe — zentriert wurde er also in der Restbreite links
+        * davon, nicht im Bildschirm. Jetzt liegt er ueber die volle Breite mit
+        * gleichem Rand links und rechts; die Knoepfe liegen darueber. So macht
+        * es die Website seit jeher (.oprof__handle, position:absolute).
         */}
-      {onOnlinePunkt ? (
-        <Druck
-          style={[styles.online, styles.onlineKnopf, !onlineSichtbar && styles.onlineAus]}
-          onPress={onOnlinePunkt}
-          hitSlop={10}
-          accessibilityRole="button"
-          accessibilityLabel={onlineSichtbar ? 'Online-Status: sichtbar. Sichtbarkeit ändern' : 'Online-Status: verborgen. Sichtbarkeit ändern'}
-          testID="online-punkt"
-        />
-      ) : null}
-      <View style={styles.stats}>
-        {stats.map((stat) => (
+      <View style={styles.bar}>
+        <Text style={styles.handle} numberOfLines={1} testID="profil-handle">{handle}</Text>
+        <View style={styles.actions}>
           <Druck
-            key={stat.label}
-            style={styles.stat}
-            onPress={() => onStat?.(stat.label)}
-            accessibilityRole="button"
-            accessibilityLabel={`${stat.label}: ${stat.value}`}
+            onPress={() => onAction('bell')}
+            hitSlop={8}
+            accessibilityLabel={ungelesen ? `Mitteilungen, ${ungelesen} ungelesen` : 'Mitteilungen'}
           >
-            <Text style={styles.statLabel}>{stat.label}</Text>
-            <Text style={styles.statValue}>{stat.value}</Text>
+            <Ionicons name={ungelesen > 0 ? "notifications" : "notifications-off-outline"} size={21} color={ungelesen > 0 ? colors.text : colors.text3} />
+            {ungelesen > 0 && <View style={styles.dot} />}
           </Druck>
-        ))}
+          <Druck onPress={() => onAction('create')} hitSlop={8}>
+            <Ionicons name="add-circle-outline" size={21} color={colors.text} />
+          </Druck>
+          <Druck onPress={() => onAction('menu')} hitSlop={8}>
+            <Ionicons name="settings-outline" size={21} color={colors.text} />
+          </Druck>
+        </View>
       </View>
-    </View>
 
-    <View style={styles.about}>
-      <NameMitPronomen name={name} pronomen={pronomen} style={styles.name} />
-      {!!bio && <Text style={styles.bio}>{bio}</Text>}
-      <ProfilLinks links={links} onNotice={onNotice} />
-    </View>
+      <View style={styles.top}>
+        <Druck disabled={!onAvatarPress} onPress={onAvatarPress}>
+          <View>
+            {/* Der Name stand hier fest als "Du" - die Initiale im Kreis war
+                deshalb "D", waehrend direkt darunter "Henrik" steht. Jetzt kommt
+                der Name von aussen, wie ueberall sonst. */}
+            {/* Kasten 11.2: die eigene Story als Ring am eigenen Profil. Nur
+                wenn der Bereich Storys hat (Videos); Communitys haben keine. */}
+            {storyBereich ? (
+              <StoryAvatar
+                id="me"
+                name={name}
+                size={sizes.avatarXl + 6}
+                bereich={storyBereich}
+                onPressOhneStory={onAvatarPress}
+              />
+            ) : (
+              <Avatar id="me" name={name} size={sizes.avatarXl} />
+            )}
+            {onOnlinePunkt ? null : <View style={[styles.online, !onlineSichtbar && styles.onlineAus]} />}
+          </View>
+        </Druck>
+        {/*
+          * Der Punkt als eigener Knopf ueber dem Bild, nicht im Knopf des
+          * Bildes: sonst oeffnete ein Tipp auf den Punkt das Profilbild.
+          */}
+        {onOnlinePunkt ? (
+          <Druck
+            style={[styles.online, styles.onlineKnopf, !onlineSichtbar && styles.onlineAus]}
+            onPress={onOnlinePunkt}
+            hitSlop={10}
+            accessibilityRole="button"
+            accessibilityLabel={onlineSichtbar ? 'Online-Status: sichtbar. Sichtbarkeit ändern' : 'Online-Status: verborgen. Sichtbarkeit ändern'}
+            testID="online-punkt"
+          />
+        ) : null}
+        <View style={styles.stats}>
+          {stats.map((stat) => (
+            <Druck
+              key={stat.label}
+              style={styles.stat}
+              onPress={() => onStat?.(stat.label)}
+              accessibilityRole="button"
+              accessibilityLabel={`${stat.label}: ${stat.value}`}
+            >
+              <Text style={styles.statLabel}>{stat.label}</Text>
+              <Text style={styles.statValue}>{stat.value}</Text>
+            </Druck>
+          ))}
+        </View>
+      </View>
 
-    {onBearbeiten && (
-      <Druck style={styles.bearbeiten} onPress={onBearbeiten}>
-        <Text style={styles.bearbeitenText}>Profil bearbeiten</Text>
-      </Druck>
-    )}
-  </View>
-);
+      <View style={styles.about}>
+        <NameMitPronomen name={name} pronomen={pronomen} style={styles.name} />
+        {!!bio && <Text style={styles.bio}>{bio}</Text>}
+        <ProfilLinks links={links} onNotice={onNotice} />
+      </View>
+
+      {onBearbeiten && (
+        <Druck style={styles.bearbeiten} onPress={onBearbeiten}>
+          <Text style={styles.bearbeitenText}>Profil bearbeiten</Text>
+        </Druck>
+      )}
+    </View>
+  );
+};
 
 const styles = themenStyles((colors) => ({
   bar: {

@@ -1,10 +1,11 @@
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { Text } from './AppText';
 import { Druck } from './Druck';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { brandGradient, colors, sizes, themenStyles, typography } from '../constants/design';
+import { useFarbthema, brandGradient, colors, sizes, themenStyles, typography } from '../constants/design';
 import { AreaKey, NAV } from '../constants/navigation';
 
 interface Props {
@@ -23,6 +24,7 @@ interface Props {
  * im Bild noch einmal auftaucht.
  */
 export const TabBar = ({ active, onChange, unreadCount = 0 }: Props) => {
+  useFarbthema();
   const insets = useSafeAreaInsets();
 
   return (

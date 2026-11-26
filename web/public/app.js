@@ -773,7 +773,10 @@ function schriftAnwenden(wert) {
 
 function darstellungAnwenden() {
   const theme = state.einstellungen?.theme;
-  if (theme === 'dark' || theme === 'light' || theme === 'system') state.theme = theme;
+  if (theme === 'dark' || theme === 'light' || theme === 'system') {
+    state.theme = theme;
+    try { localStorage.setItem('am-theme', theme); } catch { /* Speichern deaktiviert. */ }
+  }
   applyTheme();
   schriftAnwenden(state.einstellungen?.[Darstellung.SCHRIFT_KEY]);
 }
@@ -11458,7 +11461,7 @@ function renderSettings() {
     b.addEventListener('click', () => {
       const key = b.dataset.toggle;
       if (key === 'theme') {
-        const vorher = state.theme;
+        const vorher = einstellungBestaetigt.theme ?? state.theme;
         const neu = themeIstDunkel() ? 'light' : 'dark';
         const anzeigen = (theme) => {
           state.theme = theme;

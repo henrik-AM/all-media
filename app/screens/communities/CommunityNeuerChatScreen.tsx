@@ -1,12 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { FlatList, StyleSheet, Text, View } from 'react-native';
+import { FlatList, StyleSheet, View } from 'react-native';
+import { Text } from '../../components/AppText';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Druck } from '../../components/Druck';
 import { Avatar } from '../../components/Avatar';
 import { EmptyState } from '../../components/EmptyState';
 import { SearchBar } from '../../components/SearchBar';
-import { colors, spacing, themenStyles, typography } from '../../constants/design';
+import { useFarbthema, colors, spacing, themenStyles, typography } from '../../constants/design';
 import { useDaten } from '../../contexts/DatenContext';
 import { useProfil } from '../../contexts/ProfilContext';
 import { Community } from '../../types';
@@ -35,6 +36,7 @@ interface Props {
  * Gleiche Seite auf der Website: openCommunityNeuerChat in web/public/app.js.
  */
 export const CommunityNeuerChatScreen = ({ onBack, onChat, suchen }: Props) => {
+  useFarbthema();
   const insets = useSafeAreaInsets();
   const { users, communityChats } = useDaten();
   const { istBlockiert } = useProfil();

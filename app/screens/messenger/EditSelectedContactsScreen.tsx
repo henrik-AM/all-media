@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from '../../components/AppText';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Druck } from '../../components/Druck';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Avatar } from '../../components/Avatar';
-import { colors, spacing, themenStyles, typography } from '../../constants/design';
+import { useFarbthema, colors, spacing, themenStyles, typography } from '../../constants/design';
 import { useDaten } from '../../contexts/DatenContext';
 import { Contact } from '../../types';
 
@@ -14,6 +15,7 @@ interface Props {
 }
 
 export const EditSelectedContactsScreen = ({ onBack, onNotice }: Props) => {
+  useFarbthema();
   const { contacts: alleKontakte } = useDaten();
   const [selected, setSelected] = useState<Set<string>>(new Set(['u2', 'u3']));
 

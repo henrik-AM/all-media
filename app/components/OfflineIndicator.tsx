@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { AppState, AppStateStatus, StyleSheet, Text, View } from 'react-native';
-import { colors, spacing, typography } from '../constants/design';
+import { AppState, AppStateStatus, StyleSheet, View } from 'react-native';
+import { Text } from './AppText';
+import { useFarbthema, colors, spacing, typography } from '../constants/design';
 
 export const OfflineIndicator = () => {
+  useFarbthema();
   const [isOnline, setIsOnline] = useState(true);
   const [appState, setAppState] = useState<AppStateStatus>((AppState.currentState ?? 'active') as AppStateStatus);
 

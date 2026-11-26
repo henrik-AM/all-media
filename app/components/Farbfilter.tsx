@@ -57,7 +57,7 @@ import { StyleSheet, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { useEinstellungen } from '../contexts/EinstellungenContext';
-import { colors } from '../constants/design';
+import { useFarbthema, colors } from '../constants/design';
 
 const Farbfilter = require('../../gemeinsam/farbfilter') as typeof import('../../gemeinsam/farbfilter');
 type Konfig = import('../../gemeinsam/farbfilter').FarbfilterKonfig;
@@ -101,6 +101,7 @@ const FarbfilterContext = createContext<FarbfilterWert>(leer);
 export const useFarbfilter = () => useContext(FarbfilterContext);
 
 export const FarbfilterProvider = ({ children }: { children: React.ReactNode }) => {
+  useFarbthema();
   const { einstellungen, setzen } = useEinstellungen();
   const [geraet, setGeraet] = useState<Record<string, string> | null>(zwischenspeicher);
   const [entwuerfe, setEntwuerfe] = useState<Record<string, string>>({});
@@ -215,6 +216,7 @@ export const FarbfilterProvider = ({ children }: { children: React.ReactNode }) 
  * ragt.
  */
 export const FarbfilterSchicht = ({ radius, rundum }: { radius?: number; rundum?: number }) => {
+  useFarbthema();
   const { schichten } = useFarbfilter();
   if (schichten.length === 0) return null;
   const ecken = rundum
@@ -246,6 +248,7 @@ export const FarbfilterSchicht = ({ radius, rundum }: { radius?: number; rundum?
  * es nicht gibt), darin die App und darüber die Filterflächen.
  */
 export const FarbfilterRahmen = ({ children }: { children: React.ReactNode }) => {
+  useFarbthema();
   const { bereit } = useFarbfilter();
   return (
     <View style={styles.rahmen} collapsable={false}>

@@ -1,7 +1,7 @@
 import React from 'react';
 import { View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { colors } from '../constants/design';
+import { useFarbthema, colors } from '../constants/design';
 
 /*
  * Die Beitragsglocke: an in Markenfarbe, aus mit rotem Strich.
@@ -36,6 +36,7 @@ export function Glocke({
   /** Hintergrund hinter der Glocke. Ohne Angabe (z. B. über einem Video) kein Rand. */
   grund?: string;
 }) {
+  useFarbthema();
   const laenge = Math.round(groesse * 0.8);
   const strich = (dicke: number, farbe: string) => (
     <View

@@ -1,8 +1,9 @@
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { Text } from './AppText';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Druck } from './Druck';
-import { colors, radius, spacing, themenStyles, typography } from '../constants/design';
+import { useFarbthema, colors, radius, spacing, themenStyles, typography } from '../constants/design';
 
 /*
  * Einstellungen 16.11., Kasten 1.1 und 1.5 (Henrik): „Finde ein einheitliches
@@ -20,15 +21,24 @@ import { colors, radius, spacing, themenStyles, typography } from '../constants/
  * .einst-wahl, .einst-hinweis in web/public/styles.css.
  */
 
-export const Karte = ({ children }: { children: React.ReactNode }) => <View style={styles.karte}>{children}</View>;
+export const Karte = ({ children }: { children: React.ReactNode }) => {
+  useFarbthema();
+  return <View style={styles.karte}>{children}</View>;
+};
 
-export const Gruppentitel = ({ children }: { children: React.ReactNode }) => (
-  <Text style={styles.gruppentitel} accessibilityRole="header">
-    {children}
-  </Text>
-);
+export const Gruppentitel = ({ children }: { children: React.ReactNode }) => {
+  useFarbthema();
+  return (
+    <Text style={styles.gruppentitel} accessibilityRole="header">
+      {children}
+    </Text>
+  );
+};
 
-export const Hinweis = ({ children }: { children: React.ReactNode }) => <Text style={styles.hinweis}>{children}</Text>;
+export const Hinweis = ({ children }: { children: React.ReactNode }) => {
+  useFarbthema();
+  return <Text style={styles.hinweis}>{children}</Text>;
+};
 
 interface AuswahlProps {
   label: string;
@@ -40,28 +50,31 @@ interface AuswahlProps {
   testID?: string;
 }
 
-export const AuswahlZeile = ({ label, hinweis, gewaehlt, onPress, letzte, testID }: AuswahlProps) => (
-  <Druck
-    style={({ pressed }) => [styles.zeile, pressed && styles.gedrueckt]}
-    onPress={onPress}
-    accessibilityRole="radio"
-    accessibilityState={{ checked: gewaehlt }}
-    accessibilityLabel={hinweis ? `${label}. ${hinweis}` : label}
-    testID={testID}
-  >
-    <View style={[styles.innen, !letzte && styles.trenner]}>
-      <View style={styles.text}>
-        <Text style={[styles.label, gewaehlt && styles.labelAn]}>{label}</Text>
-        {!!hinweis && <Text style={styles.zeilenHinweis}>{hinweis}</Text>}
+export const AuswahlZeile = ({ label, hinweis, gewaehlt, onPress, letzte, testID }: AuswahlProps) => {
+  useFarbthema();
+  return (
+    <Druck
+      style={({ pressed }) => [styles.zeile, pressed && styles.gedrueckt]}
+      onPress={onPress}
+      accessibilityRole="radio"
+      accessibilityState={{ checked: gewaehlt }}
+      accessibilityLabel={hinweis ? `${label}. ${hinweis}` : label}
+      testID={testID}
+    >
+      <View style={[styles.innen, !letzte && styles.trenner]}>
+        <View style={styles.text}>
+          <Text style={[styles.label, gewaehlt && styles.labelAn]}>{label}</Text>
+          {!!hinweis && <Text style={styles.zeilenHinweis}>{hinweis}</Text>}
+        </View>
+        <Ionicons
+          name={gewaehlt ? 'checkmark-circle' : 'ellipse-outline'}
+          size={23}
+          color={gewaehlt ? colors.brand : colors.text3}
+        />
       </View>
-      <Ionicons
-        name={gewaehlt ? 'checkmark-circle' : 'ellipse-outline'}
-        size={23}
-        color={gewaehlt ? colors.brand : colors.text3}
-      />
-    </View>
-  </Druck>
-);
+    </Druck>
+  );
+};
 
 const styles = themenStyles((colors) => ({
   karte: {

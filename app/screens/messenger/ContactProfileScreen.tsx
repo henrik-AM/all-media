@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
+import { Text, TextInput } from '../../components/AppText';
 import { Schalter } from '../../components/Schalter';
 import { Druck } from '../../components/Druck';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -13,7 +14,7 @@ import { SheetRahmen } from '../../components/SheetRahmen';
 import { ActionSheet } from '../../components/ActionSheet';
 import { fotoHochladen } from '../../lib/profilbild';
 import { useProfil } from '../../contexts/ProfilContext';
-import { colors, radius, spacing, themenStyles, typography } from '../../constants/design';
+import { useFarbthema, colors, radius, spacing, themenStyles, typography } from '../../constants/design';
 import { useDaten } from '../../contexts/DatenContext';
 import { useSupabase } from '../../contexts/SupabaseContext';
 import { ladeNachrichten } from '../../lib/daten';
@@ -99,6 +100,7 @@ export const ContactProfileScreen = ({
   onMessengerAntworten,
   onZumMessenger,
 }: Props) => {
+  useFarbthema();
   const imMessenger = bereich === 'messenger';
   const {
     profile: alleProfile,

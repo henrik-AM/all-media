@@ -6,11 +6,11 @@ import {
   Platform,
   ScrollView,
   Share,
-  Text,
-  TextInput,
+
   useWindowDimensions,
   View,
 } from 'react-native';
+import { Text, TextInput } from '../../components/AppText';
 import { Schalter } from '../../components/Schalter';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -21,7 +21,7 @@ import { QrCode } from '../../components/QrCode';
 import { useSupabase } from '../../contexts/SupabaseContext';
 import { fotoHochladen } from '../../lib/profilbild';
 import { SUPABASE_CONFIG } from '../../constants/supabase';
-import { colors, radius, spacing, themenStyles, typography } from '../../constants/design';
+import { useFarbthema, colors, radius, spacing, themenStyles, typography } from '../../constants/design';
 
 // Felder, Grenzen, Texte und Einladungslink — dieselbe Datei liest die Website.
 const Erstellen = require('../../../gemeinsam/erstellen') as typeof import('../../../gemeinsam/erstellen');
@@ -60,6 +60,7 @@ interface Props {
  * Gegenstück: openErstellenSeite() in web/public/app.js.
  */
 export const ErstellenScreen = ({ art, communityName, onClose, onFertig, absenden }: Props) => {
+  useFarbthema();
   const insets = useSafeAreaInsets();
   const { supabase } = useSupabase();
   const istCommunity = art === 'community';

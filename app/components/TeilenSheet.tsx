@@ -1,11 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from './AppText';
 import { Druck } from './Druck';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Avatar } from './Avatar';
 import { SearchBar } from './SearchBar';
 import { SheetRahmen } from './SheetRahmen';
-import { colors, radius, sizes, spacing, themenStyles, typography } from '../constants/design';
+import { useFarbthema, colors, radius, sizes, spacing, themenStyles, typography } from '../constants/design';
 import { useDaten } from '../contexts/DatenContext';
 import { useAktionen } from '../lib/useAktionen';
 import { Chat, Contact } from '../types';
@@ -74,6 +75,7 @@ interface Person {
  * wer den genauen @nutzernamen eingibt.
  */
 export const TeilenSheet = ({ ziel, contacts, titel, bereichFuer, onClose, onSenden, onCommunitys }: Props) => {
+  useFarbthema();
   const { users: alleNutzer, communityChats, chats, gefolgt, communities } = useDaten();
   const aktion = useAktionen();
   const [gewaehlt, setGewaehlt] = useState<string[]>([]);

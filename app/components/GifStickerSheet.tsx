@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
+import { Text } from './AppText';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Druck } from './Druck';
 import { SheetRahmen } from './SheetRahmen';
-import { colors, radius, spacing, themenStyles, typography } from '../constants/design';
+import { useFarbthema, colors, radius, spacing, themenStyles, typography } from '../constants/design';
 import { ausGalerie } from '../lib/aufnehmen';
 import { STICKER } from '../constants/sticker';
 import { Message } from '../types';
@@ -35,6 +36,7 @@ interface Props {
  * Gleiches Blatt auf der Website: openGifSticker() in web/public/app.js.
  */
 export const GifStickerSheet = ({ visible, onClose, onAnhang, onNotice }: Props) => {
+  useFarbthema();
   const [reiter, setReiter] = useState<Reiter>('sticker');
 
   const gifAusGalerie = async () => {
