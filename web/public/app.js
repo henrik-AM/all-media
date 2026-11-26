@@ -759,6 +759,25 @@ function applyTheme() {
   else root.setAttribute('data-theme', state.theme);
 }
 
+const Darstellung = window.Darstellung;
+const schriftWahl = { label: 'Schriftgröße', wahlKey: Darstellung.SCHRIFT_KEY };
+
+function themeIstDunkel() {
+  return state.theme === 'dark' ||
+    (state.theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
+}
+
+function schriftAnwenden(wert) {
+  document.documentElement.style.fontSize = `${Darstellung.faktor(wert) * 100}%`;
+}
+
+function darstellungAnwenden() {
+  const theme = state.einstellungen?.theme;
+  if (theme === 'dark' || theme === 'light' || theme === 'system') state.theme = theme;
+  applyTheme();
+  schriftAnwenden(state.einstellungen?.[Darstellung.SCHRIFT_KEY]);
+}
+
 /* ------------------------------------------------------------------ toast */
 let toastTimer;
 function toast(msg) {
@@ -1007,10 +1026,7 @@ async function bootstrap() {
   // Farbfilter aus dem Konto — der Sofortwert aus dem Browser stand schon
   // seit dem ersten Bildaufbau (farbfilter-start.js).
   window.FarbfilterWeb?.anwenden(state.einstellungen);
-  const design = state.einstellungen?.theme;
-  if (design === 'dark' || design === 'light' || design === 'system') state.theme = design;
-
-  applyTheme();
+  darstellungAnwenden();
   document.body.classList.remove('is-startet');
   praesenzMelden();
   render();
@@ -9221,21 +9237,16 @@ const SETTINGS = [
         fertig: 'Code gesetzt',
       },
       { label: 'Geräteverknüpfung', icon: 'portrait', liste: 'geraete' },
-      { label: 'Dunkles Design', icon: 'moon', toggle: 'theme' },
     ],
   },
-  /*
-   * Kasten 21 (06.10.2026): Farbfilter wie in den Bedienungshilfen von iOS,
-   * Android und Windows — Graustufen, drei Farbsehschwächen, Warmton,
-   * Farbtönung. Ein eigener Abschnitt, damit man ihn über die Sprungleiste
-   * findet; hinter dem einen Punkt steht das Blatt mit Schalter, Filterwahl,
-   * Intensität, Vorschau und Zurücksetzen (openFarbfilter). Gleicher
-   * Abschnitt in der App (SettingsScreen.tsx).
-   */
   {
-    id: 'farbfilter',
-    title: 'Farbfilter',
-    items: [{ label: 'Farbfilter', icon: 'palette', aktion: 'farbfilter' }],
+    id: 'darstellung',
+    title: 'Darstellung',
+    items: [
+      { label: 'Dunkles Design', icon: 'moon', toggle: 'theme' },
+      { label: 'Farbfilter', icon: 'palette', aktion: 'farbfilter' },
+      { ...schriftWahl, icon: 'info', aktion: 'schriftgroesse' },
+    ],
   },
   {
     id: 'konto',
@@ -9356,7 +9367,6 @@ const SETTINGS = [
       { label: 'Zuletzt online', icon: 'eye', sichtbar: 'onlinestatus' },
       { label: 'Mit Enter senden', icon: 'send', toggle: 'entersenden' },
       { label: 'Chat-Hintergrund', icon: 'image', wahlKey: 'chatHintergrund', wahl: ['Hell', 'Dunkel', 'Farbverlauf'], standard: 'Hell' },
-      { label: 'Schriftgröße', icon: 'info', wahlKey: 'schriftgroesse', wahl: ['Klein', 'Mittel', 'Groß'], standard: 'Mittel' },
       { label: 'Wer darf mich zu Gruppen hinzufügen', icon: 'people', wahlKey: 'gruppenHinzufuegen', wahl: ['Alle', 'Meine Kontakte', 'Niemand'], standard: 'Meine Kontakte' },
       { label: 'Selbstlöschende Nachrichten', icon: 'clock', wahlKey: 'selbstloeschend', wahl: ['Aus', 'Nach 24 Stunden', 'Nach 7 Tagen', 'Nach 90 Tagen'], standard: 'Aus' },
       { label: 'Chat-Verlauf sichern', icon: 'bookmark', aktion: 'sicherung' },
@@ -9594,6 +9604,7 @@ document.addEventListener('visibilitychange', () => {
   void einstellungenHolen().then(() => {
     // Der Farbfilter gilt überall, nicht nur auf der Einstellungsseite.
     window.FarbfilterWeb?.anwenden(state.einstellungen);
+    darstellungAnwenden();
     /* Nur neu zeichnen, wenn die Einstellungsseite offen ist: sonst reisst
        ein Neuaufbau den Nutzer aus dem, was er gerade tut. */
     if (state.area === 'settings') renderSettings();
@@ -10411,6 +10422,50 @@ function einstellung(punkt) {
   return gespeichert && (!punkt.wahl || punkt.wahl.includes(gespeichert)) ? gespeichert : punkt.standard || '';
 }
 
+function openSchriftgroesse() {
+  const stufen = Darstellung.STUFEN;
+  const index = Darstellung.stufe(einstellung(schriftWahl));
+  openSheet(schriftWahl.label, `<div class="sheet__body schriftgroesse">
+    <div class="schriftgroesse__vorschau">
+      <strong>Schriftvorschau</strong>
+      <p>So sieht Text in All Media aus.</p>
+    </div>
+    <label for="schriftstufe">Schriftgröße</label>
+    <output id="schriftwert" for="schriftstufe">${esc(stufen[index])}</output>
+    <input id="schriftstufe" type="range" min="0" max="${stufen.length - 1}" step="1"
+      value="${index}" aria-valuetext="${esc(stufen[index])}">
+    <div class="schriftgroesse__enden" aria-hidden="true">
+      <span>${stufen[0]}</span><span>${stufen.at(-1)}</span>
+    </div>
+  </div>`, (sheet) => {
+    const regler = sheet.querySelector('#schriftstufe');
+    const ausgabe = sheet.querySelector('#schriftwert');
+    const anzeigen = (wert) => {
+      ausgabe.textContent = wert;
+      regler.setAttribute('aria-valuetext', wert);
+      schriftAnwenden(wert);
+    };
+    regler.addEventListener('input', () => anzeigen(stufen[regler.valueAsNumber]));
+    regler.addEventListener('change', async () => {
+      const lauf = einstellungSetzen(schriftWahl, stufen[regler.valueAsNumber]);
+      const nr = einstellungSchreibNr[Darstellung.SCHRIFT_KEY];
+      await lauf;
+      if (nr !== einstellungSchreibNr[Darstellung.SCHRIFT_KEY]) return;
+      const index = Darstellung.stufe(einstellung(schriftWahl));
+      if (!regler.isConnected && state.area === 'settings') renderSettings();
+      if (regler.isConnected) regler.value = index;
+      anzeigen(stufen[index]);
+    });
+  }, {
+    schliessen: true,
+    beimSchliessen: () => {
+      schriftAnwenden(einstellung(schriftWahl));
+      if (state.area === 'settings') renderSettings();
+    },
+  });
+}
+
+
 // Kasten E16-1.6 (Gegenprüfung R2/R3): je Schlüssel zählt nur der jüngste Schreibvorgang;
 // Schreibvorgänge laufen nacheinander, beide Privatprofil-Schalter teilen sich die Reihe.
 const einstellungSchreibNr = {};
@@ -10965,6 +11020,7 @@ function openEinstellung(punkt, nachher) {
    */
   if (punkt.aktion === 'profilseite') return openProfilSeite();
   if (punkt.aktion === 'farbfilter') return openFarbfilter();
+  if (punkt.aktion === 'schriftgroesse') return openSchriftgroesse();
   if (punkt.aktion === 'spendencode') return spendenweg(null, 'code');
   if (punkt.aktion === 'zahlungsmethoden') return spendenweg(null, 'methoden');
   if (punkt.aktion === 'lenkung') return openLenkung();
@@ -11186,7 +11242,7 @@ function renderSettings() {
 
   const itemHtml = (it, sektionId) => {
     if (it.toggle) {
-      const on = it.toggle === 'theme' ? state.theme === 'dark' : schalterAn(it.toggle);
+      const on = it.toggle === 'theme' ? themeIstDunkel() : schalterAn(it.toggle);
       return `<div class="item einst-zeile">
         <span class="item__icon">${ICONS[it.icon]}</span>
         <span class="item__label">${esc(it.label)}</span>
@@ -11199,6 +11255,8 @@ function renderSettings() {
       ? einstellung(it)
       : it.sichtbar
       ? sichtText(it.sichtbar)
+      : it.aktion === 'schriftgroesse'
+      ? Darstellung.STUFEN[Darstellung.stufe(einstellung(schriftWahl))]
       : it.aktion === 'farbfilter' && window.Farbfilter
       ? window.Farbfilter.statusText(window.Farbfilter.lesen(einstellungenLaden()))
       : it.aktion === 'entsperrcode' && bz.stand
@@ -11400,18 +11458,26 @@ function renderSettings() {
     b.addEventListener('click', () => {
       const key = b.dataset.toggle;
       if (key === 'theme') {
-        state.theme = state.theme === 'dark' ? 'light' : 'dark';
-        localStorage.setItem('am-theme', state.theme);
-        applyTheme();
-        b.classList.toggle('is-on');
-        /*
-         * Zusaetzlich ins Konto. Der localStorage bleibt der Sofortwert fuer
-         * den naechsten Seitenaufbau, aber mitwandern auf Telefon und zweites
-         * Geraet kann das Design nur ueber user_settings. Der Wert ist
-         * 'dark'/'light' und nicht 'an'/'aus', weil 'system' als dritte
-         * Moeglichkeit vorgesehen ist (applyTheme).
-         */
-        void einstellungSetzen({ label: 'theme', wahlKey: 'theme' }, state.theme);
+        const vorher = state.theme;
+        const neu = themeIstDunkel() ? 'light' : 'dark';
+        const anzeigen = (theme) => {
+          state.theme = theme;
+          applyTheme();
+          const dunkel = themeIstDunkel();
+          b.classList.toggle('is-on', dunkel);
+          b.setAttribute('aria-checked', String(dunkel));
+        };
+
+        anzeigen(neu);
+        const lauf = einstellungSetzen({ label: 'Dunkles Design', wahlKey: 'theme' }, neu);
+        const nr = einstellungSchreibNr.theme;
+        void lauf.then((ok) => {
+          if (nr !== einstellungSchreibNr.theme) return;
+          anzeigen(state.einstellungen?.theme || vorher);
+          if (ok) {
+            try { localStorage.setItem('am-theme', state.theme); } catch { /* Speichern deaktiviert. */ }
+          }
+        });
         return;
       }
 
