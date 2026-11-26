@@ -72,11 +72,11 @@ const ZIEL = process.env.ZIEL || 'http://localhost:3000/';
 
   console.log('\nEinstellungen');
 
-  // Seit Kasten 21 und 22 (06.10.2026) elf: „Farbfilter" nach „Allgemein", dazu „Bildschirmzeit".
+  // E16-2: „Darstellung“ ersetzt den bisherigen Abschnitt „Farbfilter“.
   await pruefe('Die Sprungleiste zeigt alle elf Abschnitte', async () => {
     const pillen = await page.$$eval('.pill', (els) => els.map((e) => e.textContent));
     if (pillen.length !== 11 || !pillen.includes('Bildschirmzeit')) throw new Error(pillen.join(' | '));
-    if (pillen[1] !== 'Farbfilter') throw new Error(pillen.join(' | '));
+    if (pillen[1] !== 'Darstellung') throw new Error(pillen.join(' | '));
     if (pillen[0] !== 'Allgemein') throw new Error(pillen.join(' | '));
   });
 
