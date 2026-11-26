@@ -4,8 +4,9 @@ import { Text, TextInput } from './AppText';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useSupabase } from '../contexts/SupabaseContext';
 import { Druck } from './Druck';
+import { GeburtsdatumWalzen } from './GeburtsdatumWalzen';
 import { RechtstextSheet } from './RechtstextSheet';
-import { Alter, NeuesKonto, Telefon, datumTippen, namensZeile, useNamensStand } from '../lib/registrierung';
+import { Alter, NeuesKonto, Telefon, namensZeile, useNamensStand } from '../lib/registrierung';
 import { useFarbthema, colors, radius, spacing, themenStyles, typography } from '../constants/design';
 
 interface Props {
@@ -16,13 +17,14 @@ interface Props {
   gesperrt?: boolean;
   /** Im Anmeldebildschirm steht die Nummer schon oben, wenn man über „Telefon" kam. */
   ohneTelefon?: boolean;
+  elternSchritt?: boolean;
 }
 
 /**
  * Die Felder, die jedes neue Konto braucht — an beiden Stellen, an denen die
  * App eines anlegt. Die Regeln dahinter stehen in lib/registrierung.ts.
  */
-export const RegistrierFelder = ({ konto, aendern, variante, gesperrt, ohneTelefon }: Props) => {
+export const RegistrierFelder = ({ konto, aendern, variante, gesperrt, ohneTelefon, elternSchritt }: Props) => {
   useFarbthema();
   const { supabase } = useSupabase();
   const name = namensZeile(useNamensStand(supabase, konto.handle));
@@ -58,6 +60,7 @@ export const RegistrierFelder = ({ konto, aendern, variante, gesperrt, ohneTelef
 
   return (
     <>
+      {!elternSchritt && <>
       {feld(
         'at-outline',
         'Benutzername',
@@ -91,29 +94,17 @@ export const RegistrierFelder = ({ konto, aendern, variante, gesperrt, ohneTelef
           />
         )}
 
-      {feld(
-        'calendar-outline',
-        'Geburtsdatum',
-        <TextInput
-          style={eingabeStil}
-          value={konto.geburtsdatum}
-          onChangeText={(t) => aendern({ geburtsdatum: datumTippen(t) })}
-          placeholder={variante === 'anmeldung' ? 'Geburtsdatum (TT.MM.JJJJ)' : 'TT.MM.JJJJ'}
-          placeholderTextColor={colors.text3}
-          keyboardType="number-pad"
-          maxLength={10}
-          editable={!gesperrt}
-          accessibilityLabel="Geburtsdatum"
-        />,
-        // Den Fehler erst zeigen, wenn das Datum vollständig getippt ist.
-        konto.geburtsdatum.length === 10 && datumFehlt
-          ? { text: datumFehlt, gut: false }
-          : hinweis
-          ? { text: hinweis, gut: einordnung?.stufe !== 'verboten' }
-          : undefined
-      )}
+        <View style={variante === 'blatt' ? styles.blattFeld : undefined}>
+          <GeburtsdatumWalzen wert={konto.geburtsdatum} aendern={(geburtsdatum) => aendern({ geburtsdatum })} gesperrt={gesperrt} />
+          {konto.geburtsdatum && datumFehlt ? (
+            <Text style={[styles.zeile, { color: colors.danger }]}>{datumFehlt}</Text>
+          ) : einordnung?.stufe === 'verboten' ? (
+            <Text style={[styles.zeile, { color: colors.danger }]}>{hinweis}</Text>
+          ) : null}
+        </View>
+      </>}
 
-      {einordnung?.stufe === 'eltern' &&
+      {elternSchritt && einordnung?.stufe === 'eltern' &&
         feld(
           'people-outline',
           'Telefonnummer deines Elternteils',

@@ -5692,3 +5692,44 @@ body:has(.erstellseite) .toast { bottom: calc(84px + env(safe-area-inset-bottom,
 .schriftgroesse__vorschau p { margin: 6px 0 0; font-size: .875rem; }
 .schriftgroesse input { width: 100%; margin: 0; accent-color: var(--brand); }
 .schriftgroesse__enden { display: flex; justify-content: space-between; gap: 12px; }
+.geburtswalzen {
+  border: 0;
+  padding: 0;
+  margin: 12px 0;
+  min-inline-size: 0;
+}
+.geburtswalzen__reihe {
+  display: flex;
+  gap: 8px;
+}
+.geburtswalzen__spalte {
+  flex: 1;
+  min-width: 0;
+  text-align: center;
+}
+.geburtswalze {
+  display: flex;
+  flex-direction: column;
+  height: 120px;
+  box-sizing: border-box;
+  padding-block: 40px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  scroll-snap-type: y mandatory;
+  scroll-padding-block: 40px;
+  border-radius: 12px;
+  background: linear-gradient(to bottom, var(--surface-2) 33.33%, var(--surface-3) 33.33% 66.66%, var(--surface-2) 66.66%);
+}
+.geburtswalze__wert {
+  flex: 0 0 40px;
+  border: 0;
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  scroll-snap-align: center;
+}
+.geburtswalze__wert[aria-current="true"] {
+  color: var(--text);
+  font-weight: 700;
+}

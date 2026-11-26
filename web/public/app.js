@@ -12877,6 +12877,22 @@ function openKontoWechsel() {
     </div>`;
 
   /* Neues Profil, Schritt 2: E-Mail und Telefonnummer. */
+  const datumTeile = { Tag: 0, Monat: 0, Jahr: 0 };
+  const aktuelleJahr = new Date().getFullYear();
+  const kalenderTage = () => datumTeile.Monat
+    ? new Date(datumTeile.Jahr || 2000, datumTeile.Monat, 0).getDate()
+    : 31;
+  const walzenWerte = {
+    Tag: () => Array.from({ length: kalenderTage() }, (_, i) => i + 1),
+    Monat: () => Array.from({ length: 12 }, (_, i) => i + 1),
+    Jahr: () => Array.from({ length: window.Alter.HOECHSTALTER + 2 }, (_, i) => aktuelleJahr - i),
+  };
+  const walzenOptionen = (teil) => [0, ...walzenWerte[teil]()].map((n) =>
+    `<button type="button" class="geburtswalze__wert" data-datum-wert="${n}"
+       tabindex="${datumTeile[teil] === n ? 0 : -1}"
+       aria-current="${datumTeile[teil] === n}">${n || '–'}</button>`
+  ).join('');
+
   const formularNeuMail = () => `
     <div class="sheet__erklaerung">
       Dein Benutzername ist <strong>@${esc(zustand.benutzername.replace(/^@+/, ''))}</strong>.
@@ -12898,17 +12914,19 @@ function openKontoWechsel() {
     </div>
     <!-- Pflichtfeld (Henrik 22.09.2026): die Altersgrenze hängt am Land der
          Nummer. Gleiche Felder in app/components/RegistrierFelder.tsx. -->
-    <div class="sheet__field">
-      <label class="sheet__label" for="kontoGeburt">Geburtsdatum</label>
-      <input id="kontoGeburt" type="date" value="${esc(zustand.geburtsdatum)}"
-             max="${new Date().toISOString().slice(0, 10)}" autocomplete="bday" />
+    <fieldset class="geburtswalzen">
+      <legend class="sheet__label">Geburtsdatum</legend>
+      <div class="geburtswalzen__reihe">
+        ${Object.keys(datumTeile).map((teil) => `
+          <div class="geburtswalzen__spalte">
+            <span class="sheet__label" id="geburt${teil}">${teil}</span>
+            <div class="geburtswalze" role="group" aria-labelledby="geburt${teil}" data-datum-teil="${teil}">
+              ${walzenOptionen(teil)}
+            </div>
+          </div>`).join('')}
+      </div>
       <div class="sheet__fussnote" id="kontoAlterHinweis" aria-live="polite"></div>
-    </div>
-    <div class="sheet__field" id="kontoElternFeld" hidden>
-      <label class="sheet__label" for="kontoEltern">Telefonnummer deines Elternteils</label>
-      <input id="kontoEltern" type="tel" placeholder="0151 2345678" value="${esc(zustand.eltern)}" autocomplete="off" />
-      <div class="sheet__fussnote">Bis dein Elternteil zustimmt, bleibt dein Konto gesperrt.</div>
-    </div>
+    </fieldset>
     <!-- Kasten RS 1 (24.10.2026): Zustimmung, nie vorbelegt. Gleiches Häkchen
          in app/components/RegistrierFelder.tsx. Die Texte öffnen ohne Anmeldung
          unter /recht/<id> (web/server/app.js). -->
@@ -12921,7 +12939,19 @@ function openKontoWechsel() {
     </label>
     ${hinweis()}
     <div class="sheet__footer">
-      <button class="prof__btn is-primary" id="kontoOk">neues Konto erstellen</button>
+      <button class="prof__btn is-primary" id="kontoOk">Weiter</button>
+    </div>`;
+
+  const formularEltern = () => `
+    <div class="sheet__field" id="kontoElternFeld">
+      <label class="sheet__label" for="kontoEltern">Telefonnummer deines Elternteils</label>
+      <input id="kontoEltern" type="tel" placeholder="0151 2345678" value="${esc(zustand.eltern)}" autocomplete="off" />
+      <div class="sheet__fussnote">Bis dein Elternteil zustimmt, bleibt dein Konto gesperrt.</div>
+    </div>
+    ${hinweis()}
+    <div class="sheet__footer">
+      <button class="prof__btn" type="button" id="kontoElternZurueck">Zurück</button>
+      <button class="prof__btn is-primary" type="button" id="kontoOk">Konto erstellen</button>
     </div>`;
 
   const formular = () =>
@@ -12929,7 +12959,7 @@ function openKontoWechsel() {
       ? formularAnmelden()
       : zustand.ansicht === 'neu'
       ? formularNeu()
-      : formularNeuMail();
+      : zustand.ansicht === 'neu-eltern' ? formularEltern() : formularNeuMail();
 
   const titel = () =>
     zustand.ansicht === 'liste'
@@ -12938,7 +12968,7 @@ function openKontoWechsel() {
       ? 'bei bestehendem Konto anmelden'
       : zustand.ansicht === 'neu'
       ? 'neues Profil erstellen'
-      : 'registriere deine E-Mail';
+      : zustand.ansicht === 'neu-eltern' ? 'Erziehungsberechtigte Person' : 'Kontaktdaten und Geburtsdatum';
 
   openSheet('Konto wechseln', liste(), (sheet, close) => {
     const neuZeichnen = () => {
@@ -12982,11 +13012,9 @@ function openKontoWechsel() {
       const m = sheet.querySelector('#kontoMail');
       const p = sheet.querySelector('#kontoPass');
       const t = sheet.querySelector('#kontoTelefon');
-      const g = sheet.querySelector('#kontoGeburt');
       const e = sheet.querySelector('#kontoEltern');
       const z = sheet.querySelector('#kontoZustimmung');
       if (z) zustand.zustimmung = z.checked;
-      if (g) zustand.geburtsdatum = g.value;
       if (e) zustand.eltern = e.value;
       if (k) zustand.kennung = k.value;
       if (b) zustand.benutzername = b.value;
@@ -13049,6 +13077,16 @@ function openKontoWechsel() {
       // Doppelvergabe die Datenbank in registrieren().
       const grundTelefon = window.Telefon.pruefe(zustand.telefon);
       if (grundTelefon) return meldung(grundTelefon + '.');
+
+      const datumGrund = window.Alter.pruefe(zustand.geburtsdatum);
+      if (datumGrund) return meldung(datumGrund);
+      const alter = window.Alter.einordnen(zustand.geburtsdatum, zustand.telefon);
+      if (alter.stufe === 'verboten') return meldung(window.Alter.hinweis(alter));
+      if (!zustand.zustimmung) return meldung('Bitte stimme den Nutzungsbedingungen und Community-Richtlinien zu.');
+      if (alter.stufe === 'eltern' && zustand.ansicht !== 'neu-eltern') {
+        zustand.ansicht = 'neu-eltern';
+        return meldung('', '');
+      }
 
       const fertig = arbeitet('Konto wird erstellt…');
       const ergebnis = await window.Anmeldung.registrieren({
@@ -13135,17 +13173,65 @@ function openKontoWechsel() {
       }, 500);
     };
 
-    /* Unter dem Datum: was es für das Land der Nummer heißt. */
     const alterZeigen = () => {
-      const datum = sheet.querySelector('#kontoGeburt')?.value || '';
-      const telefon = sheet.querySelector('#kontoTelefon')?.value || '';
       const zeile = sheet.querySelector('#kontoAlterHinweis');
-      const eltern = sheet.querySelector('#kontoElternFeld');
-      if (!zeile || !eltern) return;
-      const e = datum && !window.Alter.pruefe(datum) ? window.Alter.einordnen(datum, telefon) : null;
-      zeile.textContent = e ? window.Alter.hinweis(e) : '';
-      zeile.classList.toggle('is-fehler', e?.stufe === 'verboten');
-      eltern.hidden = e?.stufe !== 'eltern';
+      if (!zeile) return;
+      const datum = zustand.geburtsdatum;
+      const telefon = sheet.querySelector('#kontoTelefon')?.value || '';
+      const fehler = datum && window.Alter.pruefe(datum);
+      const alter = datum && !fehler ? window.Alter.einordnen(datum, telefon) : null;
+      zeile.textContent = fehler || (alter?.stufe === 'verboten' ? window.Alter.hinweis(alter) : '');
+      zeile.classList.toggle('is-fehler', Boolean(zeile.textContent));
+    };
+
+    const walzenBinden = () => {
+      const walzen = [...sheet.querySelectorAll('[data-datum-teil]')];
+      const hoehe = 40;
+      const zentrieren = (walze) => {
+        const index = [...walze.children].findIndex((knopf) => knopf.getAttribute('aria-current') === 'true');
+        walze.scrollTop = Math.max(0, index) * hoehe;
+      };
+      const waehlen = (walze, knopf, fokus) => {
+        if (!knopf) return;
+        const teil = walze.dataset.datumTeil;
+        const wert = Number(knopf.dataset.datumWert);
+        if (datumTeile[teil] !== wert) {
+          datumTeile[teil] = wert;
+          if (teil !== 'Tag') {
+            datumTeile.Tag = Math.min(datumTeile.Tag, kalenderTage());
+            const tage = walzen[0];
+            tage.innerHTML = walzenOptionen('Tag');
+            zentrieren(tage);
+          }
+          for (const option of walze.children) {
+            const aktiv = option === knopf;
+            option.setAttribute('aria-current', String(aktiv));
+            option.tabIndex = aktiv ? 0 : -1;
+          }
+          const { Tag, Monat, Jahr } = datumTeile;
+          const zwei = (n) => String(n).padStart(2, '0');
+          zustand.geburtsdatum = Tag && Monat && Jahr ? `${Jahr}-${zwei(Monat)}-${zwei(Tag)}` : '';
+          alterZeigen();
+        }
+        if (fokus) {
+          knopf.focus({ preventScroll: true });
+          zentrieren(walze);
+        }
+      };
+      for (const walze of walzen) {
+        let uhr;
+        zentrieren(walze);
+        walze.addEventListener('click', (e) => waehlen(walze, e.target.closest('[data-datum-wert]'), true));
+        walze.addEventListener('keydown', (e) => {
+          if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+          e.preventDefault();
+          waehlen(walze, e.key === 'ArrowDown' ? e.target.nextElementSibling : e.target.previousElementSibling, true);
+        });
+        walze.addEventListener('scroll', () => {
+          clearTimeout(uhr);
+          uhr = setTimeout(() => waehlen(walze, walze.children[Math.round(walze.scrollTop / hoehe)], false), 120);
+        });
+      }
     };
 
     const binden = () => {
@@ -13235,16 +13321,21 @@ function openKontoWechsel() {
 
       const benutzer = sheet.querySelector('#kontoBenutzer');
       benutzer?.addEventListener('input', () => namenPruefen(benutzer));
-      ['#kontoGeburt', '#kontoTelefon'].forEach((id) =>
-        sheet.querySelector(id)?.addEventListener('input', alterZeigen)
-      );
+      sheet.querySelector('#kontoTelefon')?.addEventListener('input', alterZeigen);
+      sheet.querySelector('#kontoElternZurueck')?.addEventListener('click', () => {
+        merken();
+        zustand.ansicht = 'neu-mail';
+        meldung('', '');
+      });
+      walzenBinden();
       alterZeigen();
 
       // Der erste Schritt gehoert dem Benutzernamen: Feld gleich scharf stellen.
       const zuerst =
         sheet.querySelector('#kontoBenutzer') ||
         sheet.querySelector('#kontoKennung') ||
-        sheet.querySelector('#kontoMail');
+        sheet.querySelector('#kontoMail') ||
+        sheet.querySelector('#kontoEltern');
       zuerst?.focus();
     };
 

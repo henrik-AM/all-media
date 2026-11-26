@@ -16,7 +16,7 @@ import { Avatar } from './Avatar';
 import { AuthContext } from '../contexts/AuthContext';
 import { PASSWORT_REGEL, passwortPruefen } from '../lib/supabaseAuth';
 import { useSupabase } from '../contexts/SupabaseContext';
-import { NeuesKonto, neuesKontoPruefen } from '../lib/registrierung';
+import { Alter, NeuesKonto, Telefon, neuesKontoPruefen } from '../lib/registrierung';
 import { RegistrierFelder } from './RegistrierFelder';
 import { useFarbthema, colors, radius, sizes, spacing, themenStyles, typography } from '../constants/design';
 
@@ -49,6 +49,7 @@ export const KontoWechsel = ({ visible, onClose, onNotice }: Props) => {
   const [arbeitet, setArbeitet] = useState(false);
   // Fehler stehen im Blatt: onNotice zeigt den Toast des Hauptscreens, und
   // der liegt hinter dem Modal (26.09.2026 im Simulator gesehen).
+  const [elternSchritt, setElternSchritt] = useState(false);
   const [meldung, setMeldung] = useState('');
   const { supabase } = useSupabase();
 
@@ -58,6 +59,7 @@ export const KontoWechsel = ({ visible, onClose, onNotice }: Props) => {
     setPasswort('');
     setName('');
     setNeu(leer);
+    setElternSchritt(false);
     setMeldung('');
     onClose();
   };
@@ -123,6 +125,10 @@ export const KontoWechsel = ({ visible, onClose, onNotice }: Props) => {
   };
 
   const neuErstellen = async () => {
+    if (!elternSchritt) {
+      const grund = Telefon.pruefe(neu.telefon) || Alter.pruefe(neu.geburtsdatum);
+      if (grund) return setMeldung(grund);
+    }
     if (!name.trim()) return setMeldung('Bitte einen Namen eingeben');
     if (!email.trim()) return setMeldung('Bitte E-Mail eingeben');
     // Die Regel steht in gemeinsam/passwort.js — dieselbe, die Supabase
@@ -136,6 +142,11 @@ export const KontoWechsel = ({ visible, onClose, onNotice }: Props) => {
      * dieselben Pflichtfelder wie im Anmeldebildschirm — lib/registrierung.ts.
      */
     setMeldung('');
+    if (!elternSchritt && Alter.einordnen(neu.geburtsdatum, neu.telefon).stufe === 'eltern') {
+      if (!neu.zustimmung) return setMeldung('Bitte stimme den Nutzungsbedingungen und Community-Richtlinien zu.');
+      setElternSchritt(true);
+      return;
+    }
     const konto: NeuesKonto = { ...neu, name: name.trim() };
     setArbeitet(true);
     try {
@@ -165,12 +176,12 @@ export const KontoWechsel = ({ visible, onClose, onNotice }: Props) => {
 
           <View style={styles.head}>
             {ansicht !== 'liste' && (
-              <Druck onPress={() => { setAnsicht('liste'); setMeldung(''); }} hitSlop={8} style={styles.back}>
+              <Druck onPress={() => { elternSchritt ? setElternSchritt(false) : setAnsicht('liste'); setMeldung(''); }} hitSlop={8} style={styles.back}>
                 <Ionicons name="arrow-back" size={20} color={colors.text} />
               </Druck>
             )}
             <Text style={styles.title}>
-              {ansicht === 'liste' ? 'Konto wechseln' : ansicht === 'anmelden' ? 'Konto anmelden' : 'Neues Konto'}
+              {ansicht === 'liste' ? 'Konto wechseln' : ansicht === 'anmelden' ? 'Konto anmelden' : elternSchritt ? 'Erziehungsberechtigte Person' : 'Neues Konto'}
             </Text>
           </View>
 
@@ -250,7 +261,7 @@ export const KontoWechsel = ({ visible, onClose, onNotice }: Props) => {
             </ScrollView>
           ) : (
             <ScrollView keyboardShouldPersistTaps="handled" bounces={false}>
-              {ansicht === 'neu' && (
+              {ansicht === 'neu' && !elternSchritt && (
                 <View style={styles.feld}>
                   <Text style={styles.label}>Name</Text>
                   <TextInput
@@ -270,9 +281,11 @@ export const KontoWechsel = ({ visible, onClose, onNotice }: Props) => {
                   konto={neu}
                   aendern={(teil) => setNeu((v) => ({ ...v, ...teil }))}
                   gesperrt={arbeitet}
+                  elternSchritt={elternSchritt}
                 />
               )}
 
+              {!elternSchritt && <>
               <View style={styles.feld}>
                 <Text style={styles.label}>E-Mail</Text>
                 <TextInput
@@ -302,6 +315,8 @@ export const KontoWechsel = ({ visible, onClose, onNotice }: Props) => {
                 {ansicht === 'neu' && <Text style={styles.hinweis}>{PASSWORT_REGEL}.</Text>}
               </View>
 
+              </>}
+
               {meldung ? (
                 <Text style={styles.fehler} accessibilityLiveRegion="polite">
                   {meldung}
@@ -315,7 +330,7 @@ export const KontoWechsel = ({ visible, onClose, onNotice }: Props) => {
                   disabled={arbeitet}
                 >
                   <Text style={styles.buttonText}>
-                    {ansicht === 'neu' ? 'Konto erstellen' : 'Anmelden'}
+                    {ansicht === 'neu' ? (elternSchritt ? 'Konto erstellen' : 'Weiter') : 'Anmelden'}
                   </Text>
                 </Druck>
               </View>

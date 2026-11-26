@@ -16,7 +16,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AuthContext } from '../contexts/AuthContext';
 import { useSupabase } from '../contexts/SupabaseContext';
 import { PASSWORT_REGEL, passwortPruefen } from '../lib/supabaseAuth';
-import { NeuesKonto, Telefon, neuesKontoPruefen } from '../lib/registrierung';
+import { Alter, NeuesKonto, Telefon, neuesKontoPruefen } from '../lib/registrierung';
 import { RegistrierFelder } from '../components/RegistrierFelder';
 import { RechtstextSheet } from '../components/RechtstextSheet';
 import { useFarbthema, brandGradient, colors, radius, shadow, spacing, themenStyles, typography } from '../constants/design';
@@ -31,6 +31,7 @@ export const LoginScreen = ({ authMethod: initialMethod = 'email', onBack }: Pro
   const [screen, setScreen] = useState<'choose' | 'auth'>('choose');
   const [currentMethod, setCurrentMethod] = useState<'email' | 'phone' | 'google' | 'apple'>(initialMethod);
   const [mode, setMode] = useState<'login' | 'register' | 'reset'>('login');
+  const [elternSchritt, setElternSchritt] = useState(false);
   const [resetStage, setResetStage] = useState<'email' | 'code' | 'password'>('email');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
@@ -195,6 +196,17 @@ export const LoginScreen = ({ authMethod: initialMethod = 'email', onBack }: Pro
       return setError('Bitte Passwort eingeben');
     }
 
+    if (mode === 'register' && !elternSchritt) {
+      const grund = Telefon.pruefe(phone) || Alter.pruefe(neu.geburtsdatum);
+      if (grund) return setError(grund);
+      if (Alter.einordnen(neu.geburtsdatum, phone).stufe === 'eltern') {
+        if (!neu.zustimmung) return setError('Bitte stimme den Nutzungsbedingungen und Community-Richtlinien zu.');
+        setError(null);
+        setElternSchritt(true);
+        return;
+      }
+    }
+
     /*
      * Beim Anlegen sind Benutzername, Telefonnummer und Geburtsdatum Pflicht
      * (Henrik 07.09. und 22.09.2026).
@@ -245,6 +257,11 @@ export const LoginScreen = ({ authMethod: initialMethod = 'email', onBack }: Pro
   };
 
   const backToChoose = () => {
+    if (elternSchritt) {
+      setElternSchritt(false);
+      setError(null);
+      return;
+    }
     setScreen('choose');
     setMode('login');
     setError(null);
@@ -322,6 +339,8 @@ export const LoginScreen = ({ authMethod: initialMethod = 'email', onBack }: Pro
           <Druck
             style={styles.backButton}
             onPress={backToChoose}
+            accessibilityRole="button"
+            accessibilityLabel="Zurück"
             hitSlop={10}
           >
             <Ionicons name="arrow-back" size={24} color={colors.text} />
@@ -329,10 +348,10 @@ export const LoginScreen = ({ authMethod: initialMethod = 'email', onBack }: Pro
 
           <Text style={styles.title}>All Media</Text>
           <Text style={styles.subtitle}>
-            {mode === 'login' ? 'Willkommen zurück' : mode === 'register' ? 'Konto erstellen' : 'Passwort zurücksetzen'}
+            {mode === 'login' ? 'Willkommen zurück' : mode === 'register' ? (elternSchritt ? 'Erziehungsberechtigte Person' : 'Konto erstellen') : 'Passwort zurücksetzen'}
           </Text>
 
-          {currentMethod === 'email' ? (
+          {!elternSchritt && (currentMethod === 'email' ? (
             <View style={styles.field}>
               <Ionicons name="mail-outline" size={19} color={colors.text3} />
               <TextInput
@@ -365,12 +384,12 @@ export const LoginScreen = ({ authMethod: initialMethod = 'email', onBack }: Pro
             <View style={styles.socialLoginContainer}>
               <Text style={styles.socialLoginLabel}>Wird mit {currentMethod === 'google' ? 'Google' : 'Apple'} verbunden...</Text>
             </View>
-          )}
+          ))}
 
           {/* Wer über „Telefon" ein Konto anlegt, braucht trotzdem eine
               E-Mail — über sie meldet Supabase an. Bis zum 22.09.2026 ging
               hier die Nummer als E-Mail-Adresse an signUp. */}
-          {mode === 'register' && currentMethod === 'phone' && (
+          {!elternSchritt && mode === 'register' && currentMethod === 'phone' && (
             <View style={styles.field}>
               <Ionicons name="mail-outline" size={19} color={colors.text3} />
               <TextInput
@@ -399,11 +418,12 @@ export const LoginScreen = ({ authMethod: initialMethod = 'email', onBack }: Pro
                 setNeu((v) => ({ ...v, ...rest }));
               }}
               gesperrt={loading}
+              elternSchritt={elternSchritt}
               ohneTelefon={currentMethod === 'phone'}
             />
           )}
 
-          {mode !== 'reset' && (currentMethod === 'email' || currentMethod === 'phone') && (
+          {!elternSchritt && mode !== 'reset' && (currentMethod === 'email' || currentMethod === 'phone') && (
             <View style={styles.field}>
               <Ionicons name="lock-closed-outline" size={19} color={colors.text3} />
               <TextInput
@@ -427,7 +447,7 @@ export const LoginScreen = ({ authMethod: initialMethod = 'email', onBack }: Pro
           )}
 
           {/* Beim Anlegen die Regel nennen, statt sie erst beim Absenden zu verraten. */}
-          {mode === 'register' && (currentMethod === 'email' || currentMethod === 'phone') && (
+          {!elternSchritt && mode === 'register' && (currentMethod === 'email' || currentMethod === 'phone') && (
             <Text style={styles.regelHinweis}>
               {PASSWORT_REGEL}. Telefonnummer: {Telefon.REGEL_TEXT}.
             </Text>
@@ -547,7 +567,7 @@ export const LoginScreen = ({ authMethod: initialMethod = 'email', onBack }: Pro
                       : resetStage === 'code'
                       ? 'Code bestätigen'
                       : 'Passwort zurücksetzen'
-                    : (mode === 'login' ? 'Anmelden' : 'Registrieren')}
+                    : (mode === 'login' ? 'Anmelden' : elternSchritt ? 'Konto erstellen' : 'Weiter')}
                 </Text>
               </LinearGradient>
             </Druck>
@@ -571,6 +591,7 @@ export const LoginScreen = ({ authMethod: initialMethod = 'email', onBack }: Pro
             <Druck
               style={styles.switch}
               onPress={() => {
+                setElternSchritt(false);
                 setMode((m) => (m === 'login' ? 'register' : 'login'));
                 setError(null);
               }}
