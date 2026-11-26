@@ -17,7 +17,7 @@ export interface FormularFeld {
   key: string;
   label: string;
   /** 'geheim': verdeckte Eingabe ohne Autokorrektur (Entsperrcode, 17.10.2026). */
-  typ?: 'text' | 'mehrzeilig' | 'zahl' | 'auswahl' | 'geheim';
+  typ?: 'text' | 'mehrzeilig' | 'zahl' | 'telefon' | 'auswahl' | 'geheim';
   platzhalter?: string;
   pflicht?: boolean;
   /**
@@ -197,7 +197,7 @@ export const FormularSheet = ({ visible, title, felder, knopf = 'Fertig', vorbel
                 placeholder={f.platzhalter}
                 placeholderTextColor={colors.text3}
                 /* Mit Komma: „2,50" liess sich auf dem Ziffernblock nicht tippen. */
-                keyboardType={f.typ === 'zahl' ? 'decimal-pad' : 'default'}
+                keyboardType={f.typ === 'zahl' ? 'decimal-pad' : f.typ === 'telefon' ? 'phone-pad' : 'default'}
                 multiline={f.typ === 'mehrzeilig'}
                 secureTextEntry={f.typ === 'geheim'}
                 autoCapitalize={f.typ === 'geheim' ? 'none' : undefined}

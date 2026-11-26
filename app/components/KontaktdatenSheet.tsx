@@ -53,7 +53,7 @@ export function KontaktdatenSheet({ onClose, onNotice }: {
       visible
       title={TITEL}
       felder={[{ key: 'nummer', label: stand.nummer ? 'Neue Telefonnummer' : 'Telefonnummer hinzufügen',
-        platzhalter: Telefon.REGEL_TEXT, pflicht: true }]}
+        typ: 'telefon', platzhalter: Telefon.REGEL_TEXT, pflicht: true }]}
       knopf="Nummer speichern"
       onClose={onClose}
       kopf={

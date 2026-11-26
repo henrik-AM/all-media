@@ -33,14 +33,14 @@ const { chromium } = require('playwright-core');
 const { frage } = require('./_aufraeumen');
 const { schliesse } = require('./_konto');
 const Telefon = require('../../gemeinsam/telefon');
-const { nurTestkonto } = require('./_nur_testkonten');
+const { pruef: pruefadresse } = require('./_kontenpool').konten();
 const { PRUEFKONTO_PASS } = require('./_testpasswoerter');
 
 const ZIEL = process.env.ZIEL || 'http://localhost:3000/';
 const BILDER = process.env.BILDER ? path.join(__dirname, '..', '..', 'bilder', 'eltern-nummer') : null;
 
 const PRUEFER = {
-  email: nurTestkonto(process.env.AM_TEST_MAIL || 'all.media.prueflauf@web.de'),
+  email: pruefadresse,
   passwort: process.env.AM_TEST_PASS || PRUEFKONTO_PASS,
 };
 
@@ -212,6 +212,9 @@ async function kontoKlick(page) {
     pruefe('… mit der Nummer des Kindes', blatt.includes(`Telefonnummer des Kontos: ${kindNummer}`), blatt.split('\n').find((z) => /Telefonnummer/.test(z)));
     await bild(eltern, '04-zustimmungsblatt');
 
+    if (!blatt.includes(`Telefonnummer des Kontos: ${kindNummer}`) || !blatt.includes(`@pruefkindweb${KENNUNG}`)) {
+      throw new Error('Die geöffnete Anfrage gehört nicht zum Prüflauf. Zustimmung nicht ausgelöst.');
+    }
     await eltern.click('#elternJa');
     await eltern.waitForSelector('#elternJa', { state: 'detached', timeout: 10000 }).catch(() => {});
     const [{ status }] = await frage(`select public.konto_stand(id) as status from auth.users where email = ${sql(KIND_MAIL)}`);
