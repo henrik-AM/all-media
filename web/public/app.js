@@ -16944,12 +16944,21 @@ function spendenweg(anfrage, bereich) {
           );
         };
 
-        laden()
-          .then(naechste)
-          .catch((fehler) => {
-            inhalt.innerHTML = '';
-            melden(fehler?.message || 'Laden hat nicht geklappt');
-          });
+        // E16-5: Ladefehler verständlich und mit „Erneut versuchen“ statt rohem Serverfehler.
+        const start0 = () =>
+          laden()
+            .then(naechste)
+            .catch((fehler) => {
+              inhalt.dataset.ansicht = 'ladefehler';
+              inhalt.innerHTML = `<div class="zm-fuss">${knopf('swErneut', 'Erneut versuchen')}</div>`;
+              melden(Zahlung.ladeFehlerText(fehler));
+              inhalt.querySelector('#swErneut').addEventListener('click', () => {
+                melden('');
+                inhalt.innerHTML = '<p class="sheet__hint">Lädt …</p>';
+                start0();
+              });
+            });
+        start0();
       },
       { schliessen: true, hoch: !anfrage, beimSchliessen: () => ende(false) }
     );

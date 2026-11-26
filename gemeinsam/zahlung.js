@@ -398,6 +398,16 @@
     return 'Speichern hat nicht geklappt. Gespeichert wurde nichts.';
   }
 
+  /** Laden der Seite gescheitert — nie den rohen Serverfehler zeigen. */
+  function ladeFehlerText(fehler) {
+    var t = String((fehler && (fehler.message || fehler)) || '');
+    if (/angemeldet/i.test(t)) return t;
+    if (/timeout|Failed to fetch|Network|fetch failed|Gateway|50[234]/i.test(t)) {
+      return 'Der Server antwortet gerade nicht. Deine Zahlungsmethoden sind nicht verloren — bitte gleich erneut versuchen.';
+    }
+    return 'Deine Zahlungsmethoden konnten nicht geladen werden. Bitte erneut versuchen.';
+  }
+
   // ------------------------------------------------ Antworten der Datenbank --
 
   /**
@@ -468,6 +478,7 @@
     anbieterAuswahl: anbieterAuswahl,
     entfernenFolge: entfernenFolge,
     speicherFehlerText: speicherFehlerText,
+    ladeFehlerText: ladeFehlerText,
     grundText: grundText,
   };
 });

@@ -97,6 +97,10 @@ function teilA() {
       /nichts/.test(Zahlung.speicherFehlerText({ code: '23514', message: 'x' })) &&
       /darf/.test(Zahlung.speicherFehlerText({ code: '42501', message: 'x' })) &&
       /nichts/.test(Zahlung.speicherFehlerText(null)));
+  pruefe('Ladefehler: Zeitüberschreitung → „Server antwortet gerade nicht“, nie der rohe Text',
+    /antwortet gerade nicht/.test(Zahlung.ladeFehlerText({ message: 'upstream request timeout' })) &&
+      !/upstream/.test(Zahlung.ladeFehlerText({ message: 'upstream request timeout' })) &&
+      /erneut versuchen/.test(Zahlung.ladeFehlerText({ message: 'irgendwas' })));
   const t = Date.UTC(2026, 10, 26);
   pruefe('PIN-Hinweis: ohne PIN ja, mit PIN nie, nach „Später“ 7 Tage nicht',
     Zahlung.pinHinweisZeigen({ gesetzt: false }, null, new Date(t)) &&
@@ -182,6 +186,25 @@ async function teilWebsite() {
     };
     const ansicht = () => page.$eval(blatt, (e) => e.dataset.ansicht);
     const fehlerText = () => page.$eval('#swFehler', (e) => (e.hidden ? '' : e.textContent.trim()));
+
+    console.log('\nC0 5.3 Laden scheitert');
+    await page.route('**/rest/v1/zahlungsmethoden*', (r) => r.abort('timedout'));
+    await page.evaluate(() => {
+      zuDenEinstellungen('allgemein'); // eslint-disable-line no-undef
+    });
+    await page.click('[data-setting="Zahlungsmethoden"]');
+    await page.waitForSelector(`${blatt}[data-ansicht="ladefehler"]`);
+    await bild('0-ladefehler');
+    await pruefeAsync('Ladefehler: verständliche Meldung und „Erneut versuchen“, kein Dauer-„Lädt …“', async () => {
+      const t = await fehlerText();
+      return (/nicht geladen|antwortet gerade nicht/.test(t) && !!(await page.$('#swErneut')) && !/Lädt/.test(await page.$eval(blatt, (e) => e.textContent))) || t;
+    });
+    await page.unroute('**/rest/v1/zahlungsmethoden*');
+    await page.click('#swErneut');
+    await pruefeAsync('„Erneut versuchen“ lädt die Seite', async () => {
+      await page.waitForSelector(`${blatt}[data-ansicht="methoden"]`);
+      return (await fehlerText()) === '';
+    });
 
     console.log('\nB  5.2 Spenden-PIN nur als Hinweis');
     await seiteOeffnen();
