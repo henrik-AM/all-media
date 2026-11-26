@@ -5768,3 +5768,4 @@ body:has(.erstellseite) .toast { bottom: calc(84px + env(safe-area-inset-bottom,
 .konto-eltern__aktionen { display: flex; gap: 8px; }
 .konto-eltern__aktionen .is-primary { flex: 1; }
 #kontaktStand > p { color: var(--text-2); }
+#kontaktStand:not(.sheet__text) { padding-inline: 16px; }
