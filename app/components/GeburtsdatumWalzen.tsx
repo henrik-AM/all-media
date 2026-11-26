@@ -16,11 +16,14 @@ function Walze({ label, werte, wert, aendern, gesperrt }: {
   gesperrt?: boolean;
 }) {
   const scroll = useRef<ScrollViewInstance>(null);
+  const abschluss = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const auswahl = Math.max(0, werte.indexOf(wert) + 1);
 
   useEffect(() => {
     scroll.current?.scrollTo({ y: auswahl * HOEHE, animated: false });
   }, [auswahl]);
+
+  useEffect(() => () => clearTimeout(abschluss.current), []);
 
   const waehlen = (index: number) => aendern(werte[index - 1] ?? 0);
 
@@ -37,7 +40,18 @@ function Walze({ label, werte, wert, aendern, gesperrt }: {
           decelerationRate="fast"
           scrollEnabled={!gesperrt}
           keyboardShouldPersistTaps="handled"
-          onMomentumScrollEnd={(e) => waehlen(Math.round(e.nativeEvent.contentOffset.y / HOEHE))}
+          onScrollBeginDrag={() => clearTimeout(abschluss.current)}
+          onScrollEndDrag={(e) => {
+            // Bei einem kurzen Zug sendet iOS unter Umständen kein Momentum-Ende.
+            const index = Math.round(e.nativeEvent.contentOffset.y / HOEHE);
+            clearTimeout(abschluss.current);
+            abschluss.current = setTimeout(() => waehlen(index), 150);
+          }}
+          onMomentumScrollBegin={() => clearTimeout(abschluss.current)}
+          onMomentumScrollEnd={(e) => {
+            clearTimeout(abschluss.current);
+            waehlen(Math.round(e.nativeEvent.contentOffset.y / HOEHE));
+          }}
           contentContainerStyle={styles.inhalt}
           accessible
           accessibilityRole="adjustable"
