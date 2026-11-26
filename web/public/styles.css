@@ -5760,3 +5760,7 @@ body:has(.erstellseite) .toast { bottom: calc(84px + env(safe-area-inset-bottom,
 }
 .profilseite__profilzweig .row__chevron { margin-inline-start: auto; }
 .profilseite__kontountertitel { display: block; overflow-wrap: anywhere; color: var(--text-2); }
+
+.kontaktdaten__stand dt { font-weight: 700; color: var(--text); }
+.kontaktdaten__stand dd { margin: 2px 0 12px; overflow-wrap: anywhere; }
+#kontaktForm { padding-inline: 0; display: grid; gap: 8px; }

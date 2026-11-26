@@ -16,6 +16,7 @@ import { EinstellungSheet, ListenZeile } from '../../components/EinstellungSheet
 import { FormularSheet } from '../../components/FormularSheet';
 import { MeldenSheet } from '../../components/MeldenSheet';
 import { KontostatusSheet, KontostatusAnsicht } from '../../components/KontostatusSheet';
+import { KontaktdatenSheet } from '../../components/KontaktdatenSheet';
 import { KontoLoeschenSheet } from '../../components/KontoLoeschenSheet';
 import { useDaten } from '../../contexts/DatenContext';
 import { useFarbthema, colors, radius, sizes, spacing, themenStyles, typography, verlaufAus } from '../../constants/design';
@@ -49,12 +50,8 @@ import { useBildschirmzeit } from '../../contexts/BildschirmzeitContext';
 import { Bildschirmzeit, bzMeldung, entsperrcodeEntfernen, entsperrcodeSetzen } from '../../lib/bildschirmzeit';
 import { KONTAKTE_SCHLUESSEL, kontakteEntfernen, kontakteErlauben } from '../../lib/kontakte';
 
-// Dieselbe Regel wie auf der Website — siehe gemeinsam/telefon.js.
-const Telefon = require('../../../gemeinsam/telefon') as typeof import('../../../gemeinsam/telefon');
 const Sichtbarkeit = require('../../../gemeinsam/sichtbarkeit') as typeof import('../../../gemeinsam/sichtbarkeit');
 const Farbfilter = require('../../../gemeinsam/farbfilter') as typeof import('../../../gemeinsam/farbfilter');
-const TELEFON_REGEL = Telefon.REGEL_TEXT;
-const telefonPruefen = Telefon.pruefe;
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
@@ -253,21 +250,7 @@ const SECTIONS: Section[] = [
        * Vorbild (ProfilBearbeitenScreen). Gleicher Eintrag auf der Website.
        */
       { label: 'Profil bearbeiten', icon: 'person-circle-outline', aktion: 'profilseite' },
-      {
-        label: 'Telefonnummer ändern',
-        icon: 'call-outline',
-        eingabe: [
-          { key: 'nummer', label: 'Neue Telefonnummer', platzhalter: TELEFON_REGEL, pflicht: true },
-        ],
-        pruefen: (w) => telefonPruefen(w.nummer),
-        aktion: 'telefon',
-        /*
-         * Vorher stand hier "Wir haben dir einen Bestätigungscode
-         * geschickt". Es ging keiner raus — ein SMS-Versand ist bei Supabase
-         * nicht eingerichtet — und gespeichert wurde die Nummer auch nicht.
-         */
-        fertig: 'Telefonnummer gespeichert',
-      },
+      { label: 'Anmeldung und Kontaktdaten', icon: 'call-outline', aktion: 'telefon' },
       {
         label: 'Passwort ändern',
         icon: 'key-outline',
@@ -1365,6 +1348,8 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
       {schriftgroesseOffen && <SchriftgroesseSheet onClose={() => setSchriftgroesseOffen(false)} />}
       {bzOffen && <BildschirmzeitSheet ansicht={bzOffen} onClose={() => setBzOffen(null)} />}
 
+      {offen?.aktion === 'telefon' && <KontaktdatenSheet onClose={() => setOffen(null)} onNotice={onNotice} />}
+
       {offen?.eingabe && (
         <FormularSheet
           visible
@@ -1418,21 +1403,6 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
              * nachgereicht; anders als dort ist der Fehlerfall aber laut, denn
              * wer sein Passwort wechselt, muss wissen, ob es gilt.
              */
-            /*
-             * Die Telefonnummer wirklich speichern — in `profiles.phone`,
-             * woraus die Kontaktinfo im Profil liest. Der Grund eines
-             * Fehlschlags wird durchgereicht: "zu kurz" und "gehört schon zu
-             * einem anderen Konto" verlangen Verschiedenes vom Nutzer.
-             */
-            if (offen.aktion === 'telefon') {
-              void (async () => {
-                const ergebnis = await aktionen.telefon(werte.nummer ?? '');
-                onNotice(ergebnis.ok ? `Telefonnummer gespeichert: ${ergebnis.wert}` : ergebnis.wert);
-              })();
-              setOffen(null);
-              return null;
-            }
-
             if (offen.aktion === 'entsperrcode') {
               if (!supabase) return 'Dafür musst du angemeldet sein';
               void (async () => {

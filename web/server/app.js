@@ -2156,6 +2156,13 @@ app.post('/api/eigene/profil', route(async (req) => {
   return { ok: true, profil };
 }));
 
+app.get('/api/eigene/kontaktdaten', route(async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const { data, error } = await req.db.rpc('mein_profil');
+  if (error || !data) return { ok: false, error: 'Kontaktdaten konnten gerade nicht geladen werden.' };
+  return { ok: true, nummer: data.phone || '' };
+}));
+
 /*
  * Die eigene Telefonnummer.
  *

@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { ScrollView, Text, View, type ScrollViewInstance } from 'react-native';
 import { Druck } from './Druck';
-import { colors, radius, spacing, themenStyles, typography } from '../constants/design';
+import { radius, spacing, themenStyles, typography } from '../constants/design';
 import { Alter } from '../lib/registrierung';
 
 const HOEHE = 42;
@@ -15,7 +15,7 @@ function Walze({ label, werte, wert, aendern, gesperrt }: {
   aendern: (wert: number) => void;
   gesperrt?: boolean;
 }) {
-  const scroll = useRef<ScrollView>(null);
+  const scroll = useRef<ScrollViewInstance>(null);
   const auswahl = Math.max(0, werte.indexOf(wert) + 1);
 
   useEffect(() => {
@@ -107,5 +107,5 @@ const styles = themenStyles((farben) => ({
   inhalt: { paddingVertical: HOEHE },
   zeile: { height: HOEHE, alignItems: 'center', justifyContent: 'center' },
   wert: { ...typography.body, color: farben.text2 },
-  aktiv: { color: colors.text, fontWeight: '700' },
+  aktiv: { color: farben.text, fontWeight: '700' },
 }));
