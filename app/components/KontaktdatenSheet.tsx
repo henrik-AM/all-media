@@ -42,6 +42,7 @@ export function KontaktdatenSheet({ onClose, onNotice }: {
 
   return (
     <FormularSheet
+      key={user?.id}
       visible
       title={TITEL}
       felder={profil ? [{ key: 'nummer', label: profil.nummer ? 'Neue Telefonnummer' : 'Telefonnummer hinzufügen',
