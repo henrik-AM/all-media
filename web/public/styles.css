@@ -5733,3 +5733,30 @@ body:has(.erstellseite) .toast { bottom: calc(84px + env(safe-area-inset-bottom,
   color: var(--text);
   font-weight: 700;
 }
+
+.profilseite__kontenkarte {
+  margin: 16px;
+  padding: 8px;
+  border-radius: 12px;
+  background: var(--surface-2);
+}
+.profilseite__kontozeile {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 8px;
+  text-align: start;
+}
+.profilseite__kontozeile > span:first-child { flex: none; }
+.profilseite__profilzweig {
+  width: calc(100% - 20px);
+  margin-inline-start: 20px;
+  border: 0;
+  border-inline-start: 1px solid var(--border);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+.profilseite__profilzweig .row__chevron { margin-inline-start: auto; }
+.profilseite__kontountertitel { display: block; overflow-wrap: anywhere; color: var(--text-2); }

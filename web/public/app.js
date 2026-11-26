@@ -3715,6 +3715,27 @@ function renderProfilSeite() {
         <span class="profilseite__platz"></span>
       </div>
 
+      <div class="profilseite__kontenkarte">
+        <div class="profilseite__kontozeile">
+          <span aria-hidden="true">${ICONS.person}</span>
+          <div>
+            <strong>Dein All-Media-Konto</strong>
+            <div class="profilseite__kontountertitel">${esc(window.Anmeldung?.nutzer?.()?.email || me.handle || '')}</div>
+          </div>
+        </div>
+        <button type="button" class="profilseite__kontozeile profilseite__profilzweig" data-psfeld="name"
+                aria-label="${esc(`Profil ${me.name} bearbeiten`)}" data-testid="profilseite-kontoprofil">
+          <span class="avatar avatar--32" style="background:${farbe(me.color)}">
+            ${me.avatar ? `<img src="${esc(me.avatar)}" alt="" />` : esc(me.initials)}
+          </span>
+          <span>
+            <strong>${esc(me.name)}</strong>
+            <span class="profilseite__kontountertitel">${esc(me.handle || 'Profil')}</span>
+          </span>
+          <span class="row__chevron">${ICONS.chevron}</span>
+        </button>
+      </div>
+
       <div class="profilseite__bild">
         <div class="avatar avatar--96" id="psVorschau" style="background:${farbe(me.color)}">
           ${me.avatar ? `<img src="${esc(me.avatar)}" alt="" />` : esc(me.initials)}
