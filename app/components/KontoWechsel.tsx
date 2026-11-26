@@ -176,7 +176,17 @@ export const KontoWechsel = ({ visible, onClose, onNotice }: Props) => {
 
           <View style={styles.head}>
             {ansicht !== 'liste' && (
-              <Druck onPress={() => { elternSchritt ? setElternSchritt(false) : setAnsicht('liste'); setMeldung(''); }} hitSlop={8} style={styles.back}>
+              <Druck
+                onPress={() => {
+                  if (elternSchritt) setElternSchritt(false);
+                  else setAnsicht('liste');
+                  setMeldung('');
+                }}
+                hitSlop={8}
+                style={styles.back}
+                accessibilityRole="button"
+                accessibilityLabel="Zurück"
+              >
                 <Ionicons name="arrow-back" size={20} color={colors.text} />
               </Druck>
             )}
