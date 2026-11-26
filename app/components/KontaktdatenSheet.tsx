@@ -1,0 +1,87 @@
+import React, { useContext, useEffect, useState } from 'react';
+import { Text, View } from 'react-native';
+import { AuthContext } from '../contexts/AuthContext';
+import { useSupabase } from '../contexts/SupabaseContext';
+import { useAktionen } from '../lib/useAktionen';
+import { Telefon } from '../lib/registrierung';
+import { spacing, themenStyles, typography } from '../constants/design';
+import { FormularSheet } from './FormularSheet';
+import { SheetRahmen } from './SheetRahmen';
+
+const TITEL = 'Anmeldung und Kontaktdaten';
+
+export function KontaktdatenSheet({ onClose, onNotice }: {
+  onClose: () => void;
+  onNotice: (meldung: string) => void;
+}) {
+  const { user } = useContext(AuthContext);
+  const { supabase } = useSupabase();
+  const aktionen = useAktionen();
+  const [stand, setStand] = useState<{ nummer: string } | { fehler: string } | null>(null);
+
+  useEffect(() => {
+    let aktiv = true;
+    setStand(null);
+    if (!supabase) {
+      setStand({ fehler: 'Bitte melde dich an.' });
+      return;
+    }
+    void (async () => {
+      try {
+        const { data, error } = await supabase.rpc('mein_profil');
+        if (error || !data) throw error;
+        if (aktiv) setStand({ nummer: data.phone ?? '' });
+      } catch {
+        if (aktiv) setStand({ fehler: 'Kontaktdaten konnten gerade nicht geladen werden.' });
+      }
+    })();
+    return () => { aktiv = false; };
+  }, [supabase, user?.id]);
+
+  if (!stand || 'fehler' in stand) {
+    return (
+      <SheetRahmen visible title={TITEL} onClose={onClose}>
+        <Text style={styles.status} accessibilityLiveRegion="polite">
+          {stand?.fehler ?? 'Kontaktdaten werden geladen …'}
+        </Text>
+      </SheetRahmen>
+    );
+  }
+
+  return (
+    <FormularSheet
+      visible
+      title={TITEL}
+      felder={[{ key: 'nummer', label: stand.nummer ? 'Neue Telefonnummer' : 'Telefonnummer hinzufügen',
+        platzhalter: Telefon.REGEL_TEXT, pflicht: true }]}
+      knopf="Nummer speichern"
+      onClose={onClose}
+      kopf={
+        <View style={styles.kopf}>
+          <Text style={styles.text}>Für neue Konten ist eine Telefonnummer Pflicht. Über sie können dich deine Kontakte finden.</Text>
+          <Text style={styles.wert}>Telefonnummer</Text>
+          <Text style={styles.text}>{stand.nummer || 'Keine Telefonnummer hinterlegt'}</Text>
+          <Text style={styles.wert}>Anmeldung per E-Mail</Text>
+          <Text style={styles.text}>{user?.email || 'Keine E-Mail hinterlegt'}</Text>
+          <Text style={styles.text}>Telefonanmeldung und SMS-Bestätigung sind derzeit nicht verfügbar.</Text>
+        </View>
+      }
+      onSubmit={async ({ nummer }) => {
+        const grund = Telefon.pruefe(nummer);
+        if (grund) return grund;
+        if (Telefon.vergleichsform(nummer) === Telefon.vergleichsform(stand.nummer)) return null;
+        const ergebnis = await aktionen.telefon(nummer);
+        if (!ergebnis.ok) return ergebnis.wert;
+        onNotice('Telefonnummer gespeichert');
+        return null;
+      }}
+    />
+  );
+}
+
+const styles = themenStyles((farben) => ({
+  kopf: { gap: spacing.sm },
+  text: { ...typography.body, color: farben.text2 },
+  wert: { ...typography.small, color: farben.text, fontWeight: '700' },
+  status: { ...typography.body, color: farben.text2, padding: spacing.lg },
+}));

@@ -24,9 +24,6 @@ const PASSWORT_REGEL = window.Passwort
   : 'Mindestens 10 Zeichen, davon ein kleiner, ein großer Buchstabe und eine Ziffer';
 const passwortPruefen = (wert) => (window.Passwort ? window.Passwort.pruefe(wert) : null);
 
-// Dasselbe für die Telefonnummer — gemeinsam/telefon.js, siehe index.html.
-const TELEFON_REGEL = window.Telefon ? window.Telefon.REGEL_TEXT : 'Zum Beispiel +49 151 2345678';
-const telefonPruefen = (wert) => (window.Telefon ? window.Telefon.pruefe(wert) : null);
 
 const NAV = {
   messenger: {
@@ -9301,21 +9298,7 @@ const SETTINGS = [
        * Instagram-Vorbild (renderProfilSeite). Gleicher Eintrag in der App.
        */
       { label: 'Profil bearbeiten', icon: 'person', aktion: 'profilseite' },
-      {
-        label: 'Telefonnummer ändern',
-        icon: 'phone',
-        eingabe: [
-          { key: 'nummer', label: 'Neue Telefonnummer', platzhalter: TELEFON_REGEL, pflicht: true },
-        ],
-        pruefen: (w) => telefonPruefen(w.nummer),
-        aktion: 'telefon',
-        /*
-         * Vorher stand hier „Wir haben dir einen Bestätigungscode geschickt".
-         * Es ging keiner raus — ein SMS-Versand ist bei Supabase nicht
-         * eingerichtet — und gespeichert wurde die Nummer auch nicht.
-         */
-        fertig: 'Telefonnummer gespeichert',
-      },
+      { label: 'Anmeldung und Kontaktdaten', icon: 'phone', aktion: 'telefon' },
       {
         label: 'Passwort ändern',
         icon: 'lock',
@@ -10825,6 +10808,63 @@ function listenZeilenBinden(sheet, close) {
   );
 }
 
+function openKontaktdaten() {
+  return openSheet('Anmeldung und Kontaktdaten', `
+    <div class="sheet__body">
+      <p class="sheet__text">Für neue Konten ist eine Telefonnummer Pflicht. Über sie können dich deine Kontakte finden.</p>
+      <div id="kontaktStand" class="sheet__text" role="status">Kontaktdaten werden geladen …</div>
+    </div>`, async (sheet, close) => {
+    const feld = sheet.querySelector('#kontaktStand');
+    const konto = window.Anmeldung?.nutzer?.();
+    const daten = await fetch('/api/eigene/kontaktdaten')
+      .then((r) => r.json())
+      .catch(() => ({}));
+    if (!feld.isConnected || window.Anmeldung?.nutzer?.()?.id !== konto?.id) return;
+    if (!daten.ok) {
+      feld.textContent = 'Kontaktdaten konnten gerade nicht geladen werden.';
+      return;
+    }
+    feld.innerHTML = `
+      <dl class="kontaktdaten__stand">
+        <dt>Telefonnummer</dt><dd>${esc(daten.nummer || 'Keine Telefonnummer hinterlegt')}</dd>
+        <dt>Anmeldung per E-Mail</dt><dd>${esc(konto?.email || 'Keine E-Mail hinterlegt')}</dd>
+      </dl>
+      <p>Telefonanmeldung und SMS-Bestätigung sind derzeit nicht verfügbar.</p>
+      <form class="sheet__field" id="kontaktForm">
+        <label class="sheet__label" for="kontaktNummer">${daten.nummer ? 'Neue Telefonnummer' : 'Telefonnummer hinzufügen'}</label>
+        <input id="kontaktNummer" type="tel" autocomplete="tel" required placeholder="${esc(window.Telefon.REGEL_TEXT)}" />
+        <div id="kontaktFehler" class="sheet__hinweis is-fehler" role="alert" hidden></div>
+        <button type="submit" class="prof__btn is-primary">Nummer speichern</button>
+      </form>`;
+    feld.removeAttribute('role');
+    const form = feld.querySelector('#kontaktForm');
+    const knopf = form.querySelector('button');
+    const fehler = form.querySelector('#kontaktFehler');
+    const melden = (text) => {
+      fehler.textContent = text;
+      fehler.hidden = !text;
+    };
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (knopf.disabled || window.Anmeldung?.nutzer?.()?.id !== konto?.id) return;
+      const nummer = form.querySelector('#kontaktNummer').value;
+      const grund = window.Telefon.pruefe(nummer);
+      if (grund) return melden(grund);
+      if (window.Telefon.vergleichsform(nummer) === window.Telefon.vergleichsform(daten.nummer)) {
+        return close();
+      }
+      melden('');
+      knopf.disabled = true;
+      const antwort = await api('/api/eigene/telefon', { nummer });
+      if (!form.isConnected) return;
+      knopf.disabled = false;
+      if (!antwort.ok) return melden(antwort.error || 'Die Nummer ließ sich nicht speichern.');
+      close();
+      toast('Telefonnummer gespeichert');
+    });
+  }, { schliessen: true });
+}
+
 function openEinstellung(punkt, nachher) {
   /*
    * Kasten E16-1.4 (Gegenprüfung 24.11.): das Oberthema gehört zum Aufruf.
@@ -10835,6 +10875,7 @@ function openEinstellung(punkt, nachher) {
   // Späte Antwort (Verlauf, Analysen): inzwischen woanders oder ein anderer Punkt geöffnet → verwerfen.
   if (punkt._frisch && (state.area !== 'settings' || punkt._aufruf !== state.blattAufruf)) return;
   state.blattThema = punkt._thema;
+  if (punkt.aktion === 'telefon') return openKontaktdaten();
   // Sichtbarkeit hat ein eigenes Blatt: vier Stufen plus Ausnahmeliste.
   if (punkt.sichtbar) return openSichtbarkeit(punkt);
   // Kasten 22: das Bildschirmzeit-Blatt.
@@ -10975,24 +11016,6 @@ function openEinstellung(punkt, nachher) {
          * weiter. Der Wert darf auch nicht über einstellungSetzen laufen: das
          * legt ihn im Browser ab, und ein Passwort hat dort nichts zu suchen.
          */
-        /*
-         * Die Telefonnummer wirklich speichern — in `profiles.phone`, woraus
-         * die Kontaktinfo im Profil liest. Der Grund eines Fehlschlags wird
-         * durchgereicht: „zu kurz" und „gehört schon zu einem anderen Konto"
-         * verlangen Verschiedenes vom Nutzer.
-         */
-        if (punkt.aktion === 'telefon') {
-          (async () => {
-            const antwort = await api('/api/eigene/telefon', { nummer: werte.nummer || '' });
-            toast(
-              antwort?.ok
-                ? `Telefonnummer gespeichert: ${antwort.nummer}`
-                : antwort?.error || 'Die Nummer ließ sich nicht speichern'
-            );
-          })();
-          return null;
-        }
-
         // Kasten 22: der Code geht als Hash nach Supabase. Fehler stehen im Blatt.
         if (punkt.aktion === 'entsperrcode') {
           return (async () => {
