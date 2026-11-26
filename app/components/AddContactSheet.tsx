@@ -5,14 +5,14 @@ import {
   Platform,
   ScrollView,
   StyleSheet,
-  Text,
-  TextInput,
+
   View,
 } from 'react-native';
+import { Text, TextInput } from './AppText';
 import { Druck } from './Druck';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { colors, radius, spacing, themenStyles, typography } from '../constants/design';
+import { useFarbthema, colors, radius, spacing, themenStyles, typography } from '../constants/design';
 import { useDaten } from '../contexts/DatenContext';
 import { useAktionen } from '../lib/useAktionen';
 import { QrCode } from './QrCode';
@@ -58,6 +58,7 @@ interface Props {
 }
 
 export const AddContactSheet = ({ visible, contacts, onClose, onAdd, onNotice, onEinladung }: Props) => {
+  useFarbthema();
   const { users } = useDaten();
   /*
    * Meldungen erscheinen im Blatt selbst. `onNotice` zeichnet den Hinweis

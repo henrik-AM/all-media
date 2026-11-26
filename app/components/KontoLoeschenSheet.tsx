@@ -16,10 +16,11 @@
  * Gegenstück auf der Website: openKontoLoeschen in web/public/app.js.
  */
 import React, { useContext, useEffect, useState } from 'react';
-import { ScrollView, Text, TextInput } from 'react-native';
+import { ScrollView, } from 'react-native';
+import { Text, TextInput } from './AppText';
 import { Druck } from './Druck';
 import { SheetRahmen } from './SheetRahmen';
-import { colors, radius, spacing, themenStyles, typography } from '../constants/design';
+import { useFarbthema, colors, radius, spacing, themenStyles, typography } from '../constants/design';
 import { AuthContext } from '../contexts/AuthContext';
 import { useSupabase } from '../contexts/SupabaseContext';
 import { captchaHolen } from '../lib/captcha';
@@ -36,6 +37,7 @@ interface Props {
 }
 
 export const KontoLoeschenSheet = ({ visible, onClose, onDatenauskunft, onGeloescht }: Props) => {
+  useFarbthema();
   const { supabase } = useSupabase();
   const { user, logout, frueheresVergessen } = useContext(AuthContext);
   const [passwort, setPasswort] = useState('');

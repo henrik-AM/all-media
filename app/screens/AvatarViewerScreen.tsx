@@ -1,10 +1,11 @@
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { Text } from '../components/AppText';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Druck } from '../components/Druck';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Motiv } from '../components/Motiv';
-import { colors, spacing, themenStyles } from '../constants/design';
+import { useFarbthema, colors, spacing, themenStyles } from '../constants/design';
 
 interface Props {
   id: string;
@@ -13,6 +14,7 @@ interface Props {
 }
 
 export const AvatarViewerScreen = ({ id, name, onBack }: Props) => {
+  useFarbthema();
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>

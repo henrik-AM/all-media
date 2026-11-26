@@ -1,6 +1,7 @@
 import {InstantsBereich} from '../../components/InstantsBereich';
 import React, { useEffect, useMemo, useState } from 'react';
-import { FlatList, StyleSheet, Text, View, RefreshControl } from 'react-native';
+import { FlatList, StyleSheet, View, RefreshControl } from 'react-native';
+import { Text } from '../../components/AppText';
 import { Druck } from '../../components/Druck';
 import { LinearGradient } from 'expo-linear-gradient';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -9,7 +10,7 @@ import { StoryAvatar } from '../../components/StoryAvatar';
 import { EmptyState } from '../../components/EmptyState';
 import { SearchBar } from '../../components/SearchBar';
 import { StoryRail } from '../../components/StoryRail';
-import { brandGradient, colors, radius, sizes, spacing, themenStyles, typography } from '../../constants/design';
+import { useFarbthema, brandGradient, colors, radius, sizes, spacing, themenStyles, typography } from '../../constants/design';
 import { Chat, Story } from '../../types';
 import { haptic } from '../../lib/haptics';
 import { useDaten } from '../../contexts/DatenContext';
@@ -58,6 +59,7 @@ export const ChatListScreen = ({
   onChatOptionen,
   onOpenInsights,
 }: Props) => {
+  useFarbthema();
   /*
    * Die Insight Times. Das Handbuch verlangt sie genau hier: "Anzeige im
    * Chatbereich -> jeweilige(n/r) Chat/Gruppe", als Kamera-Emoji plus Zahl

@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AppState, Image, ScrollView, Text, TextInput, View } from 'react-native';
+import { AppState, Image, ScrollView, View } from 'react-native';
+import { Text, TextInput } from './AppText';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { Druck } from './Druck';
 import { SheetRahmen } from './SheetRahmen';
@@ -8,13 +9,14 @@ import { useDaten } from '../contexts/DatenContext';
 import { D, instantBild, instantSenden } from '../lib/instants';
 import * as I from '../../gemeinsam/instants';
 import { Person, Instant } from '../../gemeinsam/instantsdaten';
-import { colors } from '../constants/design';
+import { useFarbthema, colors } from '../constants/design';
 const feld = { borderWidth: 1, borderColor: '#bbb', borderRadius: 8, padding: 12, marginVertical: 8, color: colors.text };
 const knopf = { padding: 12, backgroundColor: colors.surface2, borderRadius: 8, marginVertical: 4 };
 export function EngeFreundeSheet({ visible, onClose }: {
     visible: boolean;
     onClose: () => void;
 }) {
+  useFarbthema();
     const { supabase } = useSupabase();
     const { ichId } = useDaten();
     const [suche, setSuche] = useState('');
@@ -64,6 +66,7 @@ export function EngeFreundeSheet({ visible, onClose }: {
  </SheetRahmen>;
 }
 export function InstantsBereich({ sprung = 0, onSprungFertig }: { sprung?: number; onSprungFertig?: (sprung: number) => void }) {
+  useFarbthema();
     const { supabase } = useSupabase();
     const { ichId } = useDaten();
     const [offen, setOffen] = useState(false), [freunde, setFreunde] = useState(false), [kamera, setKamera] = useState(false);

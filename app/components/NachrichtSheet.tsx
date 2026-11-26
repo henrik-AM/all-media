@@ -24,10 +24,11 @@
  */
 
 import React from 'react';
-import { Modal, StyleSheet, Text, View } from 'react-native';
+import { Modal, StyleSheet, View } from 'react-native';
+import { Text } from './AppText';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Druck } from './Druck';
-import { colors, radius, spacing, themenStyles, typography } from '../constants/design';
+import { useFarbthema, colors, radius, spacing, themenStyles, typography } from '../constants/design';
 
 import { FarbfilterSchicht } from './Farbfilter';
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
@@ -78,6 +79,7 @@ export const NachrichtSheet = ({
   onReaktion,
   onClose,
 }: Props) => {
+  useFarbthema();
   const punkte: { key: NachrichtAktion; label: string; icon: IconName; gefahr?: boolean }[] = [
     ...(hinweis
       ? []

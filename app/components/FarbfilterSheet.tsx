@@ -19,7 +19,8 @@
  * Supabase.
  */
 import React, { useRef, useState } from 'react';
-import { PanResponder, Platform, ScrollView, Text, View, type ViewInstance } from 'react-native';
+import { PanResponder, Platform, ScrollView, View, type ViewInstance } from 'react-native';
+import { Text } from './AppText';
 import { Schalter } from './Schalter';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -27,7 +28,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Druck } from './Druck';
 import { SheetRahmen } from './SheetRahmen';
 import { useFarbfilter } from './Farbfilter';
-import { colors, radius, spacing, themenStyles, typography } from '../constants/design';
+import { useFarbthema, colors, radius, spacing, themenStyles, typography } from '../constants/design';
 
 const Farbfilter = require('../../gemeinsam/farbfilter') as typeof import('../../gemeinsam/farbfilter');
 const S = Farbfilter.SCHLUESSEL;
@@ -38,6 +39,7 @@ interface Props {
 }
 
 export const FarbfilterSheet = ({ onClose, onNotice }: Props) => {
+  useFarbthema();
   const { konfig, entwurf, speichern, zuruecksetzen, vergleichen } = useFarbfilter();
   const aktiv = Farbfilter.aktiv(konfig);
 
@@ -184,7 +186,7 @@ export const FarbfilterSheet = ({ onClose, onNotice }: Props) => {
  * eine Bahn mit PanResponder. Für VoiceOver/TalkBack ist er „adjustable":
  * Wischen hoch/runter verstellt in Zehnteln.
  */
-const Regler = ({
+export const Regler = ({
   titel,
   wert,
   min,
@@ -205,6 +207,7 @@ const Regler = ({
   onZiehen: (v: number) => void;
   onFertig: (v: number) => void;
 }) => {
+  useFarbthema();
   const bahn = useRef<ViewInstance>(null);
   const lage = useRef({ x: 0, breite: 1 });
   const letzter = useRef(wert);

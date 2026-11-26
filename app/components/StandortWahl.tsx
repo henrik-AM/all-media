@@ -1,10 +1,11 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, ScrollView, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, ScrollView, View } from 'react-native';
+import { Text, TextInput } from './AppText';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { WebView as WebViewRoh } from 'react-native-webview';
 import type { WebViewProps } from 'react-native-webview';
 import { Druck } from './Druck';
-import { colors, radius, spacing, themenStyles, typography } from '../constants/design';
+import { useFarbthema, colors, radius, spacing, themenStyles, typography } from '../constants/design';
 
 // Gemeinsam mit der Website (openStandortWahl in web/public/app.js).
 const OrtSuche = require('../../gemeinsam/ortsuche') as typeof import('../../gemeinsam/ortsuche');
@@ -74,6 +75,7 @@ const KARTE_HTML = `<!DOCTYPE html>
  * verlangen es die Nutzungsregeln von Nominatim (siehe gemeinsam/ortsuche.js).
  */
 export const StandortWahl = ({ onWahl, onNotice }: Props) => {
+  useFarbthema();
   const webRef = useRef<WebViewRoh>(null);
   const [suche, setSuche] = useState('');
   const [treffer, setTreffer] = useState<Ort[] | null>(null);

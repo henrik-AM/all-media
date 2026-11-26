@@ -21,7 +21,8 @@
  */
 
 import React, { useRef, useState } from 'react';
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
+import { Text } from './AppText';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {
   AudioModule,
@@ -30,7 +31,7 @@ import {
   useAudioRecorder,
 } from 'expo-audio';
 import { Druck } from './Druck';
-import { colors, radius, spacing, themenStyles, typography } from '../constants/design';
+import { useFarbthema, colors, radius, spacing, themenStyles, typography } from '../constants/design';
 import { haptic } from '../lib/haptics';
 import { useAktionen } from '../lib/useAktionen';
 import { tonModusSetzen } from '../lib/tonModus';
@@ -48,6 +49,7 @@ interface Props {
 const MINDESTDAUER_MS = 800;
 
 export const PushToTalk = ({ communityId, kanalId, onNotice, onGesendet }: Props) => {
+  useFarbthema();
   const aktionen = useAktionen(onNotice);
   const aufnahme = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
 

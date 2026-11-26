@@ -1,11 +1,12 @@
 import { UploadAnzeige, blattOffen } from './UploadAnzeige';
 import { CaptchaSchicht } from './CaptchaHost';
 import React, { useEffect } from 'react';
-import { Animated, KeyboardAvoidingView, Modal, Platform, StyleSheet, Text, View } from 'react-native';
+import { Animated, KeyboardAvoidingView, Modal, Platform, StyleSheet, View } from 'react-native';
+import { Text } from './AppText';
 import { Druck } from './Druck';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { colors, spacing, themenStyles } from '../constants/design';
+import { useFarbthema, colors, spacing, themenStyles } from '../constants/design';
 import { useZiehenZumSchliessen } from '../lib/ziehen';
 import { FarbfilterSchicht } from './Farbfilter';
 import { useOberthema } from './Oberthema';
@@ -26,6 +27,7 @@ interface Props {
  * Prototyp-Frames "VP + Mitteilung" und "VP + erstellen" zeigen.
  */
 export const SheetRahmen = ({ visible, title, onClose, hoch, children, fuss }: Props) => {
+  useFarbthema();
   const insets = useSafeAreaInsets();
   // Kasten E16-1.4: Oberthema klein über dem Titel, wenn die Einstellungen es setzen.
   const thema = useOberthema();

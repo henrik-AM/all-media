@@ -23,7 +23,7 @@
 import React, { useMemo, useRef } from 'react';
 import { Animated, PanResponder, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { colors, themenStyles } from '../constants/design';
+import { useFarbthema, colors, themenStyles } from '../constants/design';
 import { haptic } from '../lib/haptics';
 
 const Chatblase = require('../../gemeinsam/chatblase') as typeof import('../../gemeinsam/chatblase');
@@ -37,6 +37,7 @@ interface Props {
 }
 
 export const ZiehZumAntworten = ({ children, aktiv, onAntworten, testID }: Props) => {
+  useFarbthema();
   const x = useRef(new Animated.Value(0)).current;
   const ueberSchwelle = useRef(false);
   // Immer der neueste Rueckruf, ohne den PanResponder neu zu bauen.

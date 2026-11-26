@@ -1,8 +1,9 @@
 import React from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
+import { Text } from './AppText';
 import { Druck } from './Druck';
 import { LinearGradient } from 'expo-linear-gradient';
-import { markenVerlauf, radius, spacing, themenStyles } from '../constants/design';
+import { useFarbthema, markenVerlauf, radius, spacing, themenStyles } from '../constants/design';
 
 export interface FilterPille<K extends string> {
   key: K;
@@ -29,6 +30,7 @@ interface Props<K extends string> {
  * abgeschnitten.
  */
 export function FilterPillen<K extends string>({ pillen, aktiv, onChange }: Props<K>) {
+  useFarbthema();
   return (
     <ScrollView
       horizontal

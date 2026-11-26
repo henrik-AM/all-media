@@ -20,10 +20,11 @@
  */
 
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { Text, TextInput } from './AppText';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Druck } from './Druck';
-import { colors, radius, spacing, themenStyles, typography } from '../constants/design';
+import { useFarbthema, colors, radius, spacing, themenStyles, typography } from '../constants/design';
 import { useDaten } from '../contexts/DatenContext';
 import { useSupabase } from '../contexts/SupabaseContext';
 import { useProfil } from '../contexts/ProfilContext';
@@ -38,6 +39,7 @@ interface Props {
 }
 
 export const SammlungZuordnen = ({ art, stueck, onNotice }: Props) => {
+  useFarbthema();
   const { ichId } = useDaten();
   const { supabase } = useSupabase();
   const { sammlungenNeu } = useProfil();

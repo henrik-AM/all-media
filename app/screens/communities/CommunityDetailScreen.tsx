@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Image, Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, Linking, ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from '../../components/AppText';
 import { Druck } from '../../components/Druck';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Motiv } from '../../components/Motiv';
-import { colors, markenVerlauf, radius, spacing, themenStyles, typography } from '../../constants/design';
+import { useFarbthema, colors, markenVerlauf, radius, spacing, themenStyles, typography } from '../../constants/design';
 import { Community, Unterthema } from '../../types';
 
 import { CommunityOptionenSheet } from '../../components/CommunityOptionenSheet';
@@ -91,6 +92,7 @@ export const CommunityDetailScreen = ({
   anfrageEntscheiden,
   onMitgliederGeaendert,
 }: Props) => {
+  useFarbthema();
   const insets = useSafeAreaInsets();
   const unterthemen = community.unterthemen ?? [];
   const { kanalStummSetzen, kanalPttSetzen } = useProfil();

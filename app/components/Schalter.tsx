@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { Animated, Pressable, View } from 'react-native';
-import { colors, themenStyles } from '../constants/design';
+import { useFarbthema, colors, themenStyles } from '../constants/design';
 
 /*
  * Einstellungen 16.11., Kasten 1.2 (Henrik): „Alle an/aus Regler sind nicht
@@ -30,6 +30,7 @@ const KNOPF = 27;
 const WEG = BREITE - KNOPF - 4;
 
 export const Schalter = ({ value, onValueChange, disabled, accessibilityLabel, testID }: Props) => {
+  useFarbthema();
   const lage = useRef(new Animated.Value(value ? 1 : 0)).current;
   useEffect(() => {
     Animated.timing(lage, { toValue: value ? 1 : 0, duration: 160, useNativeDriver: false }).start();
@@ -63,7 +64,10 @@ export const Schalter = ({ value, onValueChange, disabled, accessibilityLabel, t
 };
 
 /** Leerer Platz in Schaltergröße — für Zeilen, die rechts bündig bleiben sollen. */
-export const SchalterPlatz = () => <View style={{ width: BREITE, height: HOEHE }} />;
+export const SchalterPlatz = () => {
+  useFarbthema();
+  return <View style={{ width: BREITE, height: HOEHE }} />;
+};
 
 const styles = themenStyles((colors) => ({
   rahmen: { width: BREITE, height: HOEHE, alignSelf: 'center', flexShrink: 0 },

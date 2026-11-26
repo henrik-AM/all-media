@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
-import { StyleProp, Text, TextStyle, View } from 'react-native';
+import { StyleProp, TextStyle, View } from 'react-native';
+import { Text } from './AppText';
 import { Druck } from './Druck';
 import { ActionSheet } from './ActionSheet';
 import { oeffneLink } from '../lib/links';
-import { themenStyles, typography } from '../constants/design';
+import { useFarbthema, themenStyles, typography } from '../constants/design';
 
 // Dieselbe Regel und dieselben Texte wie auf der Website (profilLinksHtml).
 const Profilfelder = require('../../gemeinsam/profilfelder') as typeof import('../../gemeinsam/profilfelder');
@@ -26,17 +27,20 @@ export const NameMitPronomen = ({
   pronomen?: string;
   style?: StyleProp<TextStyle>;
   zentriert?: boolean;
-}) => (
-  <Text style={[style, zentriert && { textAlign: 'center' }]} numberOfLines={2} testID="profil-name">
-    {name}
-    {!!pronomen?.trim() && (
-      <Text style={styles.pronomen} testID="profil-pronomen">
-        {'  '}
-        {pronomen.trim()}
-      </Text>
-    )}
-  </Text>
-);
+}) => {
+  useFarbthema();
+  return (
+    <Text style={[style, zentriert && { textAlign: 'center' }]} numberOfLines={2} testID="profil-name">
+      {name}
+      {!!pronomen?.trim() && (
+        <Text style={styles.pronomen} testID="profil-pronomen">
+          {'  '}
+          {pronomen.trim()}
+        </Text>
+      )}
+    </Text>
+  );
+};
 
 /**
  * Die Links eines Profils (Kasten 1.3g): der erste sichtbar, bei mehreren
@@ -52,6 +56,7 @@ export const ProfilLinks = ({
   onNotice: (text: string) => void;
   zentriert?: boolean;
 }) => {
+  useFarbthema();
   const [liste, setListe] = useState(false);
   const alle = (links ?? []).filter((l) => l.url);
   if (!alle.length) return null;

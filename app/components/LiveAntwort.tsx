@@ -15,11 +15,12 @@
  */
 
 import React from 'react';
-import { Text, TextStyle, View } from 'react-native';
+import { TextStyle, View } from 'react-native';
+import { Text } from './AppText';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Druck } from './Druck';
 import { ZiehZumAntworten } from './ZiehZumAntworten';
-import { themenStyles } from '../constants/design';
+import { useFarbthema, themenStyles } from '../constants/design';
 
 const Kommentar = require('../../gemeinsam/kommentar') as typeof import('../../gemeinsam/kommentar');
 
@@ -51,26 +52,29 @@ export const LiveKommentarZeile = ({
   zitatFarbe,
   einzeilig,
   aktiv = true,
-}: ZeileProps) => (
-  <ZiehZumAntworten aktiv={aktiv} onAntworten={() => onAntworten(k)} testID={`live-${k.id}`}>
-    <View style={styles.zeile}>
-      {k.antwortAuf ? (
-        <View style={styles.zitat}>
-          <Ionicons name="return-down-forward" size={11} color={zitatFarbe} />
-          <Text style={[styles.zitatText, { color: zitatFarbe }]} numberOfLines={1}>
-            {Kommentar.liveZitat(k.antwortAuf)}
+}: ZeileProps) => {
+  useFarbthema();
+  return (
+    <ZiehZumAntworten aktiv={aktiv} onAntworten={() => onAntworten(k)} testID={`live-${k.id}`}>
+      <View style={styles.zeile}>
+        {k.antwortAuf ? (
+          <View style={styles.zitat}>
+            <Ionicons name="return-down-forward" size={11} color={zitatFarbe} />
+            <Text style={[styles.zitatText, { color: zitatFarbe }]} numberOfLines={1}>
+              {Kommentar.liveZitat(k.antwortAuf)}
+            </Text>
+          </View>
+        ) : null}
+        <View style={styles.inhalt}>
+          <Text style={nameStil}>{k.name}</Text>
+          <Text style={textStil} numberOfLines={einzeilig ? 1 : undefined}>
+            {k.text}
           </Text>
         </View>
-      ) : null}
-      <View style={styles.inhalt}>
-        <Text style={nameStil}>{k.name}</Text>
-        <Text style={textStil} numberOfLines={einzeilig ? 1 : undefined}>
-          {k.text}
-        </Text>
       </View>
-    </View>
-  </ZiehZumAntworten>
-);
+    </ZiehZumAntworten>
+  );
+};
 
 interface LeisteProps {
   an: LiveKommentar;
@@ -80,22 +84,25 @@ interface LeisteProps {
 }
 
 /** Über dem Eingabefeld: „Antwort an Anna" mit Zitat, × bricht ab. */
-export const LiveAntwortLeiste = ({ an, onAbbrechen, farbe, hintergrund }: LeisteProps) => (
-  <View style={[styles.leiste, { backgroundColor: hintergrund }]}>
-    <View style={styles.leisteBalken} />
-    <View style={styles.leisteText}>
-      <Text style={[styles.leisteKopf, { color: farbe }]} numberOfLines={1}>
-        {Kommentar.leistenText(an.name)}
-      </Text>
-      <Text style={[styles.leisteZitat, { color: farbe }]} numberOfLines={1}>
-        {an.text}
-      </Text>
+export const LiveAntwortLeiste = ({ an, onAbbrechen, farbe, hintergrund }: LeisteProps) => {
+  useFarbthema();
+  return (
+    <View style={[styles.leiste, { backgroundColor: hintergrund }]}>
+      <View style={styles.leisteBalken} />
+      <View style={styles.leisteText}>
+        <Text style={[styles.leisteKopf, { color: farbe }]} numberOfLines={1}>
+          {Kommentar.leistenText(an.name)}
+        </Text>
+        <Text style={[styles.leisteZitat, { color: farbe }]} numberOfLines={1}>
+          {an.text}
+        </Text>
+      </View>
+      <Druck onPress={onAbbrechen} hitSlop={8} accessibilityLabel="Antworten abbrechen">
+        <Ionicons name="close" size={18} color={farbe} />
+      </Druck>
     </View>
-    <Druck onPress={onAbbrechen} hitSlop={8} accessibilityLabel="Antworten abbrechen">
-      <Ionicons name="close" size={18} color={farbe} />
-    </Druck>
-  </View>
-);
+  );
+};
 
 const styles = themenStyles((colors) => ({
   zeile: { paddingVertical: 3 },

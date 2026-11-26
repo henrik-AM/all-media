@@ -4,10 +4,10 @@ import {
   Platform,
   ScrollView,
   StyleSheet,
-  Text,
-  TextInput,
+
   View,
 } from 'react-native';
+import { Text, TextInput } from '../components/AppText';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Druck } from '../components/Druck';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -19,7 +19,7 @@ import { PASSWORT_REGEL, passwortPruefen } from '../lib/supabaseAuth';
 import { NeuesKonto, Telefon, neuesKontoPruefen } from '../lib/registrierung';
 import { RegistrierFelder } from '../components/RegistrierFelder';
 import { RechtstextSheet } from '../components/RechtstextSheet';
-import { brandGradient, colors, radius, shadow, spacing, themenStyles, typography } from '../constants/design';
+import { useFarbthema, brandGradient, colors, radius, shadow, spacing, themenStyles, typography } from '../constants/design';
 
 interface Props {
   authMethod?: 'email' | 'phone' | 'google' | 'apple';
@@ -27,6 +27,7 @@ interface Props {
 }
 
 export const LoginScreen = ({ authMethod: initialMethod = 'email', onBack }: Props) => {
+  useFarbthema();
   const [screen, setScreen] = useState<'choose' | 'auth'>('choose');
   const [currentMethod, setCurrentMethod] = useState<'email' | 'phone' | 'google' | 'apple'>(initialMethod);
   const [mode, setMode] = useState<'login' | 'register' | 'reset'>('login');

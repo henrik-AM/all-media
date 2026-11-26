@@ -4,15 +4,15 @@ import {
   Platform,
   ScrollView,
   StyleSheet,
-  Text,
-  TextInput,
+
   View,
 } from 'react-native';
+import { Text, TextInput } from '../components/AppText';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Druck } from '../components/Druck';
 import { LinearGradient } from 'expo-linear-gradient';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { brandGradient, colors, radius, shadow, spacing, themenStyles, typography } from '../constants/design';
+import { useFarbthema, brandGradient, colors, radius, shadow, spacing, themenStyles, typography } from '../constants/design';
 
 interface Props {
   identifier: string; // E-Mail oder Telefonnummer
@@ -22,6 +22,7 @@ interface Props {
 }
 
 export const VerificationScreen = ({ identifier, method, onVerified, onCancel }: Props) => {
+  useFarbthema();
   const [code, setCode] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);

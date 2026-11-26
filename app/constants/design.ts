@@ -1,3 +1,4 @@
+import { createContext, useContext } from 'react';
 import { StyleSheet } from 'react-native';
 
 /*
@@ -298,7 +299,14 @@ export function initialsOf(name?: string | null): string {
 
 let dunkelAktiv = false;
 
-/** Wird vom ThemeProvider gesetzt, bevor der Baum neu aufgebaut wird. */
+export const FarbthemaContext = createContext(false);
+
+/** Abonniert Farbumschaltungen für Komponenten mit themenabhängigen Stilen. */
+export function useFarbthema() {
+  return useContext(FarbthemaContext);
+}
+
+/** Aktualisiert den Farbsatz, bevor die Komponenten neu zeichnen. */
 export function setzeDunkel(an: boolean) {
   dunkelAktiv = an;
 }

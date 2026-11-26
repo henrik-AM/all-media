@@ -1,7 +1,8 @@
 import React from 'react';
-import { StyleSheet, Text } from 'react-native';
+import { StyleSheet, } from 'react-native';
+import { Text } from './AppText';
 import { Druck } from './Druck';
-import { colors, spacing, themenStyles, typography } from '../constants/design';
+import { useFarbthema, colors, spacing, themenStyles, typography } from '../constants/design';
 
 /**
  * Leiste „Profil wechseln" über die volle Breite. Im Prototyp steht sie über
@@ -10,11 +11,14 @@ import { colors, spacing, themenStyles, typography } from '../constants/design';
  * Sie fuehrt zur Kontoliste - also zum Wechsel auf ein anderes eigenes Konto,
  * nicht zum Wechsel zwischen den drei Profilen desselben Kontos.
  */
-export const SwitchBar = ({ onPress, label = 'Profil wechseln' }: { onPress: () => void; label?: string }) => (
-  <Druck style={styles.bar} onPress={onPress}>
-    <Text style={styles.text}>{label}</Text>
-  </Druck>
-);
+export const SwitchBar = ({ onPress, label = 'Profil wechseln' }: { onPress: () => void; label?: string }) => {
+  useFarbthema();
+  return (
+    <Druck style={styles.bar} onPress={onPress}>
+      <Text style={styles.text}>{label}</Text>
+    </Druck>
+  );
+};
 
 const styles = themenStyles((colors) => ({
   bar: {

@@ -16,10 +16,11 @@
  */
 
 import React from 'react';
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
+import { Text } from './AppText';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Druck } from './Druck';
-import { colors, radius, spacing, themenStyles, typography } from '../constants/design';
+import { useFarbthema, colors, radius, spacing, themenStyles, typography } from '../constants/design';
 import { Umfrage } from '../types';
 
 interface Props {
@@ -28,6 +29,7 @@ interface Props {
 }
 
 export const UmfrageKarte = ({ umfrage, onStimme }: Props) => {
+  useFarbthema();
   const hatGestimmt = umfrage.antworten.some((a) => a.gewaehlt);
   const zeigeZahlen = hatGestimmt || umfrage.beendet;
 

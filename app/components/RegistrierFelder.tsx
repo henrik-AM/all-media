@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
-import { Text, TextInput, View } from 'react-native';
+import { View } from 'react-native';
+import { Text, TextInput } from './AppText';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useSupabase } from '../contexts/SupabaseContext';
 import { Druck } from './Druck';
 import { RechtstextSheet } from './RechtstextSheet';
 import { Alter, NeuesKonto, Telefon, datumTippen, namensZeile, useNamensStand } from '../lib/registrierung';
-import { colors, radius, spacing, themenStyles, typography } from '../constants/design';
+import { useFarbthema, colors, radius, spacing, themenStyles, typography } from '../constants/design';
 
 interface Props {
   konto: NeuesKonto;
@@ -22,6 +23,7 @@ interface Props {
  * App eines anlegt. Die Regeln dahinter stehen in lib/registrierung.ts.
  */
 export const RegistrierFelder = ({ konto, aendern, variante, gesperrt, ohneTelefon }: Props) => {
+  useFarbthema();
   const { supabase } = useSupabase();
   const name = namensZeile(useNamensStand(supabase, konto.handle));
   const [lesen, setLesen] = useState<string | null>(null);

@@ -25,11 +25,12 @@
  */
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Alert, ScrollView, Text, View } from 'react-native';
+import { Alert, ScrollView, View } from 'react-native';
+import { Text } from './AppText';
 import { Druck } from './Druck';
 import { SearchBar } from './SearchBar';
 import { SheetRahmen } from './SheetRahmen';
-import { radius, spacing, themenStyles, typography } from '../constants/design';
+import { useFarbthema, radius, spacing, themenStyles, typography } from '../constants/design';
 import { useDaten } from '../contexts/DatenContext';
 import { useSupabase } from '../contexts/SupabaseContext';
 import {
@@ -50,6 +51,7 @@ interface Props {
 }
 
 export const FeedLenkenSheet = ({ visible, onClose }: Props) => {
+  useFarbthema();
   const { hashtags, sounds, places, users, posts, videos, clips, ichId, neuLaden } = useDaten();
   const { supabase } = useSupabase();
 

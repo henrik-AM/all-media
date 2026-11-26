@@ -1,9 +1,10 @@
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { Text } from './AppText';
 import { Druck } from './Druck';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { SheetRahmen } from './SheetRahmen';
-import { colors, spacing, themenStyles } from '../constants/design';
+import { useFarbthema, colors, spacing, themenStyles } from '../constants/design';
 import { MitteilungsBereich } from '../types';
 
 export type ErstellenPunkt =
@@ -65,6 +66,7 @@ const COMMUNITYS: { key: ErstellenPunkt; label: string; symbol: Symbol }[] = [
 ];
 
 export const ErstellenSheet = ({ visible, bereich, onClose, onSelect }: Props) => {
+  useFarbthema();
   const punkte = bereich === 'communities' ? COMMUNITYS : VIDEOS;
 
   return (

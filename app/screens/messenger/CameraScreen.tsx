@@ -1,6 +1,7 @@
 import * as Reel from '../../../gemeinsam/reel';
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Linking, ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from '../../components/AppText';
 import { Druck } from '../../components/Druck';
 import * as ImagePicker from 'expo-image-picker';
 import {
@@ -15,7 +16,7 @@ import { ActionSheet } from '../../components/ActionSheet';
 import { FilterBild } from '../../components/FilterBild';
 import { InsightSheet, InsightWahl } from '../../components/InsightSheet';
 import { FILTER, filterZu } from '../../constants/filter';
-import { colors, radius, spacing, themenStyles, typography } from '../../constants/design';
+import { useFarbthema, colors, radius, spacing, themenStyles, typography } from '../../constants/design';
 import { erlaubnisSichern } from '../../lib/kameraErlaubnis';
 import { useAktionen } from '../../lib/useAktionen';
 import { useDaten } from '../../contexts/DatenContext';
@@ -112,6 +113,7 @@ export const CameraScreen = ({
   startModus,
   onNotice,
 }: Props) => {
+  useFarbthema();
   const insets = useSafeAreaInsets();
   const aktionen = useAktionen(onNotice);
   const { neuLaden, users } = useDaten();

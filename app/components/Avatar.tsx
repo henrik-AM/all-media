@@ -1,8 +1,9 @@
 import React from 'react';
-import { Image, StyleSheet, Text, View, ViewStyle } from 'react-native';
+import { Image, StyleSheet, View, ViewStyle } from 'react-native';
+import { Text } from './AppText';
 import { LinearGradient } from 'expo-linear-gradient';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { avatarPair, colors, initialsOf, themenStyles } from '../constants/design';
+import { useFarbthema, avatarPair, colors, initialsOf, themenStyles } from '../constants/design';
 import { useDaten } from '../contexts/DatenContext';
 import { useImMessenger } from '../contexts/KontaktBildContext';
 
@@ -41,6 +42,7 @@ interface Props {
  * helleren Ende des Verlaufs nicht wegkippen.
  */
 export const Avatar = ({ id, name, size = 54, group = false, online = false, ecke, style, farbe, bild }: Props) => {
+  useFarbthema();
   const base: ViewStyle = {
     width: size,
     height: size,

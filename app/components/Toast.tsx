@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
-import { Animated, StyleSheet, Text } from 'react-native';
-import { colors, radius, spacing, themenStyles, typography } from '../constants/design';
+import { Animated, StyleSheet, } from 'react-native';
+import { Text } from './AppText';
+import { useFarbthema, colors, radius, spacing, themenStyles, typography } from '../constants/design';
 
 interface Props {
   message: string | null;
@@ -8,6 +9,7 @@ interface Props {
 }
 
 export const Toast = ({ message, onHide }: Props) => {
+  useFarbthema();
   const opacity = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {

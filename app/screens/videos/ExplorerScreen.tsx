@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Dimensions, Image, Linking, Modal, ScrollView, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native';
+import { Dimensions, Image, Linking, Modal, ScrollView, StyleSheet, View, type ScrollViewInstance } from 'react-native';
+import { Text } from '../../components/AppText';
 import { KarteWeb, KartenSteuerung, Pin as KartenPin } from '../../components/KarteWeb';
 import { Druck } from '../../components/Druck';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -10,7 +11,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar } from '../../components/Avatar';
 import { StoryAvatar } from '../../components/StoryAvatar';
 import { EmptyState } from '../../components/EmptyState';
-import { colors, radius, sizes, spacing, themenStyles, typography } from '../../constants/design';
+import { useFarbthema, colors, radius, sizes, spacing, themenStyles, typography } from '../../constants/design';
 import { useDaten } from '../../contexts/DatenContext';
 import { useProfil } from '../../contexts/ProfilContext';
 import { useSupabase } from '../../contexts/SupabaseContext';
@@ -80,6 +81,7 @@ const compact = (n: number) =>
  * darunter die Abschnitte Reels, Querformat und Beiträge.
  */
 export const ExplorerScreen = (props: Props) => {
+  useFarbthema();
   /*
    * Henrik am 21.09.2026: "Ueberschrift mit Pfeil fuehrt in eine leere
    * Seite, obwohl die Vorschau Beitraege zeigt" und "Hashtag-Detailseite:
@@ -114,6 +116,7 @@ const ExplorerSeite = ({
   onOpenProfile,
   onNotice,
 }: Props & { onWeiter: (ziel: ExplorerZiel) => void }) => {
+  useFarbthema();
   const { hashtags: alleHashtags, places: alleOrte, posts: alleBeitraege, sounds: alleSounds, users: alleNutzer, videos: alleVideos } = useDaten();
   const kachelHoehe = useKachelHoehe();
   const insets = useSafeAreaInsets();
@@ -363,13 +366,16 @@ const ExplorerSeite = ({
  * einer aufgeklappten Seite waere der Pfeil ein Versprechen ohne Ziel.
  */
 const Abschnitt = ({ titel, onPress }: { titel: string; onPress?: () => void }) =>
-  onPress ? (
+  {
+  useFarbthema();
+  return onPress ? (
     <Druck onPress={onPress} accessibilityRole="button" accessibilityLabel={`${titel}, alle anzeigen`}>
       <Text style={styles.abschnitt}>{titel} →</Text>
     </Druck>
   ) : (
     <Text style={styles.abschnitt}>{titel}</Text>
   );
+};
 
 const UebersichtListe = ({
   liste,
@@ -379,63 +385,69 @@ const UebersichtListe = ({
   liste: { profile?: User[]; hashtags?: Hashtag[]; orte?: Place[]; sounds?: Sound[] };
   onWeiter: (ziel: ExplorerZiel) => void;
   onOpenProfile?: (userId: string) => void;
-}) => (
-  <View style={styles.liste}>
-    {liste.profile?.map((u) => (
-      <Druck key={u.id} style={styles.zeile} onPress={() => onOpenProfile?.(u.id)}>
-        {/* Kasten 11.1: Ring auch in der erweiterten Suche. */}
-        <StoryAvatar id={u.id} name={u.name} size={48} bereich="videos" onPressOhneStory={() => onOpenProfile?.(u.id)} />
-        <View style={styles.zeileText}>
-          <Text style={styles.zeileTitel}>{u.name}</Text>
-          <Text style={styles.zeileSub}>{u.handle}</Text>
-        </View>
-      </Druck>
-    ))}
-    {liste.hashtags?.map((h) => (
-      <Druck key={h.tag} style={styles.zeile} onPress={() => onWeiter({ art: 'hashtag', wert: h.tag })}>
-        <View style={styles.zeileSymbol}>
-          <Text style={styles.zeileRaute}>#</Text>
-        </View>
-        <View style={styles.zeileText}>
-          <Text style={styles.zeileTitel}>{h.tag}</Text>
-          <Text style={styles.zeileSub}>{compact(h.posts)} Beiträge</Text>
-        </View>
-      </Druck>
-    ))}
-    {liste.orte?.map((p) => (
-      <Druck key={p.id} style={styles.zeile} onPress={() => onWeiter({ art: 'standort', wert: p.id })}>
-        <View style={styles.zeileSymbol}>
-          <Ionicons name="location-outline" size={20} color={colors.brand} />
-        </View>
-        <View style={styles.zeileText}>
-          <Text style={styles.zeileTitel}>{p.name}</Text>
-          <Text style={styles.zeileSub}>{compact(p.posts)} Beiträge</Text>
-        </View>
-      </Druck>
-    ))}
-    {liste.sounds?.map((x) => (
-      <Druck key={x.id} style={styles.zeile} onPress={() => onWeiter({ art: 'sound', wert: x.id })}>
-        <View style={styles.zeileSymbol}>
-          <Ionicons name="musical-notes-outline" size={20} color={colors.brand} />
-        </View>
-        <View style={styles.zeileText}>
-          <Text style={styles.zeileTitel}>{x.title}</Text>
-          <Text style={styles.zeileSub}>
-            {x.artist} · {compact(x.uses)} Videos
-          </Text>
-        </View>
-      </Druck>
-    ))}
-  </View>
-);
+}) => {
+  useFarbthema();
+  return (
+    <View style={styles.liste}>
+      {liste.profile?.map((u) => (
+        <Druck key={u.id} style={styles.zeile} onPress={() => onOpenProfile?.(u.id)}>
+          {/* Kasten 11.1: Ring auch in der erweiterten Suche. */}
+          <StoryAvatar id={u.id} name={u.name} size={48} bereich="videos" onPressOhneStory={() => onOpenProfile?.(u.id)} />
+          <View style={styles.zeileText}>
+            <Text style={styles.zeileTitel}>{u.name}</Text>
+            <Text style={styles.zeileSub}>{u.handle}</Text>
+          </View>
+        </Druck>
+      ))}
+      {liste.hashtags?.map((h) => (
+        <Druck key={h.tag} style={styles.zeile} onPress={() => onWeiter({ art: 'hashtag', wert: h.tag })}>
+          <View style={styles.zeileSymbol}>
+            <Text style={styles.zeileRaute}>#</Text>
+          </View>
+          <View style={styles.zeileText}>
+            <Text style={styles.zeileTitel}>{h.tag}</Text>
+            <Text style={styles.zeileSub}>{compact(h.posts)} Beiträge</Text>
+          </View>
+        </Druck>
+      ))}
+      {liste.orte?.map((p) => (
+        <Druck key={p.id} style={styles.zeile} onPress={() => onWeiter({ art: 'standort', wert: p.id })}>
+          <View style={styles.zeileSymbol}>
+            <Ionicons name="location-outline" size={20} color={colors.brand} />
+          </View>
+          <View style={styles.zeileText}>
+            <Text style={styles.zeileTitel}>{p.name}</Text>
+            <Text style={styles.zeileSub}>{compact(p.posts)} Beiträge</Text>
+          </View>
+        </Druck>
+      ))}
+      {liste.sounds?.map((x) => (
+        <Druck key={x.id} style={styles.zeile} onPress={() => onWeiter({ art: 'sound', wert: x.id })}>
+          <View style={styles.zeileSymbol}>
+            <Ionicons name="musical-notes-outline" size={20} color={colors.brand} />
+          </View>
+          <View style={styles.zeileText}>
+            <Text style={styles.zeileTitel}>{x.title}</Text>
+            <Text style={styles.zeileSub}>
+              {x.artist} · {compact(x.uses)} Videos
+            </Text>
+          </View>
+        </Druck>
+      ))}
+    </View>
+  );
+};
 
 /* --------------------------------------------------------------- Koepfe */
 
-const HashtagKopf = ({ tag }: { tag: string }) => (
-  <View style={[styles.kopf, styles.kopfMitte]}>
-    <Text style={styles.titel}>{tag}</Text>
-  </View>
-);
+const HashtagKopf = ({ tag }: { tag: string }) => {
+  useFarbthema();
+  return (
+    <View style={[styles.kopf, styles.kopfMitte]}>
+      <Text style={styles.titel}>{tag}</Text>
+    </View>
+  );
+};
 
 /**
  * Alle Fotos an einem Ort — Prototyp-Frame "VSS + Standort + Alle Fotos".
@@ -459,6 +471,7 @@ const OrtFotos = ({
   /** Kasten 8.2: Ort und Sound unter dem Namen öffnen ihre Seite. */
   onWeiter: (ziel: ExplorerZiel) => void;
 }) => {
+  useFarbthema();
   const insets = useSafeAreaInsets();
   const { users: alleNutzer } = useDaten();
   const { eigeneBeitraege, beitragAnlegen, raster } = useProfil();
@@ -592,6 +605,7 @@ const StandortKopf = ({
   onAlleFotos: () => void;
   onOrt: (id: string) => void;
 }) => {
+  useFarbthema();
   /*
    * Henrik am 21.09.2026 (Kasten 7.1): "Karte am Standort antippbar ->
    * springt in Kartenansicht wie bei der Friend-Map."
@@ -739,6 +753,7 @@ const OrtKarte = ({
   onZu: () => void;
   onOrt: (id: string) => void;
 }) => {
+  useFarbthema();
   const insets = useSafeAreaInsets();
   const karte = useRef<KartenSteuerung>(null);
   const blatt = useRef<ScrollViewInstance>(null);
@@ -859,6 +874,7 @@ const zeitText = (s: number) => {
  * ueberall").
  */
 const SoundKopf = ({ sound }: { sound: Sound }) => {
+  useFarbthema();
   const mitTon = !!sound.audio;
   const spieler = useAudioPlayer(sound.audio ? { uri: sound.audio } : undefined);
   const status = useAudioPlayerStatus(spieler);
@@ -1077,6 +1093,7 @@ const LyricsSeite = ({
   onPlay: () => void;
   onZu: () => void;
 }) => {
+  useFarbthema();
   const insets = useSafeAreaInsets();
   const blatt = useRef<ScrollViewInstance>(null);
   const lagen = useRef<Record<number, number>>({});

@@ -1,11 +1,12 @@
 import React, { useMemo } from 'react';
-import { Image, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from './AppText';
 import { Druck } from './Druck';
 import { LinearGradient } from 'expo-linear-gradient';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Avatar } from './Avatar';
 import { istVideo } from './Videoflaeche';
-import { brandGradient, colors, sizes, spacing, storyGradient, themenStyles, typography } from '../constants/design';
+import { useFarbthema, brandGradient, colors, sizes, spacing, storyGradient, themenStyles, typography } from '../constants/design';
 import { useDaten } from '../contexts/DatenContext';
 import { Story } from '../types';
 
@@ -41,6 +42,7 @@ const RING = sizes.storyRing;
  * web/public/app.js (renderStoryRail).
  */
 export const StoryRail = ({ stories, onPress }: Props) => {
+  useFarbthema();
   const { users: alleNutzer } = useDaten();
 
   const gruppen = useMemo(() => {

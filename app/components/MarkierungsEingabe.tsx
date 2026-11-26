@@ -22,19 +22,19 @@ import {
   FlatList,
   NativeSyntheticEvent,
   StyleProp,
-  Text,
-  TextInput,
+
   TextInputProps,
   type TextInputSelectionChangeEvent,
   type TextInputInstance,
   View,
   ViewStyle,
 } from 'react-native';
+import { Text, TextInput } from './AppText';
 import { Druck } from './Druck';
 import { Avatar } from './Avatar';
 import { useDaten } from '../contexts/DatenContext';
 import { useSupabase } from '../contexts/SupabaseContext';
-import { colors, radius, spacing, themenStyles, typography } from '../constants/design';
+import { useFarbthema, colors, radius, spacing, themenStyles, typography } from '../constants/design';
 import * as Aktion from '../lib/aktionen';
 import { handleMerken } from '../lib/markierung';
 
@@ -59,6 +59,7 @@ interface Props extends TextInputProps {
 
 export const MarkierungsEingabe = forwardRef<TextInputInstance, Props>(
   ({ value, onChangeText, chatId, kanalId, huelle, listeUnten, onMarkiert, onSelectionChange, ...rest }, ref) => {
+  useFarbthema();
     const { users, ichId } = useDaten();
     const { supabase } = useSupabase();
     const [cursor, setCursor] = useState<number>(value.length);

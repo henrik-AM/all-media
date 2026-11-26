@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { FlatList, StyleSheet, Text, View } from 'react-native';
+import { FlatList, StyleSheet, View } from 'react-native';
+import { Text } from '../../components/AppText';
 import { Druck } from '../../components/Druck';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Motiv } from '../../components/Motiv';
@@ -8,7 +9,7 @@ import { StoryAvatar } from '../../components/StoryAvatar';
 import { EmptyState } from '../../components/EmptyState';
 import { FilterPillen } from '../../components/FilterPillen';
 import { SearchBar } from '../../components/SearchBar';
-import { colors, radius, spacing, themenStyles, typography } from '../../constants/design';
+import { useFarbthema, colors, radius, spacing, themenStyles, typography } from '../../constants/design';
 import { useDaten } from '../../contexts/DatenContext';
 import { useProfil } from '../../contexts/ProfilContext';
 
@@ -43,6 +44,7 @@ const passtZu = (filter: ClipFilter, art: string) => filter === 'alle' || art ==
 
 /** Prototyp-Frame "Videos - Querformat": Suchleiste plus Videoliste. */
 export const LandscapeVideosScreen = ({ onOpenClip, onNotice }: Props) => {
+  useFarbthema();
   const { users: alleNutzer } = useDaten();
   // Eigene Aufnahmen und die Livestream-Aufzeichnung stehen im gemeinsamen
   // Zustand und sollen hier oben mit auftauchen.

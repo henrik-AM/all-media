@@ -1,5 +1,6 @@
 import React, { useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { AppState, Modal, ScrollView, Text, TextInput, View } from 'react-native';
+import { AppState, Modal, ScrollView, View } from 'react-native';
+import { Text, TextInput } from './AppText';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Druck } from './Druck';
@@ -16,7 +17,7 @@ import {
   geburtsdatumNachtragen,
   kontostandLaden,
 } from '../lib/registrierung';
-import { colors, radius, spacing, themenStyles, typography } from '../constants/design';
+import { useFarbthema, colors, radius, spacing, themenStyles, typography } from '../constants/design';
 
 import { FarbfilterSchicht } from './Farbfilter';
 
@@ -40,6 +41,7 @@ const ELTERN_MS = 60_000;
  * web/public/app.js (freigabePruefen).
  */
 export const KontoFreigabe = ({ children }: { children: React.ReactNode }) => {
+  useFarbthema();
   const { supabase } = useSupabase();
   const { user } = useContext(AuthContext);
   const { neuLaden } = useDaten();
@@ -90,6 +92,7 @@ export const KontoFreigabe = ({ children }: { children: React.ReactNode }) => {
 // ------------------------------------------------------------ Kind wartet --
 
 const Wartebildschirm = ({ stand, pruefen }: { stand: Kontostand; pruefen: () => Promise<void> }) => {
+  useFarbthema();
   const { supabase } = useSupabase();
   const { user, logout } = useContext(AuthContext);
   const [eingabe, setEingabe] = useState('');
@@ -188,6 +191,7 @@ const Wartebildschirm = ({ stand, pruefen }: { stand: Kontostand; pruefen: () =>
 // ---------------------------------------------------- Elternteil stimmt zu --
 
 const Elternfrage = () => {
+  useFarbthema();
   const { supabase } = useSupabase();
   const { user } = useContext(AuthContext);
   const [offen, setOffen] = useState<Einwilligung[]>([]);

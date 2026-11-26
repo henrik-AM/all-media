@@ -5,10 +5,10 @@ import {
   Platform,
   ScrollView,
   StyleSheet,
-  Text,
-  TextInput,
+
   View,
 } from 'react-native';
+import { Text, TextInput } from './AppText';
 import { Druck } from './Druck';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -18,7 +18,7 @@ import { PASSWORT_REGEL, passwortPruefen } from '../lib/supabaseAuth';
 import { useSupabase } from '../contexts/SupabaseContext';
 import { NeuesKonto, neuesKontoPruefen } from '../lib/registrierung';
 import { RegistrierFelder } from './RegistrierFelder';
-import { colors, radius, sizes, spacing, themenStyles, typography } from '../constants/design';
+import { useFarbthema, colors, radius, sizes, spacing, themenStyles, typography } from '../constants/design';
 
 import { FarbfilterSchicht } from './Farbfilter';
 import { CaptchaSchicht } from './CaptchaHost';
@@ -35,6 +35,7 @@ type Ansicht = 'liste' | 'anmelden' | 'neu';
  * Instagram. Bereits angemeldete Konten brauchen kein Passwort mehr.
  */
 export const KontoWechsel = ({ visible, onClose, onNotice }: Props) => {
+  useFarbthema();
   const insets = useSafeAreaInsets();
   const { user, konten, frueher, frueheresVergessen, wechsleZu, kontoHinzufuegen, kontoAbmelden } =
     useContext(AuthContext);

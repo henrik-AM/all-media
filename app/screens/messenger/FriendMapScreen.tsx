@@ -1,12 +1,13 @@
 import React, { useRef, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native';
+import { ScrollView, StyleSheet, View, type ScrollViewInstance } from 'react-native';
+import { Text } from '../../components/AppText';
 import { Schalter } from '../../components/Schalter';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Druck } from '../../components/Druck';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Avatar } from '../../components/Avatar';
 import { KarteWeb, KartenSteuerung, Pin } from '../../components/KarteWeb';
-import { avatarColor, colors, radius, spacing, themenStyles, typography } from '../../constants/design';
+import { useFarbthema, avatarColor, colors, radius, spacing, themenStyles, typography } from '../../constants/design';
 import { useDaten } from '../../contexts/DatenContext';
 import { SichtbarkeitSheet } from '../../components/SichtbarkeitSheet';
 import { useAktionen } from '../../lib/useAktionen';
@@ -49,6 +50,7 @@ const STUFEN_NAME = (stufe: string) => Sichtbarkeit.stufeName(stufe);
 
 /** Prototyp-Frame "Messenger - Friend-Map": Karte plus Liste darunter. */
 export const FriendMapScreen = ({ onOpenProfile, onEditSelectedContacts, onNotice, pruefStilOffen }: Props) => {
+  useFarbthema();
   const { friendPins: alleNadeln, users: alleNutzer, neuLaden } = useDaten();
   const insets = useSafeAreaInsets();
   const karte = useRef<KartenSteuerung>(null);

@@ -12,10 +12,11 @@
  */
 
 import React, { useEffect, useMemo, useReducer } from 'react';
-import { StyleProp, Text, TextProps, TextStyle } from 'react-native';
+import { StyleProp, TextProps, TextStyle } from 'react-native';
+import { Text } from './AppText';
 import { useDaten } from '../contexts/DatenContext';
 import { useSupabase } from '../contexts/SupabaseContext';
-import { colors } from '../constants/design';
+import { useFarbthema, colors } from '../constants/design';
 import {
   aufHandlesHoeren,
   handleKennung,
@@ -37,6 +38,7 @@ interface Props extends Omit<TextProps, 'children'> {
 }
 
 export const MarkierterText = ({ text, style, linkStil, onOpenProfile, davor, ...rest }: Props) => {
+  useFarbthema();
   const { users } = useDaten();
   const { supabase } = useSupabase();
   const [, neu] = useReducer((x: number) => x + 1, 0);

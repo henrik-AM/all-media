@@ -23,11 +23,12 @@
  */
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
+import { Text } from './AppText';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Druck } from './Druck';
 import { Avatar } from './Avatar';
-import { colors, radius, spacing, themenStyles } from '../constants/design';
+import { useFarbthema, colors, radius, spacing, themenStyles } from '../constants/design';
 import { useSupabase } from '../contexts/SupabaseContext';
 import { useDaten } from '../contexts/DatenContext';
 import { useProfil } from '../contexts/ProfilContext';
@@ -52,6 +53,7 @@ interface Props {
 }
 
 export const PersonenVorschlaege = ({ bereich, onOpenProfile, onNotice }: Props) => {
+  useFarbthema();
   const { supabase } = useSupabase();
   // `geladen` ändert sich bei jedem (Neu-)Laden der Daten — dann auch hier
   // neu fragen, etwa nach dem Herunterziehen.

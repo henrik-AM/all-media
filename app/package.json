@@ -63,6 +63,7 @@
     "test:alles": "node test/alles.js",
     "test:testhygiene": "node --test test/_testhygiene_offline.js",
     "test:einstellungen": "node test/_einstellungen.js",
+    "test:e16-2-darstellung": "node test/e16-2-darstellung.js",
     "test:kontaktinfo": "node test/_kontaktinfo.js",
     "wlan": "node tools/lokal.js",
     "deploy:pruefen": "node tools/deploy-pruefen.js",

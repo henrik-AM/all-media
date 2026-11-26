@@ -17,11 +17,12 @@
  */
 
 import React from 'react';
-import { KeyboardAvoidingView, Modal, Platform, ScrollView, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Platform, ScrollView, View } from 'react-native';
+import { Text } from './AppText';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Druck } from './Druck';
 import type { ActionSheetItem } from './ActionSheet';
-import { colors, spacing, themenStyles, typography } from '../constants/design';
+import { useFarbthema, colors, spacing, themenStyles, typography } from '../constants/design';
 
 import { FarbfilterSchicht } from './Farbfilter';
 /** Henriks Aufzählung vom 21.09.2026. Unbekannte Schlüssel kommen ans Ende. */
@@ -55,71 +56,74 @@ interface Props {
   onClose: () => void;
 }
 
-export const OptionenKacheln = ({ visible, items, liste, inhalt, onSelect, onClose }: Props) => (
-  <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-    {/* Kasten 17.3: im Blatt gibt es jetzt ein Namensfeld — die Tastatur
-        darf es nicht verdecken. Wie in SheetRahmen um den ganzen Bildschirm. */}
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-    <Druck style={styles.backdrop} onPress={onClose} accessibilityLabel="Schließen" />
-    <View style={styles.sheet}>
-      <View style={styles.handle} />
-      {/* Überschrift wie auf der Website (sheetKopf „Optionen"). */}
-      <Text style={styles.titel}>{liste ? liste.titel : 'Optionen'}</Text>
-      {liste && inhalt ? (
-        inhalt
-      ) : liste ? (
-        <View>
-          {items.map((item) => (
+export const OptionenKacheln = ({ visible, items, liste, inhalt, onSelect, onClose }: Props) => {
+  useFarbthema();
+  return (
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+      {/* Kasten 17.3: im Blatt gibt es jetzt ein Namensfeld — die Tastatur
+          darf es nicht verdecken. Wie in SheetRahmen um den ganzen Bildschirm. */}
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+      <Druck style={styles.backdrop} onPress={onClose} accessibilityLabel="Schließen" />
+      <View style={styles.sheet}>
+        <View style={styles.handle} />
+        {/* Überschrift wie auf der Website (sheetKopf „Optionen"). */}
+        <Text style={styles.titel}>{liste ? liste.titel : 'Optionen'}</Text>
+        {liste && inhalt ? (
+          inhalt
+        ) : liste ? (
+          <View>
+            {items.map((item) => (
+              <Druck
+                key={item.key}
+                style={({ pressed }) => [styles.zeile, pressed && styles.zeileGedrueckt]}
+                onPress={() => onSelect(item.key)}
+                accessibilityRole="button"
+              >
+                <Text style={styles.zeileText}>{item.label}</Text>
+              </Druck>
+            ))}
+          </View>
+        ) : (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.reihe}
+        >
+          {ordnen(items).map((item) => (
             <Druck
               key={item.key}
-              style={({ pressed }) => [styles.zeile, pressed && styles.zeileGedrueckt]}
+              style={({ pressed }) => [styles.kachel, pressed && styles.gedrueckt]}
               onPress={() => onSelect(item.key)}
               accessibilityRole="button"
+              accessibilityLabel={item.label}
             >
-              <Text style={styles.zeileText}>{item.label}</Text>
+              <View style={[styles.kreis, item.gefahr && styles.kreisGefahr]}>
+                <Ionicons name={item.icon} size={24} color={item.gefahr ? colors.danger : colors.text} />
+              </View>
+              {/* Ein einzelnes Wort („Herunterladen") bleibt auf einer Zeile und
+                  schrumpft notfalls ein wenig — sonst trennt iOS es mitten im Wort. */}
+              <Text
+                style={styles.text}
+                numberOfLines={item.label.includes(' ') ? 2 : 1}
+                adjustsFontSizeToFit={!item.label.includes(' ')}
+                minimumFontScale={0.8}
+              >
+                {item.label}
+              </Text>
             </Druck>
           ))}
-        </View>
-      ) : (
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.reihe}
-      >
-        {ordnen(items).map((item) => (
-          <Druck
-            key={item.key}
-            style={({ pressed }) => [styles.kachel, pressed && styles.gedrueckt]}
-            onPress={() => onSelect(item.key)}
-            accessibilityRole="button"
-            accessibilityLabel={item.label}
-          >
-            <View style={[styles.kreis, item.gefahr && styles.kreisGefahr]}>
-              <Ionicons name={item.icon} size={24} color={item.gefahr ? colors.danger : colors.text} />
-            </View>
-            {/* Ein einzelnes Wort („Herunterladen") bleibt auf einer Zeile und
-                schrumpft notfalls ein wenig — sonst trennt iOS es mitten im Wort. */}
-            <Text
-              style={styles.text}
-              numberOfLines={item.label.includes(' ') ? 2 : 1}
-              adjustsFontSizeToFit={!item.label.includes(' ')}
-              minimumFontScale={0.8}
-            >
-              {item.label}
-            </Text>
-          </Druck>
-        ))}
-      </ScrollView>
-      )}
-      <Druck style={styles.abbrechen} onPress={onClose} accessibilityRole="button">
-        <Text style={styles.abbrechenText}>{inhalt ? 'Fertig' : 'Abbrechen'}</Text>
-      </Druck>
-      {/* Kasten 21: Farbfilter auch in diesem Fenster (eigenes Fenster = eigene Fläche). */}
-      <FarbfilterSchicht radius={20} />
-    </View>
-    </KeyboardAvoidingView>
-  </Modal>
-);
+        </ScrollView>
+        )}
+        <Druck style={styles.abbrechen} onPress={onClose} accessibilityRole="button">
+          <Text style={styles.abbrechenText}>{inhalt ? 'Fertig' : 'Abbrechen'}</Text>
+        </Druck>
+        {/* Kasten 21: Farbfilter auch in diesem Fenster (eigenes Fenster = eigene Fläche). */}
+        <FarbfilterSchicht radius={20} />
+      </View>
+      </KeyboardAvoidingView>
+    </Modal>
+  );
+};
 
 const styles = themenStyles((colors) => ({
   backdrop: { flex: 1, backgroundColor: 'rgba(6,8,12,0.52)' },

@@ -1,5 +1,6 @@
 import React, { useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
+import { Text } from './AppText';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Druck } from './Druck';
@@ -7,7 +8,7 @@ import { RechtstextSheet } from './RechtstextSheet';
 import { KontoLoeschenSheet } from './KontoLoeschenSheet';
 import { AuthContext } from '../contexts/AuthContext';
 import { useSupabase } from '../contexts/SupabaseContext';
-import { colors, radius, spacing, themenStyles, typography } from '../constants/design';
+import { useFarbthema, colors, radius, spacing, themenStyles, typography } from '../constants/design';
 
 const Einwilligung = require('../../gemeinsam/einwilligung') as typeof import('../../gemeinsam/einwilligung');
 
@@ -26,6 +27,7 @@ const Einwilligung = require('../../gemeinsam/einwilligung') as typeof import('.
  * (bedingungenPruefen).
  */
 export const NeueBedingungen = ({ children }: { children: React.ReactNode }) => {
+  useFarbthema();
   const { supabase } = useSupabase();
   const { user } = useContext(AuthContext);
   const [liste, setListe] = useState<import('../../gemeinsam/einwilligung').OffeneFassung[] | null>(null);
@@ -54,6 +56,7 @@ const Zustimmen = ({
   liste: import('../../gemeinsam/einwilligung').OffeneFassung[];
   fertig: () => void;
 }) => {
+  useFarbthema();
   const { supabase } = useSupabase();
   const { user, logout } = useContext(AuthContext);
   const [lesen, setLesen] = useState<string | null>(null);

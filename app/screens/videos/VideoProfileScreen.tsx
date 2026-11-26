@@ -1,12 +1,13 @@
 import React, { useContext, useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from '../../components/AppText';
 import { Druck } from '../../components/Druck';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Motiv } from '../../components/Motiv';
 import { EmptyState } from '../../components/EmptyState';
 import { OwnProfileHead } from '../../components/OwnProfileHead';
 import { SwitchBar } from '../../components/SwitchBar';
-import { colors, radius, spacing, themenStyles, typography } from '../../constants/design';
+import { useFarbthema, colors, radius, spacing, themenStyles, typography } from '../../constants/design';
 import { AreaKey } from '../../constants/navigation';
 import { useDaten } from '../../contexts/DatenContext';
 import { useReposts } from '../../contexts/RepostContext';
@@ -86,6 +87,7 @@ const TABS: { key: Tab; icon: IconName }[] = [
 
 /** Prototyp-Frame "Videos - Profil". */
 export const VideoProfileScreen = ({ onSwitchArea, tab: tabVonAussen, onTab, onSwitchAccount, onProfilbild, onAction, onBearbeiten, onOpenKachel, onNotice, onOpenFollowers, onOpenFollowing }: Props) => {
+  useFarbthema();
   const { profile: alleProfile, users: alleNutzer, sichtbarkeit, neuLaden } = useDaten();
   const kachelHoehe = useKachelHoehe();
   const { reposts } = useReposts();

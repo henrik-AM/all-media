@@ -1,12 +1,13 @@
 import React, { useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from '../../components/AppText';
 import { Druck } from '../../components/Druck';
 import { EmptyState } from '../../components/EmptyState';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Avatar } from '../../components/Avatar';
 import { OwnProfileHead } from '../../components/OwnProfileHead';
 import { SwitchBar } from '../../components/SwitchBar';
-import { colors, radius, spacing, themenStyles, typography } from '../../constants/design';
+import { useFarbthema, colors, radius, spacing, themenStyles, typography } from '../../constants/design';
 import { AreaKey } from '../../constants/navigation';
 import { useDaten } from '../../contexts/DatenContext';
 import { useProfil } from '../../contexts/ProfilContext';
@@ -34,6 +35,7 @@ interface Props {
 
 /** Prototyp-Frame "Community - Profil": Erstellt und Beigetreten. */
 export const CommunityProfileScreen = ({ onSwitchArea, onSwitchAccount, onProfilbild, onOpenCommunity, onAction, onBearbeiten, onAvatarPress, onNotice }: Props) => {
+  useFarbthema();
   // Nie mehr in den Messenger: ohne Kontoliste bleibt man hier stehen.
   const wechseln = () => (onSwitchAccount ? onSwitchAccount() : onNotice('Die Kontoliste ist gerade nicht erreichbar'));
   const { users: alleNutzer } = useDaten();

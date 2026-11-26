@@ -1,10 +1,11 @@
 import React from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from './AppText';
 import { Druck } from './Druck';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { SheetRahmen } from './SheetRahmen';
 import { AuswahlZeile, Karte } from './EinstellungBausteine';
-import { colors, radius, spacing, themenStyles, typography } from '../constants/design';
+import { useFarbthema, colors, radius, spacing, themenStyles, typography } from '../constants/design';
 
 export interface ListenZeile {
   text: string;
@@ -71,97 +72,100 @@ export const EinstellungSheet = ({
   onBestaetigt,
   fehler,
   onClose,
-}: Props) => (
-  <SheetRahmen
-    visible
-    title={titel}
-    onClose={onClose}
-    hoch={infoScroll || (!!zeilen && zeilen.length > 4)}
-    fuss={
-      knopf ? (
-        <Druck style={styles.knopf} onPress={onKnopf}>
-          <Text style={styles.knopfText}>{knopf}</Text>
-        </Druck>
-      ) : bestaetigen ? (
-        <Druck style={[styles.knopf, styles.gefahr]} onPress={onBestaetigt}>
-          <Text style={styles.knopfText}>Ja, Konto löschen</Text>
-        </Druck>
-      ) : undefined
-    }
-  >
-    {/*
-      Kasten E16-1.1/1.5: Auswahl und Liste als Karte im selben Muster wie die
-      Einstellungsseite und das Sichtbarkeitsblatt (EinstellungBausteine).
-    */}
-    {wahl && (
-      <ScrollView contentContainerStyle={styles.inhalt}>
-        {!!fehler && (
-          <Text style={styles.fehler} accessibilityRole="alert">
-            {fehler}
-          </Text>
-        )}
-        <Karte>
-          {wahl.map((w, i) => (
-            <AuswahlZeile key={w} label={w} gewaehlt={w === aktuell} onPress={() => onWahl?.(w)} letzte={i === wahl.length - 1} />
-          ))}
-        </Karte>
-      </ScrollView>
-    )}
-
-    {zeilen &&
-      (zeilen.length === 0 ? (
-        <View style={styles.leerBox} accessibilityLiveRegion="polite">
-          <Ionicons name="file-tray-outline" size={30} color={colors.text3} />
-          <Text style={styles.hinweis}>{leer}</Text>
-        </View>
-      ) : (
+}: Props) => {
+  useFarbthema();
+  return (
+    <SheetRahmen
+      visible
+      title={titel}
+      onClose={onClose}
+      hoch={infoScroll || (!!zeilen && zeilen.length > 4)}
+      fuss={
+        knopf ? (
+          <Druck style={styles.knopf} onPress={onKnopf}>
+            <Text style={styles.knopfText}>{knopf}</Text>
+          </Druck>
+        ) : bestaetigen ? (
+          <Druck style={[styles.knopf, styles.gefahr]} onPress={onBestaetigt}>
+            <Text style={styles.knopfText}>Ja, Konto löschen</Text>
+          </Druck>
+        ) : undefined
+      }
+    >
+      {/*
+        Kasten E16-1.1/1.5: Auswahl und Liste als Karte im selben Muster wie die
+        Einstellungsseite und das Sichtbarkeitsblatt (EinstellungBausteine).
+      */}
+      {wahl && (
         <ScrollView contentContainerStyle={styles.inhalt}>
-          {zeilen.map((z, i) => {
-            const letzte = i === zeilen.length - 1 || !!zeilen[i + 1]?.kopf;
-            const erste = i === 0 || !!zeilen[i - 1]?.kopf;
-            if (z.kopf) {
-              return (
-                <Text key={`${i}-${z.text}`} style={styles.gruppe} accessibilityRole="header">
-                  {z.text}
-                </Text>
-              );
-            }
-            const ecken = [erste && styles.oben, letzte && styles.unten];
-            return z.onPress ? (
-              <Druck
-                key={`${i}-${z.schluessel ?? z.text}`}
-                style={({ pressed }) => [styles.zeile, ...ecken, pressed && styles.gedrueckt]}
-                onPress={z.onPress}
-                accessibilityRole="button"
-                accessibilityLabel={z.neben ? `${z.text}, ${z.neben}` : z.text}
-              >
-                <View style={[styles.zeileInnen, !letzte && styles.trenner]}>
-                  <Text style={styles.label}>{z.text}</Text>
-                  {!!z.neben && <Text style={styles.neben} numberOfLines={1}>{z.neben}</Text>}
-                  <Ionicons name="chevron-forward" size={16} color={colors.text3} />
-                </View>
-              </Druck>
-            ) : (
-              <View key={`${i}-${z.schluessel ?? z.text}`} style={[styles.zeile, ...ecken]}>
-                <View style={[styles.zeileInnen, !letzte && styles.trenner]}>
-                  <Text style={styles.label}>{z.text}</Text>
-                  {!!z.neben && <Text style={styles.neben} numberOfLines={1}>{z.neben}</Text>}
-                </View>
-              </View>
-            );
-          })}
+          {!!fehler && (
+            <Text style={styles.fehler} accessibilityRole="alert">
+              {fehler}
+            </Text>
+          )}
+          <Karte>
+            {wahl.map((w, i) => (
+              <AuswahlZeile key={w} label={w} gewaehlt={w === aktuell} onPress={() => onWahl?.(w)} letzte={i === wahl.length - 1} />
+            ))}
+          </Karte>
         </ScrollView>
-      ))}
+      )}
 
-    {info && (infoScroll ? <ScrollView><Text style={styles.text}>{info}</Text></ScrollView> : <Text style={styles.text}>{info}</Text>)}
+      {zeilen &&
+        (zeilen.length === 0 ? (
+          <View style={styles.leerBox} accessibilityLiveRegion="polite">
+            <Ionicons name="file-tray-outline" size={30} color={colors.text3} />
+            <Text style={styles.hinweis}>{leer}</Text>
+          </View>
+        ) : (
+          <ScrollView contentContainerStyle={styles.inhalt}>
+            {zeilen.map((z, i) => {
+              const letzte = i === zeilen.length - 1 || !!zeilen[i + 1]?.kopf;
+              const erste = i === 0 || !!zeilen[i - 1]?.kopf;
+              if (z.kopf) {
+                return (
+                  <Text key={`${i}-${z.text}`} style={styles.gruppe} accessibilityRole="header">
+                    {z.text}
+                  </Text>
+                );
+              }
+              const ecken = [erste && styles.oben, letzte && styles.unten];
+              return z.onPress ? (
+                <Druck
+                  key={`${i}-${z.schluessel ?? z.text}`}
+                  style={({ pressed }) => [styles.zeile, ...ecken, pressed && styles.gedrueckt]}
+                  onPress={z.onPress}
+                  accessibilityRole="button"
+                  accessibilityLabel={z.neben ? `${z.text}, ${z.neben}` : z.text}
+                >
+                  <View style={[styles.zeileInnen, !letzte && styles.trenner]}>
+                    <Text style={styles.label}>{z.text}</Text>
+                    {!!z.neben && <Text style={styles.neben} numberOfLines={1}>{z.neben}</Text>}
+                    <Ionicons name="chevron-forward" size={16} color={colors.text3} />
+                  </View>
+                </Druck>
+              ) : (
+                <View key={`${i}-${z.schluessel ?? z.text}`} style={[styles.zeile, ...ecken]}>
+                  <View style={[styles.zeileInnen, !letzte && styles.trenner]}>
+                    <Text style={styles.label}>{z.text}</Text>
+                    {!!z.neben && <Text style={styles.neben} numberOfLines={1}>{z.neben}</Text>}
+                  </View>
+                </View>
+              );
+            })}
+          </ScrollView>
+        ))}
 
-    {bestaetigen && (
-      <Text style={styles.text}>
-        {bestaetigen} Alle Beiträge, Nachrichten und Communitys gehen dabei unwiderruflich verloren.
-      </Text>
-    )}
-  </SheetRahmen>
-);
+      {info && (infoScroll ? <ScrollView><Text style={styles.text}>{info}</Text></ScrollView> : <Text style={styles.text}>{info}</Text>)}
+
+      {bestaetigen && (
+        <Text style={styles.text}>
+          {bestaetigen} Alle Beiträge, Nachrichten und Communitys gehen dabei unwiderruflich verloren.
+        </Text>
+      )}
+    </SheetRahmen>
+  );
+};
 
 const styles = themenStyles((colors) => ({
   inhalt: { paddingTop: spacing.sm, paddingBottom: spacing.lg },

@@ -2,10 +2,10 @@ import React, { useEffect, useCallback, useContext, useRef, useState } from 'rea
 import { AppState, Modal, StatusBar, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AuthContext, AuthProvider } from './contexts/AuthContext';
-import { ThemeContext, ThemeProvider } from './contexts/ThemeContext';
+import { ThemeProvider } from './contexts/ThemeContext';
 import { SupabaseProvider, useSupabase } from './contexts/SupabaseContext';
 import { DatenProvider } from './contexts/DatenContext';
-import { EinstellungenProvider, useEinstellungen } from './contexts/EinstellungenContext';
+import { EinstellungenProvider } from './contexts/EinstellungenContext';
 import { RepostProvider } from './contexts/RepostContext';
 import { ProfilProvider, useProfil } from './contexts/ProfilContext';
 import { SpendenwegProvider } from './contexts/SpendenwegContext';
@@ -75,7 +75,7 @@ import { ProfilBearbeitenScreen } from './screens/profile/ProfilBearbeitenScreen
 import { UserProfileScreen } from './screens/profile/UserProfileScreen';
 import { FollowersScreen } from './screens/profile/FollowersScreen';
 import { FollowingScreen } from './screens/profile/FollowingScreen';
-import { colors, themenStyles } from './constants/design';
+import { useFarbthema, colors, themenStyles } from './constants/design';
 import { KontaktBildBereich } from './contexts/KontaktBildContext';
 import { useDaten } from './contexts/DatenContext';
 import { Chat, Community, Contact, Message, MitteilungsBereich, MitteilungsZiel, Post, Story, Unterthema, Video } from './types';
@@ -192,8 +192,8 @@ interface Formular {
 const now = () => new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
 
 const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
+  const isDark = useFarbthema();
   const { logout, user } = useContext(AuthContext);
-  const { isDark } = useContext(ThemeContext);
   const insets = useSafeAreaInsets();
 
   /*
@@ -3001,6 +3001,7 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
 };
 
 const Root = () => {
+  useFarbthema();
   const { isLoggedIn, sitzungGeladen } = useContext(AuthContext);
 
   /*
@@ -3050,82 +3051,31 @@ const Root = () => {
   );
 };
 
-/**
- * Holt das Design aus dem Konto.
- *
- * Bis zum 17.09.2026 lag „Dunkles Design" nur im AsyncStorage dieses Geräts
- * und in localStorage['am-theme'] des Browsers. Wer in der App auf dunkel
- * stellte, bekam die Website hell und ein zweites Telefon wusste von nichts.
- * Jetzt steht der Wert zusätzlich in `user_settings` und wird von dort
- * übernommen, sobald jemand angemeldet ist.
- *
- * Der Abgleich sitzt bewusst nicht im ThemeProvider: der steht ganz außen und
- * kennt weder Supabase noch den angemeldeten Nutzer. Diese Komponente zeichnet
- * nichts, sie trägt nur nach. Gleiche Regel in web/public/app.js (bootstrap).
- */
-const DesignAbgleich = () => {
-  const { setTheme } = useContext(ThemeContext);
-  const { einstellungen } = useEinstellungen();
-
-  useEffect(() => {
-    // `null` heißt „noch nicht geladen" — dann bleibt es beim Wert des Geräts.
-    if (!einstellungen) return;
-    const wert = einstellungen.theme;
-    if (wert === 'light' || wert === 'dark' || wert === 'system') setTheme(wert);
-  }, [einstellungen?.theme]);
-
-  return null;
-};
-
 const App = () => (
   <SafeAreaProvider>
-    {/*
-      Der ThemeProvider steht ganz aussen: er baut den Baum bei einem
-      Themenwechsel neu auf, und das soll wirklich alles betreffen.
-    */}
-    <ThemeProvider>
-      <UploadAnzeige />
-      <SupabaseProvider>
-        <AuthProvider>
-          {/*
-            Die Einstellungen stehen möglichst weit oben: alles darunter darf
-            sie lesen, ohne selbst zu laden. Vorher tat das jeder Bildschirm
-            für sich — drei Abfragen, drei Kopien, und wer in den Einstellungen
-            etwas umlegte, sah die Wirkung anderswo erst nach einem Neustart.
-          */}
-          <EinstellungenProvider>
-            {/*
-              Kasten 21: der Farbfilter liest die Einstellungen und legt
-              seine Flächen über alles darunter — siehe components/Farbfilter.tsx.
-              Der Rahmen sitzt um Root, damit auch die Anmeldung gefiltert ist.
-            */}
+    <SupabaseProvider>
+      <AuthProvider>
+        <EinstellungenProvider>
+          <ThemeProvider>
+            <UploadAnzeige />
             <FarbfilterProvider>
-            <DesignAbgleich />
-            {/*
-              Der DatenProvider steht zwischen Anmeldung und allem anderen: er
-              braucht die Kennung des angemeldeten Nutzers, und alles darunter
-              braucht die Inhalte, die er lädt.
-            */}
-            <DatenProvider>
-              <RepostProvider>
-                <ProfilProvider>
-                  {/* Kasten 13: jede Spende läuft durch dieses Blatt
-                      (Zahlungsmethode, Spendencode). */}
-                  <SpendenwegProvider>
-                    <FarbfilterRahmen>
-                      <Root />
-                      {/* Fahrplan C6: Sicherheitsprüfung für alle Anmeldewege. */}
-                      <CaptchaHost />
-                    </FarbfilterRahmen>
-                  </SpendenwegProvider>
-                </ProfilProvider>
-              </RepostProvider>
-            </DatenProvider>
+              <DatenProvider>
+                <RepostProvider>
+                  <ProfilProvider>
+                    <SpendenwegProvider>
+                      <FarbfilterRahmen>
+                        <Root />
+                        <CaptchaHost />
+                      </FarbfilterRahmen>
+                    </SpendenwegProvider>
+                  </ProfilProvider>
+                </RepostProvider>
+              </DatenProvider>
             </FarbfilterProvider>
-          </EinstellungenProvider>
-        </AuthProvider>
-      </SupabaseProvider>
-    </ThemeProvider>
+          </ThemeProvider>
+        </EinstellungenProvider>
+      </AuthProvider>
+    </SupabaseProvider>
   </SafeAreaProvider>
 );
 

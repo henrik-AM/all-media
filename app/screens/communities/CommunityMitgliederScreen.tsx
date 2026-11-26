@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from '../../components/AppText';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Druck } from '../../components/Druck';
 import { Avatar } from '../../components/Avatar';
-import { colors, radius, spacing, themenStyles, typography } from '../../constants/design';
+import { useFarbthema, colors, radius, spacing, themenStyles, typography } from '../../constants/design';
 import { Community } from '../../types';
 import type { MitgliedZeile } from '../../lib/aktionen';
 
@@ -31,6 +32,7 @@ interface Props {
  * renderCommunityMitglieder.
  */
 export const CommunityMitgliederScreen = ({ community, onBack, onOpenProfile, laden, entscheiden, onGeaendert }: Props) => {
+  useFarbthema();
   const insets = useSafeAreaInsets();
   const sichtbar = Beitritt.listeSichtbar(community);
   const [mitglieder, setMitglieder] = useState<MitgliedZeile[] | null>(sichtbar ? null : []);

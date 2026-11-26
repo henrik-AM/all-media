@@ -25,11 +25,12 @@
  */
 
 import React, { useEffect, useRef, useState } from 'react';
-import { Linking, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Linking, ScrollView, StyleSheet, View } from 'react-native';
+import { Text, TextInput } from './AppText';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Druck } from './Druck';
 import { SheetRahmen } from './SheetRahmen';
-import { colors, radius, spacing, themenStyles, typography } from '../constants/design';
+import { useFarbthema, colors, radius, spacing, themenStyles, typography } from '../constants/design';
 import { useDaten } from '../contexts/DatenContext';
 import { useSupabase } from '../contexts/SupabaseContext';
 import * as Aktion from '../lib/aktionen';
@@ -59,6 +60,7 @@ interface Props {
 type Schritt = 'kategorie' | 'details' | 'fertig';
 
 export const MeldenSheet = ({ ziel, onClose }: Props) => {
+  useFarbthema();
   const { supabase } = useSupabase();
   const { ichId } = useDaten();
   const art = ziel?.art ?? 'post';

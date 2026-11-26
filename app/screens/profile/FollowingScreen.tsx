@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, ScrollView, View, Text, StyleSheet } from 'react-native';
+import { ActivityIndicator, ScrollView, View, StyleSheet } from 'react-native';
+import { Text } from '../../components/AppText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Druck } from '../../components/Druck';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Avatar } from '../../components/Avatar';
-import { colors, spacing, themenStyles, typography } from '../../constants/design';
+import { useFarbthema, colors, spacing, themenStyles, typography } from '../../constants/design';
 import { useDaten } from '../../contexts/DatenContext';
 import { useSupabase } from '../../contexts/SupabaseContext';
 import { ladeFolgeListe } from '../../lib/daten';
@@ -17,6 +18,7 @@ interface Props {
 }
 
 export const FollowingScreen = ({ userId, onBack, onOpenProfile, onNotice }: Props) => {
+  useFarbthema();
   const { users: alleNutzer, ichId, personenNachladen } = useDaten();
   const { supabase } = useSupabase();
   const insets = useSafeAreaInsets();

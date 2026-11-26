@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
+import { Text, TextInput } from '../../components/AppText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Druck } from '../../components/Druck';
@@ -11,7 +12,7 @@ import { useDaten } from '../../contexts/DatenContext';
 import { useSupabase } from '../../contexts/SupabaseContext';
 import { namensZeile, useNamensStand } from '../../lib/registrierung';
 import * as Aktion from '../../lib/aktionen';
-import { colors, radius, spacing, themenStyles, typography } from '../../constants/design';
+import { useFarbthema, colors, radius, spacing, themenStyles, typography } from '../../constants/design';
 
 // Grenzen, Link-Regel und Texte — dieselbe Datei liest die Website.
 const Profilfelder = require('../../../gemeinsam/profilfelder') as typeof import('../../../gemeinsam/profilfelder');
@@ -44,6 +45,7 @@ interface Props {
  * Bewusst nicht: Geschlecht (Datensparsamkeit, Kinderkonten).
  */
 export const ProfilBearbeitenScreen = ({ onBack, onNotice }: Props) => {
+  useFarbthema();
   const insets = useSafeAreaInsets();
   const { eigenesProfil } = useProfil();
   const daten = useDaten();
@@ -170,6 +172,7 @@ const FeldSeite = ({
   /** Zurück zur Hauptseite; mit Text nach erfolgreichem Speichern. */
   onFertig: (meldung?: string) => void;
 }) => {
+  useFarbthema();
   const insets = useSafeAreaInsets();
   const { eigenesProfil, profilSpeichernWarten } = useProfil();
   const daten = useDaten();

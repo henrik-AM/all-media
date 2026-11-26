@@ -1,11 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
+import { Text } from '../../components/AppText';
 import { Druck } from '../../components/Druck';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Avatar } from '../../components/Avatar';
-import { colors, spacing, themenStyles, typography } from '../../constants/design';
+import { useFarbthema, colors, spacing, themenStyles, typography } from '../../constants/design';
 import { useDaten } from '../../contexts/DatenContext';
 import { useAktionen } from '../../lib/useAktionen';
 
@@ -57,6 +58,7 @@ interface Props {
 export const dauerText = (sekunden: number) => Anruf.dauerText(sekunden);
 
 export const CallScreen = ({ userId, gruppenName, teilnehmer = [], chatId, kanalId, art, onClose, onNotice }: Props) => {
+  useFarbthema();
   const { users: alleNutzer, neuLaden } = useDaten();
   const aktionen = useAktionen(onNotice);
   const insets = useSafeAreaInsets();

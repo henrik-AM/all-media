@@ -1,7 +1,8 @@
 import {EngeFreundeSheet} from '../../components/InstantsBereich';
 import * as Analyse from '../../../gemeinsam/analyse';
 import React, { useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native';
+import { ScrollView, StyleSheet, View, type ScrollViewInstance } from 'react-native';
+import { Text } from '../../components/AppText';
 import { Schalter } from '../../components/Schalter';
 import { OberthemaKontext } from '../../components/Oberthema';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -10,7 +11,6 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Avatar } from '../../components/Avatar';
 import { AuthContext } from '../../contexts/AuthContext';
-import { ThemeContext } from '../../contexts/ThemeContext';
 import { useProfil } from '../../contexts/ProfilContext';
 import { EinstellungSheet, ListenZeile } from '../../components/EinstellungSheet';
 import { FormularSheet } from '../../components/FormularSheet';
@@ -18,9 +18,11 @@ import { MeldenSheet } from '../../components/MeldenSheet';
 import { KontostatusSheet, KontostatusAnsicht } from '../../components/KontostatusSheet';
 import { KontoLoeschenSheet } from '../../components/KontoLoeschenSheet';
 import { useDaten } from '../../contexts/DatenContext';
-import { colors, radius, sizes, spacing, themenStyles, typography, verlaufAus } from '../../constants/design';
+import { useFarbthema, colors, radius, sizes, spacing, themenStyles, typography, verlaufAus } from '../../constants/design';
 import { SichtbarkeitSheet } from '../../components/SichtbarkeitSheet';
 import { FeedLenkenSheet } from '../../components/FeedLenkenSheet';
+import { SchriftgroesseSheet } from '../../components/SchriftgroesseSheet';
+import { SCHRIFT_KEY, STUFEN, stufe } from '../../../gemeinsam/darstellung';
 import { FarbfilterSheet } from '../../components/FarbfilterSheet';
 import { RechtstextSheet } from '../../components/RechtstextSheet';
 import { useFarbfilter } from '../../components/Farbfilter';
@@ -105,7 +107,7 @@ interface Item {
   sichtbar?: SichtbarkeitBereich;
   info?: string;
   bestaetigen?: string;
-  aktion?: 'profilseite' | 'sicherung' | 'einladen' | 'alter' | 'datenauskunft' | 'passwort' | 'telefon' | 'spendencode' | 'zahlungsmethoden' | 'lenkung' | 'farbfilter' | 'entsperrcode' | 'problem' | 'meinemeldungen' | 'kontostatus' | 'kontoLoeschen' | 'engefreunde';
+  aktion?: 'profilseite' | 'sicherung' | 'einladen' | 'alter' | 'datenauskunft' | 'passwort' | 'telefon' | 'spendencode' | 'zahlungsmethoden' | 'lenkung' | 'farbfilter' | 'schriftgroesse' | 'entsperrcode' | 'problem' | 'meinemeldungen' | 'kontostatus' | 'kontoLoeschen' | 'engefreunde';
   /** Kasten RS 1: öffnet einen Rechtstext (gemeinsam/rechtstexte.js). */
   rechtstext?: string;
   /** Kasten 22: öffnet das Bildschirmzeit-Blatt auf dieser Unterseite. */
@@ -230,20 +232,16 @@ const SECTIONS: Section[] = [
         fertig: 'Code gesetzt',
       },
       { label: 'Geräteverknüpfung', icon: 'phone-portrait-outline', liste: 'geraete' },
-      { label: 'Dunkles Design', icon: 'moon-outline', toggle: 'theme' },
     ],
   },
-  /*
-   * Kasten 21 (06.10.2026): Farbfilter wie in den Bedienungshilfen von iOS,
-   * Android und Windows. Eigener Abschnitt, damit er in der Sprungleiste
-   * steht; dahinter das Blatt mit Schalter, Filterwahl, Intensität,
-   * Vorschau und Zurücksetzen (components/FarbfilterSheet.tsx). Gleicher
-   * Abschnitt auf der Website (SETTINGS in web/public/app.js).
-   */
   {
-    id: 'farbfilter',
-    title: 'Farbfilter',
-    items: [{ label: 'Farbfilter', icon: 'color-palette-outline', aktion: 'farbfilter' }],
+    id: 'darstellung',
+    title: 'Darstellung',
+    items: [
+      { label: 'Dunkles Design', icon: 'moon-outline', toggle: 'theme' },
+      { label: 'Farbfilter', icon: 'color-palette-outline', aktion: 'farbfilter' },
+      { label: 'Schriftgröße', icon: 'text-outline', aktion: 'schriftgroesse' },
+    ],
   },
   {
     id: 'konto',
@@ -376,7 +374,6 @@ const SECTIONS: Section[] = [
       { label: 'Zuletzt online', icon: 'eye-outline', sichtbar: 'onlinestatus' },
       { label: 'Mit Enter senden', icon: 'return-down-back-outline', toggle: 'entersenden' },
       { label: 'Chat-Hintergrund', icon: 'color-palette-outline', wahlKey: 'chatHintergrund', wahl: ['Hell', 'Dunkel', 'Farbverlauf'], standard: 'Hell' },
-      { label: 'Schriftgröße', icon: 'text-outline', wahlKey: 'schriftgroesse', wahl: ['Klein', 'Mittel', 'Groß'], standard: 'Mittel' },
       { label: 'Wer darf mich zu Gruppen hinzufügen', icon: 'people-outline', wahlKey: 'gruppenHinzufuegen', wahl: ['Alle', 'Meine Kontakte', 'Niemand'], standard: 'Meine Kontakte' },
       { label: 'Selbstlöschende Nachrichten', icon: 'time-outline', wahlKey: 'selbstloeschend', wahl: ['Aus', 'Nach 24 Stunden', 'Nach 7 Tagen', 'Nach 90 Tagen'], standard: 'Aus' },
       { label: 'Chat-Verlauf sichern', icon: 'cloud-upload-outline', aktion: 'sicherung' },
@@ -540,6 +537,7 @@ interface Props {
 }
 
 export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, onSprungFertig, onProfilBearbeiten, onBack, pruefSicht, pruefListe, onOpenKachel }: Props) => {
+  const isDark = useFarbthema();
   const { chats: alleChats, posts: alleBeitraege, users: alleNutzer } = useDaten();
   const { user, konten } = useContext(AuthContext);
   const { communities, istBlockiert, istStumm, raster, gefolgt } =
@@ -769,6 +767,7 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
     if (item.aktion === 'spendencode') return spendenweg.verwalten('code', thema);
     if (item.aktion === 'zahlungsmethoden') return spendenweg.verwalten('methoden', thema);
     if (item.aktion === 'farbfilter') return setFarbfilterOffen(true);
+    if (item.aktion === 'schriftgroesse') return setSchriftgroesseOffen(true);
     if (item.rechtstext) return setRechtstext(item.rechtstext);
     if (item.aktion === 'sicherung') {
       return onNotice(`Sicherung erstellt — ${alleChats.length} Unterhaltungen gespeichert`);
@@ -844,6 +843,8 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
   const [wahlFehler, setWahlFehler] = useState<string | null>(null);
   useEffect(() => setWahlFehler(null), [offen]);
   const [farbfilterOffen, setFarbfilterOffen] = useState(false);
+  const [schriftgroesseOffen, setSchriftgroesseOffen] = useState(false);
+  const [themeSchreibt, setThemeSchreibt] = useState(false);
   const [rechtstext, setRechtstext] = useState<string | null>(null);
   const { konfig: farbfilter } = useFarbfilter();
   // Kasten 22: offenes Bildschirmzeit-Blatt und was rechts daneben steht.
@@ -994,7 +995,6 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
     // der Website (sichtText). Seit Kasten 19 kennt sie auch „Nur Follower“.
     return Sichtbarkeit.stufeText(s.stufe, s.ausnahmen.length);
   };
-  const { isDark, setTheme } = useContext(ThemeContext);
   /*
    * Der Auslieferungszustand steht jetzt in SCHALTER_STANDARD im
    * EinstellungenContext — dort, wo ihn auch andere Bildschirme lesen
@@ -1196,6 +1196,8 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
                   ? sichtText(item.sichtbar)
                   : item.aktion === 'entsperrcode' && bz.stand
                   ? bz.stand.eigene_art === 'eigen' ? 'Eigener Code' : 'Spenden-PIN'
+                  : item.aktion === 'schriftgroesse'
+                  ? STUFEN[stufe(einstellungen?.[SCHRIFT_KEY])]
                   : item.aktion === 'farbfilter'
                   ? Farbfilter.statusText(farbfilter)
                   : item.bz
@@ -1204,18 +1206,10 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
                 const schalterAn = item.toggle ? (item.toggle === 'theme' ? isDark : schalter(item.toggle)) : false;
                 const umlegen = (next: boolean) => {
                         if (item.toggle === 'theme') {
-                          setTheme(next ? 'dark' : 'light');
-                          /*
-                           * Zusätzlich ins Konto, damit das Design auf der
-                           * Website und einem zweiten Gerät ankommt. Der
-                           * AsyncStorage im ThemeProvider bleibt der
-                           * Sofortwert für den nächsten Start — ohne ihn
-                           * blitzte die App beim Öffnen einmal hell auf.
-                           * Der Wert ist 'dark'/'light' und nicht 'an'/'aus',
-                           * weil 'system' als dritte Möglichkeit vorgesehen
-                           * ist. Gleiche Regel in web/public/app.js.
-                           */
-                          void einstellungSetzen('theme', next ? 'dark' : 'light');
+                          setThemeSchreibt(true);
+                          void einstellungSetzen('theme', next ? 'dark' : 'light')
+                            .then((ok) => { if (!ok) onNotice('Dunkles Design konnte nicht gespeichert werden'); })
+                            .finally(() => setThemeSchreibt(false));
                           return;
                         }
                         if (item.toggle === KONTAKTE_SCHLUESSEL) {
@@ -1261,7 +1255,11 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
                         {item.label}
                       </Text>
                       {item.toggle ? (
-                        <Schalter value={schalterAn} onValueChange={umlegen} accessibilityLabel={item.label} />
+                        <Schalter
+                          value={schalterAn}
+                          onValueChange={umlegen}
+                          disabled={item.toggle === 'theme' && (themeSchreibt || einstellungen === null)}
+                          accessibilityLabel={item.label} />
                       ) : (
                         <>
                           {!!rechts && (
@@ -1362,6 +1360,7 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
       {farbfilterOffen && (
         <FarbfilterSheet onClose={() => setFarbfilterOffen(false)} onNotice={onNotice} />
       )}
+      {schriftgroesseOffen && <SchriftgroesseSheet onClose={() => setSchriftgroesseOffen(false)} />}
       {bzOffen && <BildschirmzeitSheet ansicht={bzOffen} onClose={() => setBzOffen(null)} />}
 
       {offen?.eingabe && (

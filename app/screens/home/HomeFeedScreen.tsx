@@ -1,6 +1,7 @@
 const Einzelbeitrag = require('../../../gemeinsam/einzelbeitrag') as typeof import('../../../gemeinsam/einzelbeitrag');
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, FlatList, Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, FlatList, Image, Pressable, StyleSheet, View } from 'react-native';
+import { Text } from '../../components/AppText';
 import { Druck } from '../../components/Druck';
 import { Glocke } from '../../components/Glocke';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -13,7 +14,7 @@ import { Motiv } from '../../components/Motiv';
 import { StoryRail } from '../../components/StoryRail';
 import { PersonenVorschlaege } from '../../components/PersonenVorschlaege';
 import { useReposts } from '../../contexts/RepostContext';
-import { colors, radius, sizes, spacing, themenStyles, typography } from '../../constants/design';
+import { useFarbthema, colors, radius, sizes, spacing, themenStyles, typography } from '../../constants/design';
 import { kommentarZeile, likeZeile } from '../../lib/kommentare';
 import { compactNumber } from '../../lib/zahlen';
 import { haptic } from '../../lib/haptics';
@@ -69,6 +70,7 @@ export const HomeFeedScreen = ({
   onNotice,
   onOpenExplorer,
 }: Props) => {
+  useFarbthema();
   const ziel = useZielOeffnen(onOpenExplorer, onNotice);
   const { posts: alleBeitraege, users: alleNutzer, ichId, keinInteresse } = useDaten();
   const { istRepostet, umschalten } = useReposts();

@@ -19,7 +19,7 @@ import { StyleSheet, View, ViewStyle } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Avatar } from './Avatar';
 import { Druck } from './Druck';
-import { storyGradient, themenStyles } from '../constants/design';
+import { useFarbthema, storyGradient, themenStyles } from '../constants/design';
 import { StoryBereich, useStoryRing } from '../contexts/StoryContext';
 
 interface Props {
@@ -60,6 +60,7 @@ export const StoryAvatar = ({
   group,
   ringId,
 }: Props) => {
+  useFarbthema();
   const ring = useStoryRing(group ? undefined : ringId ?? id, bereich);
   const mitRing = ring.status !== 'keiner';
   // Ring 2 px, Spalt 2 px — bei kleinen Bildern etwas weniger.

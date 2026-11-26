@@ -6,16 +6,16 @@ import {
   Platform,
   ScrollView,
   StyleSheet,
-  Text,
-  TextInput,
+
   View,
 } from 'react-native';
+import { Text, TextInput } from './AppText';
 import { Druck } from './Druck';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Avatar } from './Avatar';
-import { colors, radius, sizes, spacing, themenStyles, typography } from '../constants/design';
+import { useFarbthema, colors, radius, sizes, spacing, themenStyles, typography } from '../constants/design';
 import { useAktionen } from '../lib/useAktionen';
 
 // Dieselbe Regel wie ueberall sonst — siehe gemeinsam/telefon.js.
@@ -47,6 +47,7 @@ interface Props {
  * verdreht.
  */
 export const NewGroupSheet = ({ visible, contacts, onClose, onCreate, onNotice }: Props) => {
+  useFarbthema();
   const { users } = useDaten();
   const aktionen = useAktionen(onNotice);
   const insets = useSafeAreaInsets();

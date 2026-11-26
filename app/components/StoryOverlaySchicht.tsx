@@ -14,7 +14,8 @@
  * Verhältnis zum Bild.
  */
 import React, { useState } from 'react';
-import { LayoutChangeEvent, Platform, StyleSheet, Text, View } from 'react-native';
+import { LayoutChangeEvent, Platform, StyleSheet, View } from 'react-native';
+import { Text } from './AppText';
 import { filterZu } from '../constants/filter';
 import { StoryOverlays } from '../types';
 import { MarkierterText } from './MarkierterText';

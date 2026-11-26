@@ -25,7 +25,8 @@
  */
 
 import React, { useState } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
+import { Text } from './AppText';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Avatar } from './Avatar';
 import { Druck } from './Druck';
@@ -33,7 +34,7 @@ import { SearchBar } from './SearchBar';
 import { SheetRahmen } from './SheetRahmen';
 import { Schalter } from './Schalter';
 import { AuswahlZeile, Gruppentitel, Karte } from './EinstellungBausteine';
-import { colors, radius, spacing, themenStyles, typography } from '../constants/design';
+import { useFarbthema, colors, radius, spacing, themenStyles, typography } from '../constants/design';
 import { useDaten } from '../contexts/DatenContext';
 import { SichtbarkeitStufe } from '../lib/aktionen';
 
@@ -91,6 +92,7 @@ export const SichtbarkeitSheet = ({
   onInVideos,
   weitere,
 }: Props) => {
+  useFarbthema();
   const { contacts, users } = useDaten();
   const [suche, setSuche] = useState('');
 

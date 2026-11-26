@@ -6,9 +6,9 @@ import {
   Modal,
   Platform,
   StyleSheet,
-  Text,
-  TextInput,
+
   View, Animated, type TextInputInstance } from 'react-native';
+import { Text, TextInput } from './AppText';
 import { ZiehZumAntworten } from './ZiehZumAntworten';
 import { Druck } from './Druck';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -16,7 +16,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar } from './Avatar';
 import { StoryAvatar } from './StoryAvatar';
 import { EmptyState } from './EmptyState';
-import { colors, radius, sizes, spacing, themenStyles, typography } from '../constants/design';
+import { useFarbthema, colors, radius, sizes, spacing, themenStyles, typography } from '../constants/design';
 import { useDaten } from '../contexts/DatenContext';
 import { useSupabase } from '../contexts/SupabaseContext';
 import { ICH as CURRENT_USER_ID, ladeKommentare } from '../lib/daten';
@@ -48,6 +48,7 @@ interface Props {
 }
 
 export const CommentSheet = ({ targetId, onClose, onCountChange, springeZu }: Props) => {
+  useFarbthema();
   const { users: alleNutzer, ichId } = useDaten();
   const { supabase } = useSupabase();
   /*

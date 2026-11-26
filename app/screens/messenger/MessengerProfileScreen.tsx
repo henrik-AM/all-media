@@ -1,5 +1,6 @@
 import React, { useContext, useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from '../../components/AppText';
 import { Schalter } from '../../components/Schalter';
 import { Druck } from '../../components/Druck';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -9,7 +10,7 @@ import { NameMitPronomen, ProfilLinks } from '../../components/ProfilAngaben';
 import { AuthContext } from '../../contexts/AuthContext';
 import { SwitchBar } from '../../components/SwitchBar';
 import { SichtbarkeitSheet } from '../../components/SichtbarkeitSheet';
-import { colors, sizes, spacing, themenStyles, typography } from '../../constants/design';
+import { useFarbthema, colors, sizes, spacing, themenStyles, typography } from '../../constants/design';
 import { AreaKey } from '../../constants/navigation';
 import { useProfil } from '../../contexts/ProfilContext';
 import { useDaten } from '../../contexts/DatenContext';
@@ -37,6 +38,7 @@ interface Props {
  * Einstellungen.
  */
 export const MessengerProfileScreen = ({ onSwitchArea, onSwitchAccount, onOpenSettings, onBearbeiten, onAvatarPress, onNotice }: Props) => {
+  useFarbthema();
   const { user } = useContext(AuthContext);
   /*
    * Name und Info kommen aus demselben Zustand wie im Videos- und

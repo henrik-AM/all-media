@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
+import { Text, TextInput } from '../../components/AppText';
 import { Schalter } from '../../components/Schalter';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -8,7 +9,7 @@ import { Avatar } from '../../components/Avatar';
 import { EinstellungSheet, ListenZeile } from '../../components/EinstellungSheet';
 import { SheetRahmen } from '../../components/SheetRahmen';
 import { ActionSheet } from '../../components/ActionSheet';
-import { colors, radius, spacing, themenStyles, typography } from '../../constants/design';
+import { useFarbthema, colors, radius, spacing, themenStyles, typography } from '../../constants/design';
 import { useDaten } from '../../contexts/DatenContext';
 import { useSupabase } from '../../contexts/SupabaseContext';
 import { useProfil } from '../../contexts/ProfilContext';
@@ -56,6 +57,7 @@ type Offen =
  * Gleicher Aufbau auf der Website: openGruppenInfo in web/public/app.js.
  */
 export const GroupSettingsScreen = ({ chat, onBack, onCall, onOpenMitglied, onVerlassen, onNotice }: Props) => {
+  useFarbthema();
   const { users, contacts, kontaktBilder, ichId, chatsNeuLaden } = useDaten();
   const { supabase } = useSupabase();
   const insets = useSafeAreaInsets();
