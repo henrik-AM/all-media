@@ -263,6 +263,141 @@
     return teile.join(' · ');
   }
 
+  // ------------------------------- Seite „Zahlungsmethoden“ (E16-5, 26.11.) --
+  /*
+   * Henrik am 16.11.2026 (Einstellungsfeedback, Q13): „Am Anfang eine Seite,
+   * die schon aktuell hinterlegte Zahlungsmethoden anzeigt mit ihren
+   * Hintergrundinformationen. Wenn noch keine Spenden-PIN erstellt wurde, soll
+   * dieses nur als Hinweis auftauchen … mit Optionen ‚jetzt anlegen‘, ‚später‘.
+   * Auf der Seite soll auch der Button ‚Zahlungsmethode hinzufügen‘ sein."
+   *
+   * Was App und Website auf dieser Seite gleich zeigen, steht hier: die Zeilen
+   * der Einzelheiten, der Ablaufstand einer Karte, warum eine Zahlungsart hier
+   * nicht geht, was beim Entfernen passiert und was ein Fehler beim Speichern
+   * heißt. Die Oberflächen bauen daraus nur noch Darstellung.
+   */
+
+  /** Was noch nicht angeschlossen ist — steht auf der Seite, nicht versteckt. */
+  var ANBINDUNG_TEXT =
+    'Noch ist kein Zahlungsdienst angeschlossen. Deine Methode wird gespeichert und bei Spenden vermerkt — abgebucht wird noch nichts.';
+
+  var PIN_HINWEIS_TITEL = 'Noch keine Spenden-PIN';
+  var PIN_HINWEIS_TEXT = 'Ohne Spenden-PIN kannst du nicht spenden. Du kannst sie jetzt oder später festlegen.';
+  /** So lange bleibt der Hinweis nach „Später“ weg (je Konto, je Gerät). */
+  var PIN_SPAETER_TAGE = 7;
+  var PIN_SPAETER_SCHLUESSEL = 'am-spendenpin-spaeter:';
+
+  /** Darf der Hinweis jetzt erscheinen? `spaeterBis`: gespeicherte Zahl (ms) oder null. */
+  function pinHinweisZeigen(status, spaeterBis, jetzt) {
+    if (!status || status.gesetzt) return false;
+    var t = (jetzt || new Date()).getTime();
+    var bis = Number(spaeterBis);
+    return !(Number.isFinite(bis) && bis > t);
+  }
+
+  /** Bis wann „Später“ gilt — als Zahl zum Speichern. */
+  function pinSpaeterBis(jetzt) {
+    return (jetzt || new Date()).getTime() + PIN_SPAETER_TAGE * 24 * 60 * 60 * 1000;
+  }
+
+  /** 'abgelaufen' | 'bald' (dieser oder nächster Monat) | null. */
+  function ablaufStand(m, jetzt) {
+    if (!m || m.anbieter !== 'karte' || !m.ablauf_monat || !m.ablauf_jahr) return null;
+    if (abgelaufen(m.ablauf_monat, m.ablauf_jahr, jetzt)) return 'abgelaufen';
+    var d = jetzt || new Date();
+    var jetztNr = d.getFullYear() * 12 + d.getMonth(); // Monat 0-basiert
+    var abNr = m.ablauf_jahr * 12 + (m.ablauf_monat - 1);
+    return abNr - jetztNr <= 1 ? 'bald' : null;
+  }
+
+  var ABLAUF_TEXT = { abgelaufen: 'Abgelaufen — für Spenden nicht nutzbar', bald: 'Läuft bald ab' };
+
+  function datumText(iso) {
+    var d = iso ? new Date(iso) : null;
+    if (!d || isNaN(d.getTime())) return '';
+    return String(d.getDate()).padStart(2, '0') + '.' + String(d.getMonth() + 1).padStart(2, '0') + '.' + d.getFullYear();
+  }
+
+  /** Überschrift einer Karte: der eigene Name, sonst die Art. */
+  function methodeTitel(m) {
+    if (!m) return '';
+    return m.anzeigename || anbieterName(m.anbieter);
+  }
+
+  /** Kurzzeile unter dem Titel: „Karte •••• 4242 · gültig bis 08/28“. */
+  function methodeKurz(m) {
+    if (!m) return '';
+    if (m.anbieter === 'karte') {
+      var t = 'Karte •••• ' + (m.letzte4 || '????');
+      if (m.ablauf_monat && m.ablauf_jahr) {
+        t += ' · gültig bis ' + String(m.ablauf_monat).padStart(2, '0') + '/' + String(m.ablauf_jahr).slice(-2);
+      }
+      return t;
+    }
+    if (m.anbieter === 'paypal') return 'PayPal · ' + (m.paypal_maskiert || '');
+    return anbieterName(m.anbieter) + ' · über dieses Gerät';
+  }
+
+  /** Die Hintergrundinformationen einer Methode als Zeilen { label, wert }. */
+  function methodeDetails(m, jetzt) {
+    if (!m) return [];
+    var z = [{ label: 'Art', wert: anbieterName(m.anbieter) }, { label: 'Name', wert: methodeTitel(m) }];
+    if (m.anbieter === 'karte') {
+      z.push({ label: 'Karte endet auf', wert: m.letzte4 || '–' });
+      if (m.ablauf_monat && m.ablauf_jahr) {
+        var st = ablaufStand(m, jetzt);
+        z.push({
+          label: 'Gültig bis',
+          wert: String(m.ablauf_monat).padStart(2, '0') + '/' + m.ablauf_jahr + (st ? ' (' + (st === 'abgelaufen' ? 'abgelaufen' : 'läuft bald ab') + ')' : ''),
+        });
+      }
+    }
+    if (m.anbieter === 'paypal') z.push({ label: 'PayPal-Konto', wert: m.paypal_maskiert || '–' });
+    if (m.anbieter === 'apple_pay' || m.anbieter === 'google_pay') {
+      z.push({ label: 'Gerät', wert: m.anbieter === 'apple_pay' ? 'iPhone oder Safari' : 'Android oder Chrome' });
+    }
+    var am = datumText(m.created_at);
+    if (am) z.push({ label: 'Hinzugefügt am', wert: am });
+    z.push({ label: 'Verwendung', wert: m.standard ? 'Standard für Spenden' : 'Wählbar beim Spenden' });
+    z.push({ label: 'Gespeichert', wert: 'Nur diese Angaben — keine Kartennummer, kein Prüfcode, kein Passwort' });
+    return z;
+  }
+
+  /** Alle Zahlungsarten, auch die hier nicht nutzbaren — mit Grund. */
+  function anbieterAuswahl(umgebung) {
+    return ANBIETER.map(function (a) {
+      var ok = !umgebung || verfuegbar(a.id, umgebung);
+      var grund = null;
+      if (!ok && a.id === 'apple_pay') grund = 'Nur in der iPhone-App oder in Safari';
+      if (!ok && a.id === 'google_pay') grund = 'Nur in der Android-App oder in Chrome';
+      return { id: a.id, name: a.name, verfuegbar: ok, grund: grund };
+    });
+  }
+
+  /** Was beim Entfernen passiert — steht vor dem Bestätigen da. */
+  function entfernenFolge(m, liste) {
+    if (!m) return '';
+    var rest = (liste || []).filter(function (x) { return x.id !== m.id; });
+    if (!rest.length) return 'Danach ist keine Zahlungsmethode mehr hinterlegt. Zum Spenden brauchst du dann eine neue.';
+    if (!m.standard) return '„' + methodeTitel(m) + '“ wird entfernt. Dein Standard bleibt.';
+    // Wie zahlungsmethode_nachher(): die jüngste übrige übernimmt.
+    var neu = rest.slice().sort(function (a, b) {
+      return String(b.created_at || '').localeCompare(String(a.created_at || ''));
+    })[0];
+    return '„' + methodeTitel(m) + '“ ist dein Standard. Danach wird „' + methodeTitel(neu) + '“ Standard.';
+  }
+
+  /** Fehler der Datenbank beim Anlegen/Ändern verständlich machen. */
+  function speicherFehlerText(fehler) {
+    var t = String((fehler && (fehler.message || fehler)) || '');
+    var code = fehler && fehler.code;
+    if (/Höchstens zehn/i.test(t)) return 'Du hast schon zehn Zahlungsmethoden. Entferne zuerst eine.';
+    if (/Failed to fetch|Network|fetch failed|timeout/i.test(t)) return 'Keine Verbindung. Nichts wurde gespeichert — bitte erneut versuchen.';
+    if (code === '23514' || /check constraint/i.test(t)) return 'Die Angaben passen nicht. Bitte prüfen — gespeichert wurde nichts.';
+    if (code === '42501' || /permission|row-level/i.test(t)) return 'Das darf dieses Konto nicht. Gespeichert wurde nichts.';
+    return 'Speichern hat nicht geklappt. Gespeichert wurde nichts.';
+  }
+
   // ------------------------------------------------ Antworten der Datenbank --
 
   /**
@@ -318,6 +453,21 @@
     anzeigenamePruefe: anzeigenamePruefe,
     methodeBauen: methodeBauen,
     methodeText: methodeText,
+    ANBINDUNG_TEXT: ANBINDUNG_TEXT,
+    PIN_HINWEIS_TITEL: PIN_HINWEIS_TITEL,
+    PIN_HINWEIS_TEXT: PIN_HINWEIS_TEXT,
+    PIN_SPAETER_TAGE: PIN_SPAETER_TAGE,
+    PIN_SPAETER_SCHLUESSEL: PIN_SPAETER_SCHLUESSEL,
+    pinHinweisZeigen: pinHinweisZeigen,
+    pinSpaeterBis: pinSpaeterBis,
+    ablaufStand: ablaufStand,
+    ABLAUF_TEXT: ABLAUF_TEXT,
+    methodeTitel: methodeTitel,
+    methodeKurz: methodeKurz,
+    methodeDetails: methodeDetails,
+    anbieterAuswahl: anbieterAuswahl,
+    entfernenFolge: entfernenFolge,
+    speicherFehlerText: speicherFehlerText,
     grundText: grundText,
   };
 });
