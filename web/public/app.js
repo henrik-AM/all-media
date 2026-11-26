@@ -16415,6 +16415,13 @@ function openVideoOptionen(clip, danach) {
  * Gespeichert werden nie Kartennummer oder CVC (Vorbehalt 13.2): gefragt
  * wird nur nach den letzten vier Ziffern und dem Ablauf, bei PayPal nach der
  * Adresse, die `Zahlung.methodeBauen` sofort maskiert.
+ *
+ * E16-5 (Einstellungsfeedback 16.11., Q13): aus den Einstellungen zeigt
+ * „Zahlungsmethoden“ zuerst die hinterlegten Methoden als Karten, darunter
+ * „Zahlungsmethode hinzufügen“; Antippen öffnet die Einzelheiten (Standard,
+ * Name, Entfernen). Fehlt die Spenden-PIN, steht nur ein Hinweis mit „Jetzt
+ * anlegen“ und „Später“ darüber. Texte und Regeln: gemeinsam/zahlung.js, wie
+ * in der App (SpendenwegSheet).
  */
 const METHODE_SPALTEN =
   'id, anbieter, anzeigename, letzte4, ablauf_monat, ablauf_jahr, paypal_maskiert, standard, created_at';
@@ -16473,6 +16480,18 @@ function spendenweg(anfrage, bereich) {
         let vorbelegterCode = '';
         let loeschFrage = null;
         let anbieter = null;
+        let detailId = null;
+        // Wohin „Zurück“ und „fertig“ führen, wenn keine Spende läuft.
+        const start = bereich === 'methoden' ? 'methoden' : 'uebersicht';
+        const spaeterSchluessel = Zahlung.PIN_SPAETER_SCHLUESSEL + (Anmeldung.nutzer()?.id || 'ohne');
+        const spaeterLesen = () => {
+          try {
+            return localStorage.getItem(spaeterSchluessel);
+          } catch {
+            return null;
+          }
+        };
+        const zeichen = { karte: ICONS.karte, paypal: ICONS.karte, apple_pay: ICONS.karte, google_pay: ICONS.karte };
 
         const melden = (text) => {
           const f = blatt.querySelector('#swFehler');
@@ -16507,7 +16526,7 @@ function spendenweg(anfrage, bereich) {
         };
 
         const naechste = () => {
-          if (!anfrage) return zeige('uebersicht');
+          if (!anfrage) return zeige(start);
           if (!methoden.length) return zeige('methode');
           if (!status.gesetzt) return zeige('code');
           return zeige('bestaetigen');
@@ -16542,16 +16561,19 @@ function spendenweg(anfrage, bereich) {
           inhalt.dataset.ansicht = ansicht;
 
           if (ansicht === 'methode') {
-            const moeglich = Zahlung.anbieterFuer(zahlungsUmgebung());
+            const auswahl = Zahlung.anbieterAuswahl(zahlungsUmgebung());
             inhalt.innerHTML = `
               <p class="sheet__hint">${
                 anfrage && !methoden.length ? 'Für deine erste Spende brauchst du eine Zahlungsmethode.' : 'Neue Zahlungsmethode'
               }</p>
-              ${moeglich
+              <p class="sheet__label zm-gruppe">Zahlungsart wählen</p>
+              ${auswahl
                 .map(
-                  (a) => `<button class="item" type="button" data-anbieter="${a.id}" aria-pressed="${anbieter === a.id}">
-                    <span class="item__icon">${anbieter === a.id ? ICONS.check : ICONS.karte}</span>
-                    <span class="item__label">${esc(a.name)}</span>
+                  (a) => `<button class="zm-art${anbieter === a.id ? ' is-an' : ''}" type="button" data-anbieter="${a.id}"
+                    aria-pressed="${anbieter === a.id}" ${a.verfuegbar ? '' : `disabled aria-disabled="true" title="${esc(a.grund)}"`}>
+                    <span class="zm-art__icon">${zeichen[a.id] || ICONS.karte}</span>
+                    <span class="zm-art__text"><strong>${esc(a.name)}</strong>${a.verfuegbar ? '' : `<small>${esc(a.grund)}</small>`}</span>
+                    ${a.verfuegbar ? `<span class="zm-art__wahl">${anbieter === a.id ? ICONS.check : ''}</span>` : ''}
                   </button>`
                 )
                 .join('')}
@@ -16567,15 +16589,15 @@ function spendenweg(anfrage, bereich) {
                 anbieter === 'karte' ? ', die letzten vier Ziffern und das Ablaufdatum' : ''
               }${anbieter === 'paypal' ? ' und die gekürzte Adresse' : ''}. Keine Kartennummer, kein Prüfcode.</p>
               <div class="sheet__footer">${knopf('swMethodeSpeichern', 'Speichern')}${
-                methoden.length ? knopf('swZurueck', 'Zurück', true) : ''
+                methoden.length || !anfrage ? knopf('swZurueck', anfrage ? 'Zurück' : 'Abbrechen', true) : ''
               }</div>`;
-            inhalt.querySelectorAll('[data-anbieter]').forEach((b) =>
+            inhalt.querySelectorAll('[data-anbieter]:not([disabled])').forEach((b) =>
               b.addEventListener('click', () => {
                 anbieter = b.dataset.anbieter;
                 zeige('methode');
               })
             );
-            inhalt.querySelector('#swZurueck')?.addEventListener('click', () => zeige(anfrage ? 'bestaetigen' : 'uebersicht'));
+            inhalt.querySelector('#swZurueck')?.addEventListener('click', () => zeige(anfrage ? 'bestaetigen' : start));
             inhalt.querySelector('#swMethodeSpeichern').addEventListener('click', async () => {
               if (!anbieter) return melden('Bitte eine Zahlungsart wählen');
               const gebaut = Zahlung.methodeBauen(
@@ -16589,12 +16611,12 @@ function spendenweg(anfrage, bereich) {
                 .insert({ ...gebaut.zeile, standard: methoden.length === 0 })
                 .select(METHODE_SPALTEN)
                 .single();
-              if (error) return melden(error.message || 'Speichern hat nicht geklappt');
+              if (error) return melden(Zahlung.speicherFehlerText(error));
               anbieter = null;
               gewaehlt = data.id;
               await laden();
               if (anfrage) return zeige(status.gesetzt ? 'bestaetigen' : 'code');
-              zeige('uebersicht');
+              zeige(start);
               gut(`${Zahlung.methodeText(data)} hinterlegt`);
             });
             return;
@@ -16620,7 +16642,7 @@ function spendenweg(anfrage, bereich) {
                 ${ansicht === 'aendern' ? knopf('swVergessen', 'PIN vergessen?', true) + knopf('swEntfernen', 'PIN entfernen', true) : ''}
                 ${anfrage && ansicht === 'code' ? '' : knopf('swZurueck', 'Zurück', true)}
               </div>`;
-            inhalt.querySelector('#swZurueck')?.addEventListener('click', () => zeige(anfrage ? 'bestaetigen' : 'uebersicht'));
+            inhalt.querySelector('#swZurueck')?.addEventListener('click', () => zeige(anfrage ? 'bestaetigen' : start));
             inhalt.querySelector('#swVergessen')?.addEventListener('click', () => zeige('vergessen'));
             inhalt.querySelector('#swEntfernen')?.addEventListener('click', async () => {
               const bisher = wert('swBisher');
@@ -16629,7 +16651,7 @@ function spendenweg(anfrage, bereich) {
               if (error) return melden(error.message);
               if (!data?.ok) return melden(Zahlung.grundText(data?.grund, data?.verbleibend));
               await laden();
-              zeige('uebersicht');
+              zeige(start);
               gut('Spenden-PIN entfernt');
             });
             inhalt.querySelector('#swCodeOk').addEventListener('click', async () => {
@@ -16662,7 +16684,7 @@ function spendenweg(anfrage, bereich) {
                 vorbelegterCode = neu;
                 return zeige('bestaetigen');
               }
-              zeige('uebersicht');
+              zeige(start);
               gut(ansicht === 'code' ? 'Spenden-PIN gespeichert' : 'Neue Spenden-PIN gespeichert');
             });
             return;
@@ -16730,6 +16752,144 @@ function spendenweg(anfrage, bereich) {
             inhalt.querySelector('#swSpenden').addEventListener('click', senden);
             codeFeld?.addEventListener('keydown', (e) => {
               if (e.key === 'Enter') senden();
+            });
+            return;
+          }
+
+          if (ansicht === 'methoden') {
+            const hinweis = Zahlung.pinHinweisZeigen(status, spaeterLesen());
+            inhalt.innerHTML = `
+              <div data-testid="zahlungsmethoden-seite">
+              ${
+                hinweis
+                  ? `<div class="zm-hinweis" role="alert" data-testid="pin-hinweis">
+                      <strong>${ICONS.info} ${esc(Zahlung.PIN_HINWEIS_TITEL)}</strong>
+                      <p>${esc(Zahlung.PIN_HINWEIS_TEXT)}</p>
+                      <div class="zm-hinweis__knoepfe">
+                        <button class="prof__btn is-primary" type="button" id="swPinJetzt">Jetzt anlegen</button>
+                        <button class="prof__btn" type="button" id="swPinSpaeter">Später</button>
+                      </div>
+                    </div>`
+                  : ''
+              }
+              <p class="sheet__label zm-gruppe">Hinterlegt</p>
+              ${
+                methoden.length
+                  ? methoden
+                      .map((m) => {
+                        const ab = Zahlung.ablaufStand(m);
+                        return `<button class="zm-karte" type="button" data-methode-detail="${m.id}">
+                          <span class="zm-karte__icon">${zeichen[m.anbieter] || ICONS.karte}</span>
+                          <span class="zm-karte__text">
+                            <span class="zm-karte__titel"><strong>${esc(Zahlung.methodeTitel(m))}</strong>${
+                              m.standard ? '<span class="zm-marke">Standard</span>' : ''
+                            }</span>
+                            <small>${esc(Zahlung.methodeKurz(m))}</small>
+                            ${ab ? `<small class="${ab === 'abgelaufen' ? 'zm-warnung' : ''}">${esc(Zahlung.ABLAUF_TEXT[ab])}</small>` : ''}
+                          </span>
+                          <span class="zm-karte__pfeil">${ICONS.chevron}</span>
+                        </button>`;
+                      })
+                      .join('')
+                  : `<div class="zm-leer" data-testid="zahlungsmethoden-leer">
+                      <strong>Noch keine Zahlungsmethode</strong>
+                      <small>Hinterlege eine Methode, damit du an Spendenziele und im Livestream spenden kannst.</small>
+                    </div>`
+              }
+              <div class="zm-fuss">${knopf('swMethodeNeu', 'Zahlungsmethode hinzufügen')}</div>
+              <p class="sheet__hint">${esc(Zahlung.ANBINDUNG_TEXT)}</p>
+              </div>`;
+            inhalt.querySelector('#swPinJetzt')?.addEventListener('click', () => zeige('code'));
+            inhalt.querySelector('#swPinSpaeter')?.addEventListener('click', () => {
+              try {
+                localStorage.setItem(spaeterSchluessel, String(Zahlung.pinSpaeterBis()));
+              } catch {
+                /* ohne Speicher: nur für jetzt ausblenden */
+              }
+              inhalt.querySelector('[data-testid="pin-hinweis"]')?.remove();
+            });
+            inhalt.querySelector('#swMethodeNeu').addEventListener('click', () => {
+              anbieter = null;
+              zeige('methode');
+            });
+            inhalt.querySelectorAll('[data-methode-detail]').forEach((b) =>
+              b.addEventListener('click', () => {
+                detailId = b.dataset.methodeDetail;
+                loeschFrage = null;
+                zeige('detail');
+              })
+            );
+            return;
+          }
+
+          if (ansicht === 'detail') {
+            const m = methoden.find((x) => x.id === detailId);
+            if (!m) {
+              inhalt.innerHTML = `<p class="sheet__hint">Diese Zahlungsmethode gibt es nicht mehr.</p>
+                <div class="zm-fuss">${knopf('swZurueck', 'Zurück', true)}</div>`;
+              inhalt.querySelector('#swZurueck').addEventListener('click', () => zeige(start));
+              return;
+            }
+            inhalt.innerHTML = `
+              <div data-testid="methode-detail">
+              <div class="zm-detailkopf">
+                <span class="zm-karte__icon zm-karte__icon--gross">${zeichen[m.anbieter] || ICONS.karte}</span>
+                <strong>${esc(Zahlung.methodeTitel(m))}</strong>
+                <small>${esc(Zahlung.methodeKurz(m))}</small>
+              </div>
+              <p class="sheet__label zm-gruppe">Angaben</p>
+              <dl class="zm-angaben">${Zahlung.methodeDetails(m)
+                .map((z) => `<div><dt>${esc(z.label)}</dt><dd>${esc(z.wert)}</dd></div>`)
+                .join('')}</dl>
+              ${feld('swUmbenennen', 'Name ändern', { platzhalter: Zahlung.anbieterName(m.anbieter), laenge: 40 })}
+              <div class="zm-fuss">
+                ${knopf('swNamenSpeichern', 'Namen speichern', true)}
+                ${m.standard ? '' : knopf('swStandard', 'Als Standard verwenden')}
+              </div>
+              <p class="sheet__label zm-gruppe">Entfernen</p>
+              <p class="sheet__hint">${esc(Zahlung.entfernenFolge(m, methoden))}</p>
+              <div class="zm-fuss">
+                <button class="prof__btn zm-gefahr" type="button" id="swEntfernenMethode" data-methode-loeschen="${m.id}">${
+                  loeschFrage === m.id ? 'Wirklich entfernen?' : 'Zahlungsmethode entfernen'
+                }</button>
+                ${knopf('swZurueck', 'Zurück', true)}
+              </div>
+              </div>`;
+            const umb = inhalt.querySelector('#swUmbenennen');
+            umb.value = m.anzeigename || '';
+            inhalt.querySelector('#swZurueck').addEventListener('click', () => {
+              loeschFrage = null;
+              zeige(start);
+            });
+            inhalt.querySelector('#swNamenSpeichern').addEventListener('click', async () => {
+              const name = umb.value.trim() || Zahlung.anbieterName(m.anbieter);
+              const regel = Zahlung.anzeigenamePruefe(name);
+              if (regel) return melden(regel);
+              const { data, error } = await db.from('zahlungsmethoden').update({ anzeigename: name }).eq('id', m.id).select('id');
+              if (error || !data?.length) return melden(Zahlung.speicherFehlerText(error || 'leer'));
+              await laden();
+              zeige('detail');
+              gut('Name gespeichert');
+            });
+            inhalt.querySelector('#swStandard')?.addEventListener('click', async () => {
+              const { data, error } = await db.from('zahlungsmethoden').update({ standard: true }).eq('id', m.id).select('id');
+              if (error || !data?.length) return melden('Das hat nicht geklappt');
+              await laden();
+              zeige('detail');
+              gut('Als Standard festgelegt');
+            });
+            inhalt.querySelector('#swEntfernenMethode').addEventListener('click', async () => {
+              if (loeschFrage !== m.id) {
+                loeschFrage = m.id;
+                return zeige('detail');
+              }
+              loeschFrage = null;
+              // Ein abgelehntes DELETE meldet keinen Fehler — deshalb zählen.
+              const { error, count } = await db.from('zahlungsmethoden').delete({ count: 'exact' }).eq('id', m.id);
+              if (error || !count) return melden('Entfernen hat nicht geklappt');
+              await laden();
+              zeige(start);
+              gut('Zahlungsmethode entfernt');
             });
             return;
           }
