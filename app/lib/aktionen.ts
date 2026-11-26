@@ -3667,6 +3667,20 @@ export async function zahlungsmethodeStandard(client: SupabaseClient, id: string
   return true;
 }
 
+/** E16-5: den eigenen Namen einer Methode ändern (Spaltenrecht anzeigename). */
+export async function zahlungsmethodeUmbenennen(client: SupabaseClient, id: string, name: string) {
+  const fehler = Zahlung.anzeigenamePruefe(name);
+  if (fehler) throw new Error(fehler);
+  const { data, error } = await client
+    .from('zahlungsmethoden')
+    .update({ anzeigename: name.trim() })
+    .eq('id', id)
+    .select('id');
+  if (error) throw error;
+  if (!data || data.length === 0) throw new Error('Zahlungsmethode nicht gefunden');
+  return true;
+}
+
 /**
  * Eine Methode löschen. Ein von RLS abgelehntes DELETE meldet keinen
  * Fehler, sondern löscht null Zeilen — deshalb wird gezählt.

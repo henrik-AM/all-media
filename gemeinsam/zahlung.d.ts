@@ -54,3 +54,20 @@ export function methodeBauen(
 ): { zeile?: MethodeZeile; fehler?: string };
 export function methodeText(m: Partial<Zahlungsmethode> | null | undefined): string;
 export function grundText(grund: string, verbleibend?: number): string;
+/* E16-5 (26.11.2026): Seite „Zahlungsmethoden“. */
+export const ANBINDUNG_TEXT: string;
+export const PIN_HINWEIS_TITEL: string;
+export const PIN_HINWEIS_TEXT: string;
+export const PIN_SPAETER_TAGE: number;
+export const PIN_SPAETER_SCHLUESSEL: string;
+export function pinHinweisZeigen(status: { gesetzt?: boolean } | null | undefined, spaeterBis: number | string | null | undefined, jetzt?: Date): boolean;
+export function pinSpaeterBis(jetzt?: Date): number;
+export type AblaufStand = 'abgelaufen' | 'bald' | null;
+export function ablaufStand(m: Partial<Zahlungsmethode> | null | undefined, jetzt?: Date): AblaufStand;
+export const ABLAUF_TEXT: { abgelaufen: string; bald: string };
+export function methodeTitel(m: Partial<Zahlungsmethode> | null | undefined): string;
+export function methodeKurz(m: Partial<Zahlungsmethode> | null | undefined): string;
+export function methodeDetails(m: Partial<Zahlungsmethode> | null | undefined, jetzt?: Date): { label: string; wert: string }[];
+export function anbieterAuswahl(umgebung?: Umgebung | null): { id: AnbieterId; name: string; verfuegbar: boolean; grund: string | null }[];
+export function entfernenFolge(m: Partial<Zahlungsmethode> | null | undefined, liste: Partial<Zahlungsmethode>[]): string;
+export function speicherFehlerText(fehler: unknown): string;

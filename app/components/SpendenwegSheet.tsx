@@ -9,7 +9,15 @@
  *   aendern      Spenden-PIN ändern (bisherige PIN nötig)
  *   vergessen    Spenden-PIN neu setzen nach Passwort
  *   bestaetigen  Spende: Methode wählen, PIN eingeben, absenden
- *   uebersicht   aus den Einstellungen: PIN und Methoden verwalten
+ *   uebersicht   aus den Einstellungen: Spenden-PIN verwalten
+ *   methoden     aus den Einstellungen: Seite „Zahlungsmethoden“ (E16-5)
+ *   detail       Einzelheiten einer Methode: Standard, Name, Entfernen
+ *
+ * E16-5 (Einstellungsfeedback 16.11., Q13): die Seite „Zahlungsmethoden“
+ * zeigt zuerst die hinterlegten Methoden als Karten mit ihren Angaben,
+ * darunter „Zahlungsmethode hinzufügen“. Fehlt die Spenden-PIN, steht nur
+ * ein Hinweis mit „Jetzt anlegen“ und „Später“ darüber — kein PIN-Abschnitt.
+ * Texte und Regeln dazu: gemeinsam/zahlung.js, wie auf der Website.
  *
  * Die Spenden-PIN (Henrik 01.10.2026) ist geheim und selbst gewählt wie ein
  * Entsperrcode; sie muss nicht eindeutig sein. Die Zahlungsmethode wird
@@ -23,6 +31,7 @@ import React, { useCallback, useContext, useEffect, useMemo, useState } from 're
 import { ActivityIndicator, Platform, ScrollView, View } from 'react-native';
 import { Text, TextInput } from './AppText';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Druck } from './Druck';
 import { SheetRahmen } from './SheetRahmen';
 import { useFarbthema, colors, radius, spacing, themenStyles, typography } from '../constants/design';
@@ -35,7 +44,14 @@ const Zahlung = require('../../gemeinsam/zahlung') as typeof import('../../gemei
 type Umgebung = import('../../gemeinsam/zahlung').Umgebung;
 type AnbieterId = import('../../gemeinsam/zahlung').AnbieterId;
 
-type Ansicht = 'laden' | 'methode' | 'code' | 'aendern' | 'vergessen' | 'bestaetigen' | 'uebersicht';
+type Ansicht = 'laden' | 'methode' | 'code' | 'aendern' | 'vergessen' | 'bestaetigen' | 'uebersicht' | 'methoden' | 'detail';
+
+const ANBIETER_ICON: Record<string, keyof typeof Ionicons.glyphMap> = {
+  karte: 'card-outline',
+  paypal: 'logo-paypal',
+  apple_pay: 'logo-apple',
+  google_pay: 'logo-google',
+};
 
 /** Wo läuft die App? Apple Pay nur auf iOS/Safari, Google Pay nur auf Android/Chrome. */
 function umgebung(): Umgebung {
@@ -101,6 +117,12 @@ export const SpendenwegSheet = ({ visible, anfrage, bereich, onFertig }: Props) 
   const [erfolg, setErfolg] = useState('');
   const [arbeitet, setArbeitet] = useState(false);
   const [loeschFrage, setLoeschFrage] = useState<string | null>(null);
+  const [detailId, setDetailId] = useState<string | null>(null);
+  const [umbenennen, setUmbenennen] = useState('');
+  const [spaeterBis, setSpaeterBis] = useState<number | null>(null);
+  /** Wohin „Zurück“ und „fertig“ führen, wenn keine Spende läuft. */
+  const start: Ansicht = bereich === 'methoden' ? 'methoden' : 'uebersicht';
+  const spaeterSchluessel = Zahlung.PIN_SPAETER_SCHLUESSEL + (user?.id || 'ohne');
 
   // Eingaben
   const [code, setCode] = useState('');
@@ -115,20 +137,20 @@ export const SpendenwegSheet = ({ visible, anfrage, bereich, onFertig }: Props) 
   const [ablauf, setAblauf] = useState('');
 
   const umg = useMemo(umgebung, []);
-  const moeglich = useMemo(() => Zahlung.anbieterFuer(umg), [umg]);
+  const auswahl = useMemo(() => Zahlung.anbieterAuswahl(umg), [umg]);
 
   /** Nach dem Laden: was fehlt als Nächstes? */
   const weiter = useCallback(
     (st: A.SpendenStatus, liste: A.Zahlungsmethode[]) => {
       if (!anfrage) {
-        setAnsicht('uebersicht');
+        setAnsicht(bereich === 'methoden' ? 'methoden' : 'uebersicht');
         return;
       }
       if (liste.length === 0) setAnsicht('methode');
       else if (!st.gesetzt) setAnsicht('code');
       else setAnsicht('bestaetigen');
     },
-    [anfrage]
+    [anfrage, bereich]
   );
 
   const laden = useCallback(
@@ -153,9 +175,11 @@ export const SpendenwegSheet = ({ visible, anfrage, bereich, onFertig }: Props) 
   useEffect(() => {
     if (!visible) return;
     setAnsicht('laden');
-    laden(true).then(() => {
-      if (!anfrage && bereich === 'code') setAnsicht('uebersicht');
-    });
+    setDetailId(null);
+    AsyncStorage.getItem(spaeterSchluessel)
+      .then((w) => setSpaeterBis(w ? Number(w) : null))
+      .catch(() => setSpaeterBis(null));
+    laden(true);
   }, [visible]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const zu = (ansichtNeu: Ansicht) => {
@@ -169,6 +193,8 @@ export const SpendenwegSheet = ({ visible, anfrage, bereich, onFertig }: Props) 
 
   const methodeSpeichern = async () => {
     if (!supabase || !anbieter) return setMeldung('Bitte eine Zahlungsart wählen');
+    const vorab = Zahlung.methodeBauen(anbieter, { anzeigename: name, email: mail, letzte4, ablauf }, umg);
+    if (!vorab.zeile) return setMeldung(vorab.fehler || 'Angaben unvollständig');
     setArbeitet(true);
     setMeldung('');
     try {
@@ -191,11 +217,11 @@ export const SpendenwegSheet = ({ visible, anfrage, bereich, onFertig }: Props) 
         const st = status ?? (await A.spendenStatus(supabase));
         zu(st.gesetzt ? 'bestaetigen' : 'code');
       } else {
-        zu('uebersicht');
+        zu(start);
         setErfolg(`${Zahlung.methodeText(m)} hinterlegt`);
       }
     } catch (e: any) {
-      setMeldung(e?.message || 'Speichern hat nicht geklappt');
+      setMeldung(Zahlung.speicherFehlerText(e));
     } finally {
       setArbeitet(false);
     }
@@ -220,7 +246,7 @@ export const SpendenwegSheet = ({ visible, anfrage, bereich, onFertig }: Props) 
         setCode(gesetzt);
         zu('bestaetigen');
       } else {
-        zu('uebersicht');
+        zu(start);
         setErfolg('Spenden-PIN gespeichert');
       }
     } catch (e: any) {
@@ -249,7 +275,7 @@ export const SpendenwegSheet = ({ visible, anfrage, bereich, onFertig }: Props) 
         setCode(gesetzt);
         zu('bestaetigen');
       } else {
-        zu('uebersicht');
+        zu(start);
         setErfolg('Neue Spenden-PIN gespeichert');
       }
     } catch (e: any) {
@@ -281,7 +307,7 @@ export const SpendenwegSheet = ({ visible, anfrage, bereich, onFertig }: Props) 
     try {
       await A.zahlungsmethodeStandard(supabase, id);
       await laden(false);
-      setErfolg('Standard geändert');
+      setErfolg('Als Standard festgelegt');
     } catch (e: any) {
       setMeldung(e?.message || 'Das hat nicht geklappt');
     }
@@ -297,10 +323,41 @@ export const SpendenwegSheet = ({ visible, anfrage, bereich, onFertig }: Props) 
     try {
       await A.zahlungsmethodeLoeschen(supabase, id);
       await laden(false);
-      setErfolg('Zahlungsmethode gelöscht');
+      if (ansicht === 'detail') zu(start);
+      setErfolg('Zahlungsmethode entfernt');
     } catch (e: any) {
       setMeldung(e?.message || 'Löschen hat nicht geklappt');
     }
+  };
+
+  const namenSpeichern = async (m: A.Zahlungsmethode) => {
+    if (!supabase) return;
+    const neuName = umbenennen.trim() || Zahlung.anbieterName(m.anbieter);
+    const regel = Zahlung.anzeigenamePruefe(neuName);
+    if (regel) return setMeldung(regel);
+    setArbeitet(true);
+    setMeldung('');
+    try {
+      await A.zahlungsmethodeUmbenennen(supabase, m.id, neuName);
+      await laden(false);
+      setErfolg('Name gespeichert');
+    } catch (e: any) {
+      setMeldung(Zahlung.speicherFehlerText(e));
+    } finally {
+      setArbeitet(false);
+    }
+  };
+
+  const pinSpaeter = () => {
+    const bis = Zahlung.pinSpaeterBis();
+    setSpaeterBis(bis);
+    AsyncStorage.setItem(spaeterSchluessel, String(bis)).catch(() => {});
+  };
+
+  const detailOeffnen = (m: A.Zahlungsmethode) => {
+    setDetailId(m.id);
+    setUmbenennen(m.anzeigename || '');
+    zu('detail');
   };
 
   const absenden = async () => {
@@ -409,19 +466,27 @@ export const SpendenwegSheet = ({ visible, anfrage, bereich, onFertig }: Props) 
             ? 'Für deine erste Spende brauchst du eine Zahlungsmethode.'
             : 'Neue Zahlungsmethode'}
         </Text>
-        <View style={styles.chips}>
-          {moeglich.map((a) => (
+        <Text style={styles.gruppe}>ZAHLUNGSART WÄHLEN</Text>
+        {auswahl.map((a) => {
+          const an = anbieter === a.id;
+          return (
             <Druck
               key={a.id}
-              style={[styles.chip, anbieter === a.id && styles.chipAn]}
-              onPress={() => setAnbieter(a.id)}
-              accessibilityLabel={a.name}
+              style={[styles.art, an && styles.artAn, !a.verfuegbar && styles.artAus]}
+              onPress={a.verfuegbar ? () => { setAnbieter(a.id); setMeldung(''); } : undefined}
+              accessibilityLabel={a.verfuegbar ? a.name : `${a.name}, nicht verfügbar: ${a.grund}`}
+              accessibilityState={{ selected: an, disabled: !a.verfuegbar }}
               testID={`anbieter-${a.id}`}
             >
-              <Text style={[styles.chipText, anbieter === a.id && styles.chipTextAn]}>{a.name}</Text>
+              <Ionicons name={ANBIETER_ICON[a.id] || 'card-outline'} size={22} color={a.verfuegbar ? colors.text : colors.text3} />
+              <View style={styles.zeileText}>
+                <Text style={[styles.zeileName, !a.verfuegbar && { color: colors.text3 }]}>{a.name}</Text>
+                {!a.verfuegbar && <Text style={styles.zeileSub}>{a.grund}</Text>}
+              </View>
+              {a.verfuegbar && <Ionicons name={an ? 'radio-button-on' : 'radio-button-off'} size={20} color={an ? colors.brand : colors.text3} />}
             </Druck>
-          ))}
-        </View>
+          );
+        })}
         {anbieter === 'paypal' && (
           <Feld label="E-Mail deines PayPal-Kontos" wert={mail} setzen={setMail} tastatur="email-address" platzhalter="name@beispiel.de" kennung="methode-mail" geheim={false} />
         )}
@@ -440,8 +505,8 @@ export const SpendenwegSheet = ({ visible, anfrage, bereich, onFertig }: Props) 
         </Text>
         <View style={styles.fuss}>
           <Knopf text="Speichern" onPress={methodeSpeichern} kennung="methode-speichern" />
-          {methoden.length > 0 && (
-            <Knopf leise text="Zurück" onPress={() => zu(anfrage ? 'bestaetigen' : 'uebersicht')} kennung="methode-zurueck" />
+          {(methoden.length > 0 || !anfrage) && (
+            <Knopf leise text={anfrage ? 'Zurück' : 'Abbrechen'} onPress={() => zu(anfrage ? 'bestaetigen' : start)} kennung="methode-zurueck" />
           )}
         </View>
       </View>
@@ -458,7 +523,7 @@ export const SpendenwegSheet = ({ visible, anfrage, bereich, onFertig }: Props) 
         <Text style={styles.hinweis}>{Zahlung.CODE_REGEL_TEXT}</Text>
         <View style={styles.fuss}>
           <Knopf text={anfrage ? 'Festlegen und weiter' : 'Festlegen'} onPress={() => codeFestlegen(false)} kennung="code-festlegen" />
-          {!anfrage && <Knopf leise text="Zurück" onPress={() => zu('uebersicht')} kennung="code-zurueck" />}
+          {!anfrage && <Knopf leise text="Zurück" onPress={() => zu(start)} kennung="code-zurueck" />}
         </View>
       </View>
     );
@@ -475,7 +540,7 @@ export const SpendenwegSheet = ({ visible, anfrage, bereich, onFertig }: Props) 
           <Knopf text="Ändern" onPress={() => codeFestlegen(true)} kennung="code-aendern" />
           <Knopf leise text="PIN vergessen?" onPress={() => zu('vergessen')} kennung="code-vergessen" />
           <Knopf leise text="PIN entfernen" onPress={codeEntfernen} kennung="code-entfernen" />
-          <Knopf leise text="Zurück" onPress={() => zu('uebersicht')} kennung="code-zurueck" />
+          <Knopf leise text="Zurück" onPress={() => zu(start)} kennung="code-zurueck" />
         </View>
       </View>
     );
@@ -491,7 +556,7 @@ export const SpendenwegSheet = ({ visible, anfrage, bereich, onFertig }: Props) 
         <Text style={styles.hinweis}>{Zahlung.CODE_REGEL_TEXT}</Text>
         <View style={styles.fuss}>
           <Knopf text="Neue PIN speichern" onPress={codeMitPasswort} kennung="code-mit-passwort" />
-          <Knopf leise text="Zurück" onPress={() => zu(anfrage ? 'bestaetigen' : 'uebersicht')} kennung="code-zurueck" />
+          <Knopf leise text="Zurück" onPress={() => zu(anfrage ? 'bestaetigen' : start)} kennung="code-zurueck" />
         </View>
       </View>
     );
@@ -553,8 +618,120 @@ export const SpendenwegSheet = ({ visible, anfrage, bereich, onFertig }: Props) 
     );
   }
 
+  if (ansicht === 'methoden') {
+    const hinweis = Zahlung.pinHinweisZeigen(status, spaeterBis);
+    inhalt = (
+      <View testID="zahlungsmethoden-seite">
+        {hinweis && (
+          <View style={styles.hinweisKarte} testID="pin-hinweis" accessibilityRole="alert">
+            <View style={styles.hinweisKopf}>
+              <Ionicons name="information-circle-outline" size={20} color={colors.brand} />
+              <Text style={styles.zeileName}>{Zahlung.PIN_HINWEIS_TITEL}</Text>
+            </View>
+            <Text style={styles.zeileSub}>{Zahlung.PIN_HINWEIS_TEXT}</Text>
+            <View style={styles.hinweisKnoepfe}>
+              <Druck style={styles.kleinKnopf} onPress={() => zu('code')} accessibilityLabel="Spenden-PIN jetzt anlegen" testID="pin-hinweis-jetzt">
+                <Text style={styles.kleinKnopfText}>Jetzt anlegen</Text>
+              </Druck>
+              <Druck style={styles.kleinKnopfLeise} onPress={pinSpaeter} accessibilityLabel="Später" testID="pin-hinweis-spaeter">
+                <Text style={styles.knopfLeiseText}>Später</Text>
+              </Druck>
+            </View>
+          </View>
+        )}
+
+        <Text style={styles.gruppe}>HINTERLEGT</Text>
+        {methoden.length === 0 ? (
+          <View style={styles.leer} testID="zahlungsmethoden-leer">
+            <Ionicons name="wallet-outline" size={36} color={colors.text3} />
+            <Text style={styles.zeileName}>Noch keine Zahlungsmethode</Text>
+            <Text style={[styles.zeileSub, { textAlign: 'center' }]}>
+              Hinterlege eine Methode, damit du an Spendenziele und im Livestream spenden kannst.
+            </Text>
+          </View>
+        ) : (
+          methoden.map((m) => {
+            const ab = Zahlung.ablaufStand(m);
+            return (
+              <Druck
+                key={m.id}
+                style={styles.karte}
+                onPress={() => detailOeffnen(m)}
+                accessibilityLabel={`${Zahlung.methodeTitel(m)}, ${Zahlung.methodeKurz(m)}${m.standard ? ', Standard' : ''}${ab ? `, ${Zahlung.ABLAUF_TEXT[ab]}` : ''}`}
+                testID={`methode-${m.id}`}
+              >
+                <View style={styles.kartenIcon}>
+                  <Ionicons name={ANBIETER_ICON[m.anbieter] || 'card-outline'} size={22} color={colors.text} />
+                </View>
+                <View style={styles.zeileText}>
+                  <View style={styles.titelZeile}>
+                    <Text style={[styles.zeileName, { flexShrink: 1 }]} numberOfLines={1}>{Zahlung.methodeTitel(m)}</Text>
+                    {m.standard && (
+                      <View style={styles.marke}><Text style={styles.markeText}>Standard</Text></View>
+                    )}
+                  </View>
+                  <Text style={styles.zeileSub} numberOfLines={1}>{Zahlung.methodeKurz(m)}</Text>
+                  {!!ab && <Text style={ab === 'abgelaufen' ? styles.warnung : styles.zeileSub}>{Zahlung.ABLAUF_TEXT[ab]}</Text>}
+                </View>
+                <Ionicons name="chevron-forward" size={18} color={colors.text3} />
+              </Druck>
+            );
+          })
+        )}
+        <View style={styles.fuss}>
+          <Knopf text="Zahlungsmethode hinzufügen" onPress={() => { setAnbieter(null); zu('methode'); }} kennung="methode-neu" />
+        </View>
+        <Text style={styles.hinweis}>{Zahlung.ANBINDUNG_TEXT}</Text>
+      </View>
+    );
+  }
+
+  const detail = ansicht === 'detail' ? methoden.find((m) => m.id === detailId) : undefined;
+  if (ansicht === 'detail') {
+    inhalt = !detail ? (
+      <Text style={styles.text}>Diese Zahlungsmethode gibt es nicht mehr.</Text>
+    ) : (
+      <View testID="methode-detail">
+        <View style={styles.detailKopf}>
+          <View style={styles.kartenIconGross}>
+            <Ionicons name={ANBIETER_ICON[detail.anbieter] || 'card-outline'} size={28} color={colors.text} />
+          </View>
+          <Text style={styles.detailTitel}>{Zahlung.methodeTitel(detail)}</Text>
+          <Text style={styles.zeileSub}>{Zahlung.methodeKurz(detail)}</Text>
+        </View>
+        <Text style={styles.gruppe}>ANGABEN</Text>
+        {Zahlung.methodeDetails(detail).map((z) => (
+          <View key={z.label} style={styles.detailZeile}>
+            <Text style={styles.detailLabel}>{z.label}</Text>
+            <Text style={styles.detailWert}>{z.wert}</Text>
+          </View>
+        ))}
+        <Feld label="Name ändern" wert={umbenennen} setzen={setUmbenennen} platzhalter={Zahlung.anbieterName(detail.anbieter)} laenge={40} kennung="methode-umbenennen" />
+        <View style={styles.fuss}>
+          <Knopf leise text="Namen speichern" onPress={() => namenSpeichern(detail)} kennung="methode-namen-speichern" />
+          {!detail.standard && (
+            <Knopf text="Als Standard verwenden" onPress={() => standardSetzen(detail.id)} kennung="methode-standard" />
+          )}
+        </View>
+        <Text style={styles.gruppe}>ENTFERNEN</Text>
+        <Text style={styles.text}>{Zahlung.entfernenFolge(detail, methoden)}</Text>
+        <View style={styles.fuss}>
+          <Druck
+            style={styles.knopfGefahr}
+            onPress={() => loeschen(detail.id)}
+            accessibilityLabel={loeschFrage === detail.id ? 'Wirklich entfernen' : 'Zahlungsmethode entfernen'}
+            testID={`methode-loeschen-${detail.id}`}
+          >
+            <Text style={styles.knopfGefahrText}>{loeschFrage === detail.id ? 'Wirklich entfernen?' : 'Zahlungsmethode entfernen'}</Text>
+          </Druck>
+          <Knopf leise text="Zurück" onPress={() => zu(start)} kennung="detail-zurueck" />
+        </View>
+      </View>
+    );
+  }
+
   return (
-    <SheetRahmen visible={visible} title={titel} onClose={() => onFertig(false)} hoch={ansicht === 'uebersicht'}>
+    <SheetRahmen visible={visible} title={titel} onClose={() => onFertig(false)} hoch={ansicht === 'uebersicht' || ansicht === 'methoden' || ansicht === 'detail' || (!anfrage && ansicht === 'methode')}>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.inhalt}>
         {inhalt}
         {!!meldung && <Text style={styles.fehler} testID="spendenweg-meldung">{meldung}</Text>}
@@ -622,5 +799,79 @@ const styles = themenStyles((colors) => ({
   knopfAus: { opacity: 0.6 },
   knopfText: { color: colors.white, ...typography.h3 },
   knopfLeise: { height: 40, alignItems: 'center', justifyContent: 'center' },
+  art: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    marginHorizontal: spacing.lg,
+    marginBottom: spacing.sm,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+  },
+  artAn: { borderColor: colors.brand },
+  artAus: { opacity: 0.55 },
+  karte: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    marginHorizontal: spacing.lg,
+    marginBottom: spacing.sm,
+    padding: 14,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+  },
+  kartenIcon: {
+    width: 44,
+    height: 32,
+    borderRadius: 6,
+    backgroundColor: colors.surface3,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  kartenIconGross: {
+    width: 64,
+    height: 44,
+    borderRadius: 8,
+    backgroundColor: colors.surface3,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: spacing.sm,
+  },
+  titelZeile: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  marke: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: radius.pill, backgroundColor: colors.brand },
+  markeText: { color: colors.white, ...typography.small },
+  leer: { alignItems: 'center', gap: 6, paddingHorizontal: spacing.xl, paddingVertical: spacing.lg },
+  hinweisKarte: {
+    marginHorizontal: spacing.lg,
+    marginTop: spacing.md,
+    padding: 14,
+    borderRadius: radius.lg,
+    backgroundColor: colors.surface3,
+    gap: 6,
+  },
+  hinweisKopf: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  hinweisKnoepfe: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.xs },
+  kleinKnopf: { paddingHorizontal: 14, height: 36, borderRadius: radius.md, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' },
+  kleinKnopfText: { color: colors.white, ...typography.name },
+  kleinKnopfLeise: { paddingHorizontal: 14, height: 36, alignItems: 'center', justifyContent: 'center' },
+  detailKopf: { alignItems: 'center', paddingTop: spacing.md, paddingHorizontal: spacing.lg },
+  detailTitel: { color: colors.text, ...typography.h3 },
+  detailZeile: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    gap: spacing.md,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: 8,
+  },
+  detailLabel: { color: colors.text3, ...typography.small },
+  detailWert: { color: colors.text, flexShrink: 1, textAlign: 'right', ...typography.small },
+  knopfGefahr: { height: 44, borderRadius: radius.md, borderWidth: 1, borderColor: colors.danger, alignItems: 'center', justifyContent: 'center' },
+  knopfGefahrText: { color: colors.danger, ...typography.name },
   knopfLeiseText: { color: colors.brand, ...typography.name },
 }));
