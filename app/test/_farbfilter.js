@@ -113,9 +113,14 @@ const ZIEL = process.env.ZIEL || 'http://localhost:3000/';
   console.log('\nGegenstand');
   await zuDenEinstellungen();
 
-  await pruefe('„Farbfilter" steht als eigener Abschnitt in der Sprungleiste', async () => {
-    const pillen = await page.$$eval('.pill[data-jump]', (els) => els.map((e) => e.textContent.trim()));
-    if (!pillen.includes('Farbfilter')) throw new Error(pillen.join(' | '));
+  await pruefe('Farbfilter steht in Darstellung ohne eigenen Sprungpunkt', async () => {
+    const stand = await page.evaluate(() => ({
+      spruenge: [...document.querySelectorAll('.pill[data-jump]')].map((el) => el.dataset.jump),
+      abschnitt: document.querySelector('[data-setting="Farbfilter"]')?.dataset.abschnitt,
+    }));
+    if (!stand.spruenge.includes('darstellung') || stand.spruenge.includes('farbfilter') || stand.abschnitt !== 'darstellung') {
+      throw new Error(JSON.stringify(stand));
+    }
   });
 
   await pruefe('Der Punkt zeigt „Aus"', async () => {
