@@ -65,7 +65,7 @@ export function KontaktdatenSheet({ onClose, onNotice }: {
         if (!profil) return 'Kontaktdaten konnten gerade nicht geladen werden.';
         const grund = Telefon.pruefe(nummer);
         if (grund) return grund;
-        if (Telefon.vergleichsform(nummer) === Telefon.vergleichsform(profil.nummer)) return null;
+        if (Telefon.speicherform(nummer) === profil.nummer) return null;
         const ergebnis = await aktionen.telefon(nummer);
         if (!ergebnis.ok) return ergebnis.wert;
         onNotice('Telefonnummer gespeichert');
