@@ -10854,7 +10854,7 @@ function openKontaktdaten() {
       const nummer = form.querySelector('#kontaktNummer').value;
       const grund = window.Telefon.pruefe(nummer);
       if (grund) return melden(grund);
-      if (window.Telefon.vergleichsform(nummer) === window.Telefon.vergleichsform(daten.nummer)) {
+      if (window.Telefon.speicherform(nummer) === daten.nummer) {
         return close();
       }
       melden('');
