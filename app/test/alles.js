@@ -248,6 +248,8 @@ const LAEUFE = [
   ['bremse', '_bremse.js'],
   ['auth', '_auth.js'],
   ['zahlung', '_zahlung.js'],
+  // E16-5 (26.11.2026): Seite „Zahlungsmethoden“, PIN als Hinweis, Standard wirkt beim Spenden.
+  ['e16-5-zahlung', 'e16-5-zahlung.js'],
   // Kasten 20: Stummschalter und stumme Konten — nur Quelltext, ohne Netz.
   ['stumm', '_stumm.js'],
   // Kasten 15: Regeln für Video-Storys (Länge, Größe, Format) — ohne Netz.
