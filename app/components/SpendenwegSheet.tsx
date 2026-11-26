@@ -44,7 +44,7 @@ const Zahlung = require('../../gemeinsam/zahlung') as typeof import('../../gemei
 type Umgebung = import('../../gemeinsam/zahlung').Umgebung;
 type AnbieterId = import('../../gemeinsam/zahlung').AnbieterId;
 
-type Ansicht = 'laden' | 'methode' | 'code' | 'aendern' | 'vergessen' | 'bestaetigen' | 'uebersicht' | 'methoden' | 'detail';
+type Ansicht = 'laden' | 'ladefehler' | 'methode' | 'code' | 'aendern' | 'vergessen' | 'bestaetigen' | 'uebersicht' | 'methoden' | 'detail';
 
 const ANBIETER_ICON: Record<string, keyof typeof Ionicons.glyphMap> = {
   karte: 'card-outline',
@@ -166,7 +166,9 @@ export const SpendenwegSheet = ({ visible, anfrage, bereich, onFertig }: Props) 
         setGewaehlt((alt) => (alt && liste.some((m) => m.id === alt) ? alt : liste.find((m) => m.standard)?.id ?? liste[0]?.id ?? null));
         if (danach) weiter(st, liste);
       } catch (e: any) {
-        setMeldung(e?.message || 'Laden hat nicht geklappt');
+        // E16-5: kein endloses Drehen mit rohem Serverfehler mehr.
+        if (danach) setAnsicht('ladefehler');
+        setMeldung(Zahlung.ladeFehlerText(e));
       }
     },
     [supabase, weiter]
@@ -456,6 +458,25 @@ export const SpendenwegSheet = ({ visible, anfrage, bereich, onFertig }: Props) 
 
   if (ansicht === 'laden') {
     inhalt = <ActivityIndicator style={{ margin: spacing.xl }} color={colors.brand} />;
+  }
+
+  if (ansicht === 'ladefehler') {
+    inhalt = (
+      <View style={styles.leer} testID="spendenweg-ladefehler">
+        <Ionicons name="cloud-offline-outline" size={36} color={colors.text3} />
+        <View style={[styles.fuss, { alignSelf: 'stretch' }]}>
+          <Knopf
+            text="Erneut versuchen"
+            onPress={() => {
+              setMeldung('');
+              setAnsicht('laden');
+              laden(true);
+            }}
+            kennung="spendenweg-erneut"
+          />
+        </View>
+      </View>
+    );
   }
 
   if (ansicht === 'methode') {

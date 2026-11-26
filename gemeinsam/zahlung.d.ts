@@ -71,3 +71,4 @@ export function methodeDetails(m: Partial<Zahlungsmethode> | null | undefined, j
 export function anbieterAuswahl(umgebung?: Umgebung | null): { id: AnbieterId; name: string; verfuegbar: boolean; grund: string | null }[];
 export function entfernenFolge(m: Partial<Zahlungsmethode> | null | undefined, liste: Partial<Zahlungsmethode>[]): string;
 export function speicherFehlerText(fehler: unknown): string;
+export function ladeFehlerText(fehler: unknown): string;
