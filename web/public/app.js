@@ -16468,9 +16468,10 @@ function spendenweg(anfrage, bereich) {
 
     openSheet(
       titel,
-      `<div class="sheet__body" id="swInhalt"><p class="sheet__hint">Lädt …</p></div>
-       <div class="sheet__fehler" id="swFehler" role="alert" hidden></div>
-       <div class="sheet__hint" id="swErfolg" hidden></div>`,
+      // E16-5: Meldungen über dem Inhalt — unten lagen sie hinter dem Fuß des Blatts.
+      `<div class="sheet__fehler sw-meldung" id="swFehler" role="alert" hidden></div>
+       <div class="sheet__hint sw-meldung sw-erfolg" id="swErfolg" role="status" hidden></div>
+       <div class="sheet__body" id="swInhalt"><p class="sheet__hint">Lädt …</p></div>`,
       (blatt, zu) => {
         const inhalt = blatt.querySelector('#swInhalt');
         let db = null;
