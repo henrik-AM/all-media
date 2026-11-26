@@ -129,12 +129,16 @@ async function kontoKlick(page) {
     const eigeneNummer = nummer(1);
     await neu.fill('#kontoMail', `pruef.kind.neu.${KENNUNG}@example.com`);
     await neu.fill('#kontoTelefon', eigeneNummer);
-    await neu.fill('#kontoGeburt', geborenVor(12));
-    await neu.locator('#kontoGeburt').dispatchEvent('change');
+    const [jahr, monat, tag] = geborenVor(12).split('-').map(Number);
+    for (const [teil, wert] of Object.entries({ Jahr: jahr, Monat: monat, Tag: tag })) {
+      await neu.locator(`[data-datum-teil="${teil}"] [data-datum-wert="${wert}"]`).click();
+    }
     // Kasten RS 1: ohne Häkchen lehnt registrieren() ab — hier geht es um die Elternprüfung davor.
     await neu.check('#kontoZustimmung');
 
     const feld = neu.locator('#kontoElternFeld');
+    pruefe('das Elternfeld ist vor Weiter verborgen', !(await feld.isVisible()));
+    await kontoKlick(neu);
     pruefe('unter 16 erscheint das Feld für den Elternteil', await feld.isVisible());
     pruefe(
       '… und fragt nach der Telefonnummer',
