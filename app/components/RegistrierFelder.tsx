@@ -131,7 +131,7 @@ export const RegistrierFelder = ({ konto, aendern, variante, gesperrt, ohneTelef
         signUp-Metadaten (Rechtstexte.zustimmungsDaten). Gleich auf der
         Website (registrieren in web/public/anmeldung.js).
       */}
-      <View style={[styles.zustimmung, variante === 'blatt' && styles.zustimmungBlatt]}>
+      {!elternSchritt && <View style={[styles.zustimmung, variante === 'blatt' && styles.zustimmungBlatt]}>
         <Druck
           onPress={() => !gesperrt && aendern({ zustimmung: !konto.zustimmung })}
           accessibilityRole="checkbox"
@@ -154,7 +154,7 @@ export const RegistrierFelder = ({ konto, aendern, variante, gesperrt, ohneTelef
           {' '}zu. Wie wir deine Daten verarbeiten, steht in der{' '}
           <Text style={styles.link} onPress={() => setLesen('datenschutz')} accessibilityRole="link">Datenschutzerklärung</Text>.
         </Text>
-      </View>
+      </View>}
       {lesen && <RechtstextSheet id={lesen} onClose={() => setLesen(null)} />}
     </>
   );

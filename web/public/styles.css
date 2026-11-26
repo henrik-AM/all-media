@@ -5695,7 +5695,7 @@ body:has(.erstellseite) .toast { bottom: calc(84px + env(safe-area-inset-bottom,
 .geburtswalzen {
   border: 0;
   padding: 0;
-  margin: 12px 0;
+  margin: 12px 16px;
   min-inline-size: 0;
 }
 .geburtswalzen__reihe {
@@ -5764,3 +5764,7 @@ body:has(.erstellseite) .toast { bottom: calc(84px + env(safe-area-inset-bottom,
 .kontaktdaten__stand dt { font-weight: 700; color: var(--text); }
 .kontaktdaten__stand dd { margin: 2px 0 12px; overflow-wrap: anywhere; }
 #kontaktForm { padding-inline: 0; display: grid; gap: 8px; }
+
+.konto-eltern__aktionen { display: flex; gap: 8px; }
+.konto-eltern__aktionen .is-primary { flex: 1; }
+#kontaktStand > p { color: var(--text-2); }

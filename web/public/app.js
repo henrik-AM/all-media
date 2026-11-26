@@ -10841,6 +10841,7 @@ function openKontaktdaten() {
         <button type="submit" class="prof__btn is-primary">Nummer speichern</button>
       </form>`;
     feld.removeAttribute('role');
+    feld.classList.remove('sheet__text');
     const form = feld.querySelector('#kontaktForm');
     const knopf = form.querySelector('button');
     const fehler = form.querySelector('#kontaktFehler');
@@ -12997,7 +12998,7 @@ function openKontoWechsel() {
       <div class="sheet__fussnote">Bis dein Elternteil zustimmt, bleibt dein Konto gesperrt.</div>
     </div>
     ${hinweis()}
-    <div class="sheet__footer">
+    <div class="sheet__footer konto-eltern__aktionen">
       <button class="prof__btn" type="button" id="kontoElternZurueck">Zurück</button>
       <button class="prof__btn is-primary" type="button" id="kontoOk">Konto erstellen</button>
     </div>`;
@@ -13020,7 +13021,9 @@ function openKontoWechsel() {
 
   openSheet('Konto wechseln', liste(), (sheet, close) => {
     const neuZeichnen = () => {
-      sheet.querySelector('.sheet').innerHTML = `
+      const dialog = sheet.querySelector('.sheet');
+      dialog.setAttribute('aria-label', titel());
+      dialog.innerHTML = `
         <div class="sheet__handle"></div>
         <div class="sheet__title">${titel()}</div>
         ${zustand.ansicht === 'liste' ? liste() : formular()}`;
