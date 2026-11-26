@@ -27,6 +27,7 @@ const BILDER = process.env.BILDER;
       '/api/einstellungen': () => ({ einstellungen: daten }),
       '/api/einstellungen/theme': schreiben('theme'),
       '/api/einstellungen/schriftgroesse': schreiben('schriftgroesse'),
+      '/api/einstellungen/farbfilter': schreiben('farbfilter'),
       '/api/gelikt': [],
     });
     const poll = async (check) => {
@@ -109,7 +110,15 @@ const BILDER = process.env.BILDER;
 
     await page.locator('[data-setting=Farbfilter]').click();
     pruefe('Farbfilter lässt sich aus Darstellung öffnen und zeigt die Farbvorschau', await page.locator('.farbfilter__vorschau').isVisible());
+    await page.getByRole('switch', { name: 'Farbfilter' }).click();
+    await poll(() => daten.farbfilter === 'an');
+    pruefe('Farbfilter wirkt tatsächlich als globale Graustufenmatrix', await page.locator('html').getAttribute('data-farbfilter') === 'matrix');
     await bild('web-farbfilter-vorschau');
+    const vergleichen = page.locator('[data-ff-vergleich]');
+    await vergleichen.evaluate((el) => el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })));
+    pruefe('Gedrückter Vergleich zeigt die Originalfarben', await page.locator('html').getAttribute('data-farbfilter') === null);
+    await vergleichen.evaluate((el) => el.dispatchEvent(new PointerEvent('pointerup', { bubbles: true })));
+    pruefe('Losgelassener Vergleich stellt den Filter wieder her', await page.locator('html').getAttribute('data-farbfilter') === 'matrix');
     pruefe('Keine Fehler im Browser', fehler.length === 0);
     console.log(`\n${gut}/${gut} bestanden`);
   } finally {
