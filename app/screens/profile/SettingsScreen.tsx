@@ -1046,7 +1046,7 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
       pruefListe === 'lenkung'
         ? 'Videos'
         : pruefListe === 'farbfilter'
-        ? 'Farbfilter'
+        ? 'Darstellung'
         : pruefListe.startsWith('bz-')
         ? 'Bildschirmzeit'
         : themaVon((i) => i.liste === pruefListe)

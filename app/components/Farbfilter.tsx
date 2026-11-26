@@ -47,8 +47,8 @@
  * Der letzte Stand liegt zusätzlich im AsyncStorage. Bis er gelesen ist
  * (wenige Millisekunden), zeichnet der Rahmen eine leere Fläche statt der
  * ungefilterten App — dasselbe Muster wie Root beim Holen der Sitzung.
- * Nach dem ersten Lesen bleibt er im Modul, damit ein Neuaufbau (Wechsel
- * des Designs baut den Baum neu) nicht noch einmal wartet.
+ * Nach dem ersten Lesen bleibt er im Modul, damit etwa ein erneutes Öffnen
+ * der App nach Fast Refresh nicht noch einmal wartet.
  *
  * Gegenstück auf der Website: web/public/farbfilter-start.js.
  */
