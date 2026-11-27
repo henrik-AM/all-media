@@ -245,6 +245,7 @@ const LAEUFE = [
   ['minderjaehrig', '_minderjaehrig.js'],
   // Dasselbe auf der Website: der Elternteil kommt über die Nummer (Schema 58).
   ['elternnummer', '_eltern_nummer.js'],
+  ['e16-3-kontaktdaten', 'e16-3-kontaktdaten.js'],
   ['bremse', '_bremse.js'],
   ['auth', '_auth.js'],
   ['zahlung', '_zahlung.js'],

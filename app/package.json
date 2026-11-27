@@ -116,6 +116,7 @@
     "test:verlauf": "node test/_verlauf.js",
     "test:minderjaehrig": "node test/_minderjaehrig.js",
     "test:elternnummer": "node test/_eltern_nummer.js",
+    "test:e16-3-kontaktdaten": "node test/e16-3-kontaktdaten.js",
     "test:kommentare": "node test/_kommentare.js",
     "test:querformat": "node test/_querformat.js",
     "test:kasten8": "node test/_kasten8.js",
