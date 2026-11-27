@@ -398,6 +398,21 @@
     return 'Speichern hat nicht geklappt. Gespeichert wurde nichts.';
   }
 
+  /** Darf diese Methode Standard werden bzw. beim Spenden genutzt werden? Abgelaufene Karten nicht. */
+  function nutzbar(m, jetzt) {
+    return !!m && ablaufStand(m, jetzt) !== 'abgelaufen';
+  }
+
+  /** Welche Methode beim Spenden vorgewählt ist: der Standard, sonst die erste nutzbare. */
+  function vorwahl(liste, jetzt) {
+    var l = liste || [];
+    var st = l.filter(function (m) { return m.standard && nutzbar(m, jetzt); })[0];
+    var erste = l.filter(function (m) { return nutzbar(m, jetzt); })[0];
+    return (st || erste || l[0] || {}).id || null;
+  }
+
+  var NACHLADEN_TEXT = 'Gespeichert. Die Liste konnte gerade nicht neu geladen werden — bitte die Seite erneut öffnen.';
+
   /** Laden der Seite gescheitert — nie den rohen Serverfehler zeigen. */
   function ladeFehlerText(fehler) {
     var t = String((fehler && (fehler.message || fehler)) || '');
@@ -479,6 +494,9 @@
     entfernenFolge: entfernenFolge,
     speicherFehlerText: speicherFehlerText,
     ladeFehlerText: ladeFehlerText,
+    nutzbar: nutzbar,
+    vorwahl: vorwahl,
+    NACHLADEN_TEXT: NACHLADEN_TEXT,
     grundText: grundText,
   };
 });

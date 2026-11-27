@@ -101,6 +101,8 @@ function teilA() {
     /antwortet gerade nicht/.test(Zahlung.ladeFehlerText({ message: 'upstream request timeout' })) &&
       !/upstream/.test(Zahlung.ladeFehlerText({ message: 'upstream request timeout' })) &&
       /erneut versuchen/.test(Zahlung.ladeFehlerText({ message: 'irgendwas' })));
+  pruefe('Vorwahl beim Spenden überspringt eine abgelaufene Standardkarte',
+    Zahlung.vorwahl([{ ...alt, standard: true }, pp], jetzt) === 'p' && Zahlung.vorwahl([karte, pp], jetzt) === 'k' && !Zahlung.nutzbar(alt, jetzt));
   const t = Date.UTC(2026, 10, 26);
   pruefe('PIN-Hinweis: ohne PIN ja, mit PIN nie, nach „Später“ 7 Tage nicht',
     Zahlung.pinHinweisZeigen({ gesetzt: false }, null, new Date(t)) &&
@@ -376,6 +378,33 @@ async function teilWebsite() {
       const k = await page.$$eval('[data-methode-detail]', (e) => e.map((b) => b.textContent.replace(/\s+/g, ' ').trim()));
       return (k.length === 1 && /E16 PayPal privat Standard/.test(k[0])) || JSON.stringify(k);
     });
+
+    console.log('\nH  Gegenprüfung Runde 1');
+    // Doppelklick auf Speichern legt genau eine Methode an.
+    await page.click('#swMethodeNeu');
+    await page.click('[data-anbieter="paypal"]');
+    await page.fill('#swMail', 'doppel@example.org');
+    await page.fill('#swName', 'E16 Doppel');
+    await page.dblclick('#swMethodeSpeichern');
+    await page.waitForSelector(`${blatt}[data-ansicht="methoden"]`);
+    await page.waitForTimeout(1500);
+    pruefe('Doppelklick auf „Speichern“ legt genau eine Methode an', (await liste()).filter((m) => m.anzeigename === 'E16 Doppel').length === 1, JSON.stringify((await liste()).map((m) => m.anzeigename)));
+    // Abgelaufene Karte (am Formular vorbei angelegt) kann nicht Standard werden und wird nicht vorgewählt.
+    const abg = await db.from('zahlungsmethoden').insert({ anbieter: 'karte', anzeigename: 'E16 Alt', letzte4: '1111', ablauf_monat: 1, ablauf_jahr: 2024 }).select('id').single();
+    await seiteOeffnen();
+    await page.click(`[data-methode-detail="${abg.data.id}"]`);
+    await pruefeAsync('Abgelaufene Karte: kein „Als Standard verwenden“, Erklärung steht da', async () =>
+      (await page.$('#swStandard')) === null && !!(await page.$('[data-testid="methode-abgelaufen"]')));
+    await bild('8-abgelaufen');
+    // Nachladen scheitert nach gelungenem Umbenennen → Meldung statt stummem Stehenbleiben.
+    await page.fill('#swUmbenennen', 'E16 Alt umbenannt');
+    await page.route('**/rest/v1/zahlungsmethoden?select=*', (r) => (r.request().method() === 'GET' ? r.abort('timedout') : r.continue()));
+    await page.click('#swNamenSpeichern');
+    await page.waitForFunction(() => !document.querySelector('#swFehler').hidden, null, { timeout: 15000 }).catch(() => {});
+    await pruefeAsync('Nachladen scheitert: „Gespeichert … nicht neu geladen“ steht da', async () => (/nicht neu geladen/.test(await fehlerText())) || await fehlerText());
+    await page.unroute('**/rest/v1/zahlungsmethoden?select=*');
+    pruefe('… und der Name ist trotzdem gespeichert', (await liste()).some((m) => m.anzeigename === 'E16 Alt umbenannt'));
+    for (const m of await liste()) if (m.id !== pp.id) await db.from('zahlungsmethoden').delete().eq('id', m.id);
 
     console.log('\nG  Zweites Konto');
     const fremd = await du.client.from('zahlungsmethoden').select('id').eq('user_id', ich.id);
