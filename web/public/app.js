@@ -760,6 +760,7 @@ function applyTheme() {
 }
 
 const Darstellung = window.Darstellung;
+const darstellungWache = Darstellung.schreibwache();
 const schriftWahl = { label: 'Schriftgröße', wahlKey: Darstellung.SCHRIFT_KEY };
 
 const systemDunkel = matchMedia('(prefers-color-scheme: dark)');
@@ -9638,13 +9639,17 @@ async function einstellungenHolen() {
    * wenn nichts da ist, und zeichnet danach neu.
    */
   try {
+    const schreibstand = darstellungWache.stand();
     const r = await fetch('/api/einstellungen');
     if (!r.ok) {
       state.einstellungen = einstellungenLaden();
       return;
     }
     const d = await r.json();
-    state.einstellungen = d.einstellungen || {};
+    const werte = d.einstellungen || {};
+    state.einstellungen = darstellungWache.darfLesen(schreibstand)
+      ? werte
+      : Darstellung.darstellungBeibehalten(werte, state.einstellungen);
     // Der Rueckfall fuer den naechsten Seitenaufbau.
     try {
       localStorage.setItem(EINSTELLUNGEN_SPEICHER, JSON.stringify(state.einstellungen));
@@ -10499,7 +10504,10 @@ function einstellungSetzen(punkt, wert) {
   if (!(schluessel in einstellungBestaetigt)) einstellungBestaetigt[schluessel] = state.einstellungen ? state.einstellungen[schluessel] : undefined;
   // Sofort anzeigen; geschrieben wird der Reihe nach.
   state.einstellungen = { ...(state.einstellungen || {}), [schluessel]: wert };
-  const lauf = (einstellungReihe[reihe] || Promise.resolve()).then(() => einstellungSchreiben(punkt, wert, reihe, nr));
+  const beenden = darstellungWache.beginnen(schluessel);
+  const lauf = (einstellungReihe[reihe] || Promise.resolve())
+    .then(() => einstellungSchreiben(punkt, wert, reihe, nr))
+    .finally(beenden);
   einstellungReihe[reihe] = lauf.catch(() => false);
   return lauf;
 }
@@ -11419,6 +11427,7 @@ function renderSettings() {
   if (!nur && einstScroll) {
     let zuletzt;
     const verfolgen = () => {
+      if (!einstScroll.isConnected) return;
       const oben = einstScroll.getBoundingClientRect().top;
       let id = null;
       for (const sec of SETTINGS) {
