@@ -9,9 +9,11 @@ import { useDaten } from '../contexts/DatenContext';
 import { D, instantBild, instantSenden } from '../lib/instants';
 import * as I from '../../gemeinsam/instants';
 import { Person, Instant } from '../../gemeinsam/instantsdaten';
-import { useFarbthema, colors } from '../constants/design';
-const feld = { borderWidth: 1, borderColor: '#bbb', borderRadius: 8, padding: 12, marginVertical: 8, color: colors.text };
-const knopf = { padding: 12, backgroundColor: colors.surface2, borderRadius: 8, marginVertical: 4 };
+import { useFarbthema, colors, themenStyles } from '../constants/design';
+const styles = themenStyles((farben) => ({
+  feld: { borderWidth: 1, borderColor: farben.border, borderRadius: 8, padding: 12, marginVertical: 8, color: farben.text },
+  knopf: { padding: 12, backgroundColor: farben.surface2, borderRadius: 8, marginVertical: 4 },
+}));
 export function EngeFreundeSheet({ visible, onClose }: {
     visible: boolean;
     onClose: () => void;
@@ -57,11 +59,11 @@ export function EngeFreundeSheet({ visible, onClose }: {
   <ScrollView contentContainerStyle={{ padding: 16 }} keyboardShouldPersistTaps="handled">
    <Text style={{ color: colors.text }}>Deine Liste ist privat · {laden ? 'Wird geladen …' : geladen ? `${daten.freunde.length} Personen` : 'derzeit nicht verfügbar'}</Text>
    <Text style={{ color: colors.text }}>{I.FREUNDE_HINWEIS}</Text>
-   <TextInput style={feld} value={suche} onChangeText={setSuche} placeholder="Nach Namen suchen (mindestens 2 Zeichen)" accessibilityLabel="Enge Freunde suchen"/>
+   <TextInput style={styles.feld} value={suche} onChangeText={setSuche} placeholder="Nach Namen suchen (mindestens 2 Zeichen)" accessibilityLabel="Enge Freunde suchen"/>
    {!!fehler && <Text accessibilityRole="alert" style={{ color: colors.danger }}>{fehler}</Text>}
    {laden && <Text style={{ color: colors.text }}>Wird geladen …</Text>}
-   {daten.freunde.map(p => <Druck key={p.id} disabled={laden} style={knopf} onPress={() => setzen(p.id, false)} accessibilityLabel={`${p.name} entfernen`}><Text style={{ color: colors.text }}>{p.name} · Entfernen</Text></Druck>)}
-   {daten.vorschlaege.filter(p => !ids.has(p.id)).map(p => <Druck key={p.id} disabled={laden} style={knopf} onPress={() => setzen(p.id, true)} accessibilityLabel={`${p.name} hinzufügen`}><Text style={{ color: colors.text }}>{p.name} · Hinzufügen</Text></Druck>)}
+   {daten.freunde.map(p => <Druck key={p.id} disabled={laden} style={styles.knopf} onPress={() => setzen(p.id, false)} accessibilityLabel={`${p.name} entfernen`}><Text style={{ color: colors.text }}>{p.name} · Entfernen</Text></Druck>)}
+   {daten.vorschlaege.filter(p => !ids.has(p.id)).map(p => <Druck key={p.id} disabled={laden} style={styles.knopf} onPress={() => setzen(p.id, true)} accessibilityLabel={`${p.name} hinzufügen`}><Text style={{ color: colors.text }}>{p.name} · Hinzufügen</Text></Druck>)}
   </ScrollView>
  </SheetRahmen>;
 }
@@ -190,20 +192,20 @@ export function InstantsBereich({ sprung = 0, onSprungFertig }: { sprung?: numbe
         setFehler('Instant konnte nicht als geöffnet bestätigt werden.');
     } };
     return <View style={{ paddingHorizontal: 16, paddingVertical: 6 }}>
-  <Druck style={knopf} onPress={() => { setOffen(true); void laden(); }} accessibilityLabel="Instants öffnen"><Text style={{ color: colors.text }}>Instants · {ungeoeffnet === null ? 'derzeit nicht verfügbar' : `${ungeoeffnet} ungeöffnet`}</Text></Druck>
+  <Druck style={styles.knopf} onPress={() => { setOffen(true); void laden(); }} accessibilityLabel="Instants öffnen"><Text style={{ color: colors.text }}>Instants · {ungeoeffnet === null ? 'derzeit nicht verfügbar' : `${ungeoeffnet} ungeöffnet`}</Text></Druck>
   <SheetRahmen visible={offen} title="Instants" onClose={schliessen} hoch>
    <ScrollView contentContainerStyle={{ padding: 16 }} keyboardShouldPersistTaps="handled">
     <Text style={{ color: colors.text }}>{I.HINWEIS}</Text>
     {!!fehler && <Text accessibilityRole="alert" style={{ color: colors.danger }}>{fehler}</Text>}
-    {bild ? <><Image source={{ uri: bild.uri }} style={{ height: 420, width: '100%' }} resizeMode="contain" onLoad={() => void gesehen()} onError={() => { setBild(null); setFehler('Das Foto konnte nicht geladen werden.'); }}/><Text style={{ color: colors.text }}>{bild.text}</Text><Druck style={knopf} onPress={() => setBild(null)}><Text style={{ color: colors.text }}>Bild schließen</Text></Druck></> : <>
-     <Druck style={knopf} onPress={() => setFreunde(true)}><Text style={{ color: colors.text }}>Enge Freunde bearbeiten · {anzahl === null ? (anzahlLaden ? 'Wird geladen …' : 'derzeit nicht verfügbar') : anzahl}</Text></Druck>
+    {bild ? <><Image source={{ uri: bild.uri }} style={{ height: 420, width: '100%' }} resizeMode="contain" onLoad={() => void gesehen()} onError={() => { setBild(null); setFehler('Das Foto konnte nicht geladen werden.'); }}/><Text style={{ color: colors.text }}>{bild.text}</Text><Druck style={styles.knopf} onPress={() => setBild(null)}><Text style={{ color: colors.text }}>Bild schließen</Text></Druck></> : <>
+     <Druck style={styles.knopf} onPress={() => setFreunde(true)}><Text style={{ color: colors.text }}>Enge Freunde bearbeiten · {anzahl === null ? (anzahlLaden ? 'Wird geladen …' : 'derzeit nicht verfügbar') : anzahl}</Text></Druck>
      <Text style={{ color: colors.text }}>An deine Liste · {anzahl === null ? (anzahlLaden ? 'Wird geladen …' : 'derzeit nicht verfügbar') : `${anzahl} ${anzahl === 1 ? 'Person' : 'Personen'}`}</Text>
      {kamera ? <><CameraView ref={cam} style={{ height: 320 }} pictureSize={groesse || undefined} onCameraReady={async () => { const g = I.kameragroesse(await cam.current?.getAvailablePictureSizesAsync() || []); setGroesse(g); if (!g)
-            setFehler('Keine Kameraauflösung bis 1080 Pixel verfügbar.'); }}/><Druck disabled={busy || !groesse} style={knopf} onPress={() => void knipsen()}><Text style={{ color: colors.text }}>Foto aufnehmen</Text></Druck></> : foto ? <><Image source={{ uri: foto }} style={{ height: 240, width: '100%' }} resizeMode="contain"/><TextInput style={feld} value={text} onChangeText={setText} maxLength={I.TEXT_MAX} placeholder="Bildunterschrift (freiwillig)"/><Druck disabled={busy} style={knopf} onPress={() => void senden()}><Text style={{ color: colors.text }}>Instant senden</Text></Druck><Druck style={knopf} onPress={() => void aufnehmen()}><Text style={{ color: colors.text }}>Neu aufnehmen</Text></Druck></> : <Druck disabled={anzahl === null || anzahl < 1 || busy} style={knopf} onPress={() => void aufnehmen()}><Text style={{ color: colors.text }}>Instant aufnehmen</Text></Druck>}
-     {postfach.map(i => <Druck key={i.id} disabled={busy} style={knopf} onPress={() => void ansehen(i)}><Text style={{ color: colors.text }}>{i.name} · Einmal ansehen</Text></Druck>)}
-     {mehrPostfach && <Druck disabled={busy} style={knopf} onPress={() => void nachladen('postfach')}><Text style={{ color: colors.text }}>Weitere empfangene Instants</Text></Druck>}
+            setFehler('Keine Kameraauflösung bis 1080 Pixel verfügbar.'); }}/><Druck disabled={busy || !groesse} style={styles.knopf} onPress={() => void knipsen()}><Text style={{ color: colors.text }}>Foto aufnehmen</Text></Druck></> : foto ? <><Image source={{ uri: foto }} style={{ height: 240, width: '100%' }} resizeMode="contain"/><TextInput style={styles.feld} value={text} onChangeText={setText} maxLength={I.TEXT_MAX} placeholder="Bildunterschrift (freiwillig)"/><Druck disabled={busy} style={styles.knopf} onPress={() => void senden()}><Text style={{ color: colors.text }}>Instant senden</Text></Druck><Druck style={styles.knopf} onPress={() => void aufnehmen()}><Text style={{ color: colors.text }}>Neu aufnehmen</Text></Druck></> : <Druck disabled={anzahl === null || anzahl < 1 || busy} style={styles.knopf} onPress={() => void aufnehmen()}><Text style={{ color: colors.text }}>Instant aufnehmen</Text></Druck>}
+     {postfach.map(i => <Druck key={i.id} disabled={busy} style={styles.knopf} onPress={() => void ansehen(i)}><Text style={{ color: colors.text }}>{i.name} · Einmal ansehen</Text></Druck>)}
+     {mehrPostfach && <Druck disabled={busy} style={styles.knopf} onPress={() => void nachladen('postfach')}><Text style={{ color: colors.text }}>Weitere empfangene Instants</Text></Druck>}
      {postfachGeladen && !postfach.length && <Text style={{ color: colors.text }}>Keine ungeöffneten Instants.</Text>}
-     {eigene.map(i => <Druck key={i.id} disabled={busy} style={knopf} onPress={async () => { if (supabase) {
+     {eigene.map(i => <Druck key={i.id} disabled={busy} style={styles.knopf} onPress={async () => { if (supabase) {
             try {
                 await D.zurueckziehen(supabase, i.id);
                 await laden();
@@ -212,7 +214,7 @@ export function InstantsBereich({ sprung = 0, onSprungFertig }: { sprung?: numbe
                 setFehler('Zurückziehen fehlgeschlagen.');
             }
         } }}><Text style={{ color: colors.text }}>Gesendet: {i.text || 'Foto'} · Zurückziehen</Text></Druck>)}
-     {mehrEigene && <Druck disabled={busy} style={knopf} onPress={() => void nachladen('eigene')}><Text style={{ color: colors.text }}>Weitere gesendete Instants</Text></Druck>}
+     {mehrEigene && <Druck disabled={busy} style={styles.knopf} onPress={() => void nachladen('eigene')}><Text style={{ color: colors.text }}>Weitere gesendete Instants</Text></Druck>}
     </>}
    </ScrollView>
   </SheetRahmen>

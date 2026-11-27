@@ -762,10 +762,23 @@ function applyTheme() {
 const Darstellung = window.Darstellung;
 const schriftWahl = { label: 'Schriftgröße', wahlKey: Darstellung.SCHRIFT_KEY };
 
+const systemDunkel = matchMedia('(prefers-color-scheme: dark)');
+let themeSpeichert = false;
+
 function themeIstDunkel() {
-  return state.theme === 'dark' ||
-    (state.theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
+  return state.theme === 'dark' || (state.theme === 'system' && systemDunkel.matches);
 }
+
+function themeSchalterAbgleichen() {
+  const dunkel = themeIstDunkel();
+  document.querySelectorAll('[data-toggle="theme"]').forEach((schalter) => {
+    schalter.disabled = themeSpeichert;
+    schalter.classList.toggle('is-on', dunkel);
+    schalter.setAttribute('aria-checked', String(dunkel));
+  });
+}
+
+systemDunkel.addEventListener('change', themeSchalterAbgleichen);
 
 function schriftAnwenden(wert) {
   document.documentElement.style.fontSize = `${Darstellung.faktor(wert) * 100}%`;
@@ -8416,7 +8429,7 @@ function communityRow(c) {
             <span class="row__preview row__preview--text">${esc(c.topic)}</span>
           </div>
           <div class="row__bottom">
-            <span class="row__preview row__preview--text" style="font-size:12px;color:var(--text-3)">${members} Mitglieder</span>
+            <span class="row__preview row__preview--text" style="font-size:.75rem;color:var(--text-3)">${members} Mitglieder</span>
           </div>
         </div>
         <span class="row__meta">
@@ -11246,10 +11259,11 @@ function renderSettings() {
   const itemHtml = (it, sektionId) => {
     if (it.toggle) {
       const on = it.toggle === 'theme' ? themeIstDunkel() : schalterAn(it.toggle);
+      const gesperrt = it.toggle === 'theme' && themeSpeichert;
       return `<div class="item einst-zeile">
         <span class="item__icon">${ICONS[it.icon]}</span>
         <span class="item__label">${esc(it.label)}</span>
-        <button class="switch ${on ? 'is-on' : ''}" data-toggle="${it.toggle}" aria-label="${esc(it.label)}" role="switch" aria-checked="${on}"><span class="switch__knob"></span></button>
+        <button class="switch ${on ? 'is-on' : ''}" data-toggle="${it.toggle}" aria-label="${esc(it.label)}" role="switch" aria-checked="${on}" ${gesperrt ? 'disabled' : ''}><span class="switch__knob"></span></button>
       </div>`;
     }
     // Bei einer Auswahl steht rechts, was gerade gilt - sonst muesste man
@@ -11461,26 +11475,24 @@ function renderSettings() {
     b.addEventListener('click', () => {
       const key = b.dataset.toggle;
       if (key === 'theme') {
-        const vorher = einstellungBestaetigt.theme ?? state.theme;
-        const neu = themeIstDunkel() ? 'light' : 'dark';
-        const anzeigen = (theme) => {
-          state.theme = theme;
-          applyTheme();
-          const dunkel = themeIstDunkel();
-          b.classList.toggle('is-on', dunkel);
-          b.setAttribute('aria-checked', String(dunkel));
-        };
-
-        anzeigen(neu);
-        const lauf = einstellungSetzen({ label: 'Dunkles Design', wahlKey: 'theme' }, neu);
-        const nr = einstellungSchreibNr.theme;
-        void lauf.then((ok) => {
-          if (nr !== einstellungSchreibNr.theme) return;
-          anzeigen(state.einstellungen?.theme || vorher);
-          if (ok) {
-            try { localStorage.setItem('am-theme', state.theme); } catch { /* Speichern deaktiviert. */ }
-          }
-        });
+        if (themeSpeichert) return;
+        const vorher = state.theme;
+        state.theme = themeIstDunkel() ? 'light' : 'dark';
+        themeSpeichert = true;
+        applyTheme();
+        themeSchalterAbgleichen();
+        void einstellungSetzen({ label: 'Dunkles Design', wahlKey: 'theme' }, state.theme)
+          .then((ok) => {
+            if (!ok) state.theme = vorher;
+            else {
+              try { localStorage.setItem('am-theme', state.theme); } catch { /* Speichern deaktiviert. */ }
+            }
+          })
+          .finally(() => {
+            themeSpeichert = false;
+            applyTheme();
+            themeSchalterAbgleichen();
+          });
         return;
       }
 
