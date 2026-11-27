@@ -86,7 +86,7 @@ const Feld = (p: {
         placeholder={p.platzhalter}
         placeholderTextColor={colors.text3}
         secureTextEntry={p.geheim}
-        autoCapitalize={p.geheim || p.tastatur === 'email-address' ? 'none' : 'characters'}
+        autoCapitalize={p.geheim || p.tastatur === 'email-address' ? 'none' : 'sentences'}
         autoCorrect={false}
         keyboardType={p.tastatur || 'default'}
         maxLength={p.laenge}
@@ -537,7 +537,7 @@ export const SpendenwegSheet = ({ visible, anfrage, bereich, onFertig }: Props) 
           <Feld label="Name (freiwillig)" wert={name} setzen={setName} platzhalter="z. B. Privatkonto" laenge={40} kennung="methode-name" />
         )}
         <Text style={styles.hinweis}>
-          Gespeichert werden nur Art, Name{anbieter === 'karte' ? ', die letzten vier Ziffern und das Ablaufdatum' : ''}
+          Gespeichert werden nur Art{anbieter === 'karte' || anbieter === 'paypal' ? ', Name' : ' und Name'}{anbieter === 'karte' ? ', die letzten vier Ziffern und das Ablaufdatum' : ''}
           {anbieter === 'paypal' ? ' und die gekürzte Adresse' : ''}. Keine Kartennummer, kein Prüfcode.
         </Text>
         <View style={styles.fuss}>
@@ -772,10 +772,11 @@ export const SpendenwegSheet = ({ visible, anfrage, bereich, onFertig }: Props) 
 
   return (
     <SheetRahmen visible={visible} title={titel} onClose={() => onFertig(false)} hoch={ansicht === 'uebersicht' || ansicht === 'methoden' || ansicht === 'detail' || (!anfrage && ansicht === 'methode')}>
+      {/* E16-5: Meldungen über dem Inhalt — unten lagen sie unter der Tastatur bzw. außer Sicht. */}
+      {!!meldung && <Text style={[styles.fehler, styles.meldungOben]} testID="spendenweg-meldung" accessibilityLiveRegion="polite">{meldung}</Text>}
+      {!!erfolg && <Text style={[styles.erfolg, styles.meldungOben]} testID="spendenweg-erfolg" accessibilityLiveRegion="polite">{erfolg}</Text>}
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.inhalt}>
         {inhalt}
-        {!!meldung && <Text style={styles.fehler} testID="spendenweg-meldung">{meldung}</Text>}
-        {!!erfolg && <Text style={styles.erfolg} testID="spendenweg-erfolg">{erfolg}</Text>}
       </ScrollView>
     </SheetRahmen>
   );
@@ -783,6 +784,7 @@ export const SpendenwegSheet = ({ visible, anfrage, bereich, onFertig }: Props) 
 
 const styles = themenStyles((colors) => ({
   inhalt: { paddingBottom: spacing.lg },
+  meldungOben: { marginTop: 0, paddingTop: spacing.sm, paddingBottom: spacing.xs, paddingHorizontal: spacing.lg },
   text: { color: colors.text2, paddingHorizontal: spacing.lg, paddingTop: spacing.sm, ...typography.preview },
   gruppe: {
     ...typography.overline,
