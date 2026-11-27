@@ -1204,11 +1204,12 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
                   ? bzText(item.bz)
                   : '';
                 const schalterAn = item.toggle ? (item.toggle === 'theme' ? isDark : schalter(item.toggle)) : false;
+                const gesperrt = item.toggle === 'theme' && (themeSchreibt || einstellungen === null);
                 const umlegen = (next: boolean) => {
                         if (item.toggle === 'theme') {
+                          if (gesperrt) return;
                           setThemeSchreibt(true);
                           void einstellungSetzen('theme', next ? 'dark' : 'light')
-                            .then((ok) => { if (!ok) onNotice('Dunkles Design konnte nicht gespeichert werden'); })
                             .finally(() => setThemeSchreibt(false));
                           return;
                         }
@@ -1243,8 +1244,9 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
                       if (item.bz) return setBzOffen(item.bz);
                       oeffne(item, section.title);
                     }}
+                    disabled={gesperrt}
                     accessibilityRole={item.toggle ? 'switch' : 'button'}
-                    accessibilityState={item.toggle ? { checked: schalterAn } : undefined}
+                    accessibilityState={item.toggle ? { checked: schalterAn, disabled: gesperrt } : undefined}
                     accessibilityLabel={rechts ? `${item.label}, ${rechts}` : item.label}
                   >
                     <View style={[styles.iconKachel, item.gefahr && styles.iconKachelGefahr]}>
@@ -1258,8 +1260,9 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
                         <Schalter
                           value={schalterAn}
                           onValueChange={umlegen}
-                          disabled={item.toggle === 'theme' && (themeSchreibt || einstellungen === null)}
-                          accessibilityLabel={item.label} />
+                          disabled={gesperrt}
+                          accessibilityLabel={item.label}
+                        />
                       ) : (
                         <>
                           {!!rechts && (
