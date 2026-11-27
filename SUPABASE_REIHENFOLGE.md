@@ -749,3 +749,5 @@ Livestream-Ende rechnet die Aufzeichnungsdauer aus `created_at`. Probe `node app
 - Einspielen gemeinsam mit dem Ausliefern von `gemeinsam/rechtstexte.js` (Fassung 2), sonst passen Registrierungs-Metadaten und geltende Fassung nicht zusammen.
 
 **142** `kontaktnummer` (27.11.2026): Die eigene Kontaktnummer wird über `kontaktnummer_setzen(text)` gespeichert. Die Funktion prüft Sitzung und Freigabe und schreibt nur ins eigene Profil. Die Rechte des Index-Helfers bleiben eingeschränkt.
+
+**144** `kontaktnummer_besitz` (27.11.2026): `kontaktnummer_setzen(text)` aus Schema 142 schreibt eine neue Suchnummer erst nach Auth-Bestätigung. Belegte Nummern werden einheitlich abgelehnt.
