@@ -157,18 +157,21 @@ export const SpendenwegSheet = ({ visible, anfrage, bereich, onFertig }: Props) 
     async (danach = true) => {
       if (!supabase) {
         setMeldung(Zahlung.grundText('nicht_angemeldet'));
-        return;
+        return false;
       }
       try {
         const [st, liste] = await Promise.all([A.spendenStatus(supabase), A.zahlungsmethoden(supabase)]);
         setStatus(st);
         setMethoden(liste);
-        setGewaehlt((alt) => (alt && liste.some((m) => m.id === alt) ? alt : liste.find((m) => m.standard)?.id ?? liste[0]?.id ?? null));
+        // E16-5: eine abgelaufene Karte wird nie vorgewählt.
+        setGewaehlt((alt) => (alt && liste.some((m) => m.id === alt) ? alt : Zahlung.vorwahl(liste)));
         if (danach) weiter(st, liste);
+        return true;
       } catch (e: any) {
         // E16-5: kein endloses Drehen mit rohem Serverfehler mehr.
         if (danach) setAnsicht('ladefehler');
         setMeldung(Zahlung.ladeFehlerText(e));
+        return false;
       }
     },
     [supabase, weiter]
@@ -214,13 +217,14 @@ export const SpendenwegSheet = ({ visible, anfrage, bereich, onFertig }: Props) 
       setName('');
       setAnbieter(null);
       setGewaehlt(m.id);
-      await laden(false);
+      const neu = await laden(false);
       if (anfrage) {
         const st = status ?? (await A.spendenStatus(supabase));
         zu(st.gesetzt ? 'bestaetigen' : 'code');
       } else {
         zu(start);
         setErfolg(`${Zahlung.methodeText(m)} hinterlegt`);
+        if (!neu) setMeldung(Zahlung.NACHLADEN_TEXT);
       }
     } catch (e: any) {
       setMeldung(Zahlung.speicherFehlerText(e));
@@ -308,8 +312,9 @@ export const SpendenwegSheet = ({ visible, anfrage, bereich, onFertig }: Props) 
     if (!supabase) return;
     try {
       await A.zahlungsmethodeStandard(supabase, id);
-      await laden(false);
+      const neu = await laden(false);
       setErfolg('Als Standard festgelegt');
+      if (!neu) setMeldung(Zahlung.NACHLADEN_TEXT);
     } catch (e: any) {
       setMeldung(e?.message || 'Das hat nicht geklappt');
     }
@@ -324,9 +329,10 @@ export const SpendenwegSheet = ({ visible, anfrage, bereich, onFertig }: Props) 
     setLoeschFrage(null);
     try {
       await A.zahlungsmethodeLoeschen(supabase, id);
-      await laden(false);
+      const neu = await laden(false);
       if (ansicht === 'detail') zu(start);
       setErfolg('Zahlungsmethode entfernt');
+      if (!neu) setMeldung(Zahlung.NACHLADEN_TEXT);
     } catch (e: any) {
       setMeldung(e?.message || 'Löschen hat nicht geklappt');
     }
@@ -341,8 +347,9 @@ export const SpendenwegSheet = ({ visible, anfrage, bereich, onFertig }: Props) 
     setMeldung('');
     try {
       await A.zahlungsmethodeUmbenennen(supabase, m.id, neuName);
-      await laden(false);
+      const neu = await laden(false);
       setErfolg('Name gespeichert');
+      if (!neu) setMeldung(Zahlung.NACHLADEN_TEXT);
     } catch (e: any) {
       setMeldung(Zahlung.speicherFehlerText(e));
     } finally {
@@ -354,6 +361,15 @@ export const SpendenwegSheet = ({ visible, anfrage, bereich, onFertig }: Props) 
     const bis = Zahlung.pinSpaeterBis();
     setSpaeterBis(bis);
     AsyncStorage.setItem(spaeterSchluessel, String(bis)).catch(() => {});
+  };
+
+  /** Eingaben des Hinzufügens leeren — die volle PayPal-Adresse bleibt nicht liegen. */
+  const formularLeeren = () => {
+    setAnbieter(null);
+    setMail('');
+    setLetzte4('');
+    setAblauf('');
+    setName('');
   };
 
   const detailOeffnen = (m: A.Zahlungsmethode) => {
@@ -527,7 +543,7 @@ export const SpendenwegSheet = ({ visible, anfrage, bereich, onFertig }: Props) 
         <View style={styles.fuss}>
           <Knopf text="Speichern" onPress={methodeSpeichern} kennung="methode-speichern" />
           {(methoden.length > 0 || !anfrage) && (
-            <Knopf leise text={anfrage ? 'Zurück' : 'Abbrechen'} onPress={() => zu(anfrage ? 'bestaetigen' : start)} kennung="methode-zurueck" />
+            <Knopf leise text={anfrage ? 'Zurück' : 'Abbrechen'} onPress={() => { formularLeeren(); zu(anfrage ? 'bestaetigen' : start); }} kennung="methode-zurueck" />
           )}
         </View>
       </View>
@@ -700,7 +716,7 @@ export const SpendenwegSheet = ({ visible, anfrage, bereich, onFertig }: Props) 
           })
         )}
         <View style={styles.fuss}>
-          <Knopf text="Zahlungsmethode hinzufügen" onPress={() => { setAnbieter(null); zu('methode'); }} kennung="methode-neu" />
+          <Knopf text="Zahlungsmethode hinzufügen" onPress={() => { formularLeeren(); zu('methode'); }} kennung="methode-neu" />
         </View>
         <Text style={styles.hinweis}>{Zahlung.ANBINDUNG_TEXT}</Text>
       </View>
@@ -730,8 +746,11 @@ export const SpendenwegSheet = ({ visible, anfrage, bereich, onFertig }: Props) 
         <Feld label="Name ändern" wert={umbenennen} setzen={setUmbenennen} platzhalter={Zahlung.anbieterName(detail.anbieter)} laenge={40} kennung="methode-umbenennen" />
         <View style={styles.fuss}>
           <Knopf leise text="Namen speichern" onPress={() => namenSpeichern(detail)} kennung="methode-namen-speichern" />
-          {!detail.standard && (
+          {!detail.standard && Zahlung.nutzbar(detail) && (
             <Knopf text="Als Standard verwenden" onPress={() => standardSetzen(detail.id)} kennung="methode-standard" />
+          )}
+          {!detail.standard && !Zahlung.nutzbar(detail) && (
+            <Text style={styles.hinweis} testID="methode-abgelaufen">Abgelaufene Karten können nicht Standard werden. Leg die neue Karte als eigene Methode an.</Text>
           )}
         </View>
         <Text style={styles.gruppe}>ENTFERNEN</Text>

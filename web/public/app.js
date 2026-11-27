@@ -16522,9 +16522,21 @@ function spendenweg(anfrage, bereich) {
           status = d.status;
           methoden = d.methoden;
           if (!methoden.some((m) => m.id === gewaehlt)) {
-            gewaehlt = (methoden.find((m) => m.standard) || methoden[0] || {}).id || null;
+            // E16-5: eine abgelaufene Karte wird nie vorgewählt.
+            gewaehlt = Zahlung.vorwahl(methoden);
           }
         };
+
+        // E16-5: Nach gelungenem Schreiben scheitert das Nachladen → sagen, nicht stumm stehen bleiben.
+        const nachladen = async () => {
+          try {
+            await laden();
+            return true;
+          } catch {
+            return false;
+          }
+        };
+        let speichertGerade = false;
 
         const naechste = () => {
           if (!anfrage) return zeige(start);
@@ -16599,7 +16611,9 @@ function spendenweg(anfrage, bereich) {
               })
             );
             inhalt.querySelector('#swZurueck')?.addEventListener('click', () => zeige(anfrage ? 'bestaetigen' : start));
-            inhalt.querySelector('#swMethodeSpeichern').addEventListener('click', async () => {
+            inhalt.querySelector('#swMethodeSpeichern').addEventListener('click', async (ev) => {
+              // E16-5: Doppelklick legt nicht zwei Methoden an.
+              if (speichertGerade) return;
               if (!anbieter) return melden('Bitte eine Zahlungsart wählen');
               const gebaut = Zahlung.methodeBauen(
                 anbieter,
@@ -16607,18 +16621,32 @@ function spendenweg(anfrage, bereich) {
                 zahlungsUmgebung()
               );
               if (!gebaut.zeile) return melden(gebaut.fehler);
-              const { data, error } = await db
-                .from('zahlungsmethoden')
-                .insert({ ...gebaut.zeile, standard: methoden.length === 0 })
-                .select(METHODE_SPALTEN)
-                .single();
-              if (error) return melden(Zahlung.speicherFehlerText(error));
+              speichertGerade = true;
+              ev.currentTarget.disabled = true;
+              let data, error;
+              try {
+                ({ data, error } = await db
+                  .from('zahlungsmethoden')
+                  .insert({ ...gebaut.zeile, standard: methoden.length === 0 })
+                  .select(METHODE_SPALTEN)
+                  .single());
+              } catch (f) {
+                error = f;
+              } finally {
+                speichertGerade = false;
+              }
+              if (error) {
+                const k = inhalt.querySelector('#swMethodeSpeichern');
+                if (k) k.disabled = false;
+                return melden(Zahlung.speicherFehlerText(error));
+              }
               anbieter = null;
               gewaehlt = data.id;
-              await laden();
-              if (anfrage) return zeige(status.gesetzt ? 'bestaetigen' : 'code');
+              const neu = await nachladen();
+              if (anfrage && neu) return zeige(status.gesetzt ? 'bestaetigen' : 'code');
               zeige(start);
               gut(`${Zahlung.methodeText(data)} hinterlegt`);
+              if (!neu) melden(Zahlung.NACHLADEN_TEXT);
             });
             return;
           }
@@ -16845,7 +16873,7 @@ function spendenweg(anfrage, bereich) {
               ${feld('swUmbenennen', 'Name ändern', { platzhalter: Zahlung.anbieterName(m.anbieter), laenge: 40 })}
               <div class="zm-fuss">
                 ${knopf('swNamenSpeichern', 'Namen speichern', true)}
-                ${m.standard ? '' : knopf('swStandard', 'Als Standard verwenden')}
+                ${m.standard ? '' : Zahlung.nutzbar(m) ? knopf('swStandard', 'Als Standard verwenden') : '<p class="sheet__hint" data-testid="methode-abgelaufen">Abgelaufene Karten können nicht Standard werden. Leg die neue Karte als eigene Methode an.</p>'}
               </div>
               <p class="sheet__label zm-gruppe">Entfernen</p>
               <p class="sheet__hint">${esc(Zahlung.entfernenFolge(m, methoden))}</p>
@@ -16868,16 +16896,18 @@ function spendenweg(anfrage, bereich) {
               if (regel) return melden(regel);
               const { data, error } = await db.from('zahlungsmethoden').update({ anzeigename: name }).eq('id', m.id).select('id');
               if (error || !data?.length) return melden(Zahlung.speicherFehlerText(error || 'leer'));
-              await laden();
+              const neu = await nachladen();
               zeige('detail');
               gut('Name gespeichert');
+              if (!neu) melden(Zahlung.NACHLADEN_TEXT);
             });
             inhalt.querySelector('#swStandard')?.addEventListener('click', async () => {
               const { data, error } = await db.from('zahlungsmethoden').update({ standard: true }).eq('id', m.id).select('id');
               if (error || !data?.length) return melden('Das hat nicht geklappt');
-              await laden();
+              const neu = await nachladen();
               zeige('detail');
               gut('Als Standard festgelegt');
+              if (!neu) melden(Zahlung.NACHLADEN_TEXT);
             });
             inhalt.querySelector('#swEntfernenMethode').addEventListener('click', async () => {
               if (loeschFrage !== m.id) {
@@ -16888,9 +16918,10 @@ function spendenweg(anfrage, bereich) {
               // Ein abgelehntes DELETE meldet keinen Fehler — deshalb zählen.
               const { error, count } = await db.from('zahlungsmethoden').delete({ count: 'exact' }).eq('id', m.id);
               if (error || !count) return melden('Entfernen hat nicht geklappt');
-              await laden();
+              const neu = await nachladen();
               zeige(start);
               gut('Zahlungsmethode entfernt');
+              if (!neu) melden(Zahlung.NACHLADEN_TEXT);
             });
             return;
           }

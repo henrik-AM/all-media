@@ -72,3 +72,6 @@ export function anbieterAuswahl(umgebung?: Umgebung | null): { id: AnbieterId; n
 export function entfernenFolge(m: Partial<Zahlungsmethode> | null | undefined, liste: Partial<Zahlungsmethode>[]): string;
 export function speicherFehlerText(fehler: unknown): string;
 export function ladeFehlerText(fehler: unknown): string;
+export function nutzbar(m: Partial<Zahlungsmethode> | null | undefined, jetzt?: Date): boolean;
+export function vorwahl(liste: Partial<Zahlungsmethode>[], jetzt?: Date): string | null;
+export const NACHLADEN_TEXT: string;
