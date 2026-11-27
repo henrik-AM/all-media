@@ -56,7 +56,7 @@ export function KontaktdatenSheet({ onClose, onNotice }: {
           <Text style={styles.text}>{profil.nummer || 'Keine Telefonnummer hinterlegt'}</Text>
           <Text style={styles.wert}>Anmeldung per E-Mail</Text>
           <Text style={styles.text}>{user?.email || 'Keine E-Mail hinterlegt'}</Text>
-          <Text style={styles.text}>Telefonanmeldung und SMS-Bestätigung sind derzeit nicht verfügbar.</Text>
+          <Text style={styles.text}>Eine neue Nummer muss per SMS bestätigt werden. SMS-Bestätigung und Telefonanmeldung sind derzeit nicht verfügbar.</Text>
         </View>
       ) : (
         <Text style={styles.status} accessibilityLiveRegion="polite">

@@ -357,23 +357,17 @@ const ZIEL = process.env.ZIEL || 'http://localhost:3000/';
     if (!/zu kurz/i.test(antwort?.error || '')) throw new Error(antwort?.error || 'kein Grund');
   });
 
-  /*
-   * Der eigentliche Fund vom 07.09.2026: die Datenbank rechnete eine andere
-   * Vergleichsform als die App. "0152 3456789" ging als freie Nummer durch,
-   * obwohl sie als "+49 152 3456789" schon Anna gehoerte. Seit
-   * SUPABASE_SCHEMA_24_telefon.sql rechnen beide dasselbe.
-   */
-  await pruefe('Dieselbe Nummer anders geschrieben faellt als Dopplung auf', async () => {
-    const antwort = await page.evaluate(async () => {
+  await pruefe('Die Nummer eines anderen Prüfkontos erfordert einen Besitznachweis', async () => {
+    const antwort = await page.evaluate(async (nummer) => {
       const res = await fetch('/api/eigene/telefon', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ nummer: '0152 3456789' }),
+        body: JSON.stringify({ nummer }),
       });
       return res.json();
-    });
-    if (antwort?.ok) throw new Error('durchgelassen — die Nummer gehoert schon jemandem');
-    if (!/anderen Konto/i.test(antwort?.error || '')) throw new Error(antwort?.error || 'kein Grund');
+    }, KONTENPOOL.partnerTelefon);
+    if (antwort?.ok) throw new Error('Fremde Nummer ohne Bestätigung angenommen');
+    if (!/zuerst per SMS/i.test(antwort?.error || '')) throw new Error(antwort?.error || 'Kein Grund');
   });
 
   await pruefe('Kein Punkt gibt mehr "folgt mit dem Backend" aus', async () => {

@@ -10833,7 +10833,7 @@ function openKontaktdaten() {
         <dt>Telefonnummer</dt><dd>${esc(daten.nummer || 'Keine Telefonnummer hinterlegt')}</dd>
         <dt>Anmeldung per E-Mail</dt><dd>${esc(konto?.email || 'Keine E-Mail hinterlegt')}</dd>
       </dl>
-      <p>Telefonanmeldung und SMS-Bestätigung sind derzeit nicht verfügbar.</p>
+      <p>Eine neue Nummer muss per SMS bestätigt werden. SMS-Bestätigung und Telefonanmeldung sind derzeit nicht verfügbar.</p>
       <form class="sheet__field" id="kontaktForm">
         <label class="sheet__label" for="kontaktNummer">${daten.nummer ? 'Neue Telefonnummer' : 'Telefonnummer hinzufügen'}</label>
         <input id="kontaktNummer" type="tel" autocomplete="tel" required placeholder="${esc(window.Telefon.REGEL_TEXT)}" />
