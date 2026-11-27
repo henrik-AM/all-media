@@ -641,7 +641,7 @@ export function useAktionen(melden?: (text: string) => void): Aktionen {
        * Verschiedenes vom Nutzer.
        */
       telefon: async (nummer) => {
-        if (!supabase || !ichId) return { ok: false, wert: 'Dafür musst du angemeldet sein' };
+        if (!supabase) return { ok: false, wert: 'Dafür musst du angemeldet sein' };
         try {
           return { ok: true, wert: await A.telefonAendern(supabase, nummer) };
         } catch (e: any) {
