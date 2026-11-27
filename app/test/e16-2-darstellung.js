@@ -160,6 +160,9 @@ const BILDER = process.env.BILDER;
       darstellungAnwenden();
     });
     pruefe('Alter Kontostand überschreibt das laufende Theme-Speichern nicht', await theme() === 'light');
+    pruefe('Der Gerätespeicher enthält bis zur Antwort die bestätigte Auswahl', await page.evaluate(() =>
+      JSON.parse(localStorage.getItem('am-einstellungen')).theme === 'dark' && localStorage.getItem('am-theme') === 'dark'));
+
     schreibenFreigeben();
     await poll(() => daten.theme === 'light');
     pruefe('Die bestätigte Theme-Wahl bleibt angewendet', await theme() === 'light' && await toggle.getAttribute('aria-checked') === 'false');

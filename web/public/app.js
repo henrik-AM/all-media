@@ -792,7 +792,9 @@ function darstellungAnwenden() {
   const theme = state.einstellungen?.theme;
   if (theme === 'dark' || theme === 'light' || theme === 'system') {
     state.theme = theme;
-    try { localStorage.setItem('am-theme', theme); } catch { /* Speichern deaktiviert. */ }
+    if (!themeSpeichert) {
+      try { localStorage.setItem('am-theme', theme); } catch { /* Speichern deaktiviert. */ }
+    }
   }
   applyTheme();
   schriftAnwenden(state.einstellungen?.[Darstellung.SCHRIFT_KEY]);
@@ -9647,12 +9649,14 @@ async function einstellungenHolen() {
     }
     const d = await r.json();
     const werte = d.einstellungen || {};
-    state.einstellungen = darstellungWache.darfLesen(schreibstand)
-      ? werte
-      : Darstellung.darstellungBeibehalten(werte, state.einstellungen);
-    // Der Rueckfall fuer den naechsten Seitenaufbau.
+    const frisch = darstellungWache.darfLesen(schreibstand);
+    state.einstellungen = frisch ? werte : Darstellung.darstellungBeibehalten(werte, state.einstellungen);
+    // Ein laufender Schreibvorgang darf im Gerätespeicher erst nach Bestätigung landen.
     try {
-      localStorage.setItem(EINSTELLUNGEN_SPEICHER, JSON.stringify(state.einstellungen));
+      const bestaetigt = frisch ? werte : Darstellung.darstellungBeibehalten(
+        werte, JSON.parse(localStorage.getItem(EINSTELLUNGEN_SPEICHER) || '{}'),
+      );
+      localStorage.setItem(EINSTELLUNGEN_SPEICHER, JSON.stringify(bestaetigt));
     } catch {
       /* Speicher gesperrt — dann eben ohne Rueckfall. */
     }
