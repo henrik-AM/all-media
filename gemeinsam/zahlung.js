@@ -358,7 +358,8 @@
     }
     var am = datumText(m.created_at);
     if (am) z.push({ label: 'Hinzugefügt am', wert: am });
-    z.push({ label: 'Verwendung', wert: m.standard ? 'Standard für Spenden' : 'Wählbar beim Spenden' });
+    var verw = ablaufStand(m, jetzt) === 'abgelaufen' ? 'Für Spenden nicht nutzbar (abgelaufen)' : m.standard ? 'Standard für Spenden' : 'Wählbar beim Spenden';
+    z.push({ label: 'Verwendung', wert: verw });
     z.push({ label: 'Gespeichert', wert: 'Nur diese Angaben — keine Kartennummer, kein Prüfcode, kein Passwort' });
     return z;
   }
