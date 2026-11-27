@@ -747,3 +747,5 @@ Livestream-Ende rechnet die Aufzeichnungsdauer aus `created_at`. Probe `node app
 
 - `SUPABASE_SCHEMA_140_datenschutz_fassung_2.sql` — nur eine neue Zeile in `rechtstext_fassungen` (`datenschutz`, Fassung 2, Prüfsumme `a7db2a57546301dc`): Datenschutzerklärung nennt Cloudflare Turnstile. Keine neuen Objekte, keine Doppelung. Nach 106.
 - Einspielen gemeinsam mit dem Ausliefern von `gemeinsam/rechtstexte.js` (Fassung 2), sonst passen Registrierungs-Metadaten und geltende Fassung nicht zusammen.
+
+**142** `kontaktnummer` (27.11.2026): Die eigene Kontaktnummer wird über `kontaktnummer_setzen(text)` gespeichert. Die Funktion prüft Sitzung und Freigabe und schreibt nur ins eigene Profil. Die Rechte des Index-Helfers bleiben eingeschränkt.
