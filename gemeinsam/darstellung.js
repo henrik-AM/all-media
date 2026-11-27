@@ -18,5 +18,35 @@
     return FAKTOREN[stufe(wert)];
   }
 
-  return { SCHRIFT_KEY, STUFEN, stufe, faktor };
+  const DARSTELLUNGS_KEYS = ['theme', SCHRIFT_KEY];
+
+  function schreibwache() {
+    let version = 0;
+    const offen = new Map();
+    return {
+      stand: () => version,
+      schreibt: (key) => offen.has(key),
+      beginnen(key) {
+        if (!DARSTELLUNGS_KEYS.includes(key)) return () => {};
+        const nr = ++version;
+        offen.set(key, nr);
+        return () => {
+          if (offen.get(key) === nr) offen.delete(key);
+          version++;
+        };
+      },
+      darfLesen: (vorher) => vorher === version && offen.size === 0,
+    };
+  }
+
+  function darstellungBeibehalten(neu, aktuell) {
+    const werte = { ...neu };
+    for (const key of DARSTELLUNGS_KEYS) {
+      if (aktuell?.[key] === undefined) delete werte[key];
+      else werte[key] = aktuell[key];
+    }
+    return werte;
+  }
+
+  return { SCHRIFT_KEY, STUFEN, stufe, faktor, schreibwache, darstellungBeibehalten };
 });

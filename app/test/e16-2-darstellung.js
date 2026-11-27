@@ -53,7 +53,9 @@ const BILDER = process.env.BILDER;
     const regler = page.locator('#schriftstufe');
     const oeffneDarstellung = async () => {
       await page.locator('[data-area=settings]').click();
+      await page.evaluate(() => { window.e16AlteListe = document.querySelector('#settingsScroll'); });
       await jump.click();
+      await page.locator('#settingsNurBack').waitFor();
       await toggle.waitFor();
     };
 
@@ -66,6 +68,8 @@ const BILDER = process.env.BILDER;
       await page.locator('[data-setting=Farbfilter]').getAttribute('data-abschnitt') === 'darstellung' &&
       await page.locator('[data-settingsnur=farbfilter]').count() === 0);
     pruefe('Bisherige Schriftstufe Klein wird angezeigt', (await schrift.innerText()).includes('Klein'));
+    await page.evaluate(() => window.e16AlteListe.dispatchEvent(new Event('scroll')));
+    pruefe('Scroll-Ereignis der alten Liste ändert den Unterseitentitel nicht', await page.locator('#einstThema').textContent() === 'Darstellung');
 
     await toggle.scrollIntoViewIfNeeded();
     const zustand = () => page.locator('#settingsScroll').evaluate((el) => ({ oben: el.scrollTop, titel: document.querySelector('#einstThema').textContent }));
@@ -139,6 +143,26 @@ const BILDER = process.env.BILDER;
     await page.reload();
     await page.locator(messenger).waitFor();
     pruefe('Gespeicherte Schrift gilt auch ohne Antwort vom Einstellungsserver', await font('html') === 13.6);
+    await page.unroute('**/api/einstellungen');
+    await page.route('**/api/einstellungen', (route) => route.fulfill({ json: { einstellungen: { ...daten, theme: 'dark' } } }));
+    await oeffneDarstellung();
+    let schreibenFreigeben;
+    const warteAufFreigabe = new Promise((resolve) => { schreibenFreigeben = resolve; });
+    await page.route('**/api/einstellungen/theme', async (route) => {
+      await warteAufFreigabe;
+      return route.fulfill({ json: schreiben('theme')(route.request()) });
+    });
+    const schreibanfrage = page.waitForRequest('**/api/einstellungen/theme');
+    await toggle.click();
+    await schreibanfrage;
+    await page.evaluate(async () => {
+      await einstellungenHolen();
+      darstellungAnwenden();
+    });
+    pruefe('Alter Kontostand überschreibt das laufende Theme-Speichern nicht', await theme() === 'light');
+    schreibenFreigeben();
+    await poll(() => daten.theme === 'light');
+    pruefe('Die bestätigte Theme-Wahl bleibt angewendet', await theme() === 'light' && await toggle.getAttribute('aria-checked') === 'false');
     pruefe('Keine Fehler im Browser', fehler.length === 0);
     console.log(`\n${gut}/${gut} bestanden`);
   } finally {

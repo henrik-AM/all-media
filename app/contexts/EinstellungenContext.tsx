@@ -18,7 +18,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { AppState } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { SCHRIFT_KEY, stufe, STUFEN } from '../../gemeinsam/darstellung';
+import { darstellungBeibehalten, schreibwache, SCHRIFT_KEY, stufe, STUFEN } from '../../gemeinsam/darstellung';
 
 import { AuthContext } from './AuthContext';
 import { useSupabase } from './SupabaseContext';
@@ -90,6 +90,7 @@ export const EinstellungenProvider = ({ children }: { children: React.ReactNode 
   const { user } = useContext(AuthContext);
   const [einstellungen, setEinstellungen] = useState<Werte | null>(null);
   const [schriftGeraet, setSchriftGeraet] = useState<string | null>(null);
+  const [darstellungWache] = useState(schreibwache);
 
   useEffect(() => {
     let aktiv = true;
@@ -108,12 +109,17 @@ export const EinstellungenProvider = ({ children }: { children: React.ReactNode 
     }
     let gilt = true;
 
-    const holen = () =>
-      ladeEinstellungen(supabase, user.id)
+    const holen = () => {
+      const schreibstand = darstellungWache.stand();
+      return ladeEinstellungen(supabase, user.id)
         .then((werte) => {
           if (!gilt) return;
-          setEinstellungen(werte);
-          setSchriftGeraet(schriftSichern(werte[SCHRIFT_KEY]));
+          if (darstellungWache.darfLesen(schreibstand)) {
+            setEinstellungen(werte);
+            setSchriftGeraet(schriftSichern(werte[SCHRIFT_KEY]));
+          } else {
+            setEinstellungen((aktuell) => darstellungBeibehalten(werte, aktuell));
+          }
         })
         .catch((e: any) => {
           console.error('Einstellungen laden fehlgeschlagen:', e?.message ?? e);
@@ -121,6 +127,7 @@ export const EinstellungenProvider = ({ children }: { children: React.ReactNode 
           // die nicht kommen, und zeigen nie ihren Auslieferungszustand.
           if (gilt) setEinstellungen((aktuell) => aktuell ?? {});
         });
+    };
 
     holen();
 
@@ -143,7 +150,7 @@ export const EinstellungenProvider = ({ children }: { children: React.ReactNode 
       gilt = false;
       horcher.remove();
     };
-  }, [supabase, user?.id]);
+  }, [supabase, user?.id, darstellungWache]);
 
   /*
    * `lib/haptics.ts` ist ein Modul und kann keinen Kontext lesen. Der Wert
@@ -165,7 +172,8 @@ export const EinstellungenProvider = ({ children }: { children: React.ReactNode 
 
   const setzen = useCallback(
     async (schluessel: string, neuerWert: string) => {
-      if (!supabase || !user?.id) return false;
+      if (!supabase || !user?.id || darstellungWache.schreibt(schluessel)) return false;
+      const beenden = darstellungWache.beginnen(schluessel);
       const vorher = einstellungen?.[schluessel];
       setEinstellungen((prev) => ({ ...(prev ?? {}), [schluessel]: neuerWert }));
 
@@ -194,9 +202,11 @@ export const EinstellungenProvider = ({ children }: { children: React.ReactNode 
           return kopie;
         });
         return false;
+      } finally {
+        beenden();
       }
     },
-    [supabase, user?.id, einstellungen]
+    [supabase, user?.id, einstellungen, darstellungWache]
   );
 
   const inhalt = useMemo<EinstellungenWert>(() => {
