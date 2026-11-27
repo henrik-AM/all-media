@@ -248,7 +248,7 @@ ul { margin: 0; padding: 0; list-style: none; }
   border-radius: 999px;
   background: var(--danger);
   color: #fff;
-  font-size: 0.59375rem;
+  font-size: max(9.5px, 0.59375rem);
   font-weight: 700;
   line-height: 16px;
   text-align: center;
@@ -332,7 +332,7 @@ ul { margin: 0; padding: 0; list-style: none; }
   background: var(--danger);
   border: 2px solid var(--surface);
   color: #fff;
-  font-size: 0.625rem;
+  font-size: max(10px, 0.625rem);
   font-weight: 700;
   display: grid;
   place-items: center;
@@ -548,7 +548,7 @@ ul { margin: 0; padding: 0; list-style: none; }
 .story__name {
   width: 72px;
   margin: 7px -4px 0;
-  font-size: 0.71875rem;
+  font-size: max(10px, 0.71875rem);
   font-weight: 500;
   color: var(--text-2);
   white-space: nowrap;
@@ -590,7 +590,7 @@ ul { margin: 0; padding: 0; list-style: none; }
 .avatar--40 { width: 40px; height: 40px; font-size: 0.875rem; }
 .avatar--36 { width: 36px; height: 36px; font-size: 0.8125rem; }
 /* Kasten 28/7.7: Konto über der Karte eines geteilten Beitrags. */
-.avatar--22 { width: 22px; height: 22px; font-size: 0.5625rem; }
+.avatar--22 { width: 22px; height: 22px; font-size: max(9px, 0.5625rem); }
 .avatar--88 { width: 88px; height: 88px; font-size: 1.875rem; }
 
 /* ---------- List rows ---------- */
@@ -648,7 +648,7 @@ ul { margin: 0; padding: 0; list-style: none; }
   background: var(--brand-grad);
   box-shadow: 0 1px 3px rgba(91,69,224,.3);
   color: #fff;
-  font-size: 0.71875rem;
+  font-size: max(10px, 0.71875rem);
   font-weight: 700;
   display: grid;
   place-items: center;
@@ -758,7 +758,7 @@ ul { margin: 0; padding: 0; list-style: none; }
   border-radius: 999px;
   background: var(--surface-3);
   color: var(--text-2);
-  font-size: 0.71875rem;
+  font-size: max(10px, 0.71875rem);
   font-weight: 600;
 }
 /*
@@ -776,7 +776,7 @@ ul { margin: 0; padding: 0; list-style: none; }
   border-radius: 999px;
   background: var(--surface-3);
   color: var(--text-2);
-  font-size: 0.71875rem;
+  font-size: max(10px, 0.71875rem);
 }
 .msg__anruf svg {
   width: 14px;
@@ -835,7 +835,7 @@ ul { margin: 0; padding: 0; list-style: none; }
   float: right;
   display: inline-flex; align-items: center; gap: 4px;
   margin: 5px 0 0 10px;
-  font-size: 0.6875rem;
+  font-size: max(10px, 0.6875rem);
   font-variant-numeric: tabular-nums;
   color: var(--text-3);
 }
@@ -1066,7 +1066,7 @@ ul { margin: 0; padding: 0; list-style: none; }
 .viewer__fill { height: 100%; width: 0; background: #fff; }
 .viewer__head { display: flex; align-items: center; gap: 10px; padding: 12px; color: #fff; }
 .viewer__who { flex: 1 1 auto; min-width: 0; }
-.viewer__time { font-size: 0.71875rem; opacity: .75; }
+.viewer__time { font-size: max(10px, 0.71875rem); opacity: .75; }
 .viewer__more { width: 34px; height: 34px; display: grid; place-items: center; color: #fff; }
 .viewer__more svg { width: 20px; height: 20px; }
 .viewer__name { font-size: 0.90625rem; font-weight: 600; }
@@ -1147,7 +1147,7 @@ ul { margin: 0; padding: 0; list-style: none; }
 .post__name { display: block; font-size: 0.875rem; font-weight: 700; text-align: left; }
 .post__sub {
   display: flex; align-items: center; gap: 4px;
-  font-size: 0.71875rem; color: var(--text-2); margin-top: 1px;
+  font-size: max(10px, 0.71875rem); color: var(--text-2); margin-top: 1px;
   min-width: 0;
 }
 /* Ort und Musik fuehren zu ihrer Uebersichtsseite - deshalb Knoepfe.
@@ -1186,7 +1186,7 @@ ul { margin: 0; padding: 0; list-style: none; }
 .vorschlag__person { display: flex; flex-direction: column; align-items: center; width: 100%; min-width: 0; }
 .vorschlag__name { margin-top: 8px; max-width: 100%; font-size: 0.84375rem; font-weight: 700; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .vorschlag__handle { margin-top: 1px; max-width: 100%; font-size: 0.75rem; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.vorschlag__grund { margin-top: 4px; min-height: 30px; font-size: 0.71875rem; line-height: 15px; color: var(--text-3); text-align: center; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.vorschlag__grund { margin-top: 4px; min-height: 30px; font-size: max(10px, 0.71875rem); line-height: 15px; color: var(--text-3); text-align: center; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .vorschlag__folgen { margin-top: 8px; align-self: stretch; padding: 6px 0; border-radius: 999px; background: var(--brand-grad); color: #fff; font-size: 0.78125rem; font-weight: 600; }
 .post__bell { flex: 0 0 auto; width: 32px; height: 32px; display: grid; place-items: center; color: var(--text-2); border-radius: 50%; position: relative; }
 .post__bell svg { width: 19px; height: 19px; }
@@ -1238,7 +1238,7 @@ ul { margin: 0; padding: 0; list-style: none; }
 .post__actions--fuenf .postbtn__zahl {
   margin-left: 0;
   max-width: 100%;
-  font-size: 0.71875rem;
+  font-size: max(10px, 0.71875rem);
   color: var(--text-2);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
@@ -1315,7 +1315,7 @@ ul { margin: 0; padding: 0; list-style: none; }
   gap: 4px;
   width: 100%;
   color: #fff;
-  font-size: 0.6875rem;
+  font-size: max(10px, 0.6875rem);
   font-weight: 600;
   text-shadow: 0 1px 3px rgba(0,0,0,.6);
 }
@@ -1368,7 +1368,7 @@ ul { margin: 0; padding: 0; list-style: none; }
 }
 .slide__sub {
   display: flex; align-items: center; gap: 4px;
-  margin-top: 3px; font-size: 0.71875rem; color: rgba(255,255,255,.75);
+  margin-top: 3px; font-size: max(10px, 0.71875rem); color: rgba(255,255,255,.75);
   min-width: 0;
 }
 /* Ort und Musik fuehren zu ihrer Uebersichtsseite. Eigener Name, weil
@@ -1634,7 +1634,7 @@ ul { margin: 0; padding: 0; list-style: none; }
   color: var(--text-3);
 }
 .comment__like svg { width: 17px; height: 17px; }
-.comment__likes { font-size: 0.6875rem; font-weight: 600; line-height: 1; min-height: 11px; }
+.comment__likes { font-size: max(10px, 0.6875rem); font-weight: 600; line-height: 1; min-height: 11px; }
 .comment__like.is-on { color: #FF3040; }
 .comment__like.is-on svg { fill: #FF3040; }
 
@@ -1644,7 +1644,7 @@ ul { margin: 0; padding: 0; list-style: none; }
  * „N Antworten ansehen" mit dem Strich davor wie bei Instagram. Ziehen nach
  * rechts wie die Chatblase (--zug aus antwortenBinden, Pfeil links).
  */
-.avatar--28 { width: 28px; height: 28px; font-size: 0.6875rem; }
+.avatar--28 { width: 28px; height: 28px; font-size: max(10px, 0.6875rem); }
 .comment[data-ziehbar] { position: relative; touch-action: pan-y; }
 .sheet__body:has(> .comment) { overflow-x: hidden; }
 .comment[data-ziehbar]::before {
@@ -1764,7 +1764,7 @@ ul { margin: 0; padding: 0; list-style: none; }
 .clip__time {
   position: absolute; right: 8px; bottom: 8px;
   background: rgba(0,0,0,.75); color: #fff;
-  font-size: 0.71875rem; font-weight: 600;
+  font-size: max(10px, 0.71875rem); font-weight: 600;
   padding: 2px 6px; border-radius: 5px;
 }
 /*
@@ -1774,7 +1774,7 @@ ul { margin: 0; padding: 0; list-style: none; }
 */
 .clip__art {
   position: absolute; left: 8px; top: 8px;
-  font-size: 0.65625rem; font-weight: 800; letter-spacing: .06em;
+  font-size: max(10px, 0.65625rem); font-weight: 800; letter-spacing: .06em;
   padding: 3px 7px; border-radius: 5px;
   color: #fff;
 }
@@ -1898,7 +1898,7 @@ ul { margin: 0; padding: 0; list-style: none; }
   position: absolute; right: -8px; bottom: -8px;
   width: 20px; height: 20px; border-radius: 50%;
   display: grid; place-items: center;
-  font-size: 0.625rem; line-height: 1;
+  font-size: max(10px, 0.625rem); line-height: 1;
   color: #fff;
   border: 2px solid var(--surface);
   background: var(--ring);
@@ -1907,12 +1907,12 @@ ul { margin: 0; padding: 0; list-style: none; }
 .highlight__ring.is-highlight::after { content: '★'; }
 
 .highlight__label {
-  font-size: 0.71875rem; color: var(--text-2); max-width: 72px;
+  font-size: max(10px, 0.71875rem); color: var(--text-2); max-width: 72px;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 
 .msg__reply {
-  font-size: 0.71875rem; font-weight: 600; opacity: .8;
+  font-size: max(10px, 0.71875rem); font-weight: 600; opacity: .8;
   padding-bottom: 4px; margin-bottom: 4px;
   border-bottom: 1px solid currentColor;
   border-bottom-color: rgba(128,128,128,.35);
@@ -2395,7 +2395,7 @@ button.spende { display: block; width: calc(100% - 32px); text-align: left; colo
 /* Fremde mit offener Anfrage: ein Beitrag ist raus, mehr geht nicht. */
 .teilen__kachel.is-gesperrt { opacity: .5; cursor: default; }
 .teilen__kachel.is-gesperrt:hover { background: none; }
-.teilen__sperre { font-size: 0.6875rem; color: var(--text-3); margin-top: -4px; }
+.teilen__sperre { font-size: max(10px, 0.6875rem); color: var(--text-3); margin-top: -4px; }
 /* Unterthema wählen beim Teilen in eine Community (29.09.2026). */
 .teilen__kanaele { padding: 8px 16px 0; }
 .teilen__kanalTitel { font-size: 0.8125rem; color: var(--text-2); padding-bottom: 6px; }
@@ -2449,7 +2449,7 @@ button.spende { display: block; width: calc(100% - 32px); text-align: left; colo
 .msg__geteiltAvatar {
   flex: 0 0 auto; width: 22px; height: 22px; border-radius: 50%;
   display: flex; align-items: center; justify-content: center;
-  background: var(--brand); color: #fff; font-size: 0.625rem; font-weight: 700;
+  background: var(--brand); color: #fff; font-size: max(10px, 0.625rem); font-weight: 700;
 }
 .msg__geteiltAutor {
   flex: 1; min-width: 0; font-size: 0.8125rem; font-weight: 600;
@@ -2557,13 +2557,13 @@ button.spende { display: block; width: calc(100% - 32px); text-align: left; colo
   border-radius: 12px; object-fit: cover; background: #000;
 }
 .msg__hinweisWeg { font-size: 0.75rem; font-style: italic; color: var(--text-3); }
-.msg__hinweisZeit { font-size: 0.6875rem; color: var(--text-3); }
+.msg__hinweisZeit { font-size: max(10px, 0.6875rem); color: var(--text-3); }
 .msg__hinweisZeit svg { width: 11px; height: 11px; vertical-align: -1px; }
 .msg__storyMarke {
   position: absolute; left: 6px; bottom: 10px;
   padding: 2px 7px; border-radius: 999px;
   background: rgba(0,0,0,.55); color: #fff;
-  font-size: 0.6875rem; font-weight: 600;
+  font-size: max(10px, 0.6875rem); font-weight: 600;
 }
 .msg__geteiltText { display: flex; flex-direction: column; gap: 3px; min-width: 0; padding: 8px 10px 10px; font-size: 0.8125rem; }
 .msg__geteiltText strong {
@@ -2790,7 +2790,7 @@ button.spende { display: block; width: calc(100% - 32px); text-align: left; colo
 .expreel svg { width: 30px; height: 30px; }
 .expreel__text {
   position: absolute; left: 0; right: 0; bottom: 0;
-  padding: 16px 7px 7px; font-size: 0.6875rem; color: #fff; text-align: left;
+  padding: 16px 7px 7px; font-size: max(10px, 0.6875rem); color: #fff; text-align: left;
   background: linear-gradient(transparent, rgba(0,0,0,.65));
 }
 .expclips { padding: 0 16px; }
@@ -2872,7 +2872,7 @@ button.spende { display: block; width: calc(100% - 32px); text-align: left; colo
 .player__play.is-aus { opacity: 0; }
 .player__stage:hover .player__play.is-aus { opacity: 1; }
 .player__leiste { display: flex; align-items: center; gap: 10px; padding: 8px 12px; background: #000; }
-.player__zeit { font-size: 0.71875rem; color: #B9BDC6; font-variant-numeric: tabular-nums; }
+.player__zeit { font-size: max(10px, 0.71875rem); color: #B9BDC6; font-variant-numeric: tabular-nums; }
 .player__balkenfeld { flex: 1 1 auto; display: flex; align-items: center; touch-action: none; }
 .player__balken { flex: 1 1 auto; height: 3px; border-radius: 2px; background: rgba(255,255,255,.22); overflow: hidden; }
 .player__balken i { display: block; height: 100%; background: var(--danger); }
@@ -2966,7 +2966,7 @@ button.spende { display: block; width: calc(100% - 32px); text-align: left; colo
   z-index: 2; position: absolute; top: 12px; right: 12px;
   padding: 4px 8px; border-radius: 3px;
   background: var(--danger); color: #fff;
-  font-size: 0.625rem; font-weight: 700; letter-spacing: .4px;
+  font-size: max(10px, 0.625rem); font-weight: 700; letter-spacing: .4px;
 }
 .exp__head--knopf { display: block; width: 100%; text-align: left; cursor: pointer; }
 
@@ -3132,7 +3132,7 @@ button.spende { display: block; width: calc(100% - 32px); text-align: left; colo
   width: 18px; height: 18px;
   border-radius: 50%;
   display: grid; place-items: center;
-  font-size: 0.5rem;
+  font-size: max(8px, 0.5rem);
   font-weight: 700;
   color: #fff;
   box-shadow: 0 0 0 1.5px rgba(255,255,255,.9);
@@ -3145,7 +3145,7 @@ button.spende { display: block; width: calc(100% - 32px); text-align: left; colo
   white-space: nowrap;
 }
 .exp__card-info small {
-  font-size: 0.65625rem;
+  font-size: max(10px, 0.65625rem);
   color: rgba(255,255,255,.82);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -3270,7 +3270,7 @@ button.spende { display: block; width: calc(100% - 32px); text-align: left; colo
   display: block;
   margin-top: 4px;
   text-align: right;
-  font-size: 0.71875rem;
+  font-size: max(10px, 0.71875rem);
   color: var(--text-3);
   font-variant-numeric: tabular-nums;
 }
@@ -3665,7 +3665,7 @@ button.msg__sender:hover { text-decoration: underline; }
   background: #fff;
   border: 1px solid rgba(0,0,0,.1);
   box-shadow: 0 2px 6px rgba(0,0,0,.2);
-  font-size: 0.6875rem; font-weight: 600; color: #1a1d21;
+  font-size: max(10px, 0.6875rem); font-weight: 600; color: #1a1d21;
 }
 
 /* Vollbild: die Karte fuellt den Bereich zwischen den Leisten. */
@@ -3888,7 +3888,7 @@ body.is-startet .bottomnav { visibility: hidden; }
 .startfehler__titel { font-size: 1.0625rem; font-weight: 700; letter-spacing: -0.02em; }
 .startfehler__text { font-size: 0.875rem; line-height: 1.5; color: var(--text-2); max-width: 300px; }
 .startfehler .btn { margin-top: 4px; min-width: 180px; }
-.startfehler__grund { margin-top: 6px; font-size: 0.71875rem; color: var(--text-3); }
+.startfehler__grund { margin-top: 6px; font-size: max(10px, 0.71875rem); color: var(--text-3); }
 .startfehler__grund.is-fehler { color: var(--danger, #E5484D); }
 .startfehler .linkbtn { margin-top: 2px; }
 /* Kasten RS 7: Tür „Unsere Bedingungen“ — Liste der offenen Fassungen. */
@@ -4256,7 +4256,7 @@ body.ist-abgemeldet .ptr-indicator {
   cursor: pointer;
 }
 .row__insight svg { width: 14px; height: 14px; }
-.row__insight b { font-size: 0.65625rem; }
+.row__insight b { font-size: max(10px, 0.65625rem); }
 
 /* ------------------------------------------------- Insight-Betrachter -- */
 
@@ -4291,7 +4291,7 @@ body.ist-abgemeldet .ptr-indicator {
   color: #fff;
 }
 .insight-viewer__kopf strong { display: block; font-size: 0.9375rem; }
-.insight-viewer__kopf small { font-size: 0.6875rem; color: rgba(255,255,255,.6); }
+.insight-viewer__kopf small { font-size: max(10px, 0.6875rem); color: rgba(255,255,255,.6); }
 .insight-viewer__kopf button { border: 0; background: none; color: #fff; cursor: pointer; }
 
 .insight-viewer__bild {
@@ -4318,7 +4318,7 @@ body.ist-abgemeldet .ptr-indicator {
   align-items: center;
   gap: 4px;
   margin-bottom: 3px;
-  font-size: 0.65625rem;
+  font-size: max(10px, 0.65625rem);
   font-style: italic;
   color: var(--text-3);
 }
@@ -4375,7 +4375,7 @@ body.ist-abgemeldet .ptr-indicator {
 }
 .msg__bezugBalken { width: 3px; border-radius: 2px; background: var(--brand); }
 .msg__bezugText { display: flex; flex-direction: column; min-width: 0; }
-.msg__bezugText b { font-size: 0.65625rem; color: var(--brand); }
+.msg__bezugText b { font-size: max(10px, 0.65625rem); color: var(--brand); }
 .msg__bezugText span {
   font-size: 0.78125rem;
   color: var(--text-2);
@@ -4389,7 +4389,7 @@ body.ist-abgemeldet .ptr-indicator {
   padding-left: 8px;
   border-left: 3px solid var(--border);
 }
-.msg__zitat b { display: block; font-size: 0.65625rem; color: var(--text-3); }
+.msg__zitat b { display: block; font-size: max(10px, 0.65625rem); color: var(--text-3); }
 .msg__zitat span { font-size: 0.78125rem; font-style: italic; color: var(--text-2); }
 
 .msg__zurueck { font-style: italic; color: var(--text-3); }
@@ -4404,7 +4404,7 @@ body.ist-abgemeldet .ptr-indicator {
   background: var(--surface-3);
   font-size: 0.8125rem;
 }
-.msg__reaktion b { font-size: 0.65625rem; color: var(--text-2); }
+.msg__reaktion b { font-size: max(10px, 0.65625rem); color: var(--text-2); }
 
 /* Ein Sticker steht ohne Blase da — sonst wäre er nur ein sehr großes
    Zeichen in einer Nachricht. */
@@ -4424,7 +4424,7 @@ body.ist-abgemeldet .ptr-indicator {
 .msg__dateiSymbol svg { width: 20px; height: 20px; }
 .msg__dateiText { display: flex; flex-direction: column; min-width: 0; }
 .msg__dateiText strong { font-size: 0.90625rem; }
-.msg__dateiText span { font-size: 0.65625rem; color: var(--text-3); }
+.msg__dateiText span { font-size: max(10px, 0.65625rem); color: var(--text-3); }
 
 .msgmenue__emojis {
   display: flex;
@@ -4453,7 +4453,7 @@ body.ist-abgemeldet .ptr-indicator {
 }
 .msgbezug__balken { width: 3px; align-self: stretch; border-radius: 2px; background: var(--brand); }
 .msgbezug__text { flex: 1; display: flex; flex-direction: column; min-width: 0; }
-.msgbezug__text b { font-size: 0.6875rem; color: var(--brand); }
+.msgbezug__text b { font-size: max(10px, 0.6875rem); color: var(--brand); }
 .msgbezug__text span {
   font-size: 0.78125rem;
   color: var(--text-2);
@@ -4563,12 +4563,12 @@ body.ist-abgemeldet .ptr-indicator {
   font-variant-numeric: tabular-nums;
 }
 .umfrage__haken { position: relative; width: 15px; height: 15px; color: var(--brand); }
-.umfrage__fuss { margin: 4px 0 0; font-size: 0.65625rem; color: var(--text-3); }
+.umfrage__fuss { margin: 4px 0 0; font-size: max(10px, 0.65625rem); color: var(--text-3); }
 
 /* ------------------------------------------------ Sichtbarkeit (4x) --- */
 
 .sicht__stufe .item__label { display: flex; flex-direction: column; gap: 2px; }
-.sicht__stufe .item__label small { font-size: 0.71875rem; color: var(--text-3); font-weight: 400; }
+.sicht__stufe .item__label small { font-size: max(10px, 0.71875rem); color: var(--text-3); font-weight: 400; }
 .sicht__stufe.is-active .item__label b { color: var(--brand); }
 
 /*
@@ -4605,7 +4605,7 @@ body.ist-abgemeldet .ptr-indicator {
 .lenk__zeile:hover { background: transparent; }
 .lenk__zeile .item__label { display: flex; flex-direction: column; gap: 2px; }
 .lenk__zeile .item__label b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.lenk__zeile .item__label small { font-size: 0.71875rem; color: var(--text-3); font-weight: 400; }
+.lenk__zeile .item__label small { font-size: max(10px, 0.71875rem); color: var(--text-3); font-weight: 400; }
 .lenk__zeile .pille { flex: 0 0 auto; padding: 6px 11px; font-size: 0.78125rem; }
 .lenk__zeile small.lenk__mehr { color: var(--brand); font-weight: 600; }
 .lenk__zeile small.lenk__weniger { color: var(--danger); font-weight: 600; }
@@ -4635,7 +4635,7 @@ body.ist-abgemeldet .ptr-indicator {
 }
 .ptt__knopf.is-rec { background: var(--danger); }
 .ptt__knopf svg { width: 19px; height: 19px; }
-.ptt__hinweis { font-size: 0.65625rem; color: var(--text-3); }
+.ptt__hinweis { font-size: max(10px, 0.65625rem); color: var(--text-3); }
 /* Kasten 8.2: im Unterthema direkt ueber der Eingabezeile. */
 .ptt--kanal { padding: 8px 16px; border-top: 1px solid var(--border); }
 .ptt__liste { width: 100%; display: flex; flex-direction: column; gap: 4px; }
@@ -4648,7 +4648,7 @@ body.ist-abgemeldet .ptr-indicator {
   color: var(--text);
 }
 .ptt__zeile svg { width: 15px; height: 15px; color: var(--brand); }
-.ptt__zeile span { margin-left: auto; font-size: 0.65625rem; color: var(--text-3); }
+.ptt__zeile span { margin-left: auto; font-size: max(10px, 0.65625rem); color: var(--text-3); }
 
 /* --------------------------------------- Livestream: Spalte, Spenden -- */
 
@@ -4662,13 +4662,13 @@ body.ist-abgemeldet .ptr-indicator {
 .live__kommentar b { color: var(--brand-2); }
 /* Nachtrag 4.3c: Antworten in der Live-Spalte — Zitat, Ziehen, Knopf beim Überfahren. */
 .live__zitat {
-  display: block; font-size: 0.6875rem; line-height: 1.3; color: #9CA3AF;
+  display: block; font-size: max(10px, 0.6875rem); line-height: 1.3; color: #9CA3AF;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .live__kommentar[data-ziehbar] { position: relative; touch-action: pan-y; }
 .live__antworten {
   margin-left: 8px; border: 0; background: none; padding: 0; cursor: pointer;
-  font: inherit; font-size: 0.6875rem; font-weight: 700; color: #9CA3AF;
+  font: inherit; font-size: max(10px, 0.6875rem); font-weight: 700; color: #9CA3AF;
   opacity: 0; transition: opacity .12s ease;
 }
 .live__kommentar:hover .live__antworten,
@@ -4830,7 +4830,7 @@ body.ist-abgemeldet .ptr-indicator {
 }
 .welle__legende { display: flex; align-items: center; gap: 4px; margin-top: 8px; font-size: 0.78125rem; color: var(--text-2); }
 .welle__marke--legende { position: static; display: inline-block; width: 22px; height: 12px; border-radius: 4px; }
-.soundcover__quelle { display: block; margin: 6px auto 0; font-size: 0.71875rem; color: var(--text-3); text-align: center; }
+.soundcover__quelle { display: block; margin: 6px auto 0; font-size: max(10px, 0.71875rem); color: var(--text-3); text-align: center; }
 .welle__punkt {
   position: absolute; top: 50%; left: 0; width: 10px; height: 10px; margin: -5px 0 0 -5px;
   border-radius: 50%; background: #ff3b30; pointer-events: none;
@@ -5013,7 +5013,7 @@ body.ist-abgemeldet .ptr-indicator {
     var(--stift);
   clip-path: polygon(50% 0, 100% 30%, 100% 100%, 0 100%, 0 30%);
 }
-.farbstift__name { font-size: 0.5625rem; letter-spacing: -0.2px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.farbstift__name { font-size: max(9px, 0.5625rem); letter-spacing: -0.2px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .farbfilter__verlauf {
   height: 14px; margin-top: 10px; border-radius: 7px;
   background: linear-gradient(90deg, #ff0000, #ff8000, #ffff00, #00c000, #00c0c0, #0060ff, #8000ff, #ff00a0);
@@ -5129,7 +5129,7 @@ body.ist-abgemeldet .ptr-indicator {
 .row__erwaehnt {
   display: inline-flex; align-items: center; justify-content: center;
   min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px;
-  background: var(--brand); color: #fff; font-size: 0.71875rem; font-weight: 700;
+  background: var(--brand); color: #fff; font-size: max(10px, 0.71875rem); font-weight: 700;
 }
 
 /* Kasten RS 1 (24.10.2026): Rechtstexte und Zustimmung bei der Registrierung. */
@@ -5205,7 +5205,7 @@ body.ist-abgemeldet .ptr-indicator {
 .modr__zeile .item__label { display: flex; flex-direction: column; gap: 2px; white-space: normal; }
 .modr__zeile .item__label small { font-size: 0.78125rem; color: var(--text-2); font-weight: 400; }
 .modr__zeile.is-dringend { box-shadow: inset 3px 0 0 var(--danger); }
-.modr__dringend { white-space: nowrap; font-size: 0.6875rem; font-weight: 700; color: #fff; background: var(--danger); border-radius: 999px; padding: 2px 8px; }
+.modr__dringend { white-space: nowrap; font-size: max(10px, 0.6875rem); font-weight: 700; color: #fff; background: var(--danger); border-radius: 999px; padding: 2px 8px; }
 .modr__detail { display: flex; flex-direction: column; gap: 10px; padding: 8px 16px; }
 .modr__detail h3 { margin: 0; font-size: 1.0625rem; }
 .modr__detail .melden__hinweis, .modr__detail .melden__label, .modr__detail .melden__fehler { margin-left: 0; margin-right: 0; padding-left: 0; padding-right: 0; }
@@ -5432,7 +5432,7 @@ textarea.profilseite__gross { min-height: 160px; }
   pointer-events: none;
 }
 .ortwahl__nadel svg { width: 40px; height: 40px; fill: #E5484D; stroke: #fff; }
-.ortwahl__quelle { font-size: 0.6875rem; color: var(--text-3); text-align: center; }
+.ortwahl__quelle { font-size: max(10px, 0.6875rem); color: var(--text-3); text-align: center; }
 .ortwahl__adresse { color: var(--text); }
 .ortwahl__senden {
   display: flex;
@@ -5541,7 +5541,7 @@ textarea.profilseite__gross { min-height: 160px; }
 
 /* Kopierbestätigung darf den Fertig-Knopf der Erstellen-Seite nicht verdecken. */
 body:has(.erstellseite) .toast { bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
-.reel-position{position:absolute;bottom:4px;left:16px;right:16px;z-index:5;background:rgba(0,0,0,.6);color:white;padding:6px 10px;border-radius:8px;font-size:0.6875rem}.reel-position label{display:block}.reel-position output{float:right}.reel-position input{display:block;width:100%;accent-color:white;height:20px}
+.reel-position{position:absolute;bottom:4px;left:16px;right:16px;z-index:5;background:rgba(0,0,0,.6);color:white;padding:6px 10px;border-radius:8px;font-size:max(10px, 0.6875rem)}.reel-position label{display:block}.reel-position output{float:right}.reel-position input{display:block;width:100%;accent-color:white;height:20px}
 
 /* Die Sprungleiste erhält Platz unter Beschreibung und Verfasser. */
 .slide:has(.reel-position) .slide__meta{bottom:64px}
@@ -5589,7 +5589,7 @@ body:has(.erstellseite) .toast { bottom: calc(84px + env(safe-area-inset-bottom,
 .einst-kopf .pills { padding-left: 0; padding-right: 0; }
 .einst-titel { display: flex; flex-direction: column; min-width: 0; flex: 1 1 auto; }
 .einst-titel__ober {
-  font-size: 0.71875rem; font-weight: 700; letter-spacing: .08em;
+  font-size: max(10px, 0.71875rem); font-weight: 700; letter-spacing: .08em;
   text-transform: uppercase; color: var(--text-3);
 }
 .einst-titel .pagehead__title { margin: 0; font-size: 1.5rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -5634,7 +5634,7 @@ body:has(.erstellseite) .toast { bottom: calc(84px + env(safe-area-inset-bottom,
 
 /* Blatt: Oberthema klein über dem Titel (Kasten 1.4). */
 .sheet__ober {
-  font-size: 0.71875rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase;
+  font-size: max(10px, 0.71875rem); font-weight: 700; letter-spacing: .08em; text-transform: uppercase;
   color: var(--brand); text-align: center; line-height: 1.2;
 }
 .sheet__titel-mitte { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 0 40px; }

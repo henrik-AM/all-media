@@ -11216,6 +11216,9 @@ function renderSettings() {
    */
   const nur = SETTINGS.find((sec) => sec.id === state.settingsNur) || null;
   if (state.settingsNur && !nur) state.settingsNur = null;
+  const ausschnitt = nur?.id ?? '';
+  const vorherScroll = $('#settingsScroll');
+  const vorherOben = vorherScroll?.dataset.ausschnitt === ausschnitt ? vorherScroll.scrollTop : 0;
   /*
    * Bann-Verlauf und Sichtbarkeit nachladen. Beides steckt nicht im
    * bootstrap-Aufruf der Startseite — es wird nur hier gebraucht, und der
@@ -11353,7 +11356,7 @@ function renderSettings() {
       </div>`
       }
     </div>
-    <div class="scroll einst" id="settingsScroll">
+    <div class="scroll einst" id="settingsScroll" data-ausschnitt="${esc(ausschnitt)}">
       ${(nur ? [nur] : SETTINGS).map(
         (sec) => `${
           nur
@@ -11412,6 +11415,7 @@ function renderSettings() {
 
   // Kasten E16-1.4: Kopf und Pille folgen dem Abschnitt, der gerade oben steht.
   const einstScroll = $('#settingsScroll');
+  if (einstScroll && vorherOben) einstScroll.scrollTop = vorherOben;
   if (!nur && einstScroll) {
     let zuletzt;
     const verfolgen = () => {

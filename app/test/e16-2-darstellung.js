@@ -119,6 +119,7 @@ const BILDER = process.env.BILDER;
     pruefe('Gedrückter Vergleich zeigt die Originalfarben', await page.locator('html').getAttribute('data-farbfilter') === null);
     await vergleichen.evaluate((el) => el.dispatchEvent(new PointerEvent('pointerup', { bubbles: true })));
     pruefe('Losgelassener Vergleich stellt den Filter wieder her', await page.locator('html').getAttribute('data-farbfilter') === 'matrix');
+    pruefe('Oberthema im Farbfilterblatt bleibt mindestens 10 px groß', await font('[data-testid=blatt-oberthema]') >= 10);
     await page.keyboard.press('Escape');
     await page.locator('#settingsNurBack').click();
     await schrift.click();
@@ -128,6 +129,12 @@ const BILDER = process.env.BILDER;
       (el) => el.dataset.e16Beleg === 'derselbe' && el.scrollTop > 0,
     ));
     pruefe('Kleine Tab-Beschriftung bleibt mindestens 10 px groß', await font('.navbtn__label') >= 10);
+    const scrollVorNachladen = await page.locator('#settingsScroll').evaluate((el) => el.scrollTop);
+    await page.evaluate(() => renderSettings());
+    pruefe('Neuaufbau durch eine verspätete Antwort behält den Listenstand', await page.locator('#settingsScroll').evaluate(
+      (el, vorher) => el.scrollTop === vorher,
+      scrollVorNachladen,
+    ));
     await page.route('**/api/einstellungen', (route) => route.fulfill({ status: 503 }));
     await page.reload();
     await page.locator(messenger).waitFor();
