@@ -297,7 +297,7 @@ ul { margin: 0; padding: 0; list-style: none; }
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 0.65625rem;
+  font-size: max(10px, 0.65625rem);
   font-weight: 600;
   letter-spacing: .01em;
 }

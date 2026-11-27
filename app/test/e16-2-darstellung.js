@@ -119,6 +119,19 @@ const BILDER = process.env.BILDER;
     pruefe('Gedrückter Vergleich zeigt die Originalfarben', await page.locator('html').getAttribute('data-farbfilter') === null);
     await vergleichen.evaluate((el) => el.dispatchEvent(new PointerEvent('pointerup', { bubbles: true })));
     pruefe('Losgelassener Vergleich stellt den Filter wieder her', await page.locator('html').getAttribute('data-farbfilter') === 'matrix');
+    await page.keyboard.press('Escape');
+    await page.locator('#settingsNurBack').click();
+    await schrift.click();
+    await page.locator('#settingsScroll').evaluate((el) => { el.dataset.e16Beleg = 'derselbe'; });
+    await page.keyboard.press('Escape');
+    pruefe('Schließen des Schriftblatts erhält die gescrollte Einstellungsliste', await page.locator('#settingsScroll').evaluate(
+      (el) => el.dataset.e16Beleg === 'derselbe' && el.scrollTop > 0,
+    ));
+    pruefe('Kleine Tab-Beschriftung bleibt mindestens 10 px groß', await font('.navbtn__label') >= 10);
+    await page.route('**/api/einstellungen', (route) => route.fulfill({ status: 503 }));
+    await page.reload();
+    await page.locator(messenger).waitFor();
+    pruefe('Gespeicherte Schrift gilt auch ohne Antwort vom Einstellungsserver', await font('html') === 13.6);
     pruefe('Keine Fehler im Browser', fehler.length === 0);
     console.log(`\n${gut}/${gut} bestanden`);
   } finally {

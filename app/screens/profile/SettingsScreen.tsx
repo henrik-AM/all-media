@@ -22,7 +22,6 @@ import { useFarbthema, colors, radius, sizes, spacing, themenStyles, typography,
 import { SichtbarkeitSheet } from '../../components/SichtbarkeitSheet';
 import { FeedLenkenSheet } from '../../components/FeedLenkenSheet';
 import { SchriftgroesseSheet } from '../../components/SchriftgroesseSheet';
-import { SCHRIFT_KEY, STUFEN, stufe } from '../../../gemeinsam/darstellung';
 import { FarbfilterSheet } from '../../components/FarbfilterSheet';
 import { RechtstextSheet } from '../../components/RechtstextSheet';
 import { useFarbfilter } from '../../components/Farbfilter';
@@ -824,7 +823,7 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
    * von den anderen. Wer hier etwas umlegte, sah die Wirkung anderswo erst
    * nach einem Neustart: gespeichert ist nicht dasselbe wie angekommen.
    */
-  const { einstellungen, setzen, an } = useEinstellungen();
+  const { einstellungen, schriftgroesse, setzen, an } = useEinstellungen();
 
   const wert = (item: Item) =>
     (item.wahlKey ? einstellungen?.[item.wahlKey] : undefined) ?? item.standard ?? '';
@@ -1197,7 +1196,7 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
                   : item.aktion === 'entsperrcode' && bz.stand
                   ? bz.stand.eigene_art === 'eigen' ? 'Eigener Code' : 'Spenden-PIN'
                   : item.aktion === 'schriftgroesse'
-                  ? STUFEN[stufe(einstellungen?.[SCHRIFT_KEY])]
+                  ? schriftgroesse
                   : item.aktion === 'farbfilter'
                   ? Farbfilter.statusText(farbfilter)
                   : item.bz
