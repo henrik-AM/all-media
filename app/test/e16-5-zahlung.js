@@ -101,6 +101,7 @@ function teilA() {
     /antwortet gerade nicht/.test(Zahlung.ladeFehlerText({ message: 'upstream request timeout' })) &&
       !/upstream/.test(Zahlung.ladeFehlerText({ message: 'upstream request timeout' })) &&
       /erneut versuchen/.test(Zahlung.ladeFehlerText({ message: 'irgendwas' })));
+  pruefe('Abgelaufene Karte: Verwendung „nicht nutzbar“', Zahlung.methodeDetails(alt, jetzt).some((z) => z.label === 'Verwendung' && /nicht nutzbar/.test(z.wert)));
   pruefe('Vorwahl beim Spenden überspringt eine abgelaufene Standardkarte',
     Zahlung.vorwahl([{ ...alt, standard: true }, pp], jetzt) === 'p' && Zahlung.vorwahl([karte, pp], jetzt) === 'k' && !Zahlung.nutzbar(alt, jetzt));
   const t = Date.UTC(2026, 10, 26);
