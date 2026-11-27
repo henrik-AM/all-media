@@ -48,22 +48,26 @@ async function main() {
     const alt = await gespeicherteNummer(erste);
     const partner = await gespeicherteNummer(zweite);
     assert.ok(alt.ok && alt.nummer && partner.ok && partner.nummer, 'Beide Prüfprofile brauchen eine vorhandene Nummer zur Wiederherstellung.');
-    const neu = '+49 1550 00009' + pruefkonten.platz + '2';
-    assert.notEqual(alt.nummer, neu, 'Prüfnummer ist schon gespeichert');
+    const neu = alt.nummer.includes(' ') ? alt.nummer.replace(/\s/g, '') : alt.nummer.replace(/(.{3})/, '$1 ');
+    assert.notEqual(alt.nummer, neu, 'Prüfnummer hat bereits die Zielform');
+    const unbestaetigt = '+49 1550 00009' + pruefkonten.platz + '2';
     try {
       await oeffnen(erste);
       pruefe((await erste.locator('.kontaktdaten__stand').innerText()).includes(alt.nummer), 'eigene Nummer im Blatt');
       await absenden(erste, '12');
       await erste.locator('#kontaktFehler').waitFor();
       pruefe(/zu kurz/i.test(await erste.locator('#kontaktFehler').innerText()), 'ungültige Eingabe erklärt');
+      await absenden(erste, unbestaetigt);
+      await erste.waitForFunction(() => /zuerst per SMS/.test(document.querySelector('#kontaktFehler')?.textContent));
+      pruefe(await erste.locator(feld).isVisible(), 'Neue Nummer braucht einen Besitznachweis');
       await absenden(erste, partner.nummer);
-      await erste.waitForFunction(() => /anderen Konto|nicht zur Verfügung/.test(document.querySelector('#kontaktFehler')?.textContent));
-      pruefe(await erste.locator(feld).isVisible(), 'Dopplung abgelehnt und Blatt offen');
+      await erste.waitForFunction(() => /zuerst per SMS/.test(document.querySelector('#kontaktFehler')?.textContent));
+      pruefe((await gespeicherteNummer(erste)).nummer === alt.nummer, 'fremde Nummer bleibt ohne Besitznachweis abgelehnt');
       await absenden(erste, neu);
       await erste.locator(feld).waitFor({ state: 'detached' });
       await erste.reload();
       await oeffnen(erste);
-      pruefe((await erste.locator('.kontaktdaten__stand').innerText()).includes(neu), 'neue Nummer nach Neuladen im Blatt');
+      pruefe((await erste.locator('.kontaktdaten__stand').innerText()).includes(neu), 'gleiche Nummer anders formatiert nach Neuladen im Blatt');
       pruefe((await gespeicherteNummer(zweite)).nummer === partner.nummer, 'Partnerkonto behält seine Nummer');
     } finally {
       const stand = await gespeicherteNummer(erste);
@@ -72,7 +76,7 @@ async function main() {
       pruefe((await gespeicherteNummer(erste)).nummer === alt.nummer, 'ursprüngliche Nummer wiederhergestellt');
     }
   } finally {
-    console.log(`${anzahl}/6`);
+    console.log(`${anzahl}/7`);
     await browser.close();
   }
 }
