@@ -196,16 +196,6 @@ export const LoginScreen = ({ authMethod: initialMethod = 'email', onBack }: Pro
       return setError('Bitte Passwort eingeben');
     }
 
-    if (mode === 'register' && !elternSchritt) {
-      const grund = Telefon.pruefe(phone) || Alter.pruefe(neu.geburtsdatum);
-      if (grund) return setError(grund);
-      if (Alter.einordnen(neu.geburtsdatum, phone).stufe === 'eltern') {
-        if (!neu.zustimmung) return setError('Bitte stimme den Nutzungsbedingungen und Community-Richtlinien zu.');
-        setError(null);
-        setElternSchritt(true);
-        return;
-      }
-    }
 
     /*
      * Beim Anlegen sind Benutzername, Telefonnummer und Geburtsdatum Pflicht
@@ -224,8 +214,13 @@ export const LoginScreen = ({ authMethod: initialMethod = 'email', onBack }: Pro
         await login(identifier.trim(), password);
       } else {
         const konto: NeuesKonto = { ...neu, telefon: phone };
-        const grund = await neuesKontoPruefen(supabase, konto);
-        if (grund) return setError(grund);
+        const weiter = !elternSchritt && Alter.einordnen(neu.geburtsdatum, phone).stufe === 'eltern';
+        const fehler = await neuesKontoPruefen(supabase, konto, !weiter);
+        if (fehler) {
+          if (fehler.schritt === 'basis') setElternSchritt(false);
+          return setError(fehler.meldung);
+        }
+        if (weiter) return setElternSchritt(true);
         await kontoHinzufuegen(email.trim(), password, konto);
       }
     } catch (e) {
