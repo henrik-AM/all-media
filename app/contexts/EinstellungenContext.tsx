@@ -17,6 +17,8 @@
  */
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { AppState } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { SCHRIFT_KEY, stufe, STUFEN } from '../../gemeinsam/darstellung';
 
 import { AuthContext } from './AuthContext';
 import { useSupabase } from './SupabaseContext';
@@ -26,6 +28,14 @@ import { vibrationSetzen } from '../lib/haptics';
 import { toeneSetzen } from '../lib/toene';
 
 type Werte = Record<string, string>;
+
+const SCHRIFT_SPEICHER = 'all-media.schriftgroesse.v1';
+
+function schriftSichern(wert?: string) {
+  const schrift = STUFEN[stufe(wert)];
+  AsyncStorage.setItem(SCHRIFT_SPEICHER, schrift).catch(() => {});
+  return schrift;
+}
 
 /*
  * Der Auslieferungszustand jedes Schalters. Was in `user_settings` steht,
@@ -56,6 +66,7 @@ export const SCHALTER_STANDARD: Record<string, boolean> = {
 type EinstellungenWert = {
   /** `null`, solange nicht geladen — vorher wäre jeder Schalter eine Behauptung. */
   einstellungen: Werte | null;
+  schriftgroesse: string;
   /** Ein Wert mit Rückfall auf den Auslieferungszustand. */
   wert: (schluessel: string, standard?: string) => string;
   /** Ein Schalter als Ja/Nein. In `user_settings` steht Text: 'an' oder 'aus'. */
@@ -66,6 +77,7 @@ type EinstellungenWert = {
 
 const leer: EinstellungenWert = {
   einstellungen: null,
+  schriftgroesse: STUFEN[stufe()],
   wert: (_s, standard = '') => standard,
   an: (s, standard) => standard ?? SCHALTER_STANDARD[s] ?? false,
   setzen: async () => false,
@@ -77,6 +89,17 @@ export const EinstellungenProvider = ({ children }: { children: React.ReactNode 
   const { supabase } = useSupabase();
   const { user } = useContext(AuthContext);
   const [einstellungen, setEinstellungen] = useState<Werte | null>(null);
+  const [schriftGeraet, setSchriftGeraet] = useState<string | null>(null);
+
+  useEffect(() => {
+    let aktiv = true;
+    AsyncStorage.getItem(SCHRIFT_SPEICHER)
+      .then((schrift) => {
+        if (aktiv) setSchriftGeraet((aktuell) => aktuell ?? STUFEN[stufe(schrift)]);
+      })
+      .catch(() => {});
+    return () => { aktiv = false; };
+  }, []);
 
   useEffect(() => {
     if (!supabase || !user?.id) {
@@ -88,13 +111,15 @@ export const EinstellungenProvider = ({ children }: { children: React.ReactNode 
     const holen = () =>
       ladeEinstellungen(supabase, user.id)
         .then((werte) => {
-          if (gilt) setEinstellungen(werte);
+          if (!gilt) return;
+          setEinstellungen(werte);
+          setSchriftGeraet(schriftSichern(werte[SCHRIFT_KEY]));
         })
         .catch((e: any) => {
           console.error('Einstellungen laden fehlgeschlagen:', e?.message ?? e);
           // Leer statt `null`: sonst warten die Schalter für immer auf Werte,
           // die nicht kommen, und zeigen nie ihren Auslieferungszustand.
-          if (gilt) setEinstellungen({});
+          if (gilt) setEinstellungen((aktuell) => aktuell ?? {});
         });
 
     holen();
@@ -146,6 +171,7 @@ export const EinstellungenProvider = ({ children }: { children: React.ReactNode 
 
       try {
         await schreibeEinstellung(supabase, user.id, schluessel, neuerWert);
+        if (schluessel === SCHRIFT_KEY) setSchriftGeraet(schriftSichern(neuerWert));
         /*
          * „Privates Profil" steht zweimal in der Liste — unter Videos
          * (videoPrivate) und unter Communitys (commPrivate). Beide schalten
@@ -177,6 +203,7 @@ export const EinstellungenProvider = ({ children }: { children: React.ReactNode 
     const wert = (schluessel: string, standard = '') => einstellungen?.[schluessel] ?? standard;
     return {
       einstellungen,
+      schriftgroesse: STUFEN[stufe(einstellungen?.[SCHRIFT_KEY] ?? schriftGeraet)],
       wert,
       an: (schluessel: string, standard?: boolean) => {
         const roh = einstellungen?.[schluessel];
@@ -185,7 +212,7 @@ export const EinstellungenProvider = ({ children }: { children: React.ReactNode 
       },
       setzen,
     };
-  }, [einstellungen, setzen]);
+  }, [einstellungen, schriftGeraet, setzen]);
 
   return <EinstellungenContext.Provider value={inhalt}>{children}</EinstellungenContext.Provider>;
 };

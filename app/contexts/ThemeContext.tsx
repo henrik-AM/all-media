@@ -4,7 +4,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { FarbthemaContext, setzeDunkel } from '../constants/design';
 import { SchriftfaktorContext } from '../components/AppText';
 import { useEinstellungen } from './EinstellungenContext';
-import { faktor, SCHRIFT_KEY } from '../../gemeinsam/darstellung';
+import { faktor } from '../../gemeinsam/darstellung';
 
 type Theme = 'light' | 'dark' | 'system';
 const SPEICHER = 'all-media.thema.v1';
@@ -14,7 +14,7 @@ function istTheme(wert?: string | null): wert is Theme {
 }
 
 export const ThemeProvider = ({ children }: { children: React.ReactNode }) => {
-  const { einstellungen } = useEinstellungen();
+  const { einstellungen, schriftgroesse } = useEinstellungen();
   const [geraet, setGeraet] = useState<Theme | null>(null);
   const system = useColorScheme();
   const konto = einstellungen?.theme;
@@ -39,7 +39,7 @@ export const ThemeProvider = ({ children }: { children: React.ReactNode }) => {
 
   return (
     <FarbthemaContext.Provider value={isDark}>
-      <SchriftfaktorContext.Provider value={faktor(einstellungen?.[SCHRIFT_KEY])}>
+      <SchriftfaktorContext.Provider value={faktor(schriftgroesse)}>
         {children}
       </SchriftfaktorContext.Provider>
     </FarbthemaContext.Provider>

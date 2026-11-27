@@ -9,11 +9,11 @@ import { faktor, SCHRIFT_KEY, stufe, STUFEN } from '../../gemeinsam/darstellung'
 
 export const SchriftgroesseSheet = ({ onClose }: { onClose: () => void }) => {
   useFarbthema();
-  const { wert, setzen } = useEinstellungen();
+  const { schriftgroesse, setzen } = useEinstellungen();
   const [entwurf, setEntwurf] = useState<number | null>(null);
   const [fehler, setFehler] = useState(false);
   const speichert = useRef(false);
-  const index = entwurf ?? stufe(wert(SCHRIFT_KEY));
+  const index = entwurf ?? stufe(schriftgroesse);
   const gewaehlt = STUFEN[index];
 
   const sichern = async (neu: number) => {

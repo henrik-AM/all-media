@@ -15,10 +15,13 @@ function skaliere(style: TextProps['style'], faktor: number, grundgroesse?: numb
 
   const form = StyleSheet.flatten(style);
   const groesse = form?.fontSize ?? grundgroesse;
+  // Kleine Beschriftungen sollen durch die kleinste Stufe nicht unlesbar werden.
+  const groesseSkaliert = groesse === undefined ? undefined : Math.max(Math.min(groesse, 10), groesse * faktor);
+  const effektiverFaktor = groesse && groesseSkaliert ? groesseSkaliert / groesse : faktor;
   return [style, {
-    fontSize: groesse === undefined ? undefined : groesse * faktor,
-    lineHeight: form?.lineHeight === undefined ? undefined : form.lineHeight * faktor,
-    letterSpacing: form?.letterSpacing === undefined ? undefined : form.letterSpacing * faktor,
+    fontSize: groesseSkaliert,
+    lineHeight: form?.lineHeight === undefined ? undefined : form.lineHeight * effektiverFaktor,
+    letterSpacing: form?.letterSpacing === undefined ? undefined : form.letterSpacing * effektiverFaktor,
   }];
 }
 

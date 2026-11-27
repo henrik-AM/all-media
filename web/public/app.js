@@ -780,8 +780,11 @@ function themeSchalterAbgleichen() {
 
 systemDunkel.addEventListener('change', themeSchalterAbgleichen);
 
-function schriftAnwenden(wert) {
-  document.documentElement.style.fontSize = `${Darstellung.faktor(wert) * 100}%`;
+const schriftAnwenden = window.SchriftDarstellung.anwenden;
+
+function darstellungswertAnzeigen(label, wert) {
+  const anzeige = document.querySelector(`[data-setting="${label}"] .item__value`);
+  if (anzeige) anzeige.textContent = wert;
 }
 
 function darstellungAnwenden() {
@@ -9637,7 +9640,7 @@ async function einstellungenHolen() {
   try {
     const r = await fetch('/api/einstellungen');
     if (!r.ok) {
-      state.einstellungen = state.einstellungen || {};
+      state.einstellungen = einstellungenLaden();
       return;
     }
     const d = await r.json();
@@ -9650,7 +9653,7 @@ async function einstellungenHolen() {
     }
   } catch (fehler) {
     console.error('Einstellungen laden fehlgeschlagen:', fehler);
-    state.einstellungen = state.einstellungen || {};
+    state.einstellungen = einstellungenLaden();
   }
 }
 
@@ -10417,7 +10420,7 @@ function openFarbfilter() {
       window.FarbfilterWeb?.vergleichen(false);
       entwurf = {};
       wirken();
-      if (state.area === 'settings') renderSettings();
+      darstellungswertAnzeigen('Farbfilter', F.statusText(zustand()));
     },
   });
 }
@@ -10468,15 +10471,16 @@ function openSchriftgroesse() {
       await lauf;
       if (nr !== einstellungSchreibNr[Darstellung.SCHRIFT_KEY]) return;
       const index = Darstellung.stufe(einstellung(schriftWahl));
-      if (!regler.isConnected && state.area === 'settings') renderSettings();
+      darstellungswertAnzeigen(schriftWahl.label, stufen[index]);
       if (regler.isConnected) regler.value = index;
       anzeigen(stufen[index]);
     });
   }, {
     schliessen: true,
     beimSchliessen: () => {
-      schriftAnwenden(einstellung(schriftWahl));
-      if (state.area === 'settings') renderSettings();
+      const wert = stufen[Darstellung.stufe(einstellung(schriftWahl))];
+      schriftAnwenden(wert);
+      darstellungswertAnzeigen(schriftWahl.label, wert);
     },
   });
 }
