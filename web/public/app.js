@@ -16598,7 +16598,7 @@ function spendenweg(anfrage, bereich) {
                   : ''
               }
               ${anbieter ? feld('swName', 'Name (freiwillig)', { platzhalter: 'z. B. Privatkonto', laenge: 40 }) : ''}
-              <p class="sheet__hint">Gespeichert werden nur Art, Name${
+              <p class="sheet__hint">Gespeichert werden nur Art${anbieter === 'karte' || anbieter === 'paypal' ? ', Name' : ' und Name'}${
                 anbieter === 'karte' ? ', die letzten vier Ziffern und das Ablaufdatum' : ''
               }${anbieter === 'paypal' ? ' und die gekürzte Adresse' : ''}. Keine Kartennummer, kein Prüfcode.</p>
               <div class="sheet__footer">${knopf('swMethodeSpeichern', 'Speichern')}${

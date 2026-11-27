@@ -182,7 +182,9 @@
 
   /** „MM/JJ" oder „MM/JJJJ" → { monat, jahr } oder null. */
   function ablaufLesen(text) {
-    var t = (typeof text === 'string' ? text : '').replace(/\s/g, '');
+    // E16-5: auch „12-30“, „12.30“, „12 30“ und „1230“ — wie Nutzer es tippen.
+    var t = (typeof text === 'string' ? text : '').trim().replace(/\s*[-./\s]\s*/g, '/');
+    if (/^\d{4}$/.test(t)) t = t.slice(0, 2) + '/' + t.slice(2);
     var m = /^(\d{1,2})\/(\d{2}|\d{4})$/.exec(t);
     if (!m) return null;
     var monat = Number(m[1]);
