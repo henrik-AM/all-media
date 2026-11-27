@@ -38,6 +38,7 @@ Die Spalte „gilt" nennt die Datei, die zuletzt läuft und damit gewinnt.
 
 | Objekt | definiert in (Reihenfolge) | gilt |
 |---|---|---|
+| Funktion public.kontaktnummer_setzen() | SUPABASE_SCHEMA_142_kontaktnummer.sql → SUPABASE_SCHEMA_144_kontaktnummer_besitz.sql | **SUPABASE_SCHEMA_144_kontaktnummer_besitz.sql** |
 | Funktion public.medium_sichtbar() | SUPABASE_SCHEMA_95_sicherheit.sql → SUPABASE_SCHEMA_128_private_kontaktbilder.sql → SUPABASE_SCHEMA_133_karussell.sql | **SUPABASE_SCHEMA_133_karussell.sql** (Fassung 128 + Medienliste `posts.medien`; 128 neu eingespielt → 133 nachziehen) |
 | Funktion public.bunny_objekt_vorgaben() | SUPABASE_SCHEMA_115_bunny_medienvertrag.sql → SUPABASE_SCHEMA_116_bunny_altmedien.sql | **SUPABASE_SCHEMA_116_bunny_altmedien.sql** |
 | Funktion public.bunny_ursprung_frei() | SUPABASE_SCHEMA_115_bunny_medienvertrag.sql → SUPABASE_SCHEMA_116_bunny_altmedien.sql | **SUPABASE_SCHEMA_116_bunny_altmedien.sql** |
