@@ -924,65 +924,18 @@ export async function personPerNummer(
   };
 }
 
-/**
- * Die eigene Telefonnummer ändern.
- *
- * Bis zum 07.09.2026 stand hinter „Telefonnummer ändern" ein Formular, das
- * „Wir haben dir einen Bestätigungscode geschickt" meldete und nichts tat.
- * Beides war falsch: es ging kein Code raus, und die Nummer wurde nirgends
- * gespeichert — obwohl `profiles.phone` seit SUPABASE_SCHEMA_2.sql da ist und
- * die Kontaktinfo im Profil daraus liest.
- *
- * Ein Bestätigungscode bleibt aus, solange kein SMS-Versand eingerichtet ist.
- * Die Nummer wird deshalb gespeichert und die Meldung sagt genau das.
- *
- * DIE DOPPLUNGSPRÜFUNG
- *
- * `profiles_phone_einmalig` aus SUPABASE_SCHEMA_11_handbuch.sql lässt
- * dieselbe Nummer nur einmal zu — aber nur zeichengleich. „0151 2345678" und
- * „+49 151 2345678" sind für den Index zwei verschiedene Werte. Gefragt wird
- * deshalb vorher `finde_per_nummer`: dieselbe Funktion, mit der die App auch
- * Personen über ihre Nummer sucht, und sie vergleicht auf reine Ziffern.
- *
- * Der Index bleibt trotzdem der letzte Riegel — zwischen Frage und Schreiben
- * kann sich etwas ändern. Postgres meldet ihn als 23505; ohne Übersetzung
- * stünde dort „duplicate key value violates unique constraint".
- */
-export async function telefonAendern(
-  client: SupabaseClient,
-  ichId: string,
-  nummer: string
-): Promise<string> {
+/** Speichert die Kontaktnummer der angemeldeten Sitzung über Schema 142. */
+export async function telefonAendern(client: SupabaseClient, nummer: string): Promise<string> {
   const grund = Telefon.pruefe(nummer);
   if (grund) throw new Error(grund);
 
-  const sauber = Telefon.speicherform(nummer);
-
-  /*
-   * Der Fehlerwert wird hier ausgewertet und nicht weggeworfen.
-   *
-   * Seit Schema 38 hat `finde_per_nummer` eine Bremse (40 Nachschlaege je
-   * Stunde). Loest sie aus, kommt ein Fehler statt einer Person — und mit dem
-   * alten `const { data: schonDa } = …` waere `schonDa` dann null gewesen und
-   * die Dopplungspruefung stillschweigend uebersprungen. Die Bremse haette
-   * also ausgerechnet das Loch aufgemacht, das der Index darunter zuhaelt.
-   */
-  const { data: schonDa, error: pruefFehler } = await client.rpc('finde_per_nummer', {
-    nummer: sauber,
+  const { data, error } = await client.rpc('kontaktnummer_setzen', {
+    p_nummer: Telefon.speicherform(nummer),
   });
-  if (pruefFehler) throw pruefFehler;
-  if (schonDa) throw new Error('Diese Nummer gehört schon zu einem anderen Konto');
-
-  const { error } = await client
-    .from('profiles')
-    .update({ phone: sauber, updated_at: new Date().toISOString() })
-    .eq('id', ichId);
-
-  if (error) {
-    if (error.code === '23505') throw new Error('Diese Nummer gehört schon zu einem anderen Konto');
-    throw error;
-  }
-  return sauber;
+  if (error?.code === '54000') throw new Error(error.message);
+  if (error || !data) throw new Error('Die Nummer ließ sich nicht speichern');
+  if (!data.ok) throw new Error(data.error);
+  return data.nummer;
 }
 
 /**

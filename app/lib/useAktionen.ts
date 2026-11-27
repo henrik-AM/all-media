@@ -643,7 +643,7 @@ export function useAktionen(melden?: (text: string) => void): Aktionen {
       telefon: async (nummer) => {
         if (!supabase || !ichId) return { ok: false, wert: 'Dafür musst du angemeldet sein' };
         try {
-          return { ok: true, wert: await A.telefonAendern(supabase, ichId, nummer) };
+          return { ok: true, wert: await A.telefonAendern(supabase, nummer) };
         } catch (e: any) {
           console.error('Die Telefonnummer fehlgeschlagen:', e?.message ?? e);
           return { ok: false, wert: e?.message || 'Die Nummer ließ sich nicht speichern' };

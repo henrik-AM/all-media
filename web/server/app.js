@@ -2163,60 +2163,17 @@ app.get('/api/eigene/kontaktdaten', route(async (req, res) => {
   return { ok: true, nummer: data.phone || '' };
 }));
 
-/*
- * Die eigene Telefonnummer.
- *
- * Gegenstueck zu telefonAendern() in app/lib/aktionen.ts. Bis zum 07.09.2026
- * meldete das Formular „Wir haben dir einen Bestätigungscode geschickt" und
- * tat nichts — kein Code, kein Schreibvorgang. Ein Code bleibt aus, solange
- * kein SMS-Versand eingerichtet ist; gespeichert wird die Nummer jetzt.
- *
- * Die Regel steht in gemeinsam/telefon.js, damit sie hier und in der App
- * dieselbe ist. Warum die Dopplung ueber `finde_per_nummer` geprueft wird und
- * nicht ueber den Eindeutigkeits-Index allein, steht bei telefonAendern() in
- * app/lib/aktionen.ts.
- */
+// Schema 142 prüft die Sitzung und speichert nur am eigenen Profil.
 app.post('/api/eigene/telefon', route(async (req) => {
-  const grund = Telefon.pruefe(String(req.body?.nummer ?? ''));
+  const nummer = String(req.body?.nummer ?? '');
+  const grund = Telefon.pruefe(nummer);
   if (grund) return { ok: false, error: grund };
 
-  const sauber = Telefon.speicherform(String(req.body.nummer));
-
-  /*
-   * Der Fehlerwert wird ausgewertet, nicht weggeworfen — Begruendung bei
-   * telefonAendern() in app/lib/aktionen.ts: seit Schema 38 bremst
-   * `finde_per_nummer`, und ein uebersehener Fehler haette die
-   * Dopplungspruefung still uebersprungen.
-   *
-   * 54000 ist der Code der Bremse; deren Text ist fuer Menschen geschrieben
-   * und darf raus. Jede andere Datenbankmeldung bleibt drin.
-   */
-  const { data: schonDa, error: pruefFehler } = await req.db.rpc('finde_per_nummer', {
-    nummer: sauber,
+  const { data, error } = await req.db.rpc('kontaktnummer_setzen', {
+    p_nummer: Telefon.speicherform(nummer),
   });
-  if (pruefFehler) {
-    return {
-      ok: false,
-      error:
-        pruefFehler.code === '54000'
-          ? pruefFehler.message
-          : 'Die Nummer ließ sich gerade nicht prüfen',
-    };
-  }
-  if (schonDa) return { ok: false, error: 'Diese Nummer gehört schon zu einem anderen Konto' };
-
-  const { error } = await req.db
-    .from('profiles')
-    .update({ phone: sauber, updated_at: new Date().toISOString() })
-    .eq('id', req.nutzerId);
-
-  if (error) {
-    if (error.code === '23505') {
-      return { ok: false, error: 'Diese Nummer gehört schon zu einem anderen Konto' };
-    }
-    return { ok: false, error: 'Die Nummer ließ sich nicht speichern' };
-  }
-  return { ok: true, nummer: sauber };
+  if (error?.code === '54000') return { ok: false, error: error.message };
+  return data || { ok: false, error: 'Die Nummer ließ sich nicht speichern' };
 }));
 
 app.post('/api/eigene/highlight', route(async (req) => {
