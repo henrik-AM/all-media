@@ -65,7 +65,7 @@ function Walze({ label, werte, wert, aendern, gesperrt }: {
           }}
         >
           {[0, ...werte].map((n) => (
-            <Druck key={n} style={styles.zeile} disabled={gesperrt} onPress={() => aendern(n)}>
+            <Druck key={n} style={styles.zeile} disabled={gesperrt} onPress={() => { clearTimeout(abschluss.current); aendern(n); }}>
               <Text style={[styles.wert, wert === n && styles.aktiv]}>{n ? zweistellig(n) : '–'}</Text>
             </Druck>
           ))}
@@ -75,28 +75,36 @@ function Walze({ label, werte, wert, aendern, gesperrt }: {
   );
 }
 
+function datumLesen(wert: string) {
+  const [jahr, monat, tag] = Alter.lesen(wert).split('-').map(Number);
+  return { jahr: jahr || 0, monat: monat || 0, tag: tag || 0 };
+}
+
 export function GeburtsdatumWalzen({ wert, aendern, gesperrt }: {
   wert: string;
   aendern: (wert: string) => void;
   gesperrt?: boolean;
 }) {
-  const [datum, setDatum] = useState(() => {
-    const [jahr, monat, tag] = Alter.lesen(wert).split('-').map(Number);
-    return { jahr: jahr || 0, monat: monat || 0, tag: tag || 0 };
-  });
+  const [datum, setDatum] = useState(() => datumLesen(wert));
+  const aktuelleAuswahl = useRef(datum);
+  const ausgegebenerWert = useRef(wert);
   useEffect(() => {
-    const iso = Alter.lesen(wert);
-    if (!iso) return;
-    const [jahr, monat, tag] = iso.split('-').map(Number);
-    setDatum({ jahr, monat, tag });
+    if (wert === ausgegebenerWert.current) return;
+    ausgegebenerWert.current = wert;
+    aktuelleAuswahl.current = datumLesen(wert);
+    setDatum(aktuelleAuswahl.current);
   }, [wert]);
 
   const tage = (jahr: number, monat: number) => monat ? new Date(jahr || 2000, monat, 0).getDate() : 31;
   const setzen = (teil: keyof typeof datum, n: number) => {
-    const neu = { ...datum, [teil]: n };
+    const neu = { ...aktuelleAuswahl.current, [teil]: n };
     neu.tag = Math.min(neu.tag, tage(neu.jahr, neu.monat));
+    aktuelleAuswahl.current = neu;
     setDatum(neu);
-    aendern(neu.tag && neu.monat && neu.jahr ? `${neu.jahr}-${zweistellig(neu.monat)}-${zweistellig(neu.tag)}` : '');
+    ausgegebenerWert.current = neu.tag && neu.monat && neu.jahr
+      ? `${neu.jahr}-${zweistellig(neu.monat)}-${zweistellig(neu.tag)}`
+      : '';
+    aendern(ausgegebenerWert.current);
   };
 
   return (

@@ -16,7 +16,7 @@ import { Avatar } from './Avatar';
 import { AuthContext } from '../contexts/AuthContext';
 import { PASSWORT_REGEL, passwortPruefen } from '../lib/supabaseAuth';
 import { useSupabase } from '../contexts/SupabaseContext';
-import { Alter, NeuesKonto, Telefon, neuesKontoPruefen } from '../lib/registrierung';
+import { Alter, NeuesKonto, neuesKontoPruefen } from '../lib/registrierung';
 import { RegistrierFelder } from './RegistrierFelder';
 import { useFarbthema, colors, radius, sizes, spacing, themenStyles, typography } from '../constants/design';
 
@@ -97,7 +97,7 @@ export const KontoWechsel = ({ visible, onClose, onNotice }: Props) => {
   };
 
   const anmelden = async () => {
-    if (!email.trim()) return setMeldung('Bitte E-Mail eingeben');
+    if (!email.trim().includes('@')) return setMeldung('Bitte eine gültige E-Mail-Adresse eingeben');
     if (!passwort.trim()) return setMeldung('Bitte Passwort eingeben');
     setMeldung('');
     try {
@@ -125,12 +125,8 @@ export const KontoWechsel = ({ visible, onClose, onNotice }: Props) => {
   };
 
   const neuErstellen = async () => {
-    if (!elternSchritt) {
-      const grund = Telefon.pruefe(neu.telefon) || Alter.pruefe(neu.geburtsdatum);
-      if (grund) return setMeldung(grund);
-    }
     if (!name.trim()) return setMeldung('Bitte einen Namen eingeben');
-    if (!email.trim()) return setMeldung('Bitte E-Mail eingeben');
+    if (!email.trim().includes('@')) return setMeldung('Bitte eine gültige E-Mail-Adresse eingeben');
     // Die Regel steht in gemeinsam/passwort.js — dieselbe, die Supabase
     // durchsetzt. Sechs Zeichen hier durchzulassen hiess bisher, den
     // englischen Fehler von Supabase als Systemmeldung zu bekommen.
@@ -142,16 +138,16 @@ export const KontoWechsel = ({ visible, onClose, onNotice }: Props) => {
      * dieselben Pflichtfelder wie im Anmeldebildschirm — lib/registrierung.ts.
      */
     setMeldung('');
-    if (!elternSchritt && Alter.einordnen(neu.geburtsdatum, neu.telefon).stufe === 'eltern') {
-      if (!neu.zustimmung) return setMeldung('Bitte stimme den Nutzungsbedingungen und Community-Richtlinien zu.');
-      setElternSchritt(true);
-      return;
-    }
+    const weiter = !elternSchritt && Alter.einordnen(neu.geburtsdatum, neu.telefon).stufe === 'eltern';
     const konto: NeuesKonto = { ...neu, name: name.trim() };
     setArbeitet(true);
     try {
-      const grund = await neuesKontoPruefen(supabase, konto);
-      if (grund) return setMeldung(grund);
+      const fehler = await neuesKontoPruefen(supabase, konto, !weiter);
+      if (fehler) {
+        if (fehler.schritt === 'basis') setElternSchritt(false);
+        return setMeldung(fehler.meldung);
+      }
+      if (weiter) return setElternSchritt(true);
       await kontoHinzufuegen(email.trim(), passwort, konto);
       onNotice(`Konto für ${name.trim()} erstellt`);
       schliessen();

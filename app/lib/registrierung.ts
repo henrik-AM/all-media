@@ -106,56 +106,44 @@ export function datumTippen(text: string): string {
   return `${z.slice(0, 2)}.${z.slice(2, 4)}.${z.slice(4)}`;
 }
 
-/**
- * Alles prüfen, was vor dem Anlegen zu prüfen ist. Gibt null zurück, wenn es
- * passt, sonst den Grund auf Deutsch. Gleiche Reihenfolge wie
- * `registrieren()` in web/public/anmeldung.js.
- */
 export async function neuesKontoPruefen(
   supabase: SupabaseClient | null,
-  konto: NeuesKonto
-): Promise<string | null> {
-  const form = Benutzername.pruefe(konto.handle);
-  if (form) return form;
-
-  const telefon = Telefon.pruefe(konto.telefon);
-  if (telefon) return telefon;
-
-  const datum = Alter.pruefe(konto.geburtsdatum);
-  if (datum) return datum;
+  konto: NeuesKonto,
+  elternPruefen = true
+): Promise<{ meldung: string; schritt: 'basis' | 'eltern' } | null> {
+  const basis = (meldung: string) => ({ meldung, schritt: 'basis' as const });
+  const elternFehler = (meldung: string) => ({ meldung, schritt: 'eltern' as const });
+  const form = Benutzername.pruefe(konto.handle) || Telefon.pruefe(konto.telefon) || Alter.pruefe(konto.geburtsdatum);
+  if (form) return basis(form);
 
   const einordnung = Alter.einordnen(konto.geburtsdatum, konto.telefon);
-  if (einordnung.stufe === 'verboten') return Alter.hinweis(einordnung);
+  if (einordnung.stufe === 'verboten') return basis(Alter.hinweis(einordnung));
+  if (!konto.zustimmung) return basis(Rechtstexte.ZUSTIMMUNG_FEHLT);
 
-  // Den Elternteil über seine Nummer, nie über den @-Namen (Schema 58).
+  if (supabase) {
+    // Auch beim letzten Schritt erneut prüfen, weil sich ein Name ändern kann.
+    const { data: name, error: namensFehler } = await supabase.rpc('handle_frei', { eingabe: Benutzername.normal(konto.handle) });
+    if (namensFehler) return basis('Der Benutzername lässt sich gerade nicht prüfen.');
+    if (name?.frei === false) return basis(name.meldung || 'Dieser Benutzername ist schon vergeben.');
+    const { data: nummer, error: nummernFehler } = await supabase.rpc('nummer_frei', { eingabe: Telefon.speicherform(konto.telefon) });
+    if (nummernFehler) return basis('Die Telefonnummer lässt sich gerade nicht prüfen.');
+    if (nummer?.frei === false) return basis(nummer.meldung || 'Diese Telefonnummer gehört schon zu einem Konto.');
+  }
+
+  if (!elternPruefen || einordnung.stufe !== 'eltern') return null;
   const eltern = Telefon.speicherform(konto.eltern || '');
-  if (einordnung.stufe === 'eltern') {
-    if (!eltern) return 'Bitte die Telefonnummer deines Elternteils eingeben';
-    if (/[a-zA-Z@]/.test(eltern)) return 'Bitte die Telefonnummer deines Elternteils eingeben, nicht den Benutzernamen';
-    const elternForm = Telefon.pruefe(eltern);
-    if (elternForm) return `${elternForm} (Nummer deines Elternteils)`;
-    if (Telefon.vergleichsform(eltern) === Telefon.vergleichsform(konto.telefon)) return 'Das ist deine eigene Nummer';
+  if (!eltern) return elternFehler('Bitte die Telefonnummer deines Elternteils eingeben');
+  if (/[a-zA-Z@]/.test(eltern)) return elternFehler('Bitte die Telefonnummer deines Elternteils eingeben, nicht den Benutzernamen');
+  const elternForm = Telefon.pruefe(eltern);
+  if (elternForm) return elternFehler(`${elternForm} (Nummer deines Elternteils)`);
+  if (Telefon.vergleichsform(eltern) === Telefon.vergleichsform(konto.telefon)) return elternFehler('Das ist deine eigene Nummer');
+
+  // Ob der Elternteil zustimmen darf, entscheidet die Datenbank.
+  if (supabase) {
+    const { data, error } = await supabase.rpc('nummer_frei', { eingabe: eltern });
+    if (error) return elternFehler('Die Nummer deines Elternteils lässt sich gerade nicht prüfen.');
+    if (data?.frei === true) return elternFehler('Zu dieser Nummer gibt es bei All Media kein Konto');
   }
-
-  if (!konto.zustimmung) return Rechtstexte.ZUSTIMMUNG_FEHLT;
-
-  if (!supabase) return null;
-
-  // Kurz vor dem Anlegen noch einmal: zwischen Tippen und Absenden kann sich
-  // jemand anders denselben Namen genommen haben.
-  const { data: name } = await supabase.rpc('handle_frei', { eingabe: Benutzername.normal(konto.handle) });
-  if (name && name.frei === false) return name.meldung || 'Dieser Benutzername ist schon vergeben.';
-
-  const { data: nummer } = await supabase.rpc('nummer_frei', { eingabe: Telefon.speicherform(konto.telefon) });
-  if (nummer && nummer.frei === false) return nummer.meldung || 'Diese Telefonnummer gehört schon zu einem Konto.';
-
-  // Den Elternteil gibt es, wenn seine Nummer „vergeben" ist. Ob er
-  // zustimmen darf (volljährig, selbst freigegeben), entscheidet die Datenbank.
-  if (einordnung.stufe === 'eltern') {
-    const { data: e } = await supabase.rpc('nummer_frei', { eingabe: eltern });
-    if (e?.frei === true) return 'Zu dieser Nummer gibt es bei All Media kein Konto';
-  }
-
   return null;
 }
 
