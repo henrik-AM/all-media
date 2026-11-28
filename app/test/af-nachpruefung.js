@@ -68,7 +68,8 @@ function texte(tree) { if(tree==null||typeof tree==='boolean')return '';if(typeo
       if(name.endsWith('DatenContext'))return {useDaten:()=>({ichId:'a'})};
       if(name.endsWith('/instants')&&name.includes('/lib/'))return {D:{stand:async()=>{aufrufe.push('stand');throw Error('Offline');}}};
       if(name.includes('gemeinsam/instants'))return require('../../gemeinsam/instants');
-      if(name.endsWith('/design'))return {colors:{}};
+      if(name==='./AppText')return {Text:'Text',TextInput:'TextInput'};
+      if(name.endsWith('/design'))return {colors:{},useFarbthema(){},themenStyles:bauen=>bauen({})};
       if(name==='./Druck')return {Druck:'Druck'};
       if(name==='./SheetRahmen')return {SheetRahmen:'Sheet'};
       throw Error('Unerwartetes Modul '+name);

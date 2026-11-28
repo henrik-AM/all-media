@@ -13,6 +13,7 @@ function instants(D={},ich='a'){const h=hooks(),supabase={};const ex=modul('app/
  if(name==='react')return h.react;if(name==='react-native')return {AppState:{currentState:'active',addEventListener:()=>({remove(){}})},Text:'Text',View:'View',ScrollView:'ScrollView'};
  if(name==='expo-camera')return {useCameraPermissions:()=>[null,()=>{}]};if(name.endsWith('SupabaseContext'))return {useSupabase:()=>({supabase})};if(name.endsWith('DatenContext'))return {useDaten:()=>({ichId:ich})};
  if(name.endsWith('/lib/instants'))return {D:{postfach:async()=>[],eigene:async()=>[],empfaengerzahl:async()=>2,stand:async()=>0,...D}};
- if(name.includes('gemeinsam/instants'))return require('../../gemeinsam/instants');if(name.endsWith('/design'))return {colors:{}};if(name==='./Druck')return {Druck:'Druck'};if(name==='./SheetRahmen')return {SheetRahmen:'Sheet'};throw Error(name);
+ if(name.includes('gemeinsam/instants'))return require('../../gemeinsam/instants');if(name==='./AppText')return {Text:'Text',TextInput:'TextInput'};
+      if(name.endsWith('/design'))return {colors:{},useFarbthema(){},themenStyles:bauen=>bauen({})};if(name==='./Druck')return {Druck:'Druck'};if(name==='./SheetRahmen')return {SheetRahmen:'Sheet'};throw Error(name);
  });return {h,ex};}
 module.exports={hooks,modul,texte,finde,instants};
