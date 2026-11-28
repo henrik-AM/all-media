@@ -128,7 +128,7 @@ async function kontoKlick(page) {
     await kontoKlick(neu);
     const eigeneNummer = nummer(1);
     await neu.fill('#kontoMail', `pruef.kind.neu.${KENNUNG}@example.com`);
-    await neu.fill('#kontoTelefon', eigeneNummer);
+    await neu.fill('#kontoTelefon', pruefer.phone);
     const [jahr, monat, tag] = geborenVor(12).split('-').map(Number);
     for (const [teil, wert] of Object.entries({ Jahr: jahr, Monat: monat, Tag: tag })) {
       await neu.locator(`[data-datum-teil="${teil}"] [data-datum-wert="${wert}"]`).click();
@@ -138,6 +138,10 @@ async function kontoKlick(page) {
 
     const feld = neu.locator('#kontoElternFeld');
     pruefe('das Elternfeld ist vor Weiter verborgen', !(await feld.isVisible()));
+    const belegt = await kontoKlick(neu);
+    pruefe('belegte eigene Nummer bleibt im Schritt mit dem Nummernfeld',
+      /gehört schon zu einem Konto/.test(belegt) && await neu.locator('#kontoTelefon').isVisible());
+    await neu.fill('#kontoTelefon', eigeneNummer);
     await kontoKlick(neu);
     pruefe('unter 16 erscheint das Feld für den Elternteil', await feld.isVisible());
     pruefe(
@@ -158,6 +162,16 @@ async function kontoKlick(page) {
     await neu.fill('#kontoEltern', eigeneNummer);
     text = await kontoKlick(neu);
     pruefe('die eigene Nummer wird abgewiesen', /deine eigene Nummer/.test(text));
+    await neu.route('**/auth/v1/signup', (route) => route.fulfill({
+      status: 400,
+      contentType: 'application/json',
+      body: JSON.stringify({ code: 'email_address_invalid', msg: 'Invalid email address' }),
+    }));
+    await neu.fill('#kontoEltern', elternNational);
+    await kontoKlick(neu);
+    pruefe('Auth lehnt E-Mail ab und öffnet ihre Eingabe erneut',
+      await neu.locator('#kontoMail').isVisible() &&
+      await neu.locator('#kontoMail').inputValue() === `pruef.kind.neu.${KENNUNG}@example.com`);
     await neu.close();
 
     console.log('\n2. Die Warteseite des Kindes');

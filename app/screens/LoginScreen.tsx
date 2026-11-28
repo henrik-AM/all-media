@@ -224,6 +224,7 @@ export const LoginScreen = ({ authMethod: initialMethod = 'email', onBack }: Pro
         await kontoHinzufuegen(email.trim(), password, konto);
       }
     } catch (e) {
+      if (mode === 'register') setElternSchritt(false);
       const msg = e instanceof Error ? e.message : 'Fehler bei der Authentifizierung';
       setError(msg);
     } finally {

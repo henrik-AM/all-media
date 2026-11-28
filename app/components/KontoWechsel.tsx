@@ -152,6 +152,7 @@ export const KontoWechsel = ({ visible, onClose, onNotice }: Props) => {
       onNotice(`Konto für ${name.trim()} erstellt`);
       schliessen();
     } catch (e) {
+      setElternSchritt(false);
       const msg = e instanceof Error ? e.message : 'Kontenerstellung fehlgeschlagen';
       setMeldung(msg);
     } finally {
