@@ -13135,6 +13135,10 @@ function openKontoWechsel() {
       if (alter.stufe === 'verboten') return meldung(window.Alter.hinweis(alter));
       if (!zustand.zustimmung) return meldung('Bitte stimme den Nutzungsbedingungen und Community-Richtlinien zu.');
       if (alter.stufe === 'eltern' && zustand.ansicht !== 'neu-eltern') {
+        const fertig = arbeitet('wird geprüft…');
+        const nummer = await window.Anmeldung.nummerFrei(window.Telefon.speicherform(zustand.telefon));
+        fertig();
+        if (!nummer?.frei) return meldung(nummer?.meldung || 'Die Nummer lässt sich gerade nicht prüfen.');
         zustand.ansicht = 'neu-eltern';
         return meldung('', '');
       }
@@ -13152,10 +13156,10 @@ function openKontoWechsel() {
       fertig();
 
       if (!ergebnis.ok) {
-        // Ist der Name inzwischen weg, zurueck zum ersten Schritt.
-        if (ergebnis.feld === 'benutzername') {
+        if (ergebnis.feld === 'benutzername' || ergebnis.feld === 'passwort') {
           zustand.ansicht = 'neu';
-          return meldung(ergebnis.fehler);
+        } else if (ergebnis.feld && ergebnis.feld !== 'eltern') {
+          zustand.ansicht = 'neu-mail';
         }
         return meldung(ergebnis.fehler);
       }
