@@ -53,9 +53,10 @@ async function appChecks() {
   };
   const dependencies = {
     react: { __esModule: true, default: react, ...react },
-    'react-native': { FlatList: 'FlatList', Text: 'Text', View: 'View', StyleSheet: {} },
+    'react-native': { FlatList: 'FlatList', View: 'View', StyleSheet: {} },
+    '../../components/AppText': { Text: 'Text' },
     '@expo/vector-icons/Ionicons': { __esModule: true, default: 'Ionicons' },
-    '../../constants/design': { colors: {}, radius: {}, spacing: {}, typography: {}, themenStyles: () => ({}) },
+    '../../constants/design': { useFarbthema() {}, colors: {}, radius: {}, spacing: {}, typography: {}, themenStyles: () => ({}) },
     '../../contexts/ProfilContext': { useProfil: () => ({ communities, kanalBeitreten() {}, kanalGelesen() {} }) },
     // Paket 5: main bindet seit Kasten 9/15 den gemeinsamen Baustein ein (echter Code, kein Ersatz).
     '../../../gemeinsam/beitritt': require(require('path').join(__dirname, '../../gemeinsam/beitritt')),
