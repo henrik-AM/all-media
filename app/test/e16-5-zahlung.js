@@ -429,10 +429,41 @@ async function teilWebsite() {
     pruefe('… und der Name ist trotzdem gespeichert', (await liste()).some((m) => m.anzeigename === 'E16 Alt umbenannt'));
     for (const m of await liste()) if (m.id !== pp.id) await db.from('zahlungsmethoden').delete().eq('id', m.id);
 
+    console.log('\nR3 Nachfolger beim Entfernen des Standards');
+    // Gültige Karte (älter), dann abgelaufene (jüngste). PayPal ist Standard.
+    const gut1 = await db.from('zahlungsmethoden').insert({ anbieter: 'karte', anzeigename: 'E16 Gut', letzte4: '2222', ablauf_monat: 12, ablauf_jahr: 2030 }).select('id').single();
+    await new Promise((r) => setTimeout(r, 1100));
+    await db.from('zahlungsmethoden').insert({ anbieter: 'karte', anzeigename: 'E16 Abgelaufen', letzte4: '3333', ablauf_monat: 1, ablauf_jahr: 2024 });
+    await seiteOeffnen();
+    await page.click(`[data-methode-detail="${pp.id}"]`);
+    await pruefeAsync('Entfernen-Text nennt die gültige Karte als Nachfolger, nicht die abgelaufene', async () =>
+      /Danach wird „E16 Gut“ Standard/.test(await page.$eval(blatt, (e) => e.textContent)));
+    await page.click('#swEntfernenMethode');
+    await page.click('#swEntfernenMethode');
+    await page.waitForSelector(`${blatt}[data-ansicht="methoden"]`);
+    l = await liste();
+    pruefe('Nach dem Entfernen ist die gültige Karte Standard (Auslöser hätte die abgelaufene genommen)', l.find((m) => m.id === gut1.data.id)?.standard === true && l.filter((m) => m.standard).length === 1, JSON.stringify(l.map((m) => [m.anzeigename, m.standard])));
+    // PIN-Übersicht: Löschen mit gescheitertem Nachladen zeigt Meldung, Zeile weg.
+    const abg2 = l.find((m) => m.anzeigename === 'E16 Abgelaufen');
+    await page.evaluate(() => {
+      document.querySelectorAll('.sheet-backdrop, .sheet').forEach((e) => e.remove());
+      spendenweg(null, 'code'); // eslint-disable-line no-undef
+    });
+    await page.waitForSelector(`${blatt}[data-ansicht="uebersicht"]`);
+    await page.click(`[data-methode-loeschen="${abg2.id}"]`);
+    await page.route('**/rest/v1/zahlungsmethoden?select=*', (r) => (r.request().method() === 'GET' ? r.abort('timedout') : r.continue()));
+    await page.click(`[data-methode-loeschen="${abg2.id}"]`);
+    await page.waitForFunction(() => !document.querySelector('#swFehler').hidden, null, { timeout: 15000 }).catch(() => {});
+    await page.unroute('**/rest/v1/zahlungsmethoden?select=*');
+    await pruefeAsync('PIN-Übersicht: Löschen bei Nachladefehler → Meldung, gelöschte Zeile verschwindet', async () =>
+      (/nicht neu geladen/.test(await fehlerText()) && !(await page.$(`[data-methode="${abg2.id}"]`)) && !(await liste()).some((m) => m.id === abg2.id)) || await fehlerText());
+
     console.log('\nG  Zweites Konto');
     const fremd = await du.client.from('zahlungsmethoden').select('id').eq('user_id', ich.id);
     pruefe(`${KONTENPOOL.partner} sieht keine Methode des Prüfkontos`, !fremd.error && fremd.data.length === 0);
-    const aendern = await du.client.from('zahlungsmethoden').update({ standard: true }, { count: 'exact' }).eq('id', pp.id);
+    const ziel = (await liste())[0]?.id; // eine noch vorhandene Methode, sonst prüfte das Ändern ins Leere
+    const aendern = await du.client.from('zahlungsmethoden').update({ anzeigename: 'fremd' }, { count: 'exact' }).eq('id', ziel);
+    pruefe('… Zielzeile existiert', !!ziel);
     pruefe(`${KONTENPOOL.partner} kann sie nicht ändern (0 Zeilen)`, !aendern.count, JSON.stringify(aendern.error || aendern.count));
 
     pruefe('Keine Skriptfehler auf der Seite', jsFehler.length === 0, jsFehler.join(' | '));
