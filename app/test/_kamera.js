@@ -240,41 +240,35 @@ const BILD = path.join(__dirname, '_testbild.png');
   console.log('\nFolgen — Punkt 42');
 
   await pruefe('Folgen zählt die eigene Gefolgt-Zahl mit', async () => {
-    /*
-     * Auf die Seite warten, nicht auf die Uhr.
-     *
-     * gehe() wechselt den Bereich, aber das Profil wird danach erst geholt
-     * und gezeichnet. Ohne dieses Warten las der Schritt unter Last ins
-     * Leere und meldete "Failed to find element matching selector
-     * #followingBtn strong" — ein Fehler, der wie ein fehlender Knopf aussah,
-     * obwohl der Knopf nur noch nicht da war.
-     */
-    const zahl = async () => {
-      await page.waitForSelector('#followingBtn strong', { timeout: 15000 });
-      return page.$eval('#followingBtn strong', (e) => e.textContent);
+    const oeffne = async (reiter) => {
+      await ohneToast();
+      await page.locator('[data-area="videos"]').click();
+      await page.locator(`#topbar [data-sub="${reiter}"]`).click();
     };
+    await oeffne('profile');
+    const zaehler = page.locator('#followingBtn strong');
+    const vorher = Number(await zaehler.textContent());
+    if (!Number.isInteger(vorher)) throw new Error('Gefolgt-Zahl fehlt');
 
-    await gehe('videos', 'profile');
-    const vorher = await zahl();
-
-    // Der Folgen-Knopf haengt am Beitrag im Feed, nicht am Hochformat-Player.
-    await gehe('videos', 'home');
-    await page.waitForSelector('[data-paction="follow"]');
-    // Nur einem Demoprofil folgen (Kasten 13.4): „prueflauf folgt dir"
-    // landete sonst bei einem echten Konto, wenn dessen Beitrag oben stand.
-    const folgenKandidaten = await page.$$eval('[data-paction="follow"][data-pid]', (k) => k.map((n) => n.getAttribute('data-pid')));
-    const folgenBei = (await nurDemoBeitraege(page, folgenKandidaten))[0];
-    if (!folgenBei) throw new Error('kein Demo-Beitrag mit Folgen-Knopf im Feed — echten Konten wird nicht gefolgt');
-    await page.click(`[data-paction="follow"][data-pid="${folgenBei}"]`);
-
-    // Auf die neue Zahl warten statt auf eine geratene Wartezeit.
-    let nachher = vorher;
-    for (let i = 0; i < 20 && nachher === vorher; i++) {
-      await page.waitForTimeout(500);
-      await gehe('videos', 'profile');
-      nachher = await zahl();
+    await oeffne('home');
+    const folgen = page.locator('[data-paction="follow"][data-pid]:not(.is-on)');
+    await folgen.first().waitFor();
+    const ids = await folgen.evaluateAll((knopfe) => knopfe.map((k) => k.dataset.pid));
+    const id = (await nurDemoBeitraege(page, ids))[0];
+    if (!id) throw new Error('Kein noch nicht gefolgter Demo-Autor im Feed');
+    const pfad = `/api/posts/${id}/follow`;
+    const [antwort] = await Promise.all([
+      page.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname === pfad),
+      folgen.and(page.locator(`[data-pid="${id}"]`)).click(),
+    ]);
+    if (!antwort.ok() || !(await antwort.json()).following) throw new Error(`Folgen: HTTP ${antwort.status()}`);
+    try {
+      await oeffne('profile');
+      await page.waitForFunction((zahl) => Number(document.querySelector('#followingBtn strong')?.textContent) === zahl, vorher + 1);
+    } finally {
+      const rueck = await page.evaluate(async (p) => (await fetch(p, { method: 'POST' })).json(), pfad);
+      if (rueck.following !== false) throw new Error('Eigener Folgen-Testzustand nicht zurückgenommen');
     }
-    if (vorher === nachher) throw new Error(`stand vorher und nachher bei ${vorher}`);
   });
 
   /* --------------------------------------------------- Communitys */

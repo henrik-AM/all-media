@@ -198,7 +198,7 @@ function mitZeitgrenze(page, ms = 60000) {
   return page;
 }
 
-async function anmelden(page) {
+async function anmelden(page, { reset = true } = {}) {
   // Warten, bis die Anmeldung im Browser bereitsteht.
   await page.waitForFunction(() => Boolean(window.Anmeldung), null, { timeout: 15000 });
   await page.evaluate(() => window.Anmeldung.bereit?.catch(() => null));
@@ -251,7 +251,7 @@ async function anmelden(page) {
 
   // Startzustand herstellen: eigene Beiträge, Kommentare und Testgruppen weg,
   // Chats und Kontakte frisch aus den Vorlagen.
-  await page.evaluate(() => fetch('/api/reset', { method: 'POST' }).then((r) => r.json()));
+  if (reset) await page.evaluate(() => fetch('/api/reset', { method: 'POST' }).then((r) => r.json()));
   return { ok: true };
 }
 
@@ -259,17 +259,18 @@ async function anmelden(page) {
  * Anmelden, zurücksetzen und die Seite neu laden — der übliche Anfang eines
  * Prüflaufs. Danach steht die Oberfläche mit echten Daten da.
  */
-async function vorbereiten(page, basis = process.env.ZIEL || 'http://localhost:3000') {
+async function vorbereiten(page, basis = process.env.ZIEL || 'http://localhost:3000', { reset = true } = {}) {
   mitZeitgrenze(page);
-  await page.goto(basis, { waitUntil: 'load' });
-  const an = await anmelden(page);
+  const navigation = { waitUntil: reset ? 'load' : 'domcontentloaded' };
+  await page.goto(basis, navigation);
+  const an = await anmelden(page, { reset });
   if (!an.ok) {
     console.error(`\nFEHLER  Anmeldung des Prüfkontos fehlgeschlagen: ${an.fehler}`);
     console.error('        Ohne Anmeldung ist die Seite leer — der Prüflauf würde nichts prüfen.');
     console.error(`        Konto: ${MAIL}  (über AM_TEST_MAIL / AM_TEST_PASS änderbar)\n`);
     return false;
   }
-  await page.reload({ waitUntil: 'load' });
+  await page.reload(navigation);
   await page.evaluate(() => window.Anmeldung?.bereit?.catch(() => null));
   await page.waitForTimeout(600);
   return true;
