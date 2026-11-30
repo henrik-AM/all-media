@@ -12,7 +12,8 @@
  */
 import React, { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { AuthContext } from '../contexts/AuthContext';
-import { AppState, Text, View } from 'react-native';
+import { AppState, View } from 'react-native';
+import { Text } from './AppText';
 import * as LocalAuthentication from 'expo-local-authentication';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEinstellungen } from '../contexts/EinstellungenContext';

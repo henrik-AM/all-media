@@ -13,7 +13,8 @@
  * Gegenstück der Website: zweiFaktorTuer() in web/public/sicherheit-web.js.
  */
 import React, { useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { AppState, KeyboardAvoidingView, Platform, ScrollView, Text, View } from 'react-native';
+import { AppState, KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
+import { Text } from './AppText';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { AuthContext } from '../contexts/AuthContext';
