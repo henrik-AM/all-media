@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useContext, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
 import { Text, TextInput } from '../../components/AppText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -7,6 +7,7 @@ import { Druck } from '../../components/Druck';
 import { Avatar } from '../../components/Avatar';
 import { ActionSheet } from '../../components/ActionSheet';
 import { useProfilbild } from '../../components/ProfilbildWahl';
+import { AuthContext } from '../../contexts/AuthContext';
 import { useProfil } from '../../contexts/ProfilContext';
 import { useDaten } from '../../contexts/DatenContext';
 import { useSupabase } from '../../contexts/SupabaseContext';
@@ -49,6 +50,7 @@ export const ProfilBearbeitenScreen = ({ onBack, onNotice }: Props) => {
   const insets = useSafeAreaInsets();
   const { eigenesProfil } = useProfil();
   const daten = useDaten();
+  const { user } = useContext(AuthContext);
   const [feld, setFeld] = useState<Feld | null>(null);
   const [bildOffen, setBildOffen] = useState(false);
   // Meldungen zum Bild stehen unter dem Bild, nicht hinter der Seite.
@@ -96,6 +98,28 @@ export const ProfilBearbeitenScreen = ({ onBack, onNotice }: Props) => {
       </View>
 
       <ScrollView contentContainerStyle={{ paddingBottom: spacing.xxl + insets.bottom }}>
+        <View style={styles.kontenkarte}>
+          <View style={styles.kontozeile}>
+            <Ionicons name="person-circle-outline" size={26} color={colors.brand} />
+            <View style={styles.kontotext}>
+              <Text style={styles.kontotitel}>Dein All-Media-Konto</Text>
+              <Text style={styles.kontountertitel} numberOfLines={1}>{user?.email || handle}</Text>
+            </View>
+          </View>
+          <Druck style={[styles.kontozeile, styles.profilzweig]}
+            onPress={() => setFeld('name')}
+            accessibilityRole="button"
+            accessibilityLabel={`Profil ${eigenesProfil.name} bearbeiten`}
+            testID="profilseite-kontoprofil"
+          >
+            <Avatar id="me" name={eigenesProfil.name} size={32} bild={bild.vorschau} />
+            <View style={styles.kontotext}>
+              <Text style={styles.kontotitel} numberOfLines={1}>{eigenesProfil.name}</Text>
+              <Text style={styles.kontountertitel} numberOfLines={1}>{handle || 'Profil'}</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={colors.text3} />
+          </Druck>
+        </View>
         <View style={styles.bildBlock}>
           <View>
             <Avatar id="me" name={eigenesProfil.name} size={96} bild={bild.vorschau} />
@@ -411,6 +435,12 @@ const styles = themenStyles((colors) => ({
   kopfKnopf: { ...typography.body, color: colors.text },
   kopfFertig: { color: colors.brand, fontWeight: '700' },
 
+  kontenkarte: { margin: spacing.lg, padding: spacing.md, borderRadius: radius.md, backgroundColor: colors.surface2 },
+  kontozeile: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.sm },
+  profilzweig: { marginLeft: spacing.lg, borderLeftWidth: 1, borderLeftColor: colors.border },
+  kontotext: { flex: 1 },
+  kontotitel: { ...typography.body, color: colors.text, fontWeight: '600' },
+  kontountertitel: { ...typography.small, color: colors.text2 },
   bildBlock: { alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.xl },
   bildLaedt: {
     position: 'absolute',
