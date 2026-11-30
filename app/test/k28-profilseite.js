@@ -226,6 +226,20 @@ async function teilBC() {
     if (!(await page.$('#psBild'))) throw new Error('kein „Bild bearbeiten“');
   });
 
+  await pruefeAsync('Kontenübersicht zeigt das eigene Profil und öffnet dessen Namensfeld', async () => {
+    const profil = page.getByTestId('profilseite-kontoprofil');
+    const name = await profil.locator('strong').innerText();
+    const mail = await page.evaluate(() => window.Anmeldung.nutzer()?.email);
+    if (!mail || !(await page.locator('.profilseite__kontenkarte').innerText()).includes(mail)) {
+      throw new Error('Das angemeldete Konto fehlt');
+    }
+    await profil.click();
+    await page.getByTestId('profilseite-feld-name').waitFor();
+    if (await page.locator('#psEingabe').inputValue() !== name) throw new Error('Der Profilname stimmt nicht');
+    await page.click('#psAbbrechen');
+    await profil.waitFor();
+  });
+
   await pruefeAsync('Biografie: Zähler steht und zählt', async () => {
     await feldOeffnen('bio');
     await page.fill('#psEingabe', 'abc');

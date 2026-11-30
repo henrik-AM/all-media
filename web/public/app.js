@@ -3723,7 +3723,7 @@ function renderProfilSeite() {
             <div class="profilseite__kontountertitel">${esc(window.Anmeldung?.nutzer?.()?.email || me.handle || '')}</div>
           </div>
         </div>
-        <button type="button" class="profilseite__kontozeile profilseite__profilzweig" data-psfeld="name"
+        <button type="button" class="profilseite__kontozeile profilseite__profilzweig" data-pskonto="name"
                 aria-label="${esc(`Profil ${me.name} bearbeiten`)}" data-testid="profilseite-kontoprofil">
           <span class="avatar avatar--32" style="background:${farbe(me.color)}">
             ${me.avatar ? `<img src="${esc(me.avatar)}" alt="" />` : esc(me.initials)}
@@ -3763,9 +3763,9 @@ function renderProfilSeite() {
     state.profilSeite = null;
     render();
   });
-  main.querySelectorAll('[data-psfeld]').forEach((b) =>
+  main.querySelectorAll('[data-psfeld], [data-pskonto]').forEach((b) =>
     b.addEventListener('click', () => {
-      state.profilSeite.feld = b.dataset.psfeld;
+      state.profilSeite.feld = b.dataset.psfeld || b.dataset.pskonto;
       render();
     })
   );
