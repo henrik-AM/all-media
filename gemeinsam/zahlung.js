@@ -411,7 +411,8 @@
     var l = liste || [];
     var st = l.filter(function (m) { return m.standard && nutzbar(m, jetzt); })[0];
     var erste = l.filter(function (m) { return nutzbar(m, jetzt); })[0];
-    return (st || erste || l[0] || {}).id || null;
+    // Keine nutzbare Methode: nichts vorwählen (die Datenbank meldet dann verständlich „abgelaufen“).
+    return (st || erste || {}).id || null;
   }
 
   var NACHLADEN_TEXT = 'Gespeichert. Die Liste konnte gerade nicht neu geladen werden — bitte die Seite erneut öffnen.';

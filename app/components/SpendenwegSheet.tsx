@@ -249,7 +249,10 @@ export const SpendenwegSheet = ({ visible, anfrage, bereich, onFertig }: Props) 
       setNeu('');
       setNeu2('');
       setBisher('');
-      await laden(false);
+      if (!(await laden(false))) {
+        // E16-5 Runde 2: PIN steht in der Datenbank, nur das Nachladen scheiterte.
+        setStatus((s) => (s ? { ...s, gesetzt: true } : s));
+      }
       if (anfrage) {
         // Gleich weiter mit der Spende — die PIN steht schon drin.
         setCode(gesetzt);
@@ -279,7 +282,7 @@ export const SpendenwegSheet = ({ visible, anfrage, bereich, onFertig }: Props) 
       setPasswort('');
       setNeu('');
       setNeu2('');
-      await laden(false);
+      if (!(await laden(false))) setStatus((s) => (s ? { ...s, gesetzt: true } : s));
       if (anfrage) {
         setCode(gesetzt);
         zu('bestaetigen');
@@ -301,8 +304,8 @@ export const SpendenwegSheet = ({ visible, anfrage, bereich, onFertig }: Props) 
     try {
       await A.spendencodeEntfernen(supabase, bisher);
       setBisher('');
-      await laden(false);
-      zu('uebersicht');
+      if (!(await laden(false))) setStatus((s) => (s ? { ...s, gesetzt: false } : s));
+      zu(start);
       setErfolg('Spenden-PIN entfernt');
     } catch (e: any) {
       setMeldung(e?.message || 'Das hat nicht geklappt');
@@ -313,6 +316,8 @@ export const SpendenwegSheet = ({ visible, anfrage, bereich, onFertig }: Props) 
 
   const standardSetzen = async (id: string) => {
     if (!supabase) return;
+    // E16-5 Runde 2: auch aus der PIN-Übersicht keine abgelaufene Karte als Standard.
+    if (!Zahlung.nutzbar(methoden.find((m) => m.id === id))) return setMeldung('Abgelaufene Karten können nicht Standard werden');
     try {
       await A.zahlungsmethodeStandard(supabase, id);
       const neu = await laden(false);
