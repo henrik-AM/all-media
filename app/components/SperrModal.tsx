@@ -6,7 +6,8 @@
  * Sperren nicht verloren gehen). Sonst wie das Original.
  */
 import React from 'react';
-import { Modal as RNModal, StyleSheet, Text, View, type ModalProps } from 'react-native';
+import { Modal as RNModal, StyleSheet, View, type ModalProps } from 'react-native';
+import { Text } from './AppText';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Druck } from './Druck';
 import { entsperrenAusloesen, useSperreZu } from '../lib/sperre';

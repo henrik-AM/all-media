@@ -14,7 +14,8 @@
  * Gegenstück: openGeraete() in web/public/sicherheit-web.js.
  */
 import React, { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from './AppText';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Druck } from './Druck';
 import { SheetRahmen } from './SheetRahmen';

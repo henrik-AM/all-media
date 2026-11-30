@@ -15,7 +15,8 @@
  * Gegenstück: openZweiFaktor() in web/public/sicherheit-web.js.
  */
 import React, { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Linking, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Linking, ScrollView, View } from 'react-native';
+import { Text } from './AppText';
 import * as Clipboard from 'expo-clipboard';
 import { SheetRahmen } from './SheetRahmen';
 import { QrCode } from './QrCode';
