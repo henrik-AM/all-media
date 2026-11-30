@@ -169,6 +169,10 @@ async function kontoKlick(page) {
       return route.fulfill({
         status: 400,
         contentType: 'application/json',
+        headers: {
+          'access-control-expose-headers': 'x-supabase-api-version',
+          'x-supabase-api-version': '2024-01-01',
+        },
         body: JSON.stringify(authAntwort),
       });
     });
