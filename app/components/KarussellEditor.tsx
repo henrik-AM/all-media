@@ -1,6 +1,7 @@
 import React,{useState} from 'react';
-import {Modal,View,Pressable,FlatList,Image} from 'react-native';
+import { View, Pressable, FlatList, Image } from 'react-native';
 import { Text } from './AppText';
+import { Modal } from './SperrModal';
 import * as ImagePicker from 'expo-image-picker';
 import * as K from '../../gemeinsam/karussell';
 import * as Reel from '../../gemeinsam/reel';

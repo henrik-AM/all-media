@@ -209,13 +209,13 @@ async function oeffnen(browser, { breite = 400, dunkel = false, schrift = 1 } = 
     pruefe('1.6 Liste zeigt nach Fehler weiter „Standard“', liste === 'Standard', liste);
     await seite.unroute('**/api/einstellungen/medienqualitaet');
 
-    // Gegenprüfung R1: Formular-Auswahl als Kreiszeilen (Entsperrcode).
+    // Gegenprüfung R1 prüfte hier die Formular-Auswahl des Entsperrcodes. Seit
+    // Kasten 4 (E16-4) hat er ein eigenes Blatt ohne Auswahlfeld (e16-4-sicherheit.js);
+    // geblieben ist das Oberthema über dem Blatt (1.4).
     await seite.click('[data-setting="Sicherheits-/Entsperrcode"]');
-    await seite.waitForSelector('.sheet [data-feldwahl="art"]');
-    await seite.click('.sheet [data-feldwahl="art"][data-wert="Eigener Code"]');
-    const feld = await seite.evaluate(() => ({ wert: document.querySelector('#f_art').value, kreise: document.querySelectorAll('.sheet .einst-wahl [data-feldwahl]').length, ober: document.querySelector('.sheet [data-testid="blatt-oberthema"]')?.textContent.trim() }));
-    pruefe('1.5 Formular-Auswahl: Kreiszeilen setzen den Wert', feld.wert === 'Eigener Code' && feld.kreise === 2, JSON.stringify(feld));
-    pruefe('1.4 Formular zeigt Oberthema „Allgemein“', feld.ober === 'Allgemein', String(feld.ober));
+    await seite.waitForSelector('.sheet [data-geheim-status]');
+    const feld = await seite.evaluate(() => ({ ober: document.querySelector('.sheet [data-testid="blatt-oberthema"]')?.textContent.trim() }));
+    pruefe('1.4 Entsperrcode-Blatt zeigt Oberthema „Allgemein“', feld.ober === 'Allgemein', String(feld.ober));
     await seite.keyboard.press('Escape');
 
     // Nach Runde 3: offenes Listenblatt — erst „Wird geladen …“, dann Fehler + Wiederholen, dann Inhalt, im selben Blatt.

@@ -91,6 +91,8 @@ export const AuthContext = createContext<{
   kontoHinzufuegen: (email: string, password: string, neu?: NeuesKonto) => Promise<void>;
   kontoAbmelden: (kontoId: string) => Promise<void>;
   sendPasswordResetCode: (email: string) => Promise<boolean>;
+  /** E16-4: Name/Handle des aktiven Kontos neu holen (nach dem Zwei-Faktor-Code). */
+  profilNeuLaden: () => Promise<void>;
 }>({
   user: null,
   isLoggedIn: false,
@@ -105,6 +107,7 @@ export const AuthContext = createContext<{
   kontoHinzufuegen: async () => {},
   kontoAbmelden: async () => {},
   sendPasswordResetCode: async () => false,
+  profilNeuLaden: async () => {},
 });
 
 const handleAusMail = (email: string) => {
@@ -328,7 +331,9 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   useEffect(() => {
     if (!supabase) return;
     const { data } = supabase.auth.onAuthStateChange((ereignis) => {
-      if (ereignis === 'SIGNED_IN' || ereignis === 'TOKEN_REFRESHED' || ereignis === 'USER_UPDATED') {
+      // E16-4: nach dem Zwei-Faktor-Code ist die Sitzung aal2 — auch die gehört
+      // in den Kontenspeicher, sonst fragt jeder Kontowechsel erneut.
+      if (ereignis === 'SIGNED_IN' || ereignis === 'TOKEN_REFRESHED' || ereignis === 'USER_UPDATED' || ereignis === 'MFA_CHALLENGE_VERIFIED') {
         void sitzungSichern(supabase).catch(() => null);
       }
     });
@@ -667,6 +672,23 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     [supabase]
   );
 
+  /*
+   * E16-4: Mit Zwei-Faktor liefert die Datenbank vor dem Code nichts
+   * (Schema 141) — profilLaden beim Anmelden fiel auf den Namen aus der
+   * E-Mail zurück. Nach dem Code holt die Sperre den echten nach.
+   */
+  const profilNeuLaden = useCallback(async () => {
+    if (!supabase || !aktivId) return;
+    const bisher = konten.find((k) => k.id === aktivId);
+    if (!bisher) return;
+    const echt = await profilLaden(supabase, aktivId, bisher.profile.name, bisher.profile.handle);
+    if (echt.name !== bisher.profile.name || echt.handle !== bisher.profile.handle) {
+      setKonten((prev) =>
+        prev.map((k) => (k.id === aktivId ? { ...k, profile: { ...k.profile, name: echt.name, handle: echt.handle } } : k))
+      );
+    }
+  }, [supabase, aktivId, konten]);
+
   return (
     <AuthContext.Provider
       value={{
@@ -683,6 +705,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         kontoHinzufuegen,
         kontoAbmelden,
         sendPasswordResetCode,
+        profilNeuLaden,
       }}
     >
       {children}

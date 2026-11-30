@@ -137,6 +137,10 @@ const UMD_BAUSTEINE = [
   // 06.10.2026: `bildschirmzeit.js` fuer die eigene Bildschirmzeit —
   // Bereiche, Sperre, Restzeit, Uhr (Kasten 22).
   ['bildschirmzeit', 'Bildschirmzeit'],
+  // 26.11.2026: `sicherheit.js` fuer Spenden-PIN, Entsperrcode, Passwort,
+  // Zwei-Faktor und Geraete (Einstellungen 16.11., Kasten 4). Liest Zahlung,
+  // Bildschirmzeit und Passwort — muss also danach stehen.
+  ['sicherheit', 'Sicherheit'],
   // 08.10.2026: `markierung.js` fuer @-Markierungen (Kasten 25) — aktionen.ts,
   // MarkierungsEingabe und MarkierterText holen ihn. Gleich mit eingetragen.
   ['markierung', 'Markierung'],

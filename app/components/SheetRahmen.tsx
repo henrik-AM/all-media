@@ -1,8 +1,9 @@
 import { UploadAnzeige, blattOffen } from './UploadAnzeige';
 import { CaptchaSchicht } from './CaptchaHost';
 import React, { useEffect } from 'react';
-import { Animated, KeyboardAvoidingView, Modal, Platform, StyleSheet, View } from 'react-native';
+import { Animated, KeyboardAvoidingView, Platform, StyleSheet, View } from 'react-native';
 import { Text } from './AppText';
+import { Modal } from './SperrModal';
 import { Druck } from './Druck';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';

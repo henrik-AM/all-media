@@ -1,6 +1,7 @@
 import React from 'react';
-import { Image, Modal, StyleSheet, View } from 'react-native';
+import { Image, StyleSheet, View } from 'react-native';
 import { Text } from './AppText';
+import { Modal } from './SperrModal';
 import { Druck } from './Druck';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useFarbthema, colors, radius, spacing, themenStyles, typography } from '../constants/design';

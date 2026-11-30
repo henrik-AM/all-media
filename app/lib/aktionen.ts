@@ -3600,6 +3600,17 @@ export async function spendencodeMitPasswort(
 ) {
   const falsch = Zahlung.codePruefe(neu);
   if (falsch) throw new SpendenFehler('ungueltig');
+  /*
+   * E16-4, Gegenprüfung R1 (Befund 7): mit Zwei-Faktor würde die neue
+   * Passwort-Anmeldung die laufende aal2-Sitzung durch eine aal1-Sitzung
+   * ersetzen. Deshalb VOR dem Anmelden fragen und auf den Weg mit Code schicken.
+   */
+  const { data: faktoren, error: faktorFehler } = await client.auth.mfa.listFactors();
+  // R2 Befund 5: unklarer Stand → nicht neu anmelden (die aal2-Sitzung bleibt).
+  if (faktorFehler) throw new Error('Das hat gerade nicht geklappt. Versuch es gleich noch einmal.');
+  if ((faktoren?.totp ?? []).some((f: any) => f.status === 'verified')) {
+    throw new Error('Mit Zwei-Faktor-Anmeldung: Einstellungen → Allgemein → Spenden-PIN → „PIN vergessen?“, dort zusammen mit dem Code.');
+  }
   // Captcha (Fahrplan C6): wirft CaptchaAbbruch mit lesbarer Meldung.
   const captchaToken = await captchaHolen();
   const { error } = await client.auth.signInWithPassword({ email, password: passwort, options: { captchaToken } });

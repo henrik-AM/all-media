@@ -121,7 +121,8 @@
       if (neue?.access_token) Promise.resolve(client.realtime.setAuth(neue.access_token)).catch(() => {});
       // Jede neue Sitzung sofort ins Kontenfach — das Erneuerungstoken wird
       // bei jedem Auffrischen ausgetauscht, das alte ist dann verbraucht.
-      if (neue && (ereignis === 'SIGNED_IN' || ereignis === 'TOKEN_REFRESHED' || ereignis === 'USER_UPDATED' || ereignis === 'INITIAL_SESSION')) {
+      // E16-4: nach dem Zwei-Faktor-Code (aal2) ebenso — sonst fragt jeder Kontowechsel erneut.
+      if (neue && (ereignis === 'SIGNED_IN' || ereignis === 'TOKEN_REFRESHED' || ereignis === 'USER_UPDATED' || ereignis === 'INITIAL_SESSION' || ereignis === 'MFA_CHALLENGE_VERIFIED')) {
         kontoSichern(neue);
       }
       melden();
@@ -644,7 +645,55 @@
    * Passwort wird gebraucht, weil Supabase seit der Sicherheitspruefung vom
    * 04.09.2026 eine frische Anmeldung verlangt, bevor es ein neues annimmt.
    */
-  async function passwortAendern(bisher, neu) {
+  /*
+   * E16-4: Neu mit Passwort anmelden (Code vergessen, Passwort ändern). Mit
+   * Zwei-Faktor ist die neue Sitzung erst aal1 und bekäme in der Datenbank
+   * nichts (Schema 141) — deshalb gehört der Code aus der Authenticator-App
+   * hier mit dazu. Gegenstück: passwortBestaetigen() in app/lib/sicherheit.ts.
+   */
+  async function passwortBestaetigen(passwort, code) {
+    const c = await aufbauen();
+    if (!c) return { ok: false, fehler: 'Anmeldung ist nicht eingerichtet.' };
+    const mail = sitzung?.user?.email;
+    if (!mail) return { ok: false, fehler: 'Bitte melde dich neu an.' };
+    if (!passwort) return { ok: false, grund: 'passwort', fehler: 'Bitte dein Passwort eingeben' };
+    // Captcha (Fahrplan C5): undefined, solange keins eingerichtet ist.
+    const pruefung = await captcha();
+    if (pruefung.fehler) return { ok: false, grund: 'captcha', fehler: pruefung.fehler };
+    const { error } = await c.auth.signInWithPassword({
+      email: mail,
+      password: passwort,
+      options: { captchaToken: pruefung.token },
+    });
+    if (error) return { ok: false, grund: 'passwort', fehler: 'Das Passwort stimmt nicht.' };
+    return zweiterFaktor(code);
+  }
+
+  /** Ist die Sitzung aal1, obwohl eine Authenticator-App bestätigt ist? Dann mit dem Code bestätigen. */
+  async function zweiterFaktor(code) {
+    const c = await aufbauen();
+    const { data: stufe } = await c.auth.mfa.getAuthenticatorAssuranceLevel();
+    if (!stufe || stufe.nextLevel !== 'aal2' || stufe.currentLevel === 'aal2') return { ok: true, fehler: null };
+    const S = window.Sicherheit;
+    const falsch = S ? S.totpPruefe(code) : null;
+    if (!code || falsch) return { ok: false, grund: 'zwei_faktor', fehler: falsch || 'Bitte den Code aus deiner Authenticator-App eingeben' };
+    const { data } = await c.auth.mfa.listFactors();
+    const faktoren = (data?.totp || []).filter((f) => f.status === 'verified');
+    let letzter = null;
+    for (const f of faktoren) {
+      const { error } = await c.auth.mfa.challengeAndVerify({ factorId: f.id, code: S ? S.totpNormal(code) : code });
+      if (!error) {
+        const { data: neu } = await c.auth.getSession();
+        sitzung = neu?.session || sitzung;
+        if (sitzung) kontoSichern(sitzung);
+        return { ok: true, fehler: null };
+      }
+      letzter = error.message;
+    }
+    return { ok: false, grund: 'zwei_faktor', fehler: S ? S.mfaFehler(letzter) : letzter || 'Der Code stimmt nicht.' };
+  }
+
+  async function passwortAendern(bisher, neu, code) {
     const c = await aufbauen();
     if (!c) return { ok: false, fehler: 'Anmeldung ist nicht eingerichtet.' };
 
@@ -652,17 +701,10 @@
     if (regel) return { ok: false, fehler: regel };
     if (bisher === neu) return { ok: false, fehler: 'Das ist dein bisheriges Passwort.' };
 
-    const mail = sitzung?.user?.email;
-    if (!mail) return { ok: false, fehler: 'Bitte melde dich neu an.' };
-
-    const pruefung = await captcha();
-    if (pruefung.fehler) return { ok: false, fehler: pruefung.fehler };
-    const { error: fehlerAnmeldung } = await c.auth.signInWithPassword({
-      email: mail,
-      password: bisher,
-      options: { captchaToken: pruefung.token },
-    });
-    if (fehlerAnmeldung) return { ok: false, fehler: 'Das bisherige Passwort stimmt nicht.' };
+    const bestaetigt = await passwortBestaetigen(bisher, code);
+    if (!bestaetigt.ok) {
+      return { ...bestaetigt, fehler: bestaetigt.grund === 'passwort' ? 'Das bisherige Passwort stimmt nicht.' : bestaetigt.fehler };
+    }
 
     const { error } = await c.auth.updateUser({ password: neu });
     if (error) return { ok: false, fehler: uebersetze(error.message) };
@@ -683,6 +725,8 @@
     passwortAendern,
     // Für Neuanmeldungen außerhalb dieser Datei (Spenden-PIN, Konto löschen).
     captcha,
+    passwortBestaetigen,
+    zweiterFaktor,
     benutzernameFrei,
     nummerFrei,
     benutzernameAendern,

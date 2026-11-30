@@ -1,5 +1,6 @@
 import React, { useEffect, useCallback, useContext, useRef, useState } from 'react';
-import { AppState, Modal, StatusBar, StyleSheet, View } from 'react-native';
+import { AppState, StatusBar, StyleSheet, View } from 'react-native';
+import { Modal } from './components/SperrModal';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AuthContext, AuthProvider } from './contexts/AuthContext';
 import { ThemeProvider } from './contexts/ThemeContext';
@@ -23,6 +24,8 @@ import { useAktionen } from './lib/useAktionen';
 import { kommentarOrt, ladeCommunityZuUnterthema, ladeEinstellungen, ladeMitteilungen } from './lib/daten';
 import { KontoWechsel } from './components/KontoWechsel';
 import { KontoFreigabe } from './components/KontoFreigabe';
+import { ZweiFaktorSperre } from './components/ZweiFaktorSperre';
+import { Bildschirmsperre } from './components/Bildschirmsperre';
 import { NeueBedingungen } from './components/NeueBedingungen';
 import { TabBar } from './components/TabBar';
 import { INSEL_ABSTAND, INSEL_HOEHE, TopSwitcher } from './components/TopSwitcher';
@@ -3033,7 +3036,9 @@ const Root = () => {
 
   // Angemeldet heißt noch nicht freigegeben: Kinderkonten warten auf die
   // Zustimmung eines Elternteils (Schema 52, components/KontoFreigabe.tsx).
+  // E16-4 / 4.7: Face ID, Touch ID oder Gerätecode, wenn „Bildschirmsperre“ an ist.
   return isLoggedIn ? (
+    <Bildschirmsperre>
     <KontoFreigabe>
       {/* Kasten RS 7: geltender Fassung der Bedingungen zugestimmt (Schema 106). */}
       <NeueBedingungen>
@@ -3046,6 +3051,7 @@ const Root = () => {
         </View>
       </NeueBedingungen>
     </KontoFreigabe>
+    </Bildschirmsperre>
   ) : (
     <LoginScreen />
   );
@@ -3055,6 +3061,11 @@ const App = () => (
   <SafeAreaProvider>
     <SupabaseProvider>
       <AuthProvider>
+        {/*
+          E16-4: Zwei-Faktor-Code und abgemeldete Geräte vor allem, was lädt
+          (Schema 141). Einstellungen und Daten bauen sich erst nach dem Code auf.
+        */}
+        <ZweiFaktorSperre>
         <EinstellungenProvider>
           <ThemeProvider>
             <UploadAnzeige />
@@ -3074,6 +3085,7 @@ const App = () => (
             </FarbfilterProvider>
           </ThemeProvider>
         </EinstellungenProvider>
+        </ZweiFaktorSperre>
       </AuthProvider>
     </SupabaseProvider>
   </SafeAreaProvider>

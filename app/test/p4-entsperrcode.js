@@ -69,12 +69,17 @@ function teilA() {
   const formular = lies('app/components/FormularSheet.tsx');
   pruefe('App: Sperre prüft mit dem Baustein, kein Ziffernzwang mehr',
     /Bildschirmzeit\.entsperrcodePruefen\(code\)/.test(sperre) && !/\\d\{4,8\}/.test(sperre) && /slice\(0, Bildschirmzeit\.ENTSPERRCODE_MAX\)/.test(sperre));
-  pruefe('App: Einstellungen nutzen Regel und verdeckte Felder',
-    /Bildschirmzeit\.entsperrcodePruefen\(w\.code\)/.test(settings) && (settings.match(/typ: 'geheim'/g) || []).length === 3);
+  // Seit Kasten 4 (E16-4): eigenes Blatt nach dem Schrittschema, Regel über gemeinsam/sicherheit.js.
+  const blatt = lies('app/components/SicherheitscodeSheet.tsx');
+  const felder = lies('app/components/GeheimnisFelder.tsx');
+  const sicherheit = lies('gemeinsam/sicherheit.js');
+  pruefe('App: Entsperrcode-Blatt nutzt die Regel und verdeckte Felder',
+    /Bildschirmzeit\.entsperrcodePruefen\(w\)/.test(sicherheit) && /Sicherheit\.neuPruefe\(zielArt, neu, wdh\)/.test(blatt) && /secureTextEntry=\{!sichtbar\}/.test(felder) && /aktion: 'entsperrcode'/.test(settings));
   pruefe('App: FormularSheet kennt typ „geheim“ (secureTextEntry)', /secureTextEntry=\{f\.typ === 'geheim'\}/.test(formular));
   const web = lies('web/public/app.js');
+  const webBlatt = lies('web/public/sicherheit-web.js');
   pruefe('Website: Sperre und Einstellungen prüfen mit dem Baustein',
-    /BZ\.entsperrcodePruefen\(code\)/.test(web) && /BZ\.entsperrcodePruefen\(w\.code\)/.test(web) && !/\^\\d\{4,8\}\$/.test(web));
+    /BZ\.entsperrcodePruefen\(code\)/.test(web) && /S\.neuPruefe\(za, neu, wdh\)/.test(webBlatt) && !/\^\\d\{4,8\}\$/.test(web));
   pruefe('Website: kein „4 bis 8 Ziffern“ mehr', !/4 bis 8 Ziffern/.test(web) && !/4 bis 8 Ziffern/.test(settings));
 }
 
@@ -99,36 +104,33 @@ async function teilB() {
     await seite.waitForSelector('[data-area="settings"]', { timeout: 15000 });
     await seite.click('[data-area="settings"]');
     await seite.waitForTimeout(600);
+    // Seit Kasten 4 (E16-4): Blatt mit Schritten statt Formular mit Auswahl.
     await seite.click('[data-setting="Sicherheits-/Entsperrcode"]');
-    await seite.waitForSelector('#f_code');
-    await seite.click('[data-feldwahl="art"][data-wert="Eigener Code"]'); // E16-1.5: Kreiszeilen
-    const typen = await seite.$$eval('#f_code, #f_wdh, #f_bisher', (els) => els.map((e) => e.type));
-    pruefe('Einstellungen: drei Felder verdeckt (password)', typen.length === 3 && typen.every((t) => t === 'password'), typen.join(','));
-    const label = await seite.evaluate(() => document.querySelector('#f_code')?.closest('.sheet__field')?.textContent || '');
-    pruefe('Einstellungen: Beschriftung nennt die neue Regel', /Mindestens 4 Zeichen/.test(label), label.trim().slice(0, 120));
+    await seite.waitForSelector('[data-geheim-aktion="code_setzen"]');
+    await seite.click('[data-geheim-aktion="code_setzen"]');
+    await seite.waitForSelector('#gNeu');
+    const typen = await seite.$$eval('#gNeu, #gWdh', (els) => els.map((e) => e.type));
+    pruefe('Einstellungen: beide Felder verdeckt (password)', typen.length === 2 && typen.every((t) => t === 'password'), typen.join(','));
+    const label = await seite.evaluate(() => document.querySelector('[data-geheim-pruef]')?.textContent || '');
+    pruefe('Einstellungen: Prüfliste nennt die neue Regel', /Mindestens 4 Zeichen/.test(label), label.trim().slice(0, 120));
 
-    const blattFehler = () => seite.evaluate(() => {
-      const f = document.querySelector('#formFehler');
-      if (f && !f.hidden && f.textContent.trim()) return f.textContent;
-      const t = document.querySelector('#toast');
-      return t && !t.hidden ? t.textContent : '';
-    });
-    await seite.fill('#f_code', 'ab!');
-    await seite.fill('#f_wdh', 'ab!');
-    await seite.click('#formOk');
-    await seite.waitForTimeout(400);
+    const blattFehler = () => seite.evaluate(() => document.querySelector('[data-geheim-meldung]')?.textContent || '');
+    await seite.fill('#gNeu', 'ab!');
+    await seite.fill('#gWdh', 'ab!');
+    await seite.press('#gWdh', 'Enter');
+    await seite.waitForTimeout(300);
     pruefe('Einstellungen: 3 Zeichen → „mindestens 4 Zeichen“ im Blatt', /mindestens 4 Zeichen/.test(await blattFehler()), await blattFehler());
-    await seite.fill('#f_code', 'ä'.repeat(40));
-    await seite.fill('#f_wdh', 'ä'.repeat(40));
-    await seite.click('#formOk');
-    await seite.waitForTimeout(400);
+    await seite.fill('#gNeu', 'ä'.repeat(40));
+    await seite.fill('#gWdh', 'ä'.repeat(40));
+    await seite.press('#gWdh', 'Enter');
+    await seite.waitForTimeout(300);
     pruefe('Einstellungen: 40 Umlaute → „zu lang“ schon vor Supabase', /zu lang/.test(await blattFehler()), await blattFehler());
     const vorher = aufrufe.filter((a) => a.pfad === '/api/entsperrcode').length;
     pruefe('Einstellungen: abgelehnte Eingaben schicken nichts', vorher === 0, String(vorher));
-    await seite.fill('#f_code', 'Pa ß!9');
-    await seite.fill('#f_wdh', 'Pa ß!9');
+    await seite.fill('#gNeu', 'Pa ß!9');
+    await seite.fill('#gWdh', 'Pa ß!9');
     if (process.env.BILDER) await seite.screenshot({ path: path.join(process.env.BILDER, 'p4-einstellungen-code.png') });
-    await seite.click('#formOk');
+    await seite.click('#gSpeichern');
     await seite.waitForTimeout(800);
     const gesendet = aufrufe.filter((a) => a.pfad === '/api/entsperrcode');
     const body = gesendet.length ? JSON.parse(gesendet[0].body || '{}') : {};

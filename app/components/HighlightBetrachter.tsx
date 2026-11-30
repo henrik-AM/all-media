@@ -15,7 +15,8 @@
  */
 
 import React from 'react';
-import { Modal } from 'react-native';
+import {} from 'react-native';
+import { Modal } from './SperrModal';
 import { StoryViewerScreen, HighlightModus } from '../screens/messenger/StoryViewerScreen';
 import { useAktionen } from '../lib/useAktionen';
 import { Story } from '../types';
