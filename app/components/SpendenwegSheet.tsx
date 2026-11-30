@@ -221,6 +221,12 @@ export const SpendenwegSheet = ({ visible, anfrage, bereich, onFertig }: Props) 
       setAnbieter(null);
       setGewaehlt(m.id);
       const neu = await laden(false);
+      if (anfrage && !neu) {
+        // R3: gespeichert, aber die Liste fehlt — nicht still weiter, sondern neu laden lassen.
+        setAnsicht('ladefehler');
+        setMeldung(Zahlung.NACHLADEN_TEXT);
+        return;
+      }
       if (anfrage) {
         const st = status ?? (await A.spendenStatus(supabase));
         zu(st.gesetzt ? 'bestaetigen' : 'code');
@@ -231,6 +237,8 @@ export const SpendenwegSheet = ({ visible, anfrage, bereich, onFertig }: Props) 
       }
     } catch (e: any) {
       setMeldung(Zahlung.speicherFehlerText(e));
+      // R3: bei Zeitüberschreitung die Liste neu holen — vielleicht ist sie doch angekommen.
+      if (/timeout|fetch|Network/i.test(String(e?.message || ''))) laden(false);
     } finally {
       setArbeitet(false);
     }
@@ -336,6 +344,9 @@ export const SpendenwegSheet = ({ visible, anfrage, bereich, onFertig }: Props) 
     }
     setLoeschFrage(null);
     try {
+      // R3: sonst macht der Auslöser evtl. eine abgelaufene Karte zum Standard.
+      const vorher = Zahlung.vorherUmstellen(methoden.find((m) => m.id === id), methoden);
+      if (vorher) await A.zahlungsmethodeStandard(supabase, vorher);
       await A.zahlungsmethodeLoeschen(supabase, id);
       const neu = await laden(false);
       if (ansicht === 'detail') zu(start);

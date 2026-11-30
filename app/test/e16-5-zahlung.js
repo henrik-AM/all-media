@@ -93,7 +93,7 @@ function teilA() {
     JSON.stringify(Zahlung.anbieterAuswahl({ os: 'ios' }).map((a) => a.verfuegbar)) === '[true,true,false,true]');
   pruefe('Fehlertexte: Grenze, Netz, CHECK, Rechte, sonst — jeweils „nichts gespeichert“ bzw. Handlung',
     /zehn/.test(Zahlung.speicherFehlerText({ message: 'Höchstens zehn Zahlungsmethoden' })) &&
-      /Verbindung/.test(Zahlung.speicherFehlerText({ message: 'TypeError: Failed to fetch' })) &&
+      /Keine Antwort/.test(Zahlung.speicherFehlerText({ message: 'TypeError: Failed to fetch' })) &&
       /nichts/.test(Zahlung.speicherFehlerText({ code: '23514', message: 'x' })) &&
       /darf/.test(Zahlung.speicherFehlerText({ code: '42501', message: 'x' })) &&
       /nichts/.test(Zahlung.speicherFehlerText(null)));
@@ -104,6 +104,11 @@ function teilA() {
   pruefe('Ablaufdatum: „12/30“, „12-30“, „12.30“, „1230“, „12 / 30“ gelten; „13/30“ nicht',
     ['12/30', '12-30', '12.30', '1230', '12 / 30'].every((x) => JSON.stringify(Zahlung.ablaufLesen(x)) === '{"monat":12,"jahr":2030}') && Zahlung.ablaufLesen('13/30') === null);
   pruefe('Abgelaufene Karte: Verwendung „nicht nutzbar“', Zahlung.methodeDetails(alt, jetzt).some((z) => z.label === 'Verwendung' && /nicht nutzbar/.test(z.wert)));
+  pruefe('Nachfolger beim Entfernen: jüngste nutzbare, nicht die jüngste abgelaufene (R3)',
+    Zahlung.nachfolger(karte, [karte, pp, { ...alt, created_at: '2026-11-20T00:00:00Z' }], jetzt)?.id === 'p' &&
+      Zahlung.vorherUmstellen(karte, [karte, pp, { ...alt, created_at: '2026-11-20T00:00:00Z' }]) === 'p' &&
+      Zahlung.vorherUmstellen(karte, [karte, pp]) === null);
+  pruefe('Zeitüberschreitung behauptet nicht „nichts gespeichert“ (R3)', !/Nichts wurde gespeichert/.test(Zahlung.speicherFehlerText({ message: 'timeout' })));
   pruefe('Nur abgelaufene Karte: nichts vorgewählt', Zahlung.vorwahl([{ ...alt, standard: true }], jetzt) === null);
   pruefe('Vorwahl beim Spenden überspringt eine abgelaufene Standardkarte',
     Zahlung.vorwahl([{ ...alt, standard: true }, pp], jetzt) === 'p' && Zahlung.vorwahl([karte, pp], jetzt) === 'k' && !Zahlung.nutzbar(alt, jetzt));
