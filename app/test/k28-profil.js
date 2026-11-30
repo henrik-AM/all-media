@@ -220,6 +220,21 @@ async function teilBC() {
     const anPartner = await pruefAnmelden(anderer, { email: KONTENPOOL.partner, password: TESTKONTO_PASS });
     if (anPartner.error) throw anPartner.error;
     if (anPartner.data.user.id !== KONTENPOOL.partnerId) throw new Error('Partnerkonto gehört nicht zum belegten Platz');
+    // Rest eines abgebrochenen früheren Laufs (eigener Testupload) ist kein
+    // Ausgangswert: 28.11. blieb so ein Bild an @prueflauf4 hängen, jeder
+    // spätere Lauf schrieb es als „vorigen Wert" zurück, und der Prüfbrowser
+    // brach 32 fremde Läufe ab (Cloud-Medium). Erst aufräumen, dann prüfen.
+    const rest = String(vorher || '').match(new RegExp(`(avatars/${meineId}-\\d{13}-[a-z0-9]{4,32}\\.(?:png|jpe?g|webp))(?:\\?|$)`, 'i'));
+    if (rest) {
+      const weg = await page.evaluate((pfad) =>
+        fetch('/api/eigene/profilbild', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: null }) })
+          .then((r) => r.json())
+          .then((a) => (a.ok ? fetch('/api/medien/loeschen', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pfad }) }).then((r) => r.json()) : a)),
+        rest[1]);
+      if (!weg.ok) throw new Error('Altes Testprofilbild nicht entfernt: ' + (weg.error || JSON.stringify(weg)));
+      console.log('  Altes eigenes Testprofilbild entfernt: ' + rest[1]);
+      vorher = null;
+    }
   } catch (e) {
     // Ohne bestätigten Ausgangswert und beide Konten keinen Upload anfangen.
     pruefe('Zwei Testkonten und ursprüngliches Profilbild verfügbar', false, e.message);
