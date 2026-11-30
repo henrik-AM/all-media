@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Dimensions, Image, Linking, Modal, ScrollView, StyleSheet, View, type ScrollViewInstance } from 'react-native';
+import { Dimensions, Image, Linking, ScrollView, StyleSheet, View, type ScrollViewInstance } from 'react-native';
 import { Text } from '../../components/AppText';
+import { Modal } from '../../components/SperrModal';
 import { KarteWeb, KartenSteuerung, Pin as KartenPin } from '../../components/KarteWeb';
 import { Druck } from '../../components/Druck';
 import Ionicons from '@expo/vector-icons/Ionicons';

@@ -14,6 +14,11 @@ import { AuthContext } from '../../contexts/AuthContext';
 import { useProfil } from '../../contexts/ProfilContext';
 import { EinstellungSheet, ListenZeile } from '../../components/EinstellungSheet';
 import { FormularSheet } from '../../components/FormularSheet';
+import { SicherheitscodeSheet, type GeheimnisArt } from '../../components/SicherheitscodeSheet';
+import { ZweiFaktorSheet } from '../../components/ZweiFaktorSheet';
+import { GeraeteSheet } from '../../components/GeraeteSheet';
+import { entsperrenFragen, sperreMoeglich } from '../../components/Bildschirmsperre';
+import { sperreLokalSetzen, useSperreLokal } from '../../lib/sperre';
 import { MeldenSheet } from '../../components/MeldenSheet';
 import { KontostatusSheet, KontostatusAnsicht } from '../../components/KontostatusSheet';
 import { KontoLoeschenSheet } from '../../components/KontoLoeschenSheet';
@@ -43,16 +48,16 @@ import {
   verlaufZeile,
   verlaufZeit,
 } from '../../lib/aktionen';
-import { PASSWORT_REGEL, passwortAendern, passwortPruefen } from '../../lib/supabaseAuth';
 import { BildschirmzeitSheet, BzAnsicht } from '../../components/BildschirmzeitSheet';
 import { useBildschirmzeit } from '../../contexts/BildschirmzeitContext';
-import { Bildschirmzeit, bzMeldung, entsperrcodeEntfernen, entsperrcodeSetzen } from '../../lib/bildschirmzeit';
+import { Bildschirmzeit } from '../../lib/bildschirmzeit';
 import { KONTAKTE_SCHLUESSEL, kontakteEntfernen, kontakteErlauben } from '../../lib/kontakte';
 
 // Dieselbe Regel wie auf der Website — siehe gemeinsam/telefon.js.
 const Telefon = require('../../../gemeinsam/telefon') as typeof import('../../../gemeinsam/telefon');
 const Sichtbarkeit = require('../../../gemeinsam/sichtbarkeit') as typeof import('../../../gemeinsam/sichtbarkeit');
 const Farbfilter = require('../../../gemeinsam/farbfilter') as typeof import('../../../gemeinsam/farbfilter');
+const SicherheitTexte = require('../../../gemeinsam/sicherheit') as typeof import('../../../gemeinsam/sicherheit');
 const TELEFON_REGEL = Telefon.REGEL_TEXT;
 const telefonPruefen = Telefon.pruefe;
 
@@ -106,7 +111,12 @@ interface Item {
   sichtbar?: SichtbarkeitBereich;
   info?: string;
   bestaetigen?: string;
-  aktion?: 'profilseite' | 'sicherung' | 'einladen' | 'alter' | 'datenauskunft' | 'passwort' | 'telefon' | 'spendencode' | 'zahlungsmethoden' | 'lenkung' | 'farbfilter' | 'schriftgroesse' | 'entsperrcode' | 'problem' | 'meinemeldungen' | 'kontostatus' | 'kontoLoeschen' | 'engefreunde';
+  aktion?: 'profilseite' | 'sicherung' | 'einladen' | 'alter' | 'datenauskunft' | 'passwort' | 'telefon' | 'spendencode' | 'zahlungsmethoden' | 'lenkung' | 'farbfilter' | 'schriftgroesse' | 'entsperrcode' | 'problem' | 'meinemeldungen' | 'kontostatus' | 'kontoLoeschen' | 'engefreunde' | 'zweifaktor' | 'geraete';
+  /**
+   * Einstellungen 16.11., Q29/Q30 (Kasten 4.7): kleines „i“ im Kreis neben
+   * der Beschriftung, das kurz erklärt, was der Punkt tut.
+   */
+  erklaerung?: string;
   /** Kasten RS 1: öffnet einen Rechtstext (gemeinsam/rechtstexte.js). */
   rechtstext?: string;
   /** Kasten 22: öffnet das Bildschirmzeit-Blatt auf dieser Unterseite. */
@@ -193,44 +203,16 @@ const SECTIONS: Section[] = [
         label: 'Sicherheits-/Entsperrcode',
         icon: 'lock-closed-outline',
         /*
-         * Kasten 22: bis hierher meldete das Formular „Code gesetzt" und
-         * speicherte nichts. Jetzt geht der Code als bcrypt-Hash nach
-         * Supabase (entsperrcode_setzen) und entsperrt die Bildschirmzeit.
-         * Steht schon einer, braucht es den bisherigen — oder eine frische
-         * Anmeldung mit Passwort.
+         * Einstellungen 16.11., Q12/Q14 (Kasten 4.1–4.3): eigenes Blatt nach
+         * demselben Schema wie Spenden-PIN und Passwort — Stand, Kopplung mit
+         * der Spenden-PIN, „Code ändern“ in zwei Schritten (bisheriger, dann
+         * neuer + Wiederholung). Das Dauerfeld „Bisheriger eigener Code
+         * (falls schon einer gesetzt ist)“ ist weg (components/SicherheitscodeSheet.tsx).
          */
-        /*
-         * Schema 87 (Henrik 09.10.2026): „gleicher Code wie Spenden-Code,
-         * außer Nutzer entscheidet sich aktiv dagegen". Vorgabe ist die
-         * Spenden-PIN; „Eigener Code" ist die aktive Entscheidung dagegen.
-         * Zurück zur Spenden-PIN nimmt den eigenen Code weg
-         * (entsperrcode_entfernen). Gleiche Felder in web/public/app.js.
-         */
-        eingabe: [
-          {
-            key: 'art',
-            label: 'Welcher Code entsperrt die Bildschirmzeit?',
-            typ: 'auswahl',
-            auswahl: Bildschirmzeit.TEXTE.codeArten,
-          },
-          // Henrik, 17.10.2026: mindestens 4 Zeichen, sonst frei (Ziffern,
-          // Buchstaben, Sonderzeichen). Regel in gemeinsam/bildschirmzeit.js.
-          { key: 'code', label: `Eigener Code (${Bildschirmzeit.ENTSPERRCODE_REGEL})`, typ: 'geheim' },
-          { key: 'wdh', label: 'Eigenen Code wiederholen', typ: 'geheim' },
-          { key: 'bisher', label: 'Bisheriger eigener Code (falls schon einer gesetzt ist)', typ: 'geheim' },
-        ],
         aktion: 'entsperrcode',
-        pruefen: (w) =>
-          w.art !== Bildschirmzeit.TEXTE.codeArten[1]
-            ? null
-            : Bildschirmzeit.entsperrcodePruefen(w.code)
-            ? Bildschirmzeit.entsperrcodePruefen(w.code)
-            : w.code !== w.wdh
-            ? 'Die beiden Eingaben stimmen nicht überein'
-            : null,
-        fertig: 'Code gesetzt',
       },
-      { label: 'Geräteverknüpfung', icon: 'phone-portrait-outline', liste: 'geraete' },
+      // Kasten 4.6: echte Anmeldungen statt zweier fester Zeilen (components/GeraeteSheet.tsx).
+      { label: 'Geräteverknüpfung', icon: 'phone-portrait-outline', aktion: 'geraete' },
     ],
   },
   {
@@ -271,23 +253,16 @@ const SECTIONS: Section[] = [
       {
         label: 'Passwort ändern',
         icon: 'key-outline',
-        eingabe: [
-          { key: 'alt', label: 'Bisheriges Passwort', pflicht: true },
-          { key: 'neu', label: 'Neues Passwort', platzhalter: PASSWORT_REGEL, pflicht: true },
-          { key: 'wdh', label: 'Neues Passwort wiederholen', pflicht: true },
-        ],
-        pruefen: (w) =>
-          passwortPruefen(w.neu) ??
-          (w.neu !== w.wdh ? 'Die beiden Eingaben stimmen nicht überein' : null),
+        // Kasten 4.4 (Q21): dasselbe Schrittschema wie die Codes.
         aktion: 'passwort',
-        fertig: 'Passwort geändert — auf deinen anderen Geräten bist du jetzt abgemeldet',
       },
       /*
        * Kasten RS 1 (L11, § 5 UWG): die Wahl „Per SMS / Über eine App“ wurde
        * gespeichert und wirkte nie. Bis es eine echte zweite Stufe gibt, sagt
        * der Punkt das — er bleibt, weil der Prototyp ihn hier vorsieht.
        */
-      { label: 'Zwei-Faktor-Anmeldung', icon: 'shield-checkmark-outline', info: 'Noch nicht verfügbar. Bis dahin schützt dein Passwort das Konto — wir prüfen es beim Festlegen gegen bekannte Datenlecks.' },
+      // Kasten 4.5 (Q22): einrichtbar und bei der Anmeldung wirksam (Schema 141).
+      { label: 'Zwei-Faktor-Anmeldung', icon: 'shield-checkmark-outline', aktion: 'zweifaktor' },
       /*
        * Artikel 15 und 20 DSGVO: jeder darf seine Daten sehen und
        * mitnehmen. Fuer eine App, die live gehen soll, ist das keine
@@ -320,8 +295,8 @@ const SECTIONS: Section[] = [
        * löscht die gespeicherten Nummern in Supabase. Gleicher Punkt auf der
        * Website, die aber nur ausschalten kann.
        */
-      { label: 'Kontakte abgleichen', icon: 'people-circle-outline', toggle: 'kontakteAbgleich' },
-      { label: 'Bildschirmsperre', icon: 'finger-print-outline', toggle: 'bildschirmsperre' },
+      { label: 'Kontakte abgleichen', icon: 'people-circle-outline', toggle: 'kontakteAbgleich', erklaerung: SicherheitTexte.INFO.kontakteAbgleich },
+      { label: 'Bildschirmsperre', icon: 'finger-print-outline', toggle: 'bildschirmsperre', erklaerung: SicherheitTexte.INFO.bildschirmsperre },
     ],
   },
   {
@@ -384,7 +359,7 @@ const SECTIONS: Section[] = [
     title: 'Videos',
     items: [
       { label: 'Privates Profil', icon: 'lock-closed-outline', toggle: 'videoPrivate' },
-      SPENDENCODE,
+      // Q55 (Kasten 4.1): Spenden-PIN steht kontoweit unter Allgemein, hier nicht doppelt.
       { label: 'Insights', icon: 'compass-outline', liste: 'insights' },
       { label: 'Enge Freunde', icon: 'people-outline', aktion: 'engefreunde' },
       { label: 'Instants empfangen', icon: 'camera-outline', toggle: 'instantsEmpfangen' },
@@ -551,23 +526,17 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
   const [kontostatus, setKontostatus] = useState<KontostatusAnsicht | null>(null);
   // Kasten RS 2: Konto löschen.
   const [kontoLoeschenOffen, setKontoLoeschenOffen] = useState(false);
+  // Kasten 4 (E16-4): Spenden-PIN/Entsperrcode/Passwort, Zwei-Faktor, Geräte.
+  const [geheimnis, setGeheimnis] = useState<GeheimnisArt | null>(null);
+  const [zweiFaktorOffen, setZweiFaktorOffen] = useState(false);
+  const [geraeteOffen, setGeraeteOffen] = useState(false);
+  const [erklaerung, setErklaerung] = useState<{ titel: string; text: string } | null>(null);
+  // R2: wirksamer Wert der Bildschirmsperre auf diesem Gerät.
+  const sperreLokal = useSperreLokal();
 
   /** Inhalt der Listen-Punkte. Alles kommt aus dem echten Zustand. */
   const listeVon = (art: string): { zeilen: ListenZeile[]; leer: string; fehler?: boolean } => {
-    /*
-     * Kasten RS 1 (L11): hier standen „All Media Web — zuletzt heute“ und ein
-     * Knopf „Gerät verknüpfen“, beide fest im Quelltext. Verknüpfen gibt es
-     * noch nicht; die Liste sagt das, statt ein Gerät zu erfinden.
-     */
-    if (art === 'geraete') {
-      return {
-        leer: '',
-        zeilen: [
-          { text: 'Dieses Gerät', neben: 'gerade aktiv' },
-          { text: 'Weitere Geräte verknüpfen', neben: 'noch nicht verfügbar' },
-        ],
-      };
-    }
+    // Geräte: seit Kasten 4 eigenes Blatt mit echten Sitzungen (GeraeteSheet).
     if (art === 'blockiert') {
       const ids = Object.keys(alleNutzer).filter((id) => istBlockiert(id));
       return { leer: 'Du hast niemanden blockiert.', zeilen: ids.map((id) => ({ text: alleNutzer[id].name, neben: 'blockiert' })) };
@@ -763,7 +732,12 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
     if (item.aktion === 'meinemeldungen') return setKontostatus('meine');
     if (item.aktion === 'kontostatus') return setKontostatus('kontostatus');
     if (item.aktion === 'kontoLoeschen') return setKontoLoeschenOffen(true);
-    if (item.aktion === 'spendencode') return spendenweg.verwalten('code', thema);
+    // Kasten 4: eigene Blätter für Spenden-PIN, Entsperrcode, Passwort, 2FA, Geräte.
+    if (item.aktion === 'spendencode') return setGeheimnis('spendenpin');
+    if (item.aktion === 'entsperrcode') return setGeheimnis('entsperrcode');
+    if (item.aktion === 'passwort') return setGeheimnis('passwort');
+    if (item.aktion === 'zweifaktor') return setZweiFaktorOffen(true);
+    if (item.aktion === 'geraete') return setGeraeteOffen(true);
     if (item.aktion === 'zahlungsmethoden') return spendenweg.verwalten('methoden', thema);
     if (item.aktion === 'farbfilter') return setFarbfilterOffen(true);
     if (item.aktion === 'schriftgroesse') return setSchriftgroesseOffen(true);
@@ -1202,7 +1176,13 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
                   : item.bz
                   ? bzText(item.bz)
                   : '';
-                const schalterAn = item.toggle ? (item.toggle === 'theme' ? isDark : schalter(item.toggle)) : false;
+                const schalterAn = item.toggle
+                  ? item.toggle === 'theme'
+                    ? isDark
+                    : item.toggle === 'bildschirmsperre'
+                      ? sperreLokal === 'an' || schalter('bildschirmsperre')
+                      : schalter(item.toggle)
+                  : false;
                 const gesperrt = item.toggle === 'theme' && (themeSchreibt || einstellungen === null);
                 const umlegen = (next: boolean) => {
                         if (item.toggle === 'theme') {
@@ -1225,6 +1205,37 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
                               await einstellungSetzen(KONTAKTE_SCHLUESSEL, 'aus');
                               onNotice(weg ? 'Abgeglichene Nummern gelöscht' : 'Löschen hat nicht geklappt');
                             }
+                          })();
+                          return;
+                        }
+                        /*
+                         * Kasten 4.7: Einschalten nur, wenn dieses Gerät prüfen
+                         * kann und die Prüfung einmal klappt — sonst sperrte
+                         * man sich mit einem Schalter aus, den man nicht testet.
+                         */
+                        if (item.toggle === 'bildschirmsperre') {
+                          /*
+                           * R2 (Befunde 2, 3): gilt je Gerät. Ein- UND Ausschalten
+                           * nur nach Gerätecode; auf dem Gerät gespeichert wird erst
+                           * nach bestätigter Wirkung (Konto geschrieben).
+                           */
+                          void (async () => {
+                            if (next && !(await sperreMoeglich())) {
+                              return onNotice('Auf diesem Gerät ist kein Gerätecode eingerichtet — die Sperre hätte nichts zu prüfen.');
+                            }
+                            const r = await entsperrenFragen(next ? 'Bildschirmsperre einschalten' : 'Bildschirmsperre ausschalten');
+                            if (!r.ok) return r.fehler ? onNotice(r.fehler) : undefined;
+                            // R3 Befund 4: Erfolg erst melden, wenn auch dieses Gerät gespeichert hat.
+                            if (!next && user?.id) {
+                              const lokalOk = await sperreLokalSetzen(user.id, false).then(() => true, () => false);
+                              if (!lokalOk) return onNotice('Auf diesem Gerät ließ sich die Sperre nicht ausschalten. Versuch es noch einmal.');
+                            }
+                            if (!(await einstellungSetzen('bildschirmsperre', next ? 'an' : 'aus'))) return;
+                            if (next && user?.id) {
+                              const lokalOk = await sperreLokalSetzen(user.id, true).then(() => true, () => false);
+                              if (!lokalOk) return onNotice('Bildschirmsperre im Konto an — auf diesem Gerät gilt sie über das Konto.');
+                            }
+                            onNotice(next ? 'Bildschirmsperre an' : 'Bildschirmsperre aus');
                           })();
                           return;
                         }
@@ -1252,9 +1263,26 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
                       <Ionicons name={item.icon} size={17} color={item.gefahr ? colors.danger : colors.brand} />
                     </View>
                     <View style={[styles.itemInnen, nr < punkte.length - 1 && styles.itemTrenner]}>
-                      <Text style={[styles.itemLabel, item.gefahr && styles.danger]} numberOfLines={2}>
-                        {item.label}
-                      </Text>
+                      <View style={styles.itemLabelReihe}>
+                        <Text style={[styles.itemLabel, item.gefahr && styles.danger]} numberOfLines={2}>
+                          {item.label}
+                        </Text>
+                        {!!item.erklaerung && (
+                          <Druck
+                            onPress={() => {
+                              setBlattThema(section.title);
+                              setErklaerung({ titel: item.label, text: item.erklaerung! });
+                            }}
+                            hitSlop={10}
+                            style={styles.infoI}
+                            accessibilityRole="button"
+                            accessibilityLabel={`Was bedeutet ${item.label}?`}
+                            testID={`info-${item.toggle ?? item.label}`}
+                          >
+                            <Ionicons name="information-circle-outline" size={18} color={colors.text3} />
+                          </Druck>
+                        )}
+                      </View>
                       {item.toggle ? (
                         <Schalter
                           value={schalterAn}
@@ -1364,6 +1392,12 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
       )}
       {schriftgroesseOffen && <SchriftgroesseSheet onClose={() => setSchriftgroesseOffen(false)} />}
       {bzOffen && <BildschirmzeitSheet ansicht={bzOffen} onClose={() => setBzOffen(null)} />}
+      {geheimnis && <SicherheitscodeSheet art={geheimnis} onClose={() => setGeheimnis(null)} onNotice={onNotice} />}
+      {zweiFaktorOffen && <ZweiFaktorSheet onClose={() => setZweiFaktorOffen(false)} />}
+      {geraeteOffen && <GeraeteSheet onClose={() => setGeraeteOffen(false)} />}
+      {erklaerung && (
+        <EinstellungSheet titel={erklaerung.titel} info={erklaerung.text} onClose={() => setErklaerung(null)} />
+      )}
 
       {offen?.eingabe && (
         <FormularSheet
@@ -1371,11 +1405,6 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
           title={offen.label}
           felder={offen.eingabe}
           knopf="Speichern"
-          vorbelegung={
-            offen.aktion === 'entsperrcode'
-              ? { art: Bildschirmzeit.TEXTE.codeArten[bz.stand?.eigene_art === 'eigen' ? 1 : 0] }
-              : undefined
-          }
           onClose={() => setOffen(null)}
           onSubmit={(werte) => {
             const fehler = offen.pruefen?.(werte);
@@ -1409,16 +1438,6 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
             }
 
             /*
-             * Das Passwort wirklich aendern.
-             *
-             * Bis zum 07.09.2026 endete dieses Formular hier mit
-             * „Passwort geändert" — und nichts davon erreichte Supabase. Beim
-             * naechsten Anmelden galt das alte weiter. Wie bei der
-             * Altersangabe wird das Ergebnis nicht abgewartet, sondern
-             * nachgereicht; anders als dort ist der Fehlerfall aber laut, denn
-             * wer sein Passwort wechselt, muss wissen, ob es gilt.
-             */
-            /*
              * Die Telefonnummer wirklich speichern — in `profiles.phone`,
              * woraus die Kontaktinfo im Profil liest. Der Grund eines
              * Fehlschlags wird durchgereicht: "zu kurz" und "gehört schon zu
@@ -1433,33 +1452,7 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
               return null;
             }
 
-            if (offen.aktion === 'entsperrcode') {
-              if (!supabase) return 'Dafür musst du angemeldet sein';
-              void (async () => {
-                const eigener = werte.art === Bildschirmzeit.TEXTE.codeArten[1];
-                const a = eigener
-                  ? await entsperrcodeSetzen(supabase, werte.code, werte.bisher?.trim())
-                  : await entsperrcodeEntfernen(supabase, werte.bisher?.trim());
-                onNotice(
-                  !a.ok ? bzMeldung(a) : eigener ? 'Code gesetzt' : 'Die Spenden-PIN entsperrt jetzt die Bildschirmzeit'
-                );
-                if (a.ok) void bz.neuLaden();
-              })();
-              setOffen(null);
-              return null;
-            }
-
-            if (offen.aktion === 'passwort') {
-              const mail = user?.email ?? '';
-              if (!supabase || !mail) return 'Dafür musst du angemeldet sein';
-              void (async () => {
-                const ergebnis = await passwortAendern(supabase, mail, werte.alt, werte.neu);
-                onNotice(ergebnis.success ? (offen.fertig ?? 'Passwort geändert') : ergebnis.error ?? 'Das hat nicht geklappt');
-              })();
-              setOffen(null);
-              return null;
-            }
-
+            // Entsperrcode und Passwort: seit Kasten 4 eigene Blätter (SicherheitscodeSheet).
             onNotice(offen.fertig ?? 'Gespeichert');
             return null;
           }}
@@ -1613,7 +1606,10 @@ const styles = themenStyles((colors) => ({
     paddingVertical: 10,
   },
   itemTrenner: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
-  itemLabel: { flex: 1, ...typography.body, color: colors.text },
+  itemLabel: { flexShrink: 1, ...typography.body, color: colors.text },
+  // Kasten 4.7: Beschriftung + „i“ nebeneinander, die Reihe nimmt den Platz.
+  itemLabelReihe: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  infoI: { padding: 2 },
   itemValue: { ...typography.preview, color: colors.text3, maxWidth: '45%', textAlign: 'right' },
   danger: { color: colors.danger },
   abmeldenBlock: { marginTop: spacing.xxl },

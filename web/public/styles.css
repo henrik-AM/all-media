@@ -5756,3 +5756,59 @@ body:has(.erstellseite) .toast { bottom: calc(84px + env(safe-area-inset-bottom,
 .zm-angaben dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
 .sw-meldung { padding: 10px 16px 6px; }
 .sw-erfolg { color: var(--brand); font-weight: 600; }
+/* ------------------------------------------------------------------------
+ * Einstellungen 16.11., Kasten 4 (E16-4): ein Eingabeschema für Spenden-PIN,
+ * Entsperrcode, Passwort und Zwei-Faktor (sicherheit-web.js). Gegenstück:
+ * app/components/GeheimnisFelder.tsx.
+ * ------------------------------------------------------------------------ */
+.geheim { padding-bottom: 16px; }
+.geheim-laden { padding: 32px; text-align: center; color: var(--text-3); }
+.geheim-kopf { padding: 12px 20px 4px; display: flex; flex-direction: column; gap: 4px; }
+.geheim-kopf__schritt { font-size: 11.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--brand); }
+.geheim-kopf__titel { font-size: 20px; font-weight: 700; letter-spacing: -.4px; color: var(--text); }
+.geheim-kopf__text { font-size: 14px; color: var(--text-2); line-height: 1.4; }
+.geheim-feld { display: block; padding: 12px 20px 0; }
+.geheim-feld__label { display: block; font-size: 12.5px; font-weight: 500; color: var(--text-2); margin-bottom: 6px; }
+.geheim-feld__reihe { display: flex; align-items: center; border-radius: 12px; background: var(--surface-3); }
+.geheim-feld__eingabe { flex: 1 1 auto; min-width: 0; min-height: 46px; padding: 0 14px; border: 0; background: none; color: var(--text); font-size: 15px; }
+.geheim-feld__eingabe:focus { outline: none; }
+.geheim-feld__reihe:focus-within { box-shadow: 0 0 0 2px var(--brand); }
+.geheim-feld__auge { border: 0; background: none; color: var(--text-3); padding: 0 12px; min-height: 46px; cursor: pointer; display: grid; place-items: center; }
+.geheim-feld__auge svg { width: 20px; height: 20px; }
+.geheim-pruef { list-style: none; margin: 8px 20px 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.geheim-pruef li { font-size: 12.5px; color: var(--text-3); padding-left: 22px; position: relative; }
+.geheim-pruef li::before { content: ''; position: absolute; left: 0; top: 1px; width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid var(--text-3); }
+.geheim-pruef li.is-ok { color: var(--text-2); }
+.geheim-pruef li.is-ok::before { border-color: var(--success, #12A150); background: var(--success, #12A150); box-shadow: inset 0 0 0 3px var(--surface); }
+.geheim-meldung { margin: 12px 20px 0; font-size: 12.5px; text-align: center; color: var(--danger); min-height: 0; }
+.geheim-meldung:empty { display: none; }
+.geheim-meldung.is-gut { color: var(--brand); }
+.geheim-fuss { display: flex; flex-direction: column; gap: 4px; padding: 16px 20px 0; }
+.geheim-knopf { width: 100%; min-height: 48px; }
+.geheim-knopf:disabled { opacity: .5; cursor: default; }
+.geheim-leise { align-self: center; min-height: 40px; }
+.geheim-status { display: flex; align-items: center; gap: 12px; padding: 14px 16px; margin-top: 8px; }
+.geheim-status__icon { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--surface-3); color: var(--text-3); flex: 0 0 auto; }
+.geheim-status__icon.is-an { background: var(--brand); color: #fff; }
+.geheim-status__icon svg { width: 20px; height: 20px; }
+.geheim-status__text { display: flex; flex-direction: column; gap: 2px; font-size: 12.5px; color: var(--text-2); }
+.geheim-status__text strong { font-size: 16px; font-weight: 600; color: var(--text); }
+.geheim-gruppe { padding: 20px 28px 6px; font-size: 11.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--text-3); }
+.geheim-hinweis { margin-top: 8px; }
+.geheim-aktion { width: 100%; text-align: left; border: 0; cursor: pointer; }
+.geheim-aktion .item__label, .geraet .item__label { display: flex; flex-direction: column; gap: 2px; }
+.geheim-aktion__hinweis { font-size: 12.5px; color: var(--text-3); font-weight: 400; }
+.geheim-leer { padding: 14px 16px; font-size: 14px; color: var(--text-3); }
+.geheim-qr { display: flex; justify-content: center; padding: 12px 0 4px; }
+.geheim-qr img { background: #fff; border-radius: 12px; padding: 8px; }
+.geheim-schluessel { text-align: center; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 14px; color: var(--text-2); padding: 4px 20px; user-select: all; word-break: break-all; }
+.geheim-zeile-knoepfe { display: flex; justify-content: center; }
+.geheim-klein { font-size: 12.5px; margin-top: 12px; }
+.geraet .linkbtn.is-gefahr { color: var(--danger); }
+/* Info-i neben der Beschriftung (Kasten 4.7). */
+.einst-info { display: inline-grid; place-items: center; vertical-align: middle; margin-left: 6px; width: 22px; height: 22px; padding: 0; border: 0; background: none; color: var(--text-3); cursor: pointer; border-radius: 50%; }
+.einst-info svg { width: 17px; height: 17px; }
+.einst-info:hover, .einst-info:focus-visible { color: var(--brand); }
+
+/* E16-4 R1 Befund 6: Bildschirmsperre nur in der App einstellbar. */
+.switch.is-nurapp { opacity: .5; cursor: not-allowed; }

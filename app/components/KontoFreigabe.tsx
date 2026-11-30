@@ -1,6 +1,7 @@
 import React, { useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { AppState, Modal, ScrollView, View } from 'react-native';
+import { AppState, ScrollView, View } from 'react-native';
 import { Text, TextInput } from './AppText';
+import { Modal } from './SperrModal';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Druck } from './Druck';

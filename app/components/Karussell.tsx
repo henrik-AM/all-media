@@ -1,6 +1,7 @@
 import React,{useRef,useState} from 'react';
-import {View,Image,FlatList,Pressable,Modal,useWindowDimensions} from 'react-native';
+import { View, Image, FlatList, Pressable, useWindowDimensions } from 'react-native';
 import { Text } from './AppText';
+import { Modal } from './SperrModal';
 import * as K from '../../gemeinsam/karussell';
 import {Videoflaeche} from './Videoflaeche';
 function Streifen({medien,sichtbar,voll=false,start=0,onPosition}:{medien:K.Medium[];sichtbar:boolean;voll?:boolean;start?:number;onPosition?:(i:number)=>void}){

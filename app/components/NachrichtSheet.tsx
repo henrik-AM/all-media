@@ -24,8 +24,9 @@
  */
 
 import React from 'react';
-import { Modal, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { Text } from './AppText';
+import { Modal } from './SperrModal';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Druck } from './Druck';
 import { useFarbthema, colors, radius, spacing, themenStyles, typography } from '../constants/design';

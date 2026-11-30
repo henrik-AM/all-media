@@ -18,8 +18,10 @@ const path = require('path');
 const { execSync, execFileSync } = require('child_process');
 
 const NAME = process.env.SIM_GERAET || 'All-Media Test';
-if (!['All-Media Test', 'All-Media Codex'].includes(NAME)) {
-  throw new Error('Nur die Prüfgeräte All-Media Test und All-Media Codex sind erlaubt.');
+// 26.11.2026: parallele Pakete brauchen je ein eigenes Gerät (Codex: „All-Media
+// Codex E16-2“, Claude: „All-Media Claude E16-4“). Henriks Gerät bleibt draußen.
+if (!/^All-Media (Test|Codex|Claude)( [A-Za-z0-9-]+)?$/.test(NAME)) {
+  throw new Error('Nur Prüfgeräte „All-Media Test/Codex/Claude …“ sind erlaubt.');
 }
 const EXPO_GO_ID = 'host.exp.Exponent';
 const ROOT = path.join(__dirname, '..');

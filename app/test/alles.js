@@ -166,6 +166,9 @@ const LAEUFE = [
   ['anhang', '_anhang.js'],
   ['einstellungen', '_einstellungen.js'],
   ['e16-2-darstellung', 'e16-2-darstellung.js'],
+  // Einstellungen 16.11., Kasten 4: Schrittschema, Zwei-Faktor und Geräte
+  // (mit SUPABASE_TOKEN auch live: 403 ohne Code, abgemeldetes Gerät sofort aus).
+  ['e16-4-sicherheit', 'e16-4-sicherheit.js'],
   ['kontaktinfo', '_kontaktinfo.js'],
   ['henrik', '_henrik.js'],
   ['henrik2', '_henrik2.js'],

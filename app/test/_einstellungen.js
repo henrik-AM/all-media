@@ -137,62 +137,65 @@ const ZIEL = process.env.ZIEL || 'http://localhost:3000/';
     await page.waitForTimeout(400);
   });
 
+  /*
+   * Einstellungen 16.11., Kasten 4 (E16-4): der Entsperrcode hat ein eigenes
+   * Blatt nach dem Schrittschema (sicherheit-web.js) statt des Formulars mit
+   * Auswahl und Dauerfeld „bisheriger Code“. Gleiche Wirkung, neue Bedienung.
+   */
+  const geheimMeldung = () => page.evaluate(() => document.querySelector('[data-geheim-meldung]')?.textContent || '');
   await pruefe('Ein Formular prüft seine Eingaben', async () => {
+    // Ausgangslage: kein eigener Code. Nach der frischen Anmeldung des Laufs
+    // geht das ohne bisherigen Code (frisch_angemeldet, Schema 72).
+    await page.evaluate(() => fetch('/api/entsperrcode/entfernen', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }));
+    await page.evaluate(() => bzLaden());
     await page.click('[data-setting="Sicherheits-/Entsperrcode"]');
-    await page.waitForSelector('#f_code');
-    // Schema 87: Vorgabe ist die Spenden-PIN — ein eigener Code ist die aktive Wahl.
-    // E16-1.5: Auswahl als Kreiszeilen statt Aufklappliste.
-    await page.click('[data-feldwahl="art"][data-wert="Eigener Code"]');
-    await page.fill('#f_code', '12');
-    await page.fill('#f_wdh', '12');
-    await page.click('#formOk');
-    // Seit 28.09.2026 steht der Fehler im Blatt (#formFehler), nicht im Toast.
-    await page.waitForFunction(() => (() => { const f = document.querySelector('#formFehler'); if (f && !f.hidden && f.textContent.trim()) return f.textContent; const t = document.querySelector('#toast'); return t && !t.hidden ? t.textContent : ''; })().includes('mindestens 4 Zeichen'), null, { timeout: 5000 }).catch(() => {});
-    const hinweis = await page.evaluate(() => (() => { const f = document.querySelector('#formFehler'); if (f && !f.hidden && f.textContent.trim()) return f.textContent; const t = document.querySelector('#toast'); return t && !t.hidden ? t.textContent : ''; })());
+    await page.waitForSelector('[data-geheim-aktion="code_setzen"]');
+    await page.click('[data-geheim-aktion="code_setzen"]');
+    await page.waitForSelector('#gNeu');
+    await page.fill('#gNeu', '12');
+    await page.fill('#gWdh', '12');
+    await page.press('#gWdh', 'Enter');
+    await page.waitForFunction(() => (document.querySelector('[data-geheim-meldung]')?.textContent || '').includes('mindestens 4 Zeichen'), null, { timeout: 5000 }).catch(() => {});
+    const hinweis = await geheimMeldung();
     if (!hinweis.includes('mindestens 4 Zeichen')) throw new Error(hinweis);
   });
 
   await pruefe('Zwei verschiedene Eingaben werden abgelehnt', async () => {
-    await page.fill('#f_code', '1234');
-    await page.fill('#f_wdh', '5678');
-    await page.click('#formOk');
-    // Seit 28.09.2026 steht der Fehler im Blatt (#formFehler), nicht im Toast.
-    await page.waitForFunction(() => (() => { const f = document.querySelector('#formFehler'); if (f && !f.hidden && f.textContent.trim()) return f.textContent; const t = document.querySelector('#toast'); return t && !t.hidden ? t.textContent : ''; })().includes('überein'), null, { timeout: 5000 }).catch(() => {});
-    const hinweis = await page.evaluate(() => (() => { const f = document.querySelector('#formFehler'); if (f && !f.hidden && f.textContent.trim()) return f.textContent; const t = document.querySelector('#toast'); return t && !t.hidden ? t.textContent : ''; })());
+    await page.fill('#gNeu', '1234');
+    await page.fill('#gWdh', '5678');
+    await page.press('#gWdh', 'Enter');
+    await page.waitForFunction(() => (document.querySelector('[data-geheim-meldung]')?.textContent || '').includes('überein'), null, { timeout: 5000 }).catch(() => {});
+    const hinweis = await geheimMeldung();
     if (!hinweis.includes('überein')) throw new Error(hinweis);
   });
 
   await pruefe('Ein richtiger Code wird angenommen', async () => {
     // Seit 17.10.2026 frei wählbar: Buchstaben und Sonderzeichen gehören dazu.
-    await page.fill('#f_code', 'ab!9');
-    await page.fill('#f_wdh', 'ab!9');
-    await page.click('#formOk');
-    // Seit Kasten 22 geht der Code als Hash nach Supabase (entsperrcode_setzen) —
-    // die Antwort braucht einen Rundlauf, also auf den Toast warten statt 600 ms.
-    await page
-      .waitForFunction(() => { const t = document.querySelector('#toast'); return t && !t.hidden && t.textContent === 'Code gesetzt'; }, null, { timeout: 8000 })
-      .catch(() => {});
-    const hinweis = await page.evaluate(() => {
-      const f = document.querySelector('#formFehler');
-      if (f && !f.hidden && f.textContent.trim()) return f.textContent;
-      const t = document.querySelector('#toast');
-      return t && !t.hidden ? t.textContent : '';
-    });
-    if (hinweis !== 'Code gesetzt') throw new Error(hinweis);
+    await page.fill('#gNeu', 'ab!9');
+    await page.fill('#gWdh', 'ab!9');
+    await page.click('#gSpeichern');
+    await page.waitForSelector('#gFertig', { timeout: 10000 }).catch(() => {});
+    const text = await page.evaluate(() => document.querySelector('[data-geheim-status]')?.textContent || document.querySelector('[data-geheim-meldung]')?.textContent || '');
+    if (!/Eigener Entsperrcode festgelegt/.test(text)) throw new Error(text);
+    const stand = await page.evaluate(async () => (await (await fetch('/api/bildschirmzeit')).json()).eigene_art);
+    if (stand !== 'eigen') throw new Error('eigene_art: ' + stand);
   });
 
   await pruefe('Zurück zur Spenden-PIN nimmt den eigenen Code weg', async () => {
-    await page.waitForFunction(() => bz.stand?.eigene_art === 'eigen', null, { timeout: 8000 }).catch(() => {});
-    await page.click('[data-setting="Sicherheits-/Entsperrcode"]');
-    await page.waitForSelector('#f_art', { state: 'attached' });
-    const vorher = await page.$eval('#f_art', (el) => el.value);
-    if (vorher !== 'Eigener Code') throw new Error('vorbelegt: ' + vorher);
-    await page.click('[data-feldwahl="art"][data-wert="Spenden-PIN verwenden"]');
-    await page.fill('#f_bisher', 'ab!9');
-    await page.click('#formOk');
-    await page
-      .waitForFunction(() => { const t = document.querySelector('#toast'); return t && !t.hidden && /Spenden-PIN entsperrt/.test(t.textContent); }, null, { timeout: 8000 })
-      .catch(() => {});
+    await page.click('#gFertig');
+    await page.waitForSelector('[data-geheim-status]');
+    // Mit Spenden-PIN: „Mit der Spenden-PIN koppeln“ (Schritt: bisheriger Code).
+    // Ohne: derselbe Server-Weg, den der Knopf nimmt (/api/entsperrcode/entfernen).
+    if (await page.$('[data-geheim-aktion="code_koppeln"]')) {
+      await page.click('[data-geheim-aktion="code_koppeln"]');
+      await page.waitForSelector('#gBisher');
+      await page.fill('#gBisher', 'ab!9');
+      await page.click('#gWeiter');
+      await page.waitForSelector('#gFertig', { timeout: 10000 }).catch(() => {});
+    } else {
+      await page.evaluate(() => fetch('/api/entsperrcode/entfernen', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ bisher: 'ab!9' }) }));
+    }
+    await blattZu();
     const stand = await page.evaluate(async () => (await (await fetch('/api/bildschirmzeit')).json()).eigene_art);
     if (stand !== 'spenden') throw new Error('eigene_art: ' + stand);
   });

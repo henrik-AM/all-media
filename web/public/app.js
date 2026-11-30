@@ -954,6 +954,15 @@ async function bootstrap() {
    * Kuvert genau dieses Browsers heraus (24.09.2026). Ohne Sitzung geht es
    * nicht — dann holt es der Aufruf weiter unten nach.
    */
+  /*
+   * E16-4 (Schema 141): mit Zwei-Faktor gibt die Datenbank einer reinen
+   * Passwort-Sitzung nichts, einer abgemeldeten auch nicht. Dann zuerst die
+   * Tür — sicherheit-web.js ruft danach bootstrap() erneut.
+   */
+  if (window.SicherheitWeb && window.Anmeldung?.angemeldet?.()) {
+    if (await window.SicherheitWeb.tuerPruefen()) return;
+  }
+
   if (window.KryptoWeb && window.Anmeldung?.angemeldet?.()) {
     await window.KryptoWeb.anmelden();
   }
@@ -9239,47 +9248,15 @@ const SETTINGS = [
         label: 'Sicherheits-/Entsperrcode',
         icon: 'lock',
         /*
-         * Kasten 22: bis hierher landete der Code im Klartext in
-         * user_settings und im localStorage. Jetzt geht er als bcrypt-Hash
-         * nach Supabase (entsperrcode_setzen) und entsperrt die
-         * Bildschirmzeit. Steht schon einer, braucht es den bisherigen —
-         * oder eine frische Anmeldung mit Passwort.
+         * Einstellungen 16.11., Q12/Q14 (Kasten 4.1–4.3): eigenes Blatt nach
+         * demselben Schema wie Spenden-PIN und Passwort, ohne das Dauerfeld
+         * „Bisheriger eigener Code“. openSicherheitscode() in sicherheit-web.js,
+         * Gegenstück app/components/SicherheitscodeSheet.tsx.
          */
-        /*
-         * Schema 87 (Henrik 09.10.2026): „gleicher Code wie Spenden-Code,
-         * außer Nutzer entscheidet sich aktiv dagegen". Vorgabe ist die
-         * Spenden-PIN; „Eigener Code" ist die aktive Entscheidung dagegen.
-         * Zurück zur Spenden-PIN nimmt den eigenen Code weg
-         * (entsperrcode_entfernen). Gleiche Felder in SettingsScreen.tsx.
-         */
-        eingabe: [
-          {
-            key: 'art',
-            label: 'Welcher Code entsperrt die Bildschirmzeit?',
-            typ: 'auswahl',
-            auswahl: BZ.TEXTE.codeArten,
-            // Erst beim Öffnen gelesen: dann steht der Stand aus Supabase schon da.
-            get wert() {
-              return BZ.TEXTE.codeArten[bz.stand?.eigene_art === 'eigen' ? 1 : 0];
-            },
-          },
-          // Henrik, 17.10.2026: mindestens 4 Zeichen, sonst frei. Gleiche Regel wie SettingsScreen.tsx.
-          { key: 'code', label: `Eigener Code (${BZ.ENTSPERRCODE_REGEL})`, typ: 'geheim' },
-          { key: 'wdh', label: 'Eigenen Code wiederholen', typ: 'geheim' },
-          { key: 'bisher', label: 'Bisheriger eigener Code (falls schon einer gesetzt ist)', typ: 'geheim' },
-        ],
         aktion: 'entsperrcode',
-        pruefen: (w) =>
-          w.art !== BZ.TEXTE.codeArten[1]
-            ? null
-            : BZ.entsperrcodePruefen(w.code)
-            ? BZ.entsperrcodePruefen(w.code)
-            : w.code !== w.wdh
-            ? 'Die beiden Eingaben stimmen nicht überein'
-            : null,
-        fertig: 'Code gesetzt',
       },
-      { label: 'Geräteverknüpfung', icon: 'portrait', liste: 'geraete' },
+      // Kasten 4.6: echte Anmeldungen (sicherheit-web.js → openGeraete).
+      { label: 'Geräteverknüpfung', icon: 'portrait', aktion: 'geraete' },
     ],
   },
   {
@@ -9319,19 +9296,12 @@ const SETTINGS = [
       {
         label: 'Passwort ändern',
         icon: 'lock',
-        eingabe: [
-          { key: 'alt', label: 'Bisheriges Passwort', pflicht: true },
-          { key: 'neu', label: 'Neues Passwort', platzhalter: PASSWORT_REGEL, pflicht: true },
-          { key: 'wdh', label: 'Neues Passwort wiederholen', pflicht: true },
-        ],
-        pruefen: (w) =>
-          passwortPruefen(w.neu) ||
-          (w.neu !== w.wdh ? 'Die beiden Eingaben stimmen nicht überein' : null),
+        // Kasten 4.4 (Q21): dasselbe Schrittschema wie die Codes.
         aktion: 'passwort',
-        fertig: 'Passwort geändert — auf deinen anderen Geräten bist du jetzt abgemeldet',
       },
       // Kasten RS 1 (L11, § 5 UWG): die Wahl wirkte nie. Wie in der App (SettingsScreen).
-      { label: 'Zwei-Faktor-Anmeldung', icon: 'shield', info: 'Noch nicht verfügbar. Bis dahin schützt dein Passwort das Konto — wir prüfen es beim Festlegen gegen bekannte Datenlecks.' },
+      // Kasten 4.5 (Q22): einrichtbar und bei der Anmeldung wirksam (Schema 141).
+      { label: 'Zwei-Faktor-Anmeldung', icon: 'shield', aktion: 'zweifaktor' },
       /*
        * Artikel 15 und 20 DSGVO: jeder darf seine Daten sehen und
        * mitnehmen. Fuer eine App, die live gehen soll, ist das keine
@@ -9365,8 +9335,9 @@ const SETTINGS = [
        * geht nur in der App; ausschalten löscht die abgeglichenen Nummern
        * auch hier. Gleicher Punkt in SettingsScreen.tsx.
        */
-      { label: 'Kontakte abgleichen', icon: 'people', toggle: 'kontakteAbgleich' },
-      { label: 'Bildschirmsperre', icon: 'lock', toggle: 'bildschirmsperre' },
+      // Kasten 4.7 (Q29/Q30): „i“ im Kreis mit kurzer Erklärung.
+      { label: 'Kontakte abgleichen', icon: 'people', toggle: 'kontakteAbgleich', erklaerung: window.Sicherheit?.INFO.kontakteAbgleich },
+      { label: 'Bildschirmsperre', icon: 'lock', toggle: 'bildschirmsperre', erklaerung: window.Sicherheit?.INFO.bildschirmsperre },
     ],
   },
   {
@@ -9422,7 +9393,7 @@ const SETTINGS = [
     title: 'Videos',
     items: [
       { label: 'Privates Profil', icon: 'lock', toggle: 'videoPrivate' },
-      { label: 'Spenden-PIN', icon: 'bookmark', aktion: 'spendencode' },
+      // Q55 (Kasten 4.1): Spenden-PIN steht kontoweit unter Allgemein, hier nicht doppelt.
       { label: 'Insights', icon: 'compass', liste: 'insights' },
       { label: 'Enge Freunde', icon: 'people', aktion: 'engefreunde' },
       { label: 'Instants empfangen', icon: 'camera', toggle: 'instantsEmpfangen' },
@@ -10993,29 +10964,7 @@ function openEinstellung(punkt, nachher) {
           return null;
         }
 
-        // Kasten 22: der Code geht als Hash nach Supabase. Fehler stehen im Blatt.
-        if (punkt.aktion === 'entsperrcode') {
-          return (async () => {
-            const eigener = werte.art === BZ.TEXTE.codeArten[1];
-            const antwort = eigener
-              ? await api('/api/entsperrcode', { neu: werte.code, bisher: werte.bisher || null })
-              : await api('/api/entsperrcode/entfernen', { bisher: werte.bisher || null });
-            if (!antwort?.ok) return bzMeldungText(antwort);
-            toast(eigener ? 'Code gesetzt' : 'Die Spenden-PIN entsperrt jetzt die Bildschirmzeit');
-            void bzLaden();
-            return null;
-          })();
-        }
-
-        if (punkt.aktion === 'passwort') {
-          if (!window.Anmeldung?.passwortAendern) return 'Die Anmeldung ist gerade nicht erreichbar.';
-          (async () => {
-            const antwort = await window.Anmeldung.passwortAendern(werte.alt, werte.neu);
-            toast(antwort.ok ? punkt.fertig : antwort.fehler || 'Das hat nicht geklappt');
-          })();
-          return null;
-        }
-
+        // Entsperrcode und Passwort: seit Kasten 4 eigene Blätter (sicherheit-web.js).
         einstellungSetzen(punkt, werte[punkt.eingabe[0].key]);
         toast(punkt.fertig || 'Gespeichert');
         return null;
@@ -11074,7 +11023,12 @@ function openEinstellung(punkt, nachher) {
   if (punkt.aktion === 'profilseite') return openProfilSeite();
   if (punkt.aktion === 'farbfilter') return openFarbfilter();
   if (punkt.aktion === 'schriftgroesse') return openSchriftgroesse();
-  if (punkt.aktion === 'spendencode') return spendenweg(null, 'code');
+  // Kasten 4 (E16-4): eigene Blätter in sicherheit-web.js.
+  if (punkt.aktion === 'spendencode') return window.SicherheitWeb.openSicherheitscode('spendenpin');
+  if (punkt.aktion === 'entsperrcode') return window.SicherheitWeb.openSicherheitscode('entsperrcode');
+  if (punkt.aktion === 'passwort') return window.SicherheitWeb.openSicherheitscode('passwort');
+  if (punkt.aktion === 'zweifaktor') return window.SicherheitWeb.openZweiFaktor();
+  if (punkt.aktion === 'geraete') return window.SicherheitWeb.openGeraete();
   if (punkt.aktion === 'zahlungsmethoden') return spendenweg(null, 'methoden');
   if (punkt.aktion === 'lenkung') return openLenkung();
   // Kasten RS 3: Melden und Moderation.
@@ -11302,8 +11256,8 @@ function renderSettings() {
       const gesperrt = it.toggle === 'theme' && themeSpeichert;
       return `<div class="item einst-zeile">
         <span class="item__icon">${ICONS[it.icon]}</span>
-        <span class="item__label">${esc(it.label)}</span>
-        <button class="switch ${on ? 'is-on' : ''}" data-toggle="${it.toggle}" aria-label="${esc(it.label)}" role="switch" aria-checked="${on}" ${gesperrt ? 'disabled' : ''}><span class="switch__knob"></span></button>
+        <span class="item__label">${esc(it.label)}${it.erklaerung ? `<button class="einst-info" data-erklaerung="${esc(it.label)}" aria-label="Was bedeutet ${esc(it.label)}?">${ICONS.info}</button>` : ''}</span>
+        <button class="switch ${on ? 'is-on' : ''} ${it.toggle === 'bildschirmsperre' ? 'is-nurapp' : ''}" data-toggle="${it.toggle}" aria-label="${esc(it.label)}${it.toggle === 'bildschirmsperre' ? ' (nur in der App einstellbar)' : ''}" role="switch" aria-checked="${on}" ${it.toggle === 'bildschirmsperre' ? 'aria-disabled="true"' : ''} ${gesperrt ? 'disabled' : ''}><span class="switch__knob"></span></button>
       </div>`;
     }
     // Bei einer Auswahl steht rechts, was gerade gilt - sonst muesste man
@@ -11516,6 +11470,14 @@ function renderSettings() {
   main.querySelectorAll('[data-toggle]').forEach((b) =>
     b.addEventListener('click', () => {
       const key = b.dataset.toggle;
+      /*
+       * E16-4, Gegenprüfung R1 (Befund 6): die Bildschirmsperre gehört zum
+       * Handy (Face ID/Gerätecode). Ein Browser kann sie nicht prüfen und soll
+       * sie dem Handy auch nicht wegschalten — hier nur der Stand.
+       */
+      if (key === 'bildschirmsperre') {
+        return toast('Die Bildschirmsperre stellst du in der App ein — dort fragt sie Face ID oder deinen Gerätecode.');
+      }
       if (key === 'theme') {
         if (themeSpeichert) return;
         const vorher = state.theme;
@@ -16698,16 +16660,21 @@ function spendenweg(anfrage, bereich) {
                 const passwort = wert('swPasswort');
                 if (!passwort) return melden('Bitte dein Passwort eingeben');
                 // Frisch anmelden — die Datenbank prüft den Zeitpunkt (amr).
-                const email = Anmeldung.nutzer()?.email;
-                // Captcha (Fahrplan C5): undefined, solange keins eingerichtet ist.
-                const pruefung = await Anmeldung.captcha();
-                if (pruefung.fehler) return melden(pruefung.fehler);
-                const { error } = await db.auth.signInWithPassword({
-                  email,
-                  password: passwort,
-                  options: { captchaToken: pruefung.token },
-                });
-                if (error) return melden('Das Passwort stimmt nicht');
+                // E16-4: mit Zwei-Faktor gehört der Code dazu; den fragt das
+                // Blatt unter Einstellungen → Spenden-PIN → „PIN vergessen?“.
+                // Gegenprüfung R1 (Befund 7): mit Zwei-Faktor gar nicht erst neu anmelden.
+                const { data: faktoren, error: faktorFehler } = await db.auth.mfa.listFactors();
+                // R2 Befund 5: unklarer Stand → nicht neu anmelden.
+                if (faktorFehler) return melden('Das hat gerade nicht geklappt. Versuch es gleich noch einmal.');
+                if ((faktoren?.totp || []).some((f) => f.status === 'verified')) {
+                  return melden('Mit Zwei-Faktor-Anmeldung: Einstellungen → Allgemein → Spenden-PIN → „PIN vergessen?“, dort zusammen mit dem Code.');
+                }
+                const bestaetigt = await Anmeldung.passwortBestaetigen(passwort, null);
+                if (!bestaetigt.ok) {
+                  return melden(bestaetigt.grund === 'zwei_faktor'
+                    ? 'Mit Zwei-Faktor-Anmeldung: Einstellungen → Spenden-PIN → „PIN vergessen?“, dort zusammen mit dem Code.'
+                    : 'Das Passwort stimmt nicht');
+                }
               }
               const { data, error } = await db.rpc('spendencode_setzen', { p_neu: neu, p_bisher: bisher });
               if (error) return melden(error.message);

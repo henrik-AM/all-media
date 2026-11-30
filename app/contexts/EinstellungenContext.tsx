@@ -15,7 +15,7 @@
  * Gegenstück auf der Website ist `state.einstellungen` in `web/public/app.js`
  * — die hatte von Anfang an eine gemeinsame Quelle, der App fehlte sie.
  */
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { darstellungBeibehalten, schreibwache, SCHRIFT_KEY, stufe, STUFEN } from '../../gemeinsam/darstellung';
@@ -101,6 +101,13 @@ export const EinstellungenProvider = ({ children }: { children: React.ReactNode 
       .catch(() => {});
     return () => { aktiv = false; };
   }, []);
+  /*
+   * E16-4: Wann jeder Schlüssel zuletzt hier geschrieben wurde. Ein Neuladen,
+   * das VOR dem Schreiben losging (z. B. beim Zurückkommen aus der
+   * Face-ID-/Gerätecode-Abfrage), darf den frischen Wert nicht mit dem alten
+   * überschreiben — sonst zeigt der Schalter „aus“, obwohl „an“ gespeichert ist.
+   */
+  const geschrieben = useRef<Record<string, number>>({});
 
   useEffect(() => {
     if (!supabase || !user?.id) {
@@ -111,14 +118,23 @@ export const EinstellungenProvider = ({ children }: { children: React.ReactNode 
 
     const holen = () => {
       const schreibstand = darstellungWache.stand();
+      const start = Date.now();
+      // E16-4: frisch hier geschriebene Werte nicht mit dem älteren Ladestand überschreiben (5 s Puffer).
+      const schuetzen = (basis: Werte, prev: Werte | null) => {
+        const neu = { ...basis };
+        for (const [k, um] of Object.entries(geschrieben.current)) {
+          if (um >= start - 5000 && prev && k in prev) neu[k] = prev[k];
+        }
+        return neu;
+      };
       return ladeEinstellungen(supabase, user.id)
         .then((werte) => {
           if (!gilt) return;
           if (darstellungWache.darfLesen(schreibstand)) {
-            setEinstellungen(werte);
+            setEinstellungen((prev) => schuetzen(werte, prev));
             setSchriftGeraet(schriftSichern(werte[SCHRIFT_KEY]));
           } else {
-            setEinstellungen((aktuell) => darstellungBeibehalten(werte, aktuell));
+            setEinstellungen((aktuell) => schuetzen(darstellungBeibehalten(werte, aktuell), aktuell));
           }
         })
         .catch((e: any) => {
@@ -175,6 +191,7 @@ export const EinstellungenProvider = ({ children }: { children: React.ReactNode 
       if (!supabase || !user?.id || darstellungWache.schreibt(schluessel)) return false;
       const beenden = darstellungWache.beginnen(schluessel);
       const vorher = einstellungen?.[schluessel];
+      geschrieben.current[schluessel] = Date.now();
       setEinstellungen((prev) => ({ ...(prev ?? {}), [schluessel]: neuerWert }));
 
       try {

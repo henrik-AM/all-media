@@ -17,8 +17,9 @@
  */
 
 import React from 'react';
-import { KeyboardAvoidingView, Modal, Platform, ScrollView, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
 import { Text } from './AppText';
+import { Modal } from './SperrModal';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Druck } from './Druck';
 import type { ActionSheetItem } from './ActionSheet';

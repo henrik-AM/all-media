@@ -4,13 +4,13 @@ import {
   FlatList,
   Image,
   KeyboardAvoidingView,
-  Modal,
   Platform,
   StyleSheet,
 
   View,
 } from 'react-native';
 import { Text, TextInput } from '../../components/AppText';
+import { Modal } from '../../components/SperrModal';
 import { Druck } from '../../components/Druck';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';

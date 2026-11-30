@@ -35,8 +35,9 @@
  * Gegenstück auf der Website: bz… in web/public/app.js.
  */
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { AppState, Modal, View } from 'react-native';
+import { AppState, View } from 'react-native';
 import { Text } from '../components/AppText';
+import { Modal } from '../components/SperrModal';
 
 import { AuthContext } from './AuthContext';
 import { useSupabase } from './SupabaseContext';

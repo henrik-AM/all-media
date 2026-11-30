@@ -28,6 +28,12 @@
           "contactsPermission": "All Media gleicht die Telefonnummern deiner Kontakte ab, um dir Personen vorzuschlagen, die du kennst. Die Nummern werden nur verschlüsselt (als Hash) gespeichert."
         }
       ],
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "All Media fragt nach Face ID, wenn du in den Einstellungen die Bildschirmsperre eingeschaltet hast."
+        }
+      ],
       "expo-video",
       "expo-audio",
       [

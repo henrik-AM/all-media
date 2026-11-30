@@ -3,12 +3,12 @@ import {
   FlatList,
   Keyboard,
   KeyboardAvoidingView,
-  Modal,
   Platform,
   StyleSheet,
 
   View, Animated, type TextInputInstance } from 'react-native';
 import { Text, TextInput } from './AppText';
+import { Modal } from './SperrModal';
 import { ZiehZumAntworten } from './ZiehZumAntworten';
 import { Druck } from './Druck';
 import Ionicons from '@expo/vector-icons/Ionicons';

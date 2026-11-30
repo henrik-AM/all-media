@@ -282,6 +282,23 @@ app.use('/api', (_req, res, next) => {
  * mit; hier wird daraus ein Datenbank-Client im Namen dieses Nutzers. Ohne
  * Anmeldung bleibt req.db null.
  */
+/*
+ * E16-4, Gegenprüfung R1–R3: Trägt die SITZUNG noch? Jede PostgREST-Anfrage
+ * läuft durch vorab.anfrage_pruefen (Schema 141) und scheitert bei
+ * abgemeldetem Gerät oder fehlendem Zwei-Faktor-Code mit PT403. Die Antwort
+ * selbst (`false` = Kinderkonto wartet auf Freigabe) ist KEIN Sitzungsfehler —
+ * diese Konten brauchen /api/alter usw. weiter (R3 Befund 3). Fehler/Netz → nein.
+ * Ohne Merkzeit: jede Anfrage fragt frisch.
+ */
+async function sitzungTraegt(client) {
+  try {
+    const { error } = await client.rpc('konto_freigegeben');
+    return !error;
+  } catch {
+    return false;
+  }
+}
+
 app.use('/api', async (req, _res, next) => {
   req.db = null;
   req.nutzerId = null;
@@ -295,6 +312,15 @@ app.use('/api', async (req, _res, next) => {
 
   try {
     const { data, error } = await client.auth.getUser();
+    /*
+     * E16-4 (Schema 141): getUser() kennt weder Zwei-Faktor noch abgemeldete
+     * Geräte. Routen mit Dienstschlüssel (Uploads, Instants, Videoprüfung)
+     * gingen sonst mit einer reinen Passwort-Sitzung durch. Eine Anfrage
+     * durch PostgREST läuft durch vorab.anfrage_pruefen.
+     */
+    if (!error && data?.user && !(await sitzungTraegt(client))) {
+      return next();
+    }
     if (!error && data?.user) {
       req.db = client;
       client.nutzerId = data.user.id;
