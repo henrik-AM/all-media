@@ -16632,18 +16632,20 @@ function spendenweg(anfrage, bereich) {
                   .single());
               } catch (f) {
                 error = f;
-              } finally {
-                speichertGerade = false;
               }
               if (error) {
+                speichertGerade = false;
                 const k = inhalt.querySelector('#swMethodeSpeichern');
                 if (k) k.disabled = false;
                 return melden(Zahlung.speicherFehlerText(error));
               }
               anbieter = null;
               gewaehlt = data.id;
+              // Runde 2: Sperre erst nach dem Nachladen lösen — sonst zweiter Eintrag möglich.
               const neu = await nachladen();
+              speichertGerade = false;
               if (anfrage && neu) return zeige(status.gesetzt ? 'bestaetigen' : 'code');
+              if (anfrage) return ladefehlerZeigen(Zahlung.NACHLADEN_TEXT);
               zeige(start);
               gut(`${Zahlung.methodeText(data)} hinterlegt`);
               if (!neu) melden(Zahlung.NACHLADEN_TEXT);
@@ -16679,7 +16681,7 @@ function spendenweg(anfrage, bereich) {
               const { data, error } = await db.rpc('spendencode_entfernen', { p_bisher: bisher });
               if (error) return melden(error.message);
               if (!data?.ok) return melden(Zahlung.grundText(data?.grund, data?.verbleibend));
-              await laden();
+              if (!(await nachladen())) status = { ...status, gesetzt: false };
               zeige(start);
               gut('Spenden-PIN entfernt');
             });
@@ -16708,13 +16710,16 @@ function spendenweg(anfrage, bereich) {
               const { data, error } = await db.rpc('spendencode_setzen', { p_neu: neu, p_bisher: bisher });
               if (error) return melden(error.message);
               if (!data?.ok) return melden(Zahlung.grundText(data?.grund, data?.verbleibend));
-              await laden();
+              // Runde 2: PIN steht; scheitert nur das Nachladen, gilt sie trotzdem als gesetzt.
+              const geladen = await nachladen();
+              if (!geladen) status = { ...status, gesetzt: true };
               if (anfrage) {
                 vorbelegterCode = neu;
                 return zeige('bestaetigen');
               }
               zeige(start);
               gut(ansicht === 'code' ? 'Spenden-PIN gespeichert' : 'Neue Spenden-PIN gespeichert');
+              if (!geladen) melden(Zahlung.NACHLADEN_TEXT);
             });
             return;
           }
@@ -16946,15 +16951,20 @@ function spendenweg(anfrage, bereich) {
           inhalt.querySelector('#swMethodeNeu').addEventListener('click', () => zeige('methode'));
           inhalt.querySelectorAll('[data-methode]').forEach((b) =>
             b.addEventListener('click', async () => {
+              // Runde 2: auch hier keine abgelaufene Karte als Standard.
+              if (!Zahlung.nutzbar(methoden.find((m) => m.id === b.dataset.methode))) {
+                return melden('Abgelaufene Karten können nicht Standard werden');
+              }
               const { data, error } = await db
                 .from('zahlungsmethoden')
                 .update({ standard: true })
                 .eq('id', b.dataset.methode)
                 .select('id');
               if (error || !data?.length) return melden('Das hat nicht geklappt');
-              await laden();
+              const neu = await nachladen();
               zeige('uebersicht');
               gut('Standard geändert');
+              if (!neu) melden(Zahlung.NACHLADEN_TEXT);
             })
           );
           inhalt.querySelectorAll('[data-methode-loeschen]').forEach((b) =>
@@ -16976,19 +16986,20 @@ function spendenweg(anfrage, bereich) {
         };
 
         // E16-5: Ladefehler verständlich und mit „Erneut versuchen“ statt rohem Serverfehler.
+        function ladefehlerZeigen(text) {
+          inhalt.dataset.ansicht = 'ladefehler';
+          inhalt.innerHTML = `<div class="zm-fuss">${knopf('swErneut', 'Erneut versuchen')}</div>`;
+          melden(text);
+          inhalt.querySelector('#swErneut').addEventListener('click', () => {
+            melden('');
+            inhalt.innerHTML = '<p class="sheet__hint">Lädt …</p>';
+            start0();
+          });
+        }
         const start0 = () =>
           laden()
             .then(naechste)
-            .catch((fehler) => {
-              inhalt.dataset.ansicht = 'ladefehler';
-              inhalt.innerHTML = `<div class="zm-fuss">${knopf('swErneut', 'Erneut versuchen')}</div>`;
-              melden(Zahlung.ladeFehlerText(fehler));
-              inhalt.querySelector('#swErneut').addEventListener('click', () => {
-                melden('');
-                inhalt.innerHTML = '<p class="sheet__hint">Lädt …</p>';
-                start0();
-              });
-            });
+            .catch((fehler) => ladefehlerZeigen(Zahlung.ladeFehlerText(fehler)));
         start0();
       },
       { schliessen: true, hoch: !anfrage, beimSchliessen: () => ende(false) }

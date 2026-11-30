@@ -104,6 +104,7 @@ function teilA() {
   pruefe('Ablaufdatum: „12/30“, „12-30“, „12.30“, „1230“, „12 / 30“ gelten; „13/30“ nicht',
     ['12/30', '12-30', '12.30', '1230', '12 / 30'].every((x) => JSON.stringify(Zahlung.ablaufLesen(x)) === '{"monat":12,"jahr":2030}') && Zahlung.ablaufLesen('13/30') === null);
   pruefe('Abgelaufene Karte: Verwendung „nicht nutzbar“', Zahlung.methodeDetails(alt, jetzt).some((z) => z.label === 'Verwendung' && /nicht nutzbar/.test(z.wert)));
+  pruefe('Nur abgelaufene Karte: nichts vorgewählt', Zahlung.vorwahl([{ ...alt, standard: true }], jetzt) === null);
   pruefe('Vorwahl beim Spenden überspringt eine abgelaufene Standardkarte',
     Zahlung.vorwahl([{ ...alt, standard: true }, pp], jetzt) === 'p' && Zahlung.vorwahl([karte, pp], jetzt) === 'k' && !Zahlung.nutzbar(alt, jetzt));
   const t = Date.UTC(2026, 10, 26);
@@ -315,10 +316,13 @@ async function teilWebsite() {
     await page.click('#swPinJetzt');
     await page.fill('#swNeu', code);
     await page.fill('#swNeu2', code);
+    // Runde 2: das Nachladen nach dem Setzen scheitert — PIN gilt trotzdem, Meldung steht da.
+    await page.route('**/rest/v1/zahlungsmethoden?select=*', (r) => (r.request().method() === 'GET' ? r.abort('timedout') : r.continue()));
     await page.click('#swCodeOk');
     await page.waitForSelector(`${blatt}[data-ansicht="methoden"]`);
-    await pruefeAsync('PIN festgelegt → zurück auf der Seite, Hinweis weg, Datenbank „gesetzt“', async () =>
-      (await page.$('[data-testid="pin-hinweis"]')) === null && (await db.rpc('spendencode_status')).data?.gesetzt === true);
+    await page.unroute('**/rest/v1/zahlungsmethoden?select=*');
+    await pruefeAsync('PIN festgelegt (Nachladen gescheitert) → Seite, Hinweis weg, „nicht neu geladen“, Datenbank „gesetzt“', async () =>
+      ((await page.$('[data-testid="pin-hinweis"]')) === null && /nicht neu geladen/.test(await fehlerText()) && (await db.rpc('spendencode_status')).data?.gesetzt === true) || await fehlerText());
     await bild('5-mit-pin');
 
     const spende = async (erwartet) => {
@@ -398,6 +402,17 @@ async function teilWebsite() {
     await page.click(`[data-methode-detail="${abg.data.id}"]`);
     await pruefeAsync('Abgelaufene Karte: kein „Als Standard verwenden“, Erklärung steht da', async () =>
       (await page.$('#swStandard')) === null && !!(await page.$('[data-testid="methode-abgelaufen"]')));
+    // Runde 2: auch über die Spenden-PIN-Übersicht nicht als Standard setzbar.
+    await page.evaluate(() => {
+      document.querySelectorAll('.sheet-backdrop, .sheet').forEach((e) => e.remove());
+      spendenweg(null, 'code'); // eslint-disable-line no-undef
+    });
+    await page.waitForSelector(`${blatt}[data-ansicht="uebersicht"]`);
+    await page.click(`[data-methode="${abg.data.id}"]`);
+    await page.waitForTimeout(800);
+    pruefe('PIN-Übersicht: abgelaufene Karte wird nicht Standard', !(await liste()).find((m) => m.id === abg.data.id)?.standard);
+    await seiteOeffnen();
+    await page.click(`[data-methode-detail="${abg.data.id}"]`);
     await bild('8-abgelaufen');
     // Nachladen scheitert nach gelungenem Umbenennen → Meldung statt stummem Stehenbleiben.
     await page.fill('#swUmbenennen', 'E16 Alt umbenannt');
