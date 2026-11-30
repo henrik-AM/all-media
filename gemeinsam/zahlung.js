@@ -383,11 +383,32 @@
     var rest = (liste || []).filter(function (x) { return x.id !== m.id; });
     if (!rest.length) return 'Danach ist keine Zahlungsmethode mehr hinterlegt. Zum Spenden brauchst du dann eine neue.';
     if (!m.standard) return '„' + methodeTitel(m) + '“ wird entfernt. Dein Standard bleibt.';
-    // Wie zahlungsmethode_nachher(): die jüngste übrige übernimmt.
-    var neu = rest.slice().sort(function (a, b) {
+    var neu = nachfolger(m, liste);
+    return '„' + methodeTitel(m) + '“ ist dein Standard. Danach wird „' + methodeTitel(neu) + '“ Standard.';
+  }
+
+  /**
+   * Wer nach dem Entfernen von `m` Standard wird: die jüngste nutzbare übrige,
+   * sonst die jüngste übrige. Der Auslöser zahlungsmethode_nachher() nimmt nur
+   * die jüngste — die Oberflächen stellen deshalb vorher selbst um (E16-5 R3).
+   */
+  function nachfolger(m, liste) {
+    var rest = (liste || []).filter(function (x) { return !m || x.id !== m.id; });
+    var sortiert = rest.slice().sort(function (a, b) {
+      return String(b.created_at || '').localeCompare(String(a.created_at || ''));
+    });
+    return sortiert.filter(function (x) { return nutzbar(x); })[0] || sortiert[0] || null;
+  }
+
+  /** Muss vor dem Entfernen von `m` ein anderer Standard gesetzt werden? Gibt dessen id oder null. */
+  function vorherUmstellen(m, liste) {
+    if (!m || !m.standard) return null;
+    var rest = (liste || []).filter(function (x) { return x.id !== m.id; });
+    var juengste = rest.slice().sort(function (a, b) {
       return String(b.created_at || '').localeCompare(String(a.created_at || ''));
     })[0];
-    return '„' + methodeTitel(m) + '“ ist dein Standard. Danach wird „' + methodeTitel(neu) + '“ Standard.';
+    var n = nachfolger(m, liste);
+    return n && juengste && n.id !== juengste.id ? n.id : null;
   }
 
   /** Fehler der Datenbank beim Anlegen/Ändern verständlich machen. */
@@ -395,7 +416,8 @@
     var t = String((fehler && (fehler.message || fehler)) || '');
     var code = fehler && fehler.code;
     if (/Höchstens zehn/i.test(t)) return 'Du hast schon zehn Zahlungsmethoden. Entferne zuerst eine.';
-    if (/Failed to fetch|Network|fetch failed|timeout/i.test(t)) return 'Keine Verbindung. Nichts wurde gespeichert — bitte erneut versuchen.';
+    // R3: Bei Zeitüberschreitung kann es trotzdem angekommen sein — nicht „nichts gespeichert“ behaupten.
+    if (/Failed to fetch|Network|fetch failed|timeout/i.test(t)) return 'Keine Antwort vom Server. Bitte zuerst in der Liste nachsehen, ob es gespeichert wurde, bevor du es erneut versuchst.';
     if (code === '23514' || /check constraint/i.test(t)) return 'Die Angaben passen nicht. Bitte prüfen — gespeichert wurde nichts.';
     if (code === '42501' || /permission|row-level/i.test(t)) return 'Das darf dieses Konto nicht. Gespeichert wurde nichts.';
     return 'Speichern hat nicht geklappt. Gespeichert wurde nichts.';
@@ -499,6 +521,8 @@
     speicherFehlerText: speicherFehlerText,
     ladeFehlerText: ladeFehlerText,
     nutzbar: nutzbar,
+    nachfolger: nachfolger,
+    vorherUmstellen: vorherUmstellen,
     vorwahl: vorwahl,
     NACHLADEN_TEXT: NACHLADEN_TEXT,
     grundText: grundText,

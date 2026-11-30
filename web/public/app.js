@@ -16634,6 +16634,8 @@ function spendenweg(anfrage, bereich) {
                 error = f;
               }
               if (error) {
+                // R3: Zeitüberschreitung — vielleicht doch angekommen; Liste neu holen, Sperre erst danach lösen.
+                if (/timeout|fetch|Network/i.test(String(error?.message || error))) await nachladen();
                 speichertGerade = false;
                 const k = inhalt.querySelector('#swMethodeSpeichern');
                 if (k) k.disabled = false;
@@ -16920,6 +16922,12 @@ function spendenweg(anfrage, bereich) {
                 return zeige('detail');
               }
               loeschFrage = null;
+              // R3: sonst macht der Auslöser evtl. eine abgelaufene Karte zum Standard.
+              const vorher = Zahlung.vorherUmstellen(m, methoden);
+              if (vorher) {
+                const um = await db.from('zahlungsmethoden').update({ standard: true }).eq('id', vorher).select('id');
+                if (um.error || !um.data?.length) return melden('Entfernen hat nicht geklappt');
+              }
               // Ein abgelehntes DELETE meldet keinen Fehler — deshalb zählen.
               const { error, count } = await db.from('zahlungsmethoden').delete({ count: 'exact' }).eq('id', m.id);
               if (error || !count) return melden('Entfernen hat nicht geklappt');
@@ -16975,12 +16983,20 @@ function spendenweg(anfrage, bereich) {
                 return zeige('uebersicht');
               }
               loeschFrage = null;
+              const vorher = Zahlung.vorherUmstellen(methoden.find((x) => x.id === id), methoden);
+              if (vorher) {
+                const um = await db.from('zahlungsmethoden').update({ standard: true }).eq('id', vorher).select('id');
+                if (um.error || !um.data?.length) return melden('Löschen hat nicht geklappt');
+              }
               // Ein abgelehntes DELETE meldet keinen Fehler — deshalb zählen.
               const { error, count } = await db.from('zahlungsmethoden').delete({ count: 'exact' }).eq('id', id);
               if (error || !count) return melden('Löschen hat nicht geklappt');
-              await laden();
+              // R3: Nachladen kann scheitern — dann die gelöschte Zeile nicht stumm stehen lassen.
+              const neu = await nachladen();
+              if (!neu) methoden = methoden.filter((x) => x.id !== id);
               zeige('uebersicht');
               gut('Zahlungsmethode gelöscht');
+              if (!neu) melden(Zahlung.NACHLADEN_TEXT);
             })
           );
         };

@@ -75,3 +75,5 @@ export function ladeFehlerText(fehler: unknown): string;
 export function nutzbar(m: Partial<Zahlungsmethode> | null | undefined, jetzt?: Date): boolean;
 export function vorwahl(liste: Partial<Zahlungsmethode>[], jetzt?: Date): string | null;
 export const NACHLADEN_TEXT: string;
+export function nachfolger(m: Partial<Zahlungsmethode> | null | undefined, liste: Partial<Zahlungsmethode>[]): Partial<Zahlungsmethode> | null;
+export function vorherUmstellen(m: Partial<Zahlungsmethode> | null | undefined, liste: Partial<Zahlungsmethode>[]): string | null;
