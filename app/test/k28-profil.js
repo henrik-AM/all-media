@@ -132,7 +132,7 @@ async function teilBC() {
   const jsFehler = [];
   page.on('pageerror', (e) => jsFehler.push(e.message));
 
-  if (!(await vorbereiten(page, BASIS))) await beenden(browser, 1);
+  if (!(await vorbereiten(page, BASIS, { reset: false }))) await beenden(browser, 1);
   await page.waitForSelector('[data-area]', { timeout: 20000 });
 
   const aufraeumen = () =>

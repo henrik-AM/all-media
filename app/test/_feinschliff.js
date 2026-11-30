@@ -164,11 +164,34 @@ const ZIEL = process.env.ZIEL || 'http://localhost:3000/';
 
   await pruefe('Ein Profilbild ohne Story führt zum Profil statt zu einem Hinweis', async () => {
     const bildOhneStory = page.locator('.post__head:has(.post__bell) [data-story-user].is-ohne').first();
+    const demoProfile = ['u1', 'u2', 'u3', 'u4', 'u5', 'u6', 'u7', 'u8', 'u9'].map(K.person);
+    // Wenn im Feed gerade alle Autoren eine Story haben, einen sichtbaren
+    // Demo-Beitrag nur für diesen Klick mit einem storylosen Demoprofil zeichnen.
+    const ersatz = await bildOhneStory.count() ? null : await page.evaluate((ids) => {
+      const beitrag = state.posts.find((p) => ids.includes(p.userId));
+      const autor = ids.find((id) => state.users[id] && storyRingVon(id, 'videos').status === 'keiner');
+      if (!beitrag || !autor) throw new Error('Prüfbestand ohne passenden Demo-Beitrag oder storyloses Demoprofil');
+      const vorher = { id: beitrag.id, userId: beitrag.userId };
+      beitrag.userId = autor;
+      renderHomeFeed();
+      return vorher;
+    }, demoProfile);
     try {
-      await bildOhneStory.click();
+      const bild = ersatz ? page.locator(`#post-${ersatz.id} [data-story-user].is-ohne`) : bildOhneStory;
+      const autor = await bild.getAttribute('data-story-user');
+      const [antwort] = await Promise.all([
+        page.waitForResponse((r) => r.request().method() === 'GET' && new URL(r.url()).pathname === `/api/profile/${autor}`),
+        bild.click(),
+      ]);
+      if (!antwort.ok()) throw new Error(`Fremdprofil: HTTP ${antwort.status()}`);
       await page.locator('#profBack').waitFor({ state: 'visible', timeout: 10000 });
     } finally {
       if (await page.locator('#overlay').isVisible()) await page.keyboard.press('Escape');
+      if (ersatz) await page.evaluate(({ id, userId }) => {
+        const beitrag = state.posts.find((p) => p.id === id);
+        if (beitrag) beitrag.userId = userId;
+        renderHomeFeed();
+      }, ersatz);
     }
   });
 
@@ -244,9 +267,13 @@ const ZIEL = process.env.ZIEL || 'http://localhost:3000/';
 
   await pruefe('Ein Sound zeigt seinen Liedtext', async () => {
     await zurSuche();
-    await page.click(`[data-sound="${await K.kennungNachText(page, 'data-sound', 'Golden Hour')}"]`);
-    await page.waitForSelector('.exp__kopf');
-    await page.waitForTimeout(500);
+    const id = await K.kennungNachText(page, 'data-sound', 'Golden Hour');
+    const [antwort] = await Promise.all([
+      page.waitForResponse((r) => r.request().method() === 'GET' && new URL(r.url()).pathname === `/api/explorer/sound/${id}`),
+      page.click(`[data-sound="${id}"]`),
+    ]);
+    if (!antwort.ok()) throw new Error(`Sounddaten: HTTP ${antwort.status()}`);
+    await page.locator('#lyricsJetzt').waitFor({ state: 'visible' });
     // Henrik am 21.09.2026: nur die Zeile, die gerade gesungen wird - nicht
     // mehr der ganze Text mit Strophenabstaenden.
     const jetzt = await page.$eval('#lyricsJetzt', (n) => n.textContent);
@@ -362,13 +389,12 @@ const ZIEL = process.env.ZIEL || 'http://localhost:3000/';
     await page.click('[data-area="videos"]');
     await page.waitForTimeout(200);
     await page.click('[data-sub="profile"]');
-    await page.waitForSelector('[data-eigen]');
-    await page.waitForTimeout(400);
+    await page.locator('#followingBtn').waitFor({ state: 'visible' });
   };
 
   await pruefe('Langes Drücken öffnet die Optionen zu einem eigenen Beitrag', async () => {
     await zumEigenenProfil();
-    await page.click('[data-eigen]', { button: 'right' });
+    await page.locator('[data-eigen]').first().click({ button: 'right' });
     await page.waitForTimeout(500);
     if (!(await page.$('.sheet'))) throw new Error('es geht nichts auf');
     if (!(await page.$('[data-eigenaktion="loeschen"]'))) throw new Error('keine Lösch-Option');
@@ -447,37 +473,38 @@ const ZIEL = process.env.ZIEL || 'http://localhost:3000/';
   });
 
   await pruefe('Löschen fragt nach und nimmt die Kachel dann weg', async () => {
-    await zumEigenenProfil();
-    const vorher = await page.$$eval('[data-eigen]', (n) => n.length);
+    const neu = await page.evaluate(async () => {
+      const r = await fetch('/api/eigene/beitrag', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ beschreibung: `Feinschliff Löschprobe ${Date.now()}` }),
+      });
+      return r.json();
+    });
+    if (!neu.ok || !neu.beitrag?.id) throw new Error(neu.error || 'eigener Prüfbeitrag fehlt');
+    const id = neu.beitrag.id;
+    const kachel = page.locator(`[data-eigen="${id}"]`);
+    let geloescht = false;
+    try {
+      await zumEigenenProfil();
+      await kachel.click({ button: 'right' });
+      await page.click('[data-eigenaktion="loeschen"]');
+      await page.click('#nachfrageNein');
+      await kachel.waitFor({ state: 'visible' });
 
-    await page.click('[data-eigen]', { button: 'right' });
-    await page.waitForTimeout(400);
-    await page.click('[data-eigenaktion="loeschen"]');
-    await page.waitForTimeout(500);
-    if (!(await page.$('#nachfrageJa'))) throw new Error('es wird nicht nachgefragt');
-
-    // Abbrechen darf nichts loeschen.
-    await page.click('#nachfrageNein');
-    await page.waitForTimeout(600);
-    const dazwischen = await page.$$eval('[data-eigen]', (n) => n.length);
-    if (dazwischen !== vorher) throw new Error('„Abbrechen" hat trotzdem gelöscht');
-
-    await page.click('[data-eigen]', { button: 'right' });
-    await page.waitForTimeout(400);
-    await page.click('[data-eigenaktion="loeschen"]');
-    await page.waitForTimeout(400);
-    await page.click('#nachfrageJa');
-    // Geloescht wird in der Datenbank, danach wird das Raster neu geholt.
-    // 1400 ms waren dafuer eine Wette - unter Last stand die Kachel noch da.
-    await page
-      .waitForFunction(
-        (soll) => document.querySelectorAll('[data-eigen]').length === soll,
-        vorher - 1,
-        { timeout: 15000 }
-      )
-      .catch(() => {});
-    const nachher = await page.$$eval('[data-eigen]', (n) => n.length);
-    if (nachher !== vorher - 1) throw new Error(`${vorher} vorher, ${nachher} nachher`);
+      await kachel.click({ button: 'right' });
+      await page.click('[data-eigenaktion="loeschen"]');
+      const [antwort] = await Promise.all([
+        page.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname === `/api/eigene/${id}/loeschen`),
+        page.click('#nachfrageJa'),
+      ]);
+      geloescht = antwort.ok() && (await antwort.json()).ok;
+      if (!geloescht) throw new Error(`Löschen: HTTP ${antwort.status()}`);
+      await kachel.waitFor({ state: 'detached' });
+    } finally {
+      if (!geloescht) {
+        await page.evaluate((kennung) => fetch(`/api/eigene/${kennung}/loeschen`, { method: 'POST' }), id);
+      }
+    }
   });
 
   // Seit dem 28.09.2026 steht die Wahl nach dem Ende: veroeffentlichen oder loeschen.

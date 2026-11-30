@@ -314,9 +314,20 @@ async function teilBC() {
         await pruefeAsync('6.1/6.3 Unterthema: Kamera und GIF/Sticker im Eingabefeld', async () => {
           if (!(await page.$('#commKamera'))) throw new Error('#commKamera fehlt');
           await page.click('#commGifSticker');
-          await page.waitForSelector('[data-sticker]');
-          await page.click('[data-sticker]');
-          await page.waitForSelector('#commMsgs .msg__sticker');
+          const sticker = page.locator('[data-sticker]').first();
+          const zeichen = await sticker.getAttribute('data-sticker');
+          const pfad = `/api/communities/${communityId}/channels/${kanal.id}/anhang`;
+          const [antwort] = await Promise.all([
+            page.waitForResponse((r) => r.request().method() === 'POST' && new globalThis.URL(r.url()).pathname === pfad),
+            sticker.click(),
+          ]);
+          const daten = await antwort.json();
+          if (!antwort.ok() || !daten.ok || !daten.message?.id) {
+            throw new Error(`Sticker-Versand: HTTP ${antwort.status()} ${daten.error || ''}`);
+          }
+          const gesendet = page.locator(`#commMsgs [data-msgid="${daten.message.id}"] .msg__sticker`);
+          await gesendet.waitFor();
+          if ((await gesendet.textContent()).trim() !== zeichen) throw new Error('anderer Sticker angezeigt');
         });
         await pruefeAsync('6.5 Unterthema: Standort senden → Zeile in community_channel_messages', async () => {
           await page.click('#commAttach');
