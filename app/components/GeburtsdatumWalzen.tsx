@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ScrollView, Text, View, type ScrollViewInstance } from 'react-native';
+import { ScrollView, View, type ScrollViewInstance } from 'react-native';
+import { Text } from './AppText';
 import { Druck } from './Druck';
-import { radius, spacing, themenStyles, typography } from '../constants/design';
+import { radius, spacing, themenStyles, typography, useFarbthema } from '../constants/design';
 import { Alter } from '../lib/registrierung';
 
 const HOEHE = 42;
@@ -85,6 +86,7 @@ export function GeburtsdatumWalzen({ wert, aendern, gesperrt }: {
   aendern: (wert: string) => void;
   gesperrt?: boolean;
 }) {
+  useFarbthema();
   const [datum, setDatum] = useState(() => datumLesen(wert));
   const aktuelleAuswahl = useRef(datum);
   const ausgegebenerWert = useRef(wert);
