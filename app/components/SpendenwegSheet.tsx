@@ -86,6 +86,9 @@ const Feld = (p: {
         placeholder={p.platzhalter}
         placeholderTextColor={colors.text3}
         secureTextEntry={p.geheim}
+        // E16-5: iOS schlägt sonst ein „starkes Passwort“ vor und füllt das PIN-Feld selbst.
+        autoComplete={p.geheim ? 'off' : undefined}
+        textContentType={p.geheim ? 'none' : undefined}
         autoCapitalize={p.geheim || p.tastatur === 'email-address' ? 'none' : 'sentences'}
         autoCorrect={false}
         keyboardType={p.tastatur || 'default'}
