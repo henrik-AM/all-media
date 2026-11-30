@@ -5721,11 +5721,11 @@ body:has(.erstellseite) .toast { bottom: calc(84px + env(safe-area-inset-bottom,
 .profilseite__kontountertitel { display: block; overflow-wrap: anywhere; color: var(--text-2); }
 
 /* E16-5 (26.11.2026): Seite „Zahlungsmethoden“ — Karten, PIN-Hinweis, Einzelheiten. */
-.zm-gruppe { padding: 12px 16px 0; text-transform: uppercase; letter-spacing: .04em; font-size: 11.5px; color: var(--text-3); }
+.zm-gruppe { padding: 12px 16px 0; text-transform: uppercase; letter-spacing: .04em; font-size: 0.7188rem; color: var(--text-3); }
 .zm-hinweis { margin: 12px 16px 4px; padding: 12px 14px; border-radius: 14px; background: var(--surface-3); }
-.zm-hinweis strong { display: flex; align-items: center; gap: 8px; font-size: 14.5px; }
+.zm-hinweis strong { display: flex; align-items: center; gap: 8px; font-size: 0.9062rem; }
 .zm-hinweis strong svg { width: 18px; height: 18px; color: var(--brand); }
-.zm-hinweis p { margin: 6px 0 10px; font-size: 13px; color: var(--text-2); }
+.zm-hinweis p { margin: 6px 0 10px; font-size: 0.8125rem; color: var(--text-2); }
 .zm-hinweis__knoepfe { display: flex; gap: 8px; }
 .zm-karte, .zm-art { display: flex; align-items: center; gap: 12px; width: calc(100% - 32px); margin: 8px 16px 0; padding: 14px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); color: var(--text); text-align: left; font: inherit; cursor: pointer; }
 .zm-karte:hover, .zm-art:not([disabled]):hover { background: var(--surface-2); }
@@ -5736,12 +5736,12 @@ body:has(.erstellseite) .toast { bottom: calc(84px + env(safe-area-inset-bottom,
 .zm-karte__icon svg, .zm-art__icon svg { width: 20px; height: 20px; }
 .zm-karte__icon--gross { width: 64px; height: 44px; border-radius: 8px; margin-bottom: 6px; }
 .zm-karte__text, .zm-art__text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.zm-karte__text small, .zm-art__text small { color: var(--text-3); font-size: 12.5px; overflow-wrap: anywhere; }
+.zm-karte__text small, .zm-art__text small { color: var(--text-3); font-size: 0.7812rem; overflow-wrap: anywhere; }
 .zm-karte__titel { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .zm-karte__titel strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .zm-karte__pfeil svg { width: 16px; height: 16px; color: var(--text-3); }
 .zm-art__wahl svg { width: 18px; height: 18px; color: var(--brand); }
-.zm-marke { flex: 0 0 auto; padding: 1px 8px; border-radius: 999px; background: var(--brand); color: #fff; font-size: 11.5px; }
+.zm-marke { flex: 0 0 auto; padding: 1px 8px; border-radius: 999px; background: var(--brand); color: #fff; font-size: 0.7188rem; }
 .zm-warnung { color: var(--danger) !important; }
 .zm-leer { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 20px 24px; text-align: center; }
 .zm-leer small { color: var(--text-3); }
@@ -5751,7 +5751,7 @@ body:has(.erstellseite) .toast { bottom: calc(84px + env(safe-area-inset-bottom,
 .zm-detailkopf { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 12px 16px 0; }
 .zm-detailkopf small { color: var(--text-3); }
 .zm-angaben { margin: 4px 16px 0; }
-.zm-angaben > div { display: flex; justify-content: space-between; gap: 16px; padding: 7px 0; border-bottom: 1px solid var(--border); font-size: 13px; }
+.zm-angaben > div { display: flex; justify-content: space-between; gap: 16px; padding: 7px 0; border-bottom: 1px solid var(--border); font-size: 0.8125rem; }
 .zm-angaben dt { color: var(--text-3); }
 .zm-angaben dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
 .sw-meldung { padding: 10px 16px 6px; }
