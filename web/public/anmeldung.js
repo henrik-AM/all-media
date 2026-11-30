@@ -538,7 +538,10 @@
         },
       },
     });
-    if (error) return { ok: false, fehler: uebersetze(error.message), feld: 'email' };
+    if (error) {
+      const feld = error.code === 'weak_password' || error.name === 'AuthWeakPasswordError' ? 'passwort' : 'email';
+      return { ok: false, fehler: uebersetze(error.message), feld };
+    }
 
     // Ohne bestaetigte E-Mail gibt Supabase keine Sitzung heraus.
     if (!data.session) {

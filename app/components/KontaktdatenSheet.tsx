@@ -1,10 +1,11 @@
 import React, { useContext, useEffect, useState } from 'react';
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
+import { Text } from './AppText';
 import { AuthContext } from '../contexts/AuthContext';
 import { useSupabase } from '../contexts/SupabaseContext';
 import { useAktionen } from '../lib/useAktionen';
 import { Telefon } from '../lib/registrierung';
-import { spacing, themenStyles, typography } from '../constants/design';
+import { spacing, themenStyles, typography, useFarbthema } from '../constants/design';
 import { FormularSheet } from './FormularSheet';
 
 const TITEL = 'Anmeldung und Kontaktdaten';
@@ -13,6 +14,7 @@ export function KontaktdatenSheet({ onClose, onNotice }: {
   onClose: () => void;
   onNotice: (meldung: string) => void;
 }) {
+  useFarbthema();
   const { user } = useContext(AuthContext);
   const { supabase } = useSupabase();
   const aktionen = useAktionen();

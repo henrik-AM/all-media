@@ -162,16 +162,28 @@ async function kontoKlick(page) {
     await neu.fill('#kontoEltern', eigeneNummer);
     text = await kontoKlick(neu);
     pruefe('die eigene Nummer wird abgewiesen', /deine eigene Nummer/.test(text));
-    await neu.route('**/auth/v1/signup', (route) => route.fulfill({
-      status: 400,
-      contentType: 'application/json',
-      body: JSON.stringify({ code: 'email_address_invalid', msg: 'Invalid email address' }),
-    }));
+    let authAntwort = { code: 'email_address_invalid', msg: 'Invalid email address' };
+    let authAufrufe = 0;
+    await neu.route('**/auth/v1/signup', (route) => {
+      authAufrufe++;
+      return route.fulfill({
+        status: 400,
+        contentType: 'application/json',
+        body: JSON.stringify(authAntwort),
+      });
+    });
     await neu.fill('#kontoEltern', elternNational);
     await kontoKlick(neu);
     pruefe('Auth lehnt E-Mail ab und öffnet ihre Eingabe erneut',
-      await neu.locator('#kontoMail').isVisible() &&
+      authAufrufe === 1 && await neu.locator('#kontoMail').isVisible() &&
       await neu.locator('#kontoMail').inputValue() === `pruef.kind.neu.${KENNUNG}@example.com`);
+    authAntwort = { code: 'weak_password', msg: 'Password is too weak' };
+    await kontoKlick(neu);
+    await neu.fill('#kontoEltern', elternNational);
+    await kontoKlick(neu);
+    pruefe('Auth lehnt Passwort ab und öffnet seine Eingabe erneut',
+      authAufrufe === 2 && await neu.locator('#kontoPass').isVisible() &&
+      await neu.locator('#kontoPass').inputValue() === PASSWORT);
     await neu.close();
 
     console.log('\n2. Die Warteseite des Kindes');
