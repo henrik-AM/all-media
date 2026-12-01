@@ -50,6 +50,7 @@ Die Spalte „gilt" nennt die Datei, die zuletzt läuft und damit gewinnt.
 | Funktion public.bildschirmzeit_stand() | SUPABASE_SCHEMA_83_bildschirmzeit.sql → SUPABASE_SCHEMA_87_entsperrcode_kontakte_minderjaehrige.sql | **SUPABASE_SCHEMA_87_entsperrcode_kontakte_minderjaehrige.sql** |
 | Funktion public.bildschirmzeit_entsperren() | SUPABASE_SCHEMA_83_bildschirmzeit.sql → SUPABASE_SCHEMA_87_entsperrcode_kontakte_minderjaehrige.sql → SUPABASE_SCHEMA_96_entsperrcode_frei.sql | **SUPABASE_SCHEMA_96_entsperrcode_frei.sql** (live seit 17.10.; Code frei ab 4 Zeichen, Tagesbremse 20 Fehlversuche) |
 | Funktion public.konto_freigegeben() | SUPABASE_SCHEMA_52_geburtsdatum.sql → SUPABASE_SCHEMA_141_sicherheit_e16_4.sql | **SUPABASE_SCHEMA_141_sicherheit_e16_4.sql** (E16-4: zusätzlich intern.sitzung_gueltig() — abgemeldete Sitzung und fehlender Zwei-Faktor-Code. **Schema 52 neu einspielen schaltet beides still ab**) |
+| Funktion intern.sitzung_gueltig() | SUPABASE_SCHEMA_141_sicherheit_e16_4.sql → SUPABASE_SCHEMA_147_sitzung_schnell.sql | **SUPABASE_SCHEMA_147_sitzung_schnell.sql** (gleiche Logik als plpgsql, 0,38 → 0,04 ms je Aufruf; 141 neu einspielen macht sie wieder langsam) |
 | Funktion public.spendencode_aus_entsperrcode() | SUPABASE_SCHEMA_141_sicherheit_e16_4.sql → SUPABASE_SCHEMA_145_kopplung_atomar.sql | **SUPABASE_SCHEMA_145_kopplung_atomar.sql**, live zusätzlich mit der Kontosperre, die SUPABASE_SCHEMA_146_koppeln_atomar.sql per Ersetzung einfügt — 145 neu einspielen nimmt sie weg, danach 146 erneut |
 | Funktion public.entsperrcode_setzen() | SUPABASE_SCHEMA_83_bildschirmzeit.sql → SUPABASE_SCHEMA_96_entsperrcode_frei.sql | **SUPABASE_SCHEMA_96_entsperrcode_frei.sql** (live seit 17.10.; 87 hat sie nicht neu angelegt) |
 | Funktion public.alter_bei_anmeldung() | SUPABASE_SCHEMA_52_geburtsdatum.sql → SUPABASE_SCHEMA_58_eltern_per_nummer.sql | **SUPABASE_SCHEMA_58_eltern_per_nummer.sql** |
@@ -761,3 +762,4 @@ Livestream-Ende rechnet die Aufzeichnungsdauer aus `created_at`. Probe `node app
 - **Der Rollen-Eintrag `pgrst.db_pre_request` steht nicht in einer Tabelle,
   sondern an der Rolle `authenticator`.** Rücknahme im Notfall:
   `tools/ruecknahme-141.sql`. `test:e16-4` (Teil C, mit SUPABASE_TOKEN) prüft, dass beides live steht.
+- Nachtrag 01.12.2026: `SUPABASE_SCHEMA_147_sitzung_schnell.sql` ersetzt `intern.sitzung_gueltig()` durch eine plpgsql-Fassung (SQL-Funktion mit `set search_path` wurde je Aufruf neu geplant und lief in Helfern je Zeile mit).
