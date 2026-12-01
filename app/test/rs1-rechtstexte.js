@@ -136,15 +136,17 @@ const bild = async (seite, name) => {
     await b.keyboard.press('Escape');
     await tippen('Zwei-Faktor-Anmeldung');
     await b.waitForTimeout(700);
-    const zf = await b.evaluate(() => [...document.querySelectorAll('.sheet__text')].map((e) => e.textContent).pop() || '');
-    pruefe('Zwei-Faktor: „Noch nicht verfügbar“ statt einer Wahl', zf.startsWith('Noch nicht verfügbar'), zf.slice(0, 60));
+    // Seit E16-4 ist Zwei-Faktor echt: eigenes Blatt, keine gespeicherte Wahl, kein „Noch nicht verfügbar“.
+    const zf = await b.evaluate(() => document.body.innerText);
+    pruefe('Zwei-Faktor: echtes Blatt statt „Noch nicht verfügbar“', /Zwei-Faktor/.test(zf) && !/Noch nicht verfügbar/.test(zf), zf.slice(-120));
     await bild(b, 'b-zweifaktor');
     await b.keyboard.press('Escape');
     await tippen('Geräteverknüpfung');
     await b.waitForTimeout(700);
     const geraete = await b.evaluate(() => document.body.innerText);
-    pruefe('Geräte: kein erfundenes Gerät, Verknüpfen „noch nicht verfügbar“',
-      !geraete.includes('All Media Web') && !geraete.includes('Gerät verknüpfen') && /Weitere Geräte verknüpfen\s*noch nicht verfügbar/.test(geraete));
+    // Seit E16-4 kommt die Liste aus auth.sessions (meine_geraete), ohne Platzhalterzeilen.
+    pruefe('Geräte: kein erfundenes Gerät, keine Platzhalterzeile',
+      !geraete.includes('All Media Web') && !geraete.includes('Gerät verknüpfen') && !/noch nicht verfügbar/.test(geraete));
     await bild(b, 'b-geraete');
     // L4, RS 2: Konto löschen ist ein echtes Blatt. Geprüft wird nur der Weg ohne Netz:
     // Die Attrappe hat keine Supabase-Sitzung, das Blatt muss das sagen und darf nichts

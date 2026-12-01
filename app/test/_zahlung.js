@@ -184,7 +184,7 @@ function gleichauf() {
   const blatt = lies('app/components/SpendenwegSheet.tsx');
   const webBlatt = web.slice(web.indexOf('function spendenweg('), web.indexOf('function openSpendenziel('));
   pruefe('Beide Einstellungen heißen „Spenden-PIN"',
-    settings.includes("label: 'Spenden-PIN'") && (web.match(/label: 'Spenden-PIN', icon: 'bookmark', aktion: 'spendencode'/g) || []).length === 3);
+    settings.includes("label: 'Spenden-PIN'") && (web.match(/label: 'Spenden-PIN', icon: 'bookmark', aktion: 'spendencode'/g) || []).length === 2); // Q55 (E16-4): nicht mehr doppelt unter Videos
   pruefe('Kein „Spendencode" mehr in den Blättern (App und Website)',
     !/Spendencode/.test(blatt.replace(/\/\*[\s\S]*?\*\//g, '')) && !/Spendencode/.test(webBlatt.replace(/\/\*[\s\S]*?\*\//g, '')));
   pruefe('Keine Sonderbehandlung für „vergeben" in den Blättern', !/vergeben/.test(blatt) && !/vergeben/.test(webBlatt));

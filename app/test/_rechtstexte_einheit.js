@@ -209,10 +209,13 @@ const einstApp = lies('app/screens/profile/SettingsScreen.tsx');
 const einstWeb = lies('web/public/app.js');
 const zweiFaktor = (q) => (q.match(/\{ label: 'Zwei-Faktor-Anmeldung'[^\n]*\}/) || [''])[0];
 for (const [name, q] of [['App', einstApp], ['Website', einstWeb]]) {
-  pruefe(`${name}: Zwei-Faktor ohne Wahl, „Noch nicht verfügbar“`,
-    !/wahlKey: 'zweiFaktor'/.test(q) && /info: 'Noch nicht verfügbar\./.test(zweiFaktor(q)), zweiFaktor(q).slice(0, 80));
-  pruefe(`${name}: kein erfundenes Gerät, kein Knopf „Gerät verknüpfen“`,
-    !/'All Media Web'/.test(q) && !/knopf: 'Gerät verknüpfen'/.test(q) && /'Weitere Geräte verknüpfen', neben: 'noch nicht verfügbar'/.test(q));
+  // Seit E16-4 (30.11.2026) sind Zwei-Faktor und Geräteliste echt (Schema 141): ein eigenes Blatt
+  // statt einer gespeicherten Wahl, die Geräteliste kommt aus auth.sessions (meine_geraete).
+  pruefe(`${name}: Zwei-Faktor ohne Wahl, öffnet das echte Blatt`,
+    !/wahlKey: 'zweiFaktor'/.test(q) && /aktion: 'zweifaktor'/.test(zweiFaktor(q)) && !/Noch nicht verfügbar/.test(zweiFaktor(q)), zweiFaktor(q).slice(0, 80));
+  pruefe(`${name}: kein erfundenes Gerät, Geräteliste aus der Datenbank`,
+    !/'All Media Web'/.test(q) && !/knopf: 'Gerät verknüpfen'/.test(q) && !/'Weitere Geräte verknüpfen', neben: 'noch nicht verfügbar'/.test(q) &&
+    /aktion: 'geraete'/.test(q) && /meine_geraete/.test(lies(name === 'App' ? 'app/lib/sicherheit.ts' : 'web/public/sicherheit-web.js')));
   pruefe(`${name}: Melden, Meine Meldungen, Kontostatus in den Einstellungen`,
     ['problem', 'meinemeldungen', 'kontostatus'].every((a) => q.includes(`aktion: '${a}'`)));
   // L4, RS 2: Konto löschen ist echt — kein „vorgemerkt“, kein Bestätigungsblatt ohne Wirkung.
