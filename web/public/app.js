@@ -10555,16 +10555,6 @@ function einstellungsListe(art) {
     try { return {leer:'',zeilen:Analyse.zeilen(state.kontoAnalyse)}; }
     catch { return {leer:'Analysen noch nicht verfügbar.',zeilen:[]}; }
   }
-  // Kasten RS 1 (L11): kein erfundenes Gerät, kein Knopf ohne Wirkung. Wie in der App.
-  if (art === 'geraete') {
-    return {
-      leer: '',
-      zeilen: [
-        { text: 'Dieses Gerät', neben: 'gerade aktiv' },
-        { text: 'Weitere Geräte verknüpfen', neben: 'noch nicht verfügbar' },
-      ],
-    };
-  }
   if (art === 'blockiert') {
     const ids = state.blockiert || [];
     return {
