@@ -291,12 +291,23 @@ app.use('/api', (_req, res, next) => {
  * Ohne Merkzeit: jede Anfrage fragt frisch.
  */
 async function sitzungTraegt(client) {
-  try {
-    const { error } = await client.rpc('konto_freigegeben');
-    return !error;
-  } catch {
-    return false;
+  /*
+   * Nur PT403 (sitzung_beendet / zwei_faktor_noetig) ist eine echte Absage.
+   * Andere Fehler (Netz, Zeitüberschreitung) bleiben ein Nein, werden aber
+   * einmal wiederholt: sonst lief eine Aktion bei einem einzelnen Aussetzer
+   * still ohne Anmeldung durch (Gesamtlauf 01.12., kontaktinfo).
+   */
+  for (let versuch = 1; versuch <= 2; versuch += 1) {
+    try {
+      const { error } = await client.rpc('konto_freigegeben');
+      if (!error) return true;
+      if (error.code === 'PT403' || /sitzung_beendet|zwei_faktor_noetig/.test(error.message || '')) return false;
+      console.warn(`sitzungTraegt: Versuch ${versuch}: ${error.code || ''} ${error.message || ''}`.trim());
+    } catch (fehler) {
+      console.warn(`sitzungTraegt: Versuch ${versuch}: ${fehler?.message || fehler}`);
+    }
   }
+  return false;
 }
 
 app.use('/api', async (req, _res, next) => {
