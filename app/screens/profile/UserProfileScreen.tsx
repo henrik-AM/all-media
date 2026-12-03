@@ -27,6 +27,8 @@ import { Story } from '../../types';
 
 // Ringfarbe und -stärke je Gattung — gleich in App und Website (Kasten 12.9).
 const SammlungRegel = require('../../../gemeinsam/sammlungen') as typeof import('../../../gemeinsam/sammlungen');
+import type { BlockBereich } from '../../../gemeinsam/blockieren';
+const BlockRegel = require('../../../gemeinsam/blockieren') as typeof import('../../../gemeinsam/blockieren');
 const RING = sizes.storyRing;
 const RING_STRICH = SammlungRegel.ringstaerke(RING);
 const RING_INNEN = RING - 2 * RING_STRICH - 4;
@@ -39,8 +41,17 @@ interface Props {
   onBack: () => void;
   onMessage: (userId: string) => void;
   onAvatarPress?: () => void;
-  /** Beim Blockieren: die Person aus den Kontakten nehmen. */
-  onBlockiert?: (userId: string, blockiert: boolean) => void;
+  /**
+   * Nach dem Blockieren-Blatt (Kasten 6.4, E16-6): die Bereiche danach.
+   * Die Shell nimmt die Person bei einer Messenger-Sperre aus den Kontakten.
+   */
+  onBlockiert?: (userId: string, bereiche: BlockBereich[]) => void;
+  /**
+   * Einstellungsfeedback 11.26, Kasten 6.4 (E16-6): aus welchem Bereich das
+   * Profil geöffnet wurde — Videos oder Communitys. Er ist im Blockieren-
+   * Blatt vorausgewählt.
+   */
+  bereich?: 'videos' | 'communitys';
   onOpenFollowers?: (userId: string) => void;
   onOpenFollowing?: (userId: string) => void;
   /**
@@ -51,11 +62,21 @@ interface Props {
   onNotice: (message: string) => void;
 }
 
-export const UserProfileScreen = ({ userId, onBack, onMessage, onAvatarPress, onBlockiert, onOpenFollowers, onOpenFollowing, onOpenKachel, onNotice }: Props) => {
+export const UserProfileScreen = ({ userId, onBack, onMessage, onAvatarPress, onBlockiert, bereich = 'videos', onOpenFollowers, onOpenFollowing, onOpenKachel, onNotice }: Props) => {
   useFarbthema();
-  const { profile: alleProfile, users: alleNutzer, ichId, personMerken } = useDaten();
+  const { profile: alleProfile, users: alleNutzer, ichId, personMerken, contacts, chats } = useDaten();
   const kachelHoehe = useKachelHoehe();
-  const { istStumm, istBlockiert } = useProfil();
+  const { istStumm, istBlockiert, blockiertBereiche } = useProfil();
+  /*
+   * Kasten 6.4 (E16-6): „Nachricht" öffnet den Messenger-Chat, wenn es einen
+   * Kontakt oder Chat gibt, sonst den Community-Chat (bereichFuer in
+   * App.tsx). Gesperrt ist er, wenn die Person in genau diesem Bereich
+   * blockiert ist.
+   */
+  const chatBereich: BlockBereich =
+    contacts.some((c) => c.id === userId) || chats.some((c) => !c.isGroup && c.userId === userId) ? 'messenger' : 'communitys';
+  const nachrichtGesperrt = istBlockiert(userId, chatBereich);
+  const hierBlockiert = istBlockiert(userId, bereich) || nachrichtGesperrt;
   const [optionenOffen, setOptionenOffen] = useState(false);
   const { supabase } = useSupabase();
 
@@ -356,11 +377,12 @@ export const UserProfileScreen = ({ userId, onBack, onMessage, onAvatarPress, on
           <ProfilLinks links={profile.links ?? (profile.link ? [{ url: profile.link, titel: '' }] : [])} onNotice={onNotice} />
         </View>
 
-        {istBlockiert(userId) ? (
+        {hierBlockiert ? (
           <View style={styles.hinweis}>
             <Ionicons name="ban-outline" size={17} color={colors.text2} />
             <Text style={styles.hinweisText}>
-              {person.name} ist blockiert. Ihr könnt euch keine Nachrichten schreiben.
+              {person.name} ist blockiert ({BlockRegel.namen(blockiertBereiche(userId))}).
+              {nachrichtGesperrt ? ' Ihr könnt euch keine Nachrichten schreiben.' : ''}
             </Text>
           </View>
         ) : !darfSchreiben ? (
@@ -396,8 +418,8 @@ export const UserProfileScreen = ({ userId, onBack, onMessage, onAvatarPress, on
             </Text>
           </Druck>
           <Druck
-            style={[styles.button, (istBlockiert(userId) || !darfSchreiben) && styles.buttonAus]}
-            disabled={istBlockiert(userId) || !darfSchreiben}
+            style={[styles.button, (nachrichtGesperrt || !darfSchreiben) && styles.buttonAus]}
+            disabled={nachrichtGesperrt || !darfSchreiben}
             onPress={() => onMessage(userId)}
           >
             <Text style={styles.buttonText}>Nachricht</Text>
@@ -540,6 +562,7 @@ export const UserProfileScreen = ({ userId, onBack, onMessage, onAvatarPress, on
         onClose={() => setOptionenOffen(false)}
         onNotice={onNotice}
         onBlockiert={onBlockiert}
+        bereich={bereich}
       />
     </SafeAreaView>
   );
