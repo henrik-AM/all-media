@@ -9318,17 +9318,11 @@ const SETTINGS = [
     title: 'Datenschutz',
     items: [
       /*
-       * Dieselbe Frage wie unter Messenger → "Zuletzt online", und deshalb
-       * auch derselbe Bereich. Hier stand bis zum 03.09.2026 eine eigene
-       * Dreier-Wahl ("Alle / Meine Kontakte / Niemand"), die nur im Browser
-       * lag; nebenan standen vier Stufen mit Ausnahmeliste, die in die
-       * Datenbank gingen. Zwei Orte, dieselbe Frage, verschiedene Antworten.
+       * E16-6 (Q24–Q28): „Zuletzt online“, „Profilbild/Info sichtbar für“ und
+       * „Hinzufügen in Gruppen“ stehen jetzt in ihrem Bereich (Messenger bzw.
+       * Videos/Communitys). Gleiche Ordnung in SettingsScreen.tsx.
        */
-      { label: 'Zuletzt online', icon: 'clock', sichtbar: 'onlinestatus' },
-      { label: 'Profilbild sichtbar für', icon: 'image', wahlKey: 'profilbildSichtbar', wahl: ['Alle', 'Meine Kontakte', 'Niemand'], standard: 'Alle' },
-      { label: 'Info sichtbar für', icon: 'info', wahlKey: 'infoSichtbar', wahl: ['Alle', 'Meine Kontakte', 'Niemand'], standard: 'Meine Kontakte' },
       { label: 'Blockierte Kontakte', icon: 'block', liste: 'blockiert' },
-      { label: 'Gruppen: wer darf hinzufügen', icon: 'people', wahlKey: 'gruppenHinzufuegen', wahl: ['Alle', 'Meine Kontakte', 'Niemand'], standard: 'Meine Kontakte' },
       /*
        * Schema 87: Nummern aus dem Adressbuch für „Personen, die du kennen
        * könntest". Ein Browser kann das Adressbuch nicht lesen — einschalten
@@ -9376,12 +9370,17 @@ const SETTINGS = [
     title: 'Messenger',
     items: [
       { label: 'Lesebestätigung', icon: 'checkDouble', toggle: 'lesebestaetigung' },
+      // E16-6 (Q24/Q42): „Zuletzt online“ erscheint nur im Messenger (Kopf eines Einzelchats).
+      { label: 'Zuletzt online', icon: 'clock', sichtbar: 'onlinestatus', erklaerung: window.Sichtbarkeit?.BEREICH_INFO.onlinestatus.info },
+      // E16-6 (Q25–Q27): Profilbild und Info des privaten Messenger-Profils.
+      { label: 'Profilbild sichtbar für', icon: 'image', sichtbar: 'profilbild_messenger' },
+      { label: 'Info sichtbar für', icon: 'info', sichtbar: 'info_messenger' },
       { label: 'Standort-Sichtbarkeit', icon: 'mapPin', sichtbar: 'standort' },
       { label: 'Story-Sichtbarkeit', icon: 'eye', sichtbar: 'story' },
-      { label: 'Zuletzt online', icon: 'eye', sichtbar: 'onlinestatus' },
       { label: 'Mit Enter senden', icon: 'send', toggle: 'entersenden' },
       { label: 'Chat-Hintergrund', icon: 'image', wahlKey: 'chatHintergrund', wahl: ['Hell', 'Dunkel', 'Farbverlauf'], standard: 'Hell' },
-      { label: 'Wer darf mich zu Gruppen hinzufügen', icon: 'people', wahlKey: 'gruppenHinzufuegen', wahl: ['Alle', 'Meine Kontakte', 'Niemand'], standard: 'Meine Kontakte' },
+      // E16-6 (Q28): umbenannt, mit Info-i; wirkt in der Datenbank (Schema 120/148).
+      { label: 'Hinzufügen in Gruppen', icon: 'people', wahlKey: 'gruppenHinzufuegen', wahl: ['Alle', 'Meine Kontakte', 'Niemand'], standard: 'Meine Kontakte', erklaerung: window.Sichtbarkeit?.GRUPPEN_INFO.messenger },
       { label: 'Selbstlöschende Nachrichten', icon: 'clock', wahlKey: 'selbstloeschend', wahl: ['Aus', 'Nach 24 Stunden', 'Nach 7 Tagen', 'Nach 90 Tagen'], standard: 'Aus' },
       { label: 'Chat-Verlauf sichern', icon: 'bookmark', aktion: 'sicherung' },
       { label: 'Archivierte Chats', icon: 'bookmark', liste: 'archiv' },
@@ -9393,6 +9392,9 @@ const SETTINGS = [
     title: 'Videos',
     items: [
       { label: 'Privates Profil', icon: 'lock', toggle: 'videoPrivate' },
+      // E16-6 (Q25–Q27): das gemeinsame Profil von Videos und Communitys.
+      { label: 'Profilbild sichtbar für', icon: 'image', sichtbar: 'profilbild_profil' },
+      { label: 'Info sichtbar für', icon: 'info', sichtbar: 'info_profil' },
       // Q55 (Kasten 4.1): Spenden-PIN steht kontoweit unter Allgemein, hier nicht doppelt.
       { label: 'Insights', icon: 'compass', liste: 'insights' },
       { label: 'Enge Freunde', icon: 'people', aktion: 'engefreunde' },
@@ -9424,14 +9426,10 @@ const SETTINGS = [
       // Stelle wie in der App.
       { label: 'Meine Kommentare', icon: 'comment', liste: 'kommentiert' },
       { label: 'Downloadeinstellungen', icon: 'image', sichtbar: 'download' },
-      { label: 'Story-Sichtbarkeit (Videos)', icon: 'eye', sichtbar: 'story' },
+      // E16-6 (Q66): ohne „(Videos)“.
+      { label: 'Story-Sichtbarkeit', icon: 'eye', sichtbar: 'story' },
       { label: 'Nutzerstatus', icon: 'person', wahlKey: 'nutzerstatus', wahl: ['Aktiv', 'Beschäftigt', 'Unsichtbar'], standard: 'Aktiv' },
-      /*
-       * „Nutzerstatus -> immer offline für …" aus dem Handbuch. Es ist keine
-       * eigene Einstellung, sondern der Onlinestatus in der Stufe „Alle bis
-       * auf …" — deshalb steht hier derselbe Bereich.
-       */
-      { label: 'Immer offline für …', icon: 'eye', sichtbar: 'onlinestatus' },
+      // E16-6 (Q24): „Immer offline für …“ entfällt — der Online-Status erscheint nur im Messenger.
       { label: 'Profilbann-Verlauf', icon: 'shield', liste: 'banne' },
       { label: 'Profilbanner', icon: 'landscape', wahlKey: 'profilbanner', wahl: ['Ohne', 'Farbverlauf', 'Eigenes Bild'], standard: 'Ohne' },
     ],
@@ -9443,6 +9441,11 @@ const SETTINGS = [
       { label: 'Spenden-PIN', icon: 'bookmark', aktion: 'spendencode' },
       { label: 'Nutzerstatus', icon: 'person', wahlKey: 'nutzerstatus', wahl: ['Aktiv', 'Beschäftigt', 'Unsichtbar'], standard: 'Aktiv' },
       { label: 'Privates Profil', icon: 'lock', toggle: 'commPrivate' },
+      // E16-6 (Q25–Q27): dasselbe Profil wie unter Videos.
+      { label: 'Profilbild sichtbar für', icon: 'image', sichtbar: 'profilbild_profil' },
+      { label: 'Info sichtbar für', icon: 'info', sichtbar: 'info_profil' },
+      // E16-6 (Q28): eigener Wert für Community-Gruppenchats (Schema 148).
+      { label: 'Hinzufügen in Gruppen', icon: 'people', wahlKey: 'gruppenHinzufuegenCommunity', wahl: ['Alle', 'Meine Kontakte', 'Niemand'], standard: 'Meine Kontakte', erklaerung: window.Sichtbarkeit?.GRUPPEN_INFO.community },
       { label: 'Nachrichten erlaubt von', icon: 'chat', sichtbar: 'dm' },
       { label: 'Push-to-Talk Benachrichtigung', icon: 'mic', sichtbar: 'ptt' },
       { label: 'Gestummte Communitys', icon: 'mute', liste: 'stummeKanaele' },
@@ -9697,7 +9700,13 @@ function standortText() {
 
 /** Stufe und Ausnahmen zu einem Bereich — ohne Eintrag gilt „alle". */
 function sicht(bereich) {
-  return state.sichtbarkeit?.[bereich] || { stufe: 'alle', ausnahmen: [] };
+  const roh = state.sichtbarkeit?.[bereich];
+  const stufe = roh?.stufe || window.Sichtbarkeit.standardStufe(bereich);
+  const erlaubt = roh?.erlaubt || [];
+  const gesperrt = roh?.gesperrt || [];
+  // E16-6 (6.10, Schema 148): `ausnahmen` ist die Liste der gewählten Stufe.
+  const liste = window.Sichtbarkeit.listeFuer(stufe);
+  return { stufe, erlaubt, gesperrt, ausnahmen: liste === 'erlaubt' ? erlaubt : liste === 'gesperrt' ? gesperrt : [] };
 }
 
 /**
@@ -9717,8 +9726,8 @@ function sichtSofort(bereich, wert) {
   if (!state.sichtbarkeit) state.sichtbarkeit = {};
   state.sichtbarkeit[bereich] = {
     stufe: wert?.stufe || 'alle',
-    ausnahmen: wert?.ausnahmen ? [...wert.ausnahmen] : [],
-    inVideos: wert?.inVideos,
+    erlaubt: wert?.erlaubt ? [...wert.erlaubt] : [],
+    gesperrt: wert?.gesperrt ? [...wert.gesperrt] : [],
   };
 }
 
@@ -10022,7 +10031,9 @@ function openSichtbarkeit(punkt) {
    */
   let folgeLeute = null;
   let blatt = null;
-  if (bereich === 'likes') {
+  // E16-6: auch für Profilbild/Info des Profils (Videos/Communitys).
+  const mitFolgeLeuten = ['likes', 'profilbild_profil', 'info_profil'].includes(bereich);
+  if (mitFolgeLeuten) {
     Promise.all(
       ['follower', 'gefolgt'].map((art) =>
         fetch(`/api/profile/me/folge/${art}`)
@@ -10041,6 +10052,7 @@ function openSichtbarkeit(punkt) {
     blatt = sheet;
     const jetzt = sicht(bereich);
     const brauchtListe = window.Sichtbarkeit.brauchtListe(jetzt.stufe);
+    const info = window.Sichtbarkeit.BEREICH_INFO[bereich]?.info;
 
     /*
      * Henrik, 07.09.2026: "Liste zeigt nicht alle Messenger-Kontakte."
@@ -10089,8 +10101,11 @@ function openSichtbarkeit(punkt) {
             */
            bereich === 'likes'
              ? `<div class="sheet__hint" data-testid="likes-ersteller-hinweis">${esc(window.Sichtbarkeit.LIKES_ERSTELLER_HINWEIS)}</div>`
-             : ''
+             : info
+               ? `<div class="sheet__hint" data-testid="sicht-info">${esc(info)}</div>`
+               : ''
          }
+         <div class="sicht__zusammenfassung" data-testid="sicht-zusammenfassung">${esc(window.Sichtbarkeit.zusammenfassung(jetzt.stufe, jetzt.ausnahmen.length))}</div>
          <div class="listhead">Wer darf das?</div>
          <div class="einst-wahl" role="radiogroup" aria-label="${esc(punkt.label)}">${window.Sichtbarkeit.stufenFuer(bereich).map(
            // Kasten E16-1.5: dasselbe Auswahlmuster wie jede „eine aus mehreren“-Einstellung.
@@ -10103,30 +10118,7 @@ function openSichtbarkeit(punkt) {
            </button>`
          ).join('')}</div>
 
-         ${
-           /*
-            * Der Zusatz zur Stufe „Jeder", Handbuch: „… Jeder -> Story auch
-            * in Videos teilen". Er steht auch bei anderen Stufen da — sonst
-            * wuesste niemand, dass es ihn gibt —, ist dann aber nicht
-            * bedienbar. Zurueckgenommen wird er beim Stufenwechsel von der
-            * Datenbank selbst (Schema 30), nicht hier.
-            */
-           bereich === 'story'
-             ? `<button class="item sicht__stufe${jetzt.stufe !== 'alle' ? ' is-aus' : ''}" data-invideos="1" role="switch" aria-checked="${!!(jetzt.inVideos && jetzt.stufe === 'alle')}" aria-label="Story auch in Videos teilen"${
-                 jetzt.stufe !== 'alle' ? ' disabled' : ''
-               }>
-                  <span class="item__label">
-                    <b>Story auch in Videos teilen</b>
-                    <small>${
-                      jetzt.stufe === 'alle'
-                        ? 'Deine Story erscheint dann auch bei Profilen, die dir folgen.'
-                        : 'Nur bei „Alle" möglich.'
-                    }</small>
-                  </span>
-                  <span class="switch einst-anzeige ${jetzt.inVideos && jetzt.stufe === 'alle' ? 'is-on' : ''}" aria-hidden="true"><span class="switch__knob"></span></span>
-                </button>`
-             : ''
-         }
+         ${/* E16-6 (6.6, Henrik 03.12.2026): kein Dauerschalter „Story auch in Videos teilen“ mehr — das entscheidet man bei jeder Story. */ ''}
 
          ${
            brauchtListe
@@ -10140,7 +10132,7 @@ function openSichtbarkeit(punkt) {
                     bedienen.
                   */ ''}
                 <div class="sicht__suche">
-                  <input type="search" id="sichtSuche" placeholder="${bereich === 'likes' ? 'Person suchen …' : 'Kontakt suchen …'}" value="${esc(suche)}" />
+                  <input type="search" id="sichtSuche" placeholder="${mitFolgeLeuten ? 'Person suchen …' : 'Kontakt suchen …'}" value="${esc(suche)}" />
                 </div>
                 ${
                   personen.length
@@ -10158,7 +10150,7 @@ function openSichtbarkeit(punkt) {
                         .join('')
                     : suche
                       ? `<div class="sheet__hint">Für „${esc(suche)}" ist kein Kontakt dabei.</div>`
-                      : bereich === 'likes'
+                      : mitFolgeLeuten
                         ? '<div class="sheet__hint">Noch keine Kontakte, Follower oder Gefolgten, die du hier eintragen könntest.</div>'
                         : '<div class="sheet__hint">Du hast noch keine Kontakte, die du hier eintragen könntest.</div>'
                 }`
@@ -10208,30 +10200,21 @@ function openSichtbarkeit(punkt) {
       })
     );
 
-    sheet.querySelector('[data-invideos]')?.addEventListener('click', async () => {
-      const antwort = await api('/api/story-in-videos', { an: !sicht('story').inVideos });
-      if (!antwort?.ok) return toast(antwort?.error || 'Das hat nicht geklappt');
-      await sichtbarkeitNeuLaden();
-      zeichne(sheet);
-      // Die Leiste im Videos-Bereich haengt daran: sie zeigt nur Storys von
-      // Leuten, die diesen Schalter an haben.
-      await bootstrap();
-    });
 
     sheet.querySelectorAll('[data-ausnahme]').forEach((b) =>
       b.addEventListener('click', async () => {
         const id = b.dataset.ausnahme;
         const vorher = sicht(bereich);
-        const drauf = (vorher.ausnahmen || []).includes(id);
+        const liste = window.Sichtbarkeit.listeFuer(vorher.stufe);
+        if (!liste) return;
+        const alt = vorher[liste] || [];
         sichtSofort(bereich, {
           ...vorher,
-          ausnahmen: drauf
-            ? (vorher.ausnahmen || []).filter((x) => x !== id)
-            : [...(vorher.ausnahmen || []), id],
+          [liste]: alt.includes(id) ? alt.filter((x) => x !== id) : [...alt, id],
         });
         zeichne(sheet);
 
-        const antwort = await api(`/api/sichtbarkeit/${bereich}/ausnahme/${id}`, {});
+        const antwort = await api(`/api/sichtbarkeit/${bereich}/ausnahme/${id}`, { liste });
         if (!antwort?.ok) {
           sichtSofort(bereich, vorher);
           zeichne(sheet);

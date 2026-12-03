@@ -1972,25 +1972,27 @@ async function ladeUmfragen(client, nutzerId, art, traegerIds) {
  * vorher, statt nach dem Einspielen plötzlich alles zu verbergen.
  */
 async function ladeSichtbarkeit(client, nutzerId) {
-  const [{ data: stufen }, { data: ausnahmen }, { data: eigenes }] = await Promise.all([
+  const SichtbarkeitRegeln = require('../../gemeinsam/sichtbarkeit');
+  const [{ data: stufen }, { data: ausnahmen }] = await Promise.all([
     client.from('visibility_settings').select('bereich, stufe').eq('user_id', nutzerId),
-    client.from('visibility_exceptions').select('bereich, target_id').eq('user_id', nutzerId),
-    // Der Zusatz „Story auch in Videos teilen" steht auf dem Profil, nicht in
-    // `visibility_settings` — fremde Geraete muessen ihn lesen koennen
-    // (Schema 30). Fachlich gehoert er trotzdem hierher.
-    client.from('profiles').select('story_in_videos').eq('id', nutzerId).maybeSingle(),
+    // E16-6 (Schema 148): jede Ausnahme gehört zu einer Liste.
+    client.from('visibility_exceptions').select('bereich, liste, target_id').eq('user_id', nutzerId),
   ]);
 
   const raus = {};
-  for (const st of stufen || []) raus[st.bereich] = { stufe: st.stufe, ausnahmen: [] };
+  const leer = (bereich) => ({ stufe: SichtbarkeitRegeln.standardStufe(bereich), ausnahmen: [], erlaubt: [], gesperrt: [] });
+  for (const st of stufen || []) raus[st.bereich] = { ...leer(st.bereich), stufe: st.stufe };
   for (const a of ausnahmen || []) {
-    if (!raus[a.bereich]) raus[a.bereich] = { stufe: 'alle', ausnahmen: [] };
-    raus[a.bereich].ausnahmen.push(a.target_id);
+    if (!raus[a.bereich]) raus[a.bereich] = leer(a.bereich);
+    (a.liste === 'erlaubt' ? raus[a.bereich].erlaubt : raus[a.bereich].gesperrt).push(a.target_id);
   }
-
-  if (!raus.story) raus.story = { stufe: 'alle', ausnahmen: [] };
-  raus.story.inVideos = Boolean(eigenes && eigenes.story_in_videos);
-
+  for (const b of Object.keys(raus)) {
+    const liste = SichtbarkeitRegeln.listeFuer(raus[b].stufe);
+    raus[b].ausnahmen = liste === 'erlaubt' ? raus[b].erlaubt : liste === 'gesperrt' ? raus[b].gesperrt : [];
+  }
+  for (const b of ['story', 'profilbild_messenger', 'info_messenger', 'profilbild_profil', 'info_profil']) {
+    if (!raus[b]) raus[b] = leer(b);
+  }
   return raus;
 }
 

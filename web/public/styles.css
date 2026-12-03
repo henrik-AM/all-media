@@ -5812,3 +5812,11 @@ body:has(.erstellseite) .toast { bottom: calc(84px + env(safe-area-inset-bottom,
 
 /* E16-4 R1 Befund 6: Bildschirmsperre nur in der App einstellbar. */
 .switch.is-nurapp { opacity: .5; cursor: not-allowed; }
+
+/* E16-6 (6.10): Zusammenfassung der gewählten Sichtbarkeit über der Stufenwahl. */
+.sicht__zusammenfassung {
+  font-weight: 600;
+  font-size: 0.95rem;
+  color: var(--text);
+  padding: 4px 16px 8px;
+}

@@ -4076,7 +4076,7 @@ app.post('/api/story-in-videos', route(async (req) =>
 app.post('/api/sichtbarkeit/:bereich/ausnahme/:userId', route(async (req) =>
   antwort(
     await syncHandlers.handleSichtbarkeitAusnahme(
-      req.db, req.nutzerId, req.params.bereich, req.params.userId
+      req.db, req.nutzerId, req.params.bereich, req.params.userId, req.body?.liste
     )
   )
 ));

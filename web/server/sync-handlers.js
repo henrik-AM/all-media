@@ -2832,6 +2832,11 @@ const BEREICHE = [
   // schreibt direkt nach Supabase und war nicht betroffen.
   'kommentare',
   'markierung',
+  // E16-6 (6.2, Schema 148): Profilbild und Info je Bereich.
+  'profilbild_messenger',
+  'info_messenger',
+  'profilbild_profil',
+  'info_profil',
 ];
 
 const handleSichtbarkeit = handler(
@@ -2877,11 +2882,14 @@ const handleStoryInVideos = handler(
 
 const handleSichtbarkeitAusnahme = handler(
   'Ausnahme',
-  async (client, nutzerId, bereich, zielId) => {
+  async (client, nutzerId, bereich, zielId, liste) => {
     if (!BEREICHE.includes(bereich)) return { ok: false, fehler: 'Unbekannter Bereich' };
+    // E16-6 (6.10, Schema 148): getrennte Listen für „Niemand bis auf“ / „Alle bis auf“.
+    if (liste !== 'erlaubt' && liste !== 'gesperrt') return { ok: false, fehler: 'Unbekannte Liste' };
     const drin = await umschalten(client, 'visibility_exceptions', {
       user_id: nutzerId,
       bereich,
+      liste,
       target_id: zielId,
     });
     return { ok: true, drin };
