@@ -97,7 +97,7 @@ ${als(PRUEFKONTO, `
 reset role;
 delete from public.chat_members where chat_id = current_setting('probe.chat')::uuid;
 delete from public.chats where id = current_setting('probe.chat')::uuid;
-insert into public.blocks (user_id, blocked_user_id) values ('${PRUEFKONTO}', '${TESTKONTO}');
+insert into public.blocks(user_id,blocked_user_id,bereich) select '${PRUEFKONTO}', '${TESTKONTO}', x from unnest(array['messenger','videos','communitys']) x;
 ${als(TESTKONTO, `
     begin perform public.zweierchat_anlegen('${PRUEFKONTO}', 'community', 'Probe126'); ${merke('blockiert', "'offen'")}
     exception when others then ${merke('blockiert', "'zu'")} end;

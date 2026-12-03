@@ -357,7 +357,7 @@ async function teilDatenbank(a, b) {
     console.log('\nBlockiert');
     const { data: vorher } = await a.client.rpc('markierung_vorschlaege', { p_suche: b.handle.slice(1, 5) });
     pruefe('Ohne Blockierung steht B in den Vorschlägen von A', (vorher || []).some((p) => p.id === b.id));
-    const { error: eBlock } = await b.client.from('blocks').insert({ user_id: b.id, blocked_user_id: a.id });
+    const { error: eBlock } = await b.client.from('blocks').insert({ user_id: b.id, blocked_user_id: a.id, bereich: 'videos' }); // E16-6: Markieren gehört zu Videos (Schema 149)
     pruefe('B blockiert A', !eBlock, eBlock?.message);
     if (!eBlock) {
       wegRaeumen.push(() => b.client.from('blocks').delete().eq('user_id', b.id).eq('blocked_user_id', a.id));
