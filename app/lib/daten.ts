@@ -18,6 +18,8 @@
 import { SupabaseClient } from '@supabase/supabase-js';
 import { signiereMedien } from './medien';
 const Beitragschema = require('../../gemeinsam/beitragschema') as typeof import('../../gemeinsam/beitragschema');
+// Einstellungsfeedback 11.26, Kasten 6.7 (E16-6): Folgen/Angefragt/Gefolgt (Schema 150).
+const FolgeRegel = require('../../gemeinsam/folgen') as typeof import('../../gemeinsam/folgen');
 import { SUPABASE_CONFIG } from '../constants/supabase';
 import {
   Chat,
@@ -249,7 +251,8 @@ export async function ladePerson(
     client.from('profiles').select(PROFIL_SPALTEN).eq('id', ziel).maybeSingle(),
     client.from('profile_zahlen').select('id, followers, following, beitraege').eq('id', ziel).maybeSingle(),
     client.from('profiles').select('id, avatar_url').eq('id', ziel).maybeSingle(),
-    client.from('follows').select('followee_id').eq('follower_id', ichId).eq('followee_id', ziel).maybeSingle(),
+    // Kasten 6.7 (E16-6): `angenommen` mitlesen — eine offene Anfrage ist kein „Gefolgt“.
+    client.from('follows').select('followee_id, angenommen').eq('follower_id', ichId).eq('followee_id', ziel).maybeSingle(),
     client.rpc('meine_kontaktnummern'),
   ]);
   if (error) throw error;
@@ -263,7 +266,9 @@ export async function ladePerson(
     ((bild as any)?.avatar_url as string | undefined) || undefined,
     zusatz.get(ziel)
   );
-  eintrag.profile.isFollowing = Boolean(folge);
+  const folgeZustand = FolgeRegel.ausZeile(folge as any);
+  eintrag.profile.isFollowing = folgeZustand === 'gefolgt';
+  eintrag.profile.angefragt = folgeZustand === 'angefragt';
   return signiereMedien(client, eintrag);
 }
 
@@ -294,13 +299,16 @@ export async function ladePersonen(
       client.from('profiles').select(PROFIL_SPALTEN).in('id', teil),
       client.from('profile_zahlen').select('id, followers, following, beitraege').in('id', teil),
       client.from('profiles').select('id, avatar_url').in('id', teil),
-      client.from('follows').select('followee_id').eq('follower_id', ichId).in('followee_id', teil),
+      client.from('follows').select('followee_id, angenommen').eq('follower_id', ichId).in('followee_id', teil),
     ]);
     if (error) throw error;
     const zusatz = await ladeProfilZusatz(client, teil);
     const zahlenNach = new Map(((zahlen ?? []) as any[]).map((z) => [z.id, z]));
     const bildNach = new Map(((bilder ?? []) as any[]).map((b) => [b.id, b.avatar_url]));
-    const gefolgt = new Set(((folgen ?? []) as any[]).map((f) => f.followee_id));
+    // Kasten 6.7 (E16-6): angenommen und offen getrennt.
+    const stand = FolgeRegel.teilen((folgen ?? []) as any[]);
+    const gefolgt = new Set(stand.gefolgt);
+    const angefragt = new Set(stand.angefragt);
     for (const zeile of (data ?? []) as any[]) {
       const eintrag = personAusZeile(
         zeile,
@@ -311,6 +319,7 @@ export async function ladePersonen(
         zusatz.get(zeile.id)
       );
       eintrag.profile.isFollowing = gefolgt.has(zeile.id);
+      eintrag.profile.angefragt = angefragt.has(zeile.id);
       users[eintrag.user.id] = eintrag.user;
       profile[eintrag.user.id] = eintrag.profile;
     }
@@ -362,9 +371,38 @@ export async function ladeProfilZusatz(
 }
 
 export async function ladeGefolgt(client: SupabaseClient, ichId: string): Promise<string[]> {
-  const { data, error } = await client.from('follows').select('followee_id').eq('follower_id', ichId);
+  return (await ladeFolgeStand(client, ichId)).gefolgt;
+}
+
+/**
+ * Einstellungsfeedback 11.26, Kasten 6.7 (E16-6): seit Schema 150 ist eine
+ * Zeile in `follows` erst mit `angenommen` ein Folgen. Offene eigene Anfragen
+ * (ich → X) stehen getrennt in `angefragt`, damit der Knopf „Angefragt“ zeigt
+ * und nicht „Gefolgt“. Gegenstück: ladeFolgen() in web/server/supabase-api.js.
+ */
+export async function ladeFolgeStand(
+  client: SupabaseClient,
+  ichId: string
+): Promise<{ gefolgt: string[]; angefragt: string[] }> {
+  const { data, error } = await client.from('follows').select('followee_id, angenommen').eq('follower_id', ichId);
   if (error) throw error;
-  return (data ?? []).map((f: any) => f.followee_id);
+  return FolgeRegel.teilen((data ?? []) as any[]);
+}
+
+/**
+ * An mich gerichtete offene Folgeanfragen (X → ich, nicht angenommen) — für
+ * „Einstellungen → Folgeanfragen“. Neueste zuerst. Die Zeilen sehen laut
+ * Regel „Folgen lesen“ (Schema 150) nur die beiden Beteiligten.
+ */
+export async function ladeFolgeanfragen(client: SupabaseClient, ichId: string): Promise<string[]> {
+  const { data, error } = await client
+    .from('follows')
+    .select('follower_id, created_at')
+    .eq('followee_id', ichId)
+    .eq('angenommen', false)
+    .order('created_at', { ascending: false });
+  if (error) throw error;
+  return ((data ?? []) as any[]).map((f) => f.follower_id);
 }
 
 /**
@@ -392,7 +430,8 @@ export async function ladeFolgeListe(
   const [gesucht, gegeben] =
     art === 'follower' ? ['follower_id', 'followee_id'] : ['followee_id', 'follower_id'];
 
-  const { data, error } = await client.from('follows').select(gesucht).eq(gegeben, ziel);
+  // Kasten 6.7 (E16-6): offene Folgeanfragen gehören nicht in die Listen.
+  const { data, error } = await client.from('follows').select(gesucht).eq(gegeben, ziel).eq('angenommen', true);
   if (error) throw error;
 
   return (data ?? []).map((f: any) => (f[gesucht] === ichId ? ICH : f[gesucht]));
@@ -1118,7 +1157,8 @@ export async function ladeStorys(client: SupabaseClient, ichId: string): Promise
       client.from('story_views').select('story_id').eq('user_id', ichId),
       client.from('story_likes').select('story_id').eq('user_id', ichId),
       client.from('contacts').select('contact_id').eq('user_id', ichId).eq('status', 'friend'),
-      client.from('follows').select('followee_id').eq('follower_id', ichId),
+      // Kasten 6.7 (E16-6): nur angenommene zählen als gefolgt.
+      client.from('follows').select('followee_id').eq('follower_id', ichId).eq('angenommen', true),
     ]);
 
   const listen = StoryRegeln.listenBilden<Story & import('../../gemeinsam/story').StoryEintrag>({
@@ -1872,6 +1912,10 @@ export interface AlleDaten {
   friendPins: FriendPin[];
   mitteilungen: Mitteilung[];
   gefolgt: string[];
+  /** Kasten 6.7 (E16-6): meine offenen Folgeanfragen (ich → X). */
+  angefragt: string[];
+  /** Kasten 6.7 (E16-6): offene Folgeanfragen an mich (X → ich), neueste zuerst. */
+  folgeanfragen: string[];
   blockiert: string[];
   stummgeschaltet: string[];
   markierte: string[];
@@ -2003,7 +2047,8 @@ export async function ladeAlles(client: SupabaseClient, ichId: string): Promise<
     places,
     friendPins,
     mitteilungen,
-    gefolgt,
+    folgeStand,
+    folgeanfragen,
     eigeneListen,
     insights,
     insightStreaks,
@@ -2024,7 +2069,12 @@ export async function ladeAlles(client: SupabaseClient, ichId: string): Promise<
     ladeStandorte(client),
     ladeKartenpunkte(client, ichId),
     ladeMitteilungen(client, ichId),
-    ladeGefolgt(client, ichId),
+    ladeFolgeStand(client, ichId),
+    // Nachsichtig: fehlt die Liste, bleibt sie leer statt das ganze Laden umzuwerfen.
+    ladeFolgeanfragen(client, ichId).catch((e: any) => {
+      console.warn('Folgeanfragen nicht geladen:', e?.message ?? e);
+      return [] as string[];
+    }),
     ladeEigeneListen(client, ichId),
     ladeInsights(client, ichId),
     ladeInsightStreaks(client, ichId),
@@ -2038,8 +2088,13 @@ export async function ladeAlles(client: SupabaseClient, ichId: string): Promise<
   // hing es am Beitrag: wer im Feed auf „Folgen" tippte, änderte damit nur
   // diesen einen — ein zweiter Beitrag derselben Person zeigte weiter
   // „Folgen".
+  const { gefolgt, angefragt } = folgeStand;
   const folgeIch = new Set(gefolgt);
-  for (const p of Object.values(profile)) p.isFollowing = folgeIch.has(p.userId);
+  const angefragtSet = new Set(angefragt);
+  for (const p of Object.values(profile)) {
+    p.isFollowing = folgeIch.has(p.userId);
+    p.angefragt = angefragtSet.has(p.userId);
+  }
   for (const p of beitraege.posts) p.following = folgeIch.has(p.userId);
 
   /*
@@ -2082,6 +2137,8 @@ export async function ladeAlles(client: SupabaseClient, ichId: string): Promise<
     friendPins,
     mitteilungen,
     gefolgt,
+    angefragt,
+    folgeanfragen,
     ...eigeneListen,
     eigenesProfil: {
       name: users[ICH]?.name ?? '',

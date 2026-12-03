@@ -1,3 +1,5 @@
+// Einstellungsfeedback 11.26, Kasten 6.7 (E16-6): Folgen/Angefragt/Gefolgt.
+const FolgeRegel = require('../../../gemeinsam/folgen') as typeof import('../../../gemeinsam/folgen');
 const Einzelbeitrag = require('../../../gemeinsam/einzelbeitrag') as typeof import('../../../gemeinsam/einzelbeitrag');
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, FlatList, Image, Pressable, StyleSheet, View } from 'react-native';
@@ -85,7 +87,7 @@ export const HomeFeedScreen = ({
   }).current;
   // Eigene Beitraege stehen oben - sie kommen aus dem gemeinsamen Zustand,
   // damit sie auch im Profilraster auftauchen.
-  const { eigeneBeitraege, folgtPerson, folgenUmschalten } = useProfil();
+  const { eigeneBeitraege, folgeZustand, folgenUmschalten } = useProfil();
   const [posts, setPosts] = useState<Post[]>(alleBeitraege);
 
   /*
@@ -245,8 +247,9 @@ export const HomeFeedScreen = ({
     // folgenUmschalten schreibt selbst in die Datenbank (ProfilContext) —
     // hier noch einmal zu schreiben wuerde es sofort wieder rueckgaengig
     // machen.
-    const jetztAn = folgenUmschalten(post.userId);
-    onNotice(jetztAn ? 'Du folgst jetzt' : 'Nicht mehr gefolgt');
+    // Kasten 6.7 (E16-6): die Meldung kommt, wenn die Datenbank geantwortet
+    // hat — bei einem privaten Profil „Folgeanfrage gesendet".
+    folgenUmschalten(post.userId, onNotice);
   };
 
   const toggleRepost = (post: Post) => {
@@ -311,11 +314,11 @@ export const HomeFeedScreen = ({
           {item.userId !== 'me' && (
             <>
               <Druck
-                style={[styles.follow, folgtPerson(item.userId) && styles.followActive]}
+                style={[styles.follow, FolgeRegel.leise(folgeZustand(item.userId)) && styles.followActive]}
                 onPress={() => toggleFollow(item)}
               >
-                <Text style={[styles.followText, folgtPerson(item.userId) && styles.followTextActive]}>
-                  {folgtPerson(item.userId) ? 'Gefolgt' : 'Folgen'}
+                <Text style={[styles.followText, FolgeRegel.leise(folgeZustand(item.userId)) && styles.followTextActive]}>
+                  {FolgeRegel.knopfText(folgeZustand(item.userId))}
                 </Text>
               </Druck>
               <Druck
