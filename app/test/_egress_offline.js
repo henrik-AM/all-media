@@ -417,3 +417,18 @@ test('Prüfbrowser: nur Uploads dieses Laufs bekommen Ersatz, Bestand und Fremde
   assert.equal(eigenerUploadDiesesLaufs(`${s}ptt/${uid}-1794020631497-y9fdspbk.m4a?token=x`, ab), null);
 });
 
+test('Prüfbrowser: Profilbilder aus dem Bestand bekommen Ersatz (Henrik 03.12.), andere Ordner nicht', () => {
+  const { profilbild } = require('./_medien_egressschutz');
+  const s = 'https://projekt.supabase.co/storage/v1/object/';
+  const fremd = 'cc5c200b-1abd-445c-beaa-e64d20477cea-1794502753358-f059e80391e50219bfaf5e682b813dc0';
+  assert.equal(profilbild(`${s}sign/media/avatars/${fremd}.jpg?token=x`), 'bild');
+  assert.equal(profilbild(`${s}public/media/avatars/${fremd}.png`), 'bild');
+  assert.equal(profilbild(`https://am.b-cdn.net/avatars/${fremd}.webp?token=HS256-abc&expires=1`), 'bild');
+  // Kein Bild, anderer Ordner, Pfadtricks, unsignierter Bunny-Abruf: gesperrt.
+  assert.equal(profilbild(`${s}sign/media/avatars/${fremd}.mp4?token=x`), null);
+  assert.equal(profilbild(`${s}sign/media/posts/${fremd}.jpg?token=x`), null);
+  assert.equal(profilbild(`${s}sign/media/avatars/../posts/${fremd}.jpg?token=x`), null);
+  assert.equal(profilbild(`${s}sign/media/avatars/x/${fremd}.jpg?token=x`), null);
+  assert.equal(profilbild(`https://am.b-cdn.net/avatars/${fremd}.jpg`), null);
+});
+
