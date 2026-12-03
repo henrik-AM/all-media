@@ -84,7 +84,11 @@ async function anmelden(zugang) {
     if (setzen) {
       const { error } = await eigner.client
         .from('visibility_exceptions')
-        .upsert({ user_id: eigner.id, bereich, target_id: zielId });
+        // E16-6 (Schema 148): je Stufe eine Liste — der Lauf setzt beide.
+        .upsert([
+          { user_id: eigner.id, bereich, liste: 'erlaubt', target_id: zielId },
+          { user_id: eigner.id, bereich, liste: 'gesperrt', target_id: zielId },
+        ]);
       if (error) throw error;
     } else {
       await eigner.client

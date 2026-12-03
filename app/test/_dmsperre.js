@@ -271,8 +271,9 @@ async function anmelden(zugang) {
     const { error: ausnahme } = await empfaenger.client
       .from('visibility_exceptions')
       .upsert(
-        { user_id: empfaenger.id, bereich: 'dm', target_id: eigner.id },
-        { onConflict: 'user_id,bereich,target_id' }
+        // E16-6 (Schema 148): „Niemand bis auf“ liest die Liste „erlaubt“.
+        { user_id: empfaenger.id, bereich: 'dm', liste: 'erlaubt', target_id: eigner.id },
+        { onConflict: 'user_id,bereich,liste,target_id' }
       );
     if (ausnahme) throw ausnahme;
 
