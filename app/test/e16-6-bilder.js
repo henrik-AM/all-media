@@ -19,7 +19,7 @@ const { nurTestkonto } = require('./_nur_testkonten');
 const { vorbereiten } = require('./_konto');
 
 const BASE = process.env.BASE || 'http://localhost:3000';
-const BILDER = path.join(__dirname, 'bilder');
+const BILDER = path.join(__dirname, '..', '..', 'bilder', 'web-e16-6');
 const UMGEBUNG = fs.readFileSync(path.join(__dirname, '..', '.env.local'), 'utf8');
 const wert = (n) => (UMGEBUNG.match(new RegExp('^' + n + '=(.*)$', 'm')) || [])[1] || '';
 
