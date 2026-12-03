@@ -572,6 +572,26 @@ export async function blockBeziehungen(
   };
 }
 
+/**
+ * Namen der Blockierten, die nicht im geladenen Bestand (500 Profile) stehen.
+ * Vorher filterte die Liste den Bestand — wer außerhalb lag, fehlte still.
+ * Getrennte Abfrage statt Einbettung: `blocks` hat zwei Fremdschlüssel auf
+ * `profiles`. Wen die Regeln verbergen, kommt nicht zurück; die Liste zeigt
+ * ihn trotzdem (als „Unbekanntes Profil").
+ */
+export async function blockiertNamen(
+  client: SupabaseClient,
+  ids: string[]
+): Promise<Record<string, { name: string; handle: string }>> {
+  const raus: Record<string, { name: string; handle: string }> = {};
+  for (let i = 0; i < ids.length; i += 150) {
+    const { data, error } = await client.from('profiles').select('id, name, handle').in('id', ids.slice(i, i + 150));
+    if (error) throw error;
+    for (const p of (data ?? []) as any[]) raus[p.id] = { name: p.name ?? '', handle: p.handle ?? '' };
+  }
+  return raus;
+}
+
 /** Jemanden stummschalten oder wieder hoerbar machen. */
 export function stummschalten(client: SupabaseClient, ichId: string, zielId: string) {
   if (zielId === ichId) throw new Error('Sich selbst stummschalten geht nicht');

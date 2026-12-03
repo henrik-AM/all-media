@@ -52,6 +52,9 @@ import { BildschirmzeitSheet, BzAnsicht } from '../../components/BildschirmzeitS
 import { useBildschirmzeit } from '../../contexts/BildschirmzeitContext';
 import { Bildschirmzeit } from '../../lib/bildschirmzeit';
 import { KONTAKTE_SCHLUESSEL, kontakteEntfernen, kontakteErlauben } from '../../lib/kontakte';
+// Einstellungsfeedback 11.26, Kasten 6.4 (E16-6): Blockierte je Bereich, mit „Person blockieren“.
+import { BlockierteListeSheet } from '../../components/BlockierteListeSheet';
+import type { BlockBereich } from '../../../gemeinsam/blockieren';
 
 // Dieselbe Regel wie auf der Website — siehe gemeinsam/telefon.js.
 const Telefon = require('../../../gemeinsam/telefon') as typeof import('../../../gemeinsam/telefon');
@@ -103,6 +106,8 @@ interface Item {
   pruefen?: (werte: Record<string, string>) => string | null;
   fertig?: string;
   liste?: string;
+  /** Kasten 6.4 (E16-6): bei liste 'blockiert' nur dieser Bereich (ohne: alle). */
+  listeBereich?: BlockBereich;
   /*
    * Sichtbarkeit in den vier Stufen des Handbuchs, mit Ausnahmeliste.
    * Der Wert ist der Bereich in der Datenbank — standort, story, repost,
@@ -342,7 +347,7 @@ const SECTIONS: Section[] = [
        * Ueberschrift, die er sich erst uebersetzen muss. Die Website hat
        * beide Orte laengst.
        */
-      { label: 'Blockierte Kontakte', icon: 'ban-outline', liste: 'blockiert' },
+      { label: 'Blockierte Kontakte', icon: 'ban-outline', liste: 'blockiert', listeBereich: 'messenger' },
       { label: 'Standort-Sichtbarkeit', icon: 'location-outline', sichtbar: 'standort' },
       { label: 'Story-Sichtbarkeit', icon: 'eye-outline', sichtbar: 'story' },
       { label: 'Zuletzt online', icon: 'eye-outline', sichtbar: 'onlinestatus' },
@@ -366,6 +371,8 @@ const SECTIONS: Section[] = [
       { label: 'Konto-Analysen', icon: 'analytics-outline', liste: 'kontoanalysen' },
       { label: 'Wem ich folge', icon: 'person-outline', liste: 'gefolgt' },
       { label: 'Mit Glocke markierte Profile', icon: 'notifications-outline', liste: 'glocke' },
+      // Kasten 6.4 (E16-6): nur Sperren unter Videos.
+      { label: 'Blockierte Profile', icon: 'ban-outline', liste: 'blockiert', listeBereich: 'videos' },
       /*
        * Kasten 24 (Henrik, 06.10.2026): den eigenen Algorithmus lenken —
        * #Hashtags, Sounds, Orte, Profile, Stichwörter auf „mehr“ oder
@@ -419,6 +426,8 @@ const SECTIONS: Section[] = [
       { label: 'Push-to-Talk Benachrichtigung', icon: 'mic-outline', sichtbar: 'ptt' },
       { label: 'Gestummte Communitys', icon: 'volume-mute-outline', liste: 'stummeKanaele' },
       { label: 'Gestummte Profile', icon: 'ban-outline', liste: 'stummeProfile' },
+      // Kasten 6.4 (E16-6): nur Sperren unter Communitys.
+      { label: 'Blockierte Profile', icon: 'ban-outline', liste: 'blockiert', listeBereich: 'communitys' },
     ],
   },
   /*
@@ -514,7 +523,7 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
   const isDark = useFarbthema();
   const { chats: alleChats, posts: alleBeitraege, users: alleNutzer } = useDaten();
   const { user, konten } = useContext(AuthContext);
-  const { communities, istBlockiert, istStumm, raster, gefolgt } =
+  const { communities, blockiertIn, istStumm, raster, gefolgt } =
     useProfil();
   const insets = useSafeAreaInsets();
   const scroll = useRef<ScrollViewInstance>(null);
@@ -537,9 +546,10 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
   /** Inhalt der Listen-Punkte. Alles kommt aus dem echten Zustand. */
   const listeVon = (art: string): { zeilen: ListenZeile[]; leer: string; fehler?: boolean } => {
     // Geräte: seit Kasten 4 eigenes Blatt mit echten Sitzungen (GeraeteSheet).
+    // Kasten 6.4 (E16-6): „Blockierte …“ öffnet BlockierteListeSheet; dies bleibt als Rückfall.
     if (art === 'blockiert') {
-      const ids = Object.keys(alleNutzer).filter((id) => istBlockiert(id));
-      return { leer: 'Du hast niemanden blockiert.', zeilen: ids.map((id) => ({ text: alleNutzer[id].name, neben: 'blockiert' })) };
+      const ids = Object.keys(blockiertIn);
+      return { leer: 'Du hast niemanden blockiert.', zeilen: ids.map((id) => ({ text: alleNutzer[id]?.name ?? 'Unbekanntes Profil', neben: (blockiertIn[id] ?? []).join(', ') })) };
     }
     if (art === 'stummeProfile') {
       const ids = Object.keys(alleNutzer).filter((id) => istStumm(id));
@@ -1460,7 +1470,16 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
         />
       )}
 
-      {offen && offen.aktion !== "engefreunde" && !offen.eingabe && (
+      {offen?.liste === 'blockiert' && (
+        <BlockierteListeSheet
+          titel={offen.label}
+          bereich={offen.listeBereich ?? null}
+          onClose={() => setOffen(null)}
+          onNotice={onNotice}
+        />
+      )}
+
+      {offen && offen.aktion !== "engefreunde" && !offen.eingabe && offen.liste !== 'blockiert' && (
         <EinstellungSheet
           titel={offen.label}
           wahl={offen.wahl}
