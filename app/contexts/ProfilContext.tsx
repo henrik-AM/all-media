@@ -16,6 +16,7 @@ import {
 import { useDaten } from '../contexts/DatenContext';
 import { useSupabase } from '../contexts/SupabaseContext';
 import * as Aktion from '../lib/aktionen';
+import type { BlockBereich } from '../lib/aktionen';
 import { beitragSpeichern } from '../lib/beitragSpeichern';
 
 /*
@@ -219,10 +220,22 @@ interface ProfilWert {
 
   /* --- Weitere Optionen im Profil einer Person --- */
   istStumm: (userId: string) => boolean;
-  istBlockiert: (userId: string) => boolean;
+  /*
+   * Einstellungsfeedback 11.26, Kasten 6.4 (E16-6): blockiert je Bereich
+   * (Schema 149). Ohne Bereich: in irgendeinem Bereich blockiert.
+   */
+  istBlockiert: (userId: string, bereich?: BlockBereich) => boolean;
+  /** Die Bereiche, in denen ich die Person blockiert habe. */
+  blockiertBereiche: (userId: string) => BlockBereich[];
+  /** Alle Sperren: Person → Bereiche. */
+  blockiertIn: Record<string, BlockBereich[]>;
   /** Umschalten. Gibt zurueck, was danach gilt. */
   stummSchalten: (userId: string) => boolean;
-  blockieren: (userId: string) => boolean;
+  /**
+   * Setzt genau diese Bereiche (leer = überall entsperren). Wartet auf die
+   * Datenbank: Fehler kommen als Text zurück und gehören ins offene Blatt.
+   */
+  blockierenSetzen: (userId: string, bereiche: BlockBereich[]) => Promise<{ ok: true; bereiche: BlockBereich[] } | { ok: false; fehler: string }>;
   /*
    * `melden` stand hier bis zum 22.10.2026 und meldete immer eine PERSON —
    * auch bei „Story melden". Seit Kasten RS 3 meldet jede Stelle über
@@ -402,7 +415,7 @@ export const ProfilProvider = ({ children }: { children: React.ReactNode }) => {
   const [raster, setRaster] = useState<RasterEintrag[]>([]);
   const [geteiltZaehler, setGeteiltZaehler] = useState<Record<string, number>>({});
   const [stumm, setStumm] = useState<string[]>([]);
-  const [blockiert, setBlockiert] = useState<string[]>([]);
+  const [blockiertIn, setBlockiertIn] = useState<Record<string, BlockBereich[]>>({});
   const [markierte, setMarkierte] = useState<string[]>([]);
   const [favoriten, setFavoriten] = useState<string[]>([]);
   const [chatStumm, setChatStumm] = useState<string[]>([]);
@@ -442,7 +455,7 @@ export const ProfilProvider = ({ children }: { children: React.ReactNode }) => {
     setSpende(daten.spende);
     setGefolgt(daten.gefolgt);
     setStumm(daten.stummgeschaltet);
-    setBlockiert(daten.blockiert);
+    setBlockiertIn(daten.blockiertIn ?? {});
     setMarkierte(daten.markierte);
     setFavoriten(daten.favoriten);
     setEigenesProfil(daten.eigenesProfil);
@@ -1132,7 +1145,14 @@ export const ProfilProvider = ({ children }: { children: React.ReactNode }) => {
   );
 
   const istStumm = useCallback((id: string) => stumm.includes(id), [stumm]);
-  const istBlockiert = useCallback((id: string) => blockiert.includes(id), [blockiert]);
+  const istBlockiert = useCallback(
+    (id: string, bereich?: BlockBereich) => {
+      const liste = blockiertIn[id] ?? [];
+      return bereich ? liste.includes(bereich) : liste.length > 0;
+    },
+    [blockiertIn]
+  );
+  const blockiertBereiche = useCallback((id: string) => blockiertIn[id] ?? [], [blockiertIn]);
 
   const stummSchalten = useCallback(
     (id: string) => {
@@ -1146,22 +1166,29 @@ export const ProfilProvider = ({ children }: { children: React.ReactNode }) => {
     [stumm, schreiben]
   );
 
-  const blockieren = useCallback(
-    (id: string) => {
-      const danach = !blockiert.includes(id);
-      setBlockiert((prev) => (danach ? [...prev, id] : prev.filter((x) => x !== id)));
-
-      /*
-       * Eine Blockierung, die nur hier steht, ist nach dem naechsten Start
-       * der App wieder weg — und die Person kann einem weiter schreiben,
-       * ohne dass man es ahnt. Deshalb geht sie in die Datenbank.
-       */
-      schreiben('Das Blockieren', (c, ich) => Aktion.blockieren(c, ich, id), () =>
-        setBlockiert((prev) => (danach ? prev.filter((x) => x !== id) : [...prev, id]))
-      );
-      return danach;
+  /*
+   * Kasten 6.4 (E16-6): kein Umschalter mehr, sondern genau die gewählten
+   * Bereiche. Erst die Datenbank, dann die Anzeige — das Blatt bleibt offen,
+   * bis feststeht, ob es geklappt hat, und zeigt den Fehler selbst.
+   */
+  const blockierenSetzen = useCallback(
+    async (id: string, bereiche: BlockBereich[]) => {
+      if (!supabase || !daten.ichId) return { ok: false as const, fehler: 'Dafür musst du angemeldet sein' };
+      try {
+        const danach = await Aktion.blockierenSetzen(supabase, daten.ichId, id, bereiche);
+        setBlockiertIn((prev) => {
+          const neu = { ...prev };
+          if (danach.length) neu[id] = danach;
+          else delete neu[id];
+          return neu;
+        });
+        return { ok: true as const, bereiche: danach };
+      } catch (e: any) {
+        console.error('Das Blockieren fehlgeschlagen:', e?.message ?? e);
+        return { ok: false as const, fehler: 'Das hat gerade nicht geklappt. Bitte versuch es noch einmal.' };
+      }
     },
-    [blockiert, schreiben]
+    [supabase, daten.ichId]
   );
 
   const geteilt = useCallback((id: string) => {
@@ -1221,8 +1248,10 @@ export const ProfilProvider = ({ children }: { children: React.ReactNode }) => {
       chatLeeren,
       istStumm,
       istBlockiert,
+      blockiertBereiche,
+      blockiertIn,
       stummSchalten,
-      blockieren,
+      blockierenSetzen,
       geteiltZaehler,
       geteilt,
       communities,
@@ -1247,7 +1276,7 @@ export const ProfilProvider = ({ children }: { children: React.ReactNode }) => {
       sammlungen, sammlungOeffnen, sammlungLoeschen, sammlungenLaden,
       beitragAnlegen, videoAnlegen, highlightAnlegen, playlistAnlegen, spendeSetzen,
       clipUmschalten, markierte, markieren, favoriten, favoritUmschalten,
-      chatStumm, chatStummUmschalten, chatStummAnzeige, geleerteChats, chatLeeren, istStumm, istBlockiert, stummSchalten, blockieren, geteiltZaehler, geteilt, communities, communityErstellen, unterthemaErstellen, einladungAnnehmen, kanalBeitreten, kanalStummSetzen, kanalPttSetzen, kanalGelesen, communityMerken,
+      chatStumm, chatStummUmschalten, chatStummAnzeige, geleerteChats, chatLeeren, istStumm, istBlockiert, blockiertBereiche, blockiertIn, stummSchalten, blockierenSetzen, geteiltZaehler, geteilt, communities, communityErstellen, unterthemaErstellen, einladungAnnehmen, kanalBeitreten, kanalStummSetzen, kanalPttSetzen, kanalGelesen, communityMerken,
       gefolgt, folgtPerson, folgenUmschalten, eigenesProfil, profilSpeichern, profilSpeichernWarten,
     ]
   );

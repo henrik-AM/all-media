@@ -47,6 +47,7 @@ const LEER: AlleDaten = {
   mitteilungen: [],
   gefolgt: [],
   blockiert: [],
+  blockiertIn: {},
   stummgeschaltet: [],
   markierte: [],
   favoriten: [],

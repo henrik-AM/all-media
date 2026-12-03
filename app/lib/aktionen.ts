@@ -438,16 +438,138 @@ export async function pttBenachrichtigungSetzen(
   return Boolean((data[0] as any).ptt_benachrichtigung);
 }
 
-/**
- * Jemanden blockieren oder die Blockierung aufheben.
+/*
+ * Blockieren je Bereich — Einstellungsfeedback 11.26, Kasten 6.4 (E16-6).
  *
- * Das hier war der schwerste Fall der alten Bauweise: eine Blockierung, die
- * nur im Arbeitsspeicher der App stand, war nach dem naechsten Start wieder
- * weg — ohne dass es jemand merkte.
+ * Bis Schema 149 gab es eine Blockliste für alles, und hier stand ein
+ * Umschalter. Jetzt trägt jede Zeile in `blocks` ihren Bereich (messenger,
+ * videos, communitys), und das Blatt „<Name> blockieren" setzt genau die
+ * gewählten Bereiche. Eine Blockierung, die nur im Arbeitsspeicher stand,
+ * war nach dem nächsten Start wieder weg — deshalb geht auch das hier in die
+ * Datenbank. Gleicher Ablauf: handleBlockSetzen in web/server/sync-handlers.js.
  */
-export function blockieren(client: SupabaseClient, ichId: string, zielId: string) {
-  if (zielId === ichId) throw new Error('Sich selbst blockieren geht nicht');
-  return umschalten(client, 'blocks', { user_id: ichId, blocked_user_id: zielId });
+export type { BlockBereich } from '../../gemeinsam/blockieren';
+import type { BlockBereich, BlockFakten } from '../../gemeinsam/blockieren';
+const BlockRegel = require('../../gemeinsam/blockieren') as typeof import('../../gemeinsam/blockieren');
+
+/**
+ * Setzt genau diese Bereiche: fehlende einfügen, übrige löschen. Leere Liste
+ * = überall entsperren. Gibt den Stand danach zurück (aus der Datenbank).
+ *
+ * Folgen wie auf der Website: neu im Messenger blockiert → die Person fällt
+ * aus den eigenen Kontakten; neu unter Videos → ich folge ihr nicht mehr.
+ */
+export async function blockierenSetzen(
+  client: SupabaseClient,
+  ichId: string,
+  zielId: string,
+  bereiche: BlockBereich[]
+): Promise<BlockBereich[]> {
+  if (!zielId || zielId === ichId) throw new Error('Sich selbst blockieren geht nicht');
+  const soll = BlockRegel.bereinigen(bereiche);
+
+  const { data: vorher, error: fehlerLesen } = await client
+    .from('blocks')
+    .select('bereich')
+    .eq('user_id', ichId)
+    .eq('blocked_user_id', zielId);
+  if (fehlerLesen) throw fehlerLesen;
+  const ist = BlockRegel.bereinigen(((vorher ?? []) as any[]).map((z) => z.bereich || 'messenger'));
+
+  const neu = soll.filter((b) => !ist.includes(b));
+  const weg = ist.filter((b) => !soll.includes(b));
+
+  if (neu.length) {
+    const { error } = await client
+      .from('blocks')
+      .upsert(
+        neu.map((bereich) => ({ user_id: ichId, blocked_user_id: zielId, bereich })),
+        { onConflict: 'user_id,blocked_user_id,bereich', ignoreDuplicates: true }
+      );
+    if (error) throw error;
+  }
+  if (weg.length) {
+    /*
+     * `count: 'exact'`: verbietet eine Regel das Löschen, meldet PostgREST
+     * Erfolg mit null Zeilen. Ohne Zahl stünde „entsperrt" da, und die
+     * Sperre bliebe.
+     */
+    const { error, count } = await client
+      .from('blocks')
+      .delete({ count: 'exact' })
+      .eq('user_id', ichId)
+      .eq('blocked_user_id', zielId)
+      .in('bereich', weg);
+    if (error) throw error;
+    if ((count ?? 0) < weg.length) throw new Error('Die Blockierung ließ sich nicht aufheben');
+  }
+
+  if (neu.includes('messenger')) {
+    const { error } = await client.from('contacts').delete().eq('user_id', ichId).eq('contact_id', zielId);
+    if (error) throw error;
+  }
+  if (neu.includes('videos')) {
+    const { error } = await client.from('follows').delete().eq('follower_id', ichId).eq('followee_id', zielId);
+    if (error) throw error;
+  }
+  return soll;
+}
+
+/**
+ * Was das Blatt „<Name> blockieren" anbietet: der aktuelle Stand und je
+ * Bereich, ob dort eine Beziehung besteht (Kontakt; Folgen in eine der
+ * beiden Richtungen; angenommene Freundschaft oder gemeinsame Community).
+ * Gleiche Abfragen: blockBeziehungen in web/server/sync-handlers.js.
+ *
+ * Alle Abfragen lesen Zeilen, die die Regeln mir zeigen: eigene Kontakte,
+ * Follows mit mir auf einer Seite, Freundschaften mit mir, Mitglieder der
+ * Communitys, in denen ich bin. Ein Fehler wird geworfen, nicht verschluckt —
+ * ein leerer Befund sähe sonst aus wie „keine Beziehung".
+ */
+export async function blockBeziehungen(
+  client: SupabaseClient,
+  ichId: string,
+  zielId: string
+): Promise<{ aktuell: BlockBereich[]; fakten: BlockFakten }> {
+  const [blocks, kontakt, ichFolge, folgtMir, freund, meine] = await Promise.all([
+    client.from('blocks').select('bereich').eq('user_id', ichId).eq('blocked_user_id', zielId),
+    client.from('contacts').select('contact_id').eq('user_id', ichId).eq('contact_id', zielId).limit(1),
+    client.from('follows').select('followee_id').eq('follower_id', ichId).eq('followee_id', zielId).limit(1),
+    client.from('follows').select('follower_id').eq('follower_id', zielId).eq('followee_id', ichId).limit(1),
+    client
+      .from('freundschaften')
+      .select('von')
+      .eq('angenommen', true)
+      .or(`and(von.eq.${ichId},an.eq.${zielId}),and(von.eq.${zielId},an.eq.${ichId})`)
+      .limit(1),
+    client.from('community_members').select('community_id').eq('user_id', ichId),
+  ]);
+  for (const r of [blocks, kontakt, ichFolge, folgtMir, freund, meine]) if (r.error) throw r.error;
+
+  const meineIds = ((meine.data ?? []) as any[]).map((z) => z.community_id);
+  let gemeinsameCommunity = false;
+  // In Teilen, damit die Adresse bei vielen Communitys nicht zu lang wird.
+  for (let i = 0; i < meineIds.length && !gemeinsameCommunity; i += 150) {
+    const { data, error } = await client
+      .from('community_members')
+      .select('community_id')
+      .eq('user_id', zielId)
+      .in('community_id', meineIds.slice(i, i + 150))
+      .limit(1);
+    if (error) throw error;
+    gemeinsameCommunity = (data ?? []).length > 0;
+  }
+
+  return {
+    aktuell: BlockRegel.bereinigen(((blocks.data ?? []) as any[]).map((z) => z.bereich || 'messenger')),
+    fakten: {
+      kontakt: (kontakt.data ?? []).length > 0,
+      ichFolge: (ichFolge.data ?? []).length > 0,
+      folgtMir: (folgtMir.data ?? []).length > 0,
+      befreundet: (freund.data ?? []).length > 0,
+      gemeinsameCommunity,
+    },
+  };
 }
 
 /** Jemanden stummschalten oder wieder hoerbar machen. */
