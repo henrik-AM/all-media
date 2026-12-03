@@ -56,6 +56,8 @@ const Kontaktbild = require('../../gemeinsam/kontaktbild');
 const Beitritt = require('../../gemeinsam/beitritt');
 // Kästen 28/10.2 und 16: Community und Unterthema erstellen (Schema 99).
 const Erstellen = require('../../gemeinsam/erstellen');
+// Einstellungsfeedback 11.26, Kasten 6.4 (E16-6): Blockieren je Bereich.
+const BlockRegel = require('../../gemeinsam/blockieren');
 
 /*
  * "spende" und "live" stehen als JSON in einer Textspalte — so schreibt es
@@ -382,14 +384,19 @@ async function ladeEinstellungen(client, nutzerId) {
   return raus;
 }
 
+/*
+ * Einstellungsfeedback 11.26, Kasten 6.4 (E16-6): mit Bereich (Schema 149).
+ * Zurück kommt {id: [bereiche]}; `blockiert` (in irgendeinem Bereich) sind
+ * die Schlüssel davon — wie app/lib/daten.ts ladeEigeneListen.
+ */
 async function ladeBlockiert(client, nutzerId) {
-  if (!client) return [];
+  if (!client) return {};
   const { data, error } = await client
     .from('blocks')
-    .select('blocked_user_id')
+    .select('blocked_user_id, bereich')
     .eq('user_id', nutzerId);
   if (error) throw error;
-  return (data || []).map((b) => b.blocked_user_id);
+  return BlockRegel.ausZeilen(data || []);
 }
 
 async function ladeStummgeschaltet(client, nutzerId) {
@@ -1767,7 +1774,9 @@ async function bootstrapData(client, nutzerId, schluesselId = null) {
     places: standorte,
     friends: kartenpunkte,
     gefolgt,
-    blockiert,
+    blockiert: Object.keys(blockiert || {}),
+    // Kasten 6.4 (E16-6): je Person die Bereiche.
+    blockiertIn: blockiert || {},
     stummgeschaltet: stumm,
     // "Kein Interesse" aus dem Drei-Punkte-Menue - fallen aus beiden Feeds.
     keinInteresse,

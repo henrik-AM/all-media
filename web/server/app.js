@@ -41,6 +41,8 @@ const Kontaktbild = require('../../gemeinsam/kontaktbild');
 const Beitritt = require('../../gemeinsam/beitritt');
 // Kästen 28/10.2 und 16: Community und Unterthema erstellen, Einladung (Schema 99).
 const Erstellen = require('../../gemeinsam/erstellen');
+// Einstellungsfeedback 11.26, Kasten 6.4 (E16-6): Blockieren je Bereich.
+const BlockRegel = require('../../gemeinsam/blockieren');
 const syncHandlers = require('./sync-handlers');
 const { signiereMedien, signiereMeldebeleg, hochladen, hochladenVideo } = require('./medien');
 const StoryRegeln = require('../../gemeinsam/story');
@@ -779,7 +781,9 @@ app.get('/api/bootstrap', async (req, res) => {
  * und alles andere unter /api/chats/... abfangen — Express nimmt die erste
  * passende Route. Unbekanntes geht deshalb mit next() weiter.
  */
-const CHAT_AKTIONEN = ['archiv', 'stumm', 'gelesen', 'loeschen', 'sperren', 'mitteilungen', 'blockieren', 'favorit'];
+// Kasten 6.4 (E16-6): 'blockieren' steht nicht mehr hier — die Chat-Optionen
+// öffnen das Blatt „<Name> blockieren" (POST /api/blockieren/:userId).
+const CHAT_AKTIONEN = ['archiv', 'stumm', 'gelesen', 'loeschen', 'sperren', 'mitteilungen', 'favorit'];
 
 app.post('/api/chats/:chatId/:was', (req, res, next) => {
   if (!CHAT_AKTIONEN.includes(req.params.was)) return next();
@@ -792,24 +796,6 @@ app.post('/api/chats/:chatId/:was', (req, res, next) => {
     if (was === 'loeschen') {
       const e = await syncHandlers.handleLeaveChat(req.db, req.nutzerId, chatId);
       return antwort(e, { meldung: `„${chat.name}" gelöscht` });
-    }
-
-    if (was === 'blockieren') {
-      // Blockiert wird die Person, nicht der Chat. Ein Zweierchat hat genau
-      // eine andere Person; in einer Gruppe ergibt der Knopf keinen Sinn.
-      const { data: andere } = await req.db
-        .from('chat_members')
-        .select('user_id')
-        .eq('chat_id', chatId)
-        .neq('user_id', req.nutzerId);
-      const ziel = (andere || [])[0]?.user_id;
-      if (!ziel) return { ok: false, error: 'In einer Gruppe geht das nicht' };
-
-      const e = await syncHandlers.handleBlockUser(req.db, req.nutzerId, ziel);
-      return antwort(e, {
-        blocked: e?.blockiert,
-        meldung: e?.blockiert ? `„${chat.name}" blockiert` : `„${chat.name}" nicht mehr blockiert`,
-      });
     }
 
     if (was === 'favorit') {
@@ -1120,6 +1106,10 @@ async function chatGesperrt(req, chatId) {
   const ziel = (andere || [])[0]?.user_id;
   if (!ziel) return null;
 
+  // Kasten 6.4 (E16-6): es zählt die Sperre im Bereich des Chats —
+  // Community-Chat → communitys, sonst messenger (wie intern.darf_schreiben).
+  const { data: chatZeile } = await req.db.from('chats').select('bereich').eq('id', chatId).maybeSingle();
+  const blockBereich = chatZeile?.bereich === 'community' ? 'communitys' : 'messenger';
   const [{ data: kontakt }, { count: blockiert }] = await Promise.all([
     req.db
       .from('contacts')
@@ -1131,7 +1121,8 @@ async function chatGesperrt(req, chatId) {
       .from('blocks')
       .select('*', { count: 'exact', head: true })
       .eq('user_id', req.nutzerId)
-      .eq('blocked_user_id', ziel),
+      .eq('blocked_user_id', ziel)
+      .eq('bereich', blockBereich),
   ]);
 
   if (blockiert > 0) return 'Diese Person ist blockiert';
@@ -1485,8 +1476,10 @@ app.get('/api/profile/:userId', route(async (req, res) => {
   const id = req.params.userId === 'me' ? req.nutzerId : req.params.userId;
   const profil = await supabaseApi.ladeProfil(req.db, id);
   if (!profil) return res.status(404).json({ error: 'Nicht gefunden' });
+  // Kasten 6.4 (E16-6): aus welchem Bereich das Profil geöffnet wurde (videos/communitys).
+  const profilBereich = BlockRegel.istBereich(req.query.bereich) ? req.query.bereich : null;
 
-  const [{ data: zahlen }, { count: folgeIch }, beitraege, { count: istStumm }, { count: istBlockiert }] =
+  const [{ data: zahlen }, { count: folgeIch }, beitraege, { count: istStumm }, { data: sperren }] =
     await Promise.all([
       req.db.from('profile_zahlen').select('*').eq('id', id).maybeSingle(),
       req.db
@@ -1510,10 +1503,11 @@ app.get('/api/profile/:userId', route(async (req, res) => {
         .eq('muted_user_id', id),
       req.db
         .from('blocks')
-        .select('*', { count: 'exact', head: true })
+        .select('bereich')
         .eq('user_id', req.nutzerId)
         .eq('blocked_user_id', id),
     ]);
+  const blockiertIn = BlockRegel.bereinigen((sperren || []).map((z) => z.bereich || 'messenger'));
 
   const eigene = beitraege.filter((b) => b.userId === id || (id === req.nutzerId && b.userId === 'me'));
 
@@ -1526,7 +1520,9 @@ app.get('/api/profile/:userId', route(async (req, res) => {
     isFollowing: folgeIch > 0,
     following_me: folgeIch > 0,
     muted: istStumm > 0,
-    blocked: istBlockiert > 0,
+    // Mit Bereich: dort blockiert; ohne: in irgendeinem Bereich (wie bisher).
+    blocked: profilBereich ? blockiertIn.includes(profilBereich) : blockiertIn.length > 0,
+    blockiertIn,
     // Das Raster zeigt, was diese Person veröffentlicht hat — nicht mehr eine
     // erfundene Kachelfolge.
     grid: eigene.map((b) => ({
@@ -1546,7 +1542,8 @@ app.get('/api/profile/:userId', route(async (req, res) => {
 }));
 
 app.post('/api/profile/:userId/:was', (req, res, next) => {
-  if (!['stumm', 'block', 'melden'].includes(req.params.was)) return next();
+  // Kasten 6.4 (E16-6): 'block' ist weg — Blockieren geht über POST /api/blockieren/:userId.
+  if (!['stumm', 'melden'].includes(req.params.was)) return next();
   return route(async () => {
     const { userId, was } = req.params;
 
@@ -1554,24 +1551,66 @@ app.post('/api/profile/:userId/:was', (req, res, next) => {
       const e = await syncHandlers.handleMuteUser(req.db, req.nutzerId, userId);
       return antwort(e, { muted: e?.stumm });
     }
-    if (was === 'melden') {
-      // Kasten RS 3: Kategorie, Begründung, Häkchen — inhalt_melden (Schema 102).
-      return syncHandlers.handleInhaltMelden(req.db, req.nutzerId, { ...(req.body || {}), art: 'user', ziel: userId });
-    }
-
-    const e = await syncHandlers.handleBlockUser(req.db, req.nutzerId, userId);
-    // Blockieren hat Folgen: die Person fliegt aus den Kontakten. Sonst wäre
-    // der Knopf nur ein Hinweis mit anderem Text.
-    if (e?.blockiert) {
-      await req.db.from('contacts').delete().eq('user_id', req.nutzerId).eq('contact_id', userId);
-      await req.db.from('follows').delete().eq('follower_id', req.nutzerId).eq('followee_id', userId);
-    }
-    return antwort(e, {
-      blocked: e?.blockiert,
-      contacts: await supabaseApi.ladeKontakte(req.db, req.nutzerId),
-    });
+    // Kasten RS 3: Kategorie, Begründung, Häkchen — inhalt_melden (Schema 102).
+    return syncHandlers.handleInhaltMelden(req.db, req.nutzerId, { ...(req.body || {}), art: 'user', ziel: userId });
   })(req, res);
 });
+
+/*
+ * Blockieren je Bereich — Einstellungsfeedback 11.26, Kasten 6.4 (E16-6),
+ * Schema 149. Gegenstück zu BlockierenSheet/BlockierteListeSheet der App.
+ *
+ *   GET  /api/blockieren/:userId   Stand und Beziehungen fürs Blatt
+ *   POST /api/blockieren/:userId   { bereiche: [...] } — genau diese setzen
+ *   GET  /api/blockiert            alle Sperren mit Namen (Einstellungen)
+ *   GET  /api/blockieren-suche?q=  Profilsuche für „Person blockieren"
+ */
+const UUID_MUSTER = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+app.get('/api/blockieren/:userId', route(async (req) => {
+  if (!UUID_MUSTER.test(req.params.userId)) return { ok: false, error: 'Diese Person gibt es nicht' };
+  return antwort(await syncHandlers.handleBlockBeziehungen(req.db, req.nutzerId, req.params.userId));
+}));
+
+app.post('/api/blockieren/:userId', route(async (req) => {
+  const userId = req.params.userId;
+  if (!UUID_MUSTER.test(userId)) return { ok: false, error: 'Diese Person gibt es nicht' };
+  const bereiche = req.body?.bereiche;
+  if (!Array.isArray(bereiche) || bereiche.length > 3 || bereiche.some((b) => !BlockRegel.istBereich(b))) {
+    return { ok: false, error: 'Unbekannter Bereich' };
+  }
+  const e = await syncHandlers.handleBlockSetzen(req.db, req.nutzerId, userId, bereiche);
+  if (!e || e.ok === false) return antwort(e);
+  const [blockiertIn, contacts] = await Promise.all([
+    supabaseApi.ladeBlockiert(req.db, req.nutzerId),
+    supabaseApi.ladeKontakte(req.db, req.nutzerId),
+  ]);
+  return antwort(e, {
+    blockiertIn,
+    blockiert: Object.keys(blockiertIn),
+    contacts,
+    meldung: BlockRegel.meldung(req.body?.name, e.vorher, e.bereiche),
+  });
+}));
+
+app.get('/api/blockiert', route(async (req) => {
+  const blockiertIn = await supabaseApi.ladeBlockiert(req.db, req.nutzerId);
+  const ids = Object.keys(blockiertIn);
+  // Getrennte Abfrage statt Einbettung: blocks hat zwei Fremdschlüssel auf profiles.
+  const namen = {};
+  for (let i = 0; i < ids.length; i += 150) {
+    const { data, error } = await req.db.from('profiles').select('id, name, handle').in('id', ids.slice(i, i + 150));
+    if (error) throw error;
+    for (const p of data || []) namen[p.id] = { name: p.name || '', handle: p.handle || '' };
+  }
+  return { ok: true, blockiertIn, blockiert: ids, namen };
+}));
+
+app.get('/api/blockieren-suche', route(async (req) => {
+  const e = await syncHandlers.handlePersonenSuchen(req.db, req.nutzerId, String(req.query.q || ''));
+  if (!e || e.ok === false) return { ok: false, error: 'Die Suche hat gerade nicht geklappt. Bitte versuch es noch einmal.' };
+  return { ok: true, personen: e.personen || [] };
+}));
 
 const folgen = route(async (req) => {
   const e = await syncHandlers.handleFollowUser(req.db, req.nutzerId, req.params.userId);
