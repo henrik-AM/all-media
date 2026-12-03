@@ -279,16 +279,12 @@ const SECTIONS: Section[] = [
     title: 'Datenschutz',
     items: [
       /*
-       * Dieselbe Frage wie unter Messenger -> "Zuletzt online", und deshalb
-       * auch derselbe Bereich. Hier stand bis zum 03.09.2026 eine eigene
-       * Dreier-Wahl; nebenan standen vier Stufen mit Ausnahmeliste. Zwei
-       * Orte, dieselbe Frage, verschiedene Antworten.
+       * E16-6 (Q24–Q28): „Zuletzt online“, „Profilbild/Info sichtbar für“ und
+       * „Hinzufügen in Gruppen“ stehen jetzt in ihrem Bereich (Messenger bzw.
+       * Videos/Communitys), nicht mehr hier: „Zuletzt online“ erscheint nur im
+       * Messenger, Profilbild und Info gibt es je Profil getrennt.
        */
-      { label: 'Zuletzt online', icon: 'time-outline', sichtbar: 'onlinestatus' },
-      { label: 'Profilbild sichtbar für', icon: 'image-outline', wahlKey: 'profilbildSichtbar', wahl: WER, standard: 'Alle' },
-      { label: 'Info sichtbar für', icon: 'information-circle-outline', wahlKey: 'infoSichtbar', wahl: WER, standard: 'Meine Kontakte' },
       { label: 'Blockierte Kontakte', icon: 'ban-outline', liste: 'blockiert' },
-      { label: 'Gruppen: wer darf hinzufügen', icon: 'people-outline', wahlKey: 'gruppenHinzufuegen', wahl: WER, standard: 'Meine Kontakte' },
       /*
        * Schema 87: Nummern aus dem Adressbuch für „Personen, die du kennen
        * könntest". An fragt das Handy um Erlaubnis (lib/kontakte.ts), aus
@@ -343,12 +339,20 @@ const SECTIONS: Section[] = [
        * beide Orte laengst.
        */
       { label: 'Blockierte Kontakte', icon: 'ban-outline', liste: 'blockiert' },
+      /*
+       * E16-6 (Q24/Q42): „Zuletzt online“ erscheint nur hier im Messenger
+       * (Kopf eines Einzelchats) — darum steht die Einstellung nur hier.
+       * Q25–Q27: Profilbild und Info des privaten Messenger-Profils.
+       */
+      { label: 'Zuletzt online', icon: 'time-outline', sichtbar: 'onlinestatus', erklaerung: Sichtbarkeit.BEREICH_INFO.onlinestatus.info },
+      { label: 'Profilbild sichtbar für', icon: 'image-outline', sichtbar: 'profilbild_messenger' },
+      { label: 'Info sichtbar für', icon: 'information-circle-outline', sichtbar: 'info_messenger' },
       { label: 'Standort-Sichtbarkeit', icon: 'location-outline', sichtbar: 'standort' },
       { label: 'Story-Sichtbarkeit', icon: 'eye-outline', sichtbar: 'story' },
-      { label: 'Zuletzt online', icon: 'eye-outline', sichtbar: 'onlinestatus' },
       { label: 'Mit Enter senden', icon: 'return-down-back-outline', toggle: 'entersenden' },
       { label: 'Chat-Hintergrund', icon: 'color-palette-outline', wahlKey: 'chatHintergrund', wahl: ['Hell', 'Dunkel', 'Farbverlauf'], standard: 'Hell' },
-      { label: 'Wer darf mich zu Gruppen hinzufügen', icon: 'people-outline', wahlKey: 'gruppenHinzufuegen', wahl: ['Alle', 'Meine Kontakte', 'Niemand'], standard: 'Meine Kontakte' },
+      // E16-6 (Q28): umbenannt, mit Info-i; wirkt in der Datenbank (Schema 120/148).
+      { label: 'Hinzufügen in Gruppen', icon: 'people-outline', wahlKey: 'gruppenHinzufuegen', wahl: WER, standard: 'Meine Kontakte', erklaerung: Sichtbarkeit.GRUPPEN_INFO.messenger },
       { label: 'Selbstlöschende Nachrichten', icon: 'time-outline', wahlKey: 'selbstloeschend', wahl: ['Aus', 'Nach 24 Stunden', 'Nach 7 Tagen', 'Nach 90 Tagen'], standard: 'Aus' },
       { label: 'Chat-Verlauf sichern', icon: 'cloud-upload-outline', aktion: 'sicherung' },
       { label: 'Archivierte Chats', icon: 'archive-outline', liste: 'archiv' },
@@ -359,6 +363,9 @@ const SECTIONS: Section[] = [
     title: 'Videos',
     items: [
       { label: 'Privates Profil', icon: 'lock-closed-outline', toggle: 'videoPrivate' },
+      // E16-6 (Q25–Q27): das gemeinsame Profil von Videos und Communitys.
+      { label: 'Profilbild sichtbar für', icon: 'image-outline', sichtbar: 'profilbild_profil' },
+      { label: 'Info sichtbar für', icon: 'information-circle-outline', sichtbar: 'info_profil' },
       // Q55 (Kasten 4.1): Spenden-PIN steht kontoweit unter Allgemein, hier nicht doppelt.
       { label: 'Insights', icon: 'compass-outline', liste: 'insights' },
       { label: 'Enge Freunde', icon: 'people-outline', aktion: 'engefreunde' },
@@ -396,14 +403,15 @@ const SECTIONS: Section[] = [
       { label: 'Wer darf kommentieren', icon: 'chatbubble-ellipses-outline', sichtbar: 'kommentare' },
       { label: 'Wer darf mich markieren', icon: 'pricetag-outline', sichtbar: 'markierung' },
       { label: 'Downloadeinstellungen', icon: 'image-outline', sichtbar: 'download' },
-      { label: 'Story-Sichtbarkeit (Videos)', icon: 'eye-outline', sichtbar: 'story' },
+      // E16-6 (Q66): ohne „(Videos)“ — wir sind schon im Abschnitt Videos.
+      { label: 'Story-Sichtbarkeit', icon: 'eye-outline', sichtbar: 'story' },
       { label: 'Nutzerstatus', icon: 'person-outline', wahlKey: 'nutzerstatus', wahl: STATUS, standard: 'Aktiv' },
       /*
-       * "Nutzerstatus -> immer offline fuer ..." aus dem Handbuch. Es ist
-       * keine eigene Einstellung, sondern der Onlinestatus in der Stufe
-       * "Alle bis auf ..." — deshalb steht hier derselbe Bereich.
+       * E16-6 (Q24): „Immer offline für …“ entfällt hier. Es war der Online-
+       * Status (Bereich onlinestatus), und der erscheint nur im Messenger —
+       * die Einstellung steht dort als „Zuletzt online“ (Q67 erledigt das
+       * Gegenstück beim Nutzerstatus, Kasten 12).
        */
-      { label: 'Immer offline für …', icon: 'eye-off-outline', sichtbar: 'onlinestatus' },
       { label: 'Profilbann-Verlauf', icon: 'warning-outline', liste: 'banne' },
       { label: 'Profilbanner', icon: 'tv-outline', wahlKey: 'profilbanner', wahl: ['Ohne', 'Farbverlauf', 'Eigenes Bild'], standard: 'Ohne' },
     ],
@@ -415,6 +423,11 @@ const SECTIONS: Section[] = [
       SPENDENCODE,
       { label: 'Nutzerstatus', icon: 'person-outline', wahlKey: 'nutzerstatus', wahl: STATUS, standard: 'Aktiv' },
       { label: 'Privates Profil', icon: 'lock-closed-outline', toggle: 'commPrivate' },
+      // E16-6 (Q25–Q27): dasselbe Profil wie unter Videos — dieselbe Einstellung.
+      { label: 'Profilbild sichtbar für', icon: 'image-outline', sichtbar: 'profilbild_profil' },
+      { label: 'Info sichtbar für', icon: 'information-circle-outline', sichtbar: 'info_profil' },
+      // E16-6 (Q28): eigener Wert für Community-Gruppenchats (Schema 148).
+      { label: 'Hinzufügen in Gruppen', icon: 'people-outline', wahlKey: 'gruppenHinzufuegenCommunity', wahl: WER, standard: 'Meine Kontakte', erklaerung: Sichtbarkeit.GRUPPEN_INFO.community },
       { label: 'Nachrichten erlaubt von', icon: 'chatbubble-outline', sichtbar: 'dm' },
       { label: 'Push-to-Talk Benachrichtigung', icon: 'mic-outline', sichtbar: 'ptt' },
       { label: 'Gestummte Communitys', icon: 'volume-mute-outline', liste: 'stummeKanaele' },
@@ -946,7 +959,8 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
    * Oeffnen des Blatts, nicht bei jedem Besuch der Einstellungen.
    */
   const [folgeLeute, setFolgeLeute] = useState<string[] | undefined>(undefined);
-  const likesOffen = sichtOffen?.sichtbar === 'likes';
+  // E16-6: Follower/Gefolgte auch für Profilbild/Info des Profils (Videos/Communitys).
+  const likesOffen = ['likes', 'profilbild_profil', 'info_profil'].includes(sichtOffen?.sichtbar ?? '');
   useEffect(() => {
     if (!likesOffen || !supabase || !ichId) return;
     Promise.all([
@@ -959,7 +973,7 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
 
   /** Stufe und Ausnahmen zu einem Bereich — ohne Eintrag gilt „alle". */
   const sicht = (bereich?: SichtbarkeitBereich) =>
-    (bereich && sichtbarkeit[bereich]) || { stufe: 'alle' as SichtbarkeitStufe, ausnahmen: [] };
+    (bereich && sichtbarkeit[bereich]) || { stufe: 'alle' as SichtbarkeitStufe, ausnahmen: [] as string[], erlaubt: [] as string[], gesperrt: [] as string[] };
 
   /** Was rechts neben dem Punkt steht. */
   const sichtText = (bereich?: SichtbarkeitBereich) => {
@@ -1350,29 +1364,18 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
           titel={sichtOffen.label}
           bereich={sichtOffen.sichtbar}
           stufe={sicht(sichtOffen.sichtbar).stufe}
-          ausnahmen={sicht(sichtOffen.sichtbar).ausnahmen}
+          erlaubt={sicht(sichtOffen.sichtbar).erlaubt}
+          gesperrt={sicht(sichtOffen.sichtbar).gesperrt}
           onStufe={async (stufe) => {
             await aktionen.sichtbarkeit(sichtOffen.sichtbar!, stufe, () => {});
             await neuLaden();
           }}
-          onAusnahme={async (userId) => {
-            await aktionen.sichtbarkeitAusnahme(sichtOffen.sichtbar!, userId, () => {});
+          onAusnahme={async (userId, liste) => {
+            await aktionen.sichtbarkeitAusnahme(sichtOffen.sichtbar!, userId, liste, () => {});
             await neuLaden();
           }}
-          /*
-           * Den Zusatz gibt es nur bei der Story. `onInVideos` bleibt sonst
-           * undefiniert, und das Blatt laesst die Zeile dann ganz weg.
-           */
-          weitere={sichtOffen.sichtbar === 'likes' ? folgeLeute ?? [] : undefined}
-          inVideos={sichtOffen.sichtbar === 'story' ? sicht('story').inVideos : undefined}
-          onInVideos={
-            sichtOffen.sichtbar === 'story'
-              ? async (an: boolean) => {
-                  await aktionen.storyInVideos(an, () => {});
-                  await neuLaden();
-                }
-              : undefined
-          }
+          // Follower/Gefolgte zusätzlich zu den Kontakten: bei Likes und beim Profil (Videos/Communitys).
+          weitere={['likes', 'profilbild_profil', 'info_profil'].includes(sichtOffen.sichtbar ?? '') ? folgeLeute ?? [] : undefined}
           onClose={() => setSichtOffen(null)}
         />
       )}

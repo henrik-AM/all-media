@@ -53,10 +53,16 @@
       hinweis: 'Nur die Personen, die du unten einträgst.',
     },
     {
+      key: 'nur_kontakte',
+      label: 'Meine Kontakte',
+      hinweis: 'Nur deine Messenger-Kontakte.',
+      nurBereiche: ['profilbild_messenger', 'info_messenger'],
+    },
+    {
       key: 'nur_follower',
       label: 'Nur Follower',
-      hinweis: 'Nur Personen, die dir folgen, sehen, was dir gefällt.',
-      nurBereiche: ['likes'],
+      hinweis: 'Nur Personen, die dir folgen.',
+      nurBereiche: ['likes', 'profilbild_profil', 'info_profil'],
     },
     {
       key: 'alle_bis_auf',
@@ -92,6 +98,89 @@
     return treffer ? treffer.label : 'Alle';
   }
 
+  /**
+   * E16-6 (6.10): Jede „bis auf"-Stufe hat ihre EIGENE Liste (Schema 148,
+   * visibility_exceptions.liste). „Niemand bis auf" führt die Erlaubt-Liste,
+   * „Alle bis auf" die Gesperrt-Liste. Ein Stufenwechsel verliert keine Liste
+   * und dreht keine um.
+   */
+  function listeFuer(stufe) {
+    if (stufe === 'niemand_bis_auf') return 'erlaubt';
+    if (stufe === 'alle_bis_auf') return 'gesperrt';
+    return null;
+  }
+
+  /** Standardstufe ohne gespeicherten Eintrag (wie sichtbar_fuer in Schema 148). */
+  function standardStufe(bereich) {
+    return bereich === 'info_messenger' ? 'nur_kontakte' : 'alle';
+  }
+
+  /**
+   * E16-6: Titel und Info-i je Bereich — dieselben Sätze auf App und Website.
+   * `wo` sagt, wo die Einstellung tatsächlich wirkt (6.1: erst klären, wo
+   * „Zuletzt online" überhaupt erscheint).
+   */
+  const BEREICH_INFO = {
+    onlinestatus: {
+      titel: 'Zuletzt online',
+      info: 'Wer sieht, ob du gerade online bist und wann du zuletzt online warst. Das erscheint nur im Messenger: oben in einem Einzelchat. In Videos und Communitys wird kein Online-Status angezeigt.',
+    },
+    profilbild_messenger: {
+      titel: 'Profilbild sichtbar für',
+      info: 'Wer dein Profilbild im Messenger sieht (Chatliste, Chat, Kontaktinfo). Wer es nicht sehen darf, sieht deine Initialen. Dein Profil in Videos und Communitys stellst du dort getrennt ein.',
+    },
+    info_messenger: {
+      titel: 'Info sichtbar für',
+      info: 'Wer deine Info (den kurzen Text in deiner Kontaktinfo) im Messenger lesen kann.',
+    },
+    profilbild_profil: {
+      titel: 'Profilbild sichtbar für',
+      info: 'Wer dein Profilbild in Videos und Communitys sieht. Es gilt für beide, weil es dasselbe Profil ist. Es gibt nur ein Profilbild: Wer es im Messenger sehen darf, kann es grundsätzlich auch laden.',
+    },
+    info_profil: {
+      titel: 'Info sichtbar für',
+      info: 'Wer deinen Profiltext (Bio) in Videos und Communitys lesen kann.',
+    },
+    standort: {
+      titel: 'Standort-Sichtbarkeit',
+      info: 'Wer deinen Standort auf der Freundeskarte sieht. Die Datenbank hält sich an diese Auswahl. Einen echten Live-Standort teilt All Media noch nicht: Er kommt mit dem eigenen Server. Bis dahin zeigt die Karte keine echten Orte.',
+    },
+    story: {
+      titel: 'Story-Sichtbarkeit',
+      info: 'Wer deine Storys sehen darf. Ob eine Story zusätzlich in Videos bzw. im Messenger erscheint, entscheidest du bei jeder Story beim Posten.',
+    },
+    repost: { titel: 'Repost-Sichtbarkeit', info: 'Wer in deinem Profil sieht, welche Beiträge du repostet hast.' },
+    likes: { titel: 'Likes-Sichtbarkeit', info: 'Wer sieht, welche Beiträge dir gefallen. Wer den Beitrag erstellt hat, sieht dein Like immer.' },
+    kommentare: { titel: 'Wer darf kommentieren', info: 'Wer unter deinen Beiträgen kommentieren darf. Die Datenbank lehnt Kommentare anderer ab.' },
+    markierung: { titel: 'Wer darf mich markieren', info: 'Wer dich in Beiträgen und Storys markieren darf.' },
+    download: { titel: 'Downloads erlauben für', info: 'Wer deine Beiträge herunterladen darf.' },
+    dm: { titel: 'Nachrichten erlaubt von', info: 'Wer dir in Communitys eine Direktnachricht schreiben darf.' },
+    ptt: { titel: 'Push-to-Talk', info: 'Wessen Push-to-Talk-Nachrichten dich erreichen.' },
+  };
+
+  /** Info-Satz zu „Hinzufügen in Gruppen" je Bereich (6.3). */
+  const GRUPPEN_INFO = {
+    messenger: 'Wer dich ohne Rückfrage in eine Messenger-Gruppe aufnehmen darf. „Meine Kontakte" heißt: deine Messenger-Kontakte. Alle anderen müssen dir erst schreiben.',
+    community: 'Wer dich ohne Rückfrage in einen Community-Gruppenchat aufnehmen darf. „Meine Kontakte" heißt: deine Messenger-Kontakte und angenommene Community-Freundschaften. Communitys selbst trittst du immer selbst bei (über Beitritt oder Einladungslink).',
+  };
+
+  /**
+   * Kurze Zusammenfassung unter dem Titel des Blatts, z. B.
+   * „Alle außer 2 Personen" oder „Nur deine Messenger-Kontakte".
+   */
+  function zusammenfassung(stufe, anzahl) {
+    const n = anzahl || 0;
+    const personen = n === 1 ? '1 Person' : `${n} Personen`;
+    switch (stufe) {
+      case 'niemand': return 'Niemand außer dir.';
+      case 'niemand_bis_auf': return n ? `Nur ${personen} aus deiner Liste.` : 'Noch niemand eingetragen — also niemand außer dir.';
+      case 'alle_bis_auf': return n ? `Alle außer ${personen}.` : 'Noch niemand ausgenommen — also alle.';
+      case 'nur_kontakte': return 'Nur deine Messenger-Kontakte.';
+      case 'nur_follower': return 'Nur Personen, die dir folgen.';
+      default: return 'Alle, die dich sehen dürfen.';
+    }
+  }
+
   /** Braucht die Stufe eine Ausnahmeliste? */
   function brauchtListe(stufe) {
     return stufe === 'niemand_bis_auf' || stufe === 'alle_bis_auf';
@@ -116,5 +205,10 @@
     stufeName,
     brauchtListe,
     stufeText,
+    listeFuer,
+    standardStufe,
+    zusammenfassung,
+    BEREICH_INFO,
+    GRUPPEN_INFO,
   };
 });

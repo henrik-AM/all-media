@@ -272,6 +272,7 @@ export interface Aktionen {
   sichtbarkeitAusnahme: (
     bereich: A.SichtbarkeitBereich,
     zielId: string,
+    liste: 'erlaubt' | 'gesperrt',
     zurueck: Rueckweg
   ) => Promise<void>;
   storyInVideos: (an: boolean, zurueck: Rueckweg) => Promise<void>;
@@ -615,10 +616,10 @@ export function useAktionen(melden?: (text: string) => void): Aktionen {
       // ---------------------------------------------------- Sichtbarkeit --
       sichtbarkeit: (bereich, stufe, zurueck) =>
         schreiben('Die Einstellung', (c, i) => A.sichtbarkeitSetzen(c, i, bereich, stufe), zurueck),
-      sichtbarkeitAusnahme: (bereich, zielId, zurueck) =>
+      sichtbarkeitAusnahme: (bereich, zielId, liste, zurueck) =>
         schreiben(
           'Die Ausnahme',
-          (c, i) => A.sichtbarkeitAusnahme(c, i, bereich, zielId),
+          (c, i) => A.sichtbarkeitAusnahme(c, i, bereich, zielId, liste),
           zurueck
         ),
       storyInVideos: (an, zurueck) =>

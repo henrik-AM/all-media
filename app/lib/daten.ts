@@ -2292,6 +2292,8 @@ export async function ladeUmfragen(
   return raus;
 }
 
+const SichtbarkeitRegeln = require('../../gemeinsam/sichtbarkeit') as typeof import('../../gemeinsam/sichtbarkeit');
+
 /**
  * Die eigenen Sichtbarkeitsstufen samt Ausnahmelisten.
  *
@@ -2302,26 +2304,31 @@ export async function ladeSichtbarkeit(
   client: SupabaseClient,
   ichId: string
 ): Promise<Record<string, Sichtbarkeit>> {
-  const [{ data: stufen }, { data: ausnahmen }, { data: eigenes }] = await Promise.all([
+  const [{ data: stufen }, { data: ausnahmen }] = await Promise.all([
     client.from('visibility_settings').select('bereich, stufe').eq('user_id', ichId),
-    client.from('visibility_exceptions').select('bereich, target_id').eq('user_id', ichId),
-    // Der Zusatz „Story auch in Videos teilen" steht auf dem Profil, nicht in
-    // `visibility_settings` — fremde Geraete muessen ihn lesen koennen
-    // (Schema 30). Fachlich gehoert er trotzdem hierher.
-    client.from('profiles').select('story_in_videos').eq('id', ichId).maybeSingle(),
+    // E16-6 (Schema 148): jede Ausnahme gehört zu einer Liste.
+    client.from('visibility_exceptions').select('bereich, liste, target_id').eq('user_id', ichId),
   ]);
 
   const raus: Record<string, Sichtbarkeit> = {};
+  const leer = (bereich: string): Sichtbarkeit => ({
+    stufe: SichtbarkeitRegeln.standardStufe(bereich), ausnahmen: [], erlaubt: [], gesperrt: [],
+  });
   for (const s of ((stufen ?? []) as any[])) {
-    raus[s.bereich] = { stufe: s.stufe, ausnahmen: [] };
+    raus[s.bereich] = { ...leer(s.bereich), stufe: s.stufe };
   }
   for (const a of ((ausnahmen ?? []) as any[])) {
-    if (!raus[a.bereich]) raus[a.bereich] = { stufe: 'alle', ausnahmen: [] };
-    raus[a.bereich].ausnahmen.push(a.target_id);
+    if (!raus[a.bereich]) raus[a.bereich] = leer(a.bereich);
+    (a.liste === 'erlaubt' ? raus[a.bereich].erlaubt : raus[a.bereich].gesperrt).push(a.target_id);
   }
-
-  if (!raus.story) raus.story = { stufe: 'alle', ausnahmen: [] };
-  raus.story.inVideos = Boolean((eigenes as any)?.story_in_videos);
+  for (const b of Object.keys(raus)) {
+    const liste = SichtbarkeitRegeln.listeFuer(raus[b].stufe);
+    raus[b].ausnahmen = liste === 'erlaubt' ? raus[b].erlaubt : liste === 'gesperrt' ? raus[b].gesperrt : [];
+  }
+  // Bereiche ohne Zeile (z. B. info_messenger: Standard „Meine Kontakte“).
+  for (const b of ['story', 'profilbild_messenger', 'info_messenger', 'profilbild_profil', 'info_profil']) {
+    if (!raus[b]) raus[b] = leer(b);
+  }
 
   return raus;
 }

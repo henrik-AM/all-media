@@ -4,6 +4,7 @@
 export type SichtbarkeitStufe =
   | 'niemand'
   | 'niemand_bis_auf'
+  | 'nur_kontakte'
   | 'nur_follower'
   | 'alle_bis_auf'
   | 'alle';
@@ -24,3 +25,9 @@ export function stufeErlaubt(bereich: string, stufe: string): boolean;
 export function stufeName(stufe: string): string;
 export function brauchtListe(stufe: string): boolean;
 export function stufeText(stufe: string, ausnahmenZahl?: number): string;
+export type AusnahmeListe = 'erlaubt' | 'gesperrt';
+export function listeFuer(stufe: string): AusnahmeListe | null;
+export function standardStufe(bereich: string): SichtbarkeitStufe;
+export function zusammenfassung(stufe: string, anzahl?: number): string;
+export const BEREICH_INFO: Record<string, { titel: string; info: string }>;
+export const GRUPPEN_INFO: { messenger: string; community: string };

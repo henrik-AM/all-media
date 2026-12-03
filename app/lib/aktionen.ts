@@ -3098,7 +3098,12 @@ export type SichtbarkeitBereich =
    */
   | 'kommentare'
   | 'markierung'
-  | 'dm';
+  | 'dm'
+  // E16-6 (6.2, Schema 148): Profilbild und Info je Bereich.
+  | 'profilbild_messenger'
+  | 'info_messenger'
+  | 'profilbild_profil'
+  | 'info_profil';
 
 /*
  * Seit Kasten 19 (01.10.2026, Schema 76) mit „nur_follower“ — erlaubt nur bei
@@ -3160,16 +3165,22 @@ export async function storyInVideosSetzen(
   return an;
 }
 
-/** Jemanden auf die Ausnahmeliste setzen — oder herunternehmen. */
+/**
+ * Jemanden auf eine Ausnahmeliste setzen — oder herunternehmen.
+ * E16-6 (6.10, Schema 148): `liste` ist 'erlaubt' („Niemand bis auf“) oder
+ * 'gesperrt' („Alle bis auf“); die beiden Listen sind getrennt.
+ */
 export function sichtbarkeitAusnahme(
   client: SupabaseClient,
   ichId: string,
   bereich: SichtbarkeitBereich,
-  zielId: string
+  zielId: string,
+  liste: 'erlaubt' | 'gesperrt'
 ) {
   return umschalten(client, 'visibility_exceptions', {
     user_id: ichId,
     bereich,
+    liste,
     target_id: zielId,
   });
 }
