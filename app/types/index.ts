@@ -34,6 +34,12 @@ export interface User {
   avatar?: string;
   /** Privates Profil (`profiles.privat`) — Kasten 15.4: „Freundschaftsanfrage senden". */
   privat?: boolean;
+  /*
+   * E16-6 (Q25, Schema 150 profil_texte): darf ich das Profilbild dieser
+   * Person im Messenger bzw. in Videos/Communitys sehen? false → Initialen.
+   */
+  bildMessenger?: boolean;
+  bildProfil?: boolean;
 }
 
 export interface Message {

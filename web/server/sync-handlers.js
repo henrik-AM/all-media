@@ -472,7 +472,8 @@ const handleFindPerson = handler('Person suchen', async (client, nutzerId, einga
   const roh = String(eingabe || '').trim();
   if (!roh) return { ok: false, fehler: 'Nichts eingegeben' };
 
-  const spalten = 'id, name, handle, initials, color, privat, about';
+  // E16-6 (Schema 151): about nicht mehr direkt lesbar.
+  const spalten = 'id, name, handle, initials, color, privat';
 
   /*
    * Sicherheitspruefung 04.09.2026 (Fund 1).

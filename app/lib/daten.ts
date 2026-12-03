@@ -178,6 +178,8 @@ function personAusZeile(
       // ladeAlles bzw. ladePerson (signiereMedien).
       avatar,
       privat: Boolean(zeile.privat),
+      bildMessenger: zeile.bild_messenger !== false,
+      bildProfil: zeile.bild_profil !== false,
     },
     profile: {
       userId: schluessel,
@@ -196,6 +198,47 @@ function personAusZeile(
   };
 }
 
+
+/**
+ * E16-6 (Q25–Q27, Schema 150): Profiltexte und Profilbild-Freigabe je Bereich.
+ *
+ * `about` (Messenger-Info) und `bio` (Profiltext Videos/Communitys) liest kein
+ * Client mehr direkt; `profil_texte()` gibt sie nur heraus, wenn die
+ * Einstellung „Info sichtbar für“ der Person mich zulässt, und sagt dazu, ob
+ * ich ihr Profilbild im Messenger bzw. im Profil sehen darf. In Blöcken zu
+ * 500 (Grenze der Funktion: 1000). Fehler → leere Texte, Bild nach Standard;
+ * die Datenbank unterschreibt das Bild ohnehin nur, wenn es erlaubt ist.
+ */
+export async function ladeProfilTexte(
+  client: SupabaseClient,
+  ids: string[]
+): Promise<Map<string, { about: string; bio: string; bildMessenger: boolean; bildProfil: boolean }>> {
+  const raus = new Map<string, { about: string; bio: string; bildMessenger: boolean; bildProfil: boolean }>();
+  const ziele = [...new Set(ids.filter(Boolean))];
+  for (let i = 0; i < ziele.length; i += 500) {
+    const { data, error } = await client.rpc('profil_texte', { p_ids: ziele.slice(i, i + 500) });
+    if (error) {
+      console.error('Profiltexte laden fehlgeschlagen:', error.message);
+      continue;
+    }
+    for (const z of (data ?? []) as any[]) {
+      raus.set(z.id, {
+        about: z.about ?? '',
+        bio: z.bio ?? '',
+        bildMessenger: z.bild_messenger !== false,
+        bildProfil: z.bild_profil !== false,
+      });
+    }
+  }
+  return raus;
+}
+
+/** Zeile aus `profiles` um Texte und Bild-Freigaben ergänzen (E16-6). */
+function mitTexten(zeile: any, texte: Map<string, { about: string; bio: string; bildMessenger: boolean; bildProfil: boolean }>) {
+  const t = texte.get(zeile.id);
+  return { ...zeile, about: t?.about ?? '', bio: t?.bio ?? '', bild_messenger: t?.bildMessenger ?? true, bild_profil: t?.bildProfil ?? true };
+}
+
 export async function ladeNutzer(
   client: SupabaseClient,
   ichId: string
@@ -210,7 +253,10 @@ export async function ladeNutzer(
     ladeProfilbilder(client),
   ]);
   if (error) throw error;
-  const zusatz = await ladeProfilZusatz(client);
+  const [zusatz, texte] = await Promise.all([
+    ladeProfilZusatz(client),
+    ladeProfilTexte(client, ((data ?? []) as any[]).map((z) => z.id)),
+  ]);
 
   const nummerVon = (id: string): string | undefined =>
     (id === ichId ? (ich as any)?.phone : (nummern as any)?.[id]) || undefined;
@@ -220,7 +266,7 @@ export async function ladeNutzer(
   const profile: Record<string, Profile> = {};
 
   for (const zeile of (data ?? []) as any[]) {
-    const eintrag = personAusZeile(zeile, zahlenNach.get(zeile.id), ichId, nummerVon(zeile.id), bilder.get(zeile.id), zusatz.get(zeile.id));
+    const eintrag = personAusZeile(mitTexten(zeile, texte), zahlenNach.get(zeile.id), ichId, nummerVon(zeile.id), bilder.get(zeile.id), zusatz.get(zeile.id));
     users[eintrag.user.id] = eintrag.user;
     profile[eintrag.user.id] = eintrag.profile;
   }
@@ -254,9 +300,9 @@ export async function ladePerson(
   ]);
   if (error) throw error;
   if (!data) return null;
-  const zusatz = await ladeProfilZusatz(client, [ziel]);
+  const [zusatz, texte] = await Promise.all([ladeProfilZusatz(client, [ziel]), ladeProfilTexte(client, [ziel])]);
   const eintrag = personAusZeile(
-    data,
+    mitTexten(data, texte),
     z,
     ichId,
     ((nummern as any)?.[ziel] as string | undefined) || undefined,
@@ -297,13 +343,13 @@ export async function ladePersonen(
       client.from('follows').select('followee_id').eq('follower_id', ichId).in('followee_id', teil),
     ]);
     if (error) throw error;
-    const zusatz = await ladeProfilZusatz(client, teil);
+    const [zusatz, texte] = await Promise.all([ladeProfilZusatz(client, teil), ladeProfilTexte(client, teil)]);
     const zahlenNach = new Map(((zahlen ?? []) as any[]).map((z) => [z.id, z]));
     const bildNach = new Map(((bilder ?? []) as any[]).map((b) => [b.id, b.avatar_url]));
     const gefolgt = new Set(((folgen ?? []) as any[]).map((f) => f.followee_id));
     for (const zeile of (data ?? []) as any[]) {
       const eintrag = personAusZeile(
-        zeile,
+        mitTexten(zeile, texte),
         zahlenNach.get(zeile.id),
         ichId,
         ((nummern as any)?.[zeile.id] as string | undefined) || undefined,
@@ -403,7 +449,7 @@ export async function ladeKontakte(client: SupabaseClient, ichId: string): Promi
     .from('contacts')
     .select(
       'contact_id, status, is_favorite, spitzname, notiz,' +
-      ' profiles!contacts_contact_id_fkey(name, about)'
+      ' profiles!contacts_contact_id_fkey(name)'
     )
     .eq('user_id', ichId);
   if (error) throw error;
@@ -414,7 +460,11 @@ export async function ladeKontakte(client: SupabaseClient, ichId: string): Promi
    * gesperrt. Die Nummern kommen aus `meine_kontaktnummern()`, das nur die
    * beidseitigen Kontakte herausgibt.
    */
-  const { data: nummern } = await client.rpc('meine_kontaktnummern');
+  const [{ data: nummern }, texte] = await Promise.all([
+    client.rpc('meine_kontaktnummern'),
+    // E16-6 (Q26/Q27): die Info nur, wenn die Einstellung der Person mich zulässt.
+    ladeProfilTexte(client, ((data ?? []) as any[]).map((k) => k.contact_id)),
+  ]);
 
   /*
    * Der Spitzname geht vor. Henrik, 07.09.2026: "Kontaktinfo-Änderungen (z.B.
@@ -428,7 +478,7 @@ export async function ladeKontakte(client: SupabaseClient, ichId: string): Promi
     id: k.contact_id,
     name: k.spitzname || k.profiles?.name || '',
     status: k.status,
-    about: k.profiles?.about ?? '',
+    about: texte.get(k.contact_id)?.about ?? '',
     phone: (nummern ?? {})[k.contact_id] ?? undefined,
     notiz: k.notiz ?? undefined,
   }));

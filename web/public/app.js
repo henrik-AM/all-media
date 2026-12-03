@@ -311,7 +311,10 @@ document.addEventListener('error', (e) => {
 
 function personenAvatar(u, size, extra = '') {
   const klassen = `avatar avatar--${size}${extra ? ' ' + extra : ''}`;
-  const bild = u?.avatar;
+  // E16-6 (Q25): Profilbild je Bereich nach der Einstellung der Person.
+  const imMessenger = state.area === 'messenger';
+  const erlaubt = !u || u.id === 'me' || (imMessenger ? u.bildMessenger !== false : u.bildProfil !== false);
+  const bild = erlaubt || u?.eigenesBild ? u?.avatar : null;
   return `<div class="${klassen}" style="background:${farbe(u?.color)}">${esc(u?.initials || '')}${
     bild ? `<img src="${esc(bild)}" alt="" data-bei-bildfehler-entfernen />` : ''
   }</div>`;
@@ -328,11 +331,12 @@ function avatarForUser(id, size = 44, messenger = false, bild = undefined) {
   if (id === 'me') return eigenerAvatar(state.users.me, size);
   const u = user(id);
   const anzeige = window.Kontaktbild.anzeigeFuer(id, {
-    profil: { name: u.name, avatar: bild || u.avatar },
+    profil: { name: u.name, avatar: bild || u.avatar, bildMessenger: u.bildMessenger, bildProfil: u.bildProfil },
     kontaktBilder: state.kontaktBilder,
     messenger,
   });
-  return personenAvatar({ ...u, avatar: anzeige.bild || null }, size);
+  // Das Ergebnis ist schon nach Bereich entschieden (eigenesBild: mein Kontaktbild).
+  return personenAvatar({ ...u, avatar: anzeige.bild || null, bildMessenger: true, bildProfil: true, eigenesBild: anzeige.eigenesBild }, size);
 }
 
 /** Ist das ein Chat des Messengers (nicht Communitys → Chats, kein Unterthema)? */

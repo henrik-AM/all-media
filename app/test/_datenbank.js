@@ -201,8 +201,12 @@ async function main() {
   pruefe('Jeder eigene Kommentar haengt an einem lesbaren Beitrag', ohneBeitrag.length === 0,
     ohneBeitrag.length ? `${ohneBeitrag.length} von ${kommentare.length} unsichtbar` : `${kommentare.length} geprueft`);
 
-  const profil = await hole(`profiles?id=eq.${ichId}&select=name,handle,bio,highlights,playlists,spende`);
-  const p = Array.isArray(profil) ? profil[0] : null;
+  const profil = await hole(`profiles?id=eq.${ichId}&select=name,handle,highlights,playlists,spende`);
+  // E16-6 (Schema 151): bio nur noch über profil_texte().
+  const texte = await fetch(`${URL}/rest/v1/rpc/profil_texte`, {
+    method: 'POST', headers: { ...kopf, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_ids: [ichId] }),
+  }).then((r) => r.json()).catch(() => []);
+  const p = Array.isArray(profil) ? { ...profil[0], bio: Array.isArray(texte) ? texte[0]?.bio : undefined } : null;
   pruefe('Profil des Testkontos ausgefuellt',
     Boolean(p && p.bio && (p.highlights || []).length && (p.playlists || []).length),
     p ? `${p.name} ${p.handle}` : 'kein Profil');

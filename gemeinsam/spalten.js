@@ -36,7 +36,8 @@
  * `mein_profil()`, die der Kontakte aus `meine_kontaktnummern()`.
  */
 const PROFIL_SPALTEN =
-  'id, name, handle, initials, color, privat, about, bio, link, status,' +
+  // E16-6 (Schema 150/151): about und bio nur noch über profil_texte().
+  'id, name, handle, initials, color, privat, link, status,' +
   ' highlights, playlists, spende, live, followers_basis, following_basis, beitraege_basis';
 
 /**
@@ -77,7 +78,8 @@ const CHATMITGLIED_SPALTEN =
  * Name und Info vollstaendig fehl. Deshalb steht die Liste ausgeschrieben da.
  */
 const PROFIL_RUECKGABE_SPALTEN =
-  'id, name, handle, initials, color, privat, about, bio, link, status,' +
+  // E16-6 (Schema 150/151): about und bio nur noch über profil_texte().
+  'id, name, handle, initials, color, privat, link, status,' +
   ' highlights, playlists, spende, live';
 
 /**

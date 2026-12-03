@@ -187,7 +187,7 @@ const weg = (name, anweisung) => `
 
   console.log('\nProfil und Beiträge');
   const profil = await alsPruefkonto(`
-    ${weg('profil_aendern', `update profiles set bio = bio, name = name, updated_at = now() where id = auth.uid()`)}
+    ${weg('profil_aendern', `update profiles set name = name, updated_at = now() where id = auth.uid()`)}
     ${versuch('follower_faelschen', `update profiles set followers_basis = 99999 where id = auth.uid()`)}
     ${versuch('handle_mit_leerzeichen', `update profiles set handle = '@Hen rik' where id = auth.uid()`)}
     insert into posts (user_id, kind, description, likes_basis, created_at) values (auth.uid(), 'post', 'x', 999999, '2030-01-01')

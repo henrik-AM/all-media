@@ -192,6 +192,37 @@ function chatZeit(zeitpunkt) {
 // Menschen
 // ============================================================================
 
+/**
+ * E16-6 (Q25–Q27, Schema 150): Profiltexte und Profilbild-Freigabe je Bereich.
+ * Gegenstück zu ladeProfilTexte() in app/lib/daten.ts. about/bio liest kein
+ * Client mehr direkt; profil_texte() wendet „Info sichtbar für“ an und sagt,
+ * ob das Profilbild im Messenger bzw. im Profil gezeigt werden darf.
+ */
+async function profilTexte(client, ids) {
+  const raus = new Map();
+  const ziele = [...new Set((ids || []).filter(Boolean))];
+  for (let i = 0; i < ziele.length; i += 500) {
+    const { data, error } = await client.rpc('profil_texte', { p_ids: ziele.slice(i, i + 500) });
+    if (error) {
+      console.error('Profiltexte laden fehlgeschlagen:', error.message);
+      continue;
+    }
+    for (const z of data || []) {
+      raus.set(z.id, { about: z.about || '', bio: z.bio || '', bildMessenger: z.bild_messenger !== false, bildProfil: z.bild_profil !== false });
+    }
+  }
+  return raus;
+}
+
+function texteAnhaengen(u, id, texte) {
+  const t = texte.get(id);
+  u.about = t?.about || '';
+  u.bio = t?.bio || '';
+  u.bildMessenger = t ? t.bildMessenger : true;
+  u.bildProfil = t ? t.bildProfil : true;
+  return u;
+}
+
 async function ladeNutzer(client, nutzerId) {
   if (!client) return null;
   /*
@@ -208,7 +239,7 @@ async function ladeNutzer(client, nutzerId) {
     profilbilder(client),
   ]);
   if (error) throw error;
-  const zusatz = await profilZusatz(client);
+  const [zusatz, texte] = await Promise.all([profilZusatz(client), profilTexte(client, (data || []).map((z) => z.id))]);
 
   const nummerVon = (id) =>
     (id === nutzerId ? ich?.phone : (nummern || {})[id]) || '';
@@ -220,6 +251,7 @@ async function ladeNutzer(client, nutzerId) {
     u.phone = nummerVon(zeile.id);
     u.avatar = bilder.get(zeile.id) || null;
     zusatzAnhaengen(u, zeile, zusatz);
+    texteAnhaengen(u, zeile.id, texte);
     const z = zahlenNach.get(zeile.id);
     u.followers = Number(z?.followers ?? zeile.followers_basis ?? 0);
     u.following = Number(z?.following ?? zeile.following_basis ?? 0);
@@ -240,9 +272,10 @@ async function ladeProfil(client, profilId) {
   if (error) throw error;
   const u = profilZuNutzer(data);
   if (u) {
-    const [bilder, zusatz] = await Promise.all([profilbilder(client, [profilId]), profilZusatz(client, [profilId])]);
+    const [bilder, zusatz, texte] = await Promise.all([profilbilder(client, [profilId]), profilZusatz(client, [profilId]), profilTexte(client, [profilId])]);
     u.avatar = bilder.get(profilId) || null;
     zusatzAnhaengen(u, data, zusatz);
+    texteAnhaengen(u, profilId, texte);
   }
   return u;
 }
@@ -251,9 +284,11 @@ async function ladeKontakte(client, nutzerId) {
   if (!client) return null;
   const { data, error } = await client
     .from('contacts')
-    .select('contact_id, status, spitzname, notiz, profiles!contacts_contact_id_fkey(name, about)')
+    .select('contact_id, status, spitzname, notiz, profiles!contacts_contact_id_fkey(name)')
     .eq('user_id', nutzerId);
   if (error) throw error;
+  // E16-6 (Q26/Q27): die Info nur, wenn die Einstellung der Person mich zulässt.
+  const texte = await profilTexte(client, (data || []).map((k) => k.contact_id));
 
   // Henrik 7.9.: „Kontaktinfo-Änderungen (z.B. Name) speichern/synchronisieren nicht."
   // Der selbst vergebene Name liegt seit Schema 33 in contacts.spitzname und geht dem
@@ -262,7 +297,7 @@ async function ladeKontakte(client, nutzerId) {
     id: k.contact_id,
     name: k.spitzname || k.profiles?.name || '',
     status: k.status,
-    about: k.profiles?.about || '',
+    about: texte.get(k.contact_id)?.about || '',
     notiz: k.notiz || '',
   }));
 }
@@ -312,13 +347,14 @@ async function ladePersonenKurz(client, nutzerId, ids) {
   const ziele = [...new Set((ids || []).map((id) => (id === 'me' ? nutzerId : id)).filter(Boolean))];
   for (let i = 0; i < ziele.length; i += 100) {
     const teil = ziele.slice(i, i + 100);
-    const [{ data, error }, bilder] = await Promise.all([
+    const [{ data, error }, bilder, texte] = await Promise.all([
       client.from('profiles').select(PROFIL_SPALTEN).in('id', teil),
       profilbilder(client, teil),
+      profilTexte(client, teil),
     ]);
     if (error) throw error;
     for (const zeile of data || []) {
-      const u = profilZuNutzer(zeile);
+      const u = texteAnhaengen(profilZuNutzer(zeile), zeile.id, texte);
       u.avatar = bilder.get(zeile.id) || null;
       u.phone = ''; // Nummern nur über meine_kontaktnummern (Fund 1) — hier nicht nötig.
       const schluessel = zeile.id === nutzerId ? 'me' : zeile.id;

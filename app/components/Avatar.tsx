@@ -78,7 +78,8 @@ export const Avatar = ({ id, name, size = 54, group = false, online = false, eck
     group || bild === null
       ? null
       : Kontaktbild.anzeigeFuer(id, {
-          profil: { avatar: profilBild },
+          // E16-6 (Q25): Profilbild je Bereich nach der Einstellung der Person.
+          profil: { avatar: profilBild, bildMessenger: alleNutzer[id]?.bildMessenger, bildProfil: alleNutzer[id]?.bildProfil },
           kontaktBilder,
           messenger: imMessenger,
         }).bild ?? null;
