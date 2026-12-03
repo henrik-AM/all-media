@@ -774,7 +774,7 @@ Livestream-Ende rechnet die Aufzeichnungsdauer aus `created_at`. Probe `node app
   `tools/ruecknahme-141.sql`. `test:e16-4` (Teil C, mit SUPABASE_TOKEN) prüft, dass beides live steht.
 - Nachtrag 01.12.2026: `SUPABASE_SCHEMA_147_sitzung_schnell.sql` ersetzt `intern.sitzung_gueltig()` durch eine plpgsql-Fassung (SQL-Funktion mit `set search_path` wurde je Aufruf neu geplant und lief in Helfern je Zeile mit).
 
-## Nachtrag 03.12.2026: Schema 148–154 (Einstellungen 16.11., Kasten 6 — Privatsphäre)
+## Nachtrag 03.12.2026: Schema 148–155 (Einstellungen 16.11., Kasten 6 — Privatsphäre)
 
 - **148** `sichtbarkeit_listen_bereiche`: `visibility_exceptions.liste` ('erlaubt' für „Niemand bis auf“,
   'gesperrt' für „Alle bis auf“), Schlüssel jetzt mit Liste; neue Bereiche `profilbild_messenger`,
@@ -801,4 +801,7 @@ Livestream-Ende rechnet die Aufzeichnungsdauer aus `created_at`. Probe `node app
 - **154** `privatsphaere_runde2` (Codex Runde 2): like_zahlen/liker_namen/kommentar_like_zahlen per DO-Block auf
   beitrag_lesbar + konto_freigegeben; Regel `nur_sichtbare_beitraege_lesen` auf comments lässt eigene Kommentare
   lesbar (löschbar nach Sperre). **84/119/153 neu eingespielt → 154 nachziehen.**
+- **155** `privatsphaere_runde3` (Codex Runde 3, per DO-Block): markierung_vorschlaege zeigt Profilbild nur mit
+  Bereichsfreigabe, kommentar_like_zahlen ohne ausgeblendete Kommentare, liker_namen nur angenommene Follows.
+  **65/84/87/154 neu eingespielt → 155 nachziehen.**
 
