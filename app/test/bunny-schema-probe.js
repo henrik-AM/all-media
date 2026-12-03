@@ -61,7 +61,7 @@ sql+=als(B,
  check('privates_geplantes_medium_zu',`not exists(select 1 from public.medien_leseliste(array['${privat}']))`)+
  check('fremdes_loeschrecht_zu',`public.medium_loeschrecht('${film}') is null`)+
  deny('referenz_macht_nicht_selbst_sichtbar',`update public.profiles set avatar_url=${url(privat)} where id=auth.uid()`)+
- `insert into public.blocks(user_id,blocked_user_id) values(auth.uid(),'${A}');`+
+ `insert into public.blocks(user_id,blocked_user_id,bereich) select auth.uid(),'${A}', x from unnest(array['messenger','videos','communitys']) x;`+
  check('blockierung_widerruft_leseliste',`not exists(select 1 from public.medien_leseliste(array['${bild}','${film}']))`)+
  `delete from public.blocks where user_id=auth.uid() and blocked_user_id='${A}';`);
 sql+=als(W,

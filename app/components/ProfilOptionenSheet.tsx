@@ -5,6 +5,8 @@ import { Druck } from './Druck';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { SheetRahmen } from './SheetRahmen';
 import { MeldenSheet } from './MeldenSheet';
+import { BlockierenSheet } from './BlockierenSheet';
+import type { BlockBereich } from '../../gemeinsam/blockieren';
 import { useProfil } from '../contexts/ProfilContext';
 import { useFarbthema, colors, radius, spacing, themenStyles, typography } from '../constants/design';
 import { useDaten } from '../contexts/DatenContext';
@@ -16,8 +18,13 @@ interface Props {
   userId: string;
   onClose: () => void;
   onNotice: (message: string) => void;
-  /** Beim Blockieren: die Person aus den Kontakten nehmen. */
-  onBlockiert?: (userId: string, blockiert: boolean) => void;
+  /** Nach dem Blockieren-Blatt: die Bereiche danach (Kasten 6.4, E16-6). */
+  onBlockiert?: (userId: string, bereiche: BlockBereich[]) => void;
+  /*
+   * Einstellungsfeedback 11.26, Kasten 6.4 (E16-6): der Bereich, aus dem das
+   * Profil kommt — im Blockieren-Blatt vorausgewählt.
+   */
+  bereich?: 'videos' | 'communitys';
 }
 
 /**
@@ -26,11 +33,14 @@ interface Props {
  * Stummschalten merkt sich die App. Melden geht seit Kasten RS 3 über das
  * Melden-Blatt (art 'user', Schema 102 inhalt_melden).
  */
-export const ProfilOptionenSheet = ({ visible, userId, onClose, onNotice, onBlockiert }: Props) => {
+export const ProfilOptionenSheet = ({ visible, userId, onClose, onNotice, onBlockiert, bereich = 'videos' }: Props) => {
   useFarbthema();
   const { users: alleNutzer } = useDaten();
-  const { istStumm, istBlockiert, stummSchalten, blockieren } = useProfil();
+  const { istStumm, istBlockiert, stummSchalten } = useProfil();
   const [melden, setMelden] = useState(false);
+  // Kasten 6.4 (E16-6): das Blatt „<Name> blockieren" ersetzt die Optionen
+  // (kein zweites Modal über dem ersten — auf iOS bliebe es unsichtbar).
+  const [blockierenOffen, setBlockierenOffen] = useState(false);
 
   /*
    * Codex-Fund Runde 2 (05.11.2026): stand hier `if (!person) return null`,
@@ -45,10 +55,21 @@ export const ProfilOptionenSheet = ({ visible, userId, onClose, onNotice, onBloc
 
   const schliessen = () => {
     setMelden(false);
+    setBlockierenOffen(false);
     onClose();
   };
 
   if (melden && visible) return <MeldenSheet ziel={{ art: 'user', id: userId }} onClose={schliessen} />;
+  if (blockierenOffen && visible)
+    return (
+      <BlockierenSheet
+        userId={userId}
+        einstieg={bereich}
+        onClose={schliessen}
+        onNotice={onNotice}
+        onGespeichert={(danach) => onBlockiert?.(userId, danach)}
+      />
+    );
 
   const punkte: { key: string; label: string; icon: IconName; gefahr?: boolean }[] = [
     ...(person ? [{ key: 'link', label: 'Link kopieren', icon: 'link-outline' as IconName }] : []),
@@ -59,7 +80,7 @@ export const ProfilOptionenSheet = ({ visible, userId, onClose, onNotice, onBloc
     },
     {
       key: 'block',
-      label: istBlockiert(userId) ? 'Blockierung aufheben' : 'Blockieren',
+      label: istBlockiert(userId) ? 'Blockierung ändern' : 'Blockieren',
       icon: 'ban-outline',
       gefahr: true,
     },
@@ -77,12 +98,7 @@ export const ProfilOptionenSheet = ({ visible, userId, onClose, onNotice, onBloc
       onNotice(jetzt ? `${name} stummgeschaltet` : 'Stummschaltung aufgehoben');
       return schliessen();
     }
-    if (key === 'block') {
-      const jetzt = blockieren(userId);
-      onBlockiert?.(userId, jetzt);
-      onNotice(jetzt ? `${name} blockiert` : 'Blockierung aufgehoben');
-      return schliessen();
-    }
+    if (key === 'block') return setBlockierenOffen(true);
     setMelden(true);
   };
 

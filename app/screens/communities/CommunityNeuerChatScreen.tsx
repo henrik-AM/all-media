@@ -71,7 +71,8 @@ export const CommunityNeuerChatScreen = ({ onBack, onChat, suchen }: Props) => {
     for (const u of Object.values(users)) if (u.id !== 'me') liste[u.id] = u;
     if (dbGilt) for (const p of db.personen) if (!liste[p.id]) liste[p.id] = p;
     return Object.values(liste)
-      .filter((u) => !istBlockiert(u.id))
+      // Kasten 6.4 (E16-6): nur Sperren unter Communitys zählen hier.
+      .filter((u) => !istBlockiert(u.id, 'communitys'))
       .filter((u) => !q || u.name.toLowerCase().includes(q) || u.handle.toLowerCase().includes(q))
       .sort((a, b) => a.name.localeCompare(b.name, 'de'));
   }, [users, q, db, dbGilt, istBlockiert]);

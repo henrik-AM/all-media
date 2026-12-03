@@ -5420,19 +5420,12 @@ async function kontaktZeile(label, userId, chat, daten, optionen = {}) {
     return openContactProfile(userId, optionen);
   }
 
+  // Kasten 6.4 (E16-6): das Blatt „<Name> blockieren“ mit Einstieg Messenger.
   if (label.includes('blockieren')) {
-    const res = await fetch(`/api/profile/${userId}/block`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: '{}',
+    return openBlockierenBlatt(userId, 'messenger', {
+      name: u.name,
+      nachher: () => openContactProfile(userId, optionen),
     });
-    const antwort = await res.json();
-    if (!antwort.ok) return toast(antwort.error);
-    state.contacts = antwort.contacts;
-    state.chats = antwort.chats;
-    toast(antwort.blocked ? `${u.name} blockiert` : 'Blockierung aufgehoben');
-    render();
-    return openContactProfile(userId, optionen);
   }
 
   // Melden — Kasten RS 3: das Melden-Blatt (art 'user', Schema 102).
@@ -9388,7 +9381,8 @@ const SETTINGS = [
       { label: 'Selbstlöschende Nachrichten', icon: 'clock', wahlKey: 'selbstloeschend', wahl: ['Aus', 'Nach 24 Stunden', 'Nach 7 Tagen', 'Nach 90 Tagen'], standard: 'Aus' },
       { label: 'Chat-Verlauf sichern', icon: 'bookmark', aktion: 'sicherung' },
       { label: 'Archivierte Chats', icon: 'bookmark', liste: 'archiv' },
-      { label: 'Blockierte Kontakte', icon: 'shield', liste: 'blockiert' },
+      // Kasten 6.4 (E16-6): nur Sperren im Messenger.
+      { label: 'Blockierte Kontakte', icon: 'shield', liste: 'blockiert', listeBereich: 'messenger' },
     ],
   },
   {
@@ -9406,6 +9400,8 @@ const SETTINGS = [
       { label: 'Konto-Analysen', icon: 'compass', liste: 'kontoanalysen' },
       { label: 'Wem ich folge', icon: 'person', liste: 'gefolgt' },
       { label: 'Mit Glocke markierte Profile', icon: 'bell', liste: 'glocke' },
+      // Kasten 6.4 (E16-6): nur Sperren unter Videos.
+      { label: 'Blockierte Profile', icon: 'block', liste: 'blockiert', listeBereich: 'videos' },
       /*
        * Kasten 24 (Henrik, 06.10.2026): den eigenen Algorithmus lenken —
        * #Hashtags, Sounds, Orte, Profile, Stichwörter auf „mehr“ oder
@@ -9454,6 +9450,8 @@ const SETTINGS = [
       { label: 'Push-to-Talk Benachrichtigung', icon: 'mic', sichtbar: 'ptt' },
       { label: 'Gestummte Communitys', icon: 'mute', liste: 'stummeKanaele' },
       { label: 'Gestummte Profile', icon: 'block', liste: 'stummeProfile' },
+      // Kasten 6.4 (E16-6): nur Sperren unter Communitys.
+      { label: 'Blockierte Profile', icon: 'block', liste: 'blockiert', listeBereich: 'communitys' },
     ],
   },
 
@@ -10542,11 +10540,12 @@ function einstellungsListe(art) {
     try { return {leer:'',zeilen:Analyse.zeilen(state.kontoAnalyse)}; }
     catch { return {leer:'Analysen noch nicht verfügbar.',zeilen:[]}; }
   }
+  // Kasten 6.4 (E16-6): „Blockierte …“ öffnet openBlockierteListe; dies bleibt als Rückfall.
   if (art === 'blockiert') {
-    const ids = state.blockiert || [];
+    const blockiertIn = state.blockiertIn || {};
     return {
       leer: 'Du hast niemanden blockiert.',
-      zeilen: ids.map((id) => ({ text: user(id).name, neben: 'blockiert' })),
+      zeilen: Object.keys(blockiertIn).map((id) => ({ text: user(id).name, neben: window.Blockieren.namen(blockiertIn[id]) })),
     };
   }
   if (art === 'archiv') {
@@ -10773,6 +10772,303 @@ function listenZeilenBinden(sheet, close) {
   );
 }
 
+/*
+ * Blockieren je Bereich — Einstellungsfeedback 11.26, Kasten 6.4 (E16-6).
+ *
+ * Henrik (Q27/Q32/Q39): „Falls ein Kontakt aus Messenger blockiert werden
+ * soll und dieser auch unter Videos/Communitys geaddet ist, soll die Option
+ * zusätzlich auftauchen, ihn auch dort zu sperren."
+ *
+ * Blatt „<Name> blockieren": drei Zeilen mit Schalter, der Einstieg
+ * vorausgewählt, die anderen Bereiche bei Beziehung oder bestehender Sperre.
+ * Gegenstück: app/components/BlockierenSheet.tsx. Texte aus
+ * gemeinsam/blockieren.js (window.Blockieren). Fehler stehen im Blatt.
+ *
+ * optionen.name      Name, falls die Person nicht in state.users steht
+ * optionen.nachher   (antwort) => …  nach erfolgreichem Speichern
+ */
+function blockStandUebernehmen(antwort) {
+  if (antwort.blockiertIn) {
+    state.blockiertIn = antwort.blockiertIn;
+    state.blockiert = Object.keys(antwort.blockiertIn);
+  }
+  if (antwort.contacts) state.contacts = antwort.contacts;
+}
+
+async function openBlockierenBlatt(userId, einstieg, optionen = {}) {
+  const B = window.Blockieren;
+  const name = state.users[userId]?.name || optionen.name || 'Person';
+  let aktuell = B.bereinigen((state.blockiertIn || {})[userId]);
+  let auswahl = B.vorauswahl(einstieg, aktuell);
+  let gruende = B.gruende(null);
+  let ladeFehler = false;
+  let laedt = true;
+  let speichert = false;
+  let fehler = '';
+
+  const koerper = () => {
+    const sichtbar = ladeFehler ? B.BEREICHE : B.sichtbareBereiche(einstieg, gruende, aktuell);
+    if (laedt) return '<div class="sheet__body"><div class="sheet__hint">Wird geladen …</div></div>';
+    return `<div class="sheet__body" data-blockieren="${esc(userId)}">
+        ${fehler ? `<div class="einst-fehler" role="alert" id="blockFehler">${esc(fehler)}</div>` : ''}
+        <div class="sheet__gruppe">Blockieren in</div>
+        <div class="einst-wahl" ${speichert ? 'aria-busy="true"' : ''}>${sichtbar
+          .map((b) => {
+            const an = auswahl.includes(b);
+            const hinweis = B.zeilenHinweis(b, gruende, aktuell);
+            return `<button class="einst-wahl__zeile" role="switch" aria-checked="${an}" data-blockbereich="${b}" aria-label="In ${esc(B.NAME[b])} blockieren">
+              <span class="einst-wahl__text">
+                <span class="einst-wahl__label">${esc(B.NAME[b])}</span>
+                ${hinweis ? `<span class="einst-wahl__hinweis">${esc(hinweis)}</span>` : ''}
+              </span>
+              <span class="switch ${an ? 'is-on' : ''}" aria-hidden="true"><span class="switch__knob"></span></span>
+            </button>`;
+          })
+          .join('')}</div>
+        ${ladeFehler ? '<div class="sheet__hint">Ob ihr in Videos oder Communitys verbunden seid, ließ sich gerade nicht prüfen. Darum stehen alle Bereiche da.</div>' : ''}
+        ${sichtbar.map((b) => `<div class="sheet__hint">${esc(B.NAME[b])}: ${esc(B.WIRKUNG[b])}</div>`).join('')}
+        <div class="sheet__hint">${esc(B.IMMER)}</div>
+      </div>
+      <div class="sheet__footer">
+        <button class="prof__btn is-primary is-danger" id="blockSpeichern" ${speichert || (!auswahl.length && !aktuell.length) ? 'disabled' : ''}>${
+          speichert ? 'Wird gespeichert …' : esc(B.knopfText(aktuell))
+        }</button>
+        ${aktuell.length ? `<button class="prof__btn" id="blockEntsperren" ${speichert ? 'disabled' : ''}>Überall entsperren</button>` : ''}
+      </div>`;
+  };
+
+  openSheet(
+    B.titel(name),
+    '<div class="blockieren-inhalt"></div>',
+    (sheet, close) => {
+      const ort = sheet.querySelector('.blockieren-inhalt');
+      const speichern = async (ziel) => {
+        if (speichert) return;
+        speichert = true;
+        fehler = '';
+        zeichne();
+        const antwort = await api(`/api/blockieren/${userId}`, { bereiche: ziel, name });
+        speichert = false;
+        if (!antwort?.ok) {
+          fehler = antwort?.error || 'Das hat gerade nicht geklappt. Bitte versuch es noch einmal.';
+          return zeichne();
+        }
+        blockStandUebernehmen(antwort);
+        close();
+        toast(antwort.meldung || B.meldung(name, aktuell, antwort.bereiche));
+        optionen.nachher?.(antwort);
+        render();
+      };
+      const zeichne = () => {
+        ort.innerHTML = koerper();
+        ort.querySelectorAll('[data-blockbereich]').forEach((b) =>
+          b.addEventListener('click', () => {
+            if (speichert) return;
+            const bereich = b.dataset.blockbereich;
+            auswahl = B.bereinigen(auswahl.includes(bereich) ? auswahl.filter((x) => x !== bereich) : [...auswahl, bereich]);
+            zeichne();
+          })
+        );
+        ort.querySelector('#blockSpeichern')?.addEventListener('click', () => speichern(auswahl));
+        ort.querySelector('#blockEntsperren')?.addEventListener('click', () => speichern([]));
+      };
+      zeichne();
+      // Stand und Beziehungen aus der Datenbank, nicht aus dem Zwischenspeicher.
+      fetch(`/api/blockieren/${userId}`)
+        .then((r) => r.json())
+        .then((d) => {
+          if (!d?.ok) throw new Error(d?.error || 'Laden fehlgeschlagen');
+          aktuell = B.bereinigen(d.aktuell);
+          auswahl = B.vorauswahl(einstieg, aktuell);
+          gruende = B.gruende(d.fakten);
+        })
+        .catch((e) => {
+          console.error('Blockieren: Beziehungen laden fehlgeschlagen:', e);
+          ladeFehler = true;
+        })
+        .finally(() => {
+          laedt = false;
+          zeichne();
+        });
+    },
+    { schliessen: true, hoch: true }
+  );
+}
+
+/*
+ * Einstellungen → „Blockierte Kontakte" / „Blockierte Profile" (Kasten 6.4,
+ * E16-6). Henrik (Q27): „Füge bei dem Punkt ‚blockierte Kontakte' die
+ * Optionen hinzu, Kontakte zu blockieren, direkt in der Einstellung Seite."
+ *
+ *   listeBereich fehlt   Datenschutz: alle Sperren, je Person Bereichs-Chips
+ *   messenger            nur Messenger-Sperren, Suche in den Kontakten
+ *   videos / communitys  nur diese Sperren, Profilsuche
+ *
+ * Gegenstück: app/components/BlockierteListeSheet.tsx. Namen kommen aus
+ * /api/blockiert — auch für Personen außerhalb der geladenen 500.
+ */
+function openBlockierteListe(punkt) {
+  const B = window.Blockieren;
+  const bereich = punkt.listeBereich || null;
+  let namen = {};
+  let namenFehler = false;
+  let suche = '';
+  let treffer = [];
+  let sucheFehler = '';
+  let sucheNr = 0;
+  let sucheTakt = null;
+
+  const nameVon = (id) => state.users[id]?.name || namen[id]?.name || 'Unbekanntes Profil';
+  const ids = () =>
+    Object.keys(state.blockiertIn || {}).filter((id) => (bereich ? (state.blockiertIn[id] || []).includes(bereich) : true));
+
+  const ergebnisse = () => {
+    const q = suche.trim().toLowerCase();
+    if (!q) return [];
+    const kontakte = (state.contacts || [])
+      .map((k) => ({ id: k.id, name: state.users[k.id]?.name || k.name || '', handle: state.users[k.id]?.handle || '' }))
+      .filter((p) => p.name.toLowerCase().includes(q) || p.handle.toLowerCase().includes(q))
+      .slice(0, 30);
+    const gesehen = new Set();
+    return [...kontakte, ...(bereich === 'messenger' ? [] : treffer)].filter((p) => !gesehen.has(p.id) && gesehen.add(p.id));
+  };
+
+  const personZeile = (p, mitChips) => `<button class="insight__person" data-blockperson="${esc(p.id)}" data-blockname="${esc(p.name)}">
+      ${avatarForUser(p.id, 36, bereich === 'messenger')}
+      <span class="insight__personText">
+        <span class="insight__personName">${esc(p.name || 'Unbekanntes Profil')}</span>
+        ${
+          mitChips
+            ? `<span class="blockiert__chips">${(state.blockiertIn[p.id] || []).map((b) => `<span class="chip">${esc(B.NAME[b])}</span>`).join('')}</span>`
+            : p.handle
+            ? `<span class="insight__personHandle">${esc(p.handle)}</span>`
+            : ''
+        }
+      </span>
+      <span class="row__chevron">${ICONS.chevron}</span>
+    </button>`;
+
+  const trefferHtml = () => {
+    const q = suche.trim();
+    const liste = ergebnisse();
+    if (sucheFehler) return `<div class="einst-fehler" role="alert">${esc(sucheFehler)}</div>`;
+    if (!q) return '';
+    if (!liste.length) {
+      return `<div class="sheet__hint">${
+        bereich === 'messenger'
+          ? `Für „${esc(q)}" ist kein Kontakt dabei.`
+          : q.length < 2
+          ? 'Mindestens zwei Zeichen eingeben.'
+          : `Für „${esc(q)}" wurde niemand gefunden.`
+      }</div>`;
+    }
+    return liste.map((p) => personZeile(p, false)).join('');
+  };
+
+  const listeHtml = () => {
+    const liste = ids();
+    return `<div class="sheet__gruppe">${bereich ? `Blockiert in ${esc(B.NAME[bereich])}` : 'Blockiert'}</div>
+      ${
+        liste.length
+          ? liste.map((id) => personZeile({ id, name: nameVon(id) }, !bereich)).join('')
+          : `<div class="sheet__hint">${esc(B.leertext(bereich))}</div>`
+      }
+      ${namenFehler ? '<div class="sheet__hint">Einige Namen ließen sich gerade nicht laden.</div>' : ''}
+      <div class="sheet__hint">Antippen, um die Blockierung zu ändern oder aufzuheben.</div>`;
+  };
+
+  openSheet(
+    punkt.label,
+    `<div class="sheet__body" data-liste="blockiert" data-bereich="${esc(bereich || 'alle')}">
+       <div class="sheet__gruppe">Person blockieren</div>
+       <div class="sicht__suche">
+         <input type="search" id="blockSuche" placeholder="${bereich === 'messenger' ? 'Kontakt suchen …' : 'Name oder @Benutzername …'}" />
+       </div>
+       <div id="blockTreffer"></div>
+       <div id="blockListe">${listeHtml()}</div>
+     </div>`,
+    (sheet) => {
+      const trefferOrt = sheet.querySelector('#blockTreffer');
+      const listeOrt = sheet.querySelector('#blockListe');
+      const binden = (ort) =>
+        ort.querySelectorAll('[data-blockperson]').forEach((b) =>
+          b.addEventListener('click', () => {
+            const id = b.dataset.blockperson;
+            const schon = (state.blockiertIn || {})[id] || [];
+            // Datenschutz hat keinen eigenen Bereich: bestehende Sperre zuerst, sonst Messenger.
+            openBlockierenBlatt(id, bereich || schon[0] || 'messenger', {
+              name: b.dataset.blockname,
+              nachher: () => {
+                suche = '';
+                treffer = [];
+                const feld = sheet.querySelector('#blockSuche');
+                if (feld) feld.value = '';
+                zeichneTreffer();
+                zeichneListe();
+              },
+            });
+          })
+        );
+      const zeichneTreffer = () => {
+        trefferOrt.innerHTML = trefferHtml();
+        binden(trefferOrt);
+      };
+      const zeichneListe = () => {
+        listeOrt.innerHTML = listeHtml();
+        binden(listeOrt);
+        namenNachladen();
+      };
+      const namenNachladen = () => {
+        const fehlt = ids().some((id) => !state.users[id] && !namen[id]);
+        if (!fehlt) return;
+        fetch('/api/blockiert')
+          .then((r) => r.json())
+          .then((d) => {
+            if (!d?.ok) throw new Error(d?.error || 'Laden fehlgeschlagen');
+            // Wen die Regeln verbergen, bekommt einen leeren Eintrag — dann nicht erneut fragen.
+            for (const id of Object.keys(d.blockiertIn || {})) namen[id] = (d.namen || {})[id] || { name: '', handle: '' };
+            listeOrt.innerHTML = listeHtml();
+            binden(listeOrt);
+          })
+          .catch((e) => {
+            console.error('Blockierte: Namen laden fehlgeschlagen:', e);
+            namenFehler = true;
+            listeOrt.innerHTML = listeHtml();
+            binden(listeOrt);
+          });
+      };
+      sheet.querySelector('#blockSuche').addEventListener('input', (e) => {
+        suche = e.target.value;
+        sucheFehler = '';
+        const q = suche.trim().toLowerCase();
+        clearTimeout(sucheTakt);
+        if (bereich === 'messenger' || q.length < 2) {
+          treffer = [];
+          return zeichneTreffer();
+        }
+        zeichneTreffer();
+        const nr = ++sucheNr;
+        sucheTakt = setTimeout(async () => {
+          const d = await fetch(`/api/blockieren-suche?q=${encodeURIComponent(q)}`)
+            .then((r) => r.json())
+            .catch(() => null);
+          if (nr !== sucheNr) return;
+          if (!d?.ok) {
+            treffer = [];
+            sucheFehler = d?.error || 'Die Suche hat gerade nicht geklappt. Bitte versuch es noch einmal.';
+          } else {
+            treffer = (d.personen || []).map((p) => ({ id: p.id, name: p.name, handle: p.handle }));
+          }
+          zeichneTreffer();
+        }, 300);
+      });
+      binden(listeOrt);
+      namenNachladen();
+    },
+    { schliessen: true, hoch: true }
+  );
+}
+
 function openEinstellung(punkt, nachher) {
   /*
    * Kasten E16-1.4 (Gegenprüfung 24.11.): das Oberthema gehört zum Aufruf.
@@ -10785,6 +11081,8 @@ function openEinstellung(punkt, nachher) {
   state.blattThema = punkt._thema;
   // Sichtbarkeit hat ein eigenes Blatt: vier Stufen plus Ausnahmeliste.
   if (punkt.sichtbar) return openSichtbarkeit(punkt);
+  // Kasten 6.4 (E16-6): Blockierte je Bereich, mit „Person blockieren“.
+  if (punkt.liste === 'blockiert') return openBlockierteListe(punkt);
   // Kasten 22: das Bildschirmzeit-Blatt.
   if (punkt.bz) return openBildschirmzeit(punkt.bz);
 
@@ -15444,6 +15742,18 @@ function openProfilOptionen(profile, aktualisiert) {
             close();
             // Kasten RS 3: das Melden-Blatt (art 'user', Schema 102).
             return openMeldenBlatt({ art: 'user', id: profile.id });
+          }
+
+          // Kasten 6.4 (E16-6): Blatt mit Einstieg nach Bereich (Videos/Communitys).
+          if (was === 'block') {
+            close();
+            return openBlockierenBlatt(profile.id, state.area === 'communities' ? 'communitys' : 'videos', {
+              name: profile.name,
+              nachher: async () => {
+                const neu = await (await fetch(`/api/profile/${profile.id}`)).json();
+                aktualisiert?.(neu);
+              },
+            });
           }
 
           close();
@@ -21475,6 +21785,17 @@ async function openChatSettings(chatId) {
 
   /** Einen Punkt am Server umschalten und das Blatt neu zeichnen. */
   const schalte = async (was, sheet) => {
+    // Kasten 6.4 (E16-6): Blockieren öffnet das Blatt; Einstieg nach Bereich des Chats.
+    if (was === 'blockieren' && chat.userId) {
+      const einstieg = (state.communityChats || []).some((c) => c.id === chatId) ? 'communitys' : 'messenger';
+      return openBlockierenBlatt(chat.userId, einstieg, {
+        nachher: (antwort) => {
+          chat.blocked = (antwort.bereiche || []).includes(einstieg);
+          chatListeAenderungen++;
+          if (sheet && document.body.contains(sheet)) zeichne(sheet);
+        },
+      });
+    }
     const antwort = await fetch(`/api/chats/${chatId}/${was}`, { method: 'POST' })
       .then((r) => r.json())
       .catch(() => ({ ok: false, error: 'Das hat gerade nicht geklappt' }));

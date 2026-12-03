@@ -490,7 +490,10 @@ export const ChatDetailScreen = ({
   // schon mit der Anfrage rausging.
   // Gesperrt ist der Chat aus zwei Gruenden: die Anfrage laeuft noch, oder
   // die Person ist blockiert.
-  const blockiert = !!chat.userId && istBlockiert(chat.userId);
+  // Kasten 6.4 (E16-6): es zählt die Sperre im Bereich des Chats —
+  // Community-Chat → communitys, sonst messenger (wie intern.darf_schreiben).
+  const blockiert =
+    !!chat.userId && istBlockiert(chat.userId, communityChats.some((c) => c.id === chat.id) ? 'communitys' : 'messenger');
   /*
    * Gesperrt ist das Eingabefeld aus vier Gruenden: die eigene Anfrage
    * laeuft noch ('pending'), sie wurde abgelehnt ('declined'), die Person

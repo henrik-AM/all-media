@@ -79,6 +79,9 @@ const Kommentar = require('../../gemeinsam/kommentar') as typeof import('../../g
 const Beitritt = require('../../gemeinsam/beitritt') as typeof import('../../gemeinsam/beitritt');
 // Kästen 28/10.2 und 16: Community und Unterthema erstellen (Schema 99).
 const Erstellen = require('../../gemeinsam/erstellen') as typeof import('../../gemeinsam/erstellen');
+// Einstellungsfeedback 11.26, Kasten 6.4 (E16-6): Blockieren je Bereich.
+const BlockRegel = require('../../gemeinsam/blockieren') as typeof import('../../gemeinsam/blockieren');
+import type { BlockBereich } from '../../gemeinsam/blockieren';
 import { aufschliessen, meinSchluessel } from './krypto';
 
 /** Die Oberfläche erkennt einen selbst an der Kennung „me". */
@@ -493,14 +496,18 @@ export async function ladeKontakte(client: SupabaseClient, ichId: string): Promi
 export async function ladeEigeneListen(client: SupabaseClient, ichId: string) {
   const [{ data: blocks }, { data: mutes }, { data: sterne }, { data: kontakte }] =
     await Promise.all([
-      client.from('blocks').select('blocked_user_id').eq('user_id', ichId),
+      // Einstellungsfeedback 11.26, Kasten 6.4 (E16-6): mit Bereich (Schema 149).
+      client.from('blocks').select('blocked_user_id, bereich').eq('user_id', ichId),
       client.from('mutes').select('muted_user_id').eq('user_id', ichId),
       client.from('message_stars').select('message_id').eq('user_id', ichId),
       client.from('contacts').select('contact_id').eq('user_id', ichId).eq('is_favorite', true),
     ]);
 
+  const blockiertIn = BlockRegel.ausZeilen((blocks ?? []) as any[]);
   return {
-    blockiert: (blocks ?? []).map((b: any) => b.blocked_user_id) as string[],
+    // In irgendeinem Bereich blockiert — wie bisher. Je Bereich: blockiertIn.
+    blockiert: Object.keys(blockiertIn),
+    blockiertIn,
     stummgeschaltet: (mutes ?? []).map((m: any) => m.muted_user_id) as string[],
     markierte: (sterne ?? []).map((s: any) => s.message_id) as string[],
     favoriten: (kontakte ?? []).map((k: any) => k.contact_id) as string[],
@@ -1923,6 +1930,8 @@ export interface AlleDaten {
   mitteilungen: Mitteilung[];
   gefolgt: string[];
   blockiert: string[];
+  /** Kasten 6.4 (E16-6): je Person die Bereiche, in denen ich sie blockiert habe. */
+  blockiertIn: Record<string, BlockBereich[]>;
   stummgeschaltet: string[];
   markierte: string[];
   favoriten: string[];

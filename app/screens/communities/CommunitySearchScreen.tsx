@@ -124,7 +124,8 @@ export const CommunitySearchScreen = ({
   const alleNutzer = useMemo(() => {
     const liste: Record<string, Person> = { ...geladeneNutzer };
     if (trefferGelten) for (const p of treffer.personen) if (!liste[p.id]) liste[p.id] = p;
-    for (const id of Object.keys(liste)) if (istBlockiert(id)) delete liste[id];
+    // Kasten 6.4 (E16-6): nur Sperren unter Communitys zählen hier.
+    for (const id of Object.keys(liste)) if (istBlockiert(id, 'communitys')) delete liste[id];
     return liste;
   }, [geladeneNutzer, treffer, trefferGelten, istBlockiert]);
 
