@@ -60,6 +60,7 @@ const SEITEN = [
   ['videos/home#profil:62616c1d-82e2-4ee4-aab9-950e40e438a4', 'e16-6-fremdes-privates-profil'],
   ['messenger/chats#kontakt:62616c1d-82e2-4ee4-aab9-950e40e438a4', 'e16-6-kontaktinfo'],
   ['settings#sicht:standort', 'e16-6-standort'],
+  ['messenger/friendmap', 'e16-6-karte-schalter'],
   // Paket 9 (20.11.2026): Karussell, Reels mit Sprungleiste und „Gefällt mir nicht",
   // Konto-Analysen, Instants im Messenger.
   ['videos/home', 'p9-karussell'],

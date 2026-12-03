@@ -115,7 +115,24 @@ async function aufraeumen() {
   }
 }
 
-module.exports = { aufraeumen, zaehlen, frage, umgebung };
+/**
+ * E16-6 (Kasten 6.7, Schema 150): Beiträge privater Profile sieht nur, wer
+ * angenommen folgt. Einige Beispielprofile (@bob, @elif, @greta) sind privat;
+ * Läufe, die deren Beispielvideos brauchen, folgen ihnen nach dem Reset
+ * angenommen (als Eigentümer — die Annahme kann sonst nur das Beispielprofil
+ * geben). Nur Beispielprofile (11111111-a11e-…), nur das Prüfkonto selbst.
+ * Der nächste Reset (zuruecksetzen) löscht das Folgen wieder.
+ */
+async function beispielprofilFolgen(handle) {
+  const h = String(handle).replace(/'/g, "''");
+  return frage(`insert into public.follows (follower_id, followee_id, angenommen)
+    select (select id from auth.users where email = $KONTO), p.id, true
+      from public.profiles p
+     where p.handle = '${h}' and p.id::text like '11111111-a11e-%'
+    on conflict (follower_id, followee_id) do update set angenommen = true`);
+}
+
+module.exports = { aufraeumen, zaehlen, frage, umgebung, beispielprofilFolgen };
 
 // Direkt aufgerufen: einmal aufraeumen und nachzaehlen, ob wirklich nichts
 // mehr dasteht. Eine Erfolgsmeldung allein ist kein Nachweis.
