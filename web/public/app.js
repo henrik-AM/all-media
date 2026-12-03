@@ -4884,7 +4884,7 @@ async function openContactProfile(userId, optionen = {}) {
   // Unabhängige Quellen gleichzeitig laden: der Wiederaufbau nach einer
   // Einstellung wartete sonst Profil + Medien + Schlüssel nacheinander ab.
   const [profil, daten, krypto] = await Promise.all([
-    fetch(`/api/profile/${userId}`).then((r) => r.json().catch(() => ({}))),
+    fetch(`/api/profile/${userId}?bereich=${optionen.bereich === 'community' ? 'communitys' : 'messenger'}`).then((r) => r.json().catch(() => ({}))),
     chat
       ? fetch(`/api/chats/${chat.id}/medien`).then((r) => r.json())
       : Promise.resolve({ medien: [], markiert: [], gesamt: 0 }),
@@ -4943,7 +4943,8 @@ async function openContactProfile(userId, optionen = {}) {
 
       ${(() => {
         // E16-6 (Gegenprüfung R1-11): im Messenger die Messenger-Info (about), sonst der Profiltext.
-        const text = imMessenger ? (u.about || '') : (profil.bio || '');
+        // Gegenprüfung R2-8: frische Antwort vor dem älteren Nutzerbestand.
+        const text = imMessenger ? (profil.about ?? u.about ?? '') : (profil.bio || '');
         return text ? `<div class="kp__bio">${esc(text)}</div>` : '';
       })()}
 
@@ -5808,12 +5809,10 @@ async function openProfile(userId, variante) {
           <button class="prof__btn ${Folgen.leise(folgeZustandVon(userId, profile.folgeZustand)) ? 'is-following' : 'is-primary'}" id="profFollow" data-testid="profil-folgen">
             ${Folgen.knopfText(folgeZustandVon(userId, profile.folgeZustand))}
           </button>
-          <button class="prof__btn" id="profMessage" ${(() => {
-            // Wie UserProfileScreen (App): gesperrt, wenn im Bereich des Chats blockiert —
-            // Messenger bei Kontakt/Chat, sonst Communitys.
-            const chatBereich = (state.contacts || []).some((k) => k.id === profile.id) || (state.chats || []).some((c) => !c.isGroup && c.userId === profile.id) ? 'messenger' : 'communitys';
-            return (profile.blockiertIn || []).includes(chatBereich) || !darfSchreiben ? 'disabled' : '';
-          })()}>Nachricht</button>
+          <button class="prof__btn" id="profMessage" ${
+            // Wie UserProfileScreen (App): gesperrt, wenn im Bereich des Chats blockiert.
+            (profile.blockiertIn || []).includes(nachrichtBereich(profile.id)) || !darfSchreiben ? 'disabled' : ''
+          }>Nachricht</button>
         </div>
 
         ${
@@ -5884,10 +5883,16 @@ async function openProfile(userId, variante) {
       paint();
     });
 
-    $('#profMessage').addEventListener('click', () => {
-      const chat = state.chats.find((c) => c.userId === userId);
-      if (chat) openChat(chat.id);
-      else toast('Noch kein Chat mit dieser Person');
+    // Gegenprüfung R2-6: dieselbe Chat-Auswahl wie die Sperrprüfung (App: bereichFuer).
+    $('#profMessage').addEventListener('click', async () => {
+      if (nachrichtBereich(userId) === 'messenger') {
+        const chat = (state.chats || []).find((c) => !c.isGroup && c.userId === userId);
+        if (chat) return openChat(chat.id);
+        return toast('Noch kein Chat mit dieser Person');
+      }
+      const vorhanden = (state.communityChats || []).find((c) => !c.isGroup && c.userId === userId);
+      if (vorhanden) return openChat(vorhanden.id);
+      return commNeuerChatAnlegen(userId);
     });
 
     /*
@@ -15941,7 +15946,7 @@ function openProfilOptionen(profile, aktualisiert) {
     if (daten.chats) state.chats = daten.chats;
 
     // Das Profil frisch holen, damit der Kopf den neuen Stand zeigt.
-    const neu = await (await fetch(`/api/profile/${profile.id}`)).json();
+    const neu = await (await fetch(`/api/profile/${profile.id}?bereich=${state.area === 'communities' ? 'communitys' : 'videos'}`)).json(); // R2-7
     aktualisiert?.(neu);
     return daten;
   };
@@ -15999,7 +16004,7 @@ function openProfilOptionen(profile, aktualisiert) {
             return openBlockierenBlatt(profile.id, state.area === 'communities' ? 'communitys' : 'videos', {
               name: profile.name,
               nachher: async () => {
-                const neu = await (await fetch(`/api/profile/${profile.id}`)).json();
+                const neu = await (await fetch(`/api/profile/${profile.id}?bereich=${state.area === 'communities' ? 'communitys' : 'videos'}`)).json(); // R2-7
                 aktualisiert?.(neu);
               },
             });
@@ -21759,7 +21764,8 @@ function renderCommunityNeuerChat(roh) {
   // doppelte IDs nur einmal; Blockierte gar nicht (wie die App).
   const gesehen = new Set();
   const liste = passendeProfile(q)
-    .filter((u) => !(state.blockiert || []).includes(u.id) && !gesehen.has(u.id) && gesehen.add(u.id))
+    // Gegenprüfung R2-7: nur Sperren unter Communitys blenden aus.
+    .filter((u) => !((state.blockiertIn || {})[u.id] || []).includes('communitys') && !gesehen.has(u.id) && gesehen.add(u.id))
     .sort((a, b) => a.name.localeCompare(b.name, 'de'));
   const chatMit = (id) => (state.communityChats || []).find((c) => !c.isGroup && c.userId === id);
 
@@ -21851,6 +21857,17 @@ function renderCommunityNeuerChat(roh) {
 }
 
 const commNeuerChatLaeuft = new Set();
+
+/**
+ * Gegenprüfung R2-6 (E16-6): in welchem Bereich „Nachricht“ im Profil schreibt —
+ * Messenger, wenn es einen Kontakt oder Messenger-Chat gibt, sonst Communitys.
+ * Gleiche Regel wie UserProfileScreen/App.tsx (bereichFuer).
+ */
+function nachrichtBereich(id) {
+  return (state.contacts || []).some((k) => k.id === id) || (state.chats || []).some((c) => !c.isGroup && c.userId === id)
+    ? 'messenger'
+    : 'communitys';
+}
 
 async function commNeuerChatAnlegen(id) {
   // Kasten 28/14.2: immer ein Community-Chat, nie der Messenger.
