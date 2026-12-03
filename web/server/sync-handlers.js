@@ -1642,12 +1642,15 @@ const handleLikeComment = handler('Kommentar-Like', async (client, nutzerId, kom
 });
 
 const handleDeleteComment = handler('Kommentar löschen', async (client, nutzerId, kommentarId) => {
-  const { error } = await client
+  const { data, error } = await client
     .from('comments')
     .delete()
     .eq('id', kommentarId)
-    .eq('user_id', nutzerId);
+    .eq('user_id', nutzerId)
+    .select('id');
   if (error) throw error;
+  // Abgelehntes DELETE trifft still null Zeilen — nicht als Erfolg melden.
+  if (!data?.length) return { ok: false, error: 'Der Kommentar wurde nicht gelöscht.' };
   return { ok: true };
 });
 

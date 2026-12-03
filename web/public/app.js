@@ -4695,7 +4695,8 @@ function openCall(ziel, art, ort = {}) {
         // Gegenprüfung R2-2: Profilbild je Bereich nach der Einstellung der Person.
         profil: { avatar: u.avatar, bildMessenger: u.bildMessenger, bildProfil: u.bildProfil },
         kontaktBilder: state.kontaktBilder,
-        messenger: state.area === 'messenger',
+        // Gegenprüfung R3-3: Bereich des Chats, nicht der Navigation.
+        messenger: ort.messenger ?? (ort.chatId ? istMessengerChat({ id: ort.chatId }) : state.area === 'messenger'),
       }).bild;
   if (!u) return toast('Diese Person gibt es nicht');
 
@@ -5171,7 +5172,7 @@ async function openContactProfile(userId, optionen = {}) {
   overlay.querySelectorAll('[data-kp]').forEach((b) =>
     b.addEventListener('click', async () => {
       const was = b.dataset.kp;
-      if (was === 'audio' || was === 'video') return openCall(userId, was);
+      if (was === 'audio' || was === 'video') return openCall(userId, was, { messenger: imMessenger });
       if (was === 'search') return openChatSuche(chat);
       // Sprung in den Chat. Gibt es noch keinen, legt der Server ihn an —
       // dieselbe chatMit-Regel wie in der App.
@@ -5192,7 +5193,8 @@ async function openContactProfile(userId, optionen = {}) {
         return openChat(antwort.chatId);
       }
       schliessen();
-      openProfile(userId, 'oeffentlich');
+      // Gegenprüfung R3-8: der gewählte Knopf bestimmt den Profilbereich.
+      openProfile(userId, 'oeffentlich', was === 'communityprofil' ? 'communitys' : 'videos');
     })
   );
 
@@ -5669,7 +5671,7 @@ async function openChatSuche(chat) {
  * Vorher landete man aus einem Chat heraus immer im Beitragsprofil - aus dem
  * Messenger heraus will man aber Nummer, Medien und Stummschalten sehen.
  */
-async function openProfile(userId, variante) {
+async function openProfile(userId, variante, bereichVorgabe) {
   // Aus dem Messenger heraus gehoert die Kontaktinfo dazu, sonst das
   // oeffentliche Profil. Frueher stand hier state.view - die Variable gibt
   // es seit dem Umbau auf Bereiche nicht mehr, damit war die Weiche tot und
@@ -5678,10 +5680,12 @@ async function openProfile(userId, variante) {
   if (variante === 'kontakt') return openContactProfile(userId);
 
   // Gegenprüfung R1-9: mit Bereich, damit „blocked“ nur die Sperre dieses Bereichs meint.
-  const profilBereich = state.area === 'communities' ? 'communitys' : 'videos';
+  // Gegenprüfung R3-8: Vorgabe aus der Kontaktinfo vor dem Navigationsbereich.
+  const profilBereich = bereichVorgabe || (state.area === 'communities' ? 'communitys' : 'videos');
   const res = await fetch(`/api/profile/${userId}?bereich=${profilBereich}`);
   if (!res.ok) return toast('Profil nicht verfügbar');
   let profile = await res.json();
+  profile.bereich = profilBereich;
   let tab = 'grid';
   // Kasten 6.7 (E16-6): Beiträge/Reposts/Highlights nur, wenn das Profil
   // öffentlich ist oder meine Folgeanfrage angenommen wurde.
@@ -5850,7 +5854,7 @@ async function openProfile(userId, variante) {
     overlay.querySelectorAll('[data-profilmedium]').forEach(b=>b.addEventListener('click',()=>{closeOverlay();void beitragOeffnen(b.dataset.profilart,b.dataset.profilmedium);}));
     // Kasten 28/7.9: aus der Gruppeninfo geöffnet → Zurück führt dorthin.
     $('#profBack').addEventListener('click', () => (profilZurueckVon ? profilZurueckVon() : closeOverlay()));
-    $('#profMore').addEventListener('click', () => openProfilOptionen(profile, (neu) => { profile = neu; paint(); }));
+    $('#profMore').addEventListener('click', () => openProfilOptionen(profile, (neu) => { profile = { ...neu, bereich: neu?.bereich || profile.bereich }; paint(); }));
     bindSammlungen(overlay);
     bindSpendeKarte(overlay, profile.spende);
     // Die echten Kreise kommen nach: Bild und Inhalt stehen in sammlungen.
@@ -5888,7 +5892,8 @@ async function openProfile(userId, variante) {
       if (nachrichtBereich(userId) === 'messenger') {
         const chat = (state.chats || []).find((c) => !c.isGroup && c.userId === userId);
         if (chat) return openChat(chat.id);
-        return toast('Noch kein Chat mit dieser Person');
+        // Gegenprüfung R3-7: wie die App den Messenger-Chat mit dem Kontakt anlegen.
+        return chatAnlegenUndOeffnen(userId, 'messenger');
       }
       const vorhanden = (state.communityChats || []).find((c) => !c.isGroup && c.userId === userId);
       if (vorhanden) return openChat(vorhanden.id);
@@ -10914,7 +10919,8 @@ function einstellungsListe(art) {
       zeilen: state.kommentiert.map((k) => ({
         text: k.zeile,
         neben: new Date(k.wann).toLocaleDateString('de-DE'),
-        ziel: { kind: k.kind, id: k.beitragId },
+        // E16-6 (Gegenprüfung R3-6): ohne lesbaren Beitrag kein Sprung.
+        ziel: k.beitragId ? { kind: k.kind, id: k.beitragId } : undefined,
       })),
     };
   }
@@ -12356,8 +12362,13 @@ function renderFriendMap() {
     $('#standortAn').addEventListener('change', async (e) => {
       const an = e.target.checked;
       const vorher = sicht('standort');
-      // Gegenprüfung R1-12: Wiedereinschalten öffnet nichts für Ausgeschlossene.
-      const neueStufe = an ? window.Sichtbarkeit.stufeBeimEinschalten(vorher.erlaubt, vorher.gesperrt) : 'niemand';
+      // Gegenprüfung R1-12/R3-1: Einschalten öffnet nichts von selbst — mit
+      // Freigabeliste genau diese Personen, sonst erst die Auswahl.
+      const neueStufe = an ? window.Sichtbarkeit.stufeBeimEinschalten(vorher.erlaubt) : 'niemand';
+      if (!neueStufe) {
+        e.target.checked = false;
+        return openSichtbarkeit({ label: 'Standort sichtbar für', sichtbar: 'standort' });
+      }
       sichtSofort('standort', { ...vorher, stufe: neueStufe });
       toast(an ? 'Standort wird geteilt' : 'Standort ist aus');
       renderFriendMap();
@@ -15930,6 +15941,11 @@ function geteiltenBeitragOeffnen() {
   toast('Diesen Beitrag gibt es nicht mehr');
 }
 
+/** Gegenprüfung R3-8: Bereich, in dem dieses Profil geöffnet wurde. */
+function profilBereichVon(profile) {
+  return profile?.bereich || (state.area === 'communities' ? 'communitys' : 'videos');
+}
+
 function openProfilOptionen(profile, aktualisiert) {
   const senden = async (was, koerper) => {
     const res = await fetch(`/api/profile/${profile.id}/${was}`, {
@@ -15946,7 +15962,7 @@ function openProfilOptionen(profile, aktualisiert) {
     if (daten.chats) state.chats = daten.chats;
 
     // Das Profil frisch holen, damit der Kopf den neuen Stand zeigt.
-    const neu = await (await fetch(`/api/profile/${profile.id}?bereich=${state.area === 'communities' ? 'communitys' : 'videos'}`)).json(); // R2-7
+    const neu = await (await fetch(`/api/profile/${profile.id}?bereich=${profilBereichVon(profile)}`)).json(); // R2-7/R3-8
     aktualisiert?.(neu);
     return daten;
   };
@@ -16001,10 +16017,10 @@ function openProfilOptionen(profile, aktualisiert) {
           // Kasten 6.4 (E16-6): Blatt mit Einstieg nach Bereich (Videos/Communitys).
           if (was === 'block') {
             close();
-            return openBlockierenBlatt(profile.id, state.area === 'communities' ? 'communitys' : 'videos', {
+            return openBlockierenBlatt(profile.id, profilBereichVon(profile), {
               name: profile.name,
               nachher: async () => {
-                const neu = await (await fetch(`/api/profile/${profile.id}?bereich=${state.area === 'communities' ? 'communitys' : 'videos'}`)).json(); // R2-7
+                const neu = await (await fetch(`/api/profile/${profile.id}?bereich=${profilBereichVon(profile)}`)).json(); // R2-7/R3-8
                 aktualisiert?.(neu);
               },
             });
@@ -21871,10 +21887,15 @@ function nachrichtBereich(id) {
 
 async function commNeuerChatAnlegen(id) {
   // Kasten 28/14.2: immer ein Community-Chat, nie der Messenger.
+  return chatAnlegenUndOeffnen(id, 'community');
+}
+
+/** Chat mit einer Person anlegen (oder den vorhandenen holen) und öffnen. */
+async function chatAnlegenUndOeffnen(id, bereich) {
   const res = await fetch(`/api/kontakte/${id}/chat`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ bereich: 'community' }),
+    body: JSON.stringify({ bereich }),
   });
   const antwort = await res.json().catch(() => ({}));
   if (!antwort.ok) return toast(antwort.error || 'Das hat nicht geklappt');

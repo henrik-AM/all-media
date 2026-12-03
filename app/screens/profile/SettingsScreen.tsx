@@ -723,7 +723,7 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
           schluessel: k.id,
           text: kommentarZeile(k),
           neben: new Date(k.wann).toLocaleDateString('de-DE'),
-          onPress: beitragOeffnen({ id: k.beitragId, kind: k.kind }),
+          onPress: k.beitragId ? beitragOeffnen({ id: k.beitragId, kind: k.kind }) : undefined,
         })),
       };
     }

@@ -4,6 +4,7 @@
  */
 export const ART: Record<string, string>;
 /** Wo der Kommentar steht: Titel, sonst Beschreibung, sonst die Art. */
+export const NICHT_SICHTBAR: string;
 export function beitragsName(beitrag: {
   kind?: string;
   title?: string | null;

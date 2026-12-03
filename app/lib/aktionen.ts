@@ -2332,12 +2332,15 @@ export async function kommentarLoeschen(
   ichId: string,
   kommentarId: string
 ) {
-  const { error } = await client
+  const { data, error } = await client
     .from('comments')
     .delete()
     .eq('id', kommentarId)
-    .eq('user_id', ichId);
+    .eq('user_id', ichId)
+    .select('id');
   if (error) throw error;
+  // Abgelehntes DELETE trifft still null Zeilen — nicht als Erfolg melden.
+  if (!data?.length) throw new Error('Der Kommentar wurde nicht gelöscht.');
   return true;
 }
 
@@ -4498,16 +4501,16 @@ export async function kommentierteVon(
     .order('created_at', { ascending: false });
   if (error) throw error;
 
-  return ((data ?? []) as any[])
-    .filter((z) => z.posts)
-    .map((z) => ({
-      id: z.id,
-      beitragId: z.posts.id,
-      kind: z.posts.kind,
-      text: (z.text || '').trim(),
-      beitrag: Kommentar.beitragsName(z.posts),
-      wann: z.created_at,
-    }));
+  // E16-6 (Gegenprüfung R3-6): ohne lesbaren Beitrag bleibt der eigene
+  // Kommentar stehen, nur ohne Sprung (beitragId leer).
+  return ((data ?? []) as any[]).map((z) => ({
+    id: z.id,
+    beitragId: z.posts?.id ?? '',
+    kind: z.posts?.kind,
+    text: (z.text || '').trim(),
+    beitrag: z.posts ? Kommentar.beitragsName(z.posts) : Kommentar.NICHT_SICHTBAR,
+    wann: z.created_at,
+  }));
 }
 
 /** Die Zeile, wie sie auch die Website baut — siehe gemeinsam/kommentar.js. */

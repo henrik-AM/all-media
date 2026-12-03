@@ -3140,15 +3140,15 @@ app.get('/api/kommentiert', route(async (req) => {
     .order('created_at', { ascending: false });
   if (error) throw error;
 
+  // E16-6 (Gegenprüfung R3-6): ohne lesbaren Beitrag bleibt der eigene Kommentar stehen.
   return (data || [])
-    .filter((z) => z.posts)
     .map((z) => {
       const k = {
         id: z.id,
-        beitragId: z.posts.id,
-        kind: z.posts.kind,
+        beitragId: z.posts?.id || '',
+        kind: z.posts?.kind,
         text: (z.text || '').trim(),
-        beitrag: Kommentar.beitragsName(z.posts),
+        beitrag: z.posts ? Kommentar.beitragsName(z.posts) : Kommentar.NICHT_SICHTBAR,
         wann: z.created_at,
       };
       // Fertig gerechnet, damit der Browser die Regel nicht nachbaut.

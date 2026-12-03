@@ -172,13 +172,13 @@
   /**
    * E16-6 (Gegenprüfung R1-12): Stufe beim Wiedereinschalten eines Ein/Aus-
    * Schalters (Standort). Nie weiter als die gespeicherten Listen erlauben:
-   * „erlaubt“-Liste → „Niemand bis auf“, „gesperrt“-Liste → „Alle bis auf“,
-   * sonst „Alle“. So öffnet das Einschalten nichts für Ausgeschlossene.
+   * „erlaubt“-Liste → „Niemand bis auf“ mit genau diesen Personen. Ohne
+   * Freigabeliste wird nichts geraten (Gegenprüfung R3-1): null heißt „erst
+   * die Auswahl öffnen“ — die Person wählt selbst, wer den Standort sieht.
    */
-  function stufeBeimEinschalten(erlaubt, gesperrt) {
+  function stufeBeimEinschalten(erlaubt) {
     if (erlaubt && erlaubt.length) return 'niemand_bis_auf';
-    if (gesperrt && gesperrt.length) return 'alle_bis_auf';
-    return 'alle';
+    return null;
   }
 
   /**
