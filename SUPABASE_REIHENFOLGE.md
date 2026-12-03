@@ -83,6 +83,7 @@ Die Spalte „gilt" nennt die Datei, die zuletzt läuft und damit gewinnt.
 | Regel "Folgen lesen" auf public.follows | SUPABASE_SCHEMA_5.sql → SUPABASE_SCHEMA_150_privates_profil_profiltexte.sql | **SUPABASE_SCHEMA_150_privates_profil_profiltexte.sql** (offene Folgeanfragen nur für die Beteiligten) |
 | Funktion public.beitrag_lesbar() | SUPABASE_SCHEMA_119_nur_sichtbare_beitraege.sql → SUPABASE_SCHEMA_150_privates_profil_profiltexte.sql | **SUPABASE_SCHEMA_150_privates_profil_profiltexte.sql** (privates Profil) |
 | Funktion public.mitteilung_bei_folgen() | SUPABASE_SCHEMA_44_mitteilungen.sql → SUPABASE_SCHEMA_150_privates_profil_profiltexte.sql | **SUPABASE_SCHEMA_150_privates_profil_profiltexte.sql** (Folgeanfrage) |
+| Funktion public.folgen_vorgaben() | SUPABASE_SCHEMA_150_privates_profil_profiltexte.sql → SUPABASE_SCHEMA_152_folgeanfrage_vorgabe_fix.sql | **SUPABASE_SCHEMA_152_folgeanfrage_vorgabe_fix.sql** (auth.uid() statt current_user) |
 | Funktion public.mitteilung_weg_bei_folgen() | SUPABASE_SCHEMA_61_mitteilung_zuruecknehmen.sql → SUPABASE_SCHEMA_150_privates_profil_profiltexte.sql | **SUPABASE_SCHEMA_150_privates_profil_profiltexte.sql** |
 | Funktion intern.darf_in_gruppe_holen() | SUPABASE_SCHEMA_120_gruppen_einstellung_lesbar.sql → SUPABASE_SCHEMA_148_sichtbarkeit_listen_bereiche.sql | **SUPABASE_SCHEMA_148_sichtbarkeit_listen_bereiche.sql** (zweistellig je Bereich; einstellige Fassung ruft sie) |
 | Funktion public.fuehrt_als_kontakt() | SUPABASE_SCHEMA_21_chatanfrage.sql → SUPABASE_SCHEMA_95_sicherheit.sql | **SUPABASE_SCHEMA_95_sicherheit.sql** (live seit 17.10.) |
@@ -769,7 +770,7 @@ Livestream-Ende rechnet die Aufzeichnungsdauer aus `created_at`. Probe `node app
   `tools/ruecknahme-141.sql`. `test:e16-4` (Teil C, mit SUPABASE_TOKEN) prüft, dass beides live steht.
 - Nachtrag 01.12.2026: `SUPABASE_SCHEMA_147_sitzung_schnell.sql` ersetzt `intern.sitzung_gueltig()` durch eine plpgsql-Fassung (SQL-Funktion mit `set search_path` wurde je Aufruf neu geplant und lief in Helfern je Zeile mit).
 
-## Nachtrag 03.12.2026: Schema 148–151 (Einstellungen 16.11., Kasten 6 — Privatsphäre)
+## Nachtrag 03.12.2026: Schema 148–152 (Einstellungen 16.11., Kasten 6 — Privatsphäre)
 
 - **148** `sichtbarkeit_listen_bereiche`: `visibility_exceptions.liste` ('erlaubt' für „Niemand bis auf“,
   'gesperrt' für „Alle bis auf“), Schlüssel jetzt mit Liste; neue Bereiche `profilbild_messenger`,
@@ -785,4 +786,7 @@ Livestream-Ende rechnet die Aufzeichnungsdauer aus `created_at`. Probe `node app
   `beitrag_lesbar` prüft das private Profil, `profil_texte(uuid[])`, Profilbild-Datei nur bei
   `profilbild_sichtbar` (medium_sichtbar, bunny_medium_lesbar per DO-Block).
 - **151** `profiltexte_entziehen`: `about`/`bio` nicht mehr direkt lesbar; erst mit Auslieferung der Clients.
+- **152** `folgeanfrage_vorgabe_fix`: `folgen_vorgaben()` prüft `auth.uid()` statt `current_user`
+  (im security definer ist current_user nie 'authenticated' — Folgen auf private Profile galt sofort
+  als angenommen). **150 neu eingespielt → 152 nachziehen.**
 

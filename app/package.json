@@ -90,6 +90,7 @@
     "test:handbuch": "node test/_handbuch.js",
     "test:sichtbarkeit": "node test/_sichtbarkeit.js",
     "test:likes": "node test/_likes_sichtbarkeit.js",
+    "test:e16-6": "node test/e16-6-privatsphaere.js",
     "test:fremdprofil": "node test/_fremdprofil.js",
     "test:chatanfrage": "node test/_chatanfrage.js",
     "test:messengeranfrage": "node test/_messengeranfrage.js",

@@ -243,19 +243,21 @@ async function anmelden(zugang) {
      * Kontakte“). Geprüft wird hier nur, dass die DM-Sperre Gruppen nicht
      * erfasst — darum für diesen Schritt „Alle“, danach der alte Stand.
      */
+    // E16-6 (Schema 148): der Chat liegt unter Communitys — dort gilt der eigene Wert.
+    const SCHLUESSEL_GRUPPE = 'gruppenHinzufuegenCommunity';
     const { data: gruppenWahl } = await empfaenger.client
       .from('user_settings').select('wert')
-      .eq('user_id', empfaenger.id).eq('schluessel', 'gruppenHinzufuegen').maybeSingle();
+      .eq('user_id', empfaenger.id).eq('schluessel', SCHLUESSEL_GRUPPE).maybeSingle();
     wegRaeumen.push(async () => {
       const q = empfaenger.client.from('user_settings');
       const { error } = gruppenWahl
-        ? await q.upsert({ user_id: empfaenger.id, schluessel: 'gruppenHinzufuegen', wert: gruppenWahl.wert },
+        ? await q.upsert({ user_id: empfaenger.id, schluessel: SCHLUESSEL_GRUPPE, wert: gruppenWahl.wert },
             { onConflict: 'user_id,schluessel' })
-        : await q.delete().eq('user_id', empfaenger.id).eq('schluessel', 'gruppenHinzufuegen');
+        : await q.delete().eq('user_id', empfaenger.id).eq('schluessel', SCHLUESSEL_GRUPPE);
       if (error) throw error;
     });
     const { error: wahlFehler } = await empfaenger.client.from('user_settings').upsert(
-      { user_id: empfaenger.id, schluessel: 'gruppenHinzufuegen', wert: 'Alle' },
+      { user_id: empfaenger.id, schluessel: SCHLUESSEL_GRUPPE, wert: 'Alle' },
       { onConflict: 'user_id,schluessel' });
     pruefe('„Gruppen: wer darf hinzufügen“ steht für den Schritt auf „Alle“', !wahlFehler, wahlFehler?.message);
     const gruppe = await chatAnlegen(true);
