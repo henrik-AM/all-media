@@ -10175,6 +10175,27 @@ function openLenkung() {
   );
 }
 
+/*
+ * E16-6: das Info-i in den Einstellungen öffnet die Erklärung, nicht die
+ * Einstellung. Einmal am Dokument (Erfassungsphase): die Liste zeichnet sich
+ * oft neu, einzelne Zuhörer gingen dabei verloren. Gegenstück: `erklaerung`
+ * + EinstellungSheet in app/screens/profile/SettingsScreen.tsx.
+ */
+document.addEventListener(
+  'click',
+  (e) => {
+    const i = e.target.closest?.('[data-erklaerung]');
+    if (!i) return;
+    e.stopPropagation();
+    e.preventDefault();
+    const sec = SETTINGS.find((x) => x.id === i.dataset.erklaerungAbschnitt);
+    const punkt = (sec ? sec.items : SETTINGS.flatMap((x) => x.items)).find((it) => it.label === i.dataset.erklaerung && it.erklaerung);
+    if (!punkt) return;
+    openSheet(punkt.label, `<div class="sheet__body"><div class="sheet__hint einst-erklaerung" data-testid="einst-erklaerung">${esc(punkt.erklaerung)}</div></div>`, () => {}, { schliessen: true });
+  },
+  true
+);
+
 function openSichtbarkeit(punkt) {
   const bereich = punkt.sichtbar;
   /*
@@ -11723,7 +11744,10 @@ function renderSettings() {
       : '';
     return `<button class="item einst-zeile ${it.gefahr ? 'item--danger' : ''}" data-setting="${esc(it.label)}" data-abschnitt="${esc(sektionId)}">
       <span class="item__icon">${ICONS[it.icon]}</span>
-      <span class="item__label">${esc(it.label)}</span>
+      <span class="item__label">${esc(it.label)}${
+        // E16-6 (6.1/6.3): Info-i auch an Wahl- und Sichtbarkeitszeilen (kein Knopf im Knopf).
+        it.erklaerung ? `<span class="einst-info" role="button" tabindex="0" data-erklaerung="${esc(it.label)}" data-erklaerung-abschnitt="${esc(sektionId)}" aria-label="Was bedeutet ${esc(it.label)}?">${ICONS.info}</span>` : ''
+      }</span>
       ${wert ? `<span class="item__value">${esc(wert)}</span>` : ''}
       ${it.bz ? `<span class="item__value" data-bz-wert="${esc(it.bz)}">${esc(bzWertText(it.bz))}</span>` : ''}
       <span class="row__chevron">${ICONS.chevron}</span>
@@ -11971,6 +11995,10 @@ function renderSettings() {
     })
   );
 
+  /*
+   * E16-6: das Info-i öffnet die Erklärung, nicht die Einstellung. Gegenstück:
+   * `erklaerung` + EinstellungSheet in app/screens/profile/SettingsScreen.tsx.
+   */
   main.querySelectorAll('[data-setting]').forEach((b) =>
     b.addEventListener('click', () => {
       const abschnitt = SETTINGS.find((sec) => sec.id === b.dataset.abschnitt);
