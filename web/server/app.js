@@ -39,6 +39,8 @@ const Profilfelder = require('../../gemeinsam/profilfelder');
 const Kontaktbild = require('../../gemeinsam/kontaktbild');
 // Kästen 28/9 und 15: Beitreten oder Anfrage, Suchmuster (Schema 97).
 const Beitritt = require('../../gemeinsam/beitritt');
+// Einstellungsfeedback 11.26, Kasten 6.7 (E16-6): Folgen/Angefragt/Gefolgt (Schema 150).
+const FolgeRegel = require('../../gemeinsam/folgen');
 // Kästen 28/10.2 und 16: Community und Unterthema erstellen, Einladung (Schema 99).
 const Erstellen = require('../../gemeinsam/erstellen');
 const syncHandlers = require('./sync-handlers');
@@ -1486,14 +1488,16 @@ app.get('/api/profile/:userId', route(async (req, res) => {
   const profil = await supabaseApi.ladeProfil(req.db, id);
   if (!profil) return res.status(404).json({ error: 'Nicht gefunden' });
 
-  const [{ data: zahlen }, { count: folgeIch }, beitraege, { count: istStumm }, { count: istBlockiert }] =
+  const [{ data: zahlen }, { data: folgeZeile }, beitraege, { count: istStumm }, { count: istBlockiert }] =
     await Promise.all([
       req.db.from('profile_zahlen').select('*').eq('id', id).maybeSingle(),
+      // Kasten 6.7 (E16-6): `angenommen` mitlesen — eine offene Anfrage ist kein „Gefolgt".
       req.db
         .from('follows')
-        .select('*', { count: 'exact', head: true })
+        .select('angenommen')
         .eq('follower_id', req.nutzerId)
-        .eq('followee_id', id),
+        .eq('followee_id', id)
+        .maybeSingle(),
       supabaseApi.ladeBeitraege(req.db, req.nutzerId, { limit: 200 }),
       /*
        * Stumm und blockiert gehoeren auf die Profilseite: dort steht der Satz
@@ -1516,6 +1520,8 @@ app.get('/api/profile/:userId', route(async (req, res) => {
     ]);
 
   const eigene = beitraege.filter((b) => b.userId === id || (id === req.nutzerId && b.userId === 'me'));
+  const folgeZustand = FolgeRegel.ausZeile(folgeZeile);
+  const folgeIch = folgeZustand === 'gefolgt' ? 1 : 0;
 
   res.json({
     ...profil,
@@ -1525,6 +1531,9 @@ app.get('/api/profile/:userId', route(async (req, res) => {
     posts: Number(zahlen?.beitraege || 0),
     isFollowing: folgeIch > 0,
     following_me: folgeIch > 0,
+    // Kasten 6.7 (E16-6): drei Zustände und ob Beiträge sichtbar sind (privat).
+    folgeZustand,
+    inhaltSichtbar: FolgeRegel.inhaltSichtbar(profil.privat, id === req.nutzerId, folgeZustand),
     muted: istStumm > 0,
     blocked: istBlockiert > 0,
     // Das Raster zeigt, was diese Person veröffentlicht hat — nicht mehr eine
@@ -1583,16 +1592,41 @@ const folgen = route(async (req) => {
     .eq('id', req.params.userId)
     .maybeSingle();
 
+  // Kasten 6.7 (E16-6): `zustand` ('folgen' | 'angefragt' | 'gefolgt') aus der
+  // Datenbank; `following` nur bei angenommen, `vorher` für den Hinweis.
   return {
     ok: true,
     following: e.folgt,
     following_me: e.folgt,
+    zustand: e.zustand,
+    vorher: e.vorher,
     followers: Number(zahlen?.followers || 0),
   };
 });
 
 app.post('/api/autoren/:userId/follow', folgen);
 app.post('/api/profile/:userId/follow', folgen);
+
+/*
+ * Einstellungsfeedback 11.26, Kasten 6.7 (E16-6): Folgeanfragen an mein
+ * privates Profil — Liste, Annehmen (folgeanfrage_annehmen), Ablehnen (Zeile
+ * löschen). Gegenstück: FolgeanfragenSheet in der App.
+ */
+app.get('/api/folgeanfragen', route(async (req) => {
+  const ids = await supabaseApi.ladeFolgeanfragen(req.db, req.nutzerId);
+  return { ok: true, ids, personen: await supabaseApi.ladePersonenKurz(req.db, req.nutzerId, ids) };
+}));
+
+app.post('/api/folgeanfragen/:userId/:was', (req, res, next) => {
+  if (!['annehmen', 'ablehnen'].includes(req.params.was)) return next();
+  return route(async () => {
+    const e =
+      req.params.was === 'annehmen'
+        ? await syncHandlers.handleFolgeanfrageAnnehmen(req.db, req.nutzerId, req.params.userId)
+        : await syncHandlers.handleFolgeanfrageAblehnen(req.db, req.nutzerId, req.params.userId);
+    return antwort(e, { folgeanfragen: await supabaseApi.ladeFolgeanfragen(req.db, req.nutzerId) });
+  })(req, res);
+});
 
 /*
  * Kasten 23: „Personen, die du kennen könntest" — nur unter Videos und
@@ -2520,7 +2554,8 @@ async function inhaltsAktion(req) {
   // Bei "notify" und "follow" ändert sich am Beitrag selbst nichts — der
   // Zustand kommt aus dem Handler.
   if (action === 'notify') return { ...nachher, notify: e?.notify };
-  if (action === 'follow') return { ...nachher, following: e?.folgt };
+  // Kasten 6.7 (E16-6): `following` nur bei angenommen, dazu der Zustand.
+  if (action === 'follow') return { ...nachher, following: e?.folgt, folgeZustand: e?.zustand, folgeVorher: e?.vorher };
   return nachher;
 }
 
@@ -3802,6 +3837,9 @@ function mitteilungText(m, namen, communityNamen, kanalCommunity = new Map()) {
     freund_anfrage: `${name} möchte mit dir befreundet sein.`,
     instant: `${name} hat dir ein Instant gesendet.`,
     freund_ok: `Du und ${name} seid jetzt befreundet.`,
+    // Einstellungsfeedback 11.26, Kasten 6.7 (E16-6, Schema 150) — Satz aus gemeinsam/folgen.js.
+    folge_anfrage: FolgeRegel.mitteilungText('folge_anfrage', name),
+    folge_ok: FolgeRegel.mitteilungText('folge_ok', name),
     nachricht: `Neue Nachrichten in „${community}".`,
     einladung: `${name} hat dich zu „${community}" eingeladen.`,
     // Kasten 8.3 (Schema 90): Ziel ist das Unterthema — Satz wie in der App.

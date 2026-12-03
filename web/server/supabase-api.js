@@ -34,6 +34,8 @@ const {
 // Kasten 1.3 (Nachtrag 10.10.2026): Pronomen und Links — gemeinsam mit der App.
 const Profilfelder = require('../../gemeinsam/profilfelder');
 const Beitragschema = require('../../gemeinsam/beitragschema');
+// Einstellungsfeedback 11.26, Kasten 6.7 (E16-6): Folgen/Angefragt/Gefolgt (Schema 150).
+const FolgeRegel = require('../../gemeinsam/folgen');
 
 /*
  * Die Reihenfolge des Feeds — ebenfalls einmal fuer Website und App. Die
@@ -267,15 +269,45 @@ async function ladeKontakte(client, nutzerId) {
   }));
 }
 
-/** Wem folge ich? Ergibt die Karte, aus der die Oberfläche "Folge ich" liest. */
+/**
+ * Wem folge ich? Ergibt die Karte, aus der die Oberfläche "Folge ich" liest.
+ * Kasten 6.7 (E16-6): nur angenommene — eine offene Anfrage ist kein Folgen.
+ */
 async function ladeFolgen(client, nutzerId) {
+  const stand = await ladeFolgeStand(client, nutzerId);
+  return stand ? stand.gefolgt : null;
+}
+
+/**
+ * Einstellungsfeedback 11.26, Kasten 6.7 (E16-6): meine Follows getrennt nach
+ * angenommen (`gefolgt`) und offen (`angefragt`). Gegenstück:
+ * ladeFolgeStand() in app/lib/daten.ts.
+ */
+async function ladeFolgeStand(client, nutzerId) {
   if (!client) return null;
   const { data, error } = await client
     .from('follows')
-    .select('followee_id')
+    .select('followee_id, angenommen')
     .eq('follower_id', nutzerId);
   if (error) throw error;
-  return new Set((data || []).map((f) => f.followee_id));
+  const t = FolgeRegel.teilen(data || []);
+  return { gefolgt: new Set(t.gefolgt), angefragt: new Set(t.angefragt) };
+}
+
+/**
+ * Kasten 6.7 (E16-6): offene Folgeanfragen an mich (X → ich), neueste
+ * zuerst. Gegenstück: ladeFolgeanfragen() in app/lib/daten.ts.
+ */
+async function ladeFolgeanfragen(client, nutzerId) {
+  if (!client) return [];
+  const { data, error } = await client
+    .from('follows')
+    .select('follower_id, created_at')
+    .eq('followee_id', nutzerId)
+    .eq('angenommen', false)
+    .order('created_at', { ascending: false });
+  if (error) throw error;
+  return (data || []).map((f) => f.follower_id);
 }
 
 /**
@@ -292,7 +324,8 @@ async function ladeFolgeListe(client, nutzerId, userId, art) {
   const [gesucht, gegeben] =
     art === 'follower' ? ['follower_id', 'followee_id'] : ['followee_id', 'follower_id'];
 
-  const { data, error } = await client.from('follows').select(gesucht).eq(gegeben, ziel);
+  // Kasten 6.7 (E16-6): offene Folgeanfragen gehören nicht in die Listen.
+  const { data, error } = await client.from('follows').select(gesucht).eq(gegeben, ziel).eq('angenommen', true);
   if (error) throw error;
   return (data || []).map((f) => (f[gesucht] === nutzerId ? 'me' : f[gesucht]));
 }
@@ -978,7 +1011,8 @@ async function ladeStorys(client, nutzerId) {
     client.from('story_views').select('story_id').eq('user_id', nutzerId),
     client.from('story_likes').select('story_id').eq('user_id', nutzerId),
     client.from('contacts').select('contact_id').eq('user_id', nutzerId).eq('status', 'friend'),
-    client.from('follows').select('followee_id').eq('follower_id', nutzerId),
+    // Kasten 6.7 (E16-6): nur angenommene zählen als gefolgt.
+    client.from('follows').select('followee_id').eq('follower_id', nutzerId).eq('angenommen', true),
   ]);
   if (fG) throw fG;
   if (fL) throw fL;
@@ -1712,7 +1746,7 @@ async function bootstrapData(client, nutzerId, schluesselId = null) {
     ladeSounds(client),
     ladeStandorte(client),
     ladeKartenpunkte(client, nutzerId),
-    ladeFolgen(client, nutzerId),
+    ladeFolgeStand(client, nutzerId),
     ladeBlockiert(client, nutzerId),
     ladeStummgeschaltet(client, nutzerId),
     ladeInsights(client, nutzerId),
@@ -1743,9 +1777,17 @@ async function bootstrapData(client, nutzerId, schluesselId = null) {
 
   // "Folge ich dieser Person?" für jede bekannte Person.
   const gefolgt = {};
+  // Kasten 6.7 (E16-6): offene eigene Anfragen getrennt — Knopf „Angefragt".
+  const angefragt = {};
   for (const id of Object.keys(nutzer)) {
-    gefolgt[id] = id === 'me' ? false : folgen.has(id);
+    gefolgt[id] = id === 'me' ? false : Boolean(folgen?.gefolgt.has(id));
   }
+  for (const id of folgen?.angefragt || []) angefragt[id] = true;
+  // Offene Anfragen an mich — nachsichtig, das Laden fällt daran nicht um.
+  const folgeanfragen = await ladeFolgeanfragen(client, nutzerId).catch((e) => {
+    console.warn('Folgeanfragen nicht geladen:', e?.message || e);
+    return [];
+  });
 
   const eigenes = nutzer.me || {};
 
@@ -1767,6 +1809,8 @@ async function bootstrapData(client, nutzerId, schluesselId = null) {
     places: standorte,
     friends: kartenpunkte,
     gefolgt,
+    angefragt,
+    folgeanfragen,
     blockiert,
     stummgeschaltet: stumm,
     // "Kein Interesse" aus dem Drei-Punkte-Menue - fallen aus beiden Feeds.
@@ -2118,6 +2162,8 @@ module.exports = {
   ladeProfil,
   ladeKontakte,
   ladeFolgen,
+  ladeFolgeStand,
+  ladeFolgeanfragen,
   ladeFolgeListe,
   ladePersonenKurz,
   ladeStatistik,
