@@ -51,6 +51,13 @@ let GERAET = null;
 // Bereich/Unterpunkt, Name des Bildes. Dieselbe Liste wie test/_ansehen.js
 // fuer die Website, damit sich beide Seiten nebeneinander vergleichen lassen.
 const SEITEN = [
+  // Einstellungsfeedback 11.26, Kasten 6 (E16-6): Privatsphäre.
+  ['settings#sicht:onlinestatus', 'e16-6-zuletzt-online'],
+  ['settings#sicht:profilbild_messenger', 'e16-6-profilbild-messenger'],
+  ['settings#sicht:info_profil', 'e16-6-info-profil'],
+  ['settings#sicht:story', 'e16-6-story-sichtbarkeit'],
+  ['settings#liste:blockiert', 'e16-6-blockierte'],
+  ['videos/home#profil:62616c1d-82e2-4ee4-aab9-950e40e438a4', 'e16-6-fremdes-privates-profil'],
   // Paket 9 (20.11.2026): Karussell, Reels mit Sprungleiste und „Gefällt mir nicht",
   // Konto-Analysen, Instants im Messenger.
   ['videos/home', 'p9-karussell'],
