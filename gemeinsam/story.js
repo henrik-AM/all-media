@@ -229,10 +229,17 @@
     if (!darfVideos) {
       return [{ key: 'messenger', label: 'Nur Messenger', inMessenger: true, inVideos: false }];
     }
-    const beide = { key: 'beide', label: 'Messenger und Videos', inMessenger: true, inVideos: true };
+    // E16-6 (6.6, Q66, Henrik 03.12.2026): Teilen in den anderen Bereich wird
+    // bei jeder Story entschieden — „auch im Messenger/in Videos teilen“.
     return bereich === 'videos'
-      ? [{ key: 'videos', label: 'Nur Videos', inMessenger: false, inVideos: true }, beide]
-      : [{ key: 'messenger', label: 'Nur Messenger', inMessenger: true, inVideos: false }, beide];
+      ? [
+          { key: 'videos', label: 'Nur Videos', inMessenger: false, inVideos: true },
+          { key: 'beide', label: 'Auch im Messenger teilen', inMessenger: true, inVideos: true },
+        ]
+      : [
+          { key: 'messenger', label: 'Nur Messenger', inMessenger: true, inVideos: false },
+          { key: 'beide', label: 'Auch in Videos teilen', inMessenger: true, inVideos: true },
+        ];
   }
 
   /**
