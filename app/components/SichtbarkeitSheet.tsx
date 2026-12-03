@@ -127,9 +127,11 @@ export const SichtbarkeitSheet = ({
       .map((id) => ({ id, name: users[id]!.name })),
     // Wer schon auf der Liste steht, aber weder Kontakt noch Follower ist,
     // muss trotzdem wieder heruntergenommen werden koennen.
+    // Gegenprüfung R1-13: auch ohne geladenes Profil — sonst zählt die
+    // Zusammenfassung eine Ausnahme, die man nicht mehr entfernen kann.
     ...ausnahmen
-      .filter((id) => !kontaktIds.has(id) && !zusatz.includes(id) && users[id])
-      .map((id) => ({ id, name: users[id]!.name })),
+      .filter((id) => !kontaktIds.has(id) && !zusatz.includes(id))
+      .map((id) => ({ id, name: users[id]?.name ?? 'Profil nicht geladen' })),
   ]
     .filter((k) => !suche || k.name.toLowerCase().includes(suche.toLowerCase()))
     .sort((a, b) => {

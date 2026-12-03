@@ -111,7 +111,8 @@ export const FriendMapScreen = ({ onOpenProfile, onEditSelectedContacts, onNotic
 
   const schalten = (an: boolean) => {
     onNotice?.(an ? 'Standort wird geteilt' : 'Standort ist aus');
-    void stufeSetzen(an ? 'alle' : 'niemand');
+    // Gegenprüfung R1-12: Wiedereinschalten öffnet nichts für Ausgeschlossene.
+    void stufeSetzen(an ? Sichtbarkeit.stufeBeimEinschalten(sicht.erlaubt, sicht.gesperrt) : 'niemand');
   };
   /*
    * Vollbild: die Karte füllt den Bereich, Freigabe und Liste treten zurück.

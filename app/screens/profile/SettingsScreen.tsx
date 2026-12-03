@@ -348,8 +348,8 @@ const SECTIONS: Section[] = [
        */
       { label: 'Blockierte Kontakte', icon: 'ban-outline', liste: 'blockiert', listeBereich: 'messenger' },
       /*
-       * E16-6 (Q24/Q42): „Zuletzt online“ erscheint nur hier im Messenger
-       * (Kopf eines Einzelchats) — darum steht die Einstellung nur hier.
+       * E16-6 (Q24/Q42): „Zuletzt online“ erscheint im Kopf eines Einzelchats
+       * (Messenger und Community-Chats) — darum steht es hier und unter Communitys.
        * Q25–Q27: Profilbild und Info des privaten Messenger-Profils.
        */
       { label: 'Zuletzt online', icon: 'time-outline', sichtbar: 'onlinestatus', erklaerung: Sichtbarkeit.BEREICH_INFO.onlinestatus.info },
@@ -440,6 +440,8 @@ const SECTIONS: Section[] = [
       // E16-6 (Q25–Q27): dasselbe Profil wie unter Videos — dieselbe Einstellung.
       { label: 'Profilbild sichtbar für', icon: 'image-outline', sichtbar: 'profilbild_profil' },
       { label: 'Info sichtbar für', icon: 'information-circle-outline', sichtbar: 'info_profil' },
+      // E16-6 (Gegenprüfung R1-15): Community-Einzelchats zeigen den Online-Status auch.
+      { label: 'Zuletzt online', icon: 'time-outline', sichtbar: 'onlinestatus', erklaerung: Sichtbarkeit.BEREICH_INFO.onlinestatus.info },
       // E16-6 (Q28): eigener Wert für Community-Gruppenchats (Schema 148).
       { label: 'Hinzufügen in Gruppen', icon: 'people-outline', wahlKey: 'gruppenHinzufuegenCommunity', wahl: WER, standard: 'Meine Kontakte', erklaerung: Sichtbarkeit.GRUPPEN_INFO.community },
       { label: 'Nachrichten erlaubt von', icon: 'chatbubble-outline', sichtbar: 'dm' },
@@ -794,6 +796,7 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
    * Weg, auf dem Anzeige und Wirklichkeit auseinanderlaufen.
    */
   const { sichtbarkeit, ichId, neuLaden } = useDaten();
+  const [privatSofort, setPrivatSofort] = useState<boolean | null>(null);
   const { supabase } = useSupabase();
   const aktionen = useAktionen(onNotice);
   /*
@@ -1012,9 +1015,15 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
    * ohne gespeicherte Einstellung den echten Wert aus `profiles.privat` —
    * beide Einträge denselben, nicht einen Standard, der nicht stimmt.
    */
+  // Gegenprüfung R1-14: der wirksame Wert (profiles.privat) gewinnt, sobald er
+  // geladen ist; während des Speicherns steht die gewählte Stellung (privatSofort).
   const schalter = (schluessel: string) =>
     schluessel === 'videoPrivate' || schluessel === 'commPrivate'
-      ? an(schluessel, Boolean(alleNutzer[ICH]?.privat))
+      ? privatSofort !== null
+        ? privatSofort
+        : alleNutzer[ICH]
+        ? Boolean(alleNutzer[ICH]?.privat)
+        : an(schluessel, false)
       : an(schluessel);
 
   // Die Abstaende stehen erst nach dem ersten Zeichnen fest, deshalb der
@@ -1290,10 +1299,14 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
                          * Liste hier leert sich mit.
                          */
                         if (item.toggle === 'videoPrivate' || item.toggle === 'commPrivate') {
-                          void einstellungSetzen(item.toggle, next ? 'an' : 'aus').then((ok) => {
-                            if (!ok) return;
+                          setPrivatSofort(next);
+                          void einstellungSetzen(item.toggle, next ? 'an' : 'aus').then(async (ok) => {
+                            if (!ok) return setPrivatSofort(null);
                             if (!next) folgeanfragenAlleAngenommen();
                             onNotice(next ? 'Profil ist jetzt privat' : 'Profil ist jetzt öffentlich');
+                            // profiles.privat neu lesen, dann gilt wieder der wirksame Wert.
+                            await neuLaden().catch(() => {});
+                            setPrivatSofort(null);
                           });
                           return;
                         }

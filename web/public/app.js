@@ -4938,7 +4938,11 @@ async function openContactProfile(userId, optionen = {}) {
         }
       </div>
 
-      ${profil.bio ? `<div class="kp__bio">${esc(profil.bio)}</div>` : ''}
+      ${(() => {
+        // E16-6 (Gegenprüfung R1-11): im Messenger die Messenger-Info (about), sonst der Profiltext.
+        const text = imMessenger ? (u.about || '') : (profil.bio || '');
+        return text ? `<div class="kp__bio">${esc(text)}</div>` : '';
+      })()}
 
       <div class="kp__profile">
         <button data-kp="videoprofil">${esc(u.handle)} · Videos</button>
@@ -5550,7 +5554,8 @@ async function kontaktZeile(label, userId, chat, daten, optionen = {}) {
 
   // Kasten 6.4 (E16-6): das Blatt „<Name> blockieren“ mit Einstieg Messenger.
   if (label.includes('blockieren')) {
-    return openBlockierenBlatt(userId, 'messenger', {
+    // Gegenprüfung R1-9: aus der Community-Chat-Info mit Einstieg Communitys.
+    return openBlockierenBlatt(userId, optionen.bereich === 'community' ? 'communitys' : 'messenger', {
       name: u.name,
       nachher: () => openContactProfile(userId, optionen),
     });
@@ -5668,7 +5673,9 @@ async function openProfile(userId, variante) {
   if (variante === undefined) variante = state.area === 'messenger' ? 'kontakt' : 'oeffentlich';
   if (variante === 'kontakt') return openContactProfile(userId);
 
-  const res = await fetch(`/api/profile/${userId}`);
+  // Gegenprüfung R1-9: mit Bereich, damit „blocked“ nur die Sperre dieses Bereichs meint.
+  const profilBereich = state.area === 'communities' ? 'communitys' : 'videos';
+  const res = await fetch(`/api/profile/${userId}?bereich=${profilBereich}`);
   if (!res.ok) return toast('Profil nicht verfügbar');
   let profile = await res.json();
   let tab = 'grid';
@@ -5798,7 +5805,12 @@ async function openProfile(userId, variante) {
           <button class="prof__btn ${Folgen.leise(folgeZustandVon(userId, profile.folgeZustand)) ? 'is-following' : 'is-primary'}" id="profFollow" data-testid="profil-folgen">
             ${Folgen.knopfText(folgeZustandVon(userId, profile.folgeZustand))}
           </button>
-          <button class="prof__btn" id="profMessage" ${profile.blocked || !darfSchreiben ? 'disabled' : ''}>Nachricht</button>
+          <button class="prof__btn" id="profMessage" ${(() => {
+            // Wie UserProfileScreen (App): gesperrt, wenn im Bereich des Chats blockiert —
+            // Messenger bei Kontakt/Chat, sonst Communitys.
+            const chatBereich = (state.contacts || []).some((k) => k.id === profile.id) || (state.chats || []).some((c) => !c.isGroup && c.userId === profile.id) ? 'messenger' : 'communitys';
+            return (profile.blockiertIn || []).includes(chatBereich) || !darfSchreiben ? 'disabled' : '';
+          })()}>Nachricht</button>
         </div>
 
         ${
@@ -9596,6 +9608,8 @@ const SETTINGS = [
       // E16-6 (Q25–Q27): dasselbe Profil wie unter Videos.
       { label: 'Profilbild sichtbar für', icon: 'image', sichtbar: 'profilbild_profil' },
       { label: 'Info sichtbar für', icon: 'info', sichtbar: 'info_profil' },
+      // E16-6 (Gegenprüfung R1-15): Community-Einzelchats zeigen den Online-Status auch.
+      { label: 'Zuletzt online', icon: 'clock', sichtbar: 'onlinestatus', erklaerung: window.Sichtbarkeit?.BEREICH_INFO.onlinestatus.info },
       // E16-6 (Q28): eigener Wert für Community-Gruppenchats (Schema 148).
       { label: 'Hinzufügen in Gruppen', icon: 'people', wahlKey: 'gruppenHinzufuegenCommunity', wahl: ['Alle', 'Meine Kontakte', 'Niemand'], standard: 'Meine Kontakte', erklaerung: window.Sichtbarkeit?.GRUPPEN_INFO.community },
       { label: 'Nachrichten erlaubt von', icon: 'chat', sichtbar: 'dm' },
@@ -9699,8 +9713,9 @@ const schalterAn = (schluessel) => {
   const gespeichert = einstellungenLaden()[schluessel];
   // Kasten 6.7 (E16-6): ohne gespeicherte Einstellung zeigt „Privates Profil"
   // den echten Wert aus profiles.privat — beide Einträge denselben.
-  if (gespeichert === undefined && (schluessel === 'videoPrivate' || schluessel === 'commPrivate')) {
-    return Boolean(state.users?.me?.privat);
+  // Gegenprüfung R1-14: der wirksame Wert (profiles.privat) gewinnt, sobald er geladen ist.
+  if ((schluessel === 'videoPrivate' || schluessel === 'commPrivate') && state.users?.me) {
+    return Boolean(state.users.me.privat);
   }
   if (gespeichert === undefined) return Boolean(SCHALTER_STANDARD[schluessel]);
   return gespeichert === 'an';
@@ -10257,9 +10272,10 @@ function openSichtbarkeit(punkt) {
       ...zusatz
         .filter((id, i) => !kontaktIds.has(id) && zusatz.indexOf(id) === i && state.users[id])
         .map((id) => ({ id, name: state.users[id].name })),
+      // Gegenprüfung R1-13: auch ohne geladenes Profil, damit jede gezählte Ausnahme entfernbar bleibt.
       ...(jetzt.ausnahmen || [])
-        .filter((id) => !kontaktIds.has(id) && !zusatz.includes(id) && state.users[id])
-        .map((id) => ({ id, name: state.users[id].name })),
+        .filter((id) => !kontaktIds.has(id) && !zusatz.includes(id))
+        .map((id) => ({ id, name: state.users[id]?.name || 'Profil nicht geladen' })),
     ]
       .filter((p) => !suche || p.name.toLowerCase().includes(suche.toLowerCase()))
       .sort((a, b) => {
@@ -12330,11 +12346,13 @@ function renderFriendMap() {
     $('#standortAn').addEventListener('change', async (e) => {
       const an = e.target.checked;
       const vorher = sicht('standort');
-      sichtSofort('standort', { stufe: an ? 'alle' : 'niemand' });
+      // Gegenprüfung R1-12: Wiedereinschalten öffnet nichts für Ausgeschlossene.
+      const neueStufe = an ? window.Sichtbarkeit.stufeBeimEinschalten(vorher.erlaubt, vorher.gesperrt) : 'niemand';
+      sichtSofort('standort', { ...vorher, stufe: neueStufe });
       toast(an ? 'Standort wird geteilt' : 'Standort ist aus');
       renderFriendMap();
 
-      const r = await api('/api/sichtbarkeit/standort', { stufe: an ? 'alle' : 'niemand' });
+      const r = await api('/api/sichtbarkeit/standort', { stufe: neueStufe });
       if (!r?.ok) {
         sichtSofort('standort', vorher);
         renderFriendMap();

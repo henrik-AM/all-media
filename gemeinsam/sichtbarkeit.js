@@ -123,7 +123,8 @@
   const BEREICH_INFO = {
     onlinestatus: {
       titel: 'Zuletzt online',
-      info: 'Wer sieht, ob du gerade online bist und wann du zuletzt online warst. Das erscheint nur im Messenger: oben in einem Einzelchat. In Videos und Communitys wird kein Online-Status angezeigt.',
+      // Gegenprüfung R1-15: der Status steht auch im Kopf von Community-Einzelchats.
+      info: 'Wer sieht, ob du gerade online bist und wann du zuletzt online warst. Das erscheint oben in einem Einzelchat — im Messenger und in Community-Chats. In Videos wird kein Online-Status angezeigt. Dieselbe Einstellung gilt an beiden Stellen.',
     },
     profilbild_messenger: {
       titel: 'Profilbild sichtbar für',
@@ -168,6 +169,18 @@
    * Kurze Zusammenfassung unter dem Titel des Blatts, z. B.
    * „Alle außer 2 Personen" oder „Nur deine Messenger-Kontakte".
    */
+  /**
+   * E16-6 (Gegenprüfung R1-12): Stufe beim Wiedereinschalten eines Ein/Aus-
+   * Schalters (Standort). Nie weiter als die gespeicherten Listen erlauben:
+   * „erlaubt“-Liste → „Niemand bis auf“, „gesperrt“-Liste → „Alle bis auf“,
+   * sonst „Alle“. So öffnet das Einschalten nichts für Ausgeschlossene.
+   */
+  function stufeBeimEinschalten(erlaubt, gesperrt) {
+    if (erlaubt && erlaubt.length) return 'niemand_bis_auf';
+    if (gesperrt && gesperrt.length) return 'alle_bis_auf';
+    return 'alle';
+  }
+
   function zusammenfassung(stufe, anzahl) {
     const n = anzahl || 0;
     const personen = n === 1 ? '1 Person' : `${n} Personen`;
@@ -208,6 +221,7 @@
     listeFuer,
     standardStufe,
     zusammenfassung,
+    stufeBeimEinschalten,
     BEREICH_INFO,
     GRUPPEN_INFO,
   };

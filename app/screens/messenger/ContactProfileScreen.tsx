@@ -310,7 +310,9 @@ export const ContactProfileScreen = ({
   }
 
   const name = person.name;
-  const bio = alleProfile[userId]?.bio;
+  // E16-6 (Gegenprüfung R1-11): im Messenger die Messenger-Info (about, nach
+  // „Info sichtbar für“ im Messenger), unter Communitys der Profiltext (bio).
+  const bio = imMessenger ? alleNutzer[userId]?.about : alleProfile[userId]?.bio;
   // Kasten 1.3h: Pronomen und Links auch im Kontaktprofil.
   const pronomen = alleProfile[userId]?.pronomen;
   const links = alleProfile[userId]?.links ?? [];
