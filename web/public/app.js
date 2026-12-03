@@ -5416,19 +5416,12 @@ async function kontaktZeile(label, userId, chat, daten, optionen = {}) {
     return openContactProfile(userId, optionen);
   }
 
+  // Kasten 6.4 (E16-6): das Blatt „<Name> blockieren“ mit Einstieg Messenger.
   if (label.includes('blockieren')) {
-    const res = await fetch(`/api/profile/${userId}/block`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: '{}',
+    return openBlockierenBlatt(userId, 'messenger', {
+      name: u.name,
+      nachher: () => openContactProfile(userId, optionen),
     });
-    const antwort = await res.json();
-    if (!antwort.ok) return toast(antwort.error);
-    state.contacts = antwort.contacts;
-    state.chats = antwort.chats;
-    toast(antwort.blocked ? `${u.name} blockiert` : 'Blockierung aufgehoben');
-    render();
-    return openContactProfile(userId, optionen);
   }
 
   // Melden — Kasten RS 3: das Melden-Blatt (art 'user', Schema 102).
@@ -15764,6 +15757,18 @@ function openProfilOptionen(profile, aktualisiert) {
             return openMeldenBlatt({ art: 'user', id: profile.id });
           }
 
+          // Kasten 6.4 (E16-6): Blatt mit Einstieg nach Bereich (Videos/Communitys).
+          if (was === 'block') {
+            close();
+            return openBlockierenBlatt(profile.id, state.area === 'communities' ? 'communitys' : 'videos', {
+              name: profile.name,
+              nachher: async () => {
+                const neu = await (await fetch(`/api/profile/${profile.id}`)).json();
+                aktualisiert?.(neu);
+              },
+            });
+          }
+
           close();
           const daten = await senden(was);
           if (!daten) return;
@@ -21793,6 +21798,17 @@ async function openChatSettings(chatId) {
 
   /** Einen Punkt am Server umschalten und das Blatt neu zeichnen. */
   const schalte = async (was, sheet) => {
+    // Kasten 6.4 (E16-6): Blockieren öffnet das Blatt; Einstieg nach Bereich des Chats.
+    if (was === 'blockieren' && chat.userId) {
+      const einstieg = (state.communityChats || []).some((c) => c.id === chatId) ? 'communitys' : 'messenger';
+      return openBlockierenBlatt(chat.userId, einstieg, {
+        nachher: (antwort) => {
+          chat.blocked = (antwort.bereiche || []).includes(einstieg);
+          chatListeAenderungen++;
+          if (sheet && document.body.contains(sheet)) zeichne(sheet);
+        },
+      });
+    }
     const antwort = await fetch(`/api/chats/${chatId}/${was}`, { method: 'POST' })
       .then((r) => r.json())
       .catch(() => ({ ok: false, error: 'Das hat gerade nicht geklappt' }));
