@@ -3207,6 +3207,51 @@ function renderContacts() {
   );
 }
 
+/*
+ * Einstellungsfeedback 11.26, Kasten 6.7 (E16-6): Folgen mit drei Zuständen.
+ *
+ * Seit Schema 150 wird Folgen auf ein privates Profil zur Anfrage
+ * (`follows.angenommen = false`). `state.gefolgt` enthält nur angenommene,
+ * `state.angefragt` meine offenen Anfragen (beides aus /api/bootstrap).
+ * Regel und Texte aus gemeinsam/folgen.js (`window.Folgen`), dieselbe Datei
+ * wie in der App (ProfilContext.folgeZustand/folgenUmschalten).
+ */
+function folgeZustandVon(id, rueckfall) {
+  if (state.gefolgt?.[id]) return 'gefolgt';
+  if (state.angefragt?.[id]) return 'angefragt';
+  if (state.gefolgt && id in state.gefolgt) return 'folgen';
+  return rueckfall || 'folgen';
+}
+
+function folgeMerken(id, zustand) {
+  state.gefolgt = { ...(state.gefolgt || {}), [id]: zustand === 'gefolgt' };
+  state.angefragt = { ...(state.angefragt || {}) };
+  if (zustand === 'angefragt') state.angefragt[id] = true;
+  else delete state.angefragt[id];
+  // Punkt 42: Folgen gilt der Person, nicht dem einzelnen Beitrag.
+  for (const p of state.posts || []) if (p.userId === id) p.following = zustand === 'gefolgt';
+}
+
+/**
+ * Folgen umschalten über den Server; der Zustand kommt aus der Datenbank
+ * zurück (`zustand`), die Meldung aus gemeinsam/folgen.js — bei einem
+ * privaten Profil „Folgeanfrage gesendet". Gibt die Antwort oder null.
+ */
+async function folgenSenden(id, pfad) {
+  const vorher = folgeZustandVon(id);
+  const r = await fetch(pfad || `/api/profile/${id}/follow`, { method: 'POST' })
+    .then((x) => x.json())
+    .catch(() => null);
+  if (!r?.ok) {
+    toast(r?.error || 'Das Folgen hat nicht geklappt');
+    return null;
+  }
+  const zustand = r.zustand || (r.following ? 'gefolgt' : 'folgen');
+  folgeMerken(id, zustand);
+  toast(Folgen.meldung(r.vorher || vorher, zustand, user(id)?.name));
+  return { ...r, zustand };
+}
+
 /**
  * Follower- und Gefolgt-Liste einer Person.
  *
@@ -5547,6 +5592,10 @@ async function openProfile(userId, variante) {
   if (!res.ok) return toast('Profil nicht verfügbar');
   let profile = await res.json();
   let tab = 'grid';
+  // Kasten 6.7 (E16-6): Beiträge/Reposts/Highlights nur, wenn das Profil
+  // öffentlich ist oder meine Folgeanfrage angenommen wurde.
+  const inhaltSichtbar = () =>
+    Folgen.inhaltSichtbar(profile.privat, istEigen(userId), folgeZustandVon(userId, profile.folgeZustand));
   // Kasten 28/7.9: einmal beim Öffnen genommen, gilt für jedes Neuzeichnen.
   let profilZurueckVon = profilZurueckNehmen(userId);
 
@@ -5666,8 +5715,8 @@ async function openProfile(userId, variante) {
         }
 
         <div class="prof__buttons">
-          <button class="prof__btn ${profile.following_me ? 'is-following' : 'is-primary'}" id="profFollow">
-            ${profile.following_me ? 'Gefolgt' : 'Folgen'}
+          <button class="prof__btn ${Folgen.leise(folgeZustandVon(userId, profile.folgeZustand)) ? 'is-following' : 'is-primary'}" id="profFollow" data-testid="profil-folgen">
+            ${Folgen.knopfText(folgeZustandVon(userId, profile.folgeZustand))}
           </button>
           <button class="prof__btn" id="profMessage" ${profile.blocked || !darfSchreiben ? 'disabled' : ''}>Nachricht</button>
         </div>
@@ -5683,16 +5732,25 @@ async function openProfile(userId, variante) {
           // Highlights hier als nicht klickbare Story-Kreise. Ohne Bedingung:
           // die Reihe entscheidet selbst, ob sie sichtbar ist, und sie wird
           // gleich durch die echten Sammlungen ersetzt.
-          sammlungenReihe(profile.id, profile.playlists, profile.highlights)
+          // Kasten 6.7 (E16-6): privates Profil ohne angenommene Anfrage —
+          // Hinweis statt Highlights, Reitern und Raster (die Datenbank liefert
+          // sie ohnehin nicht, privat_nur_follower, Schema 150).
+          inhaltSichtbar()
+            ? sammlungenReihe(profile.id, profile.playlists, profile.highlights)
+            : ''
         }
 
-        <div class="prof__tabs">
+        ${
+          inhaltSichtbar()
+            ? `<div class="prof__tabs">
           <button class="prof__tab ${tab === 'grid' ? 'is-active' : ''}" data-ptab="grid" aria-label="Beiträge">${ICONS.image}</button>
           <button class="prof__tab ${tab === 'repost' ? 'is-active' : ''}" data-ptab="repost" aria-label="Reposts">${ICONS.repeat}</button>
           <button class="prof__tab ${tab === 'tagged' ? 'is-active' : ''}" data-ptab="tagged" aria-label="Markiert">${ICONS.person}</button>
         </div>
 
-        ${profilRaster(profile, tab, reiterListen)}
+        ${profilRaster(profile, tab, reiterListen)}`
+            : `<div class="prof__privat" data-testid="profil-privat">${ICONS.lock}<p>${esc(Folgen.HINWEIS_PRIVAT)}</p></div>`
+        }
       </div>`;
 
     overlay.querySelectorAll('[data-profilmedium]').forEach(b=>b.addEventListener('click',()=>{closeOverlay();void beitragOeffnen(b.dataset.profilart,b.dataset.profilmedium);}));
@@ -5702,7 +5760,7 @@ async function openProfile(userId, variante) {
     bindSammlungen(overlay);
     bindSpendeKarte(overlay, profile.spende);
     // Die echten Kreise kommen nach: Bild und Inhalt stehen in sammlungen.
-    void ladeSammlungen(profile.id, overlay);
+    if (inhaltSichtbar()) void ladeSammlungen(profile.id, overlay);
 
     // Punkt 12: der Story-Ring auf einem fremden Profil oeffnet die Story.
     overlay.querySelector('[data-profilstory]')?.addEventListener('click', (e) => {
@@ -5713,11 +5771,21 @@ async function openProfile(userId, variante) {
       openStory(ring.start, { bereich: 'videos' });
     });
 
+    /*
+     * Kasten 6.7 (E16-6): drei Zustände aus der Datenbank. Bei einem privaten
+     * Profil wird daraus eine Anfrage („Angefragt", Meldung „Folgeanfrage
+     * gesendet"); erneutes Antippen zieht sie zurück.
+     */
     $('#profFollow').addEventListener('click', async () => {
-      const r = await fetch(`/api/profile/${userId}/follow`, { method: 'POST' });
-      const updated = await r.json();
-      profile = { ...profile, ...updated };
-      toast(updated.following_me ? `Du folgst ${profile.name}` : `${profile.name} nicht mehr gefolgt`);
+      const r = await folgenSenden(userId);
+      if (!r) return;
+      profile = {
+        ...profile,
+        folgeZustand: r.zustand,
+        following_me: r.following,
+        isFollowing: r.following,
+        followers: r.followers ?? profile.followers,
+      };
       paint();
     });
 
@@ -6210,7 +6278,8 @@ function vorschlaegeHtml(bereich) {
   // Wem man inzwischen anderswo gefolgt ist (Folgen-Knopf am Beitrag), der
   // fällt sofort heraus — nicht erst beim nächsten Laden.
   const liste = (vorschlaege[bereich] || []).filter(
-    (v) => !vorschlaege.erledigt.has(v.id) && !state.gefolgt?.[v.id] && !(state.posts || []).some((p) => p.userId === v.id && p.following)
+    // Kasten 6.7 (E16-6): auch angefragte Personen fallen heraus.
+    (v) => !vorschlaege.erledigt.has(v.id) && folgeZustandVon(v.id) === 'folgen' && !(state.posts || []).some((p) => p.userId === v.id && p.following)
   );
   if (!liste.length) return `<section class="vorschlaege" data-vorschlaege="${bereich}" hidden></section>`;
   return `
@@ -6270,23 +6339,20 @@ function vorschlaegeBinden(abschnitt, bereich) {
   abschnitt.querySelectorAll('[data-vorschlag-folgen]').forEach((b) =>
     b.addEventListener('click', async () => {
       const id = b.dataset.vorschlagFolgen;
-      const v = finde(id);
       wegnehmen(id);
-      // Die vorhandene Folgen-Route. Sie schaltet um: folgt man (auf einem
-      // anderen Gerät) schon, hätte der Klick entfolgt — dann gleich zurück.
-      let r = await fetch(`/api/profile/${id}/follow`, { method: 'POST' }).then((x) => x.json()).catch(() => null);
-      if (r?.ok && r.following === false) {
-        r = await fetch(`/api/profile/${id}/follow`, { method: 'POST' }).then((x) => x.json()).catch(() => null);
-      }
-      if (!r?.ok) {
+      /*
+       * Die vorhandene Folgen-Route. Sie schaltet um: folgt man (auf einem
+       * anderen Gerät) schon oder ist eine Anfrage offen, hätte der Klick
+       * entfolgt bzw. zurückgezogen — dann gleich zurück. Kasten 6.7 (E16-6):
+       * geprüft wird der Zustand aus der Datenbank, nicht nur `following`
+       * (sonst zog der zweite Klick eine frische Anfrage zurück).
+       */
+      let r = await folgenSenden(id);
+      if (r && r.zustand === 'folgen') r = await folgenSenden(id);
+      if (!r) {
         vorschlaege.erledigt.delete(id);
-        toast(r?.error || 'Das Folgen hat nicht geklappt');
         return vorschlaegeLaden(bereich);
       }
-      state.gefolgt = state.gefolgt || {};
-      state.gefolgt[id] = true;
-      for (const p of state.posts || []) if (p.userId === id) p.following = true;
-      toast(`Du folgst ${v?.name || ''}`.trim());
       vorschlaegeLaden(bereich);
     })
   );
@@ -6439,12 +6505,15 @@ function renderHomeFeed() {
       // Punkt 42: Folgen gilt der Person, nicht dem einzelnen Beitrag - alle
       // ihre Beitraege im Feed ziehen mit, sonst widersprechen sie sich.
       if (paction === 'follow') {
-        for (const p of state.posts) if (p.userId === updated.userId) p.following = updated.following;
+        // Kasten 6.7 (E16-6): Zustand aus der Datenbank (Folgen/Angefragt/Gefolgt).
+        folgeMerken(updated.userId, updated.folgeZustand || (updated.following ? 'gefolgt' : 'folgen'));
       }
 
       if (paction === 'repost') toast(updated.reposted ? 'Repostet' : 'Repost zurückgenommen');
       if (paction === 'save') toast(updated.saved ? 'Gespeichert' : 'Nicht mehr gespeichert');
-      if (paction === 'follow') toast(updated.following ? 'Du folgst jetzt' : 'Nicht mehr gefolgt');
+      if (paction === 'follow') {
+        toast(Folgen.meldung(updated.folgeVorher || 'folgen', updated.folgeZustand || (updated.following ? 'gefolgt' : 'folgen'), user(updated.userId)?.name));
+      }
       if (paction === 'notify') toast(updated.notify ? 'Benachrichtigungen an' : 'Benachrichtigungen aus');
 
       if (lauf !== renderLauf) return;
@@ -6515,8 +6584,8 @@ function postCard(p) {
         ${
           istEigen(p.userId)
             ? ''
-            : `<button class="post__follow ${p.following ? 'is-on' : ''}" data-paction="follow" data-pid="${p.id}">
-                ${p.following ? 'Gefolgt' : 'Folgen'}
+            : `<button class="post__follow ${Folgen.leise(folgeZustandVon(p.userId, p.following ? 'gefolgt' : 'folgen')) ? 'is-on' : ''}" data-paction="follow" data-pid="${p.id}">
+                ${Folgen.knopfText(folgeZustandVon(p.userId, p.following ? 'gefolgt' : 'folgen'))}
               </button>`
         }
         ${/*
@@ -6774,17 +6843,12 @@ function renderVideoFeed() {
   main.querySelectorAll('[data-vfollow]').forEach((btn) =>
     btn.addEventListener('click', async () => {
       const id = btn.dataset.vfollow;
-      const res = await fetch(`/api/autoren/${id}/follow`, { method: 'POST' });
-      const r = await res.json();
-      if (!r.ok) return toast(r.error);
-
-      // Merken, damit der Zustand beim Blaettern erhalten bleibt.
-      state.gefolgt = state.gefolgt || {};
-      state.gefolgt[id] = r.following;
-
-      btn.textContent = r.following ? 'Gefolgt' : 'Folgen';
-      btn.classList.toggle('is-gefolgt', r.following);
-      toast(r.following ? `Du folgst ${user(id).name}` : `${user(id).name} nicht mehr gefolgt`);
+      // Kasten 6.7 (E16-6): merkt den Zustand selbst (state.gefolgt/angefragt)
+      // und meldet „Folgeanfrage gesendet" bei privaten Profilen.
+      const r = await folgenSenden(id, `/api/autoren/${id}/follow`);
+      if (!r) return;
+      btn.textContent = Folgen.knopfText(r.zustand);
+      btn.classList.toggle('is-gefolgt', Folgen.leise(r.zustand));
     })
   );
 }
@@ -6899,7 +6963,8 @@ function videoSlide(v) {
   // Ob ich der Person folge: erst was ich in dieser Sitzung angetippt habe,
   // sonst was der Server mitschickt. Vorher nur das Erste - wem man schon
   // folgte, stand im Kurzformat trotzdem "Folgen".
-  const folgtReel = state.gefolgt?.[u.id] ?? !!v.following;
+  // Kasten 6.7 (E16-6): drei Zustände — eine offene Anfrage steht als „Angefragt".
+  const folgeReel = folgeZustandVon(u.id, v.following ? 'gefolgt' : 'folgen');
   return `
     <section class="slide" id="slide-${v.id}" data-impression="${v.id}" data-impressionsquelle="reels">
       <div class="slide__stage" data-reelflaeche="${v.id}">${
@@ -6951,8 +7016,8 @@ function videoSlide(v) {
           ${
             istEigen(v.userId)
               ? ''
-              : `<button class="slide__follow ${folgtReel ? 'is-gefolgt' : ''}" data-vfollow="${u.id}">${
-                  folgtReel ? 'Gefolgt' : 'Folgen'
+              : `<button class="slide__follow ${Folgen.leise(folgeReel) ? 'is-gefolgt' : ''}" data-vfollow="${u.id}">${
+                  Folgen.knopfText(folgeReel)
                 }</button>
                 <button class="slide__bell ${v.notify ? 'is-on' : ''}" data-vaction="notify" data-vid="${v.id}" aria-label="${
                   v.notify ? 'Benachrichtigungen aus' : 'Benachrichtigungen an'
@@ -17260,8 +17325,8 @@ function openClip(clipId) {
                 ${clip.music ? `<button class="player__ziel" data-postsound="${esc(clip.music)}" aria-label="Sound ${esc(clip.music)}">${ICONS.music}<span>${esc(clip.music)}</span></button>` : ''}
               </div>` : ''}
             </div>
-            <button class="prof__btn ${state.gefolgt?.[u.id] ? 'is-following' : 'is-primary'}" data-clipfollow="${u.id}">
-              ${state.gefolgt?.[u.id] ? 'Gefolgt' : 'Folgen'}
+            <button class="prof__btn ${Folgen.leise(folgeZustandVon(u.id)) ? 'is-following' : 'is-primary'}" data-clipfollow="${u.id}">
+              ${Folgen.knopfText(folgeZustandVon(u.id))}
             </button>
           </div>
 
@@ -17796,12 +17861,9 @@ function openClip(clipId) {
 
     overlay.querySelector('[data-clipfollow]')?.addEventListener('click', async (e) => {
       const id = e.currentTarget.dataset.clipfollow;
-      const res = await fetch(`/api/autoren/${id}/follow`, { method: 'POST' });
-      const daten = await res.json();
-      if (!daten.ok) return toast(daten.error);
-      state.gefolgt = { ...state.gefolgt, [id]: daten.following };
-      paint();
-      toast(daten.following ? `Du folgst ${user(id).name}` : `${user(id).name} nicht mehr gefolgt`);
+      // Kasten 6.7 (E16-6): Zustand und Meldung aus folgenSenden.
+      const r = await folgenSenden(id, `/api/autoren/${id}/follow`);
+      if (r) paint();
     });
 
     overlay.querySelectorAll('[data-cliptag]').forEach((b) =>
