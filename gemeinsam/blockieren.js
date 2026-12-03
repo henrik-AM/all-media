@@ -42,7 +42,7 @@
   var WIRKUNG = {
     messenger: 'Ihr könnt euch im Messenger nicht mehr schreiben oder anrufen. Die Person verschwindet aus deinen Kontakten.',
     videos: 'Ihr seht eure Beiträge nicht mehr im Feed und könnt nicht mehr reagieren, kommentieren oder euch markieren. Du folgst der Person nicht mehr.',
-    communitys: 'Keine Nachrichten in Community-Chats, kein Push-to-Talk, keine Freundschaft, Einladung oder Beitrittsanfrage zwischen euch.',
+    communitys: 'Keine Nachrichten in Community-Chats, kein Push-to-Talk, keine Einladung zwischen euch. Eine Freundschaft und offene Beitrittsanfragen zwischen euch enden.',
   };
 
   /*
@@ -52,7 +52,8 @@
    * niemand glaubt, die anderen Bereiche blieben ganz unberührt.
    */
   var IMMER =
-    'Jede Blockierung beendet außerdem eine Freundschaft unter Communitys und „Enge Freunde" zwischen euch und sperrt Instants, Vorschläge und geteilte Medien.';
+    // E16-6 (Gegenprüfung R1-10, Schema 153): Freundschaft und Beitrittsanfragen enden nur bei einer Communitys-Sperre.
+    'Jede Blockierung beendet außerdem „Enge Freunde" zwischen euch und sperrt Instants, Vorschläge und geteilte Medien.';
 
   function istBereich(b) {
     return BEREICHE.indexOf(b) >= 0;

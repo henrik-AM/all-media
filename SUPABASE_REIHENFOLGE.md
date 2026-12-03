@@ -81,9 +81,13 @@ Die Spalte „gilt" nennt die Datei, die zuletzt läuft und damit gewinnt.
 | Funktion public.darf_mitglied_werden() | SUPABASE_SCHEMA_22_dm_sperre.sql → SUPABASE_SCHEMA_57_messenger_nur_mit_zustimmung.sql → SUPABASE_SCHEMA_95_sicherheit.sql → SUPABASE_SCHEMA_120_gruppen_einstellung_lesbar.sql | **SUPABASE_SCHEMA_120_gruppen_einstellung_lesbar.sql** (Fassung 95, Einstellung über Definer-Hilfe `darf_in_gruppe_holen`; 95 neu eingespielt → 120 nachziehen) |
 | Funktion public.darf_schreiben() | SUPABASE_SCHEMA_19_sichtbarkeit_wirkt.sql → SUPABASE_SCHEMA_95_sicherheit.sql | **SUPABASE_SCHEMA_95_sicherheit.sql** (live seit 17.10.; seit 125 als intern.darf_schreiben, Fassung 149 mit Sperre je Chat-Bereich) |
 | Regel "Folgen lesen" auf public.follows | SUPABASE_SCHEMA_5.sql → SUPABASE_SCHEMA_150_privates_profil_profiltexte.sql | **SUPABASE_SCHEMA_150_privates_profil_profiltexte.sql** (offene Folgeanfragen nur für die Beteiligten) |
-| Funktion public.beitrag_lesbar() | SUPABASE_SCHEMA_119_nur_sichtbare_beitraege.sql → SUPABASE_SCHEMA_150_privates_profil_profiltexte.sql | **SUPABASE_SCHEMA_150_privates_profil_profiltexte.sql** (privates Profil) |
+| Funktion public.beitrag_lesbar() | SUPABASE_SCHEMA_119_nur_sichtbare_beitraege.sql → SUPABASE_SCHEMA_150_privates_profil_profiltexte.sql → SUPABASE_SCHEMA_153_privatsphaere_gegenpruefung.sql | **SUPABASE_SCHEMA_153_privatsphaere_gegenpruefung.sql** (privates Profil, Videos-Sperre) |
 | Funktion public.mitteilung_bei_folgen() | SUPABASE_SCHEMA_44_mitteilungen.sql → SUPABASE_SCHEMA_150_privates_profil_profiltexte.sql | **SUPABASE_SCHEMA_150_privates_profil_profiltexte.sql** (Folgeanfrage) |
 | Funktion public.folgen_vorgaben() | SUPABASE_SCHEMA_150_privates_profil_profiltexte.sql → SUPABASE_SCHEMA_152_folgeanfrage_vorgabe_fix.sql | **SUPABASE_SCHEMA_152_folgeanfrage_vorgabe_fix.sql** (auth.uid() statt current_user) |
+| Funktion public.folgen_angenommen_fest() | SUPABASE_SCHEMA_150_privates_profil_profiltexte.sql → SUPABASE_SCHEMA_153_privatsphaere_gegenpruefung.sql | **SUPABASE_SCHEMA_153_privatsphaere_gegenpruefung.sql** (auch Bezugsspalten fest) |
+| Funktion public.profil_texte() | SUPABASE_SCHEMA_150_privates_profil_profiltexte.sql → SUPABASE_SCHEMA_153_privatsphaere_gegenpruefung.sql | **SUPABASE_SCHEMA_153_privatsphaere_gegenpruefung.sql** (Aufrufer freigegeben) |
+| Funktion public.freundschaft_bei_blockierung() | SUPABASE_SCHEMA_98_freundschaften.sql → SUPABASE_SCHEMA_153_privatsphaere_gegenpruefung.sql | **SUPABASE_SCHEMA_153_privatsphaere_gegenpruefung.sql** (nur Communitys-Sperre) |
+| Funktion public.beitrittsanfrage_bei_blockierung() | SUPABASE_SCHEMA_97_mitglieder_beitritt.sql → SUPABASE_SCHEMA_153_privatsphaere_gegenpruefung.sql | **SUPABASE_SCHEMA_153_privatsphaere_gegenpruefung.sql** (nur Communitys-Sperre) |
 | Funktion public.mitteilung_weg_bei_folgen() | SUPABASE_SCHEMA_61_mitteilung_zuruecknehmen.sql → SUPABASE_SCHEMA_150_privates_profil_profiltexte.sql | **SUPABASE_SCHEMA_150_privates_profil_profiltexte.sql** |
 | Funktion intern.darf_in_gruppe_holen() | SUPABASE_SCHEMA_120_gruppen_einstellung_lesbar.sql → SUPABASE_SCHEMA_148_sichtbarkeit_listen_bereiche.sql | **SUPABASE_SCHEMA_148_sichtbarkeit_listen_bereiche.sql** (zweistellig je Bereich; einstellige Fassung ruft sie) |
 | Funktion public.fuehrt_als_kontakt() | SUPABASE_SCHEMA_21_chatanfrage.sql → SUPABASE_SCHEMA_95_sicherheit.sql | **SUPABASE_SCHEMA_95_sicherheit.sql** (live seit 17.10.) |
@@ -97,8 +101,8 @@ Die Spalte „gilt" nennt die Datei, die zuletzt läuft und damit gewinnt.
 | Funktion public.on_contact() | SUPABASE_SCHEMA_2.sql → SUPABASE_SCHEMA_44_mitteilungen.sql → SUPABASE_SCHEMA_57_messenger_nur_mit_zustimmung.sql | **SUPABASE_SCHEMA_57_messenger_nur_mit_zustimmung.sql** |
 | Funktion public.ist_testkonto() | SUPABASE_SCHEMA_62_nur_eigene_testkonten.sql → SUPABASE_SCHEMA_138_kontenpool.sql | **SUPABASE_SCHEMA_138_kontenpool.sql** (Kontenpool: 8 Testkonten, Liste gleich in app/test/_nur_testkonten.js) |
 | Funktion public.starter_inhalte() | SUPABASE_SCHEMA_5.sql → SUPABASE_SCHEMA_7_testkonto.sql → SUPABASE_SCHEMA_23_sicherheit.sql | **SUPABASE_SCHEMA_23_sicherheit.sql** (Schema 17, 60 und 62 schreiben sie am Anker um; 62 sperrt echte Konten aus; 138 ersetzt die Adressliste beim Testkommentar durch ist_testkonto()); 139 hängt vor `-- --- Kontakte` dieselbe Advisory-Sperre |
-| Funktion public.story_in_videos_zuruecknehmen() | SUPABASE_SCHEMA_30_story_in_videos.sql → SUPABASE_SCHEMA_36_story_getrennt.sql → SUPABASE_SCHEMA_68_storys.sql | **SUPABASE_SCHEMA_68_storys.sql** |
-| Funktion public.storys_aus_videos_nehmen() | SUPABASE_SCHEMA_36_story_getrennt.sql → SUPABASE_SCHEMA_68_storys.sql | **SUPABASE_SCHEMA_68_storys.sql** |
+| Funktion public.story_in_videos_zuruecknehmen() | SUPABASE_SCHEMA_30_story_in_videos.sql → SUPABASE_SCHEMA_36_story_getrennt.sql → SUPABASE_SCHEMA_68_storys.sql → SUPABASE_SCHEMA_153_privatsphaere_gegenpruefung.sql | **SUPABASE_SCHEMA_153_privatsphaere_gegenpruefung.sql** (öffnet kein neues Ziel) |
+| Funktion public.storys_aus_videos_nehmen() | SUPABASE_SCHEMA_36_story_getrennt.sql → SUPABASE_SCHEMA_68_storys.sql → SUPABASE_SCHEMA_153_privatsphaere_gegenpruefung.sql | **SUPABASE_SCHEMA_153_privatsphaere_gegenpruefung.sql** |
 | Funktion public.testbestand_profilaufrufe() | SUPABASE_SCHEMA_17_testbestand_statistik.sql → SUPABASE_SCHEMA_23_sicherheit.sql | **SUPABASE_SCHEMA_23_sicherheit.sql** |
 | Funktion public.zuruecksetzen() | SUPABASE_SCHEMA_5.sql → SUPABASE_SCHEMA_13_zuruecksetzen_handbuch.sql → SUPABASE_SCHEMA_14_chatstau.sql → SUPABASE_SCHEMA_23_sicherheit.sql → SUPABASE_SCHEMA_47_sammlungen_testbestand.sql | **SUPABASE_SCHEMA_47_sammlungen_testbestand.sql** (Schema 62 schreibt sie am Anker um: nur Testkonten; SUPABASE_SCHEMA_85_personen_vorschlaege.sql hängt am Anker `delete from public.follows` das Leeren von vorschlag_entfernt an; SUPABASE_SCHEMA_87_entsperrcode_kontakte_minderjaehrige.sql hängt dahinter das Leeren von telefonbuch an; SUPABASE_SCHEMA_88_profilseite.sql — **Entwurf, noch nicht eingespielt (Supabase-Sperre)** — hängt am Anker `geburtsdatum = null` das Zurücksetzen von pronomen und links an); SUPABASE_SCHEMA_139_reset_sperre.sql hängt vor den Anker `-- Eigene Inhalte …` eine Advisory-Sperre (Resets nacheinander, Kontenpool) |
 | Funktion public.zuruecksetzen_einstellungen() | SUPABASE_SCHEMA_16_einstellungen.sql → SUPABASE_SCHEMA_23_sicherheit.sql → SUPABASE_SCHEMA_83_bildschirmzeit.sql | **SUPABASE_SCHEMA_83_bildschirmzeit.sql** |
@@ -770,7 +774,7 @@ Livestream-Ende rechnet die Aufzeichnungsdauer aus `created_at`. Probe `node app
   `tools/ruecknahme-141.sql`. `test:e16-4` (Teil C, mit SUPABASE_TOKEN) prüft, dass beides live steht.
 - Nachtrag 01.12.2026: `SUPABASE_SCHEMA_147_sitzung_schnell.sql` ersetzt `intern.sitzung_gueltig()` durch eine plpgsql-Fassung (SQL-Funktion mit `set search_path` wurde je Aufruf neu geplant und lief in Helfern je Zeile mit).
 
-## Nachtrag 03.12.2026: Schema 148–152 (Einstellungen 16.11., Kasten 6 — Privatsphäre)
+## Nachtrag 03.12.2026: Schema 148–153 (Einstellungen 16.11., Kasten 6 — Privatsphäre)
 
 - **148** `sichtbarkeit_listen_bereiche`: `visibility_exceptions.liste` ('erlaubt' für „Niemand bis auf“,
   'gesperrt' für „Alle bis auf“), Schlüssel jetzt mit Liste; neue Bereiche `profilbild_messenger`,
@@ -789,4 +793,9 @@ Livestream-Ende rechnet die Aufzeichnungsdauer aus `created_at`. Probe `node app
 - **152** `folgeanfrage_vorgabe_fix`: `folgen_vorgaben()` prüft `auth.uid()` statt `current_user`
   (im security definer ist current_user nie 'authenticated' — Folgen auf private Profile galt sofort
   als angenommen). **150 neu eingespielt → 152 nachziehen.**
+- **153** `privatsphaere_gegenpruefung` (Codex Runde 1): follows-Bezugsspalten fest, Story-Stufe öffnet kein
+  neues Ziel, profil_texte prüft den Aufrufer, like_zahlen/liker_namen/personen_vorschlaege per DO-Block
+  (privates Profil, nur angenommene Follows), Sammlungen privater Profile, gruppenHinzufuegenCommunity
+  aus gruppenHinzufuegen übernommen, Videos-Sperre in beitrag_lesbar/posts/darf_kommentieren,
+  Freundschaft/Beitrittsanfrage enden nur bei Communitys-Sperre. **65/87 neu eingespielt → 153 nachziehen.**
 
