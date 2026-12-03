@@ -36,6 +36,15 @@
  * nichts aus der Cloud geladen; die Unterschrift hat der Server schon
  * ausgestellt, eine Rechteprüfung wird nicht übersprungen. Jeder Ersatz steht
  * im Log (`ersetzt (eigener Upload): …`).
+ *
+ * Profilbilder (03.12.2026, Henriks Ja): Echte Konten (Henrik) und
+ * Testkonten aus Sichtabnahmen tragen Profilbilder im Bestand. Sie
+ * erscheinen in Communitys und Chats jedes Prüfkontos; im Gesamtlauf vom
+ * 30.11. brachen so 32 von 133 Läufen mit Exit 2 ab, obwohl alle
+ * Prüfungen grün waren. Profilbilder (Ordner `avatars`, nur Bilder)
+ * bekommen deshalb das Ersatzbild, gleich von wem. Es wird nichts
+ * heruntergeladen; die Unterschrift hat der Server schon ausgestellt, eine
+ * Rechteprüfung wird nicht übersprungen. Andere Ordner bleiben gesperrt.
  */
 const net = require('node:net');
 let gesperrt = false;
@@ -105,6 +114,16 @@ function eigenerUploadDiesesLaufs(adresse, ab = LAUFSTART) {
   return /^(mp4|mov|webm)$/i.test(treffer[2]) ? 'video' : 'bild';
 }
 
+/** Profilbild aus dem Bestand (Ordner avatars, nur Bild)? 'bild' oder null. */
+function profilbild(adresse) {
+  const url = new URL(adresse);
+  const pfad = bunnySigniert(url)
+    ? url.pathname
+    : /^\/storage\/v1\/(?:object\/(?:sign|public)|render\/image\/(?:sign|public))\/media(\/.*)$/.exec(url.pathname)?.[1];
+  if (!pfad) return null;
+  return /^\/avatars\/[A-Za-z0-9_-]+\.(jpe?g|png|webp)$/i.test(pfad) ? 'bild' : null;
+}
+
 /**
  * Antwort für ein Beispielmedium. Videos mit Range-Unterstützung: ohne
  * 206/Content-Range lässt Chromium nicht spulen (currentTime bleibt 0).
@@ -133,6 +152,7 @@ function ersatzFuer(art, adresse, bereich) {
   };
 }
 
+const ersetzteProfilbilder = new Set();
 async function medienEgressSchuetzen(ziel) {
   if (ziel.__medienEgressSchutz) return ziel;
   ziel.__medienEgressSchutz = true;
@@ -146,6 +166,12 @@ async function medienEgressSchuetzen(ziel) {
       console.log('  ersetzt (eigener Upload): ' + new URL(adresse).pathname);
       return route.fulfill(ersatzFuer(eigen, adresse, anfrage.headers?.()?.range));
     }
+    if (adresse && profilbild(adresse)) {
+      const pfad = new URL(adresse).pathname.replace(/^\/bcdn_token=[^/]*/, '');
+      if (!ersetzteProfilbilder.has(pfad)) console.log('  ersetzt (Profilbild): ' + pfad);
+      ersetzteProfilbilder.add(pfad);
+      return route.fulfill(ersatzFuer('bild', adresse));
+    }
     // Auch ein funktionaler Test darf mit fehlenden Medien nicht grün enden.
     process.exitCode = 2;
     if (!gesperrt) console.error('ABBRUCH: Cloud-Medium im Prüflauf gesperrt; lokale Testmedien verwenden.');
@@ -157,4 +183,4 @@ async function medienEgressSchuetzen(ziel) {
   return ziel;
 }
 
-module.exports = { cloudMedium, festesBeispiel, eigenerUploadDiesesLaufs, ersatzFuer, ersatzvideoName, medienEgressSchuetzen };
+module.exports = { cloudMedium, festesBeispiel, eigenerUploadDiesesLaufs, profilbild, ersatzFuer, ersatzvideoName, medienEgressSchuetzen };
