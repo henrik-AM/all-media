@@ -138,7 +138,10 @@ const handleUpdateProfile = handler('Profil ändern', async (client, nutzerId, a
     }
     throw error;
   }
-  return { ok: true, profil: data };
+  // E16-6 (Schema 151): about/bio kommen über profil_texte() (eigene sind immer lesbar).
+  const { data: texte } = await client.rpc('profil_texte', { p_ids: [nutzerId] });
+  const t = Array.isArray(texte) ? texte[0] : null;
+  return { ok: true, profil: { ...data, about: t?.about ?? '', bio: t?.bio ?? '' } };
 });
 
 // -------------------------------------------------------------- Kontakte --
