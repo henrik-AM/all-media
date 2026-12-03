@@ -11,15 +11,15 @@ const KONTENPOOL = require('./_kontenpool').konten(); // Schema 138: Konten des 
  *      /api/reset. Alles, was der Lauf setzt, stellt er am Ende zurück und
  *      prüft, dass das Löschen gegriffen hat (abgelehntes DELETE meldet unter
  *      RLS Erfolg mit null Zeilen).
- *        1. Freund von Freund: P folgt T, T folgt @greta und @hakan →
- *           P bekommt @greta mit „Gefolgt von @test" (Videos UND Communitys).
+ *        1. Freund von Freund: P folgt T, T folgt @finn und @hakan →
+ *           P bekommt @finn mit „Gefolgt von @test" (Videos UND Communitys).
  *        2. „Folgt dir": T folgt P nicht, P folgt T → bei T steht P mit
  *           „Folgt dir" (Videos).
  *        3. Niemand, dem man schon folgt; man selbst nie.
  *        4. Nur die eigene Welt: in keiner Liste ein echtes Konto.
  *        5. Folgen entfernt die Person (P folgt @hakan → weg).
  *        6. Blockieren: P blockiert @hakan → weg, auch nach dem Entfolgen.
- *        7. Entfernen dauerhaft: P entfernt @greta → weg, auch in einer
+ *        7. Entfernen dauerhaft: P entfernt @finn → weg, auch in einer
  *           frischen Sitzung; T kann P's Zeile nicht lesen.
  *        8. Blockieren in Gegenrichtung: T blockiert P → T und P sehen sich
  *           gegenseitig nicht.
@@ -39,7 +39,7 @@ const KONTENPOOL = require('./_kontenpool').konten(); // Schema 138: Konten des 
  *            Adressbuch: schon einseitig „Aus deinen Kontakten".
  *
  *   C  Website (Playwright gegen Port 3000, Anmeldung als P OHNE Reset):
- *        12. Videos → Home zeigt den Abschnitt mit @greta und Begründung.
+ *        12. Videos → Home zeigt den Abschnitt mit @finn und Begründung.
  *        13. Communitys → Home zeigt den Abschnitt.
  *        14. Messenger → Chats zeigt KEINEN Abschnitt.
  *        15. Klick auf „Folgen" nimmt die Karte weg und schreibt `follows`;
@@ -242,17 +242,17 @@ const alsKonto = (uid) => `
   const { data: bsp, error: bspFehler } = await P.client
     .from('profiles')
     .select('id, handle')
-    .in('handle', ['@greta', '@hakan', '@ida', '@clara']);
+    .in('handle', ['@finn', '@hakan', '@ida', '@clara']);
   if (bspFehler) throw bspFehler;
   const id = Object.fromEntries((bsp || []).map((z) => [z.handle, z.id]));
-  if (!id['@greta'] || !id['@hakan']) {
-    console.error('FEHLER  Beispielprofile @greta/@hakan fehlen — ohne sie misst der Lauf nichts.');
+  if (!id['@finn'] || !id['@hakan']) {
+    console.error('FEHLER  Beispielprofile @finn/@hakan fehlen — ohne sie misst der Lauf nichts.');
     process.exit(1);
   }
 
   // Grundzustand: keine Blocks/Entfernt zwischen den Beteiligten, P folgt
-  // weder @greta noch @hakan, T folgt P nicht.
-  for (const ziel of [id['@greta'], id['@hakan']]) {
+  // weder @finn noch @hakan, T folgt P nicht.
+  for (const ziel of [id['@finn'], id['@hakan']]) {
     await nimm(P, 'follows', { follower_id: P.id, followee_id: ziel });
     await nimm(P, 'blocks', { user_id: P.id, blocked_user_id: ziel });
     await nimm(P, 'vorschlag_entfernt', { user_id: P.id, ziel_id: ziel });
@@ -265,17 +265,17 @@ const alsKonto = (uid) => `
 
   // Beziehungen
   await setze(P, 'follows', { follower_id: P.id, followee_id: T.id });
-  await setze(T, 'follows', { follower_id: T.id, followee_id: id['@greta'] });
+  await setze(T, 'follows', { follower_id: T.id, followee_id: id['@finn'] });
   await setze(T, 'follows', { follower_id: T.id, followee_id: id['@hakan'] });
 
   try {
     // 1 Freund von Freund
     let pv = await vorschlaege(P, 'videos');
     const pk = await vorschlaege(P, 'communitys');
-    const greta = finde(pv, id['@greta']);
-    pruefe('1 @greta bei @prueflauf (Videos)', !!greta, handles(pv));
+    const greta = finde(pv, id['@finn']);
+    pruefe('1 @finn bei @prueflauf (Videos)', !!greta, handles(pv));
     pruefe('1 Begründung „Gefolgt von @test…"', new RegExp(`^Gefolgt von ${KONTENPOOL.partnerHandle}( und |$)`).test(greta?.grund || ''), greta?.grund);
-    pruefe('1 @greta bei @prueflauf (Communitys)', !!finde(pk, id['@greta']), handles(pk));
+    pruefe('1 @finn bei @prueflauf (Communitys)', !!finde(pk, id['@finn']), handles(pk));
     pruefe('1 @hakan bei @prueflauf (Videos)', !!finde(pv, id['@hakan']));
     pruefe('1 jede Zeile hat eine Begründung', pv.every((v) => typeof v.grund === 'string' && v.grund.length > 3));
     pruefe('1 keine Telefonnummer in der Antwort', pv.every((v) => !('phone' in v) && !/\+?\d[\d\s/-]{6,}/.test(v.grund)));
@@ -313,12 +313,12 @@ const alsKonto = (uid) => `
     pruefe('6 blockiert: @hakan weg', !finde(pv, id['@hakan']), handles(pv));
 
     // 7 Entfernen dauerhaft
-    await setze(P, 'vorschlag_entfernt', { user_id: P.id, ziel_id: id['@greta'] });
+    await setze(P, 'vorschlag_entfernt', { user_id: P.id, ziel_id: id['@finn'] });
     pv = await vorschlaege(P, 'videos');
-    pruefe('7 entfernt: @greta weg (Videos)', !finde(pv, id['@greta']));
-    pruefe('7 entfernt: @greta weg (Communitys)', !finde(await vorschlaege(P, 'communitys'), id['@greta']));
+    pruefe('7 entfernt: @finn weg (Videos)', !finde(pv, id['@finn']));
+    pruefe('7 entfernt: @finn weg (Communitys)', !finde(await vorschlaege(P, 'communitys'), id['@finn']));
     const P2 = await mitFrist(anmelden(PRUEFKONTO), 'zweite Anmeldung @prueflauf');
-    pruefe('7 frische Sitzung: @greta bleibt weg', !finde(await vorschlaege(P2, 'videos'), id['@greta']));
+    pruefe('7 frische Sitzung: @finn bleibt weg', !finde(await vorschlaege(P2, 'videos'), id['@finn']));
     const { data: fremdZeilen } = await T.client.from('vorschlag_entfernt').select('ziel_id').eq('user_id', P.id);
     pruefe('7 @test liest die Entfernt-Zeilen von @prueflauf nicht', (fremdZeilen || []).length === 0);
     const { error: fremdSchreiben } = await T.client.from('vorschlag_entfernt').insert({ user_id: P.id, ziel_id: id['@hakan'] });
@@ -437,8 +437,8 @@ const alsKonto = (uid) => `
       console.log('\nC  übersprungen (OHNE_BROWSER)');
     } else {
       console.log('\nC  Website, angemeldet als @prueflauf ohne Reset');
-      // Für die Oberfläche: @greta wieder vorschlagbar, @hakan entblockt.
-      await nimm(P, 'vorschlag_entfernt', { user_id: P.id, ziel_id: id['@greta'] }, false);
+      // Für die Oberfläche: @finn wieder vorschlagbar, @hakan entblockt.
+      await nimm(P, 'vorschlag_entfernt', { user_id: P.id, ziel_id: id['@finn'] }, false);
       await nimm(P, 'blocks', { user_id: P.id, blocked_user_id: id['@hakan'] }, false);
       await websitePruefen(P, id);
     }
@@ -490,12 +490,12 @@ async function websitePruefen(P, id) {
     pruefe('12 Videos: Abschnitt sichtbar', await abschnittV.isVisible());
     const titel = await abschnittV.locator('.vorschlaege__titel').textContent().catch(() => '');
     pruefe('12 Videos: Überschrift', titel === 'Personen, die du kennen könntest', titel);
-    const karteGreta = abschnittV.locator(`[data-vorschlag="${id['@greta']}"]`);
-    pruefe('12 Videos: Karte @greta', (await karteGreta.count()) === 1);
+    const karteGreta = abschnittV.locator(`[data-vorschlag="${id['@finn']}"]`);
+    pruefe('12 Videos: Karte @finn', (await karteGreta.count()) === 1);
     const grund = await karteGreta.locator('.vorschlag__grund').textContent().catch(() => '');
     pruefe('12 Videos: Begründung auf der Karte', new RegExp(`^Gefolgt von ${KONTENPOOL.partnerHandle}\\b`).test(grund || ''), grund);
     const hdl = await karteGreta.locator('.vorschlag__handle').textContent().catch(() => '');
-    pruefe('12 Videos: @handle auf der Karte', hdl === '@greta', hdl);
+    pruefe('12 Videos: @handle auf der Karte', hdl === '@finn', hdl);
 
     // 13 Communitys → Home
     await bereich('communities');
@@ -518,17 +518,17 @@ async function websitePruefen(P, id) {
     pruefe('15 nach „Folgen": follows-Zeile da', folgtJetzt);
     if (folgtJetzt) aufraeumen.push({ konto: P, tabelle: 'follows', schluessel: { follower_id: P.id, followee_id: id['@hakan'] } });
 
-    await seite.locator(`[data-vorschlag-weg="${id['@greta']}"]`).first().click().catch(() => {});
+    await seite.locator(`[data-vorschlag-weg="${id['@finn']}"]`).first().click().catch(() => {});
     await seite.waitForTimeout(2500);
-    pruefe('15 nach ×: Karte @greta weg', (await seite.locator(`[data-vorschlag="${id['@greta']}"]`).count()) === 0);
-    const entfernt = await gibt(P, 'vorschlag_entfernt', { user_id: P.id, ziel_id: id['@greta'] });
+    pruefe('15 nach ×: Karte @finn weg', (await seite.locator(`[data-vorschlag="${id['@finn']}"]`).count()) === 0);
+    const entfernt = await gibt(P, 'vorschlag_entfernt', { user_id: P.id, ziel_id: id['@finn'] });
     pruefe('15 nach ×: vorschlag_entfernt-Zeile da', entfernt);
-    if (entfernt) aufraeumen.push({ konto: P, tabelle: 'vorschlag_entfernt', schluessel: { user_id: P.id, ziel_id: id['@greta'] } });
+    if (entfernt) aufraeumen.push({ konto: P, tabelle: 'vorschlag_entfernt', schluessel: { user_id: P.id, ziel_id: id['@finn'] } });
 
     await seite.reload({ waitUntil: 'load' });
     await bereich('videos');
     await seite.waitForTimeout(4000);
-    pruefe('15 nach Neuladen: @greta bleibt weg', (await seite.locator(`[data-vorschlag="${id['@greta']}"]`).count()) === 0);
+    pruefe('15 nach Neuladen: @finn bleibt weg', (await seite.locator(`[data-vorschlag="${id['@finn']}"]`).count()) === 0);
 
     pruefe('Keine JS-Fehler im Browser', fehlerImBrowser.length === 0, fehlerImBrowser.slice(0, 3).join(' | '));
   } finally {
