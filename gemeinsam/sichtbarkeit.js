@@ -181,6 +181,17 @@
     return 'alle';
   }
 
+  /**
+   * Gegenprüfung R2-3: Teilt die Stufe überhaupt mit jemandem? „Niemand bis
+   * auf“ mit leerer Liste ist dasselbe wie „Niemand“ — ein Ein/Aus-Schalter
+   * zeigt dann „aus“, statt „an“ zu zeigen und beim Umlegen zu öffnen.
+   */
+  function teiltMitJemandem(stufe, erlaubt) {
+    if (stufe === 'niemand') return false;
+    if (stufe === 'niemand_bis_auf') return !!(erlaubt && erlaubt.length);
+    return true;
+  }
+
   function zusammenfassung(stufe, anzahl) {
     const n = anzahl || 0;
     const personen = n === 1 ? '1 Person' : `${n} Personen`;
@@ -222,6 +233,7 @@
     standardStufe,
     zusammenfassung,
     stufeBeimEinschalten,
+    teiltMitJemandem,
     BEREICH_INFO,
     GRUPPEN_INFO,
   };

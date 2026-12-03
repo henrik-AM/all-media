@@ -29,6 +29,7 @@ export type AusnahmeListe = 'erlaubt' | 'gesperrt';
 export function listeFuer(stufe: string): AusnahmeListe | null;
 export function standardStufe(bereich: string): SichtbarkeitStufe;
 export function zusammenfassung(stufe: string, anzahl?: number): string;
+export function teiltMitJemandem(stufe: string, erlaubt?: string[]): boolean;
 export function stufeBeimEinschalten(erlaubt?: string[], gesperrt?: string[]): 'niemand_bis_auf' | 'alle_bis_auf' | 'alle';
 export const BEREICH_INFO: Record<string, { titel: string; info: string }>;
 export const GRUPPEN_INFO: { messenger: string; community: string };

@@ -92,7 +92,8 @@ export const FriendMapScreen = ({ onOpenProfile, onEditSelectedContacts, onNotic
 
   const gespeichert = sichtbarkeit.standort ?? { stufe: 'alle' as SichtbarkeitStufe, ausnahmen: [] as string[], erlaubt: [] as string[], gesperrt: [] as string[] };
   const sicht = sofort ?? gespeichert;
-  const sichtbar = sicht.stufe !== 'niemand';
+  // Gegenprüfung R2-3: „Niemand bis auf“ ohne Personen zählt als aus.
+  const sichtbar = Sichtbarkeit.teiltMitJemandem(sicht.stufe, sicht.erlaubt);
 
   /*
    * Der Schalter ist die schnelle Geste: aus heißt „Niemand", an holt die

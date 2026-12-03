@@ -492,7 +492,8 @@ function markierungsEingabe(feld, ort = {}) {
           ${/* Kasten 28/7.11: im Messenger-Chat mein Kontaktbild (wie MarkierungsEingabe → Avatar). */ ''}
           ${personenAvatar({
             avatar: window.Kontaktbild.anzeigeFuer(p.id, {
-              profil: { avatar: p.avatar_url },
+              // Gegenprüfung R2-2: bekannte Bereichsfreigabe der Person mitgeben.
+              profil: { avatar: p.avatar_url, bildMessenger: state.users?.[p.id]?.bildMessenger, bildProfil: state.users?.[p.id]?.bildProfil },
               kontaktBilder: state.kontaktBilder,
               messenger: Boolean(ort.chat) && istMessengerChat({ id: ort.chat }),
             }).bild || null,
@@ -3062,7 +3063,8 @@ function storyItem(storys, wo = 'messenger') {
   const profilbild = s.own
     ? state.users?.me?.avatar
     : window.Kontaktbild.anzeigeFuer(s.userId, {
-        profil: { avatar: u.avatar },
+        // Gegenprüfung R2-2: Profilbild je Bereich nach der Einstellung der Person.
+        profil: { avatar: u.avatar, bildMessenger: u.bildMessenger, bildProfil: u.bildProfil },
         kontaktBilder: state.kontaktBilder,
         messenger: wo === 'messenger',
       }).bild;
@@ -4690,7 +4692,8 @@ function openCall(ziel, art, ort = {}) {
   const anrufBild = gruppe
     ? null
     : window.Kontaktbild.anzeigeFuer(userId, {
-        profil: { avatar: u.avatar },
+        // Gegenprüfung R2-2: Profilbild je Bereich nach der Einstellung der Person.
+        profil: { avatar: u.avatar, bildMessenger: u.bildMessenger, bildProfil: u.bildProfil },
         kontaktBilder: state.kontaktBilder,
         messenger: state.area === 'messenger',
       }).bild;
@@ -9859,7 +9862,9 @@ async function einstellungenHolen() {
  * Einstellungen; `state.standort` mit eigenen drei Stufen gibt es nicht mehr.
  */
 function standortAn() {
-  return sicht('standort').stufe !== 'niemand';
+  // Gegenprüfung R2-3: „Niemand bis auf“ ohne Personen zählt als aus.
+  const s = sicht('standort');
+  return window.Sichtbarkeit.teiltMitJemandem(s.stufe, s.erlaubt);
 }
 
 function standortText() {
