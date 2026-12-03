@@ -33,7 +33,7 @@ import { useFarbfilter } from '../../components/Farbfilter';
 import { useAktionen } from '../../lib/useAktionen';
 import { useSpendenweg } from '../../contexts/SpendenwegContext';
 import { useSupabase } from '../../contexts/SupabaseContext';
-import { ladeBanne, ladeFolgeListe, ladeStatistik, Statistik } from '../../lib/daten';
+import { ICH, ladeBanne, ladeFolgeListe, ladeStatistik, Statistik } from '../../lib/daten';
 import { useEinstellungen } from '../../contexts/EinstellungenContext';
 import {
   EigenerKommentar,
@@ -55,12 +55,15 @@ import { KONTAKTE_SCHLUESSEL, kontakteEntfernen, kontakteErlauben } from '../../
 // Einstellungsfeedback 11.26, Kasten 6.4 (E16-6): Blockierte je Bereich, mit „Person blockieren“.
 import { BlockierteListeSheet } from '../../components/BlockierteListeSheet';
 import type { BlockBereich } from '../../../gemeinsam/blockieren';
+import { FolgeanfragenSheet } from '../../components/FolgeanfragenSheet';
 
 // Dieselbe Regel wie auf der Website — siehe gemeinsam/telefon.js.
 const Telefon = require('../../../gemeinsam/telefon') as typeof import('../../../gemeinsam/telefon');
 const Sichtbarkeit = require('../../../gemeinsam/sichtbarkeit') as typeof import('../../../gemeinsam/sichtbarkeit');
 const Farbfilter = require('../../../gemeinsam/farbfilter') as typeof import('../../../gemeinsam/farbfilter');
 const SicherheitTexte = require('../../../gemeinsam/sicherheit') as typeof import('../../../gemeinsam/sicherheit');
+// Einstellungsfeedback 11.26, Kasten 6.7 (E16-6): privates Profil, Folgeanfragen.
+const FolgeRegel = require('../../../gemeinsam/folgen') as typeof import('../../../gemeinsam/folgen');
 const TELEFON_REGEL = Telefon.REGEL_TEXT;
 const telefonPruefen = Telefon.pruefe;
 
@@ -116,7 +119,7 @@ interface Item {
   sichtbar?: SichtbarkeitBereich;
   info?: string;
   bestaetigen?: string;
-  aktion?: 'profilseite' | 'sicherung' | 'einladen' | 'alter' | 'datenauskunft' | 'passwort' | 'telefon' | 'spendencode' | 'zahlungsmethoden' | 'lenkung' | 'farbfilter' | 'schriftgroesse' | 'entsperrcode' | 'problem' | 'meinemeldungen' | 'kontostatus' | 'kontoLoeschen' | 'engefreunde' | 'zweifaktor' | 'geraete';
+  aktion?: 'profilseite' | 'sicherung' | 'einladen' | 'alter' | 'datenauskunft' | 'passwort' | 'telefon' | 'spendencode' | 'zahlungsmethoden' | 'lenkung' | 'farbfilter' | 'schriftgroesse' | 'entsperrcode' | 'problem' | 'meinemeldungen' | 'kontostatus' | 'kontoLoeschen' | 'engefreunde' | 'zweifaktor' | 'geraete' | 'folgeanfragen';
   /**
    * Einstellungen 16.11., Q29/Q30 (Kasten 4.7): kleines „i“ im Kreis neben
    * der Beschriftung, das kurz erklärt, was der Punkt tut.
@@ -367,7 +370,9 @@ const SECTIONS: Section[] = [
     id: 'videos',
     title: 'Videos',
     items: [
-      { label: 'Privates Profil', icon: 'lock-closed-outline', toggle: 'videoPrivate' },
+      { label: 'Privates Profil', icon: 'lock-closed-outline', toggle: 'videoPrivate', erklaerung: FolgeRegel.ERKLAERUNG_PRIVAT },
+      // Einstellungsfeedback 11.26, Kasten 6.7 (E16-6): offene Folgeanfragen an mein privates Profil.
+      { label: 'Folgeanfragen', icon: 'person-add-outline', aktion: 'folgeanfragen' },
       // E16-6 (Q25–Q27): das gemeinsame Profil von Videos und Communitys.
       { label: 'Profilbild sichtbar für', icon: 'image-outline', sichtbar: 'profilbild_profil' },
       { label: 'Info sichtbar für', icon: 'information-circle-outline', sichtbar: 'info_profil' },
@@ -429,7 +434,9 @@ const SECTIONS: Section[] = [
     items: [
       SPENDENCODE,
       { label: 'Nutzerstatus', icon: 'person-outline', wahlKey: 'nutzerstatus', wahl: STATUS, standard: 'Aktiv' },
-      { label: 'Privates Profil', icon: 'lock-closed-outline', toggle: 'commPrivate' },
+      { label: 'Privates Profil', icon: 'lock-closed-outline', toggle: 'commPrivate', erklaerung: FolgeRegel.ERKLAERUNG_PRIVAT },
+      // Einstellungsfeedback 11.26, Kasten 6.7 (E16-6): dieselbe Liste wie unter Videos.
+      { label: 'Folgeanfragen', icon: 'person-add-outline', aktion: 'folgeanfragen' },
       // E16-6 (Q25–Q27): dasselbe Profil wie unter Videos — dieselbe Einstellung.
       { label: 'Profilbild sichtbar für', icon: 'image-outline', sichtbar: 'profilbild_profil' },
       { label: 'Info sichtbar für', icon: 'information-circle-outline', sichtbar: 'info_profil' },
@@ -536,8 +543,10 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
   const isDark = useFarbthema();
   const { chats: alleChats, posts: alleBeitraege, users: alleNutzer } = useDaten();
   const { user, konten } = useContext(AuthContext);
-  const { communities, blockiertIn, istStumm, raster, gefolgt } =
+  const { communities, blockiertIn, istBlockiert, istStumm, raster, gefolgt, folgeanfragen, folgeanfragenAlleAngenommen } =
     useProfil();
+  // Kasten 6.7 (E16-6): Blatt „Folgeanfragen".
+  const [folgeanfragenOffen, setFolgeanfragenOffen] = useState(false);
   const insets = useSafeAreaInsets();
   const scroll = useRef<ScrollViewInstance>(null);
   const [offen, setOffen] = useState<Item | null>(null);
@@ -761,6 +770,7 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
     if (item.aktion === 'passwort') return setGeheimnis('passwort');
     if (item.aktion === 'zweifaktor') return setZweiFaktorOffen(true);
     if (item.aktion === 'geraete') return setGeraeteOffen(true);
+    if (item.aktion === 'folgeanfragen') return setFolgeanfragenOffen(true);
     if (item.aktion === 'zahlungsmethoden') return spendenweg.verwalten('methoden', thema);
     if (item.aktion === 'farbfilter') return setFarbfilterOffen(true);
     if (item.aktion === 'schriftgroesse') return setSchriftgroesseOffen(true);
@@ -997,7 +1007,15 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
    * EinstellungenContext — dort, wo ihn auch andere Bildschirme lesen
    * koennen. `an()` zieht ihn selbst heran.
    */
-  const schalter = (schluessel: string) => an(schluessel);
+  /*
+   * Kasten 6.7 (E16-6): „Privates Profil" (videoPrivate/commPrivate) zeigt
+   * ohne gespeicherte Einstellung den echten Wert aus `profiles.privat` —
+   * beide Einträge denselben, nicht einen Standard, der nicht stimmt.
+   */
+  const schalter = (schluessel: string) =>
+    schluessel === 'videoPrivate' || schluessel === 'commPrivate'
+      ? an(schluessel, Boolean(alleNutzer[ICH]?.privat))
+      : an(schluessel);
 
   // Die Abstaende stehen erst nach dem ersten Zeichnen fest, deshalb der
   // kurze Aufschub - vorher waere offsets.current noch leer.
@@ -1199,6 +1217,8 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
                   ? Farbfilter.statusText(farbfilter)
                   : item.bz
                   ? bzText(item.bz)
+                  : item.aktion === 'folgeanfragen'
+                  ? (folgeanfragen.length > 0 ? String(folgeanfragen.length) : '')
                   : '';
                 const schalterAn = item.toggle
                   ? item.toggle === 'theme'
@@ -1261,6 +1281,20 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
                             }
                             onNotice(next ? 'Bildschirmsperre an' : 'Bildschirmsperre aus');
                           })();
+                          return;
+                        }
+                        /*
+                         * Kasten 6.7 (E16-6): beim Wechsel auf öffentlich nimmt
+                         * die Datenbank alle offenen Folgeanfragen an
+                         * (folgeanfragen_bei_oeffentlich, Schema 150) — die
+                         * Liste hier leert sich mit.
+                         */
+                        if (item.toggle === 'videoPrivate' || item.toggle === 'commPrivate') {
+                          void einstellungSetzen(item.toggle, next ? 'an' : 'aus').then((ok) => {
+                            if (!ok) return;
+                            if (!next) folgeanfragenAlleAngenommen();
+                            onNotice(next ? 'Profil ist jetzt privat' : 'Profil ist jetzt öffentlich');
+                          });
                           return;
                         }
                         // 'an'/'aus' statt true/false: der Wert ist Text in
@@ -1408,6 +1442,7 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
       {geheimnis && <SicherheitscodeSheet art={geheimnis} onClose={() => setGeheimnis(null)} onNotice={onNotice} />}
       {zweiFaktorOffen && <ZweiFaktorSheet onClose={() => setZweiFaktorOffen(false)} />}
       {geraeteOffen && <GeraeteSheet onClose={() => setGeraeteOffen(false)} />}
+      {folgeanfragenOffen && <FolgeanfragenSheet onClose={() => setFolgeanfragenOffen(false)} />}
       {erklaerung && (
         <EinstellungSheet titel={erklaerung.titel} info={erklaerung.text} onClose={() => setErklaerung(null)} />
       )}

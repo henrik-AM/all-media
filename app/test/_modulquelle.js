@@ -193,6 +193,9 @@ const UMD_BAUSTEINE = [
   // 03.12.2026: `blockieren.js` — Blockieren je Bereich (Einstellungsfeedback
   // 11.26, Kasten 6.4 (E16-6), Schema 149). aktionen.ts und BlockierenSheet holen ihn.
   ['blockieren', 'Blockieren'],
+  // 03.12.2026: `folgen.js` — Folgen und Folgeanfragen (Einstellungsfeedback 11.26,
+  // Kasten 6.7 (E16-6), Schema 150). aktionen.ts, daten.ts und ProfilContext holen ihn.
+  ['folgen', 'Folgen'],
   // 21.10.2026: `erstellen.js` — Community und Unterthema erstellen nach Figma
   // (Kästen 28/10.2 und 16, Schema 99). Erstellen-Seiten in App und Website.
   ['erstellen', 'Erstellen'],

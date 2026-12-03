@@ -23,7 +23,7 @@ interface Props {
 /** Prototyp-Frames "VP + Mitteilung" und "CP + Mitteilungen". */
 export const MitteilungenSheet = ({ visible, bereich, onClose, onOpen, onNotice }: Props) => {
   useFarbthema();
-  const { mitteilungen, alsGelesen, alleGelesen, mitteilungWeg } = useProfil();
+  const { mitteilungen, alsGelesen, alleGelesen, mitteilungWeg, folgeanfrageEntscheiden } = useProfil();
   const aktion = useAktionen();
   const liste = mitteilungen(bereich);
   const offen = liste.some((m) => !m.gelesen);
@@ -45,6 +45,21 @@ export const MitteilungenSheet = ({ visible, bereich, onClose, onOpen, onNotice 
     if (fehler) return onNotice(fehler);
     mitteilungWeg(id);
     onNotice(annehmen ? 'Ihr seid jetzt befreundet' : 'Freundschaftsanfrage abgelehnt');
+  };
+
+  /*
+   * Einstellungsfeedback 11.26, Kasten 6.7 (E16-6): Folgeanfrage an mein
+   * privates Profil — Annehmen (folgeanfrage_annehmen) oder Ablehnen (Zeile
+   * löschen) direkt in der Zeile, wie die Freundschaftsanfrage. Gleich auf
+   * der Website (renderMitteilungen, data-folge).
+   */
+  const folgeEntscheiden = async (id: string, userId: string, annehmen: boolean) => {
+    setLaeuft(id);
+    const fehler = await folgeanfrageEntscheiden(userId, annehmen);
+    setLaeuft(null);
+    if (fehler) return onNotice(fehler);
+    mitteilungWeg(id);
+    onNotice(annehmen ? 'Folgeanfrage angenommen' : 'Folgeanfrage abgelehnt');
   };
 
   return (
@@ -92,6 +107,28 @@ export const MitteilungenSheet = ({ visible, bereich, onClose, onOpen, onNotice 
               </View>
               <View style={styles.mitte}>
                 <Text style={[styles.text, !m.gelesen && styles.textNeu]}>{m.text}</Text>
+                {m.art === 'folge_anfrage' && (
+                  <View style={styles.knoepfe}>
+                    <Druck
+                      style={[styles.knopf, styles.knopfJa]}
+                      disabled={laeuft === m.id}
+                      onPress={() => void folgeEntscheiden(m.id, m.userId, true)}
+                      accessibilityLabel="Folgeanfrage annehmen"
+                      testID="folgeanfrage-annehmen"
+                    >
+                      <Text style={[styles.knopfText, styles.knopfTextJa]}>Annehmen</Text>
+                    </Druck>
+                    <Druck
+                      style={styles.knopf}
+                      disabled={laeuft === m.id}
+                      onPress={() => void folgeEntscheiden(m.id, m.userId, false)}
+                      accessibilityLabel="Folgeanfrage ablehnen"
+                      testID="folgeanfrage-ablehnen"
+                    >
+                      <Text style={styles.knopfText}>Ablehnen</Text>
+                    </Druck>
+                  </View>
+                )}
                 {m.art === 'freund_anfrage' && (
                   <View style={styles.knoepfe}>
                     <Druck

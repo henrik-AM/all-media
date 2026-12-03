@@ -135,8 +135,9 @@ const mitFrist = (versprechen, was, ms = 20000) =>
   }
   const folgtVorher = async (von, zu) => {
     const { data } = await von.client
-      .from('follows').select('followee_id').eq('follower_id', von.id).eq('followee_id', zu.id);
-    return (data || []).length > 0;
+      .from('follows').select('followee_id, angenommen').eq('follower_id', von.id).eq('followee_id', zu.id);
+    // Kasten 6.7 (E16-6): nur ein angenommenes Folgen zählt (Schema 150).
+    return (data || []).some((f) => f.angenommen !== false);
   };
   const folgen = { ab: await folgtVorher(a, b), ba: await folgtVorher(b, a) };
 
@@ -165,6 +166,17 @@ const mitFrist = (versprechen, was, ms = 20000) =>
       const { error } = await von.client
         .from('follows').upsert({ follower_id: von.id, followee_id: zu.id });
       if (error) throw error;
+      /*
+       * Einstellungsfeedback 11.26, Kasten 6.7 (E16-6): ist `zu` privat
+       * (z. B. @prueflauf3), wird daraus eine Anfrage. „Nur Follower" zählt
+       * nur angenommene — also nimmt `zu` sie hier an.
+       */
+      const { data: zeile } = await von.client
+        .from('follows').select('angenommen').eq('follower_id', von.id).eq('followee_id', zu.id).maybeSingle();
+      if (zeile && zeile.angenommen === false) {
+        const { error: fehlerAnnehmen } = await zu.client.rpc('folgeanfrage_annehmen', { p_von: von.id });
+        if (fehlerAnnehmen) throw fehlerAnnehmen;
+      }
     } else {
       await von.client.from('follows').delete().eq('follower_id', von.id).eq('followee_id', zu.id);
     }

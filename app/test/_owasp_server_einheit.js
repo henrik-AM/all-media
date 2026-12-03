@@ -113,8 +113,28 @@ async function pruefe(name, fn) { await fn(); anzahl++; console.log('OK ' + name
   });
   await pruefe('Follow, Speichern und Repost kommen nach bestätigtem Löschen als aus zurück', async () => {
     const sync = require('../../web/server/sync-handlers');
+    /*
+     * Einstellungsfeedback 11.26, Kasten 6.7 (E16-6): handleFollowUser liest
+     * die Zeile mit `angenommen` (maybeSingle) und meldet drei Zustände —
+     * eigener Fall unten, gleiche Regel: erst nach bestätigtem Löschen „aus“.
+     */
+    {
+      const aufrufe = [];
+      const db = { from(name) {
+        assert.equal(name, 'follows');
+        return {
+          select() { aufrufe.push('lesen'); return this; },
+          delete() { aufrufe.push('löschen'); return this; },
+          eq() { return this; },
+          maybeSingle() { return Promise.resolve({ data: { angenommen: true }, error: null }); },
+          then(resolve) { resolve({ count: 1, error: null }); },
+        };
+      } };
+      assert.deepEqual(await sync.handleFollowUser(db, 'test', 'zweites-konto'),
+        { ok: true, folgt: false, zustand: 'folgen', vorher: 'gefolgt' });
+      assert.deepEqual(aufrufe, ['lesen', 'löschen']);
+    }
     for (const [methode, tabelle, ausgabe] of [
-      ['handleFollowUser', 'follows', 'folgt'],
       ['handleSaveContent', 'saves', 'gespeichert'],
       ['handleRepostContent', 'reposts', 'geteilt'],
     ]) {

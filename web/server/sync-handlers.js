@@ -24,6 +24,8 @@ const Beitragschema = require('../../gemeinsam/beitragschema');
 const Freundschaft = require('../../gemeinsam/freundschaft');
 // Einstellungsfeedback 11.26, Kasten 6.4 (E16-6): Blockieren je Bereich.
 const BlockRegel = require('../../gemeinsam/blockieren');
+// Einstellungsfeedback 11.26, Kasten 6.7 (E16-6): Folgen/Angefragt/Gefolgt (Schema 150).
+const Folgen = require('../../gemeinsam/folgen');
 // Kästen 28/10.2 und 16: Community und Unterthema erstellen, Einladung (Schema 99).
 const Erstellen = require('../../gemeinsam/erstellen');
 const Telefon = require('../../gemeinsam/telefon');
@@ -157,13 +159,76 @@ const handleUpdateProfile = handler('Profil ändern', async (client, nutzerId, a
  * auch einer Person, die man nie getroffen hat. Seit SUPABASE_SCHEMA_5.sql
  * gibt es dafür `follows`.
  */
+/*
+ * Einstellungsfeedback 11.26, Kasten 6.7 (E16-6): seit Schema 150 wird ein
+ * INSERT auf ein privates Profil zur Anfrage (`angenommen = false`, Auslöser
+ * folgen_vorgaben). Ob gefolgt oder angefragt, wird nach dem Schreiben aus der
+ * Datenbank zurückgelesen. `zustand`: 'folgen' | 'angefragt' | 'gefolgt';
+ * `folgt` nur bei angenommen. Gleicher Weg in app/lib/aktionen.ts (folgen).
+ */
 const handleFollowUser = handler('Folgen', async (client, nutzerId, zielId) => {
   if (zielId === nutzerId) return { ok: false, fehler: 'Sich selbst folgen geht nicht' };
-  const gesetzt = await umschalten(client, 'follows', {
-    follower_id: nutzerId,
-    followee_id: zielId,
-  });
-  return { ok: true, folgt: gesetzt };
+  const zeileLesen = () =>
+    client.from('follows').select('angenommen').eq('follower_id', nutzerId).eq('followee_id', zielId).maybeSingle();
+
+  const { data: vorhanden, error: fehlerLesen } = await zeileLesen();
+  if (fehlerLesen) throw fehlerLesen;
+  const vorher = Folgen.ausZeile(vorhanden);
+
+  if (vorhanden) {
+    // Entfolgen oder Anfrage zurückziehen — mit Zählung, ein verbotenes
+    // DELETE meldet unter RLS sonst Erfolg.
+    const { error, count } = await client
+      .from('follows')
+      .delete({ count: 'exact' })
+      .eq('follower_id', nutzerId)
+      .eq('followee_id', zielId);
+    if (error) throw error;
+    if (!count) throw new Error('Das ließ sich gerade nicht entfernen. Bitte versuch es noch einmal.');
+    return { ok: true, folgt: false, zustand: 'folgen', vorher };
+  }
+
+  const { data, error } = await client
+    .from('follows')
+    .insert({ follower_id: nutzerId, followee_id: zielId })
+    .select('angenommen')
+    .maybeSingle();
+  // 23505 = Zeile gab es schon (zwei Klicks gleichzeitig). Kein Fehlerfall.
+  if (error && error.code !== '23505') throw error;
+  let zustand = data ? Folgen.ausZeile(data) : null;
+  if (!zustand) {
+    const { data: danach, error: fehlerDanach } = await zeileLesen();
+    if (fehlerDanach) throw fehlerDanach;
+    zustand = Folgen.ausZeile(danach);
+  }
+  return { ok: true, folgt: zustand === 'gefolgt', zustand, vorher };
+});
+
+/** Kasten 6.7 (E16-6): Folgeanfrage an mich annehmen (folgeanfrage_annehmen, Schema 150). */
+const handleFolgeanfrageAnnehmen = handler('Folgeanfrage annehmen', async (client, nutzerId, vonId) => {
+  const { data, error } = await client.rpc('folgeanfrage_annehmen', { p_von: vonId });
+  if (error) {
+    if (Folgen.fehltSchema(error)) return { ok: false, fehler: 'Folgeanfragen gehen erst nach dem Datenbank-Update.' };
+    throw error;
+  }
+  if (data !== true) return { ok: false, fehler: 'Diese Folgeanfrage gibt es nicht mehr' };
+  return { ok: true };
+});
+
+/**
+ * Kasten 6.7 (E16-6): Folgeanfrage ablehnen — die gefolgte Person löscht die
+ * Zeile (Regel „Follower entfernen", Schema 150). Null Zeilen = Fehler.
+ */
+const handleFolgeanfrageAblehnen = handler('Folgeanfrage ablehnen', async (client, nutzerId, vonId) => {
+  const { error, count } = await client
+    .from('follows')
+    .delete({ count: 'exact' })
+    .eq('follower_id', vonId)
+    .eq('followee_id', nutzerId)
+    .eq('angenommen', false);
+  if (error) throw error;
+  if (!count) return { ok: false, fehler: 'Diese Folgeanfrage gibt es nicht mehr' };
+  return { ok: true };
 });
 
 const handleAcceptContactRequest = handler(
@@ -3256,6 +3321,8 @@ module.exports = {
   handleEinladungAnnehmen,
   handleUpdateProfile,
   handleFollowUser,
+  handleFolgeanfrageAnnehmen,
+  handleFolgeanfrageAblehnen,
   handleAcceptContactRequest,
   handleChatAction,
   handleLeaveChat,

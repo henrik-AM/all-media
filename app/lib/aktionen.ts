@@ -70,6 +70,8 @@ const SammlungRegel = require('../../gemeinsam/sammlungen') as typeof import('..
 const Zahlung = require('../../gemeinsam/zahlung') as typeof import('../../gemeinsam/zahlung');
 // Kasten 25: @-Markierungen — dieselbe Erkennung wie Website und Datenbank.
 const MarkierungRegel = require('../../gemeinsam/markierung') as typeof import('../../gemeinsam/markierung');
+// Einstellungsfeedback 11.26, Kasten 6.7 (E16-6): Folgen/Angefragt/Gefolgt (Schema 150).
+const FolgeRegel = require('../../gemeinsam/folgen') as typeof import('../../gemeinsam/folgen');
 
 /**
  * Eine Zeile, die es entweder gibt oder nicht — Like, Speichern, Folgen.
@@ -132,12 +134,84 @@ export function beitragshinweis(client: SupabaseClient, ichId: string, beitragId
   return umschalten(client, 'post_notify', { post_id: beitragId, user_id: ichId });
 }
 
-/** Einer Person folgen oder nicht mehr folgen. */
-export async function folgen(client: SupabaseClient, ichId: string, zielId: string) {
+/**
+ * Einer Person folgen, eine Folgeanfrage zurückziehen oder entfolgen.
+ *
+ * Einstellungsfeedback 11.26, Kasten 6.7 (E16-6): seit Schema 150 wird ein
+ * INSERT auf ein privates Profil zur Anfrage (`angenommen = false`, gesetzt
+ * vom Auslöser folgen_vorgaben). Ob gefolgt oder angefragt, steht deshalb
+ * erst nach dem Schreiben fest — der Wert wird aus der Datenbank
+ * zurückgelesen, nicht geraten. Gibt den Zustand danach zurück:
+ * 'folgen' (keine Zeile), 'angefragt' oder 'gefolgt'. Gleicher Weg in
+ * web/server/sync-handlers.js (handleFollowUser).
+ */
+export async function folgen(
+  client: SupabaseClient,
+  ichId: string,
+  zielId: string
+): Promise<import('../../gemeinsam/folgen').FolgeZustand> {
   // Sich selbst zu folgen wäre eine Zeile, die niemand je sehen will — und
   // die Datenbank ließe sie durch.
   if (zielId === ichId) throw new Error('Sich selbst folgen geht nicht');
-  return umschalten(client, 'follows', { follower_id: ichId, followee_id: zielId });
+  const zeileLesen = () =>
+    client.from('follows').select('angenommen').eq('follower_id', ichId).eq('followee_id', zielId).maybeSingle();
+
+  const { data: vorhanden, error: fehlerLesen } = await zeileLesen();
+  if (fehlerLesen) throw fehlerLesen;
+
+  if (vorhanden) {
+    // Entfolgen oder Anfrage zurückziehen. count: ein verbotenes DELETE
+    // löscht unter RLS still null Zeilen und meldet trotzdem Erfolg.
+    const { error, count } = await client
+      .from('follows')
+      .delete({ count: 'exact' })
+      .eq('follower_id', ichId)
+      .eq('followee_id', zielId);
+    if (error) throw error;
+    if ((count ?? 0) === 0) throw new Error('Zeile in follows liess sich nicht entfernen');
+    return 'folgen';
+  }
+
+  const { data, error } = await client
+    .from('follows')
+    .insert({ follower_id: ichId, followee_id: zielId })
+    .select('angenommen')
+    .maybeSingle();
+  // 23505 = die Zeile gab es schon (zweimal schnell getippt). Kein Fehlerfall.
+  if (error && error.code !== '23505') throw error;
+  if (data) return FolgeRegel.ausZeile(data as any);
+  const { data: danach, error: fehlerDanach } = await zeileLesen();
+  if (fehlerDanach) throw fehlerDanach;
+  return FolgeRegel.ausZeile(danach as any);
+}
+
+/**
+ * Kasten 6.7 (E16-6): eine an mich gerichtete Folgeanfrage annehmen
+ * (folgeanfrage_annehmen, Schema 150 — nur die angefragte Person).
+ */
+export async function folgeanfrageAnnehmen(client: SupabaseClient, _ichId: string, vonId: string): Promise<void> {
+  const { data, error } = await client.rpc('folgeanfrage_annehmen', { p_von: vonId });
+  if (error) {
+    if (FolgeRegel.fehltSchema(error)) throw new Error('Folgeanfragen gehen erst nach dem Datenbank-Update.');
+    throw error;
+  }
+  if (data !== true) throw new Error('Diese Folgeanfrage gibt es nicht mehr');
+}
+
+/**
+ * Kasten 6.7 (E16-6): eine Folgeanfrage ablehnen — die gefolgte Person darf
+ * die Zeile löschen (Regel „Follower entfernen“, Schema 150). Mit Zählung:
+ * null gelöschte Zeilen sind ein Fehler, kein Erfolg.
+ */
+export async function folgeanfrageAblehnen(client: SupabaseClient, ichId: string, vonId: string): Promise<void> {
+  const { error, count } = await client
+    .from('follows')
+    .delete({ count: 'exact' })
+    .eq('follower_id', vonId)
+    .eq('followee_id', ichId)
+    .eq('angenommen', false);
+  if (error) throw error;
+  if ((count ?? 0) === 0) throw new Error('Diese Folgeanfrage gibt es nicht mehr');
 }
 
 /**

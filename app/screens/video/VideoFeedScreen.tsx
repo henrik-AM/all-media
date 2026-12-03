@@ -1,3 +1,5 @@
+// Einstellungsfeedback 11.26, Kasten 6.7 (E16-6): Folgen/Angefragt/Gefolgt.
+const FolgeRegel = require('../../../gemeinsam/folgen') as typeof import('../../../gemeinsam/folgen');
 const Einzelbeitrag = require('../../../gemeinsam/einzelbeitrag') as typeof import('../../../gemeinsam/einzelbeitrag');
 import * as Reel from '../../../gemeinsam/reel';
 import { reaktion } from '../../../gemeinsam/rang';
@@ -74,7 +76,7 @@ export const VideoFeedScreen = ({
   // Schreibt wirklich in die Datenbank — siehe lib/useAktionen.ts.
   const aktion = useAktionen(onNotice);
   // Eigene Reels stehen oben im Feed.
-  const { eigeneVideos, geteiltZaehler, folgtPerson, folgenUmschalten } = useProfil();
+  const { eigeneVideos, geteiltZaehler, folgeZustand, folgenUmschalten } = useProfil();
   const [videos, setVideos] = useState<Video[]>(alleVideos);
 
   // Nachziehen, sobald die Videos aus der Datenbank da sind — der
@@ -503,16 +505,15 @@ export const VideoFeedScreen = ({
                   trotzdem "Folgen". Jetzt dieselbe Stelle wie in Home -
                   folgenUmschalten schreibt selbst in die Datenbank. */}
               <Druck
-                style={[styles.follow, folgtPerson(item.userId) && styles.followAn]}
+                style={[styles.follow, FolgeRegel.leise(folgeZustand(item.userId)) && styles.followAn]}
                 onPress={() => {
-                  const jetzt = folgenUmschalten(item.userId);
-                  onNotice(
-                    jetzt ? `Du folgst ${author?.name}` : `${author?.name} nicht mehr gefolgt`
-                  );
+                  // Kasten 6.7 (E16-6): Meldung nach der Antwort der Datenbank
+                  // (privat → „Folgeanfrage gesendet").
+                  folgenUmschalten(item.userId, onNotice);
                 }}
               >
                 <Text style={styles.followText}>
-                  {folgtPerson(item.userId) ? 'Gefolgt' : 'Folgen'}
+                  {FolgeRegel.knopfText(folgeZustand(item.userId))}
                 </Text>
               </Druck>
               <Druck

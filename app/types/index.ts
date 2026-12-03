@@ -268,6 +268,8 @@ export interface Profile {
   followers: number;
   following: number;
   isFollowing: boolean;
+  /** Einstellungsfeedback 11.26, Kasten 6.7 (E16-6): meine Folgeanfrage ist offen (Schema 150). */
+  angefragt?: boolean;
   highlights: string[];
   /** Nur beim eigenen Profil gefüllt (Prototyp „VP + Playlists"). */
   playlists?: string[];
@@ -611,6 +613,9 @@ export type MitteilungArt =
   // Kasten 28/15.4 (Schema 98): Befreunden unter Communitys.
   | 'freund_anfrage'
   | 'freund_ok'
+  // Einstellungsfeedback 11.26, Kasten 6.7 (E16-6): Folgeanfrage an ein privates Profil (Schema 150).
+  | 'folge_anfrage'
+  | 'folge_ok'
   | 'instant';
 
 export type MitteilungsBereich = 'videos' | 'communities';

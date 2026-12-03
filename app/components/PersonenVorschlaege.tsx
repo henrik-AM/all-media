@@ -58,7 +58,7 @@ export const PersonenVorschlaege = ({ bereich, onOpenProfile, onNotice }: Props)
   // `geladen` ändert sich bei jedem (Neu-)Laden der Daten — dann auch hier
   // neu fragen, etwa nach dem Herunterziehen.
   const { ichId, geladen } = useDaten();
-  const { folgtPerson, folgenUmschalten } = useProfil();
+  const { folgeZustand, folgenUmschalten } = useProfil();
   const { einstellungen, wert, setzen } = useEinstellungen();
   const [liste, setListe] = useState<Vorschlag[]>([]);
   const [fragtGerade, setFragtGerade] = useState(false);
@@ -113,8 +113,10 @@ export const PersonenVorschlaege = ({ bereich, onOpenProfile, onNotice }: Props)
     wegnehmen(v.id);
     // Die vorhandene Folgen-Aktion. Sie schaltet um — folgt man (auf einem
     // anderen Gerät) schon, darf sie nicht entfolgen.
-    if (!folgtPerson(v.id)) folgenUmschalten(v.id);
-    onNotice(`Du folgst ${v.name}`);
+    // Kasten 6.7 (E16-6): auch eine offene Anfrage darf nicht zurückgezogen
+    // werden. Die Meldung („Folgeanfrage gesendet" bei privaten Profilen)
+    // kommt nach der Antwort der Datenbank.
+    if (folgeZustand(v.id) === 'folgen') folgenUmschalten(v.id, onNotice);
     // Nachladen, damit die Reihe wieder voll wird.
     setTimeout(laden, 800);
   };
@@ -136,7 +138,7 @@ export const PersonenVorschlaege = ({ bereich, onOpenProfile, onNotice }: Props)
 
   // Wem man inzwischen anderswo gefolgt ist (Knopf am Beitrag), der fällt
   // sofort heraus — nicht erst beim nächsten Laden.
-  const sichtbar = liste.filter((v) => !folgtPerson(v.id));
+  const sichtbar = liste.filter((v) => folgeZustand(v.id) === 'folgen');
   const fragen = abgleich === '';
   if (!sichtbar.length && !fragen) return null;
 

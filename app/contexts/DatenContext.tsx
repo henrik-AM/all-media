@@ -46,6 +46,8 @@ const LEER: AlleDaten = {
   friendPins: [],
   mitteilungen: [],
   gefolgt: [],
+  angefragt: [],
+  folgeanfragen: [],
   blockiert: [],
   blockiertIn: {},
   stummgeschaltet: [],
