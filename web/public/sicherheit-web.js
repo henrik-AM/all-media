@@ -724,7 +724,8 @@
     e.preventDefault();
     e.stopPropagation();
     const name = b.dataset.erklaerung;
-    const text = name === 'Kontakte abgleichen' ? S.INFO.kontakteAbgleich : name === 'Bildschirmsperre' ? S.INFO.bildschirmsperre : '';
+    // Einstellungsfeedback 11.26, Kasten 6.7 (E16-6): „Privates Profil“ (gemeinsam/folgen.js).
+    const text = name === 'Kontakte abgleichen' ? S.INFO.kontakteAbgleich : name === 'Bildschirmsperre' ? S.INFO.bildschirmsperre : name === 'Privates Profil' ? window.Folgen?.ERKLAERUNG_PRIVAT || '' : '';
     if (!text) return;
     openSheet(name, `<div class="sheet__body"><p class="sheet__text" data-erklaerung-text>${esc(text)}</p></div>`, null, { schliessen: true });
   }, true);

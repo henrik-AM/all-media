@@ -3253,6 +3253,89 @@ async function folgenSenden(id, pfad) {
 }
 
 /**
+ * Kasten 6.7 (E16-6): eine Folgeanfrage an mich annehmen oder ablehnen.
+ * Gibt { ok } oder { ok: false, error } — die Meldung gehört dem Aufrufer.
+ */
+async function folgeanfrageEntscheiden(id, annehmen) {
+  const r = await fetch(`/api/folgeanfragen/${encodeURIComponent(id)}/${annehmen ? 'annehmen' : 'ablehnen'}`, { method: 'POST' })
+    .then((x) => x.json())
+    .catch(() => ({ ok: false, error: 'Das hat nicht geklappt' }));
+  if (!r?.ok) return { ok: false, error: r?.error || 'Das hat nicht geklappt' };
+  state.folgeanfragen = Array.isArray(r.folgeanfragen)
+    ? r.folgeanfragen
+    : (state.folgeanfragen || []).filter((x) => x !== id);
+  return { ok: true };
+}
+
+/*
+ * Einstellungsfeedback 11.26, Kasten 6.7 (E16-6): Folgeanfragen verwalten —
+ * Einstellungen → Videos und → Communitys, direkt unter „Privates Profil".
+ * Name, „Annehmen" (folgeanfrage_annehmen), „Ablehnen" (Zeile löschen).
+ * Fehler und Erfolg stehen im Blatt. Gegenstück: FolgeanfragenSheet in der App.
+ */
+function openFolgeanfragen() {
+  let meldung = null;
+  return openSheet(
+    'Folgeanfragen',
+    `<div class="sheet__body" data-folgeanfragen><div class="geheim-leer">Wird geladen …</div></div>`,
+    (sheet) => {
+      const body = sheet.querySelector('[data-folgeanfragen]');
+      const zeichnen = () => {
+        const ids = state.folgeanfragen || [];
+        const zeile = (id) => {
+          const u = state.users[id] || { name: 'Unbekannt', initials: '?', handle: '' };
+          return `<div class="item einst-zeile folgeanfrage" data-testid="folgeanfrage-zeile">
+            <span class="avatar avatar--40" style="background:${farbe(u.color)}">${esc(u.initials || '?')}</span>
+            <span class="item__label">${esc(u.name)}${u.handle ? `<span class="geheim-aktion__hinweis">${esc(u.handle)}</span>` : ''}</span>
+            <button class="joinbtn" data-anfrage-ja="${esc(id)}" aria-label="Folgeanfrage von ${esc(u.name)} annehmen" data-testid="folgeanfrage-annehmen">Annehmen</button>
+            <button class="joinbtn is-joined" data-anfrage-nein="${esc(id)}" aria-label="Folgeanfrage von ${esc(u.name)} ablehnen" data-testid="folgeanfrage-ablehnen">Ablehnen</button>
+          </div>`;
+        };
+        body.innerHTML =
+          (meldung ? `<div class="geheim-meldung ${meldung.ok ? 'is-gut' : ''}" role="${meldung.ok ? 'status' : 'alert'}">${esc(meldung.text)}</div>` : '') +
+          (ids.length
+            ? `<div class="einst-karte">${ids.map(zeile).join('')}</div>`
+            : `<div class="empty" data-testid="folgeanfragen-leer">${ICONS.person}<div class="empty__text">${esc(Folgen.LEER_ANFRAGEN)}</div></div>`) +
+          `<p class="einst-fuss geheim-hinweis">Angenommene Personen sehen deine Beiträge, Reposts und Storys. Abgelehnte erfahren davon nichts.</p>`;
+        body.querySelectorAll('[data-anfrage-ja], [data-anfrage-nein]').forEach((b) =>
+          b.addEventListener('click', async () => {
+            const annehmen = 'anfrageJa' in b.dataset;
+            const id = annehmen ? b.dataset.anfrageJa : b.dataset.anfrageNein;
+            b.closest('.folgeanfrage').querySelectorAll('button').forEach((k) => (k.disabled = true));
+            const r = await folgeanfrageEntscheiden(id, annehmen);
+            const name = state.users[id]?.name || 'der Person';
+            meldung = r.ok
+              ? { ok: true, text: annehmen ? `${name} folgt dir jetzt.` : `Anfrage von ${name} abgelehnt.` }
+              : { ok: false, text: r.error };
+            zeichnen();
+            if (state.area === 'settings') {
+              document.querySelectorAll('[data-setting="Folgeanfragen"]').forEach((z) => {
+                z.querySelector('.item__value')?.remove();
+                const n = (state.folgeanfragen || []).length;
+                if (n) z.querySelector('.item__label')?.insertAdjacentHTML('afterend', `<span class="item__value">${n}</span>`);
+              });
+            }
+          })
+        );
+      };
+      // Frisch holen — die Liste aus /api/bootstrap kann alt sein.
+      fetch('/api/folgeanfragen')
+        .then((x) => x.json())
+        .then((d) => {
+          if (!d?.ok) throw new Error(d?.error || 'Laden hat nicht geklappt');
+          for (const [id, p] of Object.entries(d.personen || {})) if (!state.users[id]) state.users[id] = p;
+          state.folgeanfragen = d.ids || [];
+        })
+        .catch((e) => {
+          meldung = { ok: false, text: e?.message || 'Die Folgeanfragen ließen sich gerade nicht laden.' };
+        })
+        .finally(zeichnen);
+    },
+    { schliessen: true }
+  );
+}
+
+/**
  * Follower- und Gefolgt-Liste einer Person.
  *
  * Bis zum 02.09.2026 las diese Funktion `state.users.followers` und
@@ -9457,7 +9540,9 @@ const SETTINGS = [
     id: 'videos',
     title: 'Videos',
     items: [
-      { label: 'Privates Profil', icon: 'lock', toggle: 'videoPrivate' },
+      { label: 'Privates Profil', icon: 'lock', toggle: 'videoPrivate', erklaerung: window.Folgen?.ERKLAERUNG_PRIVAT },
+      // Einstellungsfeedback 11.26, Kasten 6.7 (E16-6): offene Folgeanfragen an mein privates Profil.
+      { label: 'Folgeanfragen', icon: 'person', aktion: 'folgeanfragen' },
       // Q55 (Kasten 4.1): Spenden-PIN steht kontoweit unter Allgemein, hier nicht doppelt.
       { label: 'Insights', icon: 'compass', liste: 'insights' },
       { label: 'Enge Freunde', icon: 'people', aktion: 'engefreunde' },
@@ -9507,7 +9592,9 @@ const SETTINGS = [
     items: [
       { label: 'Spenden-PIN', icon: 'bookmark', aktion: 'spendencode' },
       { label: 'Nutzerstatus', icon: 'person', wahlKey: 'nutzerstatus', wahl: ['Aktiv', 'Beschäftigt', 'Unsichtbar'], standard: 'Aktiv' },
-      { label: 'Privates Profil', icon: 'lock', toggle: 'commPrivate' },
+      { label: 'Privates Profil', icon: 'lock', toggle: 'commPrivate', erklaerung: window.Folgen?.ERKLAERUNG_PRIVAT },
+      // Einstellungsfeedback 11.26, Kasten 6.7 (E16-6): dieselbe Liste wie unter Videos.
+      { label: 'Folgeanfragen', icon: 'person', aktion: 'folgeanfragen' },
       { label: 'Nachrichten erlaubt von', icon: 'chat', sichtbar: 'dm' },
       { label: 'Push-to-Talk Benachrichtigung', icon: 'mic', sichtbar: 'ptt' },
       { label: 'Gestummte Communitys', icon: 'mute', liste: 'stummeKanaele' },
@@ -9605,6 +9692,11 @@ const SCHALTER_STANDARD = {
 
 const schalterAn = (schluessel) => {
   const gespeichert = einstellungenLaden()[schluessel];
+  // Kasten 6.7 (E16-6): ohne gespeicherte Einstellung zeigt „Privates Profil"
+  // den echten Wert aus profiles.privat — beide Einträge denselben.
+  if (gespeichert === undefined && (schluessel === 'videoPrivate' || schluessel === 'commPrivate')) {
+    return Boolean(state.users?.me?.privat);
+  }
   if (gespeichert === undefined) return Boolean(SCHALTER_STANDARD[schluessel]);
   return gespeichert === 'an';
 };
@@ -10600,9 +10692,21 @@ async function einstellungSchreiben(punkt, wert, reihe, nr) {
   if (schluessel === 'videoPrivate' || schluessel === 'commPrivate') {
     const anderer = schluessel === 'videoPrivate' ? 'commPrivate' : 'videoPrivate';
     state.einstellungen[anderer] = wert;
-    document
-      .querySelectorAll(`[data-toggle="${anderer}"]`)
-      .forEach((b) => b.classList.toggle('is-on', wert === 'an'));
+    document.querySelectorAll(`[data-toggle="${anderer}"]`).forEach((b) => {
+      b.classList.toggle('is-on', wert === 'an');
+      b.setAttribute('aria-checked', String(wert === 'an'));
+    });
+    /*
+     * Kasten 6.7 (E16-6): profiles.privat ist geschrieben. Beim Wechsel auf
+     * öffentlich nimmt die Datenbank alle offenen Folgeanfragen an
+     * (folgeanfragen_bei_oeffentlich, Schema 150) — die Liste leert sich mit.
+     */
+    if (state.users?.me) state.users.me.privat = wert === 'an';
+    if (wert !== 'an') {
+      state.folgeanfragen = [];
+      document.querySelectorAll('[data-setting="Folgeanfragen"] .item__value').forEach((e) => e.remove());
+    }
+    toast(wert === 'an' ? 'Profil ist jetzt privat' : 'Profil ist jetzt öffentlich');
   }
 
   try {
@@ -11093,6 +11197,8 @@ function openEinstellung(punkt, nachher) {
   if (punkt.aktion === 'kontoLoeschen') return openKontoLoeschen();
   if (punkt.aktion === 'moderation') return state.istModerator ? openModeration() : toast(window.Meldung.grundText('nicht_erlaubt'));
   if (punkt.aktion === 'engefreunde') return openEngeFreunde();
+  // Kasten 6.7 (E16-6): offene Folgeanfragen an mein privates Profil.
+  if (punkt.aktion === 'folgeanfragen') return openFolgeanfragen();
 
   if (punkt.aktion === 'datenauskunft') return datenauskunftLaden();
   // Kasten E16-1.3: „Über All Media“ unter Hilfe — Fassung und ausgelieferter Stand.
@@ -11327,6 +11433,8 @@ function renderSettings() {
       ? window.Farbfilter.statusText(window.Farbfilter.lesen(einstellungenLaden()))
       : it.aktion === 'entsperrcode' && bz.stand
       ? (bz.stand.eigene_art === 'eigen' ? 'Eigener Code' : 'Spenden-PIN')
+      : it.aktion === 'folgeanfragen'
+      ? ((state.folgeanfragen || []).length ? String(state.folgeanfragen.length) : '')
       : '';
     return `<button class="item einst-zeile ${it.gefahr ? 'item--danger' : ''}" data-setting="${esc(it.label)}" data-abschnitt="${esc(sektionId)}">
       <span class="item__icon">${ICONS[it.icon]}</span>
@@ -14161,7 +14269,14 @@ async function openMitteilungen(bereich) {
         <span class="mitt__zeit">${esc(m.zeit)}</span>
       </button>
       ${
-        m.art === 'freund_anfrage'
+        // Kasten 6.7 (E16-6): Folgeanfrage an mein privates Profil — gleich in
+        // der App (MitteilungenSheet, folgeEntscheiden).
+        m.art === 'folge_anfrage'
+          ? `<div class="mitt__knoepfe">
+               <button class="joinbtn" data-folge-ja="${m.userId}" aria-label="Folgeanfrage annehmen" data-testid="folgeanfrage-annehmen">Annehmen</button>
+               <button class="joinbtn is-joined" data-folge-nein="${m.userId}" aria-label="Folgeanfrage ablehnen" data-testid="folgeanfrage-ablehnen">Ablehnen</button>
+             </div>`
+          : m.art === 'freund_anfrage'
           ? `<div class="mitt__knoepfe">
                <button class="joinbtn" data-freund-ja="${m.userId}" data-freund-mitt="${m.id}" aria-label="Freundschaftsanfrage annehmen">Annehmen</button>
                <button class="joinbtn is-joined" data-freund-nein="${m.userId}" data-freund-mitt="${m.id}" aria-label="Freundschaftsanfrage ablehnen">Ablehnen</button>
@@ -14220,6 +14335,24 @@ async function openMitteilungen(bereich) {
           b.closest('li').remove();
           await mitteilungenZaehlen();
           toast(annehmen ? 'Ihr seid jetzt befreundet' : 'Freundschaftsanfrage abgelehnt');
+        })
+      );
+
+      sheet.querySelectorAll('[data-folge-ja], [data-folge-nein]').forEach((b) =>
+        b.addEventListener('click', async (e) => {
+          e.stopPropagation();
+          const annehmen = 'folgeJa' in b.dataset;
+          const id = annehmen ? b.dataset.folgeJa : b.dataset.folgeNein;
+          const knoepfe = b.closest('li').querySelectorAll('.mitt__knoepfe button');
+          knoepfe.forEach((k) => (k.disabled = true));
+          const r = await folgeanfrageEntscheiden(id, annehmen);
+          if (!r.ok) {
+            knoepfe.forEach((k) => (k.disabled = false));
+            return toast(r.error);
+          }
+          b.closest('li').remove();
+          await mitteilungenZaehlen();
+          toast(annehmen ? 'Folgeanfrage angenommen' : 'Folgeanfrage abgelehnt');
         })
       );
 
