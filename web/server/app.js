@@ -166,6 +166,12 @@ app.use(
 app.use(express.json({ limit: '2mb' }));
 app.use(express.static(path.join(__dirname, '..', 'public')));
 
+// Vor künftigen /<handle>-Sammelrouten: Recovery für Website UND App.
+app.get('/reset-password', (_req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.sendFile(path.join(__dirname, '..', 'public', 'reset-password.html'));
+});
+
 /*
  * `gemeinsam/` liegt eine Ebene ueber `web/` und faellt deshalb nicht unter
  * die Statik oben. Der Browser braucht von dort zwei Dateien: `tweetnacl.js`
