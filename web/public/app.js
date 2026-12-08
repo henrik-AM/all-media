@@ -15386,11 +15386,13 @@ async function geteiltesZielOeffnen() {
   const fehlt = ziel.art === 'profil' ? TeilenLinks.TEXTE.profilFehlt : TeilenLinks.TEXTE.storyFehlt;
   try {
     if (ziel.art === 'profil') {
-      const res = await api('/api/teilen/profil/' + encodeURIComponent(ziel.id));
+      const antwort = await fetch('/api/teilen/profil/' + encodeURIComponent(ziel.id));
+      const res = antwort.ok ? await antwort.json() : {};
       if (!res.id) return toast(fehlt);
       return await openProfile(res.id, 'oeffentlich');
     }
-    const res = await api('/api/teilen/story/' + encodeURIComponent(ziel.id));
+    const antwort = await fetch('/api/teilen/story/' + encodeURIComponent(ziel.id));
+    const res = antwort.ok ? await antwort.json() : {};
     if (!res.story) return toast(fehlt);
     return openStory(ziel.id, { liste: [res.story] });
   } catch {
