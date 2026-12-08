@@ -463,22 +463,25 @@ async function teilD() {
     await seite.click('.sheet [data-sheet-close]');
     pruefe('Keine Seitenfehler', fehler.length === 0, fehler.join(' | '));
   } finally {
-    if (geheim) {
-      // Notfall: Faktor über die API entfernen.
-      const { createClient } = require('@supabase/supabase-js');
-      const c = createClient(process.env.EXPO_PUBLIC_SUPABASE_URL, process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY, { auth: { persistSession: false } });
-      const an = await pruefAnmelden(c, { email: K.pruef, password: PRUEFKONTO_PASS });
-      if (an.error) throw new Error(an.error.message);
-      const { data } = await c.auth.mfa.listFactors();
-      for (const f of data?.all || []) {
-        await c.auth.mfa.challengeAndVerify({ factorId: f.id, code: await frischerCode(geheim).catch(() => totp(geheim)) }).catch(() => null);
-        await c.auth.mfa.unenroll({ factorId: f.id }).catch(() => null);
+    try {
+      if (geheim) {
+        // Notfall: Faktor über die API entfernen.
+        const { createClient } = require('@supabase/supabase-js');
+        const c = createClient(process.env.EXPO_PUBLIC_SUPABASE_URL, process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY, { auth: { persistSession: false } });
+        const an = await pruefAnmelden(c, { email: K.pruef, password: PRUEFKONTO_PASS });
+        if (an.error) throw new Error(an.error.message);
+        const { data } = await c.auth.mfa.listFactors();
+        for (const f of data?.all || []) {
+          await c.auth.mfa.challengeAndVerify({ factorId: f.id, code: await frischerCode(geheim).catch(() => totp(geheim)) }).catch(() => null);
+          await c.auth.mfa.unenroll({ factorId: f.id }).catch(() => null);
+        }
+        const rest = await c.auth.mfa.listFactors();
+        pruefe('Notfall-Aufräumen: kein Faktor bleibt', !(rest.data?.all || []).length);
+        await c.auth.signOut({ scope: 'local' }).catch(() => null);
       }
-      const rest = await c.auth.mfa.listFactors();
-      pruefe('Notfall-Aufräumen: kein Faktor bleibt', !(rest.data?.all || []).length);
-      await c.auth.signOut({ scope: 'local' }).catch(() => null);
+    } finally {
+      await browser.close();
     }
-    await browser.close();
   }
 }
 

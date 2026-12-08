@@ -97,8 +97,7 @@ async function main() {
   }
 
   // ------------------------------------------------------------ Anmelden --
-  const anmeldung = await tokenHolen(KONTO.email, KONTO.passwort);
-  const sitzung = anmeldung;
+  const sitzung = await tokenHolen(KONTO.email, KONTO.passwort);
   const token = sitzung.access_token;
   pruefe('Testkonto angemeldet', Boolean(token), sitzung.error_description || '');
   if (!token) process.exit(1);

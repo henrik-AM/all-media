@@ -67,8 +67,7 @@ async function main() {
 
   console.log('\nSammlungen');
 
-  const anmeldung = await tokenHolen(KONTO.email, KONTO.passwort);
-  const sitzung = anmeldung;
+  const sitzung = await tokenHolen(KONTO.email, KONTO.passwort);
   const token = sitzung.access_token;
   const ichId = sitzung.user?.id;
   pruefe('Testkonto angemeldet', Boolean(token && ichId), sitzung.error_description || '');

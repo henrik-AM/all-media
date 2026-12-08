@@ -302,8 +302,7 @@ async function fotosBauen(nachweise) {
 /* -------------------------------------------------------------- Hochladen */
 
 async function anmelden() {
-  const antwort = await tokenHolen(KONTO, PASSWORT);
-  const daten = antwort;
+  const daten = await tokenHolen(KONTO, PASSWORT);
   if (!daten.access_token) throw new Error('Anmeldung fehlgeschlagen: ' + JSON.stringify(daten).slice(0, 200));
   return daten.access_token;
 }

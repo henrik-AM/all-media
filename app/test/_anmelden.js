@@ -21,7 +21,8 @@
  * DREI REGELN GEGEN GRÜN AUS FALSCHEM GRUND
  *
  *  1. Der Admin-Schlüssel geht nur in den EINEN Aufruf
- *     POST /auth/v1/token?grant_type=password — nirgends sonst hin.
+ *     POST /auth/v1/token?grant_type=password (Browser auch /signup).
+ *     Alle anderen Endpunkte und Folgeaufrufe bleiben beim anon-Schlüssel.
  *  2. Danach arbeitet der Lauf mit einem Client, der den ANON-Schlüssel
  *     trägt, und übernimmt die Sitzung per setSession. Ein Client mit
  *     Admin-Schlüssel würde bei fehlender Sitzung still an RLS vorbeilesen.
@@ -89,6 +90,7 @@ async function tokenHolen(email, passwort, { abruf = fetch } = {}) {
   const antwort = await abruf(`${adresse}/auth/v1/token?grant_type=password`, {
     method: 'POST',
     headers: kopf,
+    redirect: 'error',
     body: JSON.stringify({ email, password: passwort }),
   });
   const daten = await antwort.json().catch(() => ({}));
@@ -190,6 +192,7 @@ async function seiteAuthUmleiten(page, { abruf = fetch } = {}) {
        (url.pathname === '/auth/v1/token' && url.searchParams.get('grant_type') === 'password'));
     if (!erlaubt) return route.fallback();
     try {
+      if (request.headers().apikey !== ANON()) throw new Error('Browser-Client trägt nicht den anon-Schlüssel');
       const antwort = await abruf(url.href, {
         method: 'POST', headers: pruefKopf(ANON()), body: request.postData(),
         redirect: 'error', // Geheimnis nie an ein Weiterleitungsziel schicken.
