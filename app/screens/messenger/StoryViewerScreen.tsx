@@ -340,14 +340,22 @@ export const StoryViewerScreen = ({
           <Ionicons name="arrow-back" size={24} color={colors.white} />
         </Druck>
         <Avatar id={current.userId} name={person?.name ?? current.name} size={sizes.avatarSm} />
-        <View style={styles.who}>
+        <Druck
+          style={styles.who}
+          disabled={istEigene || !onOpenProfile}
+          accessibilityLabel="Autorenprofil öffnen"
+          onPress={() => {
+            onClose();
+            onOpenProfile?.(current.userId);
+          }}
+        >
           <Text style={styles.name} numberOfLines={1}>
             {istEigene ? (highlight ? 'Dein Highlight' : 'Deine Story') : person?.name ?? current.name}
           </Text>
           <Text style={styles.time} numberOfLines={1} testID={highlight ? 'highlight-kopf' : undefined}>
             {highlight ? `${highlight.name} · ${alter()}` : alter()}
           </Text>
-        </View>
+        </Druck>
         <Druck
           onPress={() => {
             // Zeit anhalten, solange das Blatt offen ist - sonst laeuft die

@@ -209,7 +209,7 @@ export const StoryOptionenSheet = ({ story, eigene, onClose, onDelete, onNotice 
     if (key === 'sichtbar') return setSichtOffen(true);
     if (key === 'highlight') return setHighlightSchritt(true);
     if (key === 'link') {
-      onNotice(TeilenLinks.storyLink(story.id));
+      onNotice(TeilenLinks.storyLink(story.id) || TeilenLinks.TEXTE.storyFehlt);
       return onClose();
     }
     if (key === 'stumm') {

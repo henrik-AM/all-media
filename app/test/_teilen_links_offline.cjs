@@ -1,11 +1,12 @@
 /** Offline-Abnahme: echte Express-Routen + echte Website, nur lokale Attrappen.
- * Keine .env, kein Supabase-Netz, keine echten Konten. Port 3303.
+ * Keine .env, kein Supabase-Netz, keine echten Konten. Port 3304.
  */
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path');
+const L = require('../../gemeinsam/teilen-links');
 const { chromium } = require('playwright-core');
 const { attrappe, bestand } = require('./_attrappe');
-const W = path.resolve(__dirname, '../..'), origin = 'http://127.0.0.1:3303';
+const W = path.resolve(__dirname, '../..'), origin = 'http://127.0.0.1:3304';
 const A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', B = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const out = path.join(W, 'pruefbelege/domain-teilen');
 fs.mkdirSync(out, { recursive: true });
@@ -40,7 +41,7 @@ let server, browser, n = 0;
 function ok(b, text) { assert.ok(b, text); n++; console.log('PASS ' + text); }
 const get = (p, auth = false) => fetch(origin + p, { redirect: 'manual', headers: auth ? { Authorization: 'Bearer offline' } : {} });
 (async () => {
-  server = await new Promise(resolve => { const s = app.listen(3303, '127.0.0.1', () => resolve(s)); });
+  server = await new Promise(resolve => { const s = app.listen(3304, '127.0.0.1', () => resolve(s)); });
   const haupt = await (await get('/')).text();
   for (const p of ['/anna', '/frei.erfunden', '/story/' + A, '/story/' + B]) {
     const r = await get(p); ok(r.status === 200 && await r.text() === haupt, p + ' bytegleich Hauptseite');
@@ -67,23 +68,32 @@ const get = (p, auth = false) => fetch(origin + p, { redirect: 'manual', headers
   }
   ok(dbAufrufe.some(x => x.tabelle === 'profiles' && x.filter.handle === '@anna'), 'Exakter Handle ohne Namenssuche');
   const vorher = dbAufrufe.length;
-  await get('/api/teilen/profil/api', true); await get('/api/teilen/story/ungueltig', true);
+  await get('/api/teilen/profil/a..b', true); await get('/api/teilen/story/ungueltig', true);
   ok(dbAufrufe.length === vorher, 'Ungültige API-Ziele vor Datenbank abgewiesen');
   browser = await chromium.launch({ args: ['--disable-background-networking'] });
   const ctx = await browser.newContext({ viewport: { width: 430, height: 900 }, serviceWorkers: 'block' });
   const page = await ctx.newPage();
+  // Playwright 1.62 abortiert mit Interception ALLE URLs mit Ende /favicon.ico
+  // (coreBundle requestStarted/_isFavicon), auch echte API-Fetches. Nur im Test
+  // einen bedeutungslosen Query ergänzen; HTTP der unveränderten API separat oben/unten prüfen.
+  await page.addInitScript(() => {
+    const original = window.fetch.bind(window);
+    window.fetch = (url, opts) => original(url === '/api/teilen/profil/favicon.ico' ? url + '?offline=1' : url, opts);
+  });
   const fehler = [], fremd = [];
   page.on('pageerror', e => { fehler.push(e.message); console.error('Browser:', e.message); });
   await page.route('**/*', route => {
     if (new URL(route.request().url()).origin !== origin) { fremd.push(route.request().url()); return route.abort(); }
     return route.continue();
   });
-  let angemeldet = true, verfuegbar = true;
+  let angemeldet = true, verfuegbar = true, autorVerfuegbar = true;
   const daten = bestand({ users: { me: { id: 'me', name: 'Offline Konto', handle: '@offline', initials: 'OK' },
     [B]: { id: B, name: 'Offline Profil', handle: '@anna', initials: 'OP' } } });
+  const handles = ['app.js', 'styles.css', 'manifest.webmanifest', 'index.html', 'favicon.ico', 'story', 'api', 'rechtabc', 'anna'];
+  const profilRouten = Object.fromEntries(handles.map(h => ['/api/teilen/profil/' + h, () => ({ id: verfuegbar ? B : null })]));
   const aufrufe = await attrappe(page, daten, {
-    '/api/teilen/profil/anna': () => ({ id: verfuegbar ? B : null }),
-    ['/api/profile/' + B]: { id: B, userId: B, name: 'Offline Profil', handle: '@anna', initials: 'OP', bio: 'Simuliertes Profil für die Offline-Abnahme.', grid: [], followers: 0, following: 0, posts: 0 },
+    ...profilRouten,
+    ['/api/profile/' + B]: () => autorVerfuegbar ? ({ id: B, userId: B, name: 'Offline Profil', handle: '@anna', initials: 'OP', bio: 'Simuliertes Profil für die Offline-Abnahme.', grid: [], followers: 0, following: 0, posts: 0 }) : ({}),
     ['/api/teilen/story/' + A]: () => ({ story: verfuegbar ? { id: A, userId: B, name: 'Offline', mediaType: 'image', caption: 'Offline Story', own: false } : null }),
   });
   // Später registrierte Route gewinnt; simuliert nur den Anmeldestatus.
@@ -92,6 +102,33 @@ const get = (p, auth = false) => fetch(origin + p, { redirect: 'manual', headers
   await page.getByText('Offline Profil', { exact: true }).first().waitFor();
   ok(new URL(page.url()).pathname === '/', 'Profilpfad öffnet öffentliches Profil und wird verbraucht');
   await page.screenshot({ animations: 'disabled', path: path.join(out, '01-profil.png'), fullPage: true });
+  for (const handle of handles) {
+    await page.evaluate(handle => {
+      window.kopien = [];
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async text => window.kopien.push(text) } });
+      openProfilOptionen({ id: 'offline', name: 'Kopiertest', handle });
+    }, handle);
+    await page.locator('[data-popt="link"]').click();
+    const kopien = await page.evaluate(() => window.kopien);
+    const fallback = ['app.js', 'styles.css', 'manifest.webmanifest', 'index.html', 'favicon.ico', 'story', 'api', 'rechtabc'].includes(handle);
+    const erwartet = 'https://all-media.app/' + (fallback ? '?profil=' + handle : handle);
+    ok(kopien.length === 1 && kopien[0] === erwartet, handle + ' tatsächlicher Kopierinhalt');
+    const url = new URL(kopien[0]);
+    const r = await get(url.pathname + url.search);
+    ok(r.status === 200 && await r.text() === haupt, handle + ' kopierter Link HTTP-Hauptseite');
+    modus = 'sichtbar';
+    ok((await (await get('/api/teilen/profil/' + handle, true)).json()).id === A, handle + ' registrierungsgültig in Ziel-API');
+    await page.goto(origin + url.pathname + url.search);
+    await page.getByText('Offline Profil', { exact: true }).first().waitFor();
+    ok(new URL(page.url()).pathname === '/' && !new URL(page.url()).search, handle + ' kopiertes Ziel im Browser geöffnet');
+  }
+  await page.evaluate(() => {
+    window.kopien = [];
+    openProfilOptionen({ id: 'offline', name: 'Ungültig', handle: 'a..b' });
+  });
+  await page.locator('[data-popt="link"]').click();
+  await page.getByText(L.TEXTE.profilFehlt, { exact: true }).waitFor();
+  ok((await page.evaluate(() => window.kopien)).length === 0, 'Ungültiger Handle kopiert nichts und meldet keinen Kopiererfolg');
   const vorherZiele = aufrufe.filter(x => x.pfad.startsWith('/api/teilen/')).length;
   angemeldet = false;
   await page.goto(origin + '/anna');
@@ -103,10 +140,24 @@ const get = (p, auth = false) => fetch(origin + p, { redirect: 'manual', headers
   await page.evaluate(() => bootstrap());
   await page.getByText('Offline Profil', { exact: true }).first().waitFor();
   ok(new URL(page.url()).pathname === '/', 'Nach simulierter Anmeldung weiter zum Profil');
+  delete daten.users[B];
   await page.goto(origin + '/story/' + A);
   await page.getByText('Offline Story', { exact: true }).waitFor();
   ok(new URL(page.url()).pathname === '/', 'Storypfad öffnet vorhandenen Storybetrachter');
   await page.screenshot({ animations: 'disabled', path: path.join(out, '03-story.png'), fullPage: true });
+  ok(await page.locator('.viewer__name').innerText() === 'Offline Profil', 'Fehlender Bootstrap-Autor nachgeladen: richtiger Name im Storykopf');
+  ok(await page.locator('.viewer__who').getAttribute('data-profile') === B, 'Storykopf enthält echte Autoren-ID');
+  ok(await page.evaluate(id => state.users[id]?.id === id && state.users[id]?.name === 'Offline Profil', B), 'Nachgeladener Autor in state.users');
+  await page.locator('.viewer__who').click();
+  await page.locator('#profMore').waitFor();
+  ok(await page.getByText('Offline Profil', { exact: true }).first().isVisible(), 'Storykopf öffnet das Autorenprofil');
+  await page.screenshot({ animations: 'disabled', path: path.join(out, '06-story-autor-profil.png'), fullPage: true });
+  autorVerfuegbar = false;
+  await page.goto(origin + '/story/' + A);
+  await page.getByText('Offline Story', { exact: true }).waitFor();
+  ok(await page.locator('.viewer__name').innerText() === 'Offline' && await page.locator('.viewer__who').getAttribute('data-profile') === B,
+    'Profilfehler: freigegebener Storyname und echte ID als Rückfall');
+  autorVerfuegbar = true;
   verfuegbar = false;
   for (const [p, text] of [['/anna', 'Dieses Profil ist nicht verfügbar.'], ['/story/' + A, 'Diese Story ist nicht verfügbar.']]) {
     await page.goto(origin + p);

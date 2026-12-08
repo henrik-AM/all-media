@@ -19,9 +19,10 @@ const { konten, PLAETZE } = require('./_kontenpool');
 const { pruefAnmelden, seiteAnmelden } = require('./_anmelden');
 const { PRUEFKONTO_PASS, TESTKONTO_PASS } = require('./_testpasswoerter');
 const L = require('../../gemeinsam/teilen-links');
+const { bestandSichern, aufraeumen } = require('./_teilen_links_bestand.cjs');
 const origin = 'http://127.0.0.1:3303';
 const paar = konten(), fest = PLAETZE[paar.platz];
-let browser, eigner, fremder, storyId, vorher, restaurieren = false, n = 0;
+let browser, eigner, fremder, storyId, vorher, hauptfehler, n = 0;
 function ok(b, text) { assert.ok(b, text); n++; console.log('PASS ' + text); }
 function daten(r, text) { assert.ok(!r.error, text); return r.data; }
 async function api(p, client) {
@@ -31,6 +32,9 @@ async function api(p, client) {
   return r.json();
 }
 async function stufe(wert) {
+  // Vor JEDEM Schreiben frisch lesen. Die erste Sicherung bleibt Restaurierungsziel.
+  const gesichert = await bestandSichern(eigner, fest.partnerId);
+  if (!vorher) vorher = gesichert;
   daten(await eigner.from('visibility_settings').upsert({ user_id: fest.partnerId, bereich: 'story', stufe: wert }, { onConflict: 'user_id,bereich' }), 'Story-Stufe setzen');
 }
 (async () => {
@@ -45,14 +49,13 @@ async function stufe(wert) {
     ok(a.user.id === fest.partnerId && b.user.id === fest.pruefId, 'Beide Identitäten stimmen');
     const profil = daten(await eigner.from('profiles').select('handle').eq('id', fest.partnerId).maybeSingle(), 'Eigenes Profil lesen');
     assert.ok(profil?.handle && L.profilLink(profil.handle), 'Partner braucht teilbaren Handle');
-    const pfad = new URL(L.profilLink(profil.handle)).pathname;
+    const url = new URL(L.profilLink(profil.handle));
+    const pfad = url.pathname + url.search;
     const haupt = await (await fetch(origin + '/')).text();
     ok(await (await fetch(origin + pfad)).text() === haupt && await (await fetch(origin + '/erfunden.' + randomUUID().slice(0, 8))).text() === haupt,
       'Bekanntes und unbekanntes Profil bytegleich vor Anmeldung');
     ok((await api('/api/teilen/profil/' + profil.handle.replace(/^@/, ''), fremder)).id === fest.partnerId,
       'Zweites Konto löst exakten Profilhandle auf');
-    vorher = daten(await eigner.from('visibility_settings').select('*').eq('user_id', fest.partnerId).eq('bereich', 'story').maybeSingle(), 'Sichtbarkeit sichern');
-    restaurieren = true;
     await stufe('alle');
     storyId = randomUUID();
     daten(await eigner.from('stories').insert({ id: storyId, user_id: fest.partnerId, caption: 'Prüflauf Teilen-Links', in_videos: true, in_messenger: true,
@@ -67,7 +70,7 @@ async function stufe(wert) {
     const context = await browser.newContext({ serviceWorkers: 'block' });
     const page = await context.newPage();
     await page.goto(origin + pfad);
-    ok(new URL(page.url()).pathname === pfad, 'Profilziel vor Anmeldung erhalten');
+    ok(new URL(page.url()).pathname + new URL(page.url()).search === pfad, 'Profilziel vor Anmeldung erhalten');
     const angemeldet = await seiteAnmelden(page, fest.pruef, PRUEFKONTO_PASS);
     ok(angemeldet.ok, 'Browser mit Prüfhelfer angemeldet');
     await page.evaluate(() => bootstrap());
@@ -76,25 +79,13 @@ async function stufe(wert) {
     await page.goto(origin + '/story/' + storyId);
     await page.getByText(L.TEXTE.storyFehlt, { exact: true }).waitFor({ timeout: 20000 });
     ok(true, 'Unsichtbare Story öffnet auch im Browser keinen Betrachter');
+  } catch (e) {
+    hauptfehler = e;
   } finally {
-    await browser?.close();
-    const probleme = [];
-    if (eigner && storyId) {
-      const r = await eigner.from('stories').delete().eq('id', storyId).eq('user_id', fest.partnerId);
-      if (r.error) probleme.push('Story löschen');
-      const rest = await eigner.from('stories').select('id').eq('id', storyId);
-      if (rest.error || rest.data?.length) probleme.push('Story-Restprüfung');
-    }
-    if (eigner && restaurieren) {
-      const q = eigner.from('visibility_settings');
-      const r = vorher ? await q.upsert(vorher, { onConflict: 'user_id,bereich' }) : await q.delete().eq('user_id', fest.partnerId).eq('bereich', 'story');
-      if (r.error) probleme.push('Sichtbarkeit restaurieren');
-      const neu = await eigner.from('visibility_settings').select('*').eq('user_id', fest.partnerId).eq('bereich', 'story').maybeSingle();
-      if (neu.error || JSON.stringify(neu.data) !== JSON.stringify(vorher)) probleme.push('Sichtbarkeit-Restprüfung');
-    }
-    await eigner?.auth.signOut({ scope: 'local' }); await fremder?.auth.signOut({ scope: 'local' });
-    assert.equal(probleme.length, 0, 'Aufräumen fehlgeschlagen: ' + probleme.join(', '));
-    console.log('Aufräumen geprüft: Story entfernt, Sichtbarkeit wiederhergestellt.');
+    const probleme = await aufraeumen({ browser, eigner, fremder, userId: fest.partnerId, storyId, vorher });
+    const meldungen = [...(hauptfehler ? [hauptfehler.message] : []), ...(probleme.length ? ['Aufräumen fehlgeschlagen: ' + probleme.join(', ')] : [])];
+    if (meldungen.length) throw new Error(meldungen.join('; '));
+    console.log('Aufräumen geprüft: Story entfernt; Sichtbarkeit, Profil und alle Story-Schalter exakt wiederhergestellt.');
   }
   console.log(n + '/' + n + ' Live-Prüfungen bestanden. Simulator separat abnehmen.');
-})().catch(() => { console.error('FEHLER: Live-Abnahme unvollständig; Manager muss fehlende PASS-Zeile und Aufräumen prüfen.'); process.exitCode = 1; });
+})().catch(e => { console.error('FEHLER: ' + e.message); process.exitCode = 1; });

@@ -15394,6 +15394,19 @@ async function geteiltesZielOeffnen() {
     const antwort = await fetch('/api/teilen/story/' + encodeURIComponent(ziel.id));
     const res = antwort.ok ? await antwort.json() : {};
     if (!res.story) return toast(fehlt);
+    const autorId = res.story.userId;
+    if (autorId && !state.users[autorId]) {
+      // Außerhalb der Bootstrap-Liste (limit 500) über dieselbe RLS-Profilroute nachladen.
+      // Der freigegebene Storyname und die echte ID bleiben auch bei Profilfehlern brauchbar.
+      let autor;
+      try {
+        const profilAntwort = await fetch('/api/profile/' + encodeURIComponent(autorId));
+        if (profilAntwort.ok) autor = await profilAntwort.json();
+      } catch { /* Story bleibt mit dem bereits freigegebenen Namen sichtbar. */ }
+      state.users[autorId] = autor?.id === autorId ? autor : {
+        id: autorId, name: res.story.name || '?', initials: (res.story.name || '?').slice(0, 2)
+      };
+    }
     return openStory(ziel.id, { liste: [res.story] });
   } catch {
     toast(fehlt);
@@ -15464,6 +15477,7 @@ function openProfilOptionen(profile, aktualisiert) {
           if (was === 'link') {
             close();
             const adresse = TeilenLinks.profilLink(profile.handle);
+            if (!adresse) return toast(TeilenLinks.TEXTE.profilFehlt);
             try {
               await navigator.clipboard.writeText(adresse);
               return toast('Link kopiert');
@@ -16210,6 +16224,7 @@ async function openStoryOptionen(story, danach) {
 
           if (was === 'link') {
             const adresse = TeilenLinks.storyLink(story.id);
+            if (!adresse) return toast(TeilenLinks.TEXTE.storyFehlt);
             try {
               await navigator.clipboard.writeText(adresse);
               toast('Link kopiert');
@@ -23651,6 +23666,14 @@ function openStory(storyId, { bereich, ersatz, liste: eigeneListe, highlight = n
   };
 
   $('#storyClose').addEventListener('click', storyZu);
+  // Kopf folgt dem Storybereich, auch wenn die Startseite im Messenger steht.
+  overlay.querySelectorAll('.viewer__head [data-profile]').forEach((b) =>
+    b.addEventListener('click', (e) => {
+      e.stopPropagation();
+      storyZu();
+      openProfile(b.dataset.profile, wo === 'messenger' ? 'kontakt' : 'oeffentlich');
+    })
+  );
 
   // Namensschild einer markierten Person: zu ihrem Profil.
   overlay.querySelectorAll('[data-storyprofil]').forEach((b) =>

@@ -1,6 +1,7 @@
 export const TEXTE: { kopiert: string; profilFehlt: string; storyFehlt: string };
 export function reserviert(handle: string): boolean;
 export function handleGueltig(handle: unknown): boolean;
+export function pfadFrei(handle: unknown): boolean;
 export function storyIdGueltig(id: unknown): boolean;
 export function profilLink(handle: string): string;
 export function storyLink(id: string): string;

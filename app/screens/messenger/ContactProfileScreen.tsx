@@ -603,7 +603,7 @@ export const ContactProfileScreen = ({
         )}
 
         <View style={styles.liste}>
-          {imMessenger && zeile('Kontakt teilen', '', () => onNotice(TeilenLinks.profilLink(person.handle)), 'gruen')}
+          {imMessenger && zeile('Kontakt teilen', '', () => onNotice(TeilenLinks.profilLink(person.handle) || TeilenLinks.TEXTE.profilFehlt), 'gruen')}
           {imMessenger && zeile(
             favorit ? 'Aus Favoriten entfernen' : 'Zu Favoriten hinzufügen',
             '',

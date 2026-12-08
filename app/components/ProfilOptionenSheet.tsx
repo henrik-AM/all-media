@@ -70,7 +70,7 @@ export const ProfilOptionenSheet = ({ visible, userId, onClose, onNotice, onBloc
   const waehlen = (key: string) => {
     if (key === 'link' && person) {
       // Ohne Zwischenablage-Baustein wenigstens die Adresse zeigen.
-      onNotice(TeilenLinks.profilLink(person.handle));
+      onNotice(TeilenLinks.profilLink(person.handle) || TeilenLinks.TEXTE.profilFehlt);
       return schliessen();
     }
     if (key === 'stumm') {
