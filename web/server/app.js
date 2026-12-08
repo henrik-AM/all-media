@@ -555,7 +555,7 @@ app.get('/api/zustand', async (req, res) => {
  * Commit live?" muss sich beantworten lassen, bevor man sich anmeldet, und
  * ohne dass dafür die Datenbank befragt wird. Ein Aufruf von außen genügt:
  *
- *     curl https://all-media-website.onrender.com/api/version
+ *     curl https://all-media.app/api/version
  *
  * Steht dort ein anderer Commit als `git rev-parse --short HEAD` im Ordner,
  * hinkt der Deploy hinterher — oder es wurde nie committet.

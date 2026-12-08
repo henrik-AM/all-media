@@ -125,6 +125,8 @@ pruefe('App: kein „nicht mit Dritten geteilt"', !/nicht mit Dritten geteilt/.t
  */
 const DIENSTE = {
   'supabase.co': 'Supabase',
+  // Auch die eigene Domain sendet Anfragen an den bereits genannten Hoster Render.
+  'all-media.app': 'Render',
   'all-media-website.onrender.com': 'Render',
   'tile.openstreetmap.org': 'OpenStreetMap',
   'tile.opentopomap.org': 'OpenTopoMap',

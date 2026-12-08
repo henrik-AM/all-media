@@ -38,7 +38,7 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  var WEBSITE = 'https://all-media-website.onrender.com';
+  var WEBSITE = 'https://all-media.app';
   // Eigene Supabase-Adresse — dieselbe, die medien_adresse_gueltig() in der
   // Datenbank fest eingetragen hat (Schema 23/95). App und Server reichen ihre
   // konfigurierte Adresse herein; ohne Angabe gilt diese.

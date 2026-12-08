@@ -1,3 +1,5 @@
+import { WEBSITE } from '../../gemeinsam/erstellen';
+
 // Zugang zur Datenbank. Über app/.env.local überschreibbar (siehe
 // .env.example); ohne diese Datei greifen die Standardwerte, damit die App
 // auch auf einem frisch geklonten Rechner mit der Datenbank spricht.
@@ -12,7 +14,7 @@ export const SUPABASE_CONFIG = {
   url: process.env.EXPO_PUBLIC_SUPABASE_URL || STANDARD_URL,
   anonKey: process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY || STANDARD_KEY,
   // Ziel der Links aus Bestätigungs- und Passwort-Mails.
-  redirectUrl: process.env.EXPO_PUBLIC_REDIRECT_URL || 'https://all-media-website.onrender.com',
+  redirectUrl: process.env.EXPO_PUBLIC_REDIRECT_URL || WEBSITE,
 };
 
 export function isSupabaseConfigured(): boolean {

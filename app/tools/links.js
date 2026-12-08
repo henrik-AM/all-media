@@ -13,7 +13,7 @@ const os = require('os');
 const qr = require('qrcode-terminal');
 const FEST = require('./adressen.json');
 
-const WEBSITE = 'https://all-media-website.onrender.com';
+const WEBSITE = process.env.AM_WEBSITE || require('../../gemeinsam/erstellen').WEBSITE;
 
 /** Die Adresse dieses Rechners im WLAN — wie in tools/lokal.js. */
 function netzwerkAdresse() {

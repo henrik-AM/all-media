@@ -1,3 +1,4 @@
+import { WEBSITE } from '../../gemeinsam/erstellen';
 import React, { useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, ScrollView, View } from 'react-native';
 import { Text, TextInput } from './AppText';
@@ -38,8 +39,8 @@ interface Props {
 const KARTE_HTML = `<!DOCTYPE html>
 <html><head><meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<link rel="stylesheet" href="https://all-media-website.onrender.com/lib/leaflet-1.9.4/leaflet.css" />
-<script src="https://all-media-website.onrender.com/lib/leaflet-1.9.4/leaflet.js"></script>
+<link rel="stylesheet" href="${WEBSITE}/lib/leaflet-1.9.4/leaflet.css" />
+<script src="${WEBSITE}/lib/leaflet-1.9.4/leaflet.js"></script>
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
   html, body { touch-action: none; height: 100%; }

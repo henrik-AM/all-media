@@ -12,7 +12,7 @@
 // Dafuer gibt es keinen Tunnel, kein Konto und kein Limit.
 //
 // Die Website braucht diesen Weg gar nicht mehr - sie laeuft dauerhaft unter
-// https://all-media-website.onrender.com. Dieses Skript ist nur noch fuer
+// https://all-media.app. Dieses Skript ist nur noch fuer
 // Expo Go da, weil das den Metro-Bundler von diesem Rechner braucht.
 
 const fs = require('fs');
@@ -114,7 +114,7 @@ async function ausgeben(netz) {
   log(`  Schnittstelle : ${netz.name} (${netz.adresse})`);
   log('');
   log(`  Expo Go  : ${expoAdresse}${manifest === 200 ? '' : '   (NICHT erreichbar)'}`);
-  log(`  Website  : ${webAdresse}   (lokal - dauerhaft: https://all-media-website.onrender.com)`);
+  log(`  Website  : ${webAdresse}   (lokal - dauerhaft: https://all-media.app)`);
   log('');
   log('  Handy und Rechner muessen im selben WLAN sein.');
   log('');

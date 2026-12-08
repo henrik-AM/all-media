@@ -3,7 +3,8 @@
 //   npm run deploy:pruefen
 //
 // Vergleicht den letzten Commit auf origin/main, der die Website betrifft,
-// mit dem Commit, den /api/version live meldet, und wartet, bis er live ist
+// mit /api/version auf Domain und Render-Adresse; beide müssen denselben
+// Commit melden. Wartet, bis er live ist
 // (oder ein späterer). Vorher prüft
 // es die Push-Falle: nicht committete Dateien und ungepushte Commits gehen
 // nie live, egal wie lange man wartet.
@@ -20,7 +21,10 @@
 const { execSync } = require('child_process');
 const path = require('path');
 
-const ADRESSE = process.env.AM_WEBSITE || 'https://all-media-website.onrender.com';
+const ADRESSE = process.env.AM_WEBSITE || require('../../gemeinsam/erstellen').WEBSITE;
+// Die alte Render-Adresse bleibt erreichbar und muss denselben Stand liefern.
+const ADRESSEN = [...new Set([ADRESSE.replace(/\/$/, ''),
+  require('../../gemeinsam/erstellen').WEBSITE, 'https://all-media-website.onrender.com'])];
 const MINUTEN = Number(process.env.AM_DEPLOY_MINUTEN || 30);
 const TAKT = 20000;
 const BAUPFADE = ['web', 'gemeinsam'];
@@ -30,9 +34,9 @@ function git(befehl) {
   return execSync(`git ${befehl}`, { cwd: WURZEL, encoding: 'utf8' }).trim();
 }
 
-async function liveStand() {
+async function liveStand(adresse) {
   try {
-    const antwort = await fetch(`${ADRESSE}/api/version`, { signal: AbortSignal.timeout(60000) });
+    const antwort = await fetch(`${adresse}/api/version`, { signal: AbortSignal.timeout(60000) });
     if (antwort.status !== 200) return { fehler: `HTTP ${antwort.status}` };
     return await antwort.json();
   } catch (e) {
@@ -48,6 +52,7 @@ async function liveStand() {
   const ziel = git(`log -1 --format=%h origin/main -- ${BAUPFADE.join(' ')}`);
   // Live darf auch ein späterer Commit sein, etwa nach einem Deploy von Hand.
   const erreicht = (live) => {
+    if (typeof live !== 'string' || !/^[a-f0-9]{7,40}$/.test(live)) return false;
     try { git(`merge-base --is-ancestor ${ziel} ${live}`); return true; } catch { return false; }
   };
 
@@ -62,13 +67,15 @@ async function liveStand() {
   const beginn = Date.now();
   let zuletzt = '';
   while (Date.now() - beginn < MINUTEN * 60000) {
-    const live = await liveStand();
+    const staende = await Promise.all(ADRESSEN.map(liveStand));
     const sekunden = Math.round((Date.now() - beginn) / 1000);
-    const zeile = live.fehler ? `nicht erreichbar (${live.fehler})` : `live ${live.commit}, gestartet ${live.gestartet}`;
+    const zeile = staende.map((live, i) => `${ADRESSEN[i]}: ` + (live.fehler
+      ? `nicht erreichbar (${live.fehler})` : `live ${live.commit}, gestartet ${live.gestartet}`)).join(' | ');
     if (zeile !== zuletzt || sekunden % 120 < TAKT / 1000) console.log(`[${sekunden} s] ${zeile}`);
     zuletzt = zeile;
-    if (!live.fehler && erreicht(live.commit)) {
-      console.log(`Live: ${live.commit}, enthält ${ziel} (nach ${sekunden} s).`);
+    const commit = staende[0].commit;
+    if (staende.every((live) => !live.fehler && live.commit === commit) && erreicht(commit)) {
+      console.log(`Live auf allen ${ADRESSEN.length} Adressen: ${commit}, enthält ${ziel} (nach ${sekunden} s).`);
       process.exit(0);
     }
     await new Promise((r) => setTimeout(r, TAKT));

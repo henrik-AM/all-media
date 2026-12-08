@@ -16,12 +16,13 @@
  * keinen Rueckweg haette.
  */
 
+import { WEBSITE } from '../../gemeinsam/erstellen';
 import { SupabaseClient } from '@supabase/supabase-js';
 
 // Upload und Unterschriften verwenden denselben Server wie die Website.
 export const medienServerAktiv = () => true;
 export function medienServerBasis() {
-  const server=((typeof process!=='undefined'?process.env.EXPO_PUBLIC_WEB_URL:undefined) || 'https://all-media-website.onrender.com').replace(/\/$/,'');
+  const server=((typeof process!=='undefined'?process.env.EXPO_PUBLIC_WEB_URL:undefined) || WEBSITE).replace(/\/$/,'');
   if(!/^https:\/\//.test(server) && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(server))throw new Error('Ungültiger Medienserver');
   return server;
 }
@@ -248,7 +249,7 @@ export async function signiereEine(
   const speicher = await speicherFuer(client);
   if (!speicher) return null;
   if (pfad.startsWith('instants/')) {
-    const server = (process.env.EXPO_PUBLIC_WEB_URL || 'https://all-media-website.onrender.com').replace(/\/$/, '');
+    const server = (process.env.EXPO_PUBLIC_WEB_URL || WEBSITE).replace(/\/$/, '');
     if (!/^https:\/\//.test(server) && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(server)) throw new Error('Ungültiger Instants-Server');
     const r = await fetch(`${server}/api/instants/signatur`, {
       method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${speicher.token}` },

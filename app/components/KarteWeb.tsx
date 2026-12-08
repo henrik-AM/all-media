@@ -1,3 +1,4 @@
+import { WEBSITE } from '../../gemeinsam/erstellen';
 import React, { forwardRef, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Text } from './AppText';
@@ -187,8 +188,8 @@ const makeHtmlMap = (
     kein fremder Code laeuft in der Karte. Erst nach dem naechsten Deploy der
     Website vorhanden (Auftrag Recht/Sicherheit, Kasten RS 1).
   -->
-  <link rel="stylesheet" href="https://all-media-website.onrender.com/lib/leaflet-1.9.4/leaflet.css" />
-  <script src="https://all-media-website.onrender.com/lib/leaflet-1.9.4/leaflet.js"></script>
+  <link rel="stylesheet" href="${WEBSITE}/lib/leaflet-1.9.4/leaflet.css" />
+  <script src="${WEBSITE}/lib/leaflet-1.9.4/leaflet.js"></script>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
     body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }

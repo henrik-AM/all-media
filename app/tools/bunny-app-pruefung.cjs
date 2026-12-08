@@ -10,7 +10,7 @@ require('../test/_ki_belegung').pruefeBelegung('testbestand');
 const env = fs.readFileSync(path.join(__dirname, '../.env.local'), 'utf8');
 const wert = n => (env.match(new RegExp('^' + n + '=(.*)$', 'm')) || [])[1]?.trim();
 const client = createClient(wert('EXPO_PUBLIC_SUPABASE_URL'), wert('EXPO_PUBLIC_SUPABASE_ANON_KEY'), {auth:{persistSession:false,autoRefreshToken:false}});
-const basis = 'https://all-media-website.onrender.com';
+const basis = process.env.AM_WEBSITE || require('../../gemeinsam/erstellen').WEBSITE;
 const belege = new Map();
 let ich, token, anfang;
 const protokoll = z => {
