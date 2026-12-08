@@ -22,6 +22,11 @@ const pruefe = (text, b) => { assert.ok(b, text); anzahl++; console.log('PASS ' 
 const user = { id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', aud: 'authenticated', role: 'authenticated', email: 'offline@example.invalid', factors: [] };
 const jwt = [Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url'),
   Buffer.from(JSON.stringify({ sub: user.id, role: 'authenticated', exp: Math.floor(Date.now() / 1000) + 3600, iat: Math.floor(Date.now() / 1000), amr: [{ method: 'recovery' }] })).toString('base64url'), 'offline'].join('.');
+// Ausschließlich erfundene Offline-Tokens; AAL2 muss vom Recovery-Token abweichen.
+const aal2Jwt = [jwt.split('.')[0], Buffer.from(JSON.stringify({
+  ...JSON.parse(Buffer.from(jwt.split('.')[1], 'base64url')), aal: 'aal2',
+  amr: [{ method: 'recovery' }, { method: 'totp' }],
+})).toString('base64url'), 'offline-aal2'].join('.');
 const hash = '#type=recovery&access_token=' + jwt + '&refresh_token=offline-refresh';
 (async () => {
   server = await new Promise((resolve) => { const s = app.listen(PORT, '127.0.0.1', () => resolve(s)); });
@@ -29,6 +34,7 @@ const hash = '#type=recovery&access_token=' + jwt + '&refresh_token=offline-refr
   browser = await chromium.launch({ args: ['--disable-background-networking'] });
   const ctx = await browser.newContext({ viewport: { width: 430, height: 900 }, serviceWorkers: 'block' });
   let modus = 'ok', updates = [], logouts = 0, pkce = 0, fremd = [], fehler = [];
+  const challenges = [], verifications = [], updateAuth = [];
   await ctx.route('**/*', async (route) => {
     const req = route.request(), url = new URL(req.url());
     const json = (body, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
@@ -40,6 +46,7 @@ const hash = '#type=recovery&access_token=' + jwt + '&refresh_token=offline-refr
       if (modus === 'abgelaufen') return json({ message: 'invalid JWT', code: 'bad_jwt' }, 401);
       if (req.method() === 'PUT') {
         updates.push(req.postDataJSON());
+        updateAuth.push(req.headers().authorization);
         if (modus === 'update-fehler') return json({ message: 'New password should be different from the old password.', code: 'same_password' }, 422);
       }
       return json({ ...user, factors: modus === 'mfa' ? [{ id: 'offline-factor', factor_type: 'totp', status: 'verified', friendly_name: 'Meine Bestätigungs-App' }] : [] });
@@ -51,9 +58,22 @@ const hash = '#type=recovery&access_token=' + jwt + '&refresh_token=offline-refr
       return json({ access_token: jwt, refresh_token: 'offline-refresh', token_type: 'bearer', expires_in: 3600, user });
     }
     if (url.pathname === '/auth/v1/logout') { logouts++; return json({}); }
-    if (/\/factors\//.test(url.pathname)) {
-      return json({ message: 'Invalid TOTP code', code: 'mfa_verification_failed' }, 422);
+    if (url.pathname === '/auth/v1/factors/offline-factor/challenge') {
+      assert.equal(req.method(), 'POST');
+      const challenge = { id: 'offline-challenge-' + (challenges.length + 1), type: 'totp', expires_at: Math.floor(Date.now() / 1000) + 300 };
+      challenges.push(challenge);
+      return json(challenge);
     }
+    if (url.pathname === '/auth/v1/factors/offline-factor/verify') {
+      assert.equal(req.method(), 'POST');
+      const body = req.postDataJSON();
+      assert.equal(body.challenge_id, challenges.at(-1)?.id);
+      verifications.push(body);
+      if (body.code !== '654321') return json({ message: 'Invalid TOTP code', code: 'mfa_verification_failed' }, 422);
+      return json({ access_token: aal2Jwt, refresh_token: 'offline-aal2-refresh', token_type: 'bearer', expires_in: 3600,
+        user: { ...user, factors: [{ id: 'offline-factor', factor_type: 'totp', status: 'verified' }] } });
+    }
+    if (/\/factors\//.test(url.pathname)) throw Error('OFFLINE: unerwarteter MFA-Pfad');
     if (url.pathname.startsWith('/api/') && url.pathname !== '/api/konfiguration') throw Error('OFFLINE: unerwartete API');
     return route.continue();
   });
@@ -113,7 +133,16 @@ const hash = '#type=recovery&access_token=' + jwt + '&refresh_token=offline-refr
   pruefe('Aktiver TOTP-Faktor verlangt Bestätigungscode', await page.locator('#zwei-faktor').isVisible());
   await page.locator('#code').fill('123456');
   await fuellen('OfflineTest123!'); await meldung('Bestätigungscode');
-  pruefe('Falscher MFA-Code verhindert Passwortänderung', updates.length === 2);
+  await page.waitForFunction(() => document.getElementById('speichern').disabled === false);
+  pruefe('MFA-Challenge erfolgreich und Verify mit derselben Challenge erreicht', challenges.length === 1 && verifications.length === 1 && verifications[0].challenge_id === challenges[0].id);
+  pruefe('Verify lehnt falschen MFA-Code ab und verhindert Passwortänderung', verifications[0].code === '123456' && updates.length === 2 && await page.locator('#passwort-formular').isVisible());
+  await page.locator('#code').fill('654321');
+  await fuellen('OfflineTest123!');
+  await page.locator('#app-hinweis').waitFor({ state: 'visible' });
+  await page.waitForFunction(() => document.getElementById('speichern').disabled === false);
+  pruefe('Richtiger MFA-Code wird mit neuer Challenge erfolgreich verifiziert', challenges.length === 2 && verifications.length === 2 && verifications[1].code === '654321' && verifications[1].challenge_id === challenges[1].id && challenges[0].id !== challenges[1].id);
+  pruefe('MFA-Erfolg ändert Passwort genau einmal und meldet Recovery ab', updates.length === 3 && updates[2].password === 'OfflineTest123!' && logouts === 2 && await page.locator('#passwort-formular').isHidden());
+  pruefe('Passwort-PUT verwendet genau den von Verify gelieferten AAL2-Bearer', aal2Jwt !== jwt && updateAuth[2] === 'Bearer ' + aal2Jwt);
   pruefe('Keine unerwarteten Fremdanfragen oder Browserfehler', fremd.length === 0 && fehler.length === 0);
   console.log(`${anzahl}/${anzahl} bestanden (OFFLINE; kein Live-Nachweis).`);
 })().catch((e) => { console.error(e); process.exitCode = 1; }).finally(async () => { await browser?.close(); await new Promise((r) => server ? server.close(r) : r()); });
