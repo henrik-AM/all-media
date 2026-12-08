@@ -13073,7 +13073,7 @@ function openKontoWechsel() {
       const ergebnis = await window.Anmeldung.passwortVergessen(kennung);
       fertig();
       meldung(
-        ergebnis.ok ? 'Wir haben dir eine E-Mail zum Zurücksetzen geschickt.' : ergebnis.fehler,
+        ergebnis.ok ? 'Falls ein Konto zu dieser E-Mail besteht, erhältst du einen Link. Öffne ihn im Browser und lege dort dein neues Passwort fest.' : ergebnis.fehler,
         ergebnis.ok ? 'gut' : 'fehler'
       );
     };
