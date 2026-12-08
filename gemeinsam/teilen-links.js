@@ -10,7 +10,12 @@
   var RESERVIERT = ['lib', 'gemeinsam', 'api', 'captcha', 'reset-password', 'impressum',
     'datenschutz', 'kinderschutz', 'konto-loeschen', '.well-known', 'story', 'favicon.ico'];
   // Verzeichnisliste web/public; Einheitstest erzwingt Aktualisierung bei neuen Einträgen.
-  var STATIK = ["anmeldung.js", "app.js", "captcha-seite.js", "captcha.js", "darstellung-start.js", "farbfilter-start.js", "icon-180.png", "icon-192.png", "icon-512.png", "icons.js", "impressionen.js", "index.html", "jsqr.js", "jsqr.license", "krypto.js", "lib", "manifest.webmanifest", "nachricht.wav", "pull-to-refresh.js", "reset-password.css", "reset-password.html", "reset-password.js", "sicherheit-web.js", "sounds", "styles.css"];
+  var STATIK = ['anmeldung.js', 'app.js', 'captcha-seite.js', 'captcha.js',
+    'darstellung-start.js', 'farbfilter-start.js', 'icon-180.png', 'icon-192.png',
+    'icon-512.png', 'icons.js', 'impressionen.js', 'index.html', 'jsqr.js',
+    'jsqr.license', 'krypto.js', 'lib', 'manifest.webmanifest', 'nachricht.wav',
+    'pull-to-refresh.js', 'reset-password.css', 'reset-password.html',
+    'reset-password.js', 'sicherheit-web.js', 'sounds', 'styles.css'];
   var TEXTE = {
     kopiert: 'Link kopiert',
     profilFehlt: 'Dieses Profil ist nicht verfügbar.',

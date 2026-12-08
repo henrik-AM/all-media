@@ -129,3 +129,19 @@ test('Vollständiger Vergleich erkennt auch verdeckte abgelaufene Storys', async
   a.stand.stories.push({ id: 'verdeckt', user_id: 'partner', in_videos: false, in_messenger: true });
   assert.ok((await aufraeumen(optionen(a, vorher))).includes('Vollständige Story-Restprüfung'));
 });
+
+test('Hängendes Browser-Schließen beginnt erst nach Restaurierung und beiden Abmeldungen', async () => {
+  const a = attrappe(), vorher = await bestandSichern(a.db, 'partner');
+  veraendern(a);
+  let schliessenFertig, begonnen;
+  const browserBegonnen = new Promise(resolve => { begonnen = resolve; });
+  const fertig = aufraeumen(optionen(a, vorher, { close: () => {
+    begonnen();
+    return new Promise(resolve => { schliessenFertig = resolve; });
+  } }));
+  await browserBegonnen;
+  assert.deepEqual(await bestandSichern(a.db, 'partner'), vorher);
+  assert.equal(a.aufrufe.filter(x => x === 'abmelden').length, 2);
+  schliessenFertig();
+  assert.deepEqual(await fertig, []);
+});

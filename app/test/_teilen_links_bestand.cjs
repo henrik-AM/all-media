@@ -46,7 +46,6 @@ async function aufraeumen({ browser, eigner, fremder, userId, storyId, vorher })
     try { await fn(); } catch { probleme.push(name); }
   }
   // Jeder Schritt läuft auch nach Fehlern weiter, einschließlich aller Vergleiche.
-  await versuch('Browser schließen', async () => { await browser?.close(); });
   if (eigner && storyId) {
     await versuch('Temporäre Story löschen', async () => {
       daten(await eigner.from('stories').delete().eq('id', storyId).eq('user_id', userId), 'Story löschen');
@@ -87,6 +86,8 @@ async function aufraeumen({ browser, eigner, fremder, userId, storyId, vorher })
   }
   await versuch('Eigner abmelden', async () => { if (eigner) daten(await eigner.auth.signOut({ scope: 'local' }), 'Eigner abmelden'); });
   await versuch('Fremdes Konto abmelden', async () => { if (fremder) daten(await fremder.auth.signOut({ scope: 'local' }), 'Fremdes Konto abmelden'); });
+  // Selbst ein hängendes Browser-Schließen darf die Datenrestaurierung nicht verzögern.
+  await versuch('Browser schließen', async () => { await browser?.close(); });
   return probleme;
 }
 module.exports = { bestandSichern, aufraeumen };
