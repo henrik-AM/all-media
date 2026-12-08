@@ -41,7 +41,7 @@ export const LoginScreen = ({ authMethod: initialMethod = 'email', onBack }: Pro
   const [loading, setLoading] = useState(false);
   // Kasten RS 1: Rechtstexte vor der Anmeldung lesbar (Impressum nach § 5 DDG).
   const [rechtlich, setRechtlich] = useState<string | null | false>(false);
-  const { login, kontoHinzufuegen, sendPasswordResetCode } = useContext(AuthContext);
+  const { login, kontoHinzufuegen, sendPasswordResetCode, error: authError } = useContext(AuthContext);
   const { supabase } = useSupabase();
 
   /*
@@ -204,7 +204,7 @@ export const LoginScreen = ({ authMethod: initialMethod = 'email', onBack }: Pro
           <Text style={styles.title}>All Media</Text>
           <Text style={styles.subtitle}>Wie möchtest du dich anmelden?</Text>
 
-          {error ? <Text style={styles.error}>{error}</Text> : null}
+          {(error || (mode === 'reset' && authError)) ? <Text style={styles.error}>{error || authError}</Text> : null}
 
           <View style={styles.methodsContainer}>
             <Druck style={[styles.methodButton, { backgroundColor: colors.surface2 }]} onPress={() => chooseMethod('email')} disabled={loading}>
@@ -362,7 +362,7 @@ export const LoginScreen = ({ authMethod: initialMethod = 'email', onBack }: Pro
             </Text>
           )}
 
-          {error ? <Text style={styles.error}>{error}</Text> : null}
+          {(error || (mode === 'reset' && authError)) ? <Text style={styles.error}>{error || authError}</Text> : null}
 
           {mode === 'reset' && (
             <View style={styles.infoBox}>

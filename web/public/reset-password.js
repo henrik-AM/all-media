@@ -28,15 +28,16 @@
     if (!konfig.konfiguriert) throw new Error('Anmeldung fehlt');
     // PKCE nur im auslösenden Browser: dessen Verifier darf gelesen werden,
     // aber dessen normale Sitzung darf weder ersetzt noch abgemeldet werden.
-    const standardKey = 'sb-' + new URL(konfig.supabaseUrl).hostname.split('.')[0] + '-auth-token-code-verifier';
+    const standardKey = 'all-media-sitzung-code-verifier';
     const speicher = new Map();
+    // persistSession aktiviert diesen Speicheradapter; Map bleibt nur im RAM.
     const storage = {
       getItem: (key) => key.endsWith('-code-verifier') ? localStorage.getItem(standardKey) : speicher.get(key) || null,
       setItem: (key, value) => speicher.set(key, value),
       removeItem: (key) => { if (key.endsWith('-code-verifier')) localStorage.removeItem(standardKey); else speicher.delete(key); },
     };
     client = window.supabase.createClient(konfig.supabaseUrl, konfig.supabaseKey, {
-      auth: { detectSessionInUrl: false, persistSession: false, autoRefreshToken: false,
+      auth: { detectSessionInUrl: false, persistSession: true, autoRefreshToken: false,
         storageKey: 'all-media-password-recovery', storage,
         flowType: query.has('code') ? 'pkce' : 'implicit' },
     });
@@ -87,8 +88,9 @@
           if (['session_not_found', 'refresh_token_not_found', 'bad_jwt', 'reauthentication_needed'].includes(error.code) || error.status === 401 || error.status === 403) {
             ungueltig();
           } else {
-            $('meldung').textContent = error.code === 'same_password' ? 'Das ist dein bisheriges Passwort.'
-              : 'Das Passwort konnte nicht gespeichert werden. ' + window.Passwort.uebersetze(error.message);
+            $('meldung').textContent = error.code === 'same_password' || /different from.*old password/i.test(error.message) ? 'Das ist dein bisheriges Passwort.'
+              : 'Das Passwort konnte nicht gespeichert werden. ' + (window.Passwort.uebersetze(error.message) !== error.message
+                ? window.Passwort.uebersetze(error.message) : 'Bitte versuche es erneut oder fordere einen neuen Link an.');
           }
           return;
         }
