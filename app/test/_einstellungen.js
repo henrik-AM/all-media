@@ -126,7 +126,9 @@ const ZIEL = process.env.ZIEL || 'http://localhost:3000/';
    * auf eine eigene Dreier-Wahl.
    */
   await pruefe('„Zuletzt online" führt auf die vier Sichtbarkeitsstufen', async () => {
-    await page.click('[data-setting="Zuletzt online"] >> nth=0');
+    // E16-6 (6.1): die Zeile trägt ein Info-i; die Zeilenmitte trifft es.
+    // Geöffnet wird die Einstellung über ihren Wert rechts.
+    await page.click('[data-setting="Zuletzt online"] >> nth=0 >> .item__value');
     await page.waitForSelector('[data-stufe]');
     const stufen = await page.$$eval('[data-stufe]', (els) => els.map((e) => e.dataset.stufe));
     if (stufen.length !== 4) throw new Error(stufen.join(' | '));
