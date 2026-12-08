@@ -10221,7 +10221,7 @@ document.addEventListener(
     const sec = SETTINGS.find((x) => x.id === i.dataset.erklaerungAbschnitt);
     const punkt = (sec ? sec.items : SETTINGS.flatMap((x) => x.items)).find((it) => it.label === i.dataset.erklaerung && it.erklaerung);
     if (!punkt) return;
-    openSheet(punkt.label, `<div class="sheet__body"><div class="sheet__hint einst-erklaerung" data-testid="einst-erklaerung">${esc(punkt.erklaerung)}</div></div>`, () => {}, { schliessen: true });
+    openSheet(punkt.label, `<div class="sheet__body"><div class="sheet__hint einst-erklaerung" data-testid="einst-erklaerung" data-erklaerung-text>${esc(punkt.erklaerung)}</div></div>`, () => {}, { schliessen: true });
   },
   true
 );

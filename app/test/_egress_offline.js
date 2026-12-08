@@ -117,7 +117,8 @@ function appLaden(datei, optionen = {}) {
     themenStyles: () => ({}), StyleSheet: { create: (v) => v },
     useDaten: () => ({ users: {}, videos, keinInteresse: [] }),
     useReposts: () => ({ istRepostet: () => false }),
-    useProfil: () => ({ eigeneVideos: [], geteiltZaehler: {}, folgtPerson: () => false }),
+    // E16-6 (6.7): Folgen-Knopf mit drei Zuständen.
+    useProfil: () => ({ eigeneVideos: [], geteiltZaehler: {}, folgtPerson: () => false, folgeZustand: () => 'keiner', folgenUmschalten() {} }),
     useEinstellungen: () => ({ an: () => !!optionen.sparen }),
     useImpressionen: () => ({}),
   };

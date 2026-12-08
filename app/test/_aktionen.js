@@ -461,11 +461,14 @@ const pruefe = (name, wahr, zusatz = '') => {
         return (boot.blockiert || []).includes(ziel);
       }, ziel);
 
+    // Kasten 6.4 (E16-6): blockierenSetzen setzt genau die gewählten Bereiche.
     const vorZustand = await blockiert();
-    const gesetzt = await app('blockieren', ziel);
+    const gesetzt = await app('blockierenSetzen', ziel, ['messenger']);
     const nachZustand = await blockiert();
-    await app('blockieren', ziel);
-    return gesetzt === !vorZustand && nachZustand === !vorZustand;
+    const danach = await app('blockierenSetzen', ziel, []);
+    const amEnde = await blockiert();
+    return !vorZustand && JSON.stringify(gesetzt) === '["messenger"]' && nachZustand
+      && Array.isArray(danach) && danach.length === 0 && !amEnde;
   })());
 
   await pruefe('Stummschalten aus der App steht auf der Website', await (async () => {

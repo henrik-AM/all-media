@@ -93,18 +93,20 @@ const ZIEL = process.env.ZIEL || 'http://localhost:3000/';
    * Orte, dieselbe Frage, verschiedene Antworten. Geprueft wird die
    * Dreier-Wahl deshalb jetzt an einem Punkt, der wirklich einer ist.
    */
+  // E16-6 (6.2/6.10): „Profilbild sichtbar für“ führt jetzt auf die vier
+  // Sichtbarkeitsstufen; eine echte Dreier-Wahl ist der Chat-Hintergrund.
   await pruefe('Eine Auswahl lässt sich ändern und bleibt stehen', async () => {
-    await page.click('[data-setting="Profilbild sichtbar für"]');
+    await page.click('[data-setting="Chat-Hintergrund"] >> nth=0');
     await page.waitForSelector('[data-wahl]');
     const moeglich = await page.$$eval('[data-wahl]', (els) => els.map((e) => e.dataset.wahl));
     if (moeglich.length !== 3) throw new Error(moeglich.join(' | '));
-    await page.click('[data-wahl="Niemand"]');
+    await page.click('[data-wahl="Farbverlauf"]');
     await page.waitForTimeout(700);
     const jetzt = await page.$eval(
-      '[data-setting="Profilbild sichtbar für"] .item__value',
+      '[data-setting="Chat-Hintergrund"] .item__value',
       (e) => e.textContent
     );
-    if (jetzt !== 'Niemand') throw new Error(jetzt);
+    if (jetzt !== 'Farbverlauf') throw new Error(jetzt);
   });
 
   await pruefe('Die Auswahl übersteht einen Neustart der Seite', async () => {
@@ -112,10 +114,10 @@ const ZIEL = process.env.ZIEL || 'http://localhost:3000/';
     await page.waitForTimeout(500);
     await zuDenEinstellungen();
     const jetzt = await page.$eval(
-      '[data-setting="Profilbild sichtbar für"] .item__value',
+      '[data-setting="Chat-Hintergrund"] .item__value',
       (e) => e.textContent
     );
-    if (jetzt !== 'Niemand') throw new Error(jetzt);
+    if (jetzt !== 'Farbverlauf') throw new Error(jetzt);
   });
 
   /*

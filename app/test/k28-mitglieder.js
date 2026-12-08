@@ -188,7 +188,7 @@ function teilA() {
   pruefe('R2 App: Profil übernimmt die nachgeladene Person in den Bestand',
     /if \(eintrag\) personMerken\(eintrag\);/.test(nutzerProfil));
   pruefe('R2 App: Sammlungseffekt hängt an person?.id',
-    /Aktion\.sammlungenVon\(supabase, userId, 'highlight'\)[\s\S]{0,600}\}, \[supabase, userId, person\?\.id\]\);/.test(nutzerProfil));
+    /Aktion\.sammlungenVon\(supabase, userId, 'highlight'\)[\s\S]{0,600}\}, \[supabase, userId, person\?\.id(, inhaltSichtbar)?\]\);/.test(nutzerProfil)); // E16-6 (6.7): privat → erst nach Annahme
   pruefe('R2 App: „Profil nicht verfügbar" mit Zurück-Knopf',
     /if \(!person \|\| !profile\) \{[\s\S]{0,900}onPress=\{onBack\}[\s\S]{0,800}title="Profil nicht verfügbar"/.test(nutzerProfil));
   pruefe('R2 App: Optionen ohne „return null" — Blockieren/Melden brauchen nur die ID',
@@ -226,7 +226,7 @@ function teilA() {
   // vom Server (nicht aus state.users) — Suchtreffer/Mitglieder gehen also.
   const supaApi = lies('web/server/supabase-api.js');
   pruefe('15.5 Website: Profil öffnen lädt per ID (/api/profile/:userId → ladeProfil)',
-    /async function openProfile\(userId, variante\)[\s\S]{0,600}fetch\(`\/api\/profile\/\$\{userId\}`\)/.test(web) &&
+    /async function openProfile\(userId, variante(, bereichVorgabe)?\)[\s\S]{0,1000}fetch\(`\/api\/profile\/\$\{userId\}(\?bereich=\$\{profilBereich\})?`\)/.test(web) &&
       /app\.get\('\/api\/profile\/:userId'[\s\S]{0,200}supabaseApi\.ladeProfil\(req\.db, id\)/.test(server) &&
       /async function ladeProfil\(client, profilId\)[\s\S]{0,200}\.select\(PROFIL_SPALTEN\)\s*\.eq\('id', profilId\)/.test(supaApi));
   pruefe('15.2 Website: Satz für die neuen Mitteilungen', /beitritt_anfrage: `\$\{name\} möchte/.test(server) && /beitritt_ok: /.test(server));

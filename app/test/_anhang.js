@@ -298,6 +298,13 @@ require('./_fixtures').bereiteFixturesVor();
     await page.click('#profMore');
     await page.waitForSelector('[data-popt]');
     await page.click('[data-popt="block"]');
+    // Kasten 6.4 (E16-6): Blatt „<Name> blockieren“ mit drei Bereichen. Aus
+    // den Kontakten nimmt die Person nur die Messenger-Sperre.
+    await page.waitForSelector('.sheet [data-blockbereich="messenger"]', { timeout: 8000 });
+    if (await page.$eval('.sheet [data-blockbereich="messenger"]', (e) => e.getAttribute('aria-checked')) !== 'true') {
+      await page.click('.sheet [data-blockbereich="messenger"]');
+    }
+    await page.click('#blockSpeichern');
     await page.waitForFunction(
       () => /blockiert/.test(document.querySelector('.prof__hinweis')?.textContent ?? ''),
       null, { timeout: 10000 }
