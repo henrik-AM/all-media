@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+const { pruefAnmelden, seiteAuthUmleiten } = require('./_anmelden');
 const KONTENPOOL = require('./_kontenpool').konten(); // Schema 138: Konten des Prüfplatzes
 /**
  * Einstellungen 16.11., Kasten 5 (E16-5): Zahlungsmethoden und Spenden-Zugang.
@@ -129,7 +130,7 @@ function teilA() {
 /* ---------------------------------------------------------- Konto direkt */
 async function anmelden(email, passwort) {
   const client = createClient(URL, KEY, { auth: { persistSession: false, autoRefreshToken: false } });
-  const { data, error } = await client.auth.signInWithPassword({ email, password: passwort });
+  const { data, error } = await pruefAnmelden(client, { email, password: passwort });
   if (error) throw new Error(`${email}: ${error.message}`);
   return { client, id: data.user.id };
 }

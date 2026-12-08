@@ -1,4 +1,4 @@
-const { pruefKopf } = require('../test/_anmelden'); // captcha-feste Anmeldung (C8)
+const { tokenHolen } = require('../test/_anmelden'); // captcha-feste Anmeldung (C8)
 // Meldet die App im Pruefsimulator am Testkonto an — ohne Tippen.
 //
 // Warum es das gibt: ein Tippen laesst sich im Simulator von aussen nicht
@@ -68,11 +68,7 @@ async function main() {
     process.exit(1);
   }
 
-  const antwort = await fetch(`${ADRESSE}/auth/v1/token?grant_type=password`, {
-    method: 'POST',
-    headers: pruefKopf(KEY),
-    body: JSON.stringify({ email: MAIL, password: PASS }),
-  }).then((r) => r.json());
+  const antwort = await tokenHolen(MAIL, PASS);
 
   if (!antwort.access_token) {
     console.error(`Anmeldung als ${MAIL} fehlgeschlagen: ${antwort.error_description || antwort.msg}`);

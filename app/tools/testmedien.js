@@ -1,4 +1,4 @@
-const { pruefKopf } = require('../test/_anmelden'); // captcha-feste Anmeldung (C8)
+const { tokenHolen } = require('../test/_anmelden'); // captcha-feste Anmeldung (C8)
 /*
  * Echte Testmedien fuer All Media — Fotos und Videos, keine Farbflaechen.
  *
@@ -302,12 +302,7 @@ async function fotosBauen(nachweise) {
 /* -------------------------------------------------------------- Hochladen */
 
 async function anmelden() {
-  const antwort = await fetch(`${ADRESSE}/auth/v1/token?grant_type=password`, {
-    method: 'POST',
-    headers: pruefKopf(SCHLUESSEL),
-    body: JSON.stringify({ email: KONTO, password: PASSWORT }),
-  });
-  const daten = await antwort.json();
+  const daten = await tokenHolen(KONTO, PASSWORT);
   if (!daten.access_token) throw new Error('Anmeldung fehlgeschlagen: ' + JSON.stringify(daten).slice(0, 200));
   return daten.access_token;
 }

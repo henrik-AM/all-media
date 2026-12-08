@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+const { pruefAnmelden, seiteAuthUmleiten } = require('./_anmelden');
 /**
  * Einstellungen 16.11., Kasten 4 (E16-4) — Verhaltensbelege.
  *
@@ -235,7 +236,7 @@ async function teilC() {
   const neu = () => createClient(URL, KEY, { auth: { persistSession: false, autoRefreshToken: false } });
   const anmelden = async (mail, pass) => {
     const c = neu();
-    const { data, error } = await c.auth.signInWithPassword({ email: mail, password: pass });
+    const { data, error } = await pruefAnmelden(c, { email: mail, password: pass });
     if (error) throw new Error(`${mail}: ${error.message}`);
     return { c, token: data.session.access_token, sid: sitzungAus(data.session.access_token) };
   };
@@ -366,7 +367,8 @@ async function teilD() {
     {
       const { createClient } = require('@supabase/supabase-js');
       const zweitesGeraet = createClient(process.env.EXPO_PUBLIC_SUPABASE_URL, process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY, { auth: { persistSession: false } });
-      await zweitesGeraet.auth.signInWithPassword({ email: K.pruef, password: PRUEFKONTO_PASS });
+      const an = await pruefAnmelden(zweitesGeraet, { email: K.pruef, password: PRUEFKONTO_PASS });
+      if (an.error) throw new Error(an.error.message);
     }
     await seite.click('[data-setting="Geräteverknüpfung"]');
     await seite.waitForSelector('[data-geraet="dieses"]');
@@ -405,6 +407,7 @@ async function teilD() {
     zwei.setDefaultTimeout(20000);
     await zwei.goto(BASE, { waitUntil: 'load' });
     await zwei.waitForFunction(() => Boolean(window.Anmeldung));
+    await seiteAuthUmleiten(zwei);
     const an2 = await zwei.evaluate(async ({ m, p }) => window.Anmeldung.anmelden(m, p), { m: K.pruef, p: PRUEFKONTO_PASS });
     pruefe('Zweiter Browser: Passwort-Anmeldung geht durch', an2.ok, an2.fehler);
     await zwei.reload({ waitUntil: 'load' });
@@ -460,21 +463,25 @@ async function teilD() {
     await seite.click('.sheet [data-sheet-close]');
     pruefe('Keine Seitenfehler', fehler.length === 0, fehler.join(' | '));
   } finally {
-    if (geheim) {
-      // Notfall: Faktor über die API entfernen.
-      const { createClient } = require('@supabase/supabase-js');
-      const c = createClient(process.env.EXPO_PUBLIC_SUPABASE_URL, process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY, { auth: { persistSession: false } });
-      await c.auth.signInWithPassword({ email: K.pruef, password: PRUEFKONTO_PASS });
-      const { data } = await c.auth.mfa.listFactors();
-      for (const f of data?.all || []) {
-        await c.auth.mfa.challengeAndVerify({ factorId: f.id, code: await frischerCode(geheim).catch(() => totp(geheim)) }).catch(() => null);
-        await c.auth.mfa.unenroll({ factorId: f.id }).catch(() => null);
+    try {
+      if (geheim) {
+        // Notfall: Faktor über die API entfernen.
+        const { createClient } = require('@supabase/supabase-js');
+        const c = createClient(process.env.EXPO_PUBLIC_SUPABASE_URL, process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY, { auth: { persistSession: false } });
+        const an = await pruefAnmelden(c, { email: K.pruef, password: PRUEFKONTO_PASS });
+        if (an.error) throw new Error(an.error.message);
+        const { data } = await c.auth.mfa.listFactors();
+        for (const f of data?.all || []) {
+          await c.auth.mfa.challengeAndVerify({ factorId: f.id, code: await frischerCode(geheim).catch(() => totp(geheim)) }).catch(() => null);
+          await c.auth.mfa.unenroll({ factorId: f.id }).catch(() => null);
+        }
+        const rest = await c.auth.mfa.listFactors();
+        pruefe('Notfall-Aufräumen: kein Faktor bleibt', !(rest.data?.all || []).length);
+        await c.auth.signOut({ scope: 'local' }).catch(() => null);
       }
-      const rest = await c.auth.mfa.listFactors();
-      pruefe('Notfall-Aufräumen: kein Faktor bleibt', !(rest.data?.all || []).length);
-      await c.auth.signOut({ scope: 'local' }).catch(() => null);
+    } finally {
+      await browser.close();
     }
-    await browser.close();
   }
 }
 
