@@ -1,4 +1,4 @@
-const { pruefKopf } = require('./_anmelden'); // captcha-feste Anmeldung (C8)
+const { tokenHolen } = require('./_anmelden'); // captcha-feste Anmeldung (C8)
 // Prueft Playlists und Highlights auf der WEBSITE — anlegen, fuellen, oeffnen.
 //
 // WARUM ES DIESEN LAUF GIBT
@@ -43,11 +43,7 @@ const KEY = process.env.SUPABASE_ANON_KEY || wert('EXPO_PUBLIC_SUPABASE_ANON_KEY
 
 /** Angemeldet gegen PostgREST — mit demselben Konto wie die Seite. */
 async function kopfZeilen() {
-  const anmeldung = await fetch(`${URL}/auth/v1/token?grant_type=password`, {
-    method: 'POST',
-    headers: pruefKopf(KEY),
-    body: JSON.stringify({ email: MAIL, password: PASS }),
-  }).then((r) => r.json());
+  const anmeldung = await tokenHolen(MAIL, PASS);
   const token = anmeldung.access_token;
   if (!token) throw new Error(anmeldung.error_description || 'keine Anmeldung');
   return { kopf: { apikey: KEY, Authorization: `Bearer ${token}` }, ichId: anmeldung.user.id };

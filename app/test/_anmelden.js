@@ -174,4 +174,41 @@ async function seiteAnmelden(page, email, passwort) {
   return { ...ergebnis, id: t.user?.id };
 }
 
-module.exports = { tokenHolen, pruefAnmelden, pruefKopf, seiteAnmelden, rolleAus };
+/**
+ * Echte Browser-Anmelde-/Registrierungswege behalten ihre Validierung und
+ * Fehlerantworten. Nur der einzelne Auth-POST läuft in Node mit Admin-apikey.
+ * Niemals route.continue({headers: ...}): das würde das Geheimnis dem Browser geben.
+ * Folgeaufrufe und setSession bleiben beim unveränderten anon-Client der Website.
+ */
+async function seiteAuthUmleiten(page, { abruf = fetch } = {}) {
+  const basis = new URL(ADRESSE());
+  await page.route('**/auth/v1/**', async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    const erlaubt = url.origin === basis.origin && request.method() === 'POST' &&
+      (url.pathname === '/auth/v1/signup' ||
+       (url.pathname === '/auth/v1/token' && url.searchParams.get('grant_type') === 'password'));
+    if (!erlaubt) return route.fallback();
+    try {
+      const antwort = await abruf(url.href, {
+        method: 'POST', headers: pruefKopf(ANON()), body: request.postData(),
+        redirect: 'error', // Geheimnis nie an ein Weiterleitungsziel schicken.
+      });
+      const body = await antwort.text();
+      const daten = JSON.parse(body);
+      if (antwort.ok && daten.access_token && rolleAus(daten.access_token) !== 'authenticated') {
+        throw new Error('Prüfanmeldung: Rolle im Token ist nicht authenticated');
+      }
+      if (antwort.ok && url.pathname === '/auth/v1/token' && !daten.access_token) {
+        throw new Error('Prüfanmeldung: Zugangstoken fehlt');
+      }
+      return route.fulfill({ status: antwort.status, contentType: 'application/json', body });
+    } catch {
+      // Keine Serverantwort oder Zugangsdaten in Fehlermeldungen spiegeln.
+      return route.fulfill({ status: 502, contentType: 'application/json',
+        body: JSON.stringify({ message: 'Prüf-Auth-Weiterleitung fehlgeschlagen (Netz/Antwort/Tokenrolle)' }) });
+    }
+  });
+}
+
+module.exports = { tokenHolen, pruefAnmelden, pruefKopf, seiteAnmelden, seiteAuthUmleiten, rolleAus };

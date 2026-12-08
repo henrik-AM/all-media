@@ -1,4 +1,4 @@
-const { pruefKopf } = require('./_anmelden'); // captcha-feste Anmeldung (C8)
+const { tokenHolen } = require('./_anmelden'); // captcha-feste Anmeldung (C8)
 const KONTENPOOL = require('./_kontenpool').konten(); // Schema 138: Konten des Prüfplatzes
 // Prueft die Sammlungen — Playlists und Highlights (SUPABASE_SCHEMA_46).
 //
@@ -67,12 +67,8 @@ async function main() {
 
   console.log('\nSammlungen');
 
-  const anmeldung = await fetch(`${URL}/auth/v1/token?grant_type=password`, {
-    method: 'POST',
-    headers: pruefKopf(KEY),
-    body: JSON.stringify({ email: KONTO.email, password: KONTO.passwort }),
-  });
-  const sitzung = await anmeldung.json();
+  const anmeldung = await tokenHolen(KONTO.email, KONTO.passwort);
+  const sitzung = anmeldung;
   const token = sitzung.access_token;
   const ichId = sitzung.user?.id;
   pruefe('Testkonto angemeldet', Boolean(token && ichId), sitzung.error_description || '');

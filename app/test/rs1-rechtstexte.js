@@ -10,14 +10,14 @@
  * Die Attrappe belegt nur Aufbau und Bedienung, nicht das Speichern der
  * Zustimmung bei Supabase (gesperrt seit 10.10.2026).
  *
- * Start:  PORT=3200 node ../web/server/lokal.js   (aus dem Worktree)
- *         BASE=http://localhost:3200 BILDER=/pfad node test/rs1-rechtstexte.js
+ * Start:  PORT=3301 node ../web/server/lokal.js   (aus dem Worktree)
+ *         BASE=http://localhost:3301 BILDER=/pfad node test/rs1-rechtstexte.js
  */
 const path = require('path');
 const { attrappe, bestand } = require('./_attrappe');
 const R = require('../../gemeinsam/rechtstexte');
 
-const BASE = process.env.BASE || 'http://localhost:3000';
+const BASE = process.env.BASE || 'http://localhost:3301';
 let fehler = 0;
 let anzahl = 0;
 const pruefe = (name, wahr, zusatz = '') => {
@@ -79,16 +79,23 @@ const bild = async (seite, name) => {
      * scheitern — so ist die Ablehnung wirklich die des Häkchens und nicht
      * die einer Vorprüfung (am 24.10. war sie es zuerst).
      */
-    let signUpGerufen = false;
+    const signUps = [];
     await a.route('**/rest/v1/rpc/handle_frei', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '{"frei":true,"handle":"@rechtstest"}' }));
     await a.route('**/rest/v1/rpc/nummer_frei', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '{"frei":true}' }));
-    await a.route('**/auth/v1/signup**', (route) => { signUpGerufen = true; route.fulfill({ status: 500, body: '{}' }); });
+    // RS1 prüft die Zustimmung vor Auth, legt ausdrücklich kein Konto an.
+    // Bewusst keine Admin-Weiterleitung: die Attrappe bleibt auch mit Captcha an offline.
+    await a.route('**/auth/v1/signup**', async (route) => {
+      signUps.push(route.request().postDataJSON());
+      await route.fulfill({ status: 400, contentType: 'application/json',
+        body: JSON.stringify({ message: 'RS1_AUTH_ATTRAPPE' }) });
+    });
     const konto = { benutzername: 'rechtstest', passwort: 'Ein-langes-Pruefpasswort-2026!', email: 'a@b.de', telefon: '+49 151 2345678', geburtsdatum: '2000-01-01' };
     const ohne = await a.evaluate((k) => window.Anmeldung.registrieren({ ...k, zustimmung: false }), konto);
     pruefe('Website lehnt ohne Zustimmung ab — mit dem Zustimmungstext', ohne.ok === false && ohne.fehler === R.ZUSTIMMUNG_FEHLT, ohne.fehler);
-    pruefe('… und ruft signUp nicht auf', !signUpGerufen);
+    pruefe('… und ruft signUp nicht auf', signUps.length === 0);
     const mit = await a.evaluate((k) => window.Anmeldung.registrieren({ ...k, zustimmung: true }), konto);
-    pruefe('Gegenprobe: mit Zustimmung geht es bis signUp', signUpGerufen && mit.fehler !== R.ZUSTIMMUNG_FEHLT, mit.fehler);
+    pruefe('Gegenprobe: mit Zustimmung geht es bis signUp', signUps.length === 1 && mit.ok === false && mit.fehler === 'RS1_AUTH_ATTRAPPE', mit.fehler);
+    pruefe('signUp trägt die aktuellen Zustimmungsfassungen', Object.entries(R.zustimmungsDaten()).every(([k, v]) => signUps[0]?.data?.[k] === v));
     await a.close();
 
     console.log('\nB. Einstellungen (Attrappe)');

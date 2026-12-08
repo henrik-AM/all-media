@@ -29,7 +29,7 @@
 
 const { nurTestkonto } = require('./_nur_testkonten');
 const { PRUEFKONTO_PASS } = require('./_testpasswoerter');
-const { seiteAnmelden } = require('./_anmelden');
+const { seiteAnmelden, seiteAuthUmleiten } = require('./_anmelden');
 const MAIL = nurTestkonto(process.env.AM_TEST_MAIL || 'all.media.prueflauf@web.de');
 const PASS = process.env.AM_TEST_PASS || PRUEFKONTO_PASS;
 const NAME = process.env.AM_TEST_NAME || 'prueflauf';
@@ -209,6 +209,7 @@ async function anmelden(page, { reset = true } = {}) {
    * der Prüfbrowser kein Captcha, auch wenn Supabase es verlangt. Nur wenn
    * es das Konto noch gar nicht gibt, geht es unten wie bisher weiter.
    */
+  await seiteAuthUmleiten(page);
   const schon = await page.evaluate(() => window.Anmeldung.angemeldet());
   if (!schon) {
     const direkt = await seiteAnmelden(page, MAIL, PASS);

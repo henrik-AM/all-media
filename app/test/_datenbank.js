@@ -1,4 +1,4 @@
-const { pruefKopf } = require('./_anmelden'); // captcha-feste Anmeldung (C8)
+const { tokenHolen } = require('./_anmelden'); // captcha-feste Anmeldung (C8)
 const KONTENPOOL = require('./_kontenpool').konten(); // Schema 138: Konten des Prüfplatzes
 // Prueft die echte Datenbank — nicht den Code, sondern das, was in Supabase
 // wirklich steht.
@@ -70,11 +70,7 @@ async function main() {
   }
 
   // ------------------------------------------------------------ Anmelden --
-  const anmeldung = await fetch(`${URL}/auth/v1/token?grant_type=password`, {
-    method: 'POST',
-    headers: pruefKopf(KEY),
-    body: JSON.stringify({ email: KONTO.email, password: KONTO.passwort }),
-  }).then((r) => r.json());
+  const anmeldung = await tokenHolen(KONTO.email, KONTO.passwort);
 
   pruefe(`Testkonto ${KONTO.email} kann sich anmelden`, Boolean(anmeldung.access_token),
     anmeldung.error_description || anmeldung.msg || '');

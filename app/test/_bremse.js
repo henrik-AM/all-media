@@ -1,4 +1,4 @@
-const { pruefKopf } = require('./_anmelden'); // captcha-feste Anmeldung (C8)
+const { tokenHolen } = require('./_anmelden'); // captcha-feste Anmeldung (C8)
 const KONTENPOOL = require('./_kontenpool').konten(); // Schema 138: Konten des Prüfplatzes
 // Prueft die Bremse der Nummernsuche (SUPABASE_SCHEMA_38_nummer_bremse.sql).
 //
@@ -97,14 +97,8 @@ async function main() {
   }
 
   // ------------------------------------------------------------ Anmelden --
-  const anmeldung = await fetch(`${URL}/auth/v1/token?grant_type=password`, {
-    method: 'POST',
-    headers: pruefKopf(KEY),
-    // Supabase will `password`, die Konstante heisst `passwort` — genau hier
-    // lief der erste Lauf am 13.09.2026 in eine leere Antwort.
-    body: JSON.stringify({ email: KONTO.email, password: KONTO.passwort }),
-  });
-  const sitzung = await anmeldung.json();
+  const anmeldung = await tokenHolen(KONTO.email, KONTO.passwort);
+  const sitzung = anmeldung;
   const token = sitzung.access_token;
   pruefe('Testkonto angemeldet', Boolean(token), sitzung.error_description || '');
   if (!token) process.exit(1);
