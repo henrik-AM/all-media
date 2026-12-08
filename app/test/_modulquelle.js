@@ -373,9 +373,21 @@ function zusammengelegt(bauOrdner, name) {
   if (!medien) return `${spaltenteil}\n${bausteine}\n${kryptoQuelle}\n${quelltext}`; // Ohne medien.js.
 
   // Aus `export function x` wird `function x` — im Blob gibt es nur ein Modul.
+  let serverErsetzungen = 0;
   const hilfsteil = umdAufloesen(fs.readFileSync(medien, 'utf8')).replace(/^export\s+/gm, '')
-    // Browser-Blob-Prüfungen nutzen denselben lokalen Server wie die Website.
-    .replace(/(['"])https:\/\/all-media-website\.onrender\.com\1/g, 'location.origin');
+    // Beide Serverdeklarationen ersetzen, unabhängig vom Domainliteral oder
+    // WEBSITE-Wert. Auch eine gesetzte Produkt-Env darf den Prüfserver nicht
+    // verlassen. Bei geändertem Quellformat vor dem Browserstart abbrechen.
+    .replace(/\bconst server\s*=\s*[^;\n]+;/g, (deklaration) => {
+      if (!deklaration.includes('EXPO_PUBLIC_WEB_URL') || !deklaration.includes('WEBSITE')) {
+        throw new Error('medien.js: unbekannte Serverdeklaration im Prüfzusammenleger');
+      }
+      serverErsetzungen++;
+      return "const server = location.origin.replace(/\\/$/, '');";
+    });
+  if (serverErsetzungen !== 2) {
+    throw new Error(`medien.js: erwartet 2 lokale Serverersetzungen, gefunden ${serverErsetzungen}`);
+  }
 
   // Die Importzeile fliegt raus, egal ob mit oder ohne Strichpunkt.
   quelltext = quelltext.replace(
