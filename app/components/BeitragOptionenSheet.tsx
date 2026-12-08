@@ -1,10 +1,10 @@
+import * as TeilenLinks from '../../gemeinsam/teilen-links';
 import React, { useEffect, useState } from 'react';
 import * as Clipboard from 'expo-clipboard';
 import type { ActionSheetItem } from './ActionSheet';
 import { OptionenKacheln } from './OptionenKacheln';
 import { SammlungZuordnen } from './SammlungZuordnen';
 import { MeldenSheet } from './MeldenSheet';
-import { SUPABASE_CONFIG } from '../constants/supabase';
 import { useDaten } from '../contexts/DatenContext';
 import { useSupabase } from '../contexts/SupabaseContext';
 import { useAktionen } from '../lib/useAktionen';
@@ -36,7 +36,7 @@ interface Props {
  * oeffnet (`?beitrag=` in web/public/app.js, bootstrap) — vorher kopierte die
  * App "all-media.app/...", eine Adresse, die es nicht gibt.
  */
-export const beitragLink = (id: string) => `${SUPABASE_CONFIG.redirectUrl}/?beitrag=${id}`;
+export const beitragLink = (id: string) => TeilenLinks.beitragLink(id);
 
 /**
  * Drei-Punkte-Menue am Beitrag — Henrik am 21.09.2026: "Link kopieren,

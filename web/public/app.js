@@ -1061,6 +1061,7 @@ async function bootstrap() {
   document.body.classList.remove('is-startet');
   praesenzMelden();
   render();
+  await geteiltesZielOeffnen();
   geteiltenBeitragOeffnen();
   einladungAusLink();
   elternfrageStarten();
@@ -5544,7 +5545,7 @@ async function openProfile(userId, variante) {
   if (variante === 'kontakt') return openContactProfile(userId);
 
   const res = await fetch(`/api/profile/${userId}`);
-  if (!res.ok) return toast('Profil nicht verfügbar');
+  if (!res.ok) return toast(TeilenLinks.TEXTE.profilFehlt);
   let profile = await res.json();
   let tab = 'grid';
   // Kasten 28/7.9: einmal beim Öffnen genommen, gilt für jedes Neuzeichnen.
@@ -11085,7 +11086,7 @@ function openEinstellung(punkt, nachher) {
             // nicht „gesendet", und nichts ging offen hinaus.
             let koerper;
             try {
-              koerper = await sendeKoerper(chat.id, 'Komm zu All Media: all-media.app');
+              koerper = await sendeKoerper(chat.id, TeilenLinks.einladungText());
             } catch (fehler) {
               return toast(fehler.message);
             }
@@ -15194,7 +15195,7 @@ function kanalNachrichtMenue(id) {
 const imFeed = (b) => Einzelbeitrag.imFeed(b,state.einzelBeitragZiel,state.keinInteresse || []);
 
 /* Die Adresse eines Beitrags. bootstrap() oeffnet sie wieder (?beitrag=). */
-const beitragLink = (id) => `${location.origin}/?beitrag=${encodeURIComponent(id)}`;
+const beitragLink = (id) => TeilenLinks.beitragLink(id);
 
 /* Henriks Aufzaehlung vom 21.09.2026 (Kasten 8.3). Gleiche Liste in der App. */
 const BEITRAG_OPTIONEN_REIHENFOLGE = ['link', 'sichern', 'story', 'melden', 'kein'];
@@ -15375,6 +15376,28 @@ async function einladungAnnehmen(code) {
   if (kanal) renderCommunityChat(community, kanal);
 }
 
+/** Pfad bleibt durch Anmeldung/MFA/Freigabe erhalten; erst danach verbrauchen. */
+async function geteiltesZielOeffnen() {
+  const ziel = TeilenLinks.zielAus(location.pathname, location.search);
+  if (!ziel) return;
+  const params = new URLSearchParams(location.search);
+  params.delete(ziel.art);
+  history.replaceState(null, '', '/' + (params.size ? '?' + params : '') + location.hash);
+  const fehlt = ziel.art === 'profil' ? TeilenLinks.TEXTE.profilFehlt : TeilenLinks.TEXTE.storyFehlt;
+  try {
+    if (ziel.art === 'profil') {
+      const res = await api('/api/teilen/profil/' + encodeURIComponent(ziel.id));
+      if (!res.id) return toast(fehlt);
+      return await openProfile(res.id, 'oeffentlich');
+    }
+    const res = await api('/api/teilen/story/' + encodeURIComponent(ziel.id));
+    if (!res.story) return toast(fehlt);
+    return openStory(ziel.id, { liste: [res.story] });
+  } catch {
+    toast(fehlt);
+  }
+}
+
 function geteiltenBeitragOeffnen() {
   const id = new URLSearchParams(location.search).get('beitrag');
   if (!id) return;
@@ -15438,7 +15461,7 @@ function openProfilOptionen(profile, aktualisiert) {
 
           if (was === 'link') {
             close();
-            const adresse = `all-media.app/${profile.handle.replace('@', '')}`;
+            const adresse = TeilenLinks.profilLink(profile.handle);
             try {
               await navigator.clipboard.writeText(adresse);
               return toast('Link kopiert');
@@ -16184,7 +16207,7 @@ async function openStoryOptionen(story, danach) {
           }
 
           if (was === 'link') {
-            const adresse = `all-media.app/story/${story.id}`;
+            const adresse = TeilenLinks.storyLink(story.id);
             try {
               await navigator.clipboard.writeText(adresse);
               toast('Link kopiert');

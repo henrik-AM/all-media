@@ -1,3 +1,4 @@
+import * as TeilenLinks from '../../gemeinsam/teilen-links';
 import React, { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Text } from './AppText';
@@ -69,7 +70,7 @@ export const ProfilOptionenSheet = ({ visible, userId, onClose, onNotice, onBloc
   const waehlen = (key: string) => {
     if (key === 'link' && person) {
       // Ohne Zwischenablage-Baustein wenigstens die Adresse zeigen.
-      onNotice(`all-media.app/${person.handle.replace('@', '')}`);
+      onNotice(TeilenLinks.profilLink(person.handle));
       return schliessen();
     }
     if (key === 'stumm') {

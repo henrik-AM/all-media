@@ -41,6 +41,7 @@ const Kontaktbild = require('../../gemeinsam/kontaktbild');
 const Beitritt = require('../../gemeinsam/beitritt');
 // Kästen 28/10.2 und 16: Community und Unterthema erstellen, Einladung (Schema 99).
 const Erstellen = require('../../gemeinsam/erstellen');
+const TeilenLinks = require('../../gemeinsam/teilen-links');
 const syncHandlers = require('./sync-handlers');
 const { signiereMedien, signiereMeldebeleg, hochladen, hochladenVideo } = require('./medien');
 const StoryRegeln = require('../../gemeinsam/story');
@@ -1486,6 +1487,22 @@ app.post('/api/kontakte/:userId/favorit', route(async (req) => {
 // ============================================================================
 // Profile
 // ============================================================================
+
+// Erst hier (hinter Auth-Middleware) auflösen, ausschließlich mit req.db/RLS.
+app.get('/api/teilen/profil/:handle', route(async (req) => {
+  if (!TeilenLinks.handleGueltig(req.params.handle)) return { id: null };
+  const { data, error } = await req.db.from('profiles').select('id')
+    .eq('handle', '@' + require('../../gemeinsam/benutzername').normal(req.params.handle)).maybeSingle();
+  return { id: error ? null : data?.id || null };
+}));
+app.get('/api/teilen/story/:id', route(async (req) => {
+  if (!TeilenLinks.storyIdGueltig(req.params.id)) return { story: null };
+  // Dieselbe RLS-Abfrage und Abbildung wie die Highlight-Wiedergabe.
+  const { data, error } = await req.db.from('stories')
+    .select('id, user_id, media_url, media_type, caption, created_at, overlays, profiles!stories_user_id_fkey(name)')
+    .eq('id', req.params.id).maybeSingle();
+  return { story: error || !data ? null : Sammlungen.alsHighlightStory(data, { ichId: req.nutzerId, ichKennung: 'me' }) };
+}));
 
 app.get('/api/profile/:userId', route(async (req, res) => {
   const id = req.params.userId === 'me' ? req.nutzerId : req.params.userId;
@@ -4257,6 +4274,13 @@ app.post('/api/impressionen', route(async (req) =>
  * nur „Keine Verbindung". Jetzt steht dort der Grund.
  */
 require("./instants").einhaengen(app,route);
+
+// Letzte GET-Route: Statik, Recht, Recovery und API behalten Vorrang.
+// Keine Datenbankabfrage, kein Existenzsignal; identische Datei für jedes Ziel.
+app.use((req, res, next) => {
+  if (!['GET', 'HEAD'].includes(req.method) || !TeilenLinks.zielAus(req.path)) return next();
+  res.sendFile(path.join(__dirname, '..', 'public', 'index.html'));
+});
 
 // eslint-disable-next-line no-unused-vars
 app.use((fehler, req, res, next) => {

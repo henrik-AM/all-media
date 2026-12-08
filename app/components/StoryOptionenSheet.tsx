@@ -1,3 +1,4 @@
+import * as TeilenLinks from '../../gemeinsam/teilen-links';
 import React, { useContext, useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from './AppText';
@@ -208,7 +209,7 @@ export const StoryOptionenSheet = ({ story, eigene, onClose, onDelete, onNotice 
     if (key === 'sichtbar') return setSichtOffen(true);
     if (key === 'highlight') return setHighlightSchritt(true);
     if (key === 'link') {
-      onNotice(`all-media.app/story/${story.id}`);
+      onNotice(TeilenLinks.storyLink(story.id));
       return onClose();
     }
     if (key === 'stumm') {

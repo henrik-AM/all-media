@@ -122,7 +122,7 @@ function appLaden(datei, optionen = {}) {
     useImpressionen: () => ({}),
   };
   const kontext = vm.createContext({ module, exports: module.exports,
-    require: () => new Proxy(mocks, { get: (obj, key) => key in obj ? obj[key] : universell }),
+    require: (name) => name.endsWith('/gemeinsam/teilen-links') ? require(path.join(wurzel, 'gemeinsam/teilen-links')) : new Proxy(mocks, { get: (obj, key) => key in obj ? obj[key] : universell }),
   });
   const js = ts.transpileModule(fs.readFileSync(path.join(wurzel, datei), 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.React },

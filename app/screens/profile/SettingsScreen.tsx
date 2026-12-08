@@ -1,3 +1,4 @@
+import * as TeilenLinks from '../../../gemeinsam/teilen-links';
 import {EngeFreundeSheet} from '../../components/InstantsBereich';
 import * as Analyse from '../../../gemeinsam/analyse';
 import React, { useCallback, useContext, useEffect, useRef, useState } from 'react';
@@ -746,7 +747,7 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
       return onNotice(`Sicherung erstellt — ${alleChats.length} Unterhaltungen gespeichert`);
     }
     if (item.aktion === 'einladen') {
-      return onNotice('Einladung kopiert: all-media.app');
+      return onNotice(TeilenLinks.einladungText());
     }
     if (item.aktion === 'datenauskunft') return datenauskunft();
     setOffen(item);

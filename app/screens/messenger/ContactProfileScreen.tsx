@@ -1,3 +1,4 @@
+import * as TeilenLinks from '../../../gemeinsam/teilen-links';
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
 import { Text, TextInput } from '../../components/AppText';
@@ -602,7 +603,7 @@ export const ContactProfileScreen = ({
         )}
 
         <View style={styles.liste}>
-          {imMessenger && zeile('Kontakt teilen', '', () => onNotice(`all-media.app/${person.handle.replace('@', '')}`), 'gruen')}
+          {imMessenger && zeile('Kontakt teilen', '', () => onNotice(TeilenLinks.profilLink(person.handle)), 'gruen')}
           {imMessenger && zeile(
             favorit ? 'Aus Favoriten entfernen' : 'Zu Favoriten hinzufügen',
             '',
