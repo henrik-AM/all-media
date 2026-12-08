@@ -422,7 +422,10 @@ test('Prüfbrowser: Profilbilder aus dem Bestand bekommen Ersatz (Henrik 03.12.)
   const s = 'https://projekt.supabase.co/storage/v1/object/';
   const fremd = 'cc5c200b-1abd-445c-beaa-e64d20477cea-1794502753358-f059e80391e50219bfaf5e682b813dc0';
   assert.equal(profilbild(`${s}sign/media/avatars/${fremd}.jpg?token=x`), 'bild');
-  assert.equal(profilbild(`${s}public/media/avatars/${fremd}.png`), 'bild');
+  assert.equal(profilbild(`${s}sign/media/avatars/${fremd}.png?token=y`), 'bild');
+  assert.equal(profilbild(`${s}public/media/avatars/${fremd}.png`), null);
+  assert.equal(profilbild(`https://projekt.supabase.co/storage/v1/render/image/sign/media/avatars/${fremd}.jpg?token=z`), 'bild');
+  assert.equal(profilbild(`${s}sign/media/avatars/${fremd}.png`), null);
   assert.equal(profilbild(`https://am.b-cdn.net/avatars/${fremd}.webp?token=HS256-abc&expires=1`), 'bild');
   // Kein Bild, anderer Ordner, Pfadtricks, unsignierter Bunny-Abruf: gesperrt.
   assert.equal(profilbild(`${s}sign/media/avatars/${fremd}.mp4?token=x`), null);

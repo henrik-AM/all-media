@@ -45,6 +45,9 @@
  * bekommen deshalb das Ersatzbild, gleich von wem. Es wird nichts
  * heruntergeladen; die Unterschrift hat der Server schon ausgestellt, eine
  * Rechteprüfung wird nicht übersprungen. Andere Ordner bleiben gesperrt.
+ * Nur unterschriebene Adressen (Supabase sign/ mit token, Bunny mit
+ * token+expires); rohe public-Adressen bleiben gesperrt. Grenze: fehlende
+ * Dateien oder abgelaufene Unterschriften fallen hier nicht auf.
  */
 const net = require('node:net');
 let gesperrt = false;
@@ -117,9 +120,13 @@ function eigenerUploadDiesesLaufs(adresse, ab = LAUFSTART) {
 /** Profilbild aus dem Bestand (Ordner avatars, nur Bild)? 'bild' oder null. */
 function profilbild(adresse) {
   const url = new URL(adresse);
+  // Nur unterschriebene Adressen: eine rohe public-Adresse wäre bei privatem
+  // Eimer in echt kaputt und soll weiter auffallen (Codex-Gegenprüfung 08.12.).
   const pfad = bunnySigniert(url)
     ? url.pathname
-    : /^\/storage\/v1\/(?:object\/(?:sign|public)|render\/image\/(?:sign|public))\/media(\/.*)$/.exec(url.pathname)?.[1];
+    : url.searchParams.get('token')
+      ? /^\/storage\/v1\/(?:object|render\/image)\/sign\/media(\/.*)$/.exec(url.pathname)?.[1]
+      : null;
   if (!pfad) return null;
   return /^\/avatars\/[A-Za-z0-9_-]+\.(jpe?g|png|webp)$/i.test(pfad) ? 'bild' : null;
 }
