@@ -664,7 +664,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       setError(null);
       const result = await resetPasswordForEmail(supabase, email);
       if (!result.success) {
-        setError(result.error ?? 'Fehler beim Versenden des Codes');
+        setError(result.error ?? 'Fehler beim Versenden des Links');
         return false;
       }
       return true;

@@ -619,7 +619,7 @@
     const pruefung = await captcha();
     if (pruefung.fehler) return { ok: false, fehler: pruefung.fehler };
     const { error } = await c.auth.resetPasswordForEmail(email, {
-      redirectTo: location.origin,
+      redirectTo: location.origin + '/reset-password',
       captchaToken: pruefung.token,
     });
     if (error) return { ok: false, fehler: uebersetze(error.message) };

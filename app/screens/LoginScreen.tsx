@@ -31,21 +31,17 @@ export const LoginScreen = ({ authMethod: initialMethod = 'email', onBack }: Pro
   const [screen, setScreen] = useState<'choose' | 'auth'>('choose');
   const [currentMethod, setCurrentMethod] = useState<'email' | 'phone' | 'google' | 'apple'>(initialMethod);
   const [mode, setMode] = useState<'login' | 'register' | 'reset'>('login');
-  const [resetStage, setResetStage] = useState<'email' | 'code' | 'password'>('email');
+  const [resetStage, setResetStage] = useState<'email' | 'sent'>('email');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [neu, setNeu] = useState<Omit<NeuesKonto, 'telefon'>>({ handle: '', geburtsdatum: '', eltern: '' });
   const [password, setPassword] = useState('');
-  const [newPassword, setNewPassword] = useState('');
-  const [newPasswordConfirm, setNewPasswordConfirm] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [showNewPassword, setShowNewPassword] = useState(false);
-  const [verificationCode, setVerificationCode] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   // Kasten RS 1: Rechtstexte vor der Anmeldung lesbar (Impressum nach § 5 DDG).
   const [rechtlich, setRechtlich] = useState<string | null | false>(false);
-  const { login, kontoHinzufuegen, sendPasswordResetCode } = useContext(AuthContext);
+  const { login, kontoHinzufuegen, sendPasswordResetCode, error: authError } = useContext(AuthContext);
   const { supabase } = useSupabase();
 
   /*
@@ -90,84 +86,20 @@ export const LoginScreen = ({ authMethod: initialMethod = 'email', onBack }: Pro
 
   const submit = async () => {
     if (mode === 'reset') {
-      if (resetStage === 'email') {
-        const identifier = currentMethod === 'phone' ? phone : email;
-        if (!identifier.trim()) {
-          return setError(currentMethod === 'phone' ? 'Bitte Telefonnummer eingeben' : 'Bitte E-Mail-Adresse eingeben');
-        }
-        if (currentMethod === 'email' && !identifier.includes('@')) {
-          return setError('Bitte eine gültige E-Mail-Adresse eingeben');
-        }
-        if (currentMethod === 'phone' && !/^\+?[0-9\s\-()]{9,}$/.test(identifier)) {
-          return setError('Bitte eine gültige Telefonnummer eingeben');
-        }
-
-        setError(null);
-        setLoading(true);
-        try {
-          if (currentMethod === 'email') {
-            const success = await sendPasswordResetCode(identifier);
-            if (success) {
-              setResetStage('code');
-            }
-          } else {
-            await new Promise((resolve) => setTimeout(resolve, 800));
-            setResetStage('code');
-          }
-        } catch (e) {
-          const msg = e instanceof Error ? e.message : 'Fehler beim Versenden des Codes';
-          setError(msg);
-        } finally {
-          setLoading(false);
-        }
-        return;
+      if (resetStage === 'sent') return resetZurueck();
+      if (!email.trim() || !email.includes('@')) {
+        return setError('Bitte eine gültige E-Mail-Adresse eingeben');
       }
-
-      if (resetStage === 'code') {
-        if (!verificationCode.trim()) {
-          return setError('Bitte den Bestätigungscode eingeben');
-        }
-        if (verificationCode.length !== 6) {
-          return setError('Der Code muss 6 Zeichen lang sein');
-        }
-
-        setError(null);
-        setLoading(true);
-        try {
-          await new Promise((resolve) => setTimeout(resolve, 800));
-          setResetStage('password');
-        } catch (e) {
-          const msg = e instanceof Error ? e.message : 'Ungültiger oder abgelaufener Code';
-          setError(msg);
-        } finally {
-          setLoading(false);
-        }
-        return;
+      setError(null);
+      setLoading(true);
+      try {
+        if (await sendPasswordResetCode(email.trim())) setResetStage('sent');
+      } catch {
+        setError('Der Link konnte nicht versendet werden. Bitte versuche es erneut.');
+      } finally {
+        setLoading(false);
       }
-
-      if (resetStage === 'password') {
-        if (!newPassword.trim()) {
-          return setError('Bitte neues Passwort eingeben');
-        }
-        const zuSchwach = passwortPruefen(newPassword);
-        if (zuSchwach) return setError(zuSchwach);
-        if (newPassword !== newPasswordConfirm) {
-          return setError('Die Passwörter stimmen nicht überein');
-        }
-
-        setError(null);
-        setLoading(true);
-        try {
-          await new Promise((resolve) => setTimeout(resolve, 800));
-          resetZurueck();
-        } catch (e) {
-          const msg = e instanceof Error ? e.message : 'Fehler beim Zurücksetzen des Passworts';
-          setError(msg);
-        } finally {
-          setLoading(false);
-        }
-        return;
-      }
+      return;
     }
 
     // Ein neues Konto braucht immer eine E-Mail-Adresse — Supabase meldet
@@ -229,9 +161,6 @@ export const LoginScreen = ({ authMethod: initialMethod = 'email', onBack }: Pro
     setResetStage('email');
     setEmail('');
     setPhone('');
-    setVerificationCode('');
-    setNewPassword('');
-    setNewPasswordConfirm('');
     setError(null);
   };
 
@@ -275,7 +204,7 @@ export const LoginScreen = ({ authMethod: initialMethod = 'email', onBack }: Pro
           <Text style={styles.title}>All Media</Text>
           <Text style={styles.subtitle}>Wie möchtest du dich anmelden?</Text>
 
-          {error ? <Text style={styles.error}>{error}</Text> : null}
+          {(error || (mode === 'reset' && authError)) ? <Text style={styles.error}>{error || authError}</Text> : null}
 
           <View style={styles.methodsContainer}>
             <Druck style={[styles.methodButton, { backgroundColor: colors.surface2 }]} onPress={() => chooseMethod('email')} disabled={loading}>
@@ -433,79 +362,18 @@ export const LoginScreen = ({ authMethod: initialMethod = 'email', onBack }: Pro
             </Text>
           )}
 
-          {mode === 'reset' && resetStage === 'code' && (
-            <View style={styles.field}>
-              <Ionicons name="key-outline" size={19} color={colors.text3} />
-              <TextInput
-                style={styles.input}
-                value={verificationCode}
-                onChangeText={setVerificationCode}
-                placeholder="Bestätigungscode (6 Zeichen)"
-                placeholderTextColor={colors.text3}
-                autoCapitalize="none"
-                editable={!loading}
-                maxLength={6}
-              />
-            </View>
-          )}
+          {(error || (mode === 'reset' && authError)) ? <Text style={styles.error}>{error || authError}</Text> : null}
 
-          {mode === 'reset' && resetStage === 'password' && (
-            <>
-              <View style={styles.field}>
-                <Ionicons name="lock-closed-outline" size={19} color={colors.text3} />
-                <TextInput
-                  style={styles.input}
-                  value={newPassword}
-                  onChangeText={setNewPassword}
-                  placeholder="Neues Passwort"
-                  placeholderTextColor={colors.text3}
-                  secureTextEntry={!showNewPassword}
-                  autoCapitalize="none"
-                  editable={!loading}
-                />
-                <Druck onPress={() => setShowNewPassword((v) => !v)} hitSlop={8}>
-                  <Ionicons
-                    name={showNewPassword ? 'eye-off-outline' : 'eye-outline'}
-                    size={19}
-                    color={colors.text3}
-                  />
-                </Druck>
-              </View>
-              <View style={styles.field}>
-                <Ionicons name="lock-closed-outline" size={19} color={colors.text3} />
-                <TextInput
-                  style={styles.input}
-                  value={newPasswordConfirm}
-                  onChangeText={setNewPasswordConfirm}
-                  placeholder="Passwort bestätigen"
-                  placeholderTextColor={colors.text3}
-                  secureTextEntry={!showNewPassword}
-                  autoCapitalize="none"
-                  editable={!loading}
-                />
-              </View>
-            </>
-          )}
-
-          {error ? <Text style={styles.error}>{error}</Text> : null}
-
-          {mode === 'reset' && resetStage === 'code' && (
+          {mode === 'reset' && (
             <View style={styles.infoBox}>
               <Ionicons name="mail-outline" size={24} color={colors.brand} />
-              <Text style={styles.infoTitle}>Code versendet!</Text>
+              <Text style={styles.infoTitle}>{resetStage === 'sent' ? 'Prüfe deine E-Mails' : 'Passwort vergessen'}</Text>
               <Text style={styles.infoText}>
-                Wir haben einen 6-stelligen Code an{'\n'}<Text style={styles.emailHighlight}>{email}</Text>{'\n'}gesendet.
+                Falls ein Konto zu dieser E-Mail besteht, erhältst du einen Link.
+                Öffne ihn im Browser und lege dort dein neues Passwort fest.
+                Melde dich danach hier in der App mit dem neuen Passwort an.
               </Text>
-              <Text style={styles.infoSmall}>Gebe den Code unten ein, um dein Passwort zurückzusetzen.</Text>
               <Text style={styles.spamHint}>Falls du keine E-Mail erhältst, schau im Spam-Ordner nach.</Text>
-            </View>
-          )}
-
-          {mode === 'reset' && resetStage === 'password' && (
-            <View style={styles.infoBox}>
-              <Ionicons name="checkmark-circle" size={24} color={colors.success} />
-              <Text style={styles.infoTitle}>Code bestätigt!</Text>
-              <Text style={styles.infoText}>Lege jetzt dein neues Passwort fest.</Text>
             </View>
           )}
 
@@ -543,10 +411,8 @@ export const LoginScreen = ({ authMethod: initialMethod = 'email', onBack }: Pro
                 <Text style={styles.buttonText}>
                   {loading ? 'Wird verarbeitet...' : mode === 'reset'
                     ? resetStage === 'email'
-                      ? 'Code senden'
-                      : resetStage === 'code'
-                      ? 'Code bestätigen'
-                      : 'Passwort zurücksetzen'
+                      ? 'Link senden'
+                      : 'Zur Anmeldung'
                     : (mode === 'login' ? 'Anmelden' : 'Registrieren')}
                 </Text>
               </LinearGradient>
@@ -558,6 +424,7 @@ export const LoginScreen = ({ authMethod: initialMethod = 'email', onBack }: Pro
               style={styles.forgotPassword}
               onPress={() => {
                 setMode('reset');
+                setCurrentMethod('email');
                 setResetStage('email');
                 setPassword('');
                 setError(null);
