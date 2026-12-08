@@ -136,7 +136,8 @@ function profilbild(adresse) {
  *  - Bestand (beispiel/, avatars/) gegen die Verzeichnisliste des
  *    Bunny-Speichers prüfen (nur Namen, je Ordner einmal pro Prozess, bei
  *    Fehltreffer einmal neu).
- * Schlüssel aus der Umgebung oder web/.env.local (wie lokal.js), ohne
+ * Schlüssel aus der Umgebung oder web/.env.local (wie lokal.js; im Worktree
+ * ohne eigene Datei die des Hauptordners, web/server/env-lokal.js), ohne
  * process.env zu verändern. Fehlt die Konfiguration, gibt es keinen Ersatz:
  * der Lauf endet mit Exit 2 und nennt den Grund. Supabase-Unterschriften
  * lassen sich lokal nicht nachrechnen und bekommen darum keinen Ersatz.
@@ -147,8 +148,8 @@ function standardPruefer() {
   const fs = require('node:fs');
   const path = require('node:path');
   const umgebung = { ...process.env };
-  const datei = path.join(__dirname, '..', '..', 'web', '.env.local');
-  if (fs.existsSync(datei)) {
+  const datei = require('../../web/server/env-lokal.js').envLokalPfad(path.join(__dirname, '..', '..'));
+  if (datei) {
     for (const [k, v] of Object.entries(require('node:util').parseEnv(fs.readFileSync(datei, 'utf8')))) {
       if (umgebung[k] === undefined) umgebung[k] = v;
     }

@@ -477,3 +477,26 @@ test('Prüfbrowser: Ersatz nur mit gültiger Unterschrift und Datei im Bestand (
   }
 });
 
+
+test('web/.env.local: Worktree ohne eigene Datei nimmt die des Hauptordners (08.12.)', () => {
+  const { envLokalPfad } = require(path.join(wurzel, 'web/server/env-lokal.js'));
+  const tmp = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'envlokal-'));
+  try {
+    const haupt = path.join(tmp, 'haupt');
+    const wt = path.join(tmp, 'wt');
+    fs.mkdirSync(path.join(haupt, '.git', 'worktrees', 'wt'), { recursive: true });
+    fs.mkdirSync(path.join(haupt, 'web'));
+    fs.mkdirSync(path.join(wt, 'web'), { recursive: true });
+    fs.writeFileSync(path.join(wt, '.git'), `gitdir: ${path.join(haupt, '.git', 'worktrees', 'wt')}\n`);
+    assert.equal(envLokalPfad(wt), null); // Hauptordner ohne Datei
+    fs.writeFileSync(path.join(haupt, 'web', '.env.local'), 'X=1\n');
+    assert.equal(envLokalPfad(wt), path.join(haupt, 'web', '.env.local'));
+    fs.writeFileSync(path.join(wt, 'web', '.env.local'), 'X=2\n');
+    assert.equal(envLokalPfad(wt), path.join(wt, 'web', '.env.local')); // eigene gewinnt
+    assert.equal(envLokalPfad(haupt), path.join(haupt, 'web', '.env.local')); // .git als Ordner
+    fs.writeFileSync(path.join(tmp, '.git'), 'gitdir: /irgendwo/anders\n');
+    assert.equal(envLokalPfad(tmp), null); // kein Worktree-Zeiger
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
