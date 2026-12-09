@@ -60,7 +60,7 @@ const t = async (name, fn) => { await fn(); console.log(`OK ${++n} ${name}`); };
         assert.equal(anfragen.length,2);assert.equal(anfragen[0].optionen.headers.Authorization,'Bearer a');
         assert.equal(anfragen[0].optionen.redirect,'error');
         assert.equal(JSON.parse(anfragen[0].optionen.body).pfad,pfad);
-        assert.match(anfragen[0].url,/^https:\/\/all-media-website\.onrender\.com\/api\/instants\/signatur$/);
+        assert.match(anfragen[0].url,/^https:\/\/all-media\.app\/api\/instants\/signatur$/);
     });
     await t('Kontowechsel während Instant-Signatur verwirft das alte Bild', async () => {
         let token='a';

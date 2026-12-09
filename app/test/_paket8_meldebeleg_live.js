@@ -14,7 +14,7 @@ const { TESTKONTO, PRUEFKONTO } = require('./_testpaar');
 
 process.loadEnvFile(path.join(__dirname, '../.env.local'));
 const basis = new URL(process.env.ZIEL || 'http://localhost:3300');
-assert.ok(['http://localhost:3300', 'https://all-media-website.onrender.com'].includes(basis.origin));
+assert.ok(['http://localhost:3300', 'https://all-media.app', 'https://all-media-website.onrender.com'].includes(basis.origin));
 const url = process.env.EXPO_PUBLIC_SUPABASE_URL;
 const key = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
 const meldung = randomUUID();
