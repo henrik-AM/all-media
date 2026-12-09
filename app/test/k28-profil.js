@@ -226,13 +226,20 @@ async function teilBC() {
     // brach 32 fremde Läufe ab (Cloud-Medium). Erst aufräumen, dann prüfen.
     const rest = String(vorher || '').match(new RegExp(`(avatars/${meineId}-\\d{13}-[a-z0-9]{4,32}\\.(?:png|jpe?g|webp))(?:\\?|$)`, 'i'));
     if (rest) {
-      const weg = await page.evaluate((pfad) =>
+      // Nur das Pool-Prüfkonto (oben gegen den Platz geprüft); es soll im
+      // Ausgangszustand nie ein Profilbild tragen. Erst die Referenz lösen:
+      // scheitert das, Abbruch mit unverändertem Konto. Scheitert danach nur
+      // das Löschen der Datei, ist das Konto trotzdem sauber — dann Warnung.
+      const leer = await page.evaluate(() =>
         fetch('/api/eigene/profilbild', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: null }) })
-          .then((r) => r.json())
-          .then((a) => (a.ok ? fetch('/api/medien/loeschen', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pfad }) }).then((r) => r.json()) : a)),
+          .then((r) => r.json()));
+      if (!leer.ok) throw new Error('Altes Testprofilbild nicht gelöst: ' + (leer.error || JSON.stringify(leer)));
+      const weg = await page.evaluate((pfad) =>
+        fetch('/api/medien/loeschen', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pfad }) })
+          .then((r) => r.json()).catch((f) => ({ ok: false, error: String(f) })),
         rest[1]);
-      if (!weg.ok) throw new Error('Altes Testprofilbild nicht entfernt: ' + (weg.error || JSON.stringify(weg)));
-      console.log('  Altes eigenes Testprofilbild entfernt: ' + rest[1]);
+      if (weg.ok) console.log('  Altes eigenes Testprofilbild entfernt: ' + rest[1]);
+      else console.log('  WARNUNG: Profilbild gelöst, Datei bleibt liegen: ' + rest[1] + ' (' + (weg.error || JSON.stringify(weg)) + ')');
       vorher = null;
     }
   } catch (e) {

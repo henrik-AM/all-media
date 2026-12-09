@@ -45,6 +45,11 @@
  * bekommen deshalb das Ersatzbild, gleich von wem. Es wird nichts
  * heruntergeladen; die Unterschrift hat der Server schon ausgestellt, eine
  * Rechteprüfung wird nicht übersprungen. Andere Ordner bleiben gesperrt.
+ * Nur unterschriebene Adressen (Supabase sign/ mit token, Bunny mit
+ * token+expires); alles andere bleibt gesperrt.
+ *
+ * Bestandsprüfung (08.12.2026): siehe quelleGeprueft — kein Ersatz ohne
+ * gültige Unterschrift und ohne Datei im Bestand.
  */
 const net = require('node:net');
 let gesperrt = false;
@@ -114,14 +119,79 @@ function eigenerUploadDiesesLaufs(adresse, ab = LAUFSTART) {
   return /^(mp4|mov|webm)$/i.test(treffer[2]) ? 'video' : 'bild';
 }
 
-/** Profilbild aus dem Bestand (Ordner avatars, nur Bild)? 'bild' oder null. */
+/** Profilbild aus dem Bestand (Ordner avatars, nur Bild)? 'bild' oder null.
+ *  Nur die Bunny-Form mit token+expires: nur deren Unterschrift lässt sich
+ *  lokal nachrechnen (Supabase-Form kam in keinem Lauf vor, bleibt gesperrt). */
 function profilbild(adresse) {
   const url = new URL(adresse);
-  const pfad = bunnySigniert(url)
-    ? url.pathname
-    : /^\/storage\/v1\/(?:object\/(?:sign|public)|render\/image\/(?:sign|public))\/media(\/.*)$/.exec(url.pathname)?.[1];
-  if (!pfad) return null;
-  return /^\/avatars\/[A-Za-z0-9_-]+\.(jpe?g|png|webp)$/i.test(pfad) ? 'bild' : null;
+  if (!bunnySigniert(url)) return null;
+  return /^\/avatars\/[A-Za-z0-9_-]+\.(jpe?g|png|webp)$/i.test(url.pathname) ? 'bild' : null;
+}
+
+/*
+ * Bestandsprüfung vor jedem Ersatz (Henrik 08.12.2026): Ersatz darf keinen
+ * echten Fehler verdecken. Ohne Download aus der Cloud:
+ *  - Bunny-Unterschrift mit BUNNY_TOKEN_KEY nachrechnen (wie der Server,
+ *    web/server/bunny.js) und Ablauf gegen die Uhr prüfen;
+ *  - Bestand (beispiel/, avatars/) gegen die Verzeichnisliste des
+ *    Bunny-Speichers prüfen (nur Namen, je Ordner einmal pro Prozess, bei
+ *    Fehltreffer einmal neu).
+ * Schlüssel aus der Umgebung oder web/.env.local (wie lokal.js; im Worktree
+ * ohne eigene Datei die des Hauptordners, web/server/env-lokal.js), ohne
+ * process.env zu verändern. Fehlt die Konfiguration, gibt es keinen Ersatz:
+ * der Lauf endet mit Exit 2 und nennt den Grund. Supabase-Unterschriften
+ * lassen sich lokal nicht nachrechnen und bekommen darum keinen Ersatz.
+ */
+let pruefer = null;
+function bestandspruefungSetzen(neu) { pruefer = neu; listen.clear(); }
+function standardPruefer() {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const umgebung = { ...process.env };
+  const datei = require('../../web/server/env-lokal.js').envLokalPfad(path.join(__dirname, '..', '..'));
+  if (datei) {
+    for (const [k, v] of Object.entries(require('node:util').parseEnv(fs.readFileSync(datei, 'utf8')))) {
+      if (umgebung[k] === undefined) umgebung[k] = v;
+    }
+  }
+  const bunny = require('../../web/server/bunny.js');
+  const konfig = bunny.konfigurationAus(umgebung);
+  if (!konfig.ok) return { fehlt: 'Bunny-Konfiguration fehlt (web/.env.local)' };
+  const adapter = bunny.erstelleBunny(konfig);
+  return { jetzt: () => Date.now(), schluessel: konfig.tokenSchluessel, auflisten: (o) => adapter.auflisten(o) };
+}
+const listen = new Map();
+async function ordnerListe(p, ordner, neu) {
+  if (neu || !listen.has(ordner)) {
+    listen.set(ordner, Promise.resolve(p.auflisten(ordner))
+      .then((r) => (r && r.ok ? new Set(r.dateien.map((d) => d.name)) : null), () => null));
+  }
+  return listen.get(ordner);
+}
+/** null = geprüft; sonst der Grund, warum es keinen Ersatz gibt. */
+async function quelleGeprueft(adresse, { bestand }) {
+  if (!pruefer) pruefer = standardPruefer();
+  const p = pruefer;
+  if (p.fehlt) return p.fehlt;
+  const url = new URL(adresse);
+  if (bunnySigniert(url)) {
+    const ablauf = url.searchParams.get('expires');
+    if (Number(ablauf) * 1000 <= p.jetzt()) return 'Unterschrift abgelaufen';
+    const { token } = require('../../web/server/bunny.js').tokenRechnen({ schluessel: p.schluessel, pfad: url.pathname, ablauf });
+    const da = Buffer.from(url.searchParams.get('token'));
+    const soll = Buffer.from(token);
+    if (da.length !== soll.length || !require('node:crypto').timingSafeEqual(da, soll)) return 'Unterschrift ungültig';
+  } else if (url.searchParams.size || !/^\/storage\/v1\/object\/public\/media\/beispiel\//.test(url.pathname)) {
+    return 'Unterschrift lokal nicht prüfbar';
+  }
+  if (!bestand) return null;
+  const teile = (bunnySigniert(url) ? url.pathname : url.pathname.slice('/storage/v1/object/public/media'.length)).split('/');
+  const [ordner, name] = [teile[1], teile[2]];
+  let liste = await ordnerListe(p, ordner, false);
+  if (liste && liste.has(name)) return null;
+  liste = await ordnerListe(p, ordner, true);
+  if (!liste) return 'Bestand nicht lesbar';
+  return liste.has(name) ? null : 'Datei fehlt im Bestand';
 }
 
 /**
@@ -160,14 +230,19 @@ async function medienEgressSchuetzen(ziel) {
     const anfrage = route.request?.();
     const adresse = anfrage?.url();
     const art = adresse && festesBeispiel(adresse);
-    if (art) return route.fulfill(ersatzFuer(art, adresse, anfrage.headers?.()?.range));
-    const eigen = adresse && eigenerUploadDiesesLaufs(adresse);
-    if (eigen) {
+    const eigen = !art && adresse && eigenerUploadDiesesLaufs(adresse);
+    const avatar = !art && !eigen && adresse && profilbild(adresse);
+    let grund = null;
+    if (art || eigen || avatar) {
+      grund = await quelleGeprueft(adresse, { bestand: !eigen }).catch((f) => 'Prüfung gescheitert: ' + f.message);
+    }
+    if (!grund && art) return route.fulfill(ersatzFuer(art, adresse, anfrage.headers?.()?.range));
+    if (!grund && eigen) {
       console.log('  ersetzt (eigener Upload): ' + new URL(adresse).pathname);
       return route.fulfill(ersatzFuer(eigen, adresse, anfrage.headers?.()?.range));
     }
-    if (adresse && profilbild(adresse)) {
-      const pfad = new URL(adresse).pathname.replace(/^\/bcdn_token=[^/]*/, '');
+    if (!grund && avatar) {
+      const pfad = new URL(adresse).pathname;
       if (!ersetzteProfilbilder.has(pfad)) console.log('  ersetzt (Profilbild): ' + pfad);
       ersetzteProfilbilder.add(pfad);
       return route.fulfill(ersatzFuer('bild', adresse));
@@ -176,11 +251,11 @@ async function medienEgressSchuetzen(ziel) {
     process.exitCode = 2;
     if (!gesperrt) console.error('ABBRUCH: Cloud-Medium im Prüflauf gesperrt; lokale Testmedien verwenden.');
     // Pfad ohne Unterschrift/Abfrage nennen, damit die Quelle auffindbar ist.
-    if (adresse) console.error('  gesperrt: ' + new URL(adresse).pathname.replace(/^\/bcdn_token=[^/]*/, ''));
+    if (adresse) console.error('  gesperrt' + (grund ? ` (${grund})` : '') + ': ' + new URL(adresse).pathname.replace(/^\/bcdn_token=[^/]*/, ''));
     gesperrt = true;
     await route.abort('blockedbyclient');
   });
   return ziel;
 }
 
-module.exports = { cloudMedium, festesBeispiel, eigenerUploadDiesesLaufs, profilbild, ersatzFuer, ersatzvideoName, medienEgressSchuetzen };
+module.exports = { cloudMedium, festesBeispiel, eigenerUploadDiesesLaufs, profilbild, quelleGeprueft, bestandspruefungSetzen, ersatzFuer, ersatzvideoName, medienEgressSchuetzen };

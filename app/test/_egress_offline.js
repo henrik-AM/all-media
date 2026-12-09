@@ -263,7 +263,8 @@ test('Prüfbrowser: nur unsignierte feste Beispielbilder bekommen ein lokales Er
   // Ersatz statt Sperre: kein Fehlercode, Antwort ist ein Bild.
   const datei = path.join(__dirname, '_medien_egressschutz.js');
   const kind = spawnSync(process.execPath, ['-e', `
-    const {medienEgressSchuetzen} = require(${JSON.stringify(datei)});
+    const {medienEgressSchuetzen, bestandspruefungSetzen} = require(${JSON.stringify(datei)});
+    bestandspruefungSetzen({jetzt: Date.now, schluessel: 'k', auflisten: async () => ({ok: true, dateien: [{name: 'story-test.jpg'}, {name: 'reel-01.mp4'}]})});
     medienEgressSchuetzen({route: async (_, fn) => {
       await fn({request: () => ({url: () => ${JSON.stringify(basis + '/public/media/beispiel/story-test.jpg')}}),
         abort: async () => { throw Error('gesperrt'); },
@@ -272,7 +273,8 @@ test('Prüfbrowser: nur unsignierte feste Beispielbilder bekommen ein lokales Er
   `], { encoding: 'utf8' });
   assert.equal(kind.status, 0, kind.stderr);
   const video = spawnSync(process.execPath, ['-e', `
-    const {medienEgressSchuetzen} = require(${JSON.stringify(datei)});
+    const {medienEgressSchuetzen, bestandspruefungSetzen} = require(${JSON.stringify(datei)});
+    bestandspruefungSetzen({jetzt: Date.now, schluessel: 'k', auflisten: async () => ({ok: true, dateien: [{name: 'story-test.jpg'}, {name: 'reel-01.mp4'}]})});
     medienEgressSchuetzen({route: async (_, fn) => {
       await fn({request: () => ({url: () => ${JSON.stringify(basis + '/public/media/beispiel/reel-01.mp4')}}),
         abort: async () => { throw Error('gesperrt'); },
@@ -421,15 +423,81 @@ test('Prüfbrowser: nur Uploads dieses Laufs bekommen Ersatz, Bestand und Fremde
 test('Prüfbrowser: Profilbilder aus dem Bestand bekommen Ersatz (Henrik 03.12.), andere Ordner nicht', () => {
   const { profilbild } = require('./_medien_egressschutz');
   const s = 'https://projekt.supabase.co/storage/v1/object/';
+  const b = 'https://am.b-cdn.net/avatars/';
+  const sig = '?token=HS256-abc&expires=1';
   const fremd = 'cc5c200b-1abd-445c-beaa-e64d20477cea-1794502753358-f059e80391e50219bfaf5e682b813dc0';
-  assert.equal(profilbild(`${s}sign/media/avatars/${fremd}.jpg?token=x`), 'bild');
-  assert.equal(profilbild(`${s}public/media/avatars/${fremd}.png`), 'bild');
-  assert.equal(profilbild(`https://am.b-cdn.net/avatars/${fremd}.webp?token=HS256-abc&expires=1`), 'bild');
+  assert.equal(profilbild(`${b}${fremd}.webp${sig}`), 'bild');
+  assert.equal(profilbild(`${b}${fremd}.jpg${sig}`), 'bild');
+  // Supabase-Form: Unterschrift lokal nicht prüfbar — kein Ersatz (08.12.).
+  assert.equal(profilbild(`${s}sign/media/avatars/${fremd}.jpg?token=x`), null);
+  assert.equal(profilbild(`${s}public/media/avatars/${fremd}.png`), null);
   // Kein Bild, anderer Ordner, Pfadtricks, unsignierter Bunny-Abruf: gesperrt.
-  assert.equal(profilbild(`${s}sign/media/avatars/${fremd}.mp4?token=x`), null);
-  assert.equal(profilbild(`${s}sign/media/posts/${fremd}.jpg?token=x`), null);
-  assert.equal(profilbild(`${s}sign/media/avatars/../posts/${fremd}.jpg?token=x`), null);
-  assert.equal(profilbild(`${s}sign/media/avatars/x/${fremd}.jpg?token=x`), null);
-  assert.equal(profilbild(`https://am.b-cdn.net/avatars/${fremd}.jpg`), null);
+  assert.equal(profilbild(`${b}${fremd}.mp4${sig}`), null);
+  assert.equal(profilbild(`https://am.b-cdn.net/posts/${fremd}.jpg${sig}`), null);
+  assert.equal(profilbild(`${b}x/${fremd}.jpg${sig}`), null);
+  assert.equal(profilbild(`${b}${fremd}.jpg`), null);
 });
 
+test('Prüfbrowser: Ersatz nur mit gültiger Unterschrift und Datei im Bestand (Henrik 08.12.)', async () => {
+  const { quelleGeprueft, bestandspruefungSetzen } = require('./_medien_egressschutz');
+  const { adresseBauen } = require(path.join(wurzel, 'web/server/bunny.js'));
+  const jetzt = 1795000000000;
+  let aufrufe = 0;
+  let liste = { ok: true, dateien: [{ name: 'da.jpg' }, { name: 'story-berge.jpg' }] };
+  const p = { jetzt: () => jetzt, schluessel: 'testschluessel', auflisten: async () => { aufrufe++; return liste; } };
+  bestandspruefungSetzen(p);
+  const basis = 'https://am.b-cdn.net';
+  const adr = (pfad, ablauf = jetzt / 1000 + 600, schluessel = 'testschluessel') =>
+    adresseBauen({ basis, schluessel, pfad, ablauf });
+  try {
+    assert.equal(await quelleGeprueft(adr('/avatars/da.jpg'), { bestand: true }), null);
+    assert.equal(await quelleGeprueft(adr('/avatars/da.jpg', jetzt / 1000 - 1), { bestand: true }), 'Unterschrift abgelaufen');
+    assert.equal(await quelleGeprueft(adr('/avatars/da.jpg', undefined, 'falsch'), { bestand: true }), 'Unterschrift ungültig');
+    const echt = new URL(adr('/avatars/da.jpg'));
+    echt.pathname = '/avatars/anders.jpg';
+    assert.equal(await quelleGeprueft(echt.href, { bestand: false }), 'Unterschrift ungültig');
+    // Fehlt die Datei: einmal neu listen, dann sperren.
+    const vorher = aufrufe;
+    assert.equal(await quelleGeprueft(adr('/avatars/weg.jpg'), { bestand: true }), 'Datei fehlt im Bestand');
+    assert.equal(aufrufe, vorher + 1);
+    // Eigener Upload: nur Unterschrift, keine Liste.
+    assert.equal(await quelleGeprueft(adr('/posts/neu.jpg'), { bestand: false }), null);
+    // Unsigniertes Beispiel (Server ohne Bunny): nur Bestand.
+    assert.equal(await quelleGeprueft('https://p.supabase.co/storage/v1/object/public/media/beispiel/story-berge.jpg', { bestand: true }), null);
+    assert.equal(await quelleGeprueft('https://p.supabase.co/storage/v1/object/public/media/beispiel/fehlt.jpg', { bestand: true }), 'Datei fehlt im Bestand');
+    assert.equal(await quelleGeprueft('https://p.supabase.co/storage/v1/object/sign/media/posts/a.jpg?token=x', { bestand: false }), 'Unterschrift lokal nicht prüfbar');
+    // Liste nicht lesbar: sperren, eigener Grund.
+    bestandspruefungSetzen(p);
+    liste = { ok: false };
+    assert.equal(await quelleGeprueft(adr('/avatars/da.jpg'), { bestand: true }), 'Bestand nicht lesbar');
+    // Ohne Konfiguration kein Ersatz.
+    bestandspruefungSetzen({ fehlt: 'Bunny-Konfiguration fehlt (web/.env.local)' });
+    assert.match(await quelleGeprueft(adr('/avatars/da.jpg'), { bestand: true }), /Konfiguration fehlt/);
+  } finally {
+    bestandspruefungSetzen(null);
+  }
+});
+
+
+test('web/.env.local: Worktree ohne eigene Datei nimmt die des Hauptordners (08.12.)', () => {
+  const { envLokalPfad } = require(path.join(wurzel, 'web/server/env-lokal.js'));
+  const tmp = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'envlokal-'));
+  try {
+    const haupt = path.join(tmp, 'haupt');
+    const wt = path.join(tmp, 'wt');
+    fs.mkdirSync(path.join(haupt, '.git', 'worktrees', 'wt'), { recursive: true });
+    fs.mkdirSync(path.join(haupt, 'web'));
+    fs.mkdirSync(path.join(wt, 'web'), { recursive: true });
+    fs.writeFileSync(path.join(wt, '.git'), `gitdir: ${path.join(haupt, '.git', 'worktrees', 'wt')}\n`);
+    assert.equal(envLokalPfad(wt), null); // Hauptordner ohne Datei
+    fs.writeFileSync(path.join(haupt, 'web', '.env.local'), 'X=1\n');
+    assert.equal(envLokalPfad(wt), path.join(haupt, 'web', '.env.local'));
+    fs.writeFileSync(path.join(wt, 'web', '.env.local'), 'X=2\n');
+    assert.equal(envLokalPfad(wt), path.join(wt, 'web', '.env.local')); // eigene gewinnt
+    assert.equal(envLokalPfad(haupt), path.join(haupt, 'web', '.env.local')); // .git als Ordner
+    fs.writeFileSync(path.join(tmp, '.git'), 'gitdir: /irgendwo/anders\n');
+    assert.equal(envLokalPfad(tmp), null); // kein Worktree-Zeiger
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});

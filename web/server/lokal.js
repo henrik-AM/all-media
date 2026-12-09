@@ -7,10 +7,11 @@
 // bleiben die Beispielmedien (seit Schema 116 nur bei Bunny) tote Adressen.
 // Render hat die Datei nicht und nimmt seine eigenen Umgebungsvariablen;
 // gesetzte Variablen überschreibt loadEnvFile nie. Henrik, 07.11.2026.
-const envDatei = require('path').join(__dirname, '..', '.env.local');
-if (require('fs').existsSync(envDatei)) {
+// Im Worktree ohne eigene Datei die des Hauptordners (env-lokal.js).
+const envDatei = require('./env-lokal').envLokalPfad();
+if (envDatei) {
   process.loadEnvFile(envDatei);
-  console.log('  web/.env.local geladen');
+  console.log('  web/.env.local geladen' + (envDatei.startsWith(require('path').join(__dirname, '..')) ? '' : ' (Hauptordner)'));
 }
 
 const app = require('./app.js');
