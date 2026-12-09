@@ -10997,16 +10997,16 @@ function listenZeilenBinden(sheet, close) {
   sheet.querySelectorAll('[data-kommentar-loeschen]').forEach((knopf) =>
     knopf.addEventListener('click', async () => {
       const liste = knopf.closest('[data-liste="kommentiert"]');
-      const konto = state.users.me?.id;
+      const konto = window.Anmeldung?.nutzer?.()?.id;
       if (!liste || !konto || liste.dataset.loescht) return;
       liste.dataset.loescht = 'ja';
       knopf.disabled = true;
       try {
         if (!await bestaetigen('Kommentar löschen?', 'Der Kommentar verschwindet für alle.', 'Löschen')) return;
-        if (state.users.me?.id !== konto) return;
+        if (window.Anmeldung?.nutzer?.()?.id !== konto) return;
         const id = knopf.dataset.kommentarLoeschen;
         const ergebnis = await api(`/api/kommentare/${encodeURIComponent(id)}/loeschen`);
-        if (state.users.me?.id !== konto) return;
+        if (window.Anmeldung?.nutzer?.()?.id !== konto) return;
         if (!ergebnis.ok) return toast(ergebnis.error || 'Kommentar konnte nicht gelöscht werden');
         state.kommentiert = state.kommentiert?.filter((k) => k.id !== id);
         if (liste.isConnected) {
@@ -16166,7 +16166,7 @@ function liveStandortEinbinden(chat, nachrichten, konto) {
   let status = 'aus';
   let stopp = null;
   let auswahlSchliessen;
-  const aktuell = () => offen && state.users.me?.id === konto && state.openChatId === chat.id && leiste.isConnected;
+  const aktuell = () => offen && window.Anmeldung?.nutzer?.()?.id === konto && state.openChatId === chat.id && leiste.isConnected;
   const pfad = `/api/chats/${encodeURIComponent(chat.id)}/live-standort`;
   const freigabePfad = (id, aktion) => `/api/live-standort/${encodeURIComponent(id)}/${aktion}`;
 
@@ -16241,7 +16241,9 @@ function liveStandortEinbinden(chat, nachrichten, konto) {
               }
               position({ lat: coords.latitude, lng: coords.longitude });
             },
-            () => {
+            (ortungsfehler) => {
+              // Kurzer Signalverlust kann zwischen zwei gültigen Positionen auftreten.
+              if (!erste && ortungsfehler.code !== 1) return;
               navigator.geolocation.clearWatch(watch);
               if (erste) ablehnen(new Error('Standortzugriff wurde nicht erlaubt oder ist nicht verfügbar.'));
               else fehler();
@@ -22970,7 +22972,7 @@ async function openChat(chatId) {
   // Kasten 27: ab jetzt im Takt nachsehen, solange der Chat offen ist.
   chatNachsehenStarten(chat);
   if (!chat.isGroup && chat.userId && istMessengerChat(chat)) {
-    liveStandortChat = liveStandortEinbinden(chat, document.querySelector('#messages'), state.users.me?.id);
+    liveStandortChat = liveStandortEinbinden(chat, document.querySelector('#messages'), window.Anmeldung?.nutzer?.()?.id);
   }
 }
 
