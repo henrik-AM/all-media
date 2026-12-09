@@ -10,7 +10,9 @@ const beitrag = '15815815-0000-4000-8000-000000000001';
 const wurzel = '15815815-0000-4000-8000-000000000002';
 const antwort = '15815815-0000-4000-8000-000000000003';
 const antwort2 = '15815815-0000-4000-8000-000000000004';
-const schema = fs.readFileSync(path.join(__dirname, '../../SUPABASE_SCHEMA_158_kommentarantworten_erhalten.sql'), 'utf8');
+const schema = ['158_kommentarantworten_erhalten', '159_kommentarantwort_mitteilung']
+  .map((datei) => fs.readFileSync(path.join(__dirname, `../../SUPABASE_SCHEMA_${datei}.sql`), 'utf8'))
+  .join('\n');
 const als = (konto) => `reset role;
   select set_config('request.jwt.claim.sub', '${konto}', true);
   set local role authenticated;`;
@@ -28,6 +30,9 @@ insert into public.comments (id, post_id, user_id, text)
 insert into public.comments (id, post_id, user_id, text, reply_to, antwort_an)
   values ('${antwort}', '${beitrag}', '${b}', 'Antwort', '${wurzel}', '${wurzel}'),
          ('${antwort2}', '${beitrag}', '${b}', 'Antwort auf Antwort', '${wurzel}', '${antwort}');
+insert into public.notifications (user_id, actor_id, art, bereich, target_type, target_id)
+  select '${a}', '${b}', 'comment', 'videos', 'comment', '${antwort}'
+  where not exists (select from public.notifications where target_type = 'comment' and target_id = '${antwort}');
 ${als(b)}
 do $$ begin
   delete from public.comments where id = '${wurzel}';
@@ -51,12 +56,23 @@ do $$ declare n int; begin
   if n <> 2 then raise exception 'Antworten nicht vollständig erhalten'; end if;
 end $$;
 reset role;
-do $$ begin raise exception '${marker}'; end $$;`;
+do $$ begin
+  if not exists (select from public.notifications
+    where target_type = 'comment' and target_id = '${antwort}') then
+    raise exception 'Mitteilung zur erhaltenen Antwort fehlt';
+  end if;
+  delete from public.posts where id = '${beitrag}';
+  if exists (select from public.notifications
+    where target_type = 'comment' and target_id = '${antwort}') then
+    raise exception 'Verwaiste Antwort-Mitteilung';
+  end if;
+  raise exception '${marker}';
+end $$;`;
 
 (async () => {
   const ergebnis = await frage(sql, { erwarteterFehler: new RegExp(marker) });
   assert.match(ergebnis?.message || '', new RegExp(marker));
   const reste = await frage(`select count(*)::int as anzahl from public.posts where id = '${beitrag}'`);
   assert.equal(reste[0]?.anzahl, 0);
-  console.log('Schema 158: 6/6 Prüfungen, Transaktion verworfen und Restbestand 0.');
+  console.log('Schemas 158/159: 8/8 Prüfungen, Transaktion verworfen und Restbestand 0.');
 })().catch((e) => { console.error(e.message); process.exitCode = 1; });

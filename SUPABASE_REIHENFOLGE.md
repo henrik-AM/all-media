@@ -97,6 +97,7 @@ Die Spalte „gilt" nennt die Datei, die zuletzt läuft und damit gewinnt.
 | Funktion public.handle_new_user() | SUPABASE_SCHEMA.sql → SUPABASE_SCHEMA_3.sql → SUPABASE_SCHEMA_4.sql → SUPABASE_SCHEMA_34_telefon_pflicht.sql | **SUPABASE_SCHEMA_34_telefon_pflicht.sql** |
 | Funktion public.kommentar_bezug_fest() | SUPABASE_SCHEMA_92_kommentar_antworten.sql → SUPABASE_SCHEMA_158_kommentarantworten_erhalten.sql | **SUPABASE_SCHEMA_158_kommentarantworten_erhalten.sql** |
 | Funktion public.liker_namen() | SUPABASE_SCHEMA_20_sichtbarkeit_rest.sql → SUPABASE_SCHEMA_23_audit.sql → SUPABASE_SCHEMA_65_likes_sichtbarkeit.sql | **SUPABASE_SCHEMA_65_likes_sichtbarkeit.sql** (nur noch Gefolgte, Besitzer sieht alle) |
+| Funktion public.mitteilung_weg_bei_kommentar_antwort() | SUPABASE_SCHEMA_92_kommentar_antworten.sql → SUPABASE_SCHEMA_159_kommentarantwort_mitteilung.sql | **SUPABASE_SCHEMA_159_kommentarantwort_mitteilung.sql** |
 | Funktion public.meine_kontaktnummern() | SUPABASE_SCHEMA_23_audit.sql → SUPABASE_SCHEMA_57_messenger_nur_mit_zustimmung.sql | **SUPABASE_SCHEMA_57_messenger_nur_mit_zustimmung.sql** |
 | Funktion public.nummer_frei() | SUPABASE_SCHEMA_34_telefon_pflicht.sql → SUPABASE_SCHEMA_39_anonyme_bremse.sql | **SUPABASE_SCHEMA_39_anonyme_bremse.sql** |
 | Funktion public.on_contact() | SUPABASE_SCHEMA_2.sql → SUPABASE_SCHEMA_44_mitteilungen.sql → SUPABASE_SCHEMA_57_messenger_nur_mit_zustimmung.sql | **SUPABASE_SCHEMA_57_messenger_nur_mit_zustimmung.sql** |
@@ -814,3 +815,5 @@ Livestream-Ende rechnet die Aufzeichnungsdauer aus `created_at`. Probe `node app
   Kontofreigabe. Interne Tabelle ohne Clientrechte, keine Realtime-Publikation.
 - **158** `kommentarantworten_erhalten`: Nur der Fremdschlüssel löst den Bezug zu einer gelöschten
   Wurzel. Die Antwort bleibt als eigenständiger Kommentar. **Nach 92 einspielen**.
+- **159** `kommentarantwort_mitteilung`: Beim Löschen eines Kommentars verschwindet dessen
+  Antwort-Mitteilung auch nach dem Lösen von der Wurzel. **Nach 158 einspielen**.
