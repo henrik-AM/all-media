@@ -26,8 +26,8 @@ const KONTENPOOL = require('./_kontenpool').konten(); // Schema 138: Konten des 
  *      „hat deinen Beitrag kommentiert". Abgewiesen werden: Antwort auf eine
  *      Antwort als Wurzel, Antwort über Beiträge hinweg, Ändern des Bezugs.
  *      Live: Antwort mit reply_to im selben Stream, über Streams abgewiesen.
- *      Aufräumen: Wurzel löschen → Antworten (cascade) und Mitteilung weg,
- *      gegengeprüft.
+ *      Wurzel löschen: Antworten bleiben als eigenständige Kommentare erhalten.
+ *      Beim Löschen ihrer Prüfbeiträge verschwinden Antworten und Mitteilungen.
  *
  * WAS ER NICHT ZEIGT: die Oberflächen. Im Simulator/Browser ansehen (Bericht).
  *
@@ -355,16 +355,19 @@ async function teilB() {
     });
   } finally {
     if (wurzel) {
-      await te.from('comments').delete().eq('id', wurzel);
-      const { data } = await pr.from('comments').select('id').in('id', [wurzel, antwortPr, antwortTe].filter(Boolean));
-      pruefe('Aufräumen: Wurzel gelöscht, Antworten per cascade mit (gegengeprüft)', (data || []).length === 0, JSON.stringify(data));
-      if (antwortPr) {
-        const { data: n } = await te.from('notifications').select('id').eq('user_id', teId).eq('target_id', antwortPr);
-        pruefe('Aufräumen: Antwort-Mitteilung an @test mit weg', (n || []).length === 0);
-      }
+      const { error } = await te.from('comments').delete().eq('id', wurzel);
+      const { data } = await pr.from('comments').select('id, reply_to, antwort_an')
+        .in('id', [wurzel, antwortPr, antwortTe].filter(Boolean));
+      pruefe('Wurzel gelöscht; beide Antworten bleiben ohne Bezug erhalten',
+        !error && data?.length === 2 && data.every((k) =>
+          k.id !== wurzel && k.reply_to === null && k.antwort_an === null), JSON.stringify(data));
     }
     for (const [c, id] of live) if (id) await c.from('stream_comments').delete().eq('id', id);
     await pr.from('posts').delete().in('id', [beitrag, anderer]);
+    if (antwortPr) {
+      const { data: n } = await te.from('notifications').select('id').eq('user_id', teId).eq('target_id', antwortPr);
+      pruefe('Aufräumen: Antwort-Mitteilung nach Löschen des Beitrags weg', n?.length === 0);
+    }
     const { data: rest } = await pr.from('posts').select('id').in('id', [beitrag, anderer]);
     pruefe('Aufräumen: beide Prüfbeiträge gelöscht (gegengeprüft)', (rest || []).length === 0, JSON.stringify(rest));
   }
