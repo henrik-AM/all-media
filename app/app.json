@@ -52,6 +52,12 @@
           "recordAudioAndroid": true
         }
       ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "All Media verwendet deinen Standort, wenn du ihn im Einzelchat live teilst."
+        }
+      ],
       "expo-secure-store",
       "expo-sharing",
       "expo-status-bar",

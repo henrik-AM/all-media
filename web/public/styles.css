@@ -5853,3 +5853,16 @@ body:has(.erstellseite) .toast { bottom: calc(84px + env(safe-area-inset-bottom,
   width: 20px;
   height: 20px;
 }
+
+.live-standort {
+  flex: 0 0 auto;
+  padding: 8px 16px;
+  background: var(--surface2);
+}
+.live-standort__zeile {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+}

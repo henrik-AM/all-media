@@ -25,6 +25,7 @@ import { useDaten } from '../../contexts/DatenContext';
 import { useSupabase } from '../../contexts/SupabaseContext';
 import { ICH as CURRENT_USER_ID, chatZeit, ladeChatStand, ladeChatZustand, ladeKanalNachrichten, ladeNachrichten } from '../../lib/daten';
 import { AnhangSheet } from '../../components/AnhangSheet';
+import { LiveStandortChat } from '../../components/LiveStandortChat';
 import { GifStickerSheet } from '../../components/GifStickerSheet';
 import { StandortAnsicht } from '../../components/StandortAnsicht';
 
@@ -161,6 +162,7 @@ export const ChatDetailScreen = ({
 }: Props) => {
   useFarbthema();
   const [anhangOffen, setAnhangOffen] = useState(false);
+  const [liveStandortAuswahl, setLiveStandortAuswahl] = useState<string | null>(null);
   // Kasten 28/6.3: GIFs und Sticker hinter dem Knopf rechts im Eingabefeld.
   const [gifStickerOffen, setGifStickerOffen] = useState(false);
   // Kasten 28/6.5: Karte eines frei gewaehlten Ortes.
@@ -234,6 +236,9 @@ export const ChatDetailScreen = ({
   ) ?? geoeffneteKanalCommunity;
   /** Kasten 8.2: kanalCommunity ist die Community dieses Unterthemas — auch fuer Push-to-Talk. */
   const istKanal = !!kanalCommunity;
+  const liveStandortMoeglich = !istKanal && !chat.isGroup && !!chat.userId
+    && !communityChats.some((c) => c.id === chat.id);
+
   /** Kasten 8.6: die angetippte Sitzung „Push to Talk", deren Verlauf offen ist. */
   const [pttVerlauf, setPttVerlauf] = useState<{ id: string; zeitpunkt?: string } | null>(null);
   // Nur die Anzeige kürzen; chat.name bleibt Zielname für Anruf und Teilen.
@@ -1514,6 +1519,18 @@ export const ChatDetailScreen = ({
             siehe headerAusgleich. */}
         <View style={styles.headerAusgleich} pointerEvents="none" />
       </View>
+      {liveStandortMoeglich && chat.userId && ichId && (
+        <LiveStandortChat
+          key={`${ichId}:${chat.id}`}
+          chatId={chat.id}
+          empfaenger={chat.userId}
+          name={chat.name}
+          auswahlOffen={liveStandortAuswahl === chat.id}
+          onAuswahlZu={() => setLiveStandortAuswahl(null)}
+          onNotice={onNotice}
+        />
+      )}
+
 
       <KeyboardAvoidingView
         style={styles.flex}
@@ -1878,6 +1895,7 @@ export const ChatDetailScreen = ({
         // Gleiche Regel in web/public/app.js (zielChat).
         ohne={istKanal || !chat.userId ? ['standortAnfragen'] : []}
         onClose={() => setAnhangOffen(false)}
+        onLiveStandort={liveStandortMoeglich ? () => setLiveStandortAuswahl(chat.id) : undefined}
         onStandortAnfragen={async () => {
           if (!chat.userId) return onNotice?.('In einer Gruppe geht das nicht');
           const id = await aktionen.standortAnfragen(chat.id, chat.userId);

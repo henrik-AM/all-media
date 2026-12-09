@@ -15,7 +15,7 @@ const OrtSuche = require('../../gemeinsam/ortsuche') as typeof import('../../gem
 import { Contact, Message } from '../types';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
-type Schritt = 'menue' | 'standort' | 'kontakt' | 'liveStandort';
+type Schritt = 'menue' | 'standort' | 'kontakt';
 
 interface Props {
   visible: boolean;
@@ -46,6 +46,7 @@ interface Props {
    * die Freigabe, also die eine Richtung.
    */
   onStandortAnfragen?: () => void;
+  onLiveStandort?: () => void;
   /**
    * Anhang-Arten, die es hier nicht gibt.
    *
@@ -98,13 +99,7 @@ const PUNKTE: { key: string; label: string; icon: IconName }[] = [
    * und Sticker hinter dem eigenen Knopf rechts davon (GifStickerSheet).
    */
   { key: 'standort', label: 'Standort senden', icon: 'location-outline' },
-  /*
-   * „Live-Standort teilen" ist ausgeblendet (Henrik, 11.10.2026): er schlug
-   * immer fehl (navigator.geolocation gibt es in RN nicht). Kommt zurück,
-   * sobald der eigene Server steht — dann in vollem Umfang wie die
-   * Snapchat-Karte (Vault: All-Media-Offene-Punkte, 0a). Die Website hatte
-   * den Punkt nie, beide Menüs sind damit gleich.
-   */
+  { key: 'liveStandort', label: 'Live-Standort teilen', icon: 'navigate-outline' },
   { key: 'standortAnfragen', label: 'Standort anfragen', icon: 'help-circle-outline' },
   { key: 'kontakt', label: 'Kontakt senden', icon: 'person-outline' },
 ];
@@ -117,6 +112,7 @@ export const AnhangSheet = ({
   onClose,
   onAnhang,
   onStandortAnfragen,
+  onLiveStandort,
   ohne = [],
   onNotice,
 }: Props) => {
@@ -163,51 +159,19 @@ export const AnhangSheet = ({
     schliessen();
   };
 
-  const liveStandortTeilen = async () => {
-    try {
-      const location = await new Promise<{ lat: number; lng: number }>((resolve, reject) => {
-        navigator.geolocation.getCurrentPosition(
-          (position) => {
-            resolve({
-              lat: position.coords.latitude,
-              lng: position.coords.longitude,
-            });
-          },
-          reject,
-          { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
-        );
-      });
-      onAnhang({
-        text: `Mein Standort (${location.lat.toFixed(4)}, ${location.lng.toFixed(4)})`,
-        standort: {
-          name: 'Mein Standort',
-          adresse: 'Live-Standort',
-          koordinaten: `${location.lat}, ${location.lng}`,
-          x: 50,
-          y: 50,
-        },
-      });
-      onNotice('Live-Standort gesendet');
-      schliessen();
-    } catch (error) {
-      onNotice('Standort-Zugriff verweigert oder nicht verfügbar');
-    }
-  };
-
   const auswahl = contacts.filter((c) => alleNutzer[c.id] && c.id !== ausserId);
 
   const titel = {
     menue: 'Anhang',
     standort: 'Standort senden',
     kontakt: 'Kontakt senden',
-    liveStandort: 'Live-Standort',
   }[schritt];
 
   return (
     <SheetRahmen visible={visible} title={titel} onClose={schliessen} hoch={schritt !== 'menue'}>
       {schritt === 'menue' && (
         <View style={styles.raster}>
-          {PUNKTE.filter((p) => !ohne.includes(p.key)).map((p) => (
+          {PUNKTE.filter((p) => !ohne.includes(p.key) && (p.key !== 'liveStandort' || onLiveStandort)).map((p) => (
             <Druck
               key={p.key}
               style={({ pressed }) => [styles.kachel, pressed && styles.kachelGedrueckt]}
@@ -216,7 +180,10 @@ export const AnhangSheet = ({
               onPress={() => {
                 if (p.key === 'galerie') return foto();
                 if (p.key === 'datei') return datei();
-                if (p.key === 'liveStandort') return liveStandortTeilen();
+                if (p.key === 'liveStandort') {
+                  schliessen();
+                  return onLiveStandort?.();
+                }
                 if (p.key === 'standortAnfragen') {
                   onStandortAnfragen?.();
                   return schliessen();

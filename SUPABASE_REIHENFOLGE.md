@@ -809,3 +809,5 @@ Livestream-Ende rechnet die Aufzeichnungsdauer aus `created_at`. Probe `node app
   folgen — sonst fehlten dem Testbestand seit Schema 150 deren Beiträge (Merkliste, Querformat).
   **47/62/85/87/88/139 neu eingespielt → 156 nachziehen.**
 
+- **157** `live_standort`: befristete Messenger-Freigaben nach 148/149 und der aktuellen
+  Kontofreigabe. Interne Tabelle ohne Clientrechte, keine Realtime-Publikation.
