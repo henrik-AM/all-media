@@ -226,6 +226,7 @@
     if (!ziel?.refresh_token) return { ok: false, fehler: 'Dieses Konto ist hier nicht angemeldet.' };
 
     const vorher = sitzung;
+    await window.LiveStandort?.vorKontowechsel();
     const { data, error } = await c.auth.setSession({
       access_token: ziel.access_token,
       refresh_token: ziel.refresh_token,
@@ -292,6 +293,7 @@
 
     // `local`: nur DIESE Sitzung. Ohne Angabe beendet supabase-js jede
     // Sitzung des Kontos auf jedem Gerät — auch die in der App.
+    await window.LiveStandort?.vorKontowechsel();
     await c.auth.signOut({ scope: 'local' }).catch(() => null);
     kontoVergessen(id);
     sitzung = null;
@@ -431,6 +433,7 @@
 
     const pruefung = await captcha();
     if (pruefung.fehler) return { ok: false, fehler: pruefung.fehler };
+    await window.LiveStandort?.vorKontowechsel();
     const { data, error } = await c.auth.signInWithPassword({
       email,
       password: passwort,
@@ -521,6 +524,7 @@
 
     const sicherheit = await captcha();
     if (sicherheit.fehler) return { ok: false, fehler: sicherheit.fehler };
+    await window.LiveStandort?.vorKontowechsel();
     const { data, error } = await c.auth.signUp({
       email,
       password: passwort,

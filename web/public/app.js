@@ -16229,7 +16229,7 @@ function liveStandortEinbinden(chat, nachrichten, konto) {
       start: async (dauer) => (await schreiben(pfad, { minuten: dauer, empfaenger: chat.userId })).id,
       schreiben: async (id, position) => (await schreiben(freigabePfad(id, 'position'), position)).aktiv,
       beenden: (id) => schreiben(freigabePfad(id, 'beenden')),
-      beobachten: async (position, fehler) => {
+      beobachten: async (position, fehler, aussetzer) => {
         if (!navigator.geolocation) throw new Error('Ortung ist in diesem Browser nicht verfügbar.');
         return new Promise((fertig, ablehnen) => {
           let erste = true;
@@ -16243,7 +16243,7 @@ function liveStandortEinbinden(chat, nachrichten, konto) {
             },
             (ortungsfehler) => {
               // Kurzer Signalverlust kann zwischen zwei gültigen Positionen auftreten.
-              if (!erste && ortungsfehler.code !== 1) return;
+              if (!erste && ortungsfehler.code !== 1) return aussetzer();
               navigator.geolocation.clearWatch(watch);
               if (erste) ablehnen(new Error('Standortzugriff wurde nicht erlaubt oder ist nicht verfügbar.'));
               else fehler();

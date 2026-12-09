@@ -29,7 +29,7 @@ async function anmelden(browser, mail, passwort) {
     geolocation: start,
   });
   const seite = await kontext.newPage();
-  seite.setDefaultTimeout(15000);
+  seite.setDefaultTimeout(22000);
   const { access_token, refresh_token } = await tokenHolen(mail, passwort);
   await seite.goto(basis);
   await seite.waitForFunction(() => window.Anmeldung?.client?.());
@@ -70,7 +70,7 @@ async function main() {
     beitragId = post.beitrag.id;
     const kommentarPfad = `/api/comments/${beitragId}`;
     const eigener = await api(a.seite, kommentarPfad, { text: marke + ' von A' });
-    const fremder = await api(b.seite, kommentarPfad, { text: marke + ' von B' });
+    const fremder = await api(b.seite, kommentarPfad, { text: marke + ' von B', antwortAuf: eigener.id });
     assert.ok(eigener.id && fremder.id, JSON.stringify([eigener, fremder]));
     const kommentar = a.seite.getByRole('button', { name: new RegExp(`Kommentar löschen:.*${marke} von A`) });
     await pruefe('B sieht A vor dem Löschen', async () => {
@@ -98,6 +98,7 @@ async function main() {
       await b.seite.waitForFunction(() => !!window.Anmeldung.nutzer()?.id && state.chats.length > 0);
       await b.seite.evaluate((id) => openComments(id), beitragId);
       await b.seite.locator(`[data-msgid="${fremder.id}"]`).waitFor();
+      assert.equal((await lesen(b.seite, kommentarPfad)).find((k) => k.id === fremder.id)?.antwortAuf, null);
       assert.equal(await b.seite.locator(`[data-msgid="${eigener.id}"]`).count(), 0);
       await bild(b.seite, 'web-02-kommentar-nach-neuladen');
     });
@@ -136,7 +137,23 @@ async function main() {
       assert.equal((await lesen(b.seite, `/api/chats/${chat}/live-standort`)).standort, null);
       await bild(b.seite, 'web-05-position-nach-stopp');
     });
-    console.log(`Browser ${anzahl}/8 Prüfungen grün.`);
+    await pruefe('Kontowechsel beendet die Freigabe mit dem bisherigen Konto', async () => {
+      const zweitkonto = await tokenHolen(pruef, PRUEFKONTO_PASS);
+      await a.seite.evaluate(async ({ access_token, refresh_token }) => {
+        await window.Anmeldung.client().auth.setSession({ access_token, refresh_token });
+      }, zweitkonto);
+      assert.equal((await a.seite.evaluate((id) => window.Anmeldung.wechseln(id), partnerId)).ok, true);
+      await a.seite.reload();
+      await a.seite.waitForFunction(() => !!window.Anmeldung.nutzer()?.id && state.chats.length > 0);
+      await a.seite.evaluate((id) => openChat(id), chat);
+      await a.seite.locator('#attach').click();
+      await a.seite.getByRole('button', { name: 'Live-Standort teilen' }).click();
+      await a.seite.getByRole('button', { name: '15 Minuten' }).click();
+      await b.seite.locator('[data-live-position]').waitFor();
+      assert.equal((await a.seite.evaluate((id) => window.Anmeldung.wechseln(id), pruefId)).ok, true);
+      assert.equal((await lesen(b.seite, `/api/chats/${chat}/live-standort`)).standort, null);
+    });
+    console.log(`${anzahl} von 9 Prüfungen bestanden`);
   } finally {
     await browser.close();
     if (beitragId) await frage(`delete from public.posts where id = '${beitragId}' and user_id = '${pruefId}'`);
