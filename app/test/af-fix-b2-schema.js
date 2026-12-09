@@ -24,7 +24,7 @@ sql+=als(A,check('B2_Entfolgen_widerruft_Altlistenrecht',`not public.instant_bez
 sql+=`update public.contacts set status='pending' where user_id='${A}' and contact_id='${C}';insert into storage.objects(bucket_id,name,owner_id,metadata) values('media','instants/${A}/kontakt.jpg','${A}','{"size":1000,"mimetype":"image/jpeg"}');`;
 sql+=als(A,`v:=public.instant_senden('instants/${A}/kontakt.jpg','Kontakt');perform set_config('probe.kontakt',v::text,true);`);
 sql+=als(C,check('B2_Kontakt_Richtung_beim_Empfaenger_korrekt',`public.instant_zugang(current_setting('probe.kontakt')::uuid)`));
-sql+=`insert into public.blocks(user_id,blocked_user_id) values('${C}','${A}');`;
+sql+=`insert into public.blocks(user_id,blocked_user_id,bereich) select '${C}','${A}', x from unnest(array['messenger','videos','communitys']) x;`;
 sql+=als(A,check('B2_Blockierung_hat_Vorrang',`not public.instant_beziehung_erlaubt('${C}')`));
 sql+=admin(check('B2_anon_Paarhelfer_gesperrt',`not has_function_privilege('anon','public.instant_beziehung_zwischen(uuid,uuid)','EXECUTE')`)+check('B2_anon_Helfer_gesperrt',`not has_function_privilege('anon','public.instant_beziehung_erlaubt(uuid)','EXECUTE')`));
 S.ausfuehren(sql).catch(e=>{console.error(e.message);process.exitCode=1;});

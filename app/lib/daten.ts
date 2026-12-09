@@ -18,6 +18,8 @@
 import { SupabaseClient } from '@supabase/supabase-js';
 import { signiereMedien } from './medien';
 const Beitragschema = require('../../gemeinsam/beitragschema') as typeof import('../../gemeinsam/beitragschema');
+// Einstellungsfeedback 11.26, Kasten 6.7 (E16-6): Folgen/Angefragt/Gefolgt (Schema 150).
+const FolgeRegel = require('../../gemeinsam/folgen') as typeof import('../../gemeinsam/folgen');
 import { SUPABASE_CONFIG } from '../constants/supabase';
 import {
   Chat,
@@ -79,6 +81,9 @@ const Kommentar = require('../../gemeinsam/kommentar') as typeof import('../../g
 const Beitritt = require('../../gemeinsam/beitritt') as typeof import('../../gemeinsam/beitritt');
 // Kästen 28/10.2 und 16: Community und Unterthema erstellen (Schema 99).
 const Erstellen = require('../../gemeinsam/erstellen') as typeof import('../../gemeinsam/erstellen');
+// Einstellungsfeedback 11.26, Kasten 6.4 (E16-6): Blockieren je Bereich.
+const BlockRegel = require('../../gemeinsam/blockieren') as typeof import('../../gemeinsam/blockieren');
+import type { BlockBereich } from '../../gemeinsam/blockieren';
 import { aufschliessen, meinSchluessel } from './krypto';
 
 /** Die Oberfläche erkennt einen selbst an der Kennung „me". */
@@ -178,6 +183,8 @@ function personAusZeile(
       // ladeAlles bzw. ladePerson (signiereMedien).
       avatar,
       privat: Boolean(zeile.privat),
+      bildMessenger: zeile.bild_messenger !== false,
+      bildProfil: zeile.bild_profil !== false,
     },
     profile: {
       userId: schluessel,
@@ -196,6 +203,47 @@ function personAusZeile(
   };
 }
 
+
+/**
+ * E16-6 (Q25–Q27, Schema 150): Profiltexte und Profilbild-Freigabe je Bereich.
+ *
+ * `about` (Messenger-Info) und `bio` (Profiltext Videos/Communitys) liest kein
+ * Client mehr direkt; `profil_texte()` gibt sie nur heraus, wenn die
+ * Einstellung „Info sichtbar für“ der Person mich zulässt, und sagt dazu, ob
+ * ich ihr Profilbild im Messenger bzw. im Profil sehen darf. In Blöcken zu
+ * 500 (Grenze der Funktion: 1000). Fehler → leere Texte, Bild nach Standard;
+ * die Datenbank unterschreibt das Bild ohnehin nur, wenn es erlaubt ist.
+ */
+export async function ladeProfilTexte(
+  client: SupabaseClient,
+  ids: string[]
+): Promise<Map<string, { about: string; bio: string; bildMessenger: boolean; bildProfil: boolean }>> {
+  const raus = new Map<string, { about: string; bio: string; bildMessenger: boolean; bildProfil: boolean }>();
+  const ziele = [...new Set(ids.filter(Boolean))];
+  for (let i = 0; i < ziele.length; i += 500) {
+    const { data, error } = await client.rpc('profil_texte', { p_ids: ziele.slice(i, i + 500) });
+    if (error) {
+      console.error('Profiltexte laden fehlgeschlagen:', error.message);
+      continue;
+    }
+    for (const z of (data ?? []) as any[]) {
+      raus.set(z.id, {
+        about: z.about ?? '',
+        bio: z.bio ?? '',
+        bildMessenger: z.bild_messenger !== false,
+        bildProfil: z.bild_profil !== false,
+      });
+    }
+  }
+  return raus;
+}
+
+/** Zeile aus `profiles` um Texte und Bild-Freigaben ergänzen (E16-6). */
+function mitTexten(zeile: any, texte: Map<string, { about: string; bio: string; bildMessenger: boolean; bildProfil: boolean }>) {
+  const t = texte.get(zeile.id);
+  return { ...zeile, about: t?.about ?? '', bio: t?.bio ?? '', bild_messenger: t?.bildMessenger ?? true, bild_profil: t?.bildProfil ?? true };
+}
+
 export async function ladeNutzer(
   client: SupabaseClient,
   ichId: string
@@ -210,7 +258,10 @@ export async function ladeNutzer(
     ladeProfilbilder(client),
   ]);
   if (error) throw error;
-  const zusatz = await ladeProfilZusatz(client);
+  const [zusatz, texte] = await Promise.all([
+    ladeProfilZusatz(client),
+    ladeProfilTexte(client, ((data ?? []) as any[]).map((z) => z.id)),
+  ]);
 
   const nummerVon = (id: string): string | undefined =>
     (id === ichId ? (ich as any)?.phone : (nummern as any)?.[id]) || undefined;
@@ -220,7 +271,7 @@ export async function ladeNutzer(
   const profile: Record<string, Profile> = {};
 
   for (const zeile of (data ?? []) as any[]) {
-    const eintrag = personAusZeile(zeile, zahlenNach.get(zeile.id), ichId, nummerVon(zeile.id), bilder.get(zeile.id), zusatz.get(zeile.id));
+    const eintrag = personAusZeile(mitTexten(zeile, texte), zahlenNach.get(zeile.id), ichId, nummerVon(zeile.id), bilder.get(zeile.id), zusatz.get(zeile.id));
     users[eintrag.user.id] = eintrag.user;
     profile[eintrag.user.id] = eintrag.profile;
   }
@@ -249,21 +300,24 @@ export async function ladePerson(
     client.from('profiles').select(PROFIL_SPALTEN).eq('id', ziel).maybeSingle(),
     client.from('profile_zahlen').select('id, followers, following, beitraege').eq('id', ziel).maybeSingle(),
     client.from('profiles').select('id, avatar_url').eq('id', ziel).maybeSingle(),
-    client.from('follows').select('followee_id').eq('follower_id', ichId).eq('followee_id', ziel).maybeSingle(),
+    // Kasten 6.7 (E16-6): `angenommen` mitlesen — eine offene Anfrage ist kein „Gefolgt“.
+    client.from('follows').select('followee_id, angenommen').eq('follower_id', ichId).eq('followee_id', ziel).maybeSingle(),
     client.rpc('meine_kontaktnummern'),
   ]);
   if (error) throw error;
   if (!data) return null;
-  const zusatz = await ladeProfilZusatz(client, [ziel]);
+  const [zusatz, texte] = await Promise.all([ladeProfilZusatz(client, [ziel]), ladeProfilTexte(client, [ziel])]);
   const eintrag = personAusZeile(
-    data,
+    mitTexten(data, texte),
     z,
     ichId,
     ((nummern as any)?.[ziel] as string | undefined) || undefined,
     ((bild as any)?.avatar_url as string | undefined) || undefined,
     zusatz.get(ziel)
   );
-  eintrag.profile.isFollowing = Boolean(folge);
+  const folgeZustand = FolgeRegel.ausZeile(folge as any);
+  eintrag.profile.isFollowing = folgeZustand === 'gefolgt';
+  eintrag.profile.angefragt = folgeZustand === 'angefragt';
   return signiereMedien(client, eintrag);
 }
 
@@ -294,16 +348,19 @@ export async function ladePersonen(
       client.from('profiles').select(PROFIL_SPALTEN).in('id', teil),
       client.from('profile_zahlen').select('id, followers, following, beitraege').in('id', teil),
       client.from('profiles').select('id, avatar_url').in('id', teil),
-      client.from('follows').select('followee_id').eq('follower_id', ichId).in('followee_id', teil),
+      client.from('follows').select('followee_id, angenommen').eq('follower_id', ichId).in('followee_id', teil),
     ]);
     if (error) throw error;
-    const zusatz = await ladeProfilZusatz(client, teil);
+    const [zusatz, texte] = await Promise.all([ladeProfilZusatz(client, teil), ladeProfilTexte(client, teil)]);
     const zahlenNach = new Map(((zahlen ?? []) as any[]).map((z) => [z.id, z]));
     const bildNach = new Map(((bilder ?? []) as any[]).map((b) => [b.id, b.avatar_url]));
-    const gefolgt = new Set(((folgen ?? []) as any[]).map((f) => f.followee_id));
+    // Kasten 6.7 (E16-6): angenommen und offen getrennt.
+    const stand = FolgeRegel.teilen((folgen ?? []) as any[]);
+    const gefolgt = new Set(stand.gefolgt);
+    const angefragt = new Set(stand.angefragt);
     for (const zeile of (data ?? []) as any[]) {
       const eintrag = personAusZeile(
-        zeile,
+        mitTexten(zeile, texte),
         zahlenNach.get(zeile.id),
         ichId,
         ((nummern as any)?.[zeile.id] as string | undefined) || undefined,
@@ -311,6 +368,7 @@ export async function ladePersonen(
         zusatz.get(zeile.id)
       );
       eintrag.profile.isFollowing = gefolgt.has(zeile.id);
+      eintrag.profile.angefragt = angefragt.has(zeile.id);
       users[eintrag.user.id] = eintrag.user;
       profile[eintrag.user.id] = eintrag.profile;
     }
@@ -362,9 +420,38 @@ export async function ladeProfilZusatz(
 }
 
 export async function ladeGefolgt(client: SupabaseClient, ichId: string): Promise<string[]> {
-  const { data, error } = await client.from('follows').select('followee_id').eq('follower_id', ichId);
+  return (await ladeFolgeStand(client, ichId)).gefolgt;
+}
+
+/**
+ * Einstellungsfeedback 11.26, Kasten 6.7 (E16-6): seit Schema 150 ist eine
+ * Zeile in `follows` erst mit `angenommen` ein Folgen. Offene eigene Anfragen
+ * (ich → X) stehen getrennt in `angefragt`, damit der Knopf „Angefragt“ zeigt
+ * und nicht „Gefolgt“. Gegenstück: ladeFolgen() in web/server/supabase-api.js.
+ */
+export async function ladeFolgeStand(
+  client: SupabaseClient,
+  ichId: string
+): Promise<{ gefolgt: string[]; angefragt: string[] }> {
+  const { data, error } = await client.from('follows').select('followee_id, angenommen').eq('follower_id', ichId);
   if (error) throw error;
-  return (data ?? []).map((f: any) => f.followee_id);
+  return FolgeRegel.teilen((data ?? []) as any[]);
+}
+
+/**
+ * An mich gerichtete offene Folgeanfragen (X → ich, nicht angenommen) — für
+ * „Einstellungen → Folgeanfragen“. Neueste zuerst. Die Zeilen sehen laut
+ * Regel „Folgen lesen“ (Schema 150) nur die beiden Beteiligten.
+ */
+export async function ladeFolgeanfragen(client: SupabaseClient, ichId: string): Promise<string[]> {
+  const { data, error } = await client
+    .from('follows')
+    .select('follower_id, created_at')
+    .eq('followee_id', ichId)
+    .eq('angenommen', false)
+    .order('created_at', { ascending: false });
+  if (error) throw error;
+  return ((data ?? []) as any[]).map((f) => f.follower_id);
 }
 
 /**
@@ -392,7 +479,8 @@ export async function ladeFolgeListe(
   const [gesucht, gegeben] =
     art === 'follower' ? ['follower_id', 'followee_id'] : ['followee_id', 'follower_id'];
 
-  const { data, error } = await client.from('follows').select(gesucht).eq(gegeben, ziel);
+  // Kasten 6.7 (E16-6): offene Folgeanfragen gehören nicht in die Listen.
+  const { data, error } = await client.from('follows').select(gesucht).eq(gegeben, ziel).eq('angenommen', true);
   if (error) throw error;
 
   return (data ?? []).map((f: any) => (f[gesucht] === ichId ? ICH : f[gesucht]));
@@ -403,7 +491,7 @@ export async function ladeKontakte(client: SupabaseClient, ichId: string): Promi
     .from('contacts')
     .select(
       'contact_id, status, is_favorite, spitzname, notiz,' +
-      ' profiles!contacts_contact_id_fkey(name, about)'
+      ' profiles!contacts_contact_id_fkey(name)'
     )
     .eq('user_id', ichId);
   if (error) throw error;
@@ -414,7 +502,11 @@ export async function ladeKontakte(client: SupabaseClient, ichId: string): Promi
    * gesperrt. Die Nummern kommen aus `meine_kontaktnummern()`, das nur die
    * beidseitigen Kontakte herausgibt.
    */
-  const { data: nummern } = await client.rpc('meine_kontaktnummern');
+  const [{ data: nummern }, texte] = await Promise.all([
+    client.rpc('meine_kontaktnummern'),
+    // E16-6 (Q26/Q27): die Info nur, wenn die Einstellung der Person mich zulässt.
+    ladeProfilTexte(client, ((data ?? []) as any[]).map((k) => k.contact_id)),
+  ]);
 
   /*
    * Der Spitzname geht vor. Henrik, 07.09.2026: "Kontaktinfo-Änderungen (z.B.
@@ -428,7 +520,7 @@ export async function ladeKontakte(client: SupabaseClient, ichId: string): Promi
     id: k.contact_id,
     name: k.spitzname || k.profiles?.name || '',
     status: k.status,
-    about: k.profiles?.about ?? '',
+    about: texte.get(k.contact_id)?.about ?? '',
     phone: (nummern ?? {})[k.contact_id] ?? undefined,
     notiz: k.notiz ?? undefined,
   }));
@@ -443,14 +535,18 @@ export async function ladeKontakte(client: SupabaseClient, ichId: string): Promi
 export async function ladeEigeneListen(client: SupabaseClient, ichId: string) {
   const [{ data: blocks }, { data: mutes }, { data: sterne }, { data: kontakte }] =
     await Promise.all([
-      client.from('blocks').select('blocked_user_id').eq('user_id', ichId),
+      // Einstellungsfeedback 11.26, Kasten 6.4 (E16-6): mit Bereich (Schema 149).
+      client.from('blocks').select('blocked_user_id, bereich').eq('user_id', ichId),
       client.from('mutes').select('muted_user_id').eq('user_id', ichId),
       client.from('message_stars').select('message_id').eq('user_id', ichId),
       client.from('contacts').select('contact_id').eq('user_id', ichId).eq('is_favorite', true),
     ]);
 
+  const blockiertIn = BlockRegel.ausZeilen((blocks ?? []) as any[]);
   return {
-    blockiert: (blocks ?? []).map((b: any) => b.blocked_user_id) as string[],
+    // In irgendeinem Bereich blockiert — wie bisher. Je Bereich: blockiertIn.
+    blockiert: Object.keys(blockiertIn),
+    blockiertIn,
     stummgeschaltet: (mutes ?? []).map((m: any) => m.muted_user_id) as string[],
     markierte: (sterne ?? []).map((s: any) => s.message_id) as string[],
     favoriten: (kontakte ?? []).map((k: any) => k.contact_id) as string[],
@@ -1118,7 +1214,8 @@ export async function ladeStorys(client: SupabaseClient, ichId: string): Promise
       client.from('story_views').select('story_id').eq('user_id', ichId),
       client.from('story_likes').select('story_id').eq('user_id', ichId),
       client.from('contacts').select('contact_id').eq('user_id', ichId).eq('status', 'friend'),
-      client.from('follows').select('followee_id').eq('follower_id', ichId),
+      // Kasten 6.7 (E16-6): nur angenommene zählen als gefolgt.
+      client.from('follows').select('followee_id').eq('follower_id', ichId).eq('angenommen', true),
     ]);
 
   const listen = StoryRegeln.listenBilden<Story & import('../../gemeinsam/story').StoryEintrag>({
@@ -1872,7 +1969,13 @@ export interface AlleDaten {
   friendPins: FriendPin[];
   mitteilungen: Mitteilung[];
   gefolgt: string[];
+  /** Kasten 6.7 (E16-6): meine offenen Folgeanfragen (ich → X). */
+  angefragt: string[];
+  /** Kasten 6.7 (E16-6): offene Folgeanfragen an mich (X → ich), neueste zuerst. */
+  folgeanfragen: string[];
   blockiert: string[];
+  /** Kasten 6.4 (E16-6): je Person die Bereiche, in denen ich sie blockiert habe. */
+  blockiertIn: Record<string, BlockBereich[]>;
   stummgeschaltet: string[];
   markierte: string[];
   favoriten: string[];
@@ -2003,7 +2106,8 @@ export async function ladeAlles(client: SupabaseClient, ichId: string): Promise<
     places,
     friendPins,
     mitteilungen,
-    gefolgt,
+    folgeStand,
+    folgeanfragen,
     eigeneListen,
     insights,
     insightStreaks,
@@ -2024,7 +2128,12 @@ export async function ladeAlles(client: SupabaseClient, ichId: string): Promise<
     ladeStandorte(client),
     ladeKartenpunkte(client, ichId),
     ladeMitteilungen(client, ichId),
-    ladeGefolgt(client, ichId),
+    ladeFolgeStand(client, ichId),
+    // Nachsichtig: fehlt die Liste, bleibt sie leer statt das ganze Laden umzuwerfen.
+    ladeFolgeanfragen(client, ichId).catch((e: any) => {
+      console.warn('Folgeanfragen nicht geladen:', e?.message ?? e);
+      return [] as string[];
+    }),
     ladeEigeneListen(client, ichId),
     ladeInsights(client, ichId),
     ladeInsightStreaks(client, ichId),
@@ -2038,8 +2147,13 @@ export async function ladeAlles(client: SupabaseClient, ichId: string): Promise<
   // hing es am Beitrag: wer im Feed auf „Folgen" tippte, änderte damit nur
   // diesen einen — ein zweiter Beitrag derselben Person zeigte weiter
   // „Folgen".
+  const { gefolgt, angefragt } = folgeStand;
   const folgeIch = new Set(gefolgt);
-  for (const p of Object.values(profile)) p.isFollowing = folgeIch.has(p.userId);
+  const angefragtSet = new Set(angefragt);
+  for (const p of Object.values(profile)) {
+    p.isFollowing = folgeIch.has(p.userId);
+    p.angefragt = angefragtSet.has(p.userId);
+  }
   for (const p of beitraege.posts) p.following = folgeIch.has(p.userId);
 
   /*
@@ -2082,6 +2196,8 @@ export async function ladeAlles(client: SupabaseClient, ichId: string): Promise<
     friendPins,
     mitteilungen,
     gefolgt,
+    angefragt,
+    folgeanfragen,
     ...eigeneListen,
     eigenesProfil: {
       name: users[ICH]?.name ?? '',
@@ -2292,6 +2408,8 @@ export async function ladeUmfragen(
   return raus;
 }
 
+const SichtbarkeitRegeln = require('../../gemeinsam/sichtbarkeit') as typeof import('../../gemeinsam/sichtbarkeit');
+
 /**
  * Die eigenen Sichtbarkeitsstufen samt Ausnahmelisten.
  *
@@ -2302,26 +2420,31 @@ export async function ladeSichtbarkeit(
   client: SupabaseClient,
   ichId: string
 ): Promise<Record<string, Sichtbarkeit>> {
-  const [{ data: stufen }, { data: ausnahmen }, { data: eigenes }] = await Promise.all([
+  const [{ data: stufen }, { data: ausnahmen }] = await Promise.all([
     client.from('visibility_settings').select('bereich, stufe').eq('user_id', ichId),
-    client.from('visibility_exceptions').select('bereich, target_id').eq('user_id', ichId),
-    // Der Zusatz „Story auch in Videos teilen" steht auf dem Profil, nicht in
-    // `visibility_settings` — fremde Geraete muessen ihn lesen koennen
-    // (Schema 30). Fachlich gehoert er trotzdem hierher.
-    client.from('profiles').select('story_in_videos').eq('id', ichId).maybeSingle(),
+    // E16-6 (Schema 148): jede Ausnahme gehört zu einer Liste.
+    client.from('visibility_exceptions').select('bereich, liste, target_id').eq('user_id', ichId),
   ]);
 
   const raus: Record<string, Sichtbarkeit> = {};
+  const leer = (bereich: string): Sichtbarkeit => ({
+    stufe: SichtbarkeitRegeln.standardStufe(bereich), ausnahmen: [], erlaubt: [], gesperrt: [],
+  });
   for (const s of ((stufen ?? []) as any[])) {
-    raus[s.bereich] = { stufe: s.stufe, ausnahmen: [] };
+    raus[s.bereich] = { ...leer(s.bereich), stufe: s.stufe };
   }
   for (const a of ((ausnahmen ?? []) as any[])) {
-    if (!raus[a.bereich]) raus[a.bereich] = { stufe: 'alle', ausnahmen: [] };
-    raus[a.bereich].ausnahmen.push(a.target_id);
+    if (!raus[a.bereich]) raus[a.bereich] = leer(a.bereich);
+    (a.liste === 'erlaubt' ? raus[a.bereich].erlaubt : raus[a.bereich].gesperrt).push(a.target_id);
   }
-
-  if (!raus.story) raus.story = { stufe: 'alle', ausnahmen: [] };
-  raus.story.inVideos = Boolean((eigenes as any)?.story_in_videos);
+  for (const b of Object.keys(raus)) {
+    const liste = SichtbarkeitRegeln.listeFuer(raus[b].stufe);
+    raus[b].ausnahmen = liste === 'erlaubt' ? raus[b].erlaubt : liste === 'gesperrt' ? raus[b].gesperrt : [];
+  }
+  // Bereiche ohne Zeile (z. B. info_messenger: Standard „Meine Kontakte“).
+  for (const b of ['story', 'profilbild_messenger', 'info_messenger', 'profilbild_profil', 'info_profil']) {
+    if (!raus[b]) raus[b] = leer(b);
+  }
 
   return raus;
 }

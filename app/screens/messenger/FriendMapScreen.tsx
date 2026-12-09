@@ -88,11 +88,12 @@ export const FriendMapScreen = ({ onOpenProfile, onEditSelectedContacts, onNotic
    * noch auf dem alten Wert und sprang dann verspaetet um. Wer zweimal
    * hintereinander tippte, sah ihn hin und her springen.
    */
-  const [sofort, setSofort] = useState<{ stufe: SichtbarkeitStufe; ausnahmen: string[] } | null>(null);
+  const [sofort, setSofort] = useState<{ stufe: SichtbarkeitStufe; ausnahmen: string[]; erlaubt: string[]; gesperrt: string[] } | null>(null);
 
-  const gespeichert = sichtbarkeit.standort ?? { stufe: 'alle' as SichtbarkeitStufe, ausnahmen: [] };
+  const gespeichert = sichtbarkeit.standort ?? { stufe: 'alle' as SichtbarkeitStufe, ausnahmen: [] as string[], erlaubt: [] as string[], gesperrt: [] as string[] };
   const sicht = sofort ?? gespeichert;
-  const sichtbar = sicht.stufe !== 'niemand';
+  // Gegenprüfung R2-3: „Niemand bis auf“ ohne Personen zählt als aus.
+  const sichtbar = Sichtbarkeit.teiltMitJemandem(sicht.stufe, sicht.erlaubt);
 
   /*
    * Der Schalter ist die schnelle Geste: aus heißt „Niemand", an holt die
@@ -100,7 +101,8 @@ export const FriendMapScreen = ({ onOpenProfile, onEditSelectedContacts, onNotic
    * Schalter auf „an" und die Stufe auf „Niemand", und beide hätten recht.
    */
   const stufeSetzen = async (stufe: SichtbarkeitStufe) => {
-    setSofort({ stufe, ausnahmen: sicht.ausnahmen });
+    const liste = Sichtbarkeit.listeFuer(stufe);
+    setSofort({ ...sicht, stufe, ausnahmen: liste === 'erlaubt' ? sicht.erlaubt : liste === 'gesperrt' ? sicht.gesperrt : [] });
     await aktionen.sichtbarkeit('standort', stufe, () => {});
     await neuLaden();
     // Ab hier steht der gespeicherte Wert wieder zur Verfuegung; die
@@ -109,8 +111,12 @@ export const FriendMapScreen = ({ onOpenProfile, onEditSelectedContacts, onNotic
   };
 
   const schalten = (an: boolean) => {
+    // Gegenprüfung R1-12/R3-1: Einschalten öffnet nichts von selbst — mit
+    // Freigabeliste genau diese Personen, sonst erst die Auswahl.
+    const stufe = an ? Sichtbarkeit.stufeBeimEinschalten(sicht.erlaubt) : 'niemand';
+    if (!stufe) return setSichtOffen(true);
     onNotice?.(an ? 'Standort wird geteilt' : 'Standort ist aus');
-    void stufeSetzen(an ? 'alle' : 'niemand');
+    void stufeSetzen(stufe);
   };
   /*
    * Vollbild: die Karte füllt den Bereich, Freigabe und Liste treten zurück.
@@ -274,19 +280,17 @@ export const FriendMapScreen = ({ onOpenProfile, onEditSelectedContacts, onNotic
       <SichtbarkeitSheet
         visible
         titel="Standort sichtbar für"
+        bereich="standort"
         stufe={sicht.stufe}
-        ausnahmen={sicht.ausnahmen}
+        erlaubt={sicht.erlaubt}
+        gesperrt={sicht.gesperrt}
         onStufe={stufeSetzen}
-        onAusnahme={async (userId) => {
+        onAusnahme={async (userId, liste) => {
           // Auch hier zuerst die Anzeige, dann der Weg in die Datenbank.
-          const drauf = sicht.ausnahmen.includes(userId);
-          setSofort({
-            stufe: sicht.stufe,
-            ausnahmen: drauf
-              ? sicht.ausnahmen.filter((x) => x !== userId)
-              : [...sicht.ausnahmen, userId],
-          });
-          await aktionen.sichtbarkeitAusnahme('standort', userId, () => {});
+          const alt = sicht[liste];
+          const neu = alt.includes(userId) ? alt.filter((x) => x !== userId) : [...alt, userId];
+          setSofort({ ...sicht, [liste]: neu, ausnahmen: neu });
+          await aktionen.sichtbarkeitAusnahme('standort', userId, liste, () => {});
           await neuLaden();
           setSofort(null);
         }}

@@ -119,7 +119,7 @@ export const VideoProfileScreen = ({ onSwitchArea, tab: tabVonAussen, onTab, onS
    * sichtbar_fuer(…, 'onlinestatus', …) es erlaubt (Schema 20).
    */
   const [onlineOffen, setOnlineOffen] = useState(false);
-  const online = sichtbarkeit.onlinestatus || { stufe: 'alle' as Aktion.SichtbarkeitStufe, ausnahmen: [] };
+  const online = sichtbarkeit.onlinestatus || { stufe: 'alle' as Aktion.SichtbarkeitStufe, ausnahmen: [] as string[], erlaubt: [] as string[], gesperrt: [] as string[] };
 
   /*
    * Die Kreise ueber den Registern — Playlists und Highlights.
@@ -719,15 +719,17 @@ export const VideoProfileScreen = ({ onSwitchArea, tab: tabVonAussen, onTab, onS
 
       <SichtbarkeitSheet
         visible={onlineOffen}
-        titel="Online-Status"
+        titel="Zuletzt online"
+        bereich="onlinestatus"
         stufe={online.stufe}
-        ausnahmen={online.ausnahmen}
+        erlaubt={online.erlaubt}
+        gesperrt={online.gesperrt}
         onStufe={async (stufe) => {
           await aktionen.sichtbarkeit('onlinestatus', stufe, () => {});
           await neuLaden();
         }}
-        onAusnahme={async (userId) => {
-          await aktionen.sichtbarkeitAusnahme('onlinestatus', userId, () => {});
+        onAusnahme={async (userId, liste) => {
+          await aktionen.sichtbarkeitAusnahme('onlinestatus', userId, liste, () => {});
           await neuLaden();
         }}
         onClose={() => setOnlineOffen(false)}

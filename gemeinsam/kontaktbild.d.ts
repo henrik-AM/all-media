@@ -11,7 +11,7 @@ export const NICHT_GESPEICHERT: string;
 export function adresseGueltig(url: unknown): boolean;
 export function ausZeilen(zeilen: { kontakt_id?: string | null; media_url?: string | null }[] | null | undefined): Record<string, string>;
 export interface AnzeigeQuelle {
-  profil?: { name?: string; avatar?: string | null } | null;
+  profil?: { name?: string; avatar?: string | null; bildMessenger?: boolean; bildProfil?: boolean } | null;
   kontaktBilder?: Record<string, string> | null;
   spitznamen?: Record<string, string> | null;
   messenger?: boolean;

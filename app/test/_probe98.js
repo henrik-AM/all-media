@@ -137,7 +137,7 @@ ${eigner(`
 `)}
 
 ${als(TESTKONTO, `
-  insert into public.blocks (user_id, blocked_user_id) values (auth.uid(), '${PRUEFKONTO}') on conflict do nothing;
+  insert into public.blocks(user_id,blocked_user_id,bereich) select auth.uid(), '${PRUEFKONTO}', x from unnest(array['messenger','videos','communitys']) x on conflict do nothing;
 `)}
 
 ${eigner(`
@@ -157,7 +157,7 @@ ${als(TESTKONTO, `
   ${weg('anfrage_vor_block', `insert into public.freundschaften (von, an) values (auth.uid(), '${PRUEFKONTO}')`)}
 `)}
 -- Der Empfänger blockiert den Fragenden.
-insert into public.blocks (user_id, blocked_user_id) values ('${PRUEFKONTO}', '${TESTKONTO}') on conflict do nothing;
+insert into public.blocks(user_id,blocked_user_id,bereich) select '${PRUEFKONTO}', '${TESTKONTO}', x from unnest(array['messenger','videos','communitys']) x on conflict do nothing;
 ${eigner(`
   select count(*) into n from public.freundschaften where von = '${TESTKONTO}' and an = '${PRUEFKONTO}';
   ${merke('anfrage_nach_block', 'n')}

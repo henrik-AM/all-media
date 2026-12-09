@@ -203,6 +203,7 @@ const LAEUFE = [
   ['handbuch', '_handbuch.js'],
   ['sichtbarkeit', '_sichtbarkeit.js'],
   ['likes', '_likes_sichtbarkeit.js'],
+  ['e16-6', 'e16-6-privatsphaere.js'], // Einstellungsfeedback 11.26 Kasten 6 (zwei Konten)
   ['fremdprofil', '_fremdprofil.js'],
   ['chatanfrage', '_chatanfrage.js'],
   ['messengeranfrage', '_messengeranfrage.js'],

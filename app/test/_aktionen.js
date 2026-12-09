@@ -305,10 +305,16 @@ const pruefe = (name, wahr, zusatz = '') => {
      * (SUPABASE_SCHEMA_7_testkonto.sql) — wer das nicht beachtet, prueft je
      * nach Beitrag mal das eine und mal das andere.
      */
+    /*
+     * Einstellungsfeedback 11.26, Kasten 6.7 (E16-6): Folgen hat seit
+     * Schema 150 drei Zustände. Ist das Ziel privat, wird daraus eine Anfrage
+     * ('angefragt'); die Website führt sie in `angefragt`, nicht in `gefolgt`.
+     * Die App gibt den Zustand zurück, den die Datenbank meldet.
+     */
     const folgeIch = () =>
       seite.evaluate(async (ziel) => {
         const boot = await (await fetch('/api/bootstrap')).json();
-        return Boolean((boot.gefolgt || {})[ziel]);
+        return (boot.gefolgt || {})[ziel] ? 'gefolgt' : (boot.angefragt || {})[ziel] ? 'angefragt' : 'folgen';
       }, ziel);
 
     const vorZustand = await folgeIch();
@@ -316,7 +322,7 @@ const pruefe = (name, wahr, zusatz = '') => {
     const nachZustand = await folgeIch();
 
     await app('folgen', ziel); // wieder auf Anfang
-    return gesetzt === !vorZustand && nachZustand === !vorZustand;
+    return gesetzt === nachZustand && nachZustand !== vorZustand;
   })());
 
   await pruefe('Community-Beitritt aus der App steht auf der Website', await (async () => {
@@ -455,11 +461,14 @@ const pruefe = (name, wahr, zusatz = '') => {
         return (boot.blockiert || []).includes(ziel);
       }, ziel);
 
+    // Kasten 6.4 (E16-6): blockierenSetzen setzt genau die gewählten Bereiche.
     const vorZustand = await blockiert();
-    const gesetzt = await app('blockieren', ziel);
+    const gesetzt = await app('blockierenSetzen', ziel, ['messenger']);
     const nachZustand = await blockiert();
-    await app('blockieren', ziel);
-    return gesetzt === !vorZustand && nachZustand === !vorZustand;
+    const danach = await app('blockierenSetzen', ziel, []);
+    const amEnde = await blockiert();
+    return !vorZustand && JSON.stringify(gesetzt) === '["messenger"]' && nachZustand
+      && Array.isArray(danach) && danach.length === 0 && !amEnde;
   })());
 
   await pruefe('Stummschalten aus der App steht auf der Website', await (async () => {
@@ -992,7 +1001,8 @@ const pruefe = (name, wahr, zusatz = '') => {
     const ausDb = await seite.evaluate(async () => {
       const client = await window.Anmeldung.aufbauen();
       const ich = window.Anmeldung.nutzer().id;
-      const { data } = await client.from('follows').select('followee_id').eq('follower_id', ich);
+      // Kasten 6.7 (E16-6): offene Folgeanfragen zählen nicht als gefolgt.
+      const { data } = await client.from('follows').select('followee_id').eq('follower_id', ich).eq('angenommen', true);
       return (data || []).map((f) => f.followee_id);
     });
     return Array.isArray(ausApp) && ausApp.length === ausDb.length;

@@ -226,7 +226,7 @@ ${eigner(`
 `)}
 
 ${als(TESTKONTO, `
-  insert into public.blocks (user_id, blocked_user_id) values (auth.uid(), '${PRUEFKONTO}') on conflict do nothing;
+  insert into public.blocks(user_id,blocked_user_id,bereich) select auth.uid(), '${PRUEFKONTO}', x from unnest(array['messenger','videos','communitys']) x on conflict do nothing;
 `)}
 ${als(PRUEFKONTO, `
   ${versuchText('a_ersteller_blockiert', `perform public.einladung_annehmen('${CODE_D}')`, BLOCKIERT_TEXT)}
@@ -252,7 +252,7 @@ ${eigner(`
 `)}
 
 ${als(TESTKONTO, `
-  insert into public.blocks (user_id, blocked_user_id) values (auth.uid(), '${PRUEFKONTO}') on conflict do nothing;
+  insert into public.blocks(user_id,blocked_user_id,bereich) select auth.uid(), '${PRUEFKONTO}', x from unnest(array['messenger','videos','communitys']) x on conflict do nothing;
 `)}
 ${als(PRUEFKONTO, `
   ${versuch('annehmen_blockiert', `perform public.einladung_annehmen('${CODE_P}')`)}
@@ -266,7 +266,7 @@ ${als(PRUEFKONTO, `
    where m.community_id = current_setting('probe.privat')::uuid and m.user_id = auth.uid();
   ${merke('privat_mitglied', 'n')}
   -- umgekehrte Richtung: das Prüfkonto blockiert den Ersteller
-  insert into public.blocks (user_id, blocked_user_id) values (auth.uid(), '${TESTKONTO}') on conflict do nothing;
+  insert into public.blocks(user_id,blocked_user_id,bereich) select auth.uid(), '${TESTKONTO}', x from unnest(array['messenger','videos','communitys']) x on conflict do nothing;
   ${versuchText('a_umgekehrt_blockiert', `perform public.einladung_annehmen('${CODE_D}')`, BLOCKIERT_TEXT)}
   delete from public.blocks where user_id = auth.uid() and blocked_user_id = '${TESTKONTO}';
   ${weg('a_als_mitglied', `perform public.einladung_annehmen('${CODE_D}')`)}

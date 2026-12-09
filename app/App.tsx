@@ -2083,6 +2083,10 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
           onOpenChat={oeffneChat}
           onOpenPublicProfile={openPublicProfile}
           onNotice={setNotice}
+          onBlockiert={(id, bereiche) => {
+            // Kasten 6.4 (E16-6): Messenger-Sperre nimmt die Person aus den Kontakten (wie die Datenbank).
+            if (bereiche.includes('messenger')) setContacts((prev) => prev.filter((c) => c.id !== id));
+          }}
           startVersatz={overlay.versatz}
         />
       );
@@ -2099,15 +2103,17 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
         onOpenFollowers={(userId) => setOverlay({ kind: 'followers', userId, zurueck: overlay })}
         onOpenFollowing={(userId) => setOverlay({ kind: 'following', userId, zurueck: overlay })}
         onOpenKachel={kachelOeffnen}
-        onBlockiert={(userId, blockiert) => {
-          // Blockieren hat Folgen: die Person faellt aus den Kontakten, beim
-          // Aufheben kommt sie zurueck. Sonst waere der Knopf nur ein Wort.
-          if (blockiert) {
-            setContacts((prev) => prev.filter((c) => c.id !== userId));
-          } else if (!contacts.some((c) => c.id === userId)) {
-            const person = daten.users[userId];
-            setContacts((prev) => [...prev, { id: userId, name: person.name, status: 'friend', about: 'Kontakt' }]);
-          }
+        /*
+         * Einstellungsfeedback 11.26, Kasten 6.4 (E16-6): Blockieren je
+         * Bereich. Im Messenger blockiert → die Person fällt aus den
+         * Kontakten (blockierenSetzen löscht die Zeile in `contacts`, wie die
+         * Website). Beim Entsperren kommt sie NICHT von selbst zurück: hier
+         * stand ein erfundener Kontakt („friend“), den die Datenbank nicht
+         * kannte.
+         */
+        bereich={area === 'communities' ? 'communitys' : 'videos'}
+        onBlockiert={(userId, bereiche) => {
+          if (bereiche.includes('messenger')) setContacts((prev) => prev.filter((c) => c.id !== userId));
         }}
         onNotice={setNotice}
       />
@@ -2319,6 +2325,10 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
         onMessengerAntworten={(annehmen) => void messengerAntworten(chat, annehmen)}
         onZumMessenger={() => zumMessenger(userId)}
         onNotice={setNotice}
+        onBlockiert={(id, bereiche) => {
+          // Kasten 6.4 (E16-6): Messenger-Sperre nimmt die Person aus den Kontakten (wie die Datenbank).
+          if (bereiche.includes('messenger')) setContacts((prev) => prev.filter((c) => c.id !== id));
+        }}
       />
     );
   }

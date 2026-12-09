@@ -70,6 +70,8 @@ const SammlungRegel = require('../../gemeinsam/sammlungen') as typeof import('..
 const Zahlung = require('../../gemeinsam/zahlung') as typeof import('../../gemeinsam/zahlung');
 // Kasten 25: @-Markierungen — dieselbe Erkennung wie Website und Datenbank.
 const MarkierungRegel = require('../../gemeinsam/markierung') as typeof import('../../gemeinsam/markierung');
+// Einstellungsfeedback 11.26, Kasten 6.7 (E16-6): Folgen/Angefragt/Gefolgt (Schema 150).
+const FolgeRegel = require('../../gemeinsam/folgen') as typeof import('../../gemeinsam/folgen');
 
 /**
  * Eine Zeile, die es entweder gibt oder nicht — Like, Speichern, Folgen.
@@ -132,12 +134,84 @@ export function beitragshinweis(client: SupabaseClient, ichId: string, beitragId
   return umschalten(client, 'post_notify', { post_id: beitragId, user_id: ichId });
 }
 
-/** Einer Person folgen oder nicht mehr folgen. */
-export async function folgen(client: SupabaseClient, ichId: string, zielId: string) {
+/**
+ * Einer Person folgen, eine Folgeanfrage zurückziehen oder entfolgen.
+ *
+ * Einstellungsfeedback 11.26, Kasten 6.7 (E16-6): seit Schema 150 wird ein
+ * INSERT auf ein privates Profil zur Anfrage (`angenommen = false`, gesetzt
+ * vom Auslöser folgen_vorgaben). Ob gefolgt oder angefragt, steht deshalb
+ * erst nach dem Schreiben fest — der Wert wird aus der Datenbank
+ * zurückgelesen, nicht geraten. Gibt den Zustand danach zurück:
+ * 'folgen' (keine Zeile), 'angefragt' oder 'gefolgt'. Gleicher Weg in
+ * web/server/sync-handlers.js (handleFollowUser).
+ */
+export async function folgen(
+  client: SupabaseClient,
+  ichId: string,
+  zielId: string
+): Promise<import('../../gemeinsam/folgen').FolgeZustand> {
   // Sich selbst zu folgen wäre eine Zeile, die niemand je sehen will — und
   // die Datenbank ließe sie durch.
   if (zielId === ichId) throw new Error('Sich selbst folgen geht nicht');
-  return umschalten(client, 'follows', { follower_id: ichId, followee_id: zielId });
+  const zeileLesen = () =>
+    client.from('follows').select('angenommen').eq('follower_id', ichId).eq('followee_id', zielId).maybeSingle();
+
+  const { data: vorhanden, error: fehlerLesen } = await zeileLesen();
+  if (fehlerLesen) throw fehlerLesen;
+
+  if (vorhanden) {
+    // Entfolgen oder Anfrage zurückziehen. count: ein verbotenes DELETE
+    // löscht unter RLS still null Zeilen und meldet trotzdem Erfolg.
+    const { error, count } = await client
+      .from('follows')
+      .delete({ count: 'exact' })
+      .eq('follower_id', ichId)
+      .eq('followee_id', zielId);
+    if (error) throw error;
+    if ((count ?? 0) === 0) throw new Error('Zeile in follows liess sich nicht entfernen');
+    return 'folgen';
+  }
+
+  const { data, error } = await client
+    .from('follows')
+    .insert({ follower_id: ichId, followee_id: zielId })
+    .select('angenommen')
+    .maybeSingle();
+  // 23505 = die Zeile gab es schon (zweimal schnell getippt). Kein Fehlerfall.
+  if (error && error.code !== '23505') throw error;
+  if (data) return FolgeRegel.ausZeile(data as any);
+  const { data: danach, error: fehlerDanach } = await zeileLesen();
+  if (fehlerDanach) throw fehlerDanach;
+  return FolgeRegel.ausZeile(danach as any);
+}
+
+/**
+ * Kasten 6.7 (E16-6): eine an mich gerichtete Folgeanfrage annehmen
+ * (folgeanfrage_annehmen, Schema 150 — nur die angefragte Person).
+ */
+export async function folgeanfrageAnnehmen(client: SupabaseClient, _ichId: string, vonId: string): Promise<void> {
+  const { data, error } = await client.rpc('folgeanfrage_annehmen', { p_von: vonId });
+  if (error) {
+    if (FolgeRegel.fehltSchema(error)) throw new Error('Folgeanfragen gehen erst nach dem Datenbank-Update.');
+    throw error;
+  }
+  if (data !== true) throw new Error('Diese Folgeanfrage gibt es nicht mehr');
+}
+
+/**
+ * Kasten 6.7 (E16-6): eine Folgeanfrage ablehnen — die gefolgte Person darf
+ * die Zeile löschen (Regel „Follower entfernen“, Schema 150). Mit Zählung:
+ * null gelöschte Zeilen sind ein Fehler, kein Erfolg.
+ */
+export async function folgeanfrageAblehnen(client: SupabaseClient, ichId: string, vonId: string): Promise<void> {
+  const { error, count } = await client
+    .from('follows')
+    .delete({ count: 'exact' })
+    .eq('follower_id', vonId)
+    .eq('followee_id', ichId)
+    .eq('angenommen', false);
+  if (error) throw error;
+  if ((count ?? 0) === 0) throw new Error('Diese Folgeanfrage gibt es nicht mehr');
 }
 
 /**
@@ -438,16 +512,158 @@ export async function pttBenachrichtigungSetzen(
   return Boolean((data[0] as any).ptt_benachrichtigung);
 }
 
-/**
- * Jemanden blockieren oder die Blockierung aufheben.
+/*
+ * Blockieren je Bereich — Einstellungsfeedback 11.26, Kasten 6.4 (E16-6).
  *
- * Das hier war der schwerste Fall der alten Bauweise: eine Blockierung, die
- * nur im Arbeitsspeicher der App stand, war nach dem naechsten Start wieder
- * weg — ohne dass es jemand merkte.
+ * Bis Schema 149 gab es eine Blockliste für alles, und hier stand ein
+ * Umschalter. Jetzt trägt jede Zeile in `blocks` ihren Bereich (messenger,
+ * videos, communitys), und das Blatt „<Name> blockieren" setzt genau die
+ * gewählten Bereiche. Eine Blockierung, die nur im Arbeitsspeicher stand,
+ * war nach dem nächsten Start wieder weg — deshalb geht auch das hier in die
+ * Datenbank. Gleicher Ablauf: handleBlockSetzen in web/server/sync-handlers.js.
  */
-export function blockieren(client: SupabaseClient, ichId: string, zielId: string) {
-  if (zielId === ichId) throw new Error('Sich selbst blockieren geht nicht');
-  return umschalten(client, 'blocks', { user_id: ichId, blocked_user_id: zielId });
+export type { BlockBereich } from '../../gemeinsam/blockieren';
+import type { BlockBereich, BlockFakten } from '../../gemeinsam/blockieren';
+const BlockRegel = require('../../gemeinsam/blockieren') as typeof import('../../gemeinsam/blockieren');
+
+/**
+ * Setzt genau diese Bereiche: fehlende einfügen, übrige löschen. Leere Liste
+ * = überall entsperren. Gibt den Stand danach zurück (aus der Datenbank).
+ *
+ * Folgen wie auf der Website: neu im Messenger blockiert → die Person fällt
+ * aus den eigenen Kontakten; neu unter Videos → ich folge ihr nicht mehr.
+ */
+export async function blockierenSetzen(
+  client: SupabaseClient,
+  ichId: string,
+  zielId: string,
+  bereiche: BlockBereich[]
+): Promise<BlockBereich[]> {
+  if (!zielId || zielId === ichId) throw new Error('Sich selbst blockieren geht nicht');
+  const soll = BlockRegel.bereinigen(bereiche);
+
+  const { data: vorher, error: fehlerLesen } = await client
+    .from('blocks')
+    .select('bereich')
+    .eq('user_id', ichId)
+    .eq('blocked_user_id', zielId);
+  if (fehlerLesen) throw fehlerLesen;
+  const ist = BlockRegel.bereinigen(((vorher ?? []) as any[]).map((z) => z.bereich || 'messenger'));
+
+  const neu = soll.filter((b) => !ist.includes(b));
+  const weg = ist.filter((b) => !soll.includes(b));
+
+  if (neu.length) {
+    const { error } = await client
+      .from('blocks')
+      .upsert(
+        neu.map((bereich) => ({ user_id: ichId, blocked_user_id: zielId, bereich })),
+        { onConflict: 'user_id,blocked_user_id,bereich', ignoreDuplicates: true }
+      );
+    if (error) throw error;
+  }
+  if (weg.length) {
+    /*
+     * `count: 'exact'`: verbietet eine Regel das Löschen, meldet PostgREST
+     * Erfolg mit null Zeilen. Ohne Zahl stünde „entsperrt" da, und die
+     * Sperre bliebe.
+     */
+    const { error, count } = await client
+      .from('blocks')
+      .delete({ count: 'exact' })
+      .eq('user_id', ichId)
+      .eq('blocked_user_id', zielId)
+      .in('bereich', weg);
+    if (error) throw error;
+    if ((count ?? 0) < weg.length) throw new Error('Die Blockierung ließ sich nicht aufheben');
+  }
+
+  if (neu.includes('messenger')) {
+    const { error } = await client.from('contacts').delete().eq('user_id', ichId).eq('contact_id', zielId);
+    if (error) throw error;
+  }
+  if (neu.includes('videos')) {
+    const { error } = await client.from('follows').delete().eq('follower_id', ichId).eq('followee_id', zielId);
+    if (error) throw error;
+  }
+  return soll;
+}
+
+/**
+ * Was das Blatt „<Name> blockieren" anbietet: der aktuelle Stand und je
+ * Bereich, ob dort eine Beziehung besteht (Kontakt; Folgen in eine der
+ * beiden Richtungen; angenommene Freundschaft oder gemeinsame Community).
+ * Gleiche Abfragen: blockBeziehungen in web/server/sync-handlers.js.
+ *
+ * Alle Abfragen lesen Zeilen, die die Regeln mir zeigen: eigene Kontakte,
+ * Follows mit mir auf einer Seite, Freundschaften mit mir, Mitglieder der
+ * Communitys, in denen ich bin. Ein Fehler wird geworfen, nicht verschluckt —
+ * ein leerer Befund sähe sonst aus wie „keine Beziehung".
+ */
+export async function blockBeziehungen(
+  client: SupabaseClient,
+  ichId: string,
+  zielId: string
+): Promise<{ aktuell: BlockBereich[]; fakten: BlockFakten }> {
+  const [blocks, kontakt, ichFolge, folgtMir, freund, meine] = await Promise.all([
+    client.from('blocks').select('bereich').eq('user_id', ichId).eq('blocked_user_id', zielId),
+    client.from('contacts').select('contact_id').eq('user_id', ichId).eq('contact_id', zielId).limit(1),
+    client.from('follows').select('followee_id').eq('follower_id', ichId).eq('followee_id', zielId).limit(1),
+    client.from('follows').select('follower_id').eq('follower_id', zielId).eq('followee_id', ichId).limit(1),
+    client
+      .from('freundschaften')
+      .select('von')
+      .eq('angenommen', true)
+      .or(`and(von.eq.${ichId},an.eq.${zielId}),and(von.eq.${zielId},an.eq.${ichId})`)
+      .limit(1),
+    client.from('community_members').select('community_id').eq('user_id', ichId),
+  ]);
+  for (const r of [blocks, kontakt, ichFolge, folgtMir, freund, meine]) if (r.error) throw r.error;
+
+  const meineIds = ((meine.data ?? []) as any[]).map((z) => z.community_id);
+  let gemeinsameCommunity = false;
+  // In Teilen, damit die Adresse bei vielen Communitys nicht zu lang wird.
+  for (let i = 0; i < meineIds.length && !gemeinsameCommunity; i += 150) {
+    const { data, error } = await client
+      .from('community_members')
+      .select('community_id')
+      .eq('user_id', zielId)
+      .in('community_id', meineIds.slice(i, i + 150))
+      .limit(1);
+    if (error) throw error;
+    gemeinsameCommunity = (data ?? []).length > 0;
+  }
+
+  return {
+    aktuell: BlockRegel.bereinigen(((blocks.data ?? []) as any[]).map((z) => z.bereich || 'messenger')),
+    fakten: {
+      kontakt: (kontakt.data ?? []).length > 0,
+      ichFolge: (ichFolge.data ?? []).length > 0,
+      folgtMir: (folgtMir.data ?? []).length > 0,
+      befreundet: (freund.data ?? []).length > 0,
+      gemeinsameCommunity,
+    },
+  };
+}
+
+/**
+ * Namen der Blockierten, die nicht im geladenen Bestand (500 Profile) stehen.
+ * Vorher filterte die Liste den Bestand — wer außerhalb lag, fehlte still.
+ * Getrennte Abfrage statt Einbettung: `blocks` hat zwei Fremdschlüssel auf
+ * `profiles`. Wen die Regeln verbergen, kommt nicht zurück; die Liste zeigt
+ * ihn trotzdem (als „Unbekanntes Profil").
+ */
+export async function blockiertNamen(
+  client: SupabaseClient,
+  ids: string[]
+): Promise<Record<string, { name: string; handle: string }>> {
+  const raus: Record<string, { name: string; handle: string }> = {};
+  for (let i = 0; i < ids.length; i += 150) {
+    const { data, error } = await client.from('profiles').select('id, name, handle').in('id', ids.slice(i, i + 150));
+    if (error) throw error;
+    for (const p of (data ?? []) as any[]) raus[p.id] = { name: p.name ?? '', handle: p.handle ?? '' };
+  }
+  return raus;
 }
 
 /** Jemanden stummschalten oder wieder hoerbar machen. */
@@ -2116,12 +2332,15 @@ export async function kommentarLoeschen(
   ichId: string,
   kommentarId: string
 ) {
-  const { error } = await client
+  const { data, error } = await client
     .from('comments')
     .delete()
     .eq('id', kommentarId)
-    .eq('user_id', ichId);
+    .eq('user_id', ichId)
+    .select('id');
   if (error) throw error;
+  // Abgelehntes DELETE trifft still null Zeilen — nicht als Erfolg melden.
+  if (!data?.length) throw new Error('Der Kommentar wurde nicht gelöscht.');
   return true;
 }
 
@@ -3098,7 +3317,12 @@ export type SichtbarkeitBereich =
    */
   | 'kommentare'
   | 'markierung'
-  | 'dm';
+  | 'dm'
+  // E16-6 (6.2, Schema 148): Profilbild und Info je Bereich.
+  | 'profilbild_messenger'
+  | 'info_messenger'
+  | 'profilbild_profil'
+  | 'info_profil';
 
 /*
  * Seit Kasten 19 (01.10.2026, Schema 76) mit „nur_follower“ — erlaubt nur bei
@@ -3160,16 +3384,22 @@ export async function storyInVideosSetzen(
   return an;
 }
 
-/** Jemanden auf die Ausnahmeliste setzen — oder herunternehmen. */
+/**
+ * Jemanden auf eine Ausnahmeliste setzen — oder herunternehmen.
+ * E16-6 (6.10, Schema 148): `liste` ist 'erlaubt' („Niemand bis auf“) oder
+ * 'gesperrt' („Alle bis auf“); die beiden Listen sind getrennt.
+ */
 export function sichtbarkeitAusnahme(
   client: SupabaseClient,
   ichId: string,
   bereich: SichtbarkeitBereich,
-  zielId: string
+  zielId: string,
+  liste: 'erlaubt' | 'gesperrt'
 ) {
   return umschalten(client, 'visibility_exceptions', {
     user_id: ichId,
     bereich,
+    liste,
     target_id: zielId,
   });
 }
@@ -4271,16 +4501,16 @@ export async function kommentierteVon(
     .order('created_at', { ascending: false });
   if (error) throw error;
 
-  return ((data ?? []) as any[])
-    .filter((z) => z.posts)
-    .map((z) => ({
-      id: z.id,
-      beitragId: z.posts.id,
-      kind: z.posts.kind,
-      text: (z.text || '').trim(),
-      beitrag: Kommentar.beitragsName(z.posts),
-      wann: z.created_at,
-    }));
+  // E16-6 (Gegenprüfung R3-6): ohne lesbaren Beitrag bleibt der eigene
+  // Kommentar stehen, nur ohne Sprung (beitragId leer).
+  return ((data ?? []) as any[]).map((z) => ({
+    id: z.id,
+    beitragId: z.posts?.id ?? '',
+    kind: z.posts?.kind,
+    text: (z.text || '').trim(),
+    beitrag: z.posts ? Kommentar.beitragsName(z.posts) : Kommentar.NICHT_SICHTBAR,
+    wann: z.created_at,
+  }));
 }
 
 /** Die Zeile, wie sie auch die Website baut — siehe gemeinsam/kommentar.js. */

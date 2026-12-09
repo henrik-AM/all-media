@@ -65,7 +65,11 @@
   /**
    * Was zeige ich für Person `id`?
    *
-   *   quelle.profil       { name, avatar } — das, was die Person selbst gesetzt hat
+   *   quelle.profil       { name, avatar, bildMessenger?, bildProfil? } — das, was
+   *                       die Person selbst gesetzt hat. E16-6 (Q25, Schema 148/150):
+   *                       bildMessenger/bildProfil === false heißt, ihre Einstellung
+   *                       „Profilbild sichtbar für“ lässt mich das Bild in diesem
+   *                       Bereich nicht sehen — dann Initialen.
    *   quelle.kontaktBilder { [id]: Adresse } — meine eigenen Kontaktbilder
    *   quelle.spitznamen    { [id]: Name }    — meine Namen für Kontakte
    *   quelle.messenger     true nur in Messenger-Ansichten
@@ -79,9 +83,10 @@
     var messenger = q.messenger === true && !!id && id !== 'me';
     var eigenes = messenger && q.kontaktBilder ? q.kontaktBilder[id] : undefined;
     var spitz = messenger && q.spitznamen ? String(q.spitznamen[id] || '').trim() : '';
+    var erlaubt = id === 'me' || (messenger ? profil.bildMessenger !== false : profil.bildProfil !== false);
     return {
       name: spitz || profil.name || '',
-      bild: eigenes || profil.avatar || undefined,
+      bild: eigenes || (erlaubt ? profil.avatar : undefined) || undefined,
       eigenesBild: !!eigenes,
       eigenerName: !!spitz,
     };

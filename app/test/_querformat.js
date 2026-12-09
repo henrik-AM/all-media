@@ -21,7 +21,7 @@ const path = require('path');
 const fs = require('fs');
 const { chromium } = require('playwright-core');
 const { anmelden, zuruecksetzen, beenden } = require('./_konto');
-const { frage } = require('./_aufraeumen');
+const { frage, beispielprofilFolgen } = require('./_aufraeumen');
 const K = require('./_kennungen');
 const { pruefCode, spendenwegBereit } = require('./_spendencode');
 
@@ -57,6 +57,8 @@ const LANG = 'Design Tokens sauber aufsetzen';
   await page.reload({ waitUntil: 'load' });
   await page.evaluate(() => window.Anmeldung?.bereit?.catch(() => null));
   await zuruecksetzen(page);
+  // E16-6: das Live-Beispielvideo gehört dem privaten Beispielprofil @bob.
+  await beispielprofilFolgen('@bob');
   await page.reload({ waitUntil: 'load' });
   await page.waitForSelector('#topbar button');
 

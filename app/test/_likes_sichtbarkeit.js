@@ -125,8 +125,9 @@ const mitFrist = (versprechen, was, ms = 20000) =>
     const { data: einst } = await k.client
       .from('visibility_settings').select('stufe').eq('user_id', k.id).eq('bereich', 'likes').maybeSingle();
     const { data: ausn } = await k.client
-      .from('visibility_exceptions').select('target_id').eq('user_id', k.id).eq('bereich', 'likes');
+      .from('visibility_exceptions').select('liste, target_id').eq('user_id', k.id).eq('bereich', 'likes');
     vorher[k.id] = {
+      zeilen: ausn || [],
       like: (like || []).length > 0,
       stufe: einst?.stufe ?? null,
       ausnahmen: (ausn || []).map((x) => x.target_id),
@@ -134,8 +135,9 @@ const mitFrist = (versprechen, was, ms = 20000) =>
   }
   const folgtVorher = async (von, zu) => {
     const { data } = await von.client
-      .from('follows').select('followee_id').eq('follower_id', von.id).eq('followee_id', zu.id);
-    return (data || []).length > 0;
+      .from('follows').select('followee_id, angenommen').eq('follower_id', von.id).eq('followee_id', zu.id);
+    // Kasten 6.7 (E16-6): nur ein angenommenes Folgen zählt (Schema 150).
+    return (data || []).some((f) => f.angenommen !== false);
   };
   const folgen = { ab: await folgtVorher(a, b), ba: await folgtVorher(b, a) };
 
@@ -152,7 +154,11 @@ const mitFrist = (versprechen, was, ms = 20000) =>
   const ausnahme = async (k, zielId) => {
     const { error } = await k.client
       .from('visibility_exceptions')
-      .upsert({ user_id: k.id, bereich: 'likes', target_id: zielId });
+      // E16-6 (Schema 148): je Stufe eine Liste — der Lauf setzt beide.
+      .upsert([
+        { user_id: k.id, bereich: 'likes', liste: 'erlaubt', target_id: zielId },
+        { user_id: k.id, bereich: 'likes', liste: 'gesperrt', target_id: zielId },
+      ]);
     if (error) throw error;
   };
   const setzeFolgen = async (von, zu, an) => {
@@ -160,6 +166,17 @@ const mitFrist = (versprechen, was, ms = 20000) =>
       const { error } = await von.client
         .from('follows').upsert({ follower_id: von.id, followee_id: zu.id });
       if (error) throw error;
+      /*
+       * Einstellungsfeedback 11.26, Kasten 6.7 (E16-6): ist `zu` privat
+       * (z. B. @prueflauf3), wird daraus eine Anfrage. „Nur Follower" zählt
+       * nur angenommene — also nimmt `zu` sie hier an.
+       */
+      const { data: zeile } = await von.client
+        .from('follows').select('angenommen').eq('follower_id', von.id).eq('followee_id', zu.id).maybeSingle();
+      if (zeile && zeile.angenommen === false) {
+        const { error: fehlerAnnehmen } = await zu.client.rpc('folgeanfrage_annehmen', { p_von: von.id });
+        if (fehlerAnnehmen) throw fehlerAnnehmen;
+      }
     } else {
       await von.client.from('follows').delete().eq('follower_id', von.id).eq('followee_id', zu.id);
     }
@@ -400,7 +417,12 @@ const mitFrist = (versprechen, was, ms = 20000) =>
     for (const k of [a, b]) {
       const v = vorher[k.id];
       await ausnahmenLeeren(k);
-      for (const z of v.ausnahmen) await ausnahme(k, z).catch(() => {});
+      // E16-6: genau die gemerkten Zeilen (mit Liste) zurück.
+      if (v.zeilen.length) {
+        await k.client.from('visibility_exceptions')
+          .insert(v.zeilen.map((z) => ({ user_id: k.id, bereich: 'likes', liste: z.liste, target_id: z.target_id })))
+          .then(() => {}, () => {});
+      }
       if (v.stufe) await stufe(k, v.stufe).catch(() => {});
       else await k.client.from('visibility_settings').delete().eq('user_id', k.id).eq('bereich', 'likes');
 

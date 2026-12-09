@@ -272,6 +272,7 @@ export interface Aktionen {
   sichtbarkeitAusnahme: (
     bereich: A.SichtbarkeitBereich,
     zielId: string,
+    liste: 'erlaubt' | 'gesperrt',
     zurueck: Rueckweg
   ) => Promise<void>;
   storyInVideos: (an: boolean, zurueck: Rueckweg) => Promise<void>;
@@ -297,6 +298,14 @@ export interface Aktionen {
   communityStumm: (communityId: string) => Promise<boolean | null>;
   /** Kasten 8.4: Push-to-Talk-Benachrichtigung je Community (Schema 90). */
   pttBenachrichtigung: (communityId: string, an: boolean) => Promise<boolean | null>;
+  /*
+   * Einstellungsfeedback 11.26, Kasten 6.4 (E16-6): Blockieren je Bereich.
+   * Gesetzt wird über ProfilContext.blockierenSetzen (zieht die Anzeige
+   * nach); hier der Weg für Stellen ohne ProfilContext und die Abfrage der
+   * Beziehungen für das Blatt „<Name> blockieren".
+   */
+  blockierenSetzen: (zielId: string, bereiche: A.BlockBereich[]) => Promise<A.BlockBereich[] | null>;
+  blockBeziehungen: (zielId: string) => Promise<Awaited<ReturnType<typeof A.blockBeziehungen>> | null>;
 
   /**
    * Eine Einstellung setzen. Gibt den Wert zurueck, oder null bei Fehler —
@@ -615,10 +624,10 @@ export function useAktionen(melden?: (text: string) => void): Aktionen {
       // ---------------------------------------------------- Sichtbarkeit --
       sichtbarkeit: (bereich, stufe, zurueck) =>
         schreiben('Die Einstellung', (c, i) => A.sichtbarkeitSetzen(c, i, bereich, stufe), zurueck),
-      sichtbarkeitAusnahme: (bereich, zielId, zurueck) =>
+      sichtbarkeitAusnahme: (bereich, zielId, liste, zurueck) =>
         schreiben(
           'Die Ausnahme',
-          (c, i) => A.sichtbarkeitAusnahme(c, i, bereich, zielId),
+          (c, i) => A.sichtbarkeitAusnahme(c, i, bereich, zielId, liste),
           zurueck
         ),
       storyInVideos: (an, zurueck) =>
@@ -674,6 +683,9 @@ export function useAktionen(melden?: (text: string) => void): Aktionen {
         holen('Das Stummschalten', (c, i) => A.communityStumm(c, i, communityId)),
       pttBenachrichtigung: (communityId, an) =>
         holen('Die Einstellung', (c, i) => A.pttBenachrichtigungSetzen(c, i, communityId, an)),
+      blockierenSetzen: (zielId, bereiche) =>
+        holen('Das Blockieren', (c, i) => A.blockierenSetzen(c, i, zielId, bereiche)),
+      blockBeziehungen: (zielId) => holen('Das Laden', (c, i) => A.blockBeziehungen(c, i, zielId)),
 
       beitragInStory: (id) => holen('Zur Story hinzufügen', (c, i) => A.beitragInStory(c, i, id)),
       keinInteresse: (id) => holen('Kein Interesse', (c, i) => A.keinInteresse(c, i, id)),

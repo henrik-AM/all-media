@@ -2838,6 +2838,18 @@ button.spende { display: block; width: calc(100% - 32px); text-align: left; colo
   font-size: 0.8125rem; color: var(--text-2);
 }
 .prof__hinweis svg { flex: 0 0 auto; width: 17px; height: 17px; }
+/* Einstellungsfeedback 11.26, Kasten 6.7 (E16-6): privates Profil ohne
+   angenommene Folgeanfrage — Hinweis statt Raster (wie in der App). */
+.prof__privat {
+  display: flex; flex-direction: column; align-items: center; gap: 8px;
+  padding: 36px 32px; border-top: 1px solid var(--border);
+  text-align: center; color: var(--text-2); font-size: 0.875rem; line-height: 1.45;
+}
+.prof__privat svg { width: 30px; height: 30px; }
+.prof__privat p { margin: 0; }
+/* Folgeanfragen-Liste in den Einstellungen: Name, Annehmen, Ablehnen. */
+.folgeanfrage .item__label { display: flex; flex-direction: column; gap: 2px; }
+.folgeanfrage .joinbtn { flex: 0 0 auto; }
 .prof__btn[disabled] { opacity: .45; }
 .item--danger .item__label { color: var(--danger); }
 
@@ -5812,3 +5824,11 @@ body:has(.erstellseite) .toast { bottom: calc(84px + env(safe-area-inset-bottom,
 
 /* E16-4 R1 Befund 6: Bildschirmsperre nur in der App einstellbar. */
 .switch.is-nurapp { opacity: .5; cursor: not-allowed; }
+
+/* E16-6 (6.10): Zusammenfassung der gewählten Sichtbarkeit über der Stufenwahl. */
+.sicht__zusammenfassung {
+  font-weight: 600;
+  font-size: 0.95rem;
+  color: var(--text);
+  padding: 4px 16px 8px;
+}

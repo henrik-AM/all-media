@@ -34,6 +34,8 @@ const {
 // Kasten 1.3 (Nachtrag 10.10.2026): Pronomen und Links — gemeinsam mit der App.
 const Profilfelder = require('../../gemeinsam/profilfelder');
 const Beitragschema = require('../../gemeinsam/beitragschema');
+// Einstellungsfeedback 11.26, Kasten 6.7 (E16-6): Folgen/Angefragt/Gefolgt (Schema 150).
+const FolgeRegel = require('../../gemeinsam/folgen');
 
 /*
  * Die Reihenfolge des Feeds — ebenfalls einmal fuer Website und App. Die
@@ -56,6 +58,8 @@ const Kontaktbild = require('../../gemeinsam/kontaktbild');
 const Beitritt = require('../../gemeinsam/beitritt');
 // Kästen 28/10.2 und 16: Community und Unterthema erstellen (Schema 99).
 const Erstellen = require('../../gemeinsam/erstellen');
+// Einstellungsfeedback 11.26, Kasten 6.4 (E16-6): Blockieren je Bereich.
+const BlockRegel = require('../../gemeinsam/blockieren');
 
 /*
  * "spende" und "live" stehen als JSON in einer Textspalte — so schreibt es
@@ -192,6 +196,37 @@ function chatZeit(zeitpunkt) {
 // Menschen
 // ============================================================================
 
+/**
+ * E16-6 (Q25–Q27, Schema 150): Profiltexte und Profilbild-Freigabe je Bereich.
+ * Gegenstück zu ladeProfilTexte() in app/lib/daten.ts. about/bio liest kein
+ * Client mehr direkt; profil_texte() wendet „Info sichtbar für“ an und sagt,
+ * ob das Profilbild im Messenger bzw. im Profil gezeigt werden darf.
+ */
+async function profilTexte(client, ids) {
+  const raus = new Map();
+  const ziele = [...new Set((ids || []).filter(Boolean))];
+  for (let i = 0; i < ziele.length; i += 500) {
+    const { data, error } = await client.rpc('profil_texte', { p_ids: ziele.slice(i, i + 500) });
+    if (error) {
+      console.error('Profiltexte laden fehlgeschlagen:', error.message);
+      continue;
+    }
+    for (const z of data || []) {
+      raus.set(z.id, { about: z.about || '', bio: z.bio || '', bildMessenger: z.bild_messenger !== false, bildProfil: z.bild_profil !== false });
+    }
+  }
+  return raus;
+}
+
+function texteAnhaengen(u, id, texte) {
+  const t = texte.get(id);
+  u.about = t?.about || '';
+  u.bio = t?.bio || '';
+  u.bildMessenger = t ? t.bildMessenger : true;
+  u.bildProfil = t ? t.bildProfil : true;
+  return u;
+}
+
 async function ladeNutzer(client, nutzerId) {
   if (!client) return null;
   /*
@@ -208,7 +243,7 @@ async function ladeNutzer(client, nutzerId) {
     profilbilder(client),
   ]);
   if (error) throw error;
-  const zusatz = await profilZusatz(client);
+  const [zusatz, texte] = await Promise.all([profilZusatz(client), profilTexte(client, (data || []).map((z) => z.id))]);
 
   const nummerVon = (id) =>
     (id === nutzerId ? ich?.phone : (nummern || {})[id]) || '';
@@ -220,6 +255,7 @@ async function ladeNutzer(client, nutzerId) {
     u.phone = nummerVon(zeile.id);
     u.avatar = bilder.get(zeile.id) || null;
     zusatzAnhaengen(u, zeile, zusatz);
+    texteAnhaengen(u, zeile.id, texte);
     const z = zahlenNach.get(zeile.id);
     u.followers = Number(z?.followers ?? zeile.followers_basis ?? 0);
     u.following = Number(z?.following ?? zeile.following_basis ?? 0);
@@ -240,9 +276,10 @@ async function ladeProfil(client, profilId) {
   if (error) throw error;
   const u = profilZuNutzer(data);
   if (u) {
-    const [bilder, zusatz] = await Promise.all([profilbilder(client, [profilId]), profilZusatz(client, [profilId])]);
+    const [bilder, zusatz, texte] = await Promise.all([profilbilder(client, [profilId]), profilZusatz(client, [profilId]), profilTexte(client, [profilId])]);
     u.avatar = bilder.get(profilId) || null;
     zusatzAnhaengen(u, data, zusatz);
+    texteAnhaengen(u, profilId, texte);
   }
   return u;
 }
@@ -251,9 +288,11 @@ async function ladeKontakte(client, nutzerId) {
   if (!client) return null;
   const { data, error } = await client
     .from('contacts')
-    .select('contact_id, status, spitzname, notiz, profiles!contacts_contact_id_fkey(name, about)')
+    .select('contact_id, status, spitzname, notiz, profiles!contacts_contact_id_fkey(name)')
     .eq('user_id', nutzerId);
   if (error) throw error;
+  // E16-6 (Q26/Q27): die Info nur, wenn die Einstellung der Person mich zulässt.
+  const texte = await profilTexte(client, (data || []).map((k) => k.contact_id));
 
   // Henrik 7.9.: „Kontaktinfo-Änderungen (z.B. Name) speichern/synchronisieren nicht."
   // Der selbst vergebene Name liegt seit Schema 33 in contacts.spitzname und geht dem
@@ -262,20 +301,50 @@ async function ladeKontakte(client, nutzerId) {
     id: k.contact_id,
     name: k.spitzname || k.profiles?.name || '',
     status: k.status,
-    about: k.profiles?.about || '',
+    about: texte.get(k.contact_id)?.about || '',
     notiz: k.notiz || '',
   }));
 }
 
-/** Wem folge ich? Ergibt die Karte, aus der die Oberfläche "Folge ich" liest. */
+/**
+ * Wem folge ich? Ergibt die Karte, aus der die Oberfläche "Folge ich" liest.
+ * Kasten 6.7 (E16-6): nur angenommene — eine offene Anfrage ist kein Folgen.
+ */
 async function ladeFolgen(client, nutzerId) {
+  const stand = await ladeFolgeStand(client, nutzerId);
+  return stand ? stand.gefolgt : null;
+}
+
+/**
+ * Einstellungsfeedback 11.26, Kasten 6.7 (E16-6): meine Follows getrennt nach
+ * angenommen (`gefolgt`) und offen (`angefragt`). Gegenstück:
+ * ladeFolgeStand() in app/lib/daten.ts.
+ */
+async function ladeFolgeStand(client, nutzerId) {
   if (!client) return null;
   const { data, error } = await client
     .from('follows')
-    .select('followee_id')
+    .select('followee_id, angenommen')
     .eq('follower_id', nutzerId);
   if (error) throw error;
-  return new Set((data || []).map((f) => f.followee_id));
+  const t = FolgeRegel.teilen(data || []);
+  return { gefolgt: new Set(t.gefolgt), angefragt: new Set(t.angefragt) };
+}
+
+/**
+ * Kasten 6.7 (E16-6): offene Folgeanfragen an mich (X → ich), neueste
+ * zuerst. Gegenstück: ladeFolgeanfragen() in app/lib/daten.ts.
+ */
+async function ladeFolgeanfragen(client, nutzerId) {
+  if (!client) return [];
+  const { data, error } = await client
+    .from('follows')
+    .select('follower_id, created_at')
+    .eq('followee_id', nutzerId)
+    .eq('angenommen', false)
+    .order('created_at', { ascending: false });
+  if (error) throw error;
+  return (data || []).map((f) => f.follower_id);
 }
 
 /**
@@ -292,7 +361,8 @@ async function ladeFolgeListe(client, nutzerId, userId, art) {
   const [gesucht, gegeben] =
     art === 'follower' ? ['follower_id', 'followee_id'] : ['followee_id', 'follower_id'];
 
-  const { data, error } = await client.from('follows').select(gesucht).eq(gegeben, ziel);
+  // Kasten 6.7 (E16-6): offene Folgeanfragen gehören nicht in die Listen.
+  const { data, error } = await client.from('follows').select(gesucht).eq(gegeben, ziel).eq('angenommen', true);
   if (error) throw error;
   return (data || []).map((f) => (f[gesucht] === nutzerId ? 'me' : f[gesucht]));
 }
@@ -312,13 +382,14 @@ async function ladePersonenKurz(client, nutzerId, ids) {
   const ziele = [...new Set((ids || []).map((id) => (id === 'me' ? nutzerId : id)).filter(Boolean))];
   for (let i = 0; i < ziele.length; i += 100) {
     const teil = ziele.slice(i, i + 100);
-    const [{ data, error }, bilder] = await Promise.all([
+    const [{ data, error }, bilder, texte] = await Promise.all([
       client.from('profiles').select(PROFIL_SPALTEN).in('id', teil),
       profilbilder(client, teil),
+      profilTexte(client, teil),
     ]);
     if (error) throw error;
     for (const zeile of data || []) {
-      const u = profilZuNutzer(zeile);
+      const u = texteAnhaengen(profilZuNutzer(zeile), zeile.id, texte);
       u.avatar = bilder.get(zeile.id) || null;
       u.phone = ''; // Nummern nur über meine_kontaktnummern (Fund 1) — hier nicht nötig.
       const schluessel = zeile.id === nutzerId ? 'me' : zeile.id;
@@ -382,14 +453,19 @@ async function ladeEinstellungen(client, nutzerId) {
   return raus;
 }
 
+/*
+ * Einstellungsfeedback 11.26, Kasten 6.4 (E16-6): mit Bereich (Schema 149).
+ * Zurück kommt {id: [bereiche]}; `blockiert` (in irgendeinem Bereich) sind
+ * die Schlüssel davon — wie app/lib/daten.ts ladeEigeneListen.
+ */
 async function ladeBlockiert(client, nutzerId) {
-  if (!client) return [];
+  if (!client) return {};
   const { data, error } = await client
     .from('blocks')
-    .select('blocked_user_id')
+    .select('blocked_user_id, bereich')
     .eq('user_id', nutzerId);
   if (error) throw error;
-  return (data || []).map((b) => b.blocked_user_id);
+  return BlockRegel.ausZeilen(data || []);
 }
 
 async function ladeStummgeschaltet(client, nutzerId) {
@@ -978,7 +1054,8 @@ async function ladeStorys(client, nutzerId) {
     client.from('story_views').select('story_id').eq('user_id', nutzerId),
     client.from('story_likes').select('story_id').eq('user_id', nutzerId),
     client.from('contacts').select('contact_id').eq('user_id', nutzerId).eq('status', 'friend'),
-    client.from('follows').select('followee_id').eq('follower_id', nutzerId),
+    // Kasten 6.7 (E16-6): nur angenommene zählen als gefolgt.
+    client.from('follows').select('followee_id').eq('follower_id', nutzerId).eq('angenommen', true),
   ]);
   if (fG) throw fG;
   if (fL) throw fL;
@@ -1712,7 +1789,7 @@ async function bootstrapData(client, nutzerId, schluesselId = null) {
     ladeSounds(client),
     ladeStandorte(client),
     ladeKartenpunkte(client, nutzerId),
-    ladeFolgen(client, nutzerId),
+    ladeFolgeStand(client, nutzerId),
     ladeBlockiert(client, nutzerId),
     ladeStummgeschaltet(client, nutzerId),
     ladeInsights(client, nutzerId),
@@ -1743,9 +1820,17 @@ async function bootstrapData(client, nutzerId, schluesselId = null) {
 
   // "Folge ich dieser Person?" für jede bekannte Person.
   const gefolgt = {};
+  // Kasten 6.7 (E16-6): offene eigene Anfragen getrennt — Knopf „Angefragt".
+  const angefragt = {};
   for (const id of Object.keys(nutzer)) {
-    gefolgt[id] = id === 'me' ? false : folgen.has(id);
+    gefolgt[id] = id === 'me' ? false : Boolean(folgen?.gefolgt.has(id));
   }
+  for (const id of folgen?.angefragt || []) angefragt[id] = true;
+  // Offene Anfragen an mich — nachsichtig, das Laden fällt daran nicht um.
+  const folgeanfragen = await ladeFolgeanfragen(client, nutzerId).catch((e) => {
+    console.warn('Folgeanfragen nicht geladen:', e?.message || e);
+    return [];
+  });
 
   const eigenes = nutzer.me || {};
 
@@ -1767,7 +1852,11 @@ async function bootstrapData(client, nutzerId, schluesselId = null) {
     places: standorte,
     friends: kartenpunkte,
     gefolgt,
-    blockiert,
+    angefragt,
+    folgeanfragen,
+    blockiert: Object.keys(blockiert || {}),
+    // Kasten 6.4 (E16-6): je Person die Bereiche.
+    blockiertIn: blockiert || {},
     stummgeschaltet: stumm,
     // "Kein Interesse" aus dem Drei-Punkte-Menue - fallen aus beiden Feeds.
     keinInteresse,
@@ -1972,25 +2061,27 @@ async function ladeUmfragen(client, nutzerId, art, traegerIds) {
  * vorher, statt nach dem Einspielen plötzlich alles zu verbergen.
  */
 async function ladeSichtbarkeit(client, nutzerId) {
-  const [{ data: stufen }, { data: ausnahmen }, { data: eigenes }] = await Promise.all([
+  const SichtbarkeitRegeln = require('../../gemeinsam/sichtbarkeit');
+  const [{ data: stufen }, { data: ausnahmen }] = await Promise.all([
     client.from('visibility_settings').select('bereich, stufe').eq('user_id', nutzerId),
-    client.from('visibility_exceptions').select('bereich, target_id').eq('user_id', nutzerId),
-    // Der Zusatz „Story auch in Videos teilen" steht auf dem Profil, nicht in
-    // `visibility_settings` — fremde Geraete muessen ihn lesen koennen
-    // (Schema 30). Fachlich gehoert er trotzdem hierher.
-    client.from('profiles').select('story_in_videos').eq('id', nutzerId).maybeSingle(),
+    // E16-6 (Schema 148): jede Ausnahme gehört zu einer Liste.
+    client.from('visibility_exceptions').select('bereich, liste, target_id').eq('user_id', nutzerId),
   ]);
 
   const raus = {};
-  for (const st of stufen || []) raus[st.bereich] = { stufe: st.stufe, ausnahmen: [] };
+  const leer = (bereich) => ({ stufe: SichtbarkeitRegeln.standardStufe(bereich), ausnahmen: [], erlaubt: [], gesperrt: [] });
+  for (const st of stufen || []) raus[st.bereich] = { ...leer(st.bereich), stufe: st.stufe };
   for (const a of ausnahmen || []) {
-    if (!raus[a.bereich]) raus[a.bereich] = { stufe: 'alle', ausnahmen: [] };
-    raus[a.bereich].ausnahmen.push(a.target_id);
+    if (!raus[a.bereich]) raus[a.bereich] = leer(a.bereich);
+    (a.liste === 'erlaubt' ? raus[a.bereich].erlaubt : raus[a.bereich].gesperrt).push(a.target_id);
   }
-
-  if (!raus.story) raus.story = { stufe: 'alle', ausnahmen: [] };
-  raus.story.inVideos = Boolean(eigenes && eigenes.story_in_videos);
-
+  for (const b of Object.keys(raus)) {
+    const liste = SichtbarkeitRegeln.listeFuer(raus[b].stufe);
+    raus[b].ausnahmen = liste === 'erlaubt' ? raus[b].erlaubt : liste === 'gesperrt' ? raus[b].gesperrt : [];
+  }
+  for (const b of ['story', 'profilbild_messenger', 'info_messenger', 'profilbild_profil', 'info_profil']) {
+    if (!raus[b]) raus[b] = leer(b);
+  }
   return raus;
 }
 
@@ -2118,6 +2209,8 @@ module.exports = {
   ladeProfil,
   ladeKontakte,
   ladeFolgen,
+  ladeFolgeStand,
+  ladeFolgeanfragen,
   ladeFolgeListe,
   ladePersonenKurz,
   ladeStatistik,

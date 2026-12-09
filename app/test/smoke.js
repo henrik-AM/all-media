@@ -17,6 +17,7 @@
 
 const { chromium } = require('playwright-core');
 const { anmelden, zuruecksetzen, beenden } = require('./_konto');
+const { beispielprofilFolgen } = require('./_aufraeumen');
 const K = require('./_kennungen');
 
 const { chatOffen } = require('./_warten');
@@ -70,6 +71,8 @@ const STRUCTURE = {
   // Auf den Startzustand — sonst zaehlt der zweite Lauf die Testkommentare
   // und Testgruppen des ersten mit.
   await zuruecksetzen(p);
+  // E16-6: ein Querformat-Beispielvideo gehört dem privaten Beispielprofil @bob.
+  await beispielprofilFolgen('@bob');
   await p.reload({ waitUntil: 'load' });
   await p.evaluate(() => window.Anmeldung?.bereit?.catch(() => null));
   await p.waitForTimeout(400);

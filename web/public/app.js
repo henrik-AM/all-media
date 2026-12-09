@@ -311,7 +311,10 @@ document.addEventListener('error', (e) => {
 
 function personenAvatar(u, size, extra = '') {
   const klassen = `avatar avatar--${size}${extra ? ' ' + extra : ''}`;
-  const bild = u?.avatar;
+  // E16-6 (Q25): Profilbild je Bereich nach der Einstellung der Person.
+  const imMessenger = state.area === 'messenger';
+  const erlaubt = !u || u.id === 'me' || (imMessenger ? u.bildMessenger !== false : u.bildProfil !== false);
+  const bild = erlaubt || u?.eigenesBild ? u?.avatar : null;
   return `<div class="${klassen}" style="background:${farbe(u?.color)}">${esc(u?.initials || '')}${
     bild ? `<img src="${esc(bild)}" alt="" data-bei-bildfehler-entfernen />` : ''
   }</div>`;
@@ -328,11 +331,12 @@ function avatarForUser(id, size = 44, messenger = false, bild = undefined) {
   if (id === 'me') return eigenerAvatar(state.users.me, size);
   const u = user(id);
   const anzeige = window.Kontaktbild.anzeigeFuer(id, {
-    profil: { name: u.name, avatar: bild || u.avatar },
+    profil: { name: u.name, avatar: bild || u.avatar, bildMessenger: u.bildMessenger, bildProfil: u.bildProfil },
     kontaktBilder: state.kontaktBilder,
     messenger,
   });
-  return personenAvatar({ ...u, avatar: anzeige.bild || null }, size);
+  // Das Ergebnis ist schon nach Bereich entschieden (eigenesBild: mein Kontaktbild).
+  return personenAvatar({ ...u, avatar: anzeige.bild || null, bildMessenger: true, bildProfil: true, eigenesBild: anzeige.eigenesBild }, size);
 }
 
 /** Ist das ein Chat des Messengers (nicht Communitys → Chats, kein Unterthema)? */
@@ -488,7 +492,8 @@ function markierungsEingabe(feld, ort = {}) {
           ${/* Kasten 28/7.11: im Messenger-Chat mein Kontaktbild (wie MarkierungsEingabe → Avatar). */ ''}
           ${personenAvatar({
             avatar: window.Kontaktbild.anzeigeFuer(p.id, {
-              profil: { avatar: p.avatar_url },
+              // Gegenprüfung R2-2: bekannte Bereichsfreigabe der Person mitgeben.
+              profil: { avatar: p.avatar_url, bildMessenger: state.users?.[p.id]?.bildMessenger, bildProfil: state.users?.[p.id]?.bildProfil },
               kontaktBilder: state.kontaktBilder,
               messenger: Boolean(ort.chat) && istMessengerChat({ id: ort.chat }),
             }).bild || null,
@@ -3059,7 +3064,8 @@ function storyItem(storys, wo = 'messenger') {
   const profilbild = s.own
     ? state.users?.me?.avatar
     : window.Kontaktbild.anzeigeFuer(s.userId, {
-        profil: { avatar: u.avatar },
+        // Gegenprüfung R2-2: Profilbild je Bereich nach der Einstellung der Person.
+        profil: { avatar: u.avatar, bildMessenger: u.bildMessenger, bildProfil: u.bildProfil },
         kontaktBilder: state.kontaktBilder,
         messenger: wo === 'messenger',
       }).bild;
@@ -3205,6 +3211,134 @@ function renderContacts() {
       if (chat) openChat(chat.id);
       else toast('Noch kein Chat mit diesem Kontakt');
     })
+  );
+}
+
+/*
+ * Einstellungsfeedback 11.26, Kasten 6.7 (E16-6): Folgen mit drei Zuständen.
+ *
+ * Seit Schema 150 wird Folgen auf ein privates Profil zur Anfrage
+ * (`follows.angenommen = false`). `state.gefolgt` enthält nur angenommene,
+ * `state.angefragt` meine offenen Anfragen (beides aus /api/bootstrap).
+ * Regel und Texte aus gemeinsam/folgen.js (`window.Folgen`), dieselbe Datei
+ * wie in der App (ProfilContext.folgeZustand/folgenUmschalten).
+ */
+function folgeZustandVon(id, rueckfall) {
+  if (state.gefolgt?.[id]) return 'gefolgt';
+  if (state.angefragt?.[id]) return 'angefragt';
+  if (state.gefolgt && id in state.gefolgt) return 'folgen';
+  return rueckfall || 'folgen';
+}
+
+function folgeMerken(id, zustand) {
+  state.gefolgt = { ...(state.gefolgt || {}), [id]: zustand === 'gefolgt' };
+  state.angefragt = { ...(state.angefragt || {}) };
+  if (zustand === 'angefragt') state.angefragt[id] = true;
+  else delete state.angefragt[id];
+  // Punkt 42: Folgen gilt der Person, nicht dem einzelnen Beitrag.
+  for (const p of state.posts || []) if (p.userId === id) p.following = zustand === 'gefolgt';
+}
+
+/**
+ * Folgen umschalten über den Server; der Zustand kommt aus der Datenbank
+ * zurück (`zustand`), die Meldung aus gemeinsam/folgen.js — bei einem
+ * privaten Profil „Folgeanfrage gesendet". Gibt die Antwort oder null.
+ */
+async function folgenSenden(id, pfad) {
+  const vorher = folgeZustandVon(id);
+  const r = await fetch(pfad || `/api/profile/${id}/follow`, { method: 'POST' })
+    .then((x) => x.json())
+    .catch(() => null);
+  if (!r?.ok) {
+    toast(r?.error || 'Das Folgen hat nicht geklappt');
+    return null;
+  }
+  const zustand = r.zustand || (r.following ? 'gefolgt' : 'folgen');
+  folgeMerken(id, zustand);
+  toast(Folgen.meldung(r.vorher || vorher, zustand, user(id)?.name));
+  return { ...r, zustand };
+}
+
+/**
+ * Kasten 6.7 (E16-6): eine Folgeanfrage an mich annehmen oder ablehnen.
+ * Gibt { ok } oder { ok: false, error } — die Meldung gehört dem Aufrufer.
+ */
+async function folgeanfrageEntscheiden(id, annehmen) {
+  const r = await fetch(`/api/folgeanfragen/${encodeURIComponent(id)}/${annehmen ? 'annehmen' : 'ablehnen'}`, { method: 'POST' })
+    .then((x) => x.json())
+    .catch(() => ({ ok: false, error: 'Das hat nicht geklappt' }));
+  if (!r?.ok) return { ok: false, error: r?.error || 'Das hat nicht geklappt' };
+  state.folgeanfragen = Array.isArray(r.folgeanfragen)
+    ? r.folgeanfragen
+    : (state.folgeanfragen || []).filter((x) => x !== id);
+  return { ok: true };
+}
+
+/*
+ * Einstellungsfeedback 11.26, Kasten 6.7 (E16-6): Folgeanfragen verwalten —
+ * Einstellungen → Videos und → Communitys, direkt unter „Privates Profil".
+ * Name, „Annehmen" (folgeanfrage_annehmen), „Ablehnen" (Zeile löschen).
+ * Fehler und Erfolg stehen im Blatt. Gegenstück: FolgeanfragenSheet in der App.
+ */
+function openFolgeanfragen() {
+  let meldung = null;
+  return openSheet(
+    'Folgeanfragen',
+    `<div class="sheet__body" data-folgeanfragen><div class="geheim-leer">Wird geladen …</div></div>`,
+    (sheet) => {
+      const body = sheet.querySelector('[data-folgeanfragen]');
+      const zeichnen = () => {
+        const ids = state.folgeanfragen || [];
+        const zeile = (id) => {
+          const u = state.users[id] || { name: 'Unbekannt', initials: '?', handle: '' };
+          return `<div class="item einst-zeile folgeanfrage" data-testid="folgeanfrage-zeile">
+            <span class="avatar avatar--40" style="background:${farbe(u.color)}">${esc(u.initials || '?')}</span>
+            <span class="item__label">${esc(u.name)}${u.handle ? `<span class="geheim-aktion__hinweis">${esc(u.handle)}</span>` : ''}</span>
+            <button class="joinbtn" data-anfrage-ja="${esc(id)}" aria-label="Folgeanfrage von ${esc(u.name)} annehmen" data-testid="folgeanfrage-annehmen">Annehmen</button>
+            <button class="joinbtn is-joined" data-anfrage-nein="${esc(id)}" aria-label="Folgeanfrage von ${esc(u.name)} ablehnen" data-testid="folgeanfrage-ablehnen">Ablehnen</button>
+          </div>`;
+        };
+        body.innerHTML =
+          (meldung ? `<div class="geheim-meldung ${meldung.ok ? 'is-gut' : ''}" role="${meldung.ok ? 'status' : 'alert'}">${esc(meldung.text)}</div>` : '') +
+          (ids.length
+            ? `<div class="einst-karte">${ids.map(zeile).join('')}</div>`
+            : `<div class="empty" data-testid="folgeanfragen-leer">${ICONS.person}<div class="empty__text">${esc(Folgen.LEER_ANFRAGEN)}</div></div>`) +
+          `<p class="einst-fuss geheim-hinweis">Angenommene Personen sehen deine Beiträge, Reposts und Storys. Abgelehnte erfahren davon nichts.</p>`;
+        body.querySelectorAll('[data-anfrage-ja], [data-anfrage-nein]').forEach((b) =>
+          b.addEventListener('click', async () => {
+            const annehmen = 'anfrageJa' in b.dataset;
+            const id = annehmen ? b.dataset.anfrageJa : b.dataset.anfrageNein;
+            b.closest('.folgeanfrage').querySelectorAll('button').forEach((k) => (k.disabled = true));
+            const r = await folgeanfrageEntscheiden(id, annehmen);
+            const name = state.users[id]?.name || 'der Person';
+            meldung = r.ok
+              ? { ok: true, text: annehmen ? `${name} folgt dir jetzt.` : `Anfrage von ${name} abgelehnt.` }
+              : { ok: false, text: r.error };
+            zeichnen();
+            if (state.area === 'settings') {
+              document.querySelectorAll('[data-setting="Folgeanfragen"]').forEach((z) => {
+                z.querySelector('.item__value')?.remove();
+                const n = (state.folgeanfragen || []).length;
+                if (n) z.querySelector('.item__label')?.insertAdjacentHTML('afterend', `<span class="item__value">${n}</span>`);
+              });
+            }
+          })
+        );
+      };
+      // Frisch holen — die Liste aus /api/bootstrap kann alt sein.
+      fetch('/api/folgeanfragen')
+        .then((x) => x.json())
+        .then((d) => {
+          if (!d?.ok) throw new Error(d?.error || 'Laden hat nicht geklappt');
+          for (const [id, p] of Object.entries(d.personen || {})) if (!state.users[id]) state.users[id] = p;
+          state.folgeanfragen = d.ids || [];
+        })
+        .catch((e) => {
+          meldung = { ok: false, text: e?.message || 'Die Folgeanfragen ließen sich gerade nicht laden.' };
+        })
+        .finally(zeichnen);
+    },
+    { schliessen: true }
   );
 }
 
@@ -4559,9 +4693,11 @@ function openCall(ziel, art, ort = {}) {
   const anrufBild = gruppe
     ? null
     : window.Kontaktbild.anzeigeFuer(userId, {
-        profil: { avatar: u.avatar },
+        // Gegenprüfung R2-2: Profilbild je Bereich nach der Einstellung der Person.
+        profil: { avatar: u.avatar, bildMessenger: u.bildMessenger, bildProfil: u.bildProfil },
         kontaktBilder: state.kontaktBilder,
-        messenger: state.area === 'messenger',
+        // Gegenprüfung R3-3: Bereich des Chats, nicht der Navigation.
+        messenger: ort.messenger ?? (ort.chatId ? istMessengerChat({ id: ort.chatId }) : state.area === 'messenger'),
       }).bild;
   if (!u) return toast('Diese Person gibt es nicht');
 
@@ -4750,7 +4886,7 @@ async function openContactProfile(userId, optionen = {}) {
   // Unabhängige Quellen gleichzeitig laden: der Wiederaufbau nach einer
   // Einstellung wartete sonst Profil + Medien + Schlüssel nacheinander ab.
   const [profil, daten, krypto] = await Promise.all([
-    fetch(`/api/profile/${userId}`).then((r) => r.json().catch(() => ({}))),
+    fetch(`/api/profile/${userId}?bereich=${optionen.bereich === 'community' ? 'communitys' : 'messenger'}`).then((r) => r.json().catch(() => ({}))),
     chat
       ? fetch(`/api/chats/${chat.id}/medien`).then((r) => r.json())
       : Promise.resolve({ medien: [], markiert: [], gesamt: 0 }),
@@ -4807,7 +4943,12 @@ async function openContactProfile(userId, optionen = {}) {
         }
       </div>
 
-      ${profil.bio ? `<div class="kp__bio">${esc(profil.bio)}</div>` : ''}
+      ${(() => {
+        // E16-6 (Gegenprüfung R1-11): im Messenger die Messenger-Info (about), sonst der Profiltext.
+        // Gegenprüfung R2-8: frische Antwort vor dem älteren Nutzerbestand.
+        const text = imMessenger ? (profil.about ?? u.about ?? '') : (profil.bio || '');
+        return text ? `<div class="kp__bio">${esc(text)}</div>` : '';
+      })()}
 
       <div class="kp__profile">
         <button data-kp="videoprofil">${esc(u.handle)} · Videos</button>
@@ -5032,7 +5173,7 @@ async function openContactProfile(userId, optionen = {}) {
   overlay.querySelectorAll('[data-kp]').forEach((b) =>
     b.addEventListener('click', async () => {
       const was = b.dataset.kp;
-      if (was === 'audio' || was === 'video') return openCall(userId, was);
+      if (was === 'audio' || was === 'video') return openCall(userId, was, { messenger: imMessenger });
       if (was === 'search') return openChatSuche(chat);
       // Sprung in den Chat. Gibt es noch keinen, legt der Server ihn an —
       // dieselbe chatMit-Regel wie in der App.
@@ -5053,7 +5194,8 @@ async function openContactProfile(userId, optionen = {}) {
         return openChat(antwort.chatId);
       }
       schliessen();
-      openProfile(userId, 'oeffentlich');
+      // Gegenprüfung R3-8: der gewählte Knopf bestimmt den Profilbereich.
+      openProfile(userId, 'oeffentlich', was === 'communityprofil' ? 'communitys' : 'videos');
     })
   );
 
@@ -5417,19 +5559,13 @@ async function kontaktZeile(label, userId, chat, daten, optionen = {}) {
     return openContactProfile(userId, optionen);
   }
 
+  // Kasten 6.4 (E16-6): das Blatt „<Name> blockieren“ mit Einstieg Messenger.
   if (label.includes('blockieren')) {
-    const res = await fetch(`/api/profile/${userId}/block`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: '{}',
+    // Gegenprüfung R1-9: aus der Community-Chat-Info mit Einstieg Communitys.
+    return openBlockierenBlatt(userId, optionen.bereich === 'community' ? 'communitys' : 'messenger', {
+      name: u.name,
+      nachher: () => openContactProfile(userId, optionen),
     });
-    const antwort = await res.json();
-    if (!antwort.ok) return toast(antwort.error);
-    state.contacts = antwort.contacts;
-    state.chats = antwort.chats;
-    toast(antwort.blocked ? `${u.name} blockiert` : 'Blockierung aufgehoben');
-    render();
-    return openContactProfile(userId, optionen);
   }
 
   // Melden — Kasten RS 3: das Melden-Blatt (art 'user', Schema 102).
@@ -5536,7 +5672,7 @@ async function openChatSuche(chat) {
  * Vorher landete man aus einem Chat heraus immer im Beitragsprofil - aus dem
  * Messenger heraus will man aber Nummer, Medien und Stummschalten sehen.
  */
-async function openProfile(userId, variante) {
+async function openProfile(userId, variante, bereichVorgabe) {
   // Aus dem Messenger heraus gehoert die Kontaktinfo dazu, sonst das
   // oeffentliche Profil. Frueher stand hier state.view - die Variable gibt
   // es seit dem Umbau auf Bereiche nicht mehr, damit war die Weiche tot und
@@ -5544,10 +5680,18 @@ async function openProfile(userId, variante) {
   if (variante === undefined) variante = state.area === 'messenger' ? 'kontakt' : 'oeffentlich';
   if (variante === 'kontakt') return openContactProfile(userId);
 
-  const res = await fetch(`/api/profile/${userId}`);
+  // Gegenprüfung R1-9: mit Bereich, damit „blocked“ nur die Sperre dieses Bereichs meint.
+  // Gegenprüfung R3-8: Vorgabe aus der Kontaktinfo vor dem Navigationsbereich.
+  const profilBereich = bereichVorgabe || (state.area === 'communities' ? 'communitys' : 'videos');
+  const res = await fetch(`/api/profile/${userId}?bereich=${profilBereich}`);
   if (!res.ok) return toast(TeilenLinks.TEXTE.profilFehlt);
   let profile = await res.json();
+  profile.bereich = profilBereich;
   let tab = 'grid';
+  // Kasten 6.7 (E16-6): Beiträge/Reposts/Highlights nur, wenn das Profil
+  // öffentlich ist oder meine Folgeanfrage angenommen wurde.
+  const inhaltSichtbar = () =>
+    Folgen.inhaltSichtbar(profile.privat, istEigen(userId), folgeZustandVon(userId, profile.folgeZustand));
   // Kasten 28/7.9: einmal beim Öffnen genommen, gilt für jedes Neuzeichnen.
   let profilZurueckVon = profilZurueckNehmen(userId);
 
@@ -5667,10 +5811,13 @@ async function openProfile(userId, variante) {
         }
 
         <div class="prof__buttons">
-          <button class="prof__btn ${profile.following_me ? 'is-following' : 'is-primary'}" id="profFollow">
-            ${profile.following_me ? 'Gefolgt' : 'Folgen'}
+          <button class="prof__btn ${Folgen.leise(folgeZustandVon(userId, profile.folgeZustand)) ? 'is-following' : 'is-primary'}" id="profFollow" data-testid="profil-folgen">
+            ${Folgen.knopfText(folgeZustandVon(userId, profile.folgeZustand))}
           </button>
-          <button class="prof__btn" id="profMessage" ${profile.blocked || !darfSchreiben ? 'disabled' : ''}>Nachricht</button>
+          <button class="prof__btn" id="profMessage" ${
+            // Wie UserProfileScreen (App): gesperrt, wenn im Bereich des Chats blockiert.
+            (profile.blockiertIn || []).includes(nachrichtBereich(profile.id)) || !darfSchreiben ? 'disabled' : ''
+          }>Nachricht</button>
         </div>
 
         ${
@@ -5684,26 +5831,35 @@ async function openProfile(userId, variante) {
           // Highlights hier als nicht klickbare Story-Kreise. Ohne Bedingung:
           // die Reihe entscheidet selbst, ob sie sichtbar ist, und sie wird
           // gleich durch die echten Sammlungen ersetzt.
-          sammlungenReihe(profile.id, profile.playlists, profile.highlights)
+          // Kasten 6.7 (E16-6): privates Profil ohne angenommene Anfrage —
+          // Hinweis statt Highlights, Reitern und Raster (die Datenbank liefert
+          // sie ohnehin nicht, privat_nur_follower, Schema 150).
+          inhaltSichtbar()
+            ? sammlungenReihe(profile.id, profile.playlists, profile.highlights)
+            : ''
         }
 
-        <div class="prof__tabs">
+        ${
+          inhaltSichtbar()
+            ? `<div class="prof__tabs">
           <button class="prof__tab ${tab === 'grid' ? 'is-active' : ''}" data-ptab="grid" aria-label="Beiträge">${ICONS.image}</button>
           <button class="prof__tab ${tab === 'repost' ? 'is-active' : ''}" data-ptab="repost" aria-label="Reposts">${ICONS.repeat}</button>
           <button class="prof__tab ${tab === 'tagged' ? 'is-active' : ''}" data-ptab="tagged" aria-label="Markiert">${ICONS.person}</button>
         </div>
 
-        ${profilRaster(profile, tab, reiterListen)}
+        ${profilRaster(profile, tab, reiterListen)}`
+            : `<div class="prof__privat" data-testid="profil-privat">${ICONS.lock}<p>${esc(Folgen.HINWEIS_PRIVAT)}</p></div>`
+        }
       </div>`;
 
     overlay.querySelectorAll('[data-profilmedium]').forEach(b=>b.addEventListener('click',()=>{closeOverlay();void beitragOeffnen(b.dataset.profilart,b.dataset.profilmedium);}));
     // Kasten 28/7.9: aus der Gruppeninfo geöffnet → Zurück führt dorthin.
     $('#profBack').addEventListener('click', () => (profilZurueckVon ? profilZurueckVon() : closeOverlay()));
-    $('#profMore').addEventListener('click', () => openProfilOptionen(profile, (neu) => { profile = neu; paint(); }));
+    $('#profMore').addEventListener('click', () => openProfilOptionen(profile, (neu) => { profile = { ...neu, bereich: neu?.bereich || profile.bereich }; paint(); }));
     bindSammlungen(overlay);
     bindSpendeKarte(overlay, profile.spende);
     // Die echten Kreise kommen nach: Bild und Inhalt stehen in sammlungen.
-    void ladeSammlungen(profile.id, overlay);
+    if (inhaltSichtbar()) void ladeSammlungen(profile.id, overlay);
 
     // Punkt 12: der Story-Ring auf einem fremden Profil oeffnet die Story.
     overlay.querySelector('[data-profilstory]')?.addEventListener('click', (e) => {
@@ -5714,18 +5870,35 @@ async function openProfile(userId, variante) {
       openStory(ring.start, { bereich: 'videos' });
     });
 
+    /*
+     * Kasten 6.7 (E16-6): drei Zustände aus der Datenbank. Bei einem privaten
+     * Profil wird daraus eine Anfrage („Angefragt", Meldung „Folgeanfrage
+     * gesendet"); erneutes Antippen zieht sie zurück.
+     */
     $('#profFollow').addEventListener('click', async () => {
-      const r = await fetch(`/api/profile/${userId}/follow`, { method: 'POST' });
-      const updated = await r.json();
-      profile = { ...profile, ...updated };
-      toast(updated.following_me ? `Du folgst ${profile.name}` : `${profile.name} nicht mehr gefolgt`);
+      const r = await folgenSenden(userId);
+      if (!r) return;
+      profile = {
+        ...profile,
+        folgeZustand: r.zustand,
+        following_me: r.following,
+        isFollowing: r.following,
+        followers: r.followers ?? profile.followers,
+      };
       paint();
     });
 
-    $('#profMessage').addEventListener('click', () => {
-      const chat = state.chats.find((c) => c.userId === userId);
-      if (chat) openChat(chat.id);
-      else toast('Noch kein Chat mit dieser Person');
+    // Gegenprüfung R2-6: dieselbe Chat-Auswahl wie die Sperrprüfung (App: bereichFuer).
+    $('#profMessage').addEventListener('click', async () => {
+      if (nachrichtBereich(userId) === 'messenger') {
+        const chat = (state.chats || []).find((c) => !c.isGroup && c.userId === userId);
+        if (chat) return openChat(chat.id);
+        // Gegenprüfung R3-7: wie die App den Messenger-Chat mit dem Kontakt anlegen.
+        return chatAnlegenUndOeffnen(userId, 'messenger');
+      }
+      const vorhanden = (state.communityChats || []).find((c) => !c.isGroup && c.userId === userId);
+      if (vorhanden) return openChat(vorhanden.id);
+      return commNeuerChatAnlegen(userId);
     });
 
     /*
@@ -6211,7 +6384,8 @@ function vorschlaegeHtml(bereich) {
   // Wem man inzwischen anderswo gefolgt ist (Folgen-Knopf am Beitrag), der
   // fällt sofort heraus — nicht erst beim nächsten Laden.
   const liste = (vorschlaege[bereich] || []).filter(
-    (v) => !vorschlaege.erledigt.has(v.id) && !state.gefolgt?.[v.id] && !(state.posts || []).some((p) => p.userId === v.id && p.following)
+    // Kasten 6.7 (E16-6): auch angefragte Personen fallen heraus.
+    (v) => !vorschlaege.erledigt.has(v.id) && folgeZustandVon(v.id) === 'folgen' && !(state.posts || []).some((p) => p.userId === v.id && p.following)
   );
   if (!liste.length) return `<section class="vorschlaege" data-vorschlaege="${bereich}" hidden></section>`;
   return `
@@ -6271,23 +6445,20 @@ function vorschlaegeBinden(abschnitt, bereich) {
   abschnitt.querySelectorAll('[data-vorschlag-folgen]').forEach((b) =>
     b.addEventListener('click', async () => {
       const id = b.dataset.vorschlagFolgen;
-      const v = finde(id);
       wegnehmen(id);
-      // Die vorhandene Folgen-Route. Sie schaltet um: folgt man (auf einem
-      // anderen Gerät) schon, hätte der Klick entfolgt — dann gleich zurück.
-      let r = await fetch(`/api/profile/${id}/follow`, { method: 'POST' }).then((x) => x.json()).catch(() => null);
-      if (r?.ok && r.following === false) {
-        r = await fetch(`/api/profile/${id}/follow`, { method: 'POST' }).then((x) => x.json()).catch(() => null);
-      }
-      if (!r?.ok) {
+      /*
+       * Die vorhandene Folgen-Route. Sie schaltet um: folgt man (auf einem
+       * anderen Gerät) schon oder ist eine Anfrage offen, hätte der Klick
+       * entfolgt bzw. zurückgezogen — dann gleich zurück. Kasten 6.7 (E16-6):
+       * geprüft wird der Zustand aus der Datenbank, nicht nur `following`
+       * (sonst zog der zweite Klick eine frische Anfrage zurück).
+       */
+      let r = await folgenSenden(id);
+      if (r && r.zustand === 'folgen') r = await folgenSenden(id);
+      if (!r) {
         vorschlaege.erledigt.delete(id);
-        toast(r?.error || 'Das Folgen hat nicht geklappt');
         return vorschlaegeLaden(bereich);
       }
-      state.gefolgt = state.gefolgt || {};
-      state.gefolgt[id] = true;
-      for (const p of state.posts || []) if (p.userId === id) p.following = true;
-      toast(`Du folgst ${v?.name || ''}`.trim());
       vorschlaegeLaden(bereich);
     })
   );
@@ -6440,12 +6611,15 @@ function renderHomeFeed() {
       // Punkt 42: Folgen gilt der Person, nicht dem einzelnen Beitrag - alle
       // ihre Beitraege im Feed ziehen mit, sonst widersprechen sie sich.
       if (paction === 'follow') {
-        for (const p of state.posts) if (p.userId === updated.userId) p.following = updated.following;
+        // Kasten 6.7 (E16-6): Zustand aus der Datenbank (Folgen/Angefragt/Gefolgt).
+        folgeMerken(updated.userId, updated.folgeZustand || (updated.following ? 'gefolgt' : 'folgen'));
       }
 
       if (paction === 'repost') toast(updated.reposted ? 'Repostet' : 'Repost zurückgenommen');
       if (paction === 'save') toast(updated.saved ? 'Gespeichert' : 'Nicht mehr gespeichert');
-      if (paction === 'follow') toast(updated.following ? 'Du folgst jetzt' : 'Nicht mehr gefolgt');
+      if (paction === 'follow') {
+        toast(Folgen.meldung(updated.folgeVorher || 'folgen', updated.folgeZustand || (updated.following ? 'gefolgt' : 'folgen'), user(updated.userId)?.name));
+      }
       if (paction === 'notify') toast(updated.notify ? 'Benachrichtigungen an' : 'Benachrichtigungen aus');
 
       if (lauf !== renderLauf) return;
@@ -6516,8 +6690,8 @@ function postCard(p) {
         ${
           istEigen(p.userId)
             ? ''
-            : `<button class="post__follow ${p.following ? 'is-on' : ''}" data-paction="follow" data-pid="${p.id}">
-                ${p.following ? 'Gefolgt' : 'Folgen'}
+            : `<button class="post__follow ${Folgen.leise(folgeZustandVon(p.userId, p.following ? 'gefolgt' : 'folgen')) ? 'is-on' : ''}" data-paction="follow" data-pid="${p.id}">
+                ${Folgen.knopfText(folgeZustandVon(p.userId, p.following ? 'gefolgt' : 'folgen'))}
               </button>`
         }
         ${/*
@@ -6775,17 +6949,12 @@ function renderVideoFeed() {
   main.querySelectorAll('[data-vfollow]').forEach((btn) =>
     btn.addEventListener('click', async () => {
       const id = btn.dataset.vfollow;
-      const res = await fetch(`/api/autoren/${id}/follow`, { method: 'POST' });
-      const r = await res.json();
-      if (!r.ok) return toast(r.error);
-
-      // Merken, damit der Zustand beim Blaettern erhalten bleibt.
-      state.gefolgt = state.gefolgt || {};
-      state.gefolgt[id] = r.following;
-
-      btn.textContent = r.following ? 'Gefolgt' : 'Folgen';
-      btn.classList.toggle('is-gefolgt', r.following);
-      toast(r.following ? `Du folgst ${user(id).name}` : `${user(id).name} nicht mehr gefolgt`);
+      // Kasten 6.7 (E16-6): merkt den Zustand selbst (state.gefolgt/angefragt)
+      // und meldet „Folgeanfrage gesendet" bei privaten Profilen.
+      const r = await folgenSenden(id, `/api/autoren/${id}/follow`);
+      if (!r) return;
+      btn.textContent = Folgen.knopfText(r.zustand);
+      btn.classList.toggle('is-gefolgt', Folgen.leise(r.zustand));
     })
   );
 }
@@ -6900,7 +7069,8 @@ function videoSlide(v) {
   // Ob ich der Person folge: erst was ich in dieser Sitzung angetippt habe,
   // sonst was der Server mitschickt. Vorher nur das Erste - wem man schon
   // folgte, stand im Kurzformat trotzdem "Folgen".
-  const folgtReel = state.gefolgt?.[u.id] ?? !!v.following;
+  // Kasten 6.7 (E16-6): drei Zustände — eine offene Anfrage steht als „Angefragt".
+  const folgeReel = folgeZustandVon(u.id, v.following ? 'gefolgt' : 'folgen');
   return `
     <section class="slide" id="slide-${v.id}" data-impression="${v.id}" data-impressionsquelle="reels">
       <div class="slide__stage" data-reelflaeche="${v.id}">${
@@ -6952,8 +7122,8 @@ function videoSlide(v) {
           ${
             istEigen(v.userId)
               ? ''
-              : `<button class="slide__follow ${folgtReel ? 'is-gefolgt' : ''}" data-vfollow="${u.id}">${
-                  folgtReel ? 'Gefolgt' : 'Folgen'
+              : `<button class="slide__follow ${Folgen.leise(folgeReel) ? 'is-gefolgt' : ''}" data-vfollow="${u.id}">${
+                  Folgen.knopfText(folgeReel)
                 }</button>
                 <button class="slide__bell ${v.notify ? 'is-on' : ''}" data-vaction="notify" data-vid="${v.id}" aria-label="${
                   v.notify ? 'Benachrichtigungen aus' : 'Benachrichtigungen an'
@@ -9319,17 +9489,11 @@ const SETTINGS = [
     title: 'Datenschutz',
     items: [
       /*
-       * Dieselbe Frage wie unter Messenger → "Zuletzt online", und deshalb
-       * auch derselbe Bereich. Hier stand bis zum 03.09.2026 eine eigene
-       * Dreier-Wahl ("Alle / Meine Kontakte / Niemand"), die nur im Browser
-       * lag; nebenan standen vier Stufen mit Ausnahmeliste, die in die
-       * Datenbank gingen. Zwei Orte, dieselbe Frage, verschiedene Antworten.
+       * E16-6 (Q24–Q28): „Zuletzt online“, „Profilbild/Info sichtbar für“ und
+       * „Hinzufügen in Gruppen“ stehen jetzt in ihrem Bereich (Messenger bzw.
+       * Videos/Communitys). Gleiche Ordnung in SettingsScreen.tsx.
        */
-      { label: 'Zuletzt online', icon: 'clock', sichtbar: 'onlinestatus' },
-      { label: 'Profilbild sichtbar für', icon: 'image', wahlKey: 'profilbildSichtbar', wahl: ['Alle', 'Meine Kontakte', 'Niemand'], standard: 'Alle' },
-      { label: 'Info sichtbar für', icon: 'info', wahlKey: 'infoSichtbar', wahl: ['Alle', 'Meine Kontakte', 'Niemand'], standard: 'Meine Kontakte' },
       { label: 'Blockierte Kontakte', icon: 'block', liste: 'blockiert' },
-      { label: 'Gruppen: wer darf hinzufügen', icon: 'people', wahlKey: 'gruppenHinzufuegen', wahl: ['Alle', 'Meine Kontakte', 'Niemand'], standard: 'Meine Kontakte' },
       /*
        * Schema 87: Nummern aus dem Adressbuch für „Personen, die du kennen
        * könntest". Ein Browser kann das Adressbuch nicht lesen — einschalten
@@ -9377,23 +9541,34 @@ const SETTINGS = [
     title: 'Messenger',
     items: [
       { label: 'Lesebestätigung', icon: 'checkDouble', toggle: 'lesebestaetigung' },
+      // E16-6 (Q24/Q42): „Zuletzt online“ erscheint nur im Messenger (Kopf eines Einzelchats).
+      { label: 'Zuletzt online', icon: 'clock', sichtbar: 'onlinestatus', erklaerung: window.Sichtbarkeit?.BEREICH_INFO.onlinestatus.info },
+      // E16-6 (Q25–Q27): Profilbild und Info des privaten Messenger-Profils.
+      { label: 'Profilbild sichtbar für', icon: 'image', sichtbar: 'profilbild_messenger' },
+      { label: 'Info sichtbar für', icon: 'info', sichtbar: 'info_messenger' },
       { label: 'Standort-Sichtbarkeit', icon: 'mapPin', sichtbar: 'standort' },
       { label: 'Story-Sichtbarkeit', icon: 'eye', sichtbar: 'story' },
-      { label: 'Zuletzt online', icon: 'eye', sichtbar: 'onlinestatus' },
       { label: 'Mit Enter senden', icon: 'send', toggle: 'entersenden' },
       { label: 'Chat-Hintergrund', icon: 'image', wahlKey: 'chatHintergrund', wahl: ['Hell', 'Dunkel', 'Farbverlauf'], standard: 'Hell' },
-      { label: 'Wer darf mich zu Gruppen hinzufügen', icon: 'people', wahlKey: 'gruppenHinzufuegen', wahl: ['Alle', 'Meine Kontakte', 'Niemand'], standard: 'Meine Kontakte' },
+      // E16-6 (Q28): umbenannt, mit Info-i; wirkt in der Datenbank (Schema 120/148).
+      { label: 'Hinzufügen in Gruppen', icon: 'people', wahlKey: 'gruppenHinzufuegen', wahl: ['Alle', 'Meine Kontakte', 'Niemand'], standard: 'Meine Kontakte', erklaerung: window.Sichtbarkeit?.GRUPPEN_INFO.messenger },
       { label: 'Selbstlöschende Nachrichten', icon: 'clock', wahlKey: 'selbstloeschend', wahl: ['Aus', 'Nach 24 Stunden', 'Nach 7 Tagen', 'Nach 90 Tagen'], standard: 'Aus' },
       { label: 'Chat-Verlauf sichern', icon: 'bookmark', aktion: 'sicherung' },
       { label: 'Archivierte Chats', icon: 'bookmark', liste: 'archiv' },
-      { label: 'Blockierte Kontakte', icon: 'shield', liste: 'blockiert' },
+      // Kasten 6.4 (E16-6): nur Sperren im Messenger.
+      { label: 'Blockierte Kontakte', icon: 'shield', liste: 'blockiert', listeBereich: 'messenger' },
     ],
   },
   {
     id: 'videos',
     title: 'Videos',
     items: [
-      { label: 'Privates Profil', icon: 'lock', toggle: 'videoPrivate' },
+      { label: 'Privates Profil', icon: 'lock', toggle: 'videoPrivate', erklaerung: window.Folgen?.ERKLAERUNG_PRIVAT },
+      // Einstellungsfeedback 11.26, Kasten 6.7 (E16-6): offene Folgeanfragen an mein privates Profil.
+      { label: 'Folgeanfragen', icon: 'person', aktion: 'folgeanfragen' },
+      // E16-6 (Q25–Q27): das gemeinsame Profil von Videos und Communitys.
+      { label: 'Profilbild sichtbar für', icon: 'image', sichtbar: 'profilbild_profil' },
+      { label: 'Info sichtbar für', icon: 'info', sichtbar: 'info_profil' },
       // Q55 (Kasten 4.1): Spenden-PIN steht kontoweit unter Allgemein, hier nicht doppelt.
       { label: 'Insights', icon: 'compass', liste: 'insights' },
       { label: 'Enge Freunde', icon: 'people', aktion: 'engefreunde' },
@@ -9401,6 +9576,8 @@ const SETTINGS = [
       { label: 'Konto-Analysen', icon: 'compass', liste: 'kontoanalysen' },
       { label: 'Wem ich folge', icon: 'person', liste: 'gefolgt' },
       { label: 'Mit Glocke markierte Profile', icon: 'bell', liste: 'glocke' },
+      // Kasten 6.4 (E16-6): nur Sperren unter Videos.
+      { label: 'Blockierte Profile', icon: 'block', liste: 'blockiert', listeBereich: 'videos' },
       /*
        * Kasten 24 (Henrik, 06.10.2026): den eigenen Algorithmus lenken —
        * #Hashtags, Sounds, Orte, Profile, Stichwörter auf „mehr“ oder
@@ -9425,14 +9602,10 @@ const SETTINGS = [
       // Stelle wie in der App.
       { label: 'Meine Kommentare', icon: 'comment', liste: 'kommentiert' },
       { label: 'Downloadeinstellungen', icon: 'image', sichtbar: 'download' },
-      { label: 'Story-Sichtbarkeit (Videos)', icon: 'eye', sichtbar: 'story' },
+      // E16-6 (Q66): ohne „(Videos)“.
+      { label: 'Story-Sichtbarkeit', icon: 'eye', sichtbar: 'story' },
       { label: 'Nutzerstatus', icon: 'person', wahlKey: 'nutzerstatus', wahl: ['Aktiv', 'Beschäftigt', 'Unsichtbar'], standard: 'Aktiv' },
-      /*
-       * „Nutzerstatus -> immer offline für …" aus dem Handbuch. Es ist keine
-       * eigene Einstellung, sondern der Onlinestatus in der Stufe „Alle bis
-       * auf …" — deshalb steht hier derselbe Bereich.
-       */
-      { label: 'Immer offline für …', icon: 'eye', sichtbar: 'onlinestatus' },
+      // E16-6 (Q24): „Immer offline für …“ entfällt — der Online-Status erscheint nur im Messenger.
       { label: 'Profilbann-Verlauf', icon: 'shield', liste: 'banne' },
       { label: 'Profilbanner', icon: 'landscape', wahlKey: 'profilbanner', wahl: ['Ohne', 'Farbverlauf', 'Eigenes Bild'], standard: 'Ohne' },
     ],
@@ -9443,11 +9616,22 @@ const SETTINGS = [
     items: [
       { label: 'Spenden-PIN', icon: 'bookmark', aktion: 'spendencode' },
       { label: 'Nutzerstatus', icon: 'person', wahlKey: 'nutzerstatus', wahl: ['Aktiv', 'Beschäftigt', 'Unsichtbar'], standard: 'Aktiv' },
-      { label: 'Privates Profil', icon: 'lock', toggle: 'commPrivate' },
+      { label: 'Privates Profil', icon: 'lock', toggle: 'commPrivate', erklaerung: window.Folgen?.ERKLAERUNG_PRIVAT },
+      // Einstellungsfeedback 11.26, Kasten 6.7 (E16-6): dieselbe Liste wie unter Videos.
+      { label: 'Folgeanfragen', icon: 'person', aktion: 'folgeanfragen' },
+      // E16-6 (Q25–Q27): dasselbe Profil wie unter Videos.
+      { label: 'Profilbild sichtbar für', icon: 'image', sichtbar: 'profilbild_profil' },
+      { label: 'Info sichtbar für', icon: 'info', sichtbar: 'info_profil' },
+      // E16-6 (Gegenprüfung R1-15): Community-Einzelchats zeigen den Online-Status auch.
+      { label: 'Zuletzt online', icon: 'clock', sichtbar: 'onlinestatus', erklaerung: window.Sichtbarkeit?.BEREICH_INFO.onlinestatus.info },
+      // E16-6 (Q28): eigener Wert für Community-Gruppenchats (Schema 148).
+      { label: 'Hinzufügen in Gruppen', icon: 'people', wahlKey: 'gruppenHinzufuegenCommunity', wahl: ['Alle', 'Meine Kontakte', 'Niemand'], standard: 'Meine Kontakte', erklaerung: window.Sichtbarkeit?.GRUPPEN_INFO.community },
       { label: 'Nachrichten erlaubt von', icon: 'chat', sichtbar: 'dm' },
       { label: 'Push-to-Talk Benachrichtigung', icon: 'mic', sichtbar: 'ptt' },
       { label: 'Gestummte Communitys', icon: 'mute', liste: 'stummeKanaele' },
       { label: 'Gestummte Profile', icon: 'block', liste: 'stummeProfile' },
+      // Kasten 6.4 (E16-6): nur Sperren unter Communitys.
+      { label: 'Blockierte Profile', icon: 'block', liste: 'blockiert', listeBereich: 'communitys' },
     ],
   },
 
@@ -9541,6 +9725,12 @@ const SCHALTER_STANDARD = {
 
 const schalterAn = (schluessel) => {
   const gespeichert = einstellungenLaden()[schluessel];
+  // Kasten 6.7 (E16-6): ohne gespeicherte Einstellung zeigt „Privates Profil"
+  // den echten Wert aus profiles.privat — beide Einträge denselben.
+  // Gegenprüfung R1-14: der wirksame Wert (profiles.privat) gewinnt, sobald er geladen ist.
+  if ((schluessel === 'videoPrivate' || schluessel === 'commPrivate') && state.users?.me) {
+    return Boolean(state.users.me.privat);
+  }
   if (gespeichert === undefined) return Boolean(SCHALTER_STANDARD[schluessel]);
   return gespeichert === 'an';
 };
@@ -9683,7 +9873,9 @@ async function einstellungenHolen() {
  * Einstellungen; `state.standort` mit eigenen drei Stufen gibt es nicht mehr.
  */
 function standortAn() {
-  return sicht('standort').stufe !== 'niemand';
+  // Gegenprüfung R2-3: „Niemand bis auf“ ohne Personen zählt als aus.
+  const s = sicht('standort');
+  return window.Sichtbarkeit.teiltMitJemandem(s.stufe, s.erlaubt);
 }
 
 function standortText() {
@@ -9698,7 +9890,13 @@ function standortText() {
 
 /** Stufe und Ausnahmen zu einem Bereich — ohne Eintrag gilt „alle". */
 function sicht(bereich) {
-  return state.sichtbarkeit?.[bereich] || { stufe: 'alle', ausnahmen: [] };
+  const roh = state.sichtbarkeit?.[bereich];
+  const stufe = roh?.stufe || window.Sichtbarkeit.standardStufe(bereich);
+  const erlaubt = roh?.erlaubt || [];
+  const gesperrt = roh?.gesperrt || [];
+  // E16-6 (6.10, Schema 148): `ausnahmen` ist die Liste der gewählten Stufe.
+  const liste = window.Sichtbarkeit.listeFuer(stufe);
+  return { stufe, erlaubt, gesperrt, ausnahmen: liste === 'erlaubt' ? erlaubt : liste === 'gesperrt' ? gesperrt : [] };
 }
 
 /**
@@ -9718,8 +9916,8 @@ function sichtSofort(bereich, wert) {
   if (!state.sichtbarkeit) state.sichtbarkeit = {};
   state.sichtbarkeit[bereich] = {
     stufe: wert?.stufe || 'alle',
-    ausnahmen: wert?.ausnahmen ? [...wert.ausnahmen] : [],
-    inVideos: wert?.inVideos,
+    erlaubt: wert?.erlaubt ? [...wert.erlaubt] : [],
+    gesperrt: wert?.gesperrt ? [...wert.gesperrt] : [],
   };
 }
 
@@ -10008,6 +10206,27 @@ function openLenkung() {
   );
 }
 
+/*
+ * E16-6: das Info-i in den Einstellungen öffnet die Erklärung, nicht die
+ * Einstellung. Einmal am Dokument (Erfassungsphase): die Liste zeichnet sich
+ * oft neu, einzelne Zuhörer gingen dabei verloren. Gegenstück: `erklaerung`
+ * + EinstellungSheet in app/screens/profile/SettingsScreen.tsx.
+ */
+document.addEventListener(
+  'click',
+  (e) => {
+    const i = e.target.closest?.('[data-erklaerung]');
+    if (!i) return;
+    e.stopPropagation();
+    e.preventDefault();
+    const sec = SETTINGS.find((x) => x.id === i.dataset.erklaerungAbschnitt);
+    const punkt = (sec ? sec.items : SETTINGS.flatMap((x) => x.items)).find((it) => it.label === i.dataset.erklaerung && it.erklaerung);
+    if (!punkt) return;
+    openSheet(punkt.label, `<div class="sheet__body"><div class="sheet__hint einst-erklaerung" data-testid="einst-erklaerung" data-erklaerung-text>${esc(punkt.erklaerung)}</div></div>`, () => {}, { schliessen: true });
+  },
+  true
+);
+
 function openSichtbarkeit(punkt) {
   const bereich = punkt.sichtbar;
   /*
@@ -10023,7 +10242,9 @@ function openSichtbarkeit(punkt) {
    */
   let folgeLeute = null;
   let blatt = null;
-  if (bereich === 'likes') {
+  // E16-6: auch für Profilbild/Info des Profils (Videos/Communitys).
+  const mitFolgeLeuten = ['likes', 'profilbild_profil', 'info_profil'].includes(bereich);
+  if (mitFolgeLeuten) {
     Promise.all(
       ['follower', 'gefolgt'].map((art) =>
         fetch(`/api/profile/me/folge/${art}`)
@@ -10042,6 +10263,7 @@ function openSichtbarkeit(punkt) {
     blatt = sheet;
     const jetzt = sicht(bereich);
     const brauchtListe = window.Sichtbarkeit.brauchtListe(jetzt.stufe);
+    const info = window.Sichtbarkeit.BEREICH_INFO[bereich]?.info;
 
     /*
      * Henrik, 07.09.2026: "Liste zeigt nicht alle Messenger-Kontakte."
@@ -10066,9 +10288,10 @@ function openSichtbarkeit(punkt) {
       ...zusatz
         .filter((id, i) => !kontaktIds.has(id) && zusatz.indexOf(id) === i && state.users[id])
         .map((id) => ({ id, name: state.users[id].name })),
+      // Gegenprüfung R1-13: auch ohne geladenes Profil, damit jede gezählte Ausnahme entfernbar bleibt.
       ...(jetzt.ausnahmen || [])
-        .filter((id) => !kontaktIds.has(id) && !zusatz.includes(id) && state.users[id])
-        .map((id) => ({ id, name: state.users[id].name })),
+        .filter((id) => !kontaktIds.has(id) && !zusatz.includes(id))
+        .map((id) => ({ id, name: state.users[id]?.name || 'Profil nicht geladen' })),
     ]
       .filter((p) => !suche || p.name.toLowerCase().includes(suche.toLowerCase()))
       .sort((a, b) => {
@@ -10090,8 +10313,11 @@ function openSichtbarkeit(punkt) {
             */
            bereich === 'likes'
              ? `<div class="sheet__hint" data-testid="likes-ersteller-hinweis">${esc(window.Sichtbarkeit.LIKES_ERSTELLER_HINWEIS)}</div>`
-             : ''
+             : info
+               ? `<div class="sheet__hint" data-testid="sicht-info">${esc(info)}</div>`
+               : ''
          }
+         <div class="sicht__zusammenfassung" data-testid="sicht-zusammenfassung">${esc(window.Sichtbarkeit.zusammenfassung(jetzt.stufe, jetzt.ausnahmen.length))}</div>
          <div class="listhead">Wer darf das?</div>
          <div class="einst-wahl" role="radiogroup" aria-label="${esc(punkt.label)}">${window.Sichtbarkeit.stufenFuer(bereich).map(
            // Kasten E16-1.5: dasselbe Auswahlmuster wie jede „eine aus mehreren“-Einstellung.
@@ -10104,30 +10330,7 @@ function openSichtbarkeit(punkt) {
            </button>`
          ).join('')}</div>
 
-         ${
-           /*
-            * Der Zusatz zur Stufe „Jeder", Handbuch: „… Jeder -> Story auch
-            * in Videos teilen". Er steht auch bei anderen Stufen da — sonst
-            * wuesste niemand, dass es ihn gibt —, ist dann aber nicht
-            * bedienbar. Zurueckgenommen wird er beim Stufenwechsel von der
-            * Datenbank selbst (Schema 30), nicht hier.
-            */
-           bereich === 'story'
-             ? `<button class="item sicht__stufe${jetzt.stufe !== 'alle' ? ' is-aus' : ''}" data-invideos="1" role="switch" aria-checked="${!!(jetzt.inVideos && jetzt.stufe === 'alle')}" aria-label="Story auch in Videos teilen"${
-                 jetzt.stufe !== 'alle' ? ' disabled' : ''
-               }>
-                  <span class="item__label">
-                    <b>Story auch in Videos teilen</b>
-                    <small>${
-                      jetzt.stufe === 'alle'
-                        ? 'Deine Story erscheint dann auch bei Profilen, die dir folgen.'
-                        : 'Nur bei „Alle" möglich.'
-                    }</small>
-                  </span>
-                  <span class="switch einst-anzeige ${jetzt.inVideos && jetzt.stufe === 'alle' ? 'is-on' : ''}" aria-hidden="true"><span class="switch__knob"></span></span>
-                </button>`
-             : ''
-         }
+         ${/* E16-6 (6.6, Henrik 03.12.2026): kein Dauerschalter „Story auch in Videos teilen“ mehr — das entscheidet man bei jeder Story. */ ''}
 
          ${
            brauchtListe
@@ -10141,7 +10344,7 @@ function openSichtbarkeit(punkt) {
                     bedienen.
                   */ ''}
                 <div class="sicht__suche">
-                  <input type="search" id="sichtSuche" placeholder="${bereich === 'likes' ? 'Person suchen …' : 'Kontakt suchen …'}" value="${esc(suche)}" />
+                  <input type="search" id="sichtSuche" placeholder="${mitFolgeLeuten ? 'Person suchen …' : 'Kontakt suchen …'}" value="${esc(suche)}" />
                 </div>
                 ${
                   personen.length
@@ -10159,7 +10362,7 @@ function openSichtbarkeit(punkt) {
                         .join('')
                     : suche
                       ? `<div class="sheet__hint">Für „${esc(suche)}" ist kein Kontakt dabei.</div>`
-                      : bereich === 'likes'
+                      : mitFolgeLeuten
                         ? '<div class="sheet__hint">Noch keine Kontakte, Follower oder Gefolgten, die du hier eintragen könntest.</div>'
                         : '<div class="sheet__hint">Du hast noch keine Kontakte, die du hier eintragen könntest.</div>'
                 }`
@@ -10209,30 +10412,21 @@ function openSichtbarkeit(punkt) {
       })
     );
 
-    sheet.querySelector('[data-invideos]')?.addEventListener('click', async () => {
-      const antwort = await api('/api/story-in-videos', { an: !sicht('story').inVideos });
-      if (!antwort?.ok) return toast(antwort?.error || 'Das hat nicht geklappt');
-      await sichtbarkeitNeuLaden();
-      zeichne(sheet);
-      // Die Leiste im Videos-Bereich haengt daran: sie zeigt nur Storys von
-      // Leuten, die diesen Schalter an haben.
-      await bootstrap();
-    });
 
     sheet.querySelectorAll('[data-ausnahme]').forEach((b) =>
       b.addEventListener('click', async () => {
         const id = b.dataset.ausnahme;
         const vorher = sicht(bereich);
-        const drauf = (vorher.ausnahmen || []).includes(id);
+        const liste = window.Sichtbarkeit.listeFuer(vorher.stufe);
+        if (!liste) return;
+        const alt = vorher[liste] || [];
         sichtSofort(bereich, {
           ...vorher,
-          ausnahmen: drauf
-            ? (vorher.ausnahmen || []).filter((x) => x !== id)
-            : [...(vorher.ausnahmen || []), id],
+          [liste]: alt.includes(id) ? alt.filter((x) => x !== id) : [...alt, id],
         });
         zeichne(sheet);
 
-        const antwort = await api(`/api/sichtbarkeit/${bereich}/ausnahme/${id}`, {});
+        const antwort = await api(`/api/sichtbarkeit/${bereich}/ausnahme/${id}`, { liste });
         if (!antwort?.ok) {
           sichtSofort(bereich, vorher);
           zeichne(sheet);
@@ -10536,9 +10730,21 @@ async function einstellungSchreiben(punkt, wert, reihe, nr) {
   if (schluessel === 'videoPrivate' || schluessel === 'commPrivate') {
     const anderer = schluessel === 'videoPrivate' ? 'commPrivate' : 'videoPrivate';
     state.einstellungen[anderer] = wert;
-    document
-      .querySelectorAll(`[data-toggle="${anderer}"]`)
-      .forEach((b) => b.classList.toggle('is-on', wert === 'an'));
+    document.querySelectorAll(`[data-toggle="${anderer}"]`).forEach((b) => {
+      b.classList.toggle('is-on', wert === 'an');
+      b.setAttribute('aria-checked', String(wert === 'an'));
+    });
+    /*
+     * Kasten 6.7 (E16-6): profiles.privat ist geschrieben. Beim Wechsel auf
+     * öffentlich nimmt die Datenbank alle offenen Folgeanfragen an
+     * (folgeanfragen_bei_oeffentlich, Schema 150) — die Liste leert sich mit.
+     */
+    if (state.users?.me) state.users.me.privat = wert === 'an';
+    if (wert !== 'an') {
+      state.folgeanfragen = [];
+      document.querySelectorAll('[data-setting="Folgeanfragen"] .item__value').forEach((e) => e.remove());
+    }
+    toast(wert === 'an' ? 'Profil ist jetzt privat' : 'Profil ist jetzt öffentlich');
   }
 
   try {
@@ -10556,11 +10762,12 @@ function einstellungsListe(art) {
     try { return {leer:'',zeilen:Analyse.zeilen(state.kontoAnalyse)}; }
     catch { return {leer:'Analysen noch nicht verfügbar.',zeilen:[]}; }
   }
+  // Kasten 6.4 (E16-6): „Blockierte …“ öffnet openBlockierteListe; dies bleibt als Rückfall.
   if (art === 'blockiert') {
-    const ids = state.blockiert || [];
+    const blockiertIn = state.blockiertIn || {};
     return {
       leer: 'Du hast niemanden blockiert.',
-      zeilen: ids.map((id) => ({ text: user(id).name, neben: 'blockiert' })),
+      zeilen: Object.keys(blockiertIn).map((id) => ({ text: user(id).name, neben: window.Blockieren.namen(blockiertIn[id]) })),
     };
   }
   if (art === 'archiv') {
@@ -10713,7 +10920,8 @@ function einstellungsListe(art) {
       zeilen: state.kommentiert.map((k) => ({
         text: k.zeile,
         neben: new Date(k.wann).toLocaleDateString('de-DE'),
-        ziel: { kind: k.kind, id: k.beitragId },
+        // E16-6 (Gegenprüfung R3-6): ohne lesbaren Beitrag kein Sprung.
+        ziel: k.beitragId ? { kind: k.kind, id: k.beitragId } : undefined,
       })),
     };
   }
@@ -10787,6 +10995,303 @@ function listenZeilenBinden(sheet, close) {
   );
 }
 
+/*
+ * Blockieren je Bereich — Einstellungsfeedback 11.26, Kasten 6.4 (E16-6).
+ *
+ * Henrik (Q27/Q32/Q39): „Falls ein Kontakt aus Messenger blockiert werden
+ * soll und dieser auch unter Videos/Communitys geaddet ist, soll die Option
+ * zusätzlich auftauchen, ihn auch dort zu sperren."
+ *
+ * Blatt „<Name> blockieren": drei Zeilen mit Schalter, der Einstieg
+ * vorausgewählt, die anderen Bereiche bei Beziehung oder bestehender Sperre.
+ * Gegenstück: app/components/BlockierenSheet.tsx. Texte aus
+ * gemeinsam/blockieren.js (window.Blockieren). Fehler stehen im Blatt.
+ *
+ * optionen.name      Name, falls die Person nicht in state.users steht
+ * optionen.nachher   (antwort) => …  nach erfolgreichem Speichern
+ */
+function blockStandUebernehmen(antwort) {
+  if (antwort.blockiertIn) {
+    state.blockiertIn = antwort.blockiertIn;
+    state.blockiert = Object.keys(antwort.blockiertIn);
+  }
+  if (antwort.contacts) state.contacts = antwort.contacts;
+}
+
+async function openBlockierenBlatt(userId, einstieg, optionen = {}) {
+  const B = window.Blockieren;
+  const name = state.users[userId]?.name || optionen.name || 'Person';
+  let aktuell = B.bereinigen((state.blockiertIn || {})[userId]);
+  let auswahl = B.vorauswahl(einstieg, aktuell);
+  let gruende = B.gruende(null);
+  let ladeFehler = false;
+  let laedt = true;
+  let speichert = false;
+  let fehler = '';
+
+  const koerper = () => {
+    const sichtbar = ladeFehler ? B.BEREICHE : B.sichtbareBereiche(einstieg, gruende, aktuell);
+    if (laedt) return '<div class="sheet__body"><div class="sheet__hint">Wird geladen …</div></div>';
+    return `<div class="sheet__body" data-blockieren="${esc(userId)}">
+        ${fehler ? `<div class="einst-fehler" role="alert" id="blockFehler">${esc(fehler)}</div>` : ''}
+        <div class="sheet__gruppe">Blockieren in</div>
+        <div class="einst-wahl" ${speichert ? 'aria-busy="true"' : ''}>${sichtbar
+          .map((b) => {
+            const an = auswahl.includes(b);
+            const hinweis = B.zeilenHinweis(b, gruende, aktuell);
+            return `<button class="einst-wahl__zeile" role="switch" aria-checked="${an}" data-blockbereich="${b}" aria-label="In ${esc(B.NAME[b])} blockieren">
+              <span class="einst-wahl__text">
+                <span class="einst-wahl__label">${esc(B.NAME[b])}</span>
+                ${hinweis ? `<span class="einst-wahl__hinweis">${esc(hinweis)}</span>` : ''}
+              </span>
+              <span class="switch ${an ? 'is-on' : ''}" aria-hidden="true"><span class="switch__knob"></span></span>
+            </button>`;
+          })
+          .join('')}</div>
+        ${ladeFehler ? '<div class="sheet__hint">Ob ihr in Videos oder Communitys verbunden seid, ließ sich gerade nicht prüfen. Darum stehen alle Bereiche da.</div>' : ''}
+        ${sichtbar.map((b) => `<div class="sheet__hint">${esc(B.NAME[b])}: ${esc(B.WIRKUNG[b])}</div>`).join('')}
+        <div class="sheet__hint">${esc(B.IMMER)}</div>
+      </div>
+      <div class="sheet__footer">
+        <button class="prof__btn is-primary is-danger" id="blockSpeichern" ${speichert || (!auswahl.length && !aktuell.length) ? 'disabled' : ''}>${
+          speichert ? 'Wird gespeichert …' : esc(B.knopfText(aktuell))
+        }</button>
+        ${aktuell.length ? `<button class="prof__btn" id="blockEntsperren" ${speichert ? 'disabled' : ''}>Überall entsperren</button>` : ''}
+      </div>`;
+  };
+
+  openSheet(
+    B.titel(name),
+    '<div class="blockieren-inhalt"></div>',
+    (sheet, close) => {
+      const ort = sheet.querySelector('.blockieren-inhalt');
+      const speichern = async (ziel) => {
+        if (speichert) return;
+        speichert = true;
+        fehler = '';
+        zeichne();
+        const antwort = await api(`/api/blockieren/${userId}`, { bereiche: ziel, name });
+        speichert = false;
+        if (!antwort?.ok) {
+          fehler = antwort?.error || 'Das hat gerade nicht geklappt. Bitte versuch es noch einmal.';
+          return zeichne();
+        }
+        blockStandUebernehmen(antwort);
+        close();
+        toast(antwort.meldung || B.meldung(name, aktuell, antwort.bereiche));
+        optionen.nachher?.(antwort);
+        render();
+      };
+      const zeichne = () => {
+        ort.innerHTML = koerper();
+        ort.querySelectorAll('[data-blockbereich]').forEach((b) =>
+          b.addEventListener('click', () => {
+            if (speichert) return;
+            const bereich = b.dataset.blockbereich;
+            auswahl = B.bereinigen(auswahl.includes(bereich) ? auswahl.filter((x) => x !== bereich) : [...auswahl, bereich]);
+            zeichne();
+          })
+        );
+        ort.querySelector('#blockSpeichern')?.addEventListener('click', () => speichern(auswahl));
+        ort.querySelector('#blockEntsperren')?.addEventListener('click', () => speichern([]));
+      };
+      zeichne();
+      // Stand und Beziehungen aus der Datenbank, nicht aus dem Zwischenspeicher.
+      fetch(`/api/blockieren/${userId}`)
+        .then((r) => r.json())
+        .then((d) => {
+          if (!d?.ok) throw new Error(d?.error || 'Laden fehlgeschlagen');
+          aktuell = B.bereinigen(d.aktuell);
+          auswahl = B.vorauswahl(einstieg, aktuell);
+          gruende = B.gruende(d.fakten);
+        })
+        .catch((e) => {
+          console.error('Blockieren: Beziehungen laden fehlgeschlagen:', e);
+          ladeFehler = true;
+        })
+        .finally(() => {
+          laedt = false;
+          zeichne();
+        });
+    },
+    { schliessen: true, hoch: true }
+  );
+}
+
+/*
+ * Einstellungen → „Blockierte Kontakte" / „Blockierte Profile" (Kasten 6.4,
+ * E16-6). Henrik (Q27): „Füge bei dem Punkt ‚blockierte Kontakte' die
+ * Optionen hinzu, Kontakte zu blockieren, direkt in der Einstellung Seite."
+ *
+ *   listeBereich fehlt   Datenschutz: alle Sperren, je Person Bereichs-Chips
+ *   messenger            nur Messenger-Sperren, Suche in den Kontakten
+ *   videos / communitys  nur diese Sperren, Profilsuche
+ *
+ * Gegenstück: app/components/BlockierteListeSheet.tsx. Namen kommen aus
+ * /api/blockiert — auch für Personen außerhalb der geladenen 500.
+ */
+function openBlockierteListe(punkt) {
+  const B = window.Blockieren;
+  const bereich = punkt.listeBereich || null;
+  let namen = {};
+  let namenFehler = false;
+  let suche = '';
+  let treffer = [];
+  let sucheFehler = '';
+  let sucheNr = 0;
+  let sucheTakt = null;
+
+  const nameVon = (id) => state.users[id]?.name || namen[id]?.name || 'Unbekanntes Profil';
+  const ids = () =>
+    Object.keys(state.blockiertIn || {}).filter((id) => (bereich ? (state.blockiertIn[id] || []).includes(bereich) : true));
+
+  const ergebnisse = () => {
+    const q = suche.trim().toLowerCase();
+    if (!q) return [];
+    const kontakte = (state.contacts || [])
+      .map((k) => ({ id: k.id, name: state.users[k.id]?.name || k.name || '', handle: state.users[k.id]?.handle || '' }))
+      .filter((p) => p.name.toLowerCase().includes(q) || p.handle.toLowerCase().includes(q))
+      .slice(0, 30);
+    const gesehen = new Set();
+    return [...kontakte, ...(bereich === 'messenger' ? [] : treffer)].filter((p) => !gesehen.has(p.id) && gesehen.add(p.id));
+  };
+
+  const personZeile = (p, mitChips) => `<button class="insight__person" data-blockperson="${esc(p.id)}" data-blockname="${esc(p.name)}">
+      ${avatarForUser(p.id, 36, bereich === 'messenger')}
+      <span class="insight__personText">
+        <span class="insight__personName">${esc(p.name || 'Unbekanntes Profil')}</span>
+        ${
+          mitChips
+            ? `<span class="blockiert__chips">${(state.blockiertIn[p.id] || []).map((b) => `<span class="chip">${esc(B.NAME[b])}</span>`).join('')}</span>`
+            : p.handle
+            ? `<span class="insight__personHandle">${esc(p.handle)}</span>`
+            : ''
+        }
+      </span>
+      <span class="row__chevron">${ICONS.chevron}</span>
+    </button>`;
+
+  const trefferHtml = () => {
+    const q = suche.trim();
+    const liste = ergebnisse();
+    if (sucheFehler) return `<div class="einst-fehler" role="alert">${esc(sucheFehler)}</div>`;
+    if (!q) return '';
+    if (!liste.length) {
+      return `<div class="sheet__hint">${
+        bereich === 'messenger'
+          ? `Für „${esc(q)}" ist kein Kontakt dabei.`
+          : q.length < 2
+          ? 'Mindestens zwei Zeichen eingeben.'
+          : `Für „${esc(q)}" wurde niemand gefunden.`
+      }</div>`;
+    }
+    return liste.map((p) => personZeile(p, false)).join('');
+  };
+
+  const listeHtml = () => {
+    const liste = ids();
+    return `<div class="sheet__gruppe">${bereich ? `Blockiert in ${esc(B.NAME[bereich])}` : 'Blockiert'}</div>
+      ${
+        liste.length
+          ? liste.map((id) => personZeile({ id, name: nameVon(id) }, !bereich)).join('')
+          : `<div class="sheet__hint">${esc(B.leertext(bereich))}</div>`
+      }
+      ${namenFehler ? '<div class="sheet__hint">Einige Namen ließen sich gerade nicht laden.</div>' : ''}
+      <div class="sheet__hint">Antippen, um die Blockierung zu ändern oder aufzuheben.</div>`;
+  };
+
+  openSheet(
+    punkt.label,
+    `<div class="sheet__body" data-liste="blockiert" data-bereich="${esc(bereich || 'alle')}">
+       <div class="sheet__gruppe">Person blockieren</div>
+       <div class="sicht__suche">
+         <input type="search" id="blockSuche" placeholder="${bereich === 'messenger' ? 'Kontakt suchen …' : 'Name oder @Benutzername …'}" />
+       </div>
+       <div id="blockTreffer"></div>
+       <div id="blockListe">${listeHtml()}</div>
+     </div>`,
+    (sheet) => {
+      const trefferOrt = sheet.querySelector('#blockTreffer');
+      const listeOrt = sheet.querySelector('#blockListe');
+      const binden = (ort) =>
+        ort.querySelectorAll('[data-blockperson]').forEach((b) =>
+          b.addEventListener('click', () => {
+            const id = b.dataset.blockperson;
+            const schon = (state.blockiertIn || {})[id] || [];
+            // Datenschutz hat keinen eigenen Bereich: bestehende Sperre zuerst, sonst Messenger.
+            openBlockierenBlatt(id, bereich || schon[0] || 'messenger', {
+              name: b.dataset.blockname,
+              nachher: () => {
+                suche = '';
+                treffer = [];
+                const feld = sheet.querySelector('#blockSuche');
+                if (feld) feld.value = '';
+                zeichneTreffer();
+                zeichneListe();
+              },
+            });
+          })
+        );
+      const zeichneTreffer = () => {
+        trefferOrt.innerHTML = trefferHtml();
+        binden(trefferOrt);
+      };
+      const zeichneListe = () => {
+        listeOrt.innerHTML = listeHtml();
+        binden(listeOrt);
+        namenNachladen();
+      };
+      const namenNachladen = () => {
+        const fehlt = ids().some((id) => !state.users[id] && !namen[id]);
+        if (!fehlt) return;
+        fetch('/api/blockiert')
+          .then((r) => r.json())
+          .then((d) => {
+            if (!d?.ok) throw new Error(d?.error || 'Laden fehlgeschlagen');
+            // Wen die Regeln verbergen, bekommt einen leeren Eintrag — dann nicht erneut fragen.
+            for (const id of Object.keys(d.blockiertIn || {})) namen[id] = (d.namen || {})[id] || { name: '', handle: '' };
+            listeOrt.innerHTML = listeHtml();
+            binden(listeOrt);
+          })
+          .catch((e) => {
+            console.error('Blockierte: Namen laden fehlgeschlagen:', e);
+            namenFehler = true;
+            listeOrt.innerHTML = listeHtml();
+            binden(listeOrt);
+          });
+      };
+      sheet.querySelector('#blockSuche').addEventListener('input', (e) => {
+        suche = e.target.value;
+        sucheFehler = '';
+        const q = suche.trim().toLowerCase();
+        clearTimeout(sucheTakt);
+        if (bereich === 'messenger' || q.length < 2) {
+          treffer = [];
+          return zeichneTreffer();
+        }
+        zeichneTreffer();
+        const nr = ++sucheNr;
+        sucheTakt = setTimeout(async () => {
+          const d = await fetch(`/api/blockieren-suche?q=${encodeURIComponent(q)}`)
+            .then((r) => r.json())
+            .catch(() => null);
+          if (nr !== sucheNr) return;
+          if (!d?.ok) {
+            treffer = [];
+            sucheFehler = d?.error || 'Die Suche hat gerade nicht geklappt. Bitte versuch es noch einmal.';
+          } else {
+            treffer = (d.personen || []).map((p) => ({ id: p.id, name: p.name, handle: p.handle }));
+          }
+          zeichneTreffer();
+        }, 300);
+      });
+      binden(listeOrt);
+      namenNachladen();
+    },
+    { schliessen: true, hoch: true }
+  );
+}
+
 function openEinstellung(punkt, nachher) {
   /*
    * Kasten E16-1.4 (Gegenprüfung 24.11.): das Oberthema gehört zum Aufruf.
@@ -10799,6 +11304,8 @@ function openEinstellung(punkt, nachher) {
   state.blattThema = punkt._thema;
   // Sichtbarkeit hat ein eigenes Blatt: vier Stufen plus Ausnahmeliste.
   if (punkt.sichtbar) return openSichtbarkeit(punkt);
+  // Kasten 6.4 (E16-6): Blockierte je Bereich, mit „Person blockieren“.
+  if (punkt.liste === 'blockiert') return openBlockierteListe(punkt);
   // Kasten 22: das Bildschirmzeit-Blatt.
   if (punkt.bz) return openBildschirmzeit(punkt.bz);
 
@@ -11029,6 +11536,8 @@ function openEinstellung(punkt, nachher) {
   if (punkt.aktion === 'kontoLoeschen') return openKontoLoeschen();
   if (punkt.aktion === 'moderation') return state.istModerator ? openModeration() : toast(window.Meldung.grundText('nicht_erlaubt'));
   if (punkt.aktion === 'engefreunde') return openEngeFreunde();
+  // Kasten 6.7 (E16-6): offene Folgeanfragen an mein privates Profil.
+  if (punkt.aktion === 'folgeanfragen') return openFolgeanfragen();
 
   if (punkt.aktion === 'datenauskunft') return datenauskunftLaden();
   // Kasten E16-1.3: „Über All Media“ unter Hilfe — Fassung und ausgelieferter Stand.
@@ -11263,10 +11772,15 @@ function renderSettings() {
       ? window.Farbfilter.statusText(window.Farbfilter.lesen(einstellungenLaden()))
       : it.aktion === 'entsperrcode' && bz.stand
       ? (bz.stand.eigene_art === 'eigen' ? 'Eigener Code' : 'Spenden-PIN')
+      : it.aktion === 'folgeanfragen'
+      ? ((state.folgeanfragen || []).length ? String(state.folgeanfragen.length) : '')
       : '';
     return `<button class="item einst-zeile ${it.gefahr ? 'item--danger' : ''}" data-setting="${esc(it.label)}" data-abschnitt="${esc(sektionId)}">
       <span class="item__icon">${ICONS[it.icon]}</span>
-      <span class="item__label">${esc(it.label)}</span>
+      <span class="item__label">${esc(it.label)}${
+        // E16-6 (6.1/6.3): Info-i auch an Wahl- und Sichtbarkeitszeilen (kein Knopf im Knopf).
+        it.erklaerung ? `<span class="einst-info" role="button" tabindex="0" data-erklaerung="${esc(it.label)}" data-erklaerung-abschnitt="${esc(sektionId)}" aria-label="Was bedeutet ${esc(it.label)}?">${ICONS.info}</span>` : ''
+      }</span>
       ${wert ? `<span class="item__value">${esc(wert)}</span>` : ''}
       ${it.bz ? `<span class="item__value" data-bz-wert="${esc(it.bz)}">${esc(bzWertText(it.bz))}</span>` : ''}
       <span class="row__chevron">${ICONS.chevron}</span>
@@ -11514,6 +12028,10 @@ function renderSettings() {
     })
   );
 
+  /*
+   * E16-6: das Info-i öffnet die Erklärung, nicht die Einstellung. Gegenstück:
+   * `erklaerung` + EinstellungSheet in app/screens/profile/SettingsScreen.tsx.
+   */
   main.querySelectorAll('[data-setting]').forEach((b) =>
     b.addEventListener('click', () => {
       const abschnitt = SETTINGS.find((sec) => sec.id === b.dataset.abschnitt);
@@ -11845,11 +12363,18 @@ function renderFriendMap() {
     $('#standortAn').addEventListener('change', async (e) => {
       const an = e.target.checked;
       const vorher = sicht('standort');
-      sichtSofort('standort', { stufe: an ? 'alle' : 'niemand' });
+      // Gegenprüfung R1-12/R3-1: Einschalten öffnet nichts von selbst — mit
+      // Freigabeliste genau diese Personen, sonst erst die Auswahl.
+      const neueStufe = an ? window.Sichtbarkeit.stufeBeimEinschalten(vorher.erlaubt) : 'niemand';
+      if (!neueStufe) {
+        e.target.checked = false;
+        return openSichtbarkeit({ label: 'Standort sichtbar für', sichtbar: 'standort' });
+      }
+      sichtSofort('standort', { ...vorher, stufe: neueStufe });
       toast(an ? 'Standort wird geteilt' : 'Standort ist aus');
       renderFriendMap();
 
-      const r = await api('/api/sichtbarkeit/standort', { stufe: an ? 'alle' : 'niemand' });
+      const r = await api('/api/sichtbarkeit/standort', { stufe: neueStufe });
       if (!r?.ok) {
         sichtSofort('standort', vorher);
         renderFriendMap();
@@ -14097,7 +14622,14 @@ async function openMitteilungen(bereich) {
         <span class="mitt__zeit">${esc(m.zeit)}</span>
       </button>
       ${
-        m.art === 'freund_anfrage'
+        // Kasten 6.7 (E16-6): Folgeanfrage an mein privates Profil — gleich in
+        // der App (MitteilungenSheet, folgeEntscheiden).
+        m.art === 'folge_anfrage'
+          ? `<div class="mitt__knoepfe">
+               <button class="joinbtn" data-folge-ja="${m.userId}" aria-label="Folgeanfrage annehmen" data-testid="folgeanfrage-annehmen">Annehmen</button>
+               <button class="joinbtn is-joined" data-folge-nein="${m.userId}" aria-label="Folgeanfrage ablehnen" data-testid="folgeanfrage-ablehnen">Ablehnen</button>
+             </div>`
+          : m.art === 'freund_anfrage'
           ? `<div class="mitt__knoepfe">
                <button class="joinbtn" data-freund-ja="${m.userId}" data-freund-mitt="${m.id}" aria-label="Freundschaftsanfrage annehmen">Annehmen</button>
                <button class="joinbtn is-joined" data-freund-nein="${m.userId}" data-freund-mitt="${m.id}" aria-label="Freundschaftsanfrage ablehnen">Ablehnen</button>
@@ -14156,6 +14688,24 @@ async function openMitteilungen(bereich) {
           b.closest('li').remove();
           await mitteilungenZaehlen();
           toast(annehmen ? 'Ihr seid jetzt befreundet' : 'Freundschaftsanfrage abgelehnt');
+        })
+      );
+
+      sheet.querySelectorAll('[data-folge-ja], [data-folge-nein]').forEach((b) =>
+        b.addEventListener('click', async (e) => {
+          e.stopPropagation();
+          const annehmen = 'folgeJa' in b.dataset;
+          const id = annehmen ? b.dataset.folgeJa : b.dataset.folgeNein;
+          const knoepfe = b.closest('li').querySelectorAll('.mitt__knoepfe button');
+          knoepfe.forEach((k) => (k.disabled = true));
+          const r = await folgeanfrageEntscheiden(id, annehmen);
+          if (!r.ok) {
+            knoepfe.forEach((k) => (k.disabled = false));
+            return toast(r.error);
+          }
+          b.closest('li').remove();
+          await mitteilungenZaehlen();
+          toast(annehmen ? 'Folgeanfrage angenommen' : 'Folgeanfrage abgelehnt');
         })
       );
 
@@ -15429,6 +15979,11 @@ function geteiltenBeitragOeffnen() {
   toast('Diesen Beitrag gibt es nicht mehr');
 }
 
+/** Gegenprüfung R3-8: Bereich, in dem dieses Profil geöffnet wurde. */
+function profilBereichVon(profile) {
+  return profile?.bereich || (state.area === 'communities' ? 'communitys' : 'videos');
+}
+
 function openProfilOptionen(profile, aktualisiert) {
   const senden = async (was, koerper) => {
     const res = await fetch(`/api/profile/${profile.id}/${was}`, {
@@ -15445,7 +16000,7 @@ function openProfilOptionen(profile, aktualisiert) {
     if (daten.chats) state.chats = daten.chats;
 
     // Das Profil frisch holen, damit der Kopf den neuen Stand zeigt.
-    const neu = await (await fetch(`/api/profile/${profile.id}`)).json();
+    const neu = await (await fetch(`/api/profile/${profile.id}?bereich=${profilBereichVon(profile)}`)).json(); // R2-7/R3-8
     aktualisiert?.(neu);
     return daten;
   };
@@ -15496,6 +16051,18 @@ function openProfilOptionen(profile, aktualisiert) {
             close();
             // Kasten RS 3: das Melden-Blatt (art 'user', Schema 102).
             return openMeldenBlatt({ art: 'user', id: profile.id });
+          }
+
+          // Kasten 6.4 (E16-6): Blatt mit Einstieg nach Bereich (Videos/Communitys).
+          if (was === 'block') {
+            close();
+            return openBlockierenBlatt(profile.id, profilBereichVon(profile), {
+              name: profile.name,
+              nachher: async () => {
+                const neu = await (await fetch(`/api/profile/${profile.id}?bereich=${profilBereichVon(profile)}`)).json(); // R2-7/R3-8
+                aktualisiert?.(neu);
+              },
+            });
           }
 
           close();
@@ -17300,8 +17867,8 @@ function openClip(clipId) {
                 ${clip.music ? `<button class="player__ziel" data-postsound="${esc(clip.music)}" aria-label="Sound ${esc(clip.music)}">${ICONS.music}<span>${esc(clip.music)}</span></button>` : ''}
               </div>` : ''}
             </div>
-            <button class="prof__btn ${state.gefolgt?.[u.id] ? 'is-following' : 'is-primary'}" data-clipfollow="${u.id}">
-              ${state.gefolgt?.[u.id] ? 'Gefolgt' : 'Folgen'}
+            <button class="prof__btn ${Folgen.leise(folgeZustandVon(u.id)) ? 'is-following' : 'is-primary'}" data-clipfollow="${u.id}">
+              ${Folgen.knopfText(folgeZustandVon(u.id))}
             </button>
           </div>
 
@@ -17836,12 +18403,9 @@ function openClip(clipId) {
 
     overlay.querySelector('[data-clipfollow]')?.addEventListener('click', async (e) => {
       const id = e.currentTarget.dataset.clipfollow;
-      const res = await fetch(`/api/autoren/${id}/follow`, { method: 'POST' });
-      const daten = await res.json();
-      if (!daten.ok) return toast(daten.error);
-      state.gefolgt = { ...state.gefolgt, [id]: daten.following };
-      paint();
-      toast(daten.following ? `Du folgst ${user(id).name}` : `${user(id).name} nicht mehr gefolgt`);
+      // Kasten 6.7 (E16-6): Zustand und Meldung aus folgenSenden.
+      const r = await folgenSenden(id, `/api/autoren/${id}/follow`);
+      if (r) paint();
     });
 
     overlay.querySelectorAll('[data-cliptag]').forEach((b) =>
@@ -21256,7 +21820,8 @@ function renderCommunityNeuerChat(roh) {
   // doppelte IDs nur einmal; Blockierte gar nicht (wie die App).
   const gesehen = new Set();
   const liste = passendeProfile(q)
-    .filter((u) => !(state.blockiert || []).includes(u.id) && !gesehen.has(u.id) && gesehen.add(u.id))
+    // Gegenprüfung R2-7: nur Sperren unter Communitys blenden aus.
+    .filter((u) => !((state.blockiertIn || {})[u.id] || []).includes('communitys') && !gesehen.has(u.id) && gesehen.add(u.id))
     .sort((a, b) => a.name.localeCompare(b.name, 'de'));
   const chatMit = (id) => (state.communityChats || []).find((c) => !c.isGroup && c.userId === id);
 
@@ -21349,12 +21914,28 @@ function renderCommunityNeuerChat(roh) {
 
 const commNeuerChatLaeuft = new Set();
 
+/**
+ * Gegenprüfung R2-6 (E16-6): in welchem Bereich „Nachricht“ im Profil schreibt —
+ * Messenger, wenn es einen Kontakt oder Messenger-Chat gibt, sonst Communitys.
+ * Gleiche Regel wie UserProfileScreen/App.tsx (bereichFuer).
+ */
+function nachrichtBereich(id) {
+  return (state.contacts || []).some((k) => k.id === id) || (state.chats || []).some((c) => !c.isGroup && c.userId === id)
+    ? 'messenger'
+    : 'communitys';
+}
+
 async function commNeuerChatAnlegen(id) {
   // Kasten 28/14.2: immer ein Community-Chat, nie der Messenger.
+  return chatAnlegenUndOeffnen(id, 'community');
+}
+
+/** Chat mit einer Person anlegen (oder den vorhandenen holen) und öffnen. */
+async function chatAnlegenUndOeffnen(id, bereich) {
   const res = await fetch(`/api/kontakte/${id}/chat`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ bereich: 'community' }),
+    body: JSON.stringify({ bereich }),
   });
   const antwort = await res.json().catch(() => ({}));
   if (!antwort.ok) return toast(antwort.error || 'Das hat nicht geklappt');
@@ -21528,6 +22109,17 @@ async function openChatSettings(chatId) {
 
   /** Einen Punkt am Server umschalten und das Blatt neu zeichnen. */
   const schalte = async (was, sheet) => {
+    // Kasten 6.4 (E16-6): Blockieren öffnet das Blatt; Einstieg nach Bereich des Chats.
+    if (was === 'blockieren' && chat.userId) {
+      const einstieg = (state.communityChats || []).some((c) => c.id === chatId) ? 'communitys' : 'messenger';
+      return openBlockierenBlatt(chat.userId, einstieg, {
+        nachher: (antwort) => {
+          chat.blocked = (antwort.bereiche || []).includes(einstieg);
+          chatListeAenderungen++;
+          if (sheet && document.body.contains(sheet)) zeichne(sheet);
+        },
+      });
+    }
     const antwort = await fetch(`/api/chats/${chatId}/${was}`, { method: 'POST' })
       .then((r) => r.json())
       .catch(() => ({ ok: false, error: 'Das hat gerade nicht geklappt' }));

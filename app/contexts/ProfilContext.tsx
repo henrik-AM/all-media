@@ -16,6 +16,7 @@ import {
 import { useDaten } from '../contexts/DatenContext';
 import { useSupabase } from '../contexts/SupabaseContext';
 import * as Aktion from '../lib/aktionen';
+import type { BlockBereich } from '../lib/aktionen';
 import { beitragSpeichern } from '../lib/beitragSpeichern';
 
 /*
@@ -61,6 +62,9 @@ export const zeitText = (minuten: number) => {
 const Kommentar = require('../../gemeinsam/kommentar') as typeof import('../../gemeinsam/kommentar');
 // Kasten 28/15: Beitreten oder Anfrage — dieselbe Regel wie auf der Website.
 const Beitritt = require('../../gemeinsam/beitritt') as typeof import('../../gemeinsam/beitritt');
+// Einstellungsfeedback 11.26, Kasten 6.7 (E16-6): Folgen/Angefragt/Gefolgt (Schema 150).
+const FolgeRegel = require('../../gemeinsam/folgen') as typeof import('../../gemeinsam/folgen');
+type FolgeZustand = import('../../gemeinsam/folgen').FolgeZustand;
 
 /**
  * Woran ein Herz hängen kann. Seit Schema 49 gibt es auch Herzen an
@@ -138,6 +142,11 @@ const mitteilungText = (
     case 'instant': return `${name} hat dir ein Instant gesendet.`;
     case 'freund_ok':
       return `Du und ${name} seid jetzt befreundet.`;
+    // Einstellungsfeedback 11.26, Kasten 6.7 (E16-6, Schema 150). Satz aus
+    // gemeinsam/folgen.js, gleich in web/server/app.js (mitteilungText).
+    case 'folge_anfrage':
+    case 'folge_ok':
+      return FolgeRegel.mitteilungText(m.art, name);
     case 'nachricht':
       return `Neue Nachrichten in „${kanal}“.`;
     case 'einladung':
@@ -219,10 +228,22 @@ interface ProfilWert {
 
   /* --- Weitere Optionen im Profil einer Person --- */
   istStumm: (userId: string) => boolean;
-  istBlockiert: (userId: string) => boolean;
+  /*
+   * Einstellungsfeedback 11.26, Kasten 6.4 (E16-6): blockiert je Bereich
+   * (Schema 149). Ohne Bereich: in irgendeinem Bereich blockiert.
+   */
+  istBlockiert: (userId: string, bereich?: BlockBereich) => boolean;
+  /** Die Bereiche, in denen ich die Person blockiert habe. */
+  blockiertBereiche: (userId: string) => BlockBereich[];
+  /** Alle Sperren: Person → Bereiche. */
+  blockiertIn: Record<string, BlockBereich[]>;
   /** Umschalten. Gibt zurueck, was danach gilt. */
   stummSchalten: (userId: string) => boolean;
-  blockieren: (userId: string) => boolean;
+  /**
+   * Setzt genau diese Bereiche (leer = überall entsperren). Wartet auf die
+   * Datenbank: Fehler kommen als Text zurück und gehören ins offene Blatt.
+   */
+  blockierenSetzen: (userId: string, bereiche: BlockBereich[]) => Promise<{ ok: true; bereiche: BlockBereich[] } | { ok: false; fehler: string }>;
   /*
    * `melden` stand hier bis zum 22.10.2026 und meldete immer eine PERSON —
    * auch bei „Story melden". Seit Kasten RS 3 meldet jede Stelle über
@@ -279,9 +300,28 @@ interface ProfilWert {
    * an jeder Stelle gleich.
    */
   gefolgt: string[];
+  /** Nur angenommene Follows (Schema 150) — eine offene Anfrage ist kein Folgen. */
   folgtPerson: (userId: string) => boolean;
-  /** Umschalten. Gibt zurueck, ob man der Person danach folgt. */
-  folgenUmschalten: (userId: string) => boolean;
+  /**
+   * Einstellungsfeedback 11.26, Kasten 6.7 (E16-6): meine offenen
+   * Folgeanfragen (ich → X) und der Zustand je Person für den Knopf.
+   */
+  angefragt: string[];
+  folgeZustand: (userId: string) => FolgeZustand;
+  /**
+   * Umschalten: Folgen → (Gefolgt | Angefragt), Angefragt → zurückziehen,
+   * Gefolgt → entfolgen. Gibt den vorläufigen Zustand zurück; sobald die
+   * Datenbank geantwortet hat (der Wert `angenommen` wird zurückgelesen),
+   * steht der echte Stand da und `melden` bekommt den passenden Satz
+   * („Folgeanfrage gesendet“, „Du folgst …“ …) — oder den Fehler.
+   */
+  folgenUmschalten: (userId: string, melden?: (text: string) => void) => FolgeZustand;
+  /** Offene Folgeanfragen an mich (X → ich), neueste zuerst. */
+  folgeanfragen: string[];
+  /** Annehmen (RPC) oder ablehnen (Zeile löschen). null bei Erfolg, sonst der Grund. */
+  folgeanfrageEntscheiden: (vonId: string, annehmen: boolean) => Promise<string | null>;
+  /** Nach dem Wechsel auf „öffentlich“: die Datenbank hat alle offenen Anfragen angenommen. */
+  folgeanfragenAlleAngenommen: () => void;
 
   /* --- Eigenes Profil bearbeiten --- */
   /*
@@ -402,7 +442,7 @@ export const ProfilProvider = ({ children }: { children: React.ReactNode }) => {
   const [raster, setRaster] = useState<RasterEintrag[]>([]);
   const [geteiltZaehler, setGeteiltZaehler] = useState<Record<string, number>>({});
   const [stumm, setStumm] = useState<string[]>([]);
-  const [blockiert, setBlockiert] = useState<string[]>([]);
+  const [blockiertIn, setBlockiertIn] = useState<Record<string, BlockBereich[]>>({});
   const [markierte, setMarkierte] = useState<string[]>([]);
   const [favoriten, setFavoriten] = useState<string[]>([]);
   const [chatStumm, setChatStumm] = useState<string[]>([]);
@@ -417,6 +457,14 @@ export const ProfilProvider = ({ children }: { children: React.ReactNode }) => {
   const [gefolgt, setGefolgt] = useState<string[]>([]);
 
   const folgtPerson = useCallback((userId: string) => gefolgt.includes(userId), [gefolgt]);
+  // Kasten 6.7 (E16-6): offene Anfragen in beide Richtungen.
+  const [angefragt, setAngefragt] = useState<string[]>([]);
+  const [folgeanfragen, setFolgeanfragen] = useState<string[]>([]);
+  const folgeZustand = useCallback(
+    (userId: string): FolgeZustand =>
+      gefolgt.includes(userId) ? 'gefolgt' : angefragt.includes(userId) ? 'angefragt' : 'folgen',
+    [gefolgt, angefragt]
+  );
 
   const [eigenesProfil, setEigenesProfil] = useState<EigenesProfil>({
     name: '',
@@ -441,8 +489,10 @@ export const ProfilProvider = ({ children }: { children: React.ReactNode }) => {
     // einem Neustart war sie weg, obwohl sie in der Datenbank stand.
     setSpende(daten.spende);
     setGefolgt(daten.gefolgt);
+    setAngefragt(daten.angefragt);
+    setFolgeanfragen(daten.folgeanfragen);
     setStumm(daten.stummgeschaltet);
-    setBlockiert(daten.blockiert);
+    setBlockiertIn(daten.blockiertIn ?? {});
     setMarkierte(daten.markierte);
     setFavoriten(daten.favoriten);
     setEigenesProfil(daten.eigenesProfil);
@@ -518,21 +568,72 @@ export const ProfilProvider = ({ children }: { children: React.ReactNode }) => {
     [supabase, daten.ichId]
   );
 
+  /*
+   * Einstellungsfeedback 11.26, Kasten 6.7 (E16-6): drei Zustände statt zwei.
+   * Vorläufig wird angezeigt, was zu erwarten ist (privates Profil → Anfrage);
+   * danach gilt, was die Datenbank zurückgibt (`angenommen`). Beide Listen
+   * werden aus diesem einen Ergebnis gesetzt, nie geraten.
+   */
+  const folgeSetzen = useCallback((userId: string, z: FolgeZustand) => {
+    setGefolgt((prev) => (z === 'gefolgt' ? (prev.includes(userId) ? prev : [...prev, userId]) : prev.filter((id) => id !== userId)));
+    setAngefragt((prev) =>
+      z === 'angefragt' ? (prev.includes(userId) ? prev : [...prev, userId]) : prev.filter((id) => id !== userId)
+    );
+  }, []);
+
   const folgenUmschalten = useCallback(
-    (userId: string) => {
-      const danach = !gefolgt.includes(userId);
-      setGefolgt((prev) => (danach ? [...prev, userId] : prev.filter((id) => id !== userId)));
+    (userId: string, melden?: (text: string) => void): FolgeZustand => {
+      const vorher = folgeZustand(userId);
+      const vermutlich: FolgeZustand =
+        vorher !== 'folgen' ? 'folgen' : daten.users[userId]?.privat ? 'angefragt' : 'gefolgt';
+      folgeSetzen(userId, vermutlich);
+      const name = daten.users[userId]?.name;
 
       // Und in die Datenbank, damit es den App-Start ueberlebt und auf der
       // Website ankommt. Scheitert es, wird zurueckgestellt.
-      schreiben('Das Folgen', (c, ich) => Aktion.folgen(c, ich, userId), () =>
-        setGefolgt((prev) => (danach ? prev.filter((id) => id !== userId) : [...prev, userId]))
-      );
+      if (!supabase || !daten.ichId) {
+        folgeSetzen(userId, vorher);
+        melden?.('Dafür musst du angemeldet sein');
+        return vorher;
+      }
+      Aktion.folgen(supabase, daten.ichId, userId)
+        .then((echt) => {
+          folgeSetzen(userId, echt);
+          melden?.(FolgeRegel.meldung(vorher, echt, name));
+        })
+        .catch((e: any) => {
+          console.error('Das Folgen fehlgeschlagen:', e?.message ?? e);
+          folgeSetzen(userId, vorher);
+          melden?.('Das Folgen hat nicht geklappt');
+        });
 
-      return danach;
+      return vermutlich;
     },
-    [gefolgt, schreiben]
+    [folgeZustand, folgeSetzen, supabase, daten.ichId, daten.users]
   );
+
+  const folgeanfrageEntscheiden = useCallback(
+    async (vonId: string, annehmen: boolean): Promise<string | null> => {
+      if (!supabase || !daten.ichId) return 'Dafür musst du angemeldet sein';
+      try {
+        if (annehmen) await Aktion.folgeanfrageAnnehmen(supabase, daten.ichId, vonId);
+        else await Aktion.folgeanfrageAblehnen(supabase, daten.ichId, vonId);
+      } catch (e: any) {
+        return e?.message ?? 'Das hat nicht geklappt';
+      }
+      setFolgeanfragen((prev) => prev.filter((id) => id !== vonId));
+      // Die Mitteilung „möchte dir folgen" räumt die Datenbank selbst weg
+      // (folgeanfrage_annehmen bzw. mitteilung_weg_bei_folgen); hier sofort.
+      setAlle((prev) => prev.filter((m) => !(m.art === 'folge_anfrage' && m.userId === vonId)));
+      return null;
+    },
+    [supabase, daten.ichId]
+  );
+
+  const folgeanfragenAlleAngenommen = useCallback(() => {
+    setFolgeanfragen([]);
+    setAlle((prev) => prev.filter((m) => m.art !== 'folge_anfrage'));
+  }, []);
 
   const mitteilungen = useCallback(
     (bereich: MitteilungsBereich): MitteilungAnzeige[] =>
@@ -1132,7 +1233,14 @@ export const ProfilProvider = ({ children }: { children: React.ReactNode }) => {
   );
 
   const istStumm = useCallback((id: string) => stumm.includes(id), [stumm]);
-  const istBlockiert = useCallback((id: string) => blockiert.includes(id), [blockiert]);
+  const istBlockiert = useCallback(
+    (id: string, bereich?: BlockBereich) => {
+      const liste = blockiertIn[id] ?? [];
+      return bereich ? liste.includes(bereich) : liste.length > 0;
+    },
+    [blockiertIn]
+  );
+  const blockiertBereiche = useCallback((id: string) => blockiertIn[id] ?? [], [blockiertIn]);
 
   const stummSchalten = useCallback(
     (id: string) => {
@@ -1146,22 +1254,29 @@ export const ProfilProvider = ({ children }: { children: React.ReactNode }) => {
     [stumm, schreiben]
   );
 
-  const blockieren = useCallback(
-    (id: string) => {
-      const danach = !blockiert.includes(id);
-      setBlockiert((prev) => (danach ? [...prev, id] : prev.filter((x) => x !== id)));
-
-      /*
-       * Eine Blockierung, die nur hier steht, ist nach dem naechsten Start
-       * der App wieder weg — und die Person kann einem weiter schreiben,
-       * ohne dass man es ahnt. Deshalb geht sie in die Datenbank.
-       */
-      schreiben('Das Blockieren', (c, ich) => Aktion.blockieren(c, ich, id), () =>
-        setBlockiert((prev) => (danach ? prev.filter((x) => x !== id) : [...prev, id]))
-      );
-      return danach;
+  /*
+   * Kasten 6.4 (E16-6): kein Umschalter mehr, sondern genau die gewählten
+   * Bereiche. Erst die Datenbank, dann die Anzeige — das Blatt bleibt offen,
+   * bis feststeht, ob es geklappt hat, und zeigt den Fehler selbst.
+   */
+  const blockierenSetzen = useCallback(
+    async (id: string, bereiche: BlockBereich[]) => {
+      if (!supabase || !daten.ichId) return { ok: false as const, fehler: 'Dafür musst du angemeldet sein' };
+      try {
+        const danach = await Aktion.blockierenSetzen(supabase, daten.ichId, id, bereiche);
+        setBlockiertIn((prev) => {
+          const neu = { ...prev };
+          if (danach.length) neu[id] = danach;
+          else delete neu[id];
+          return neu;
+        });
+        return { ok: true as const, bereiche: danach };
+      } catch (e: any) {
+        console.error('Das Blockieren fehlgeschlagen:', e?.message ?? e);
+        return { ok: false as const, fehler: 'Das hat gerade nicht geklappt. Bitte versuch es noch einmal.' };
+      }
     },
-    [blockiert, schreiben]
+    [supabase, daten.ichId]
   );
 
   const geteilt = useCallback((id: string) => {
@@ -1221,8 +1336,10 @@ export const ProfilProvider = ({ children }: { children: React.ReactNode }) => {
       chatLeeren,
       istStumm,
       istBlockiert,
+      blockiertBereiche,
+      blockiertIn,
       stummSchalten,
-      blockieren,
+      blockierenSetzen,
       geteiltZaehler,
       geteilt,
       communities,
@@ -1236,7 +1353,12 @@ export const ProfilProvider = ({ children }: { children: React.ReactNode }) => {
       communityMerken,
       gefolgt,
       folgtPerson,
+      angefragt,
+      folgeZustand,
       folgenUmschalten,
+      folgeanfragen,
+      folgeanfrageEntscheiden,
+      folgeanfragenAlleAngenommen,
       eigenesProfil,
       profilSpeichern,
       profilSpeichernWarten,
@@ -1247,8 +1369,9 @@ export const ProfilProvider = ({ children }: { children: React.ReactNode }) => {
       sammlungen, sammlungOeffnen, sammlungLoeschen, sammlungenLaden,
       beitragAnlegen, videoAnlegen, highlightAnlegen, playlistAnlegen, spendeSetzen,
       clipUmschalten, markierte, markieren, favoriten, favoritUmschalten,
-      chatStumm, chatStummUmschalten, chatStummAnzeige, geleerteChats, chatLeeren, istStumm, istBlockiert, stummSchalten, blockieren, geteiltZaehler, geteilt, communities, communityErstellen, unterthemaErstellen, einladungAnnehmen, kanalBeitreten, kanalStummSetzen, kanalPttSetzen, kanalGelesen, communityMerken,
-      gefolgt, folgtPerson, folgenUmschalten, eigenesProfil, profilSpeichern, profilSpeichernWarten,
+      chatStumm, chatStummUmschalten, chatStummAnzeige, geleerteChats, chatLeeren, istStumm, istBlockiert, blockiertBereiche, blockiertIn, stummSchalten, blockierenSetzen, geteiltZaehler, geteilt, communities, communityErstellen, unterthemaErstellen, einladungAnnehmen, kanalBeitreten, kanalStummSetzen, kanalPttSetzen, kanalGelesen, communityMerken,
+      gefolgt, folgtPerson, angefragt, folgeZustand, folgenUmschalten, folgeanfragen, folgeanfrageEntscheiden,
+      folgeanfragenAlleAngenommen, eigenesProfil, profilSpeichern, profilSpeichernWarten,
     ]
   );
 

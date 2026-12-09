@@ -28,6 +28,10 @@ import { MeldenSheet } from '../../components/MeldenSheet';
 const StoryRegeln = require('../../../gemeinsam/story') as typeof import('../../../gemeinsam/story');
 const Kontaktbild = require('../../../gemeinsam/kontaktbild') as typeof import('../../../gemeinsam/kontaktbild');
 
+import { BlockierenSheet } from '../../components/BlockierenSheet';
+import type { BlockBereich } from '../../../gemeinsam/blockieren';
+const BlockRegel = require('../../../gemeinsam/blockieren') as typeof import('../../../gemeinsam/blockieren');
+
 interface Props {
   userId: string;
   onBack: () => void;
@@ -63,6 +67,8 @@ interface Props {
   onMessengerAnfragen?: () => void;
   onMessengerAntworten?: (annehmen: boolean) => void;
   onZumMessenger?: () => void;
+  /** Kasten 6.4 (E16-6): nach dem Blockieren-Blatt — die Bereiche danach. */
+  onBlockiert?: (userId: string, bereiche: BlockBereich[]) => void;
 }
 
 type Offen =
@@ -70,6 +76,7 @@ type Offen =
   | { art: 'wahl'; label: string; wahl: string[]; standard: string }
   | { art: 'info'; titel: string; text: string }
   | { art: 'melden' }
+  | { art: 'blockieren' }
   | { art: 'suche' }
   | { art: 'bearbeiten' }
   | null;
@@ -100,6 +107,7 @@ export const ContactProfileScreen = ({
   onMessengerAnfragen,
   onMessengerAntworten,
   onZumMessenger,
+  onBlockiert,
 }: Props) => {
   useFarbthema();
   const imMessenger = bereich === 'messenger';
@@ -125,8 +133,10 @@ export const ContactProfileScreen = ({
     chatLeeren,
     geleerteChats,
     istBlockiert,
-    blockieren,
+    blockiertBereiche,
   } = useProfil();
+  // Kasten 6.4 (E16-6): Bereich dieser Seite — Messenger oder Communitys (Chat-Info).
+  const blockBereich: BlockBereich = imMessenger ? 'messenger' : 'communitys';
 
   /*
    * Den Verlauf selbst holen.
@@ -301,7 +311,9 @@ export const ContactProfileScreen = ({
   }
 
   const name = person.name;
-  const bio = alleProfile[userId]?.bio;
+  // E16-6 (Gegenprüfung R1-11): im Messenger die Messenger-Info (about, nach
+  // „Info sichtbar für“ im Messenger), unter Communitys der Profiltext (bio).
+  const bio = imMessenger ? alleNutzer[userId]?.about : alleProfile[userId]?.bio;
   // Kasten 1.3h: Pronomen und Links auch im Kontaktprofil.
   const pronomen = alleProfile[userId]?.pronomen;
   const links = alleProfile[userId]?.links ?? [];
@@ -632,13 +644,16 @@ export const ContactProfileScreen = ({
         </View>
 
         <View style={styles.liste}>
+          {/*
+            Einstellungsfeedback 11.26, Kasten 6.4 (E16-6): öffnet das Blatt
+            „<Name> blockieren" mit diesem Bereich vorausgewählt; ist die
+            Person auch unter Videos/Communitys verbunden, bietet es diese
+            Bereiche zusätzlich an.
+          */}
           {zeile(
-            istBlockiert(userId) ? `„${name}" entsperren` : `„${name}" blockieren`,
-            '',
-            () => {
-              const jetzt = blockieren(userId);
-              onNotice(jetzt ? `${name} blockiert` : 'Blockierung aufgehoben');
-            },
+            istBlockiert(userId) ? `„${name}" blockiert – ändern` : `„${name}" blockieren`,
+            istBlockiert(userId) ? BlockRegel.namen(blockiertBereiche(userId)) : '',
+            () => setOffen({ art: 'blockieren' }),
             'gefahr'
           )}
           {zeile(`„${name}" melden`, '', () => setOffen({ art: 'melden' }), 'gefahr')}
@@ -669,6 +684,17 @@ export const ContactProfileScreen = ({
 
       {/* Kasten RS 3: das Melden-Blatt (art 'user', Schema 102) statt einer Grundliste. */}
       <MeldenSheet ziel={offen?.art === 'melden' ? { art: 'user', id: userId } : null} onClose={() => setOffen(null)} />
+
+      {offen?.art === 'blockieren' && (
+        <BlockierenSheet
+          userId={userId}
+          name={name}
+          einstieg={blockBereich}
+          onClose={() => setOffen(null)}
+          onNotice={onNotice}
+          onGespeichert={(danach) => onBlockiert?.(userId, danach)}
+        />
+      )}
 
       <ActionSheet
         visible={fotoWahl}

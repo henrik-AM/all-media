@@ -149,7 +149,7 @@ ${als(TESTKONTO, `
 ${als(PRUEFKONTO, `
   ${weg('anfrage_vor_block', `insert into public.community_beitrittsanfragen (community_id, user_id) values ('${PRIV}', auth.uid())`)}
 `)}
-insert into public.blocks (user_id, blocked_user_id) values ('${PRUEFKONTO}', '${TESTKONTO}') on conflict do nothing;
+insert into public.blocks(user_id,blocked_user_id,bereich) select '${PRUEFKONTO}', '${TESTKONTO}', x from unnest(array['messenger','videos','communitys']) x on conflict do nothing;
 do $p$ declare n int; begin
   select count(*) into n from public.community_beitrittsanfragen
    where community_id = '${PRIV}' and user_id = '${PRUEFKONTO}';
@@ -163,7 +163,7 @@ ${als(TESTKONTO, `
 `)}
 -- Richtung 2: der Ersteller blockiert den Fragenden.
 delete from public.blocks where user_id = '${PRUEFKONTO}' and blocked_user_id = '${TESTKONTO}';
-insert into public.blocks (user_id, blocked_user_id) values ('${TESTKONTO}', '${PRUEFKONTO}') on conflict do nothing;
+insert into public.blocks(user_id,blocked_user_id,bereich) select '${TESTKONTO}', '${PRUEFKONTO}', x from unnest(array['messenger','videos','communitys']) x on conflict do nothing;
 insert into public.community_beitrittsanfragen (community_id, user_id) values ('${PRIV}', '${PRUEFKONTO}')
   on conflict do nothing;
 ${als(TESTKONTO, `

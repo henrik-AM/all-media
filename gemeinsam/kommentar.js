@@ -42,6 +42,13 @@
     return text || ART[beitrag && beitrag.kind] || 'Beitrag';
   }
 
+  /**
+   * E16-6 (Gegenprüfung R3-6): eigener Kommentar, dessen Beitrag ich nicht
+   * mehr sehen darf (Sperre, privates Profil). Er bleibt in „Meine Kommentare“
+   * stehen — ohne Sprung, mit diesem Hinweis statt des Beitragsnamens.
+   */
+  var NICHT_SICHTBAR = 'Beitrag nicht mehr sichtbar';
+
   /** Die fertige Zeile: `„Kommentar" · Beitrag`. */
   function zeile(kommentar) {
     return `„${(kommentar.text || '').trim()}" · ${kommentar.beitrag}`;
@@ -215,6 +222,7 @@
     liveZitat: liveZitat,
     ART: ART,
     beitragsName: beitragsName,
+    NICHT_SICHTBAR: NICHT_SICHTBAR,
     zeile: zeile,
     wurzelVon: wurzelVon,
     antwortZiel: antwortZiel,

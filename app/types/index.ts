@@ -34,6 +34,12 @@ export interface User {
   avatar?: string;
   /** Privates Profil (`profiles.privat`) — Kasten 15.4: „Freundschaftsanfrage senden". */
   privat?: boolean;
+  /*
+   * E16-6 (Q25, Schema 150 profil_texte): darf ich das Profilbild dieser
+   * Person im Messenger bzw. in Videos/Communitys sehen? false → Initialen.
+   */
+  bildMessenger?: boolean;
+  bildProfil?: boolean;
 }
 
 export interface Message {
@@ -179,13 +185,14 @@ export interface Umfrage {
 export interface Sichtbarkeit {
   /** Kasten 19: „nur_follower“ gibt es nur beim Bereich likes (Schema 76). */
   stufe: import('../../gemeinsam/sichtbarkeit').SichtbarkeitStufe;
+  /** Die Liste der gerade gewählten „bis auf“-Stufe (sonst leer). */
   ausnahmen: string[];
   /*
-   * Nur beim Bereich `story` belegt: der Zusatz „Jeder -> Story auch in
-   * Videos teilen" aus dem Handbuch. Er haengt an der Stufe „alle" und
-   * faellt mit ihr (Schema 30).
+   * E16-6 (6.10, Schema 148): zwei getrennte Listen. „Niemand bis auf“ führt
+   * `erlaubt`, „Alle bis auf“ `gesperrt`. Ein Stufenwechsel verliert keine.
    */
-  inVideos?: boolean;
+  erlaubt: string[];
+  gesperrt: string[];
 }
 
 export interface Chat {
@@ -261,6 +268,8 @@ export interface Profile {
   followers: number;
   following: number;
   isFollowing: boolean;
+  /** Einstellungsfeedback 11.26, Kasten 6.7 (E16-6): meine Folgeanfrage ist offen (Schema 150). */
+  angefragt?: boolean;
   highlights: string[];
   /** Nur beim eigenen Profil gefüllt (Prototyp „VP + Playlists"). */
   playlists?: string[];
@@ -604,6 +613,9 @@ export type MitteilungArt =
   // Kasten 28/15.4 (Schema 98): Befreunden unter Communitys.
   | 'freund_anfrage'
   | 'freund_ok'
+  // Einstellungsfeedback 11.26, Kasten 6.7 (E16-6): Folgeanfrage an ein privates Profil (Schema 150).
+  | 'folge_anfrage'
+  | 'folge_ok'
   | 'instant';
 
 export type MitteilungsBereich = 'videos' | 'communities';

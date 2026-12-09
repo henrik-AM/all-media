@@ -718,16 +718,9 @@
 
   // ------------------------------------------------------------------ Info-i
 
-  document.addEventListener('click', (e) => {
-    const b = e.target.closest?.('[data-erklaerung]');
-    if (!b) return;
-    e.preventDefault();
-    e.stopPropagation();
-    const name = b.dataset.erklaerung;
-    const text = name === 'Kontakte abgleichen' ? S.INFO.kontakteAbgleich : name === 'Bildschirmsperre' ? S.INFO.bildschirmsperre : '';
-    if (!text) return;
-    openSheet(name, `<div class="sheet__body"><p class="sheet__text" data-erklaerung-text>${esc(text)}</p></div>`, null, { schliessen: true });
-  }, true);
+  // Den Klick auf [data-erklaerung] behandelt seit E16-6 ein einziger
+  // Zuhörer in app.js (Text aus dem Einstellungspunkt `erklaerung`, hier
+  // Sicherheit.INFO). Zwei Zuhörer öffneten zwei Blätter übereinander.
 
   // --------------------------------------------------------------------- Tür
 

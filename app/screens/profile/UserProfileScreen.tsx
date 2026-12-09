@@ -27,6 +27,10 @@ import { Story } from '../../types';
 
 // Ringfarbe und -stärke je Gattung — gleich in App und Website (Kasten 12.9).
 const SammlungRegel = require('../../../gemeinsam/sammlungen') as typeof import('../../../gemeinsam/sammlungen');
+import type { BlockBereich } from '../../../gemeinsam/blockieren';
+const BlockRegel = require('../../../gemeinsam/blockieren') as typeof import('../../../gemeinsam/blockieren');
+// Einstellungsfeedback 11.26, Kasten 6.7 (E16-6): Folgen/Angefragt/Gefolgt, privates Profil.
+const FolgeRegel = require('../../../gemeinsam/folgen') as typeof import('../../../gemeinsam/folgen');
 const RING = sizes.storyRing;
 const RING_STRICH = SammlungRegel.ringstaerke(RING);
 const RING_INNEN = RING - 2 * RING_STRICH - 4;
@@ -39,8 +43,17 @@ interface Props {
   onBack: () => void;
   onMessage: (userId: string) => void;
   onAvatarPress?: () => void;
-  /** Beim Blockieren: die Person aus den Kontakten nehmen. */
-  onBlockiert?: (userId: string, blockiert: boolean) => void;
+  /**
+   * Nach dem Blockieren-Blatt (Kasten 6.4, E16-6): die Bereiche danach.
+   * Die Shell nimmt die Person bei einer Messenger-Sperre aus den Kontakten.
+   */
+  onBlockiert?: (userId: string, bereiche: BlockBereich[]) => void;
+  /**
+   * Einstellungsfeedback 11.26, Kasten 6.4 (E16-6): aus welchem Bereich das
+   * Profil geöffnet wurde — Videos oder Communitys. Er ist im Blockieren-
+   * Blatt vorausgewählt.
+   */
+  bereich?: 'videos' | 'communitys';
   onOpenFollowers?: (userId: string) => void;
   onOpenFollowing?: (userId: string) => void;
   /**
@@ -51,11 +64,21 @@ interface Props {
   onNotice: (message: string) => void;
 }
 
-export const UserProfileScreen = ({ userId, onBack, onMessage, onAvatarPress, onBlockiert, onOpenFollowers, onOpenFollowing, onOpenKachel, onNotice }: Props) => {
+export const UserProfileScreen = ({ userId, onBack, onMessage, onAvatarPress, onBlockiert, bereich = 'videos', onOpenFollowers, onOpenFollowing, onOpenKachel, onNotice }: Props) => {
   useFarbthema();
-  const { profile: alleProfile, users: alleNutzer, ichId, personMerken } = useDaten();
+  const { profile: alleProfile, users: alleNutzer, ichId, personMerken, contacts, chats } = useDaten();
   const kachelHoehe = useKachelHoehe();
-  const { istStumm, istBlockiert } = useProfil();
+  const { istStumm, istBlockiert, blockiertBereiche, folgeZustand, folgenUmschalten } = useProfil();
+  /*
+   * Kasten 6.4 (E16-6): „Nachricht" öffnet den Messenger-Chat, wenn es einen
+   * Kontakt oder Chat gibt, sonst den Community-Chat (bereichFuer in
+   * App.tsx). Gesperrt ist er, wenn die Person in genau diesem Bereich
+   * blockiert ist.
+   */
+  const chatBereich: BlockBereich =
+    contacts.some((c) => c.id === userId) || chats.some((c) => !c.isGroup && c.userId === userId) ? 'messenger' : 'communitys';
+  const nachrichtGesperrt = istBlockiert(userId, chatBereich);
+  const hierBlockiert = istBlockiert(userId, bereich) || nachrichtGesperrt;
   const [optionenOffen, setOptionenOffen] = useState(false);
   const { supabase } = useSupabase();
 
@@ -136,12 +159,28 @@ export const UserProfileScreen = ({ userId, onBack, onMessage, onAvatarPress, on
     tagged: null,
   });
 
+  /*
+   * Einstellungsfeedback 11.26, Kasten 6.7 (E16-6): ein privates Profil zeigt
+   * Beiträge, Reposts und Highlights nur angenommenen Followern — die
+   * Datenbank liefert sie anderen gar nicht (privat_nur_follower, Schema
+   * 150). Statt eines leeren Rasters steht dann ein Hinweis. Der Zustand
+   * kommt aus ProfilContext (follows.angenommen), nicht aus diesem Bildschirm.
+   */
+  const zustand = folgeZustand(userId);
+  const inhaltSichtbar = FolgeRegel.inhaltSichtbar(
+    (alleNutzer[userId] ?? eigenGeladen?.eintrag?.user)?.privat,
+    userId === ichId,
+    zustand
+  );
+
+  // Neu laden, sobald sich die Person oder die Sichtbarkeit ändert — etwa
+  // wenn die Folgeanfrage angenommen ist.
   useEffect(() => {
     setKacheln({ grid: null, repost: null, tagged: null });
-  }, [userId]);
+  }, [userId, inhaltSichtbar]);
 
   useEffect(() => {
-    if (!supabase || kacheln[tab] !== null) return;
+    if (!supabase || !inhaltSichtbar || kacheln[tab] !== null) return;
     let abgebrochen = false;
     const holen =
       tab === 'grid'
@@ -157,7 +196,7 @@ export const UserProfileScreen = ({ userId, onBack, onMessage, onAvatarPress, on
     return () => {
       abgebrochen = true;
     };
-  }, [supabase, userId, tab, kacheln]);
+  }, [supabase, userId, tab, kacheln, inhaltSichtbar]);
 
   /*
    * "Nachrichten senden deaktivieren" — Sichtbarkeitsbereich `dm`.
@@ -198,7 +237,7 @@ export const UserProfileScreen = ({ userId, onBack, onMessage, onAvatarPress, on
   const [sammlungen, setSammlungen] = useState<Aktion.Sammlung[] | null>(null);
   useEffect(() => {
     setSammlungen(null);
-    if (!supabase || !person) return;
+    if (!supabase || !person || !inhaltSichtbar) return;
     let abgebrochen = false;
     Promise.all([Aktion.sammlungenVon(supabase, userId, 'playlist'), Aktion.sammlungenVon(supabase, userId, 'highlight')])
       .then(([pl, hl]) => {
@@ -212,7 +251,7 @@ export const UserProfileScreen = ({ userId, onBack, onMessage, onAvatarPress, on
     // ersten Durchlauf; nur mit [supabase, userId] liefe der Effekt danach
     // nie wieder, Playlists fehlten und Highlights blieben ohne ID.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [supabase, userId, person?.id]);
+  }, [supabase, userId, person?.id, inhaltSichtbar]);
 
   /*
    * Kasten 17.1/17.2: eine Sammlung im FREMDEN Profil öffnen.
@@ -292,14 +331,20 @@ export const UserProfileScreen = ({ userId, onBack, onMessage, onAvatarPress, on
     );
   }
 
+  /*
+   * Einstellungsfeedback 11.26, Kasten 6.7 (E16-6): Henrik — „…nicht nur ein
+   * Button im Frontend“. Hier drehte der Knopf bis zum 03.12.2026 nur den
+   * Zustand dieses Bildschirms um und zählte den Follower hoch; in `follows`
+   * landete nichts. Jetzt derselbe Weg wie im Feed (ProfilContext schreibt,
+   * liest `angenommen` zurück und meldet). Gezählt wird nur ein angenommenes
+   * Folgen — eine offene Anfrage ist noch kein Follower.
+   */
   const toggleFollow = () => {
-    setProfile((prev) => ({
-      ...prev,
-      isFollowing: !prev.isFollowing,
-      followers: prev.followers + (prev.isFollowing ? -1 : 1),
-    }));
-    onNotice(profile.isFollowing ? `${person.name} nicht mehr gefolgt` : `Du folgst ${person.name}`);
+    folgenUmschalten(userId, onNotice);
   };
+  const warGefolgt = Boolean(bestandProfil?.isFollowing);
+  const istGefolgt = zustand === 'gefolgt';
+  const followerZahl = profile.followers + (istGefolgt && !warGefolgt ? 1 : !istGefolgt && warGefolgt ? -1 : 0);
 
   return (
     <SafeAreaView style={styles.container}>
@@ -328,7 +373,7 @@ export const UserProfileScreen = ({ userId, onBack, onMessage, onAvatarPress, on
           <View style={styles.stats}>
             {[
               { value: profile.posts, label: 'Beiträge' },
-              { value: profile.followers, label: 'Follower' },
+              { value: followerZahl, label: 'Follower' },
               { value: profile.following, label: 'Gefolgt' },
             ].map((stat) => (
               <Druck key={stat.label} style={styles.stat} onPress={() => {
@@ -356,11 +401,12 @@ export const UserProfileScreen = ({ userId, onBack, onMessage, onAvatarPress, on
           <ProfilLinks links={profile.links ?? (profile.link ? [{ url: profile.link, titel: '' }] : [])} onNotice={onNotice} />
         </View>
 
-        {istBlockiert(userId) ? (
+        {hierBlockiert ? (
           <View style={styles.hinweis}>
             <Ionicons name="ban-outline" size={17} color={colors.text2} />
             <Text style={styles.hinweisText}>
-              {person.name} ist blockiert. Ihr könnt euch keine Nachrichten schreiben.
+              {person.name} ist blockiert ({BlockRegel.namen(blockiertBereiche(userId))}).
+              {nachrichtGesperrt ? ' Ihr könnt euch keine Nachrichten schreiben.' : ''}
             </Text>
           </View>
         ) : !darfSchreiben ? (
@@ -388,16 +434,18 @@ export const UserProfileScreen = ({ userId, onBack, onMessage, onAvatarPress, on
 
         <View style={styles.buttons}>
           <Druck
-            style={[styles.button, !profile.isFollowing && styles.buttonPrimary]}
+            style={[styles.button, !FolgeRegel.leise(zustand) && styles.buttonPrimary]}
             onPress={toggleFollow}
+            accessibilityRole="button"
+            testID="profil-folgen"
           >
-            <Text style={[styles.buttonText, !profile.isFollowing && styles.buttonTextPrimary]}>
-              {profile.isFollowing ? 'Gefolgt' : 'Folgen'}
+            <Text style={[styles.buttonText, !FolgeRegel.leise(zustand) && styles.buttonTextPrimary]}>
+              {FolgeRegel.knopfText(zustand)}
             </Text>
           </Druck>
           <Druck
-            style={[styles.button, (istBlockiert(userId) || !darfSchreiben) && styles.buttonAus]}
-            disabled={istBlockiert(userId) || !darfSchreiben}
+            style={[styles.button, (nachrichtGesperrt || !darfSchreiben) && styles.buttonAus]}
+            disabled={nachrichtGesperrt || !darfSchreiben}
             onPress={() => onMessage(userId)}
           >
             <Text style={styles.buttonText}>Nachricht</Text>
@@ -409,6 +457,13 @@ export const UserProfileScreen = ({ userId, onBack, onMessage, onAvatarPress, on
           <SpendeKarte spende={profile.spende} empfaengerId={userId} name={person.name} onNotice={onNotice} />
         )}
 
+        {!inhaltSichtbar ? (
+          <View style={styles.privat} testID="profil-privat">
+            <Ionicons name="lock-closed-outline" size={30} color={colors.text2} />
+            <Text style={styles.privatText}>{FolgeRegel.HINWEIS_PRIVAT}</Text>
+          </View>
+        ) : (
+        <>
         {(sammlungen ?? profile.highlights.map((name) => ({ id: '', art: 'highlight' as const, name, anzahl: 0, bild: null }))).length > 0 && (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.highlights}>
             {(sammlungen ?? profile.highlights.map((name) => ({ id: '', art: 'highlight' as const, name, anzahl: 0, bild: null }))).map((s) => (
@@ -514,6 +569,8 @@ export const UserProfileScreen = ({ userId, onBack, onMessage, onAvatarPress, on
             text={kacheln[tab] === null ? '' : 'Hier ist noch nichts.'}
           />
         )}
+        </>
+        )}
       </ScrollView>
 
       {/* Kasten 17.2: die Playlist als Ordner — nur ansehen, nichts verwalten. */}
@@ -540,6 +597,7 @@ export const UserProfileScreen = ({ userId, onBack, onMessage, onAvatarPress, on
         onClose={() => setOptionenOffen(false)}
         onNotice={onNotice}
         onBlockiert={onBlockiert}
+        bereich={bereich}
       />
     </SafeAreaView>
   );
@@ -618,6 +676,16 @@ const styles = themenStyles((colors) => ({
   },
   hinweisText: { flex: 1, ...typography.preview, color: colors.text2 },
   buttonAus: { opacity: 0.45 },
+  // Kasten 6.7 (E16-6): Hinweis statt Raster bei einem privaten Profil.
+  privat: {
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.xl,
+    paddingVertical: 36,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.border,
+  },
+  privatText: { ...typography.message, color: colors.text2, textAlign: 'center', lineHeight: 20 },
 
   tabs: { flexDirection: 'row', borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   tab: { flex: 1, height: 44, alignItems: 'center', justifyContent: 'center', borderBottomWidth: 2, borderBottomColor: 'transparent' },

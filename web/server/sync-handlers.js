@@ -22,6 +22,10 @@ const Beitritt = require('../../gemeinsam/beitritt');
 const Beitragschema = require('../../gemeinsam/beitragschema');
 // Kasten 28/15.4: Befreunden unter Communitys (Schema 98).
 const Freundschaft = require('../../gemeinsam/freundschaft');
+// Einstellungsfeedback 11.26, Kasten 6.4 (E16-6): Blockieren je Bereich.
+const BlockRegel = require('../../gemeinsam/blockieren');
+// Einstellungsfeedback 11.26, Kasten 6.7 (E16-6): Folgen/Angefragt/Gefolgt (Schema 150).
+const Folgen = require('../../gemeinsam/folgen');
 // Kästen 28/10.2 und 16: Community und Unterthema erstellen, Einladung (Schema 99).
 const Erstellen = require('../../gemeinsam/erstellen');
 const Telefon = require('../../gemeinsam/telefon');
@@ -138,7 +142,10 @@ const handleUpdateProfile = handler('Profil ändern', async (client, nutzerId, a
     }
     throw error;
   }
-  return { ok: true, profil: data };
+  // E16-6 (Schema 151): about/bio kommen über profil_texte() (eigene sind immer lesbar).
+  const { data: texte } = await client.rpc('profil_texte', { p_ids: [nutzerId] });
+  const t = Array.isArray(texte) ? texte[0] : null;
+  return { ok: true, profil: { ...data, about: t?.about ?? '', bio: t?.bio ?? '' } };
 });
 
 // -------------------------------------------------------------- Kontakte --
@@ -152,13 +159,76 @@ const handleUpdateProfile = handler('Profil ändern', async (client, nutzerId, a
  * auch einer Person, die man nie getroffen hat. Seit SUPABASE_SCHEMA_5.sql
  * gibt es dafür `follows`.
  */
+/*
+ * Einstellungsfeedback 11.26, Kasten 6.7 (E16-6): seit Schema 150 wird ein
+ * INSERT auf ein privates Profil zur Anfrage (`angenommen = false`, Auslöser
+ * folgen_vorgaben). Ob gefolgt oder angefragt, wird nach dem Schreiben aus der
+ * Datenbank zurückgelesen. `zustand`: 'folgen' | 'angefragt' | 'gefolgt';
+ * `folgt` nur bei angenommen. Gleicher Weg in app/lib/aktionen.ts (folgen).
+ */
 const handleFollowUser = handler('Folgen', async (client, nutzerId, zielId) => {
   if (zielId === nutzerId) return { ok: false, fehler: 'Sich selbst folgen geht nicht' };
-  const gesetzt = await umschalten(client, 'follows', {
-    follower_id: nutzerId,
-    followee_id: zielId,
-  });
-  return { ok: true, folgt: gesetzt };
+  const zeileLesen = () =>
+    client.from('follows').select('angenommen').eq('follower_id', nutzerId).eq('followee_id', zielId).maybeSingle();
+
+  const { data: vorhanden, error: fehlerLesen } = await zeileLesen();
+  if (fehlerLesen) throw fehlerLesen;
+  const vorher = Folgen.ausZeile(vorhanden);
+
+  if (vorhanden) {
+    // Entfolgen oder Anfrage zurückziehen — mit Zählung, ein verbotenes
+    // DELETE meldet unter RLS sonst Erfolg.
+    const { error, count } = await client
+      .from('follows')
+      .delete({ count: 'exact' })
+      .eq('follower_id', nutzerId)
+      .eq('followee_id', zielId);
+    if (error) throw error;
+    if (!count) throw new Error('Das ließ sich gerade nicht entfernen. Bitte versuch es noch einmal.');
+    return { ok: true, folgt: false, zustand: 'folgen', vorher };
+  }
+
+  const { data, error } = await client
+    .from('follows')
+    .insert({ follower_id: nutzerId, followee_id: zielId })
+    .select('angenommen')
+    .maybeSingle();
+  // 23505 = Zeile gab es schon (zwei Klicks gleichzeitig). Kein Fehlerfall.
+  if (error && error.code !== '23505') throw error;
+  let zustand = data ? Folgen.ausZeile(data) : null;
+  if (!zustand) {
+    const { data: danach, error: fehlerDanach } = await zeileLesen();
+    if (fehlerDanach) throw fehlerDanach;
+    zustand = Folgen.ausZeile(danach);
+  }
+  return { ok: true, folgt: zustand === 'gefolgt', zustand, vorher };
+});
+
+/** Kasten 6.7 (E16-6): Folgeanfrage an mich annehmen (folgeanfrage_annehmen, Schema 150). */
+const handleFolgeanfrageAnnehmen = handler('Folgeanfrage annehmen', async (client, nutzerId, vonId) => {
+  const { data, error } = await client.rpc('folgeanfrage_annehmen', { p_von: vonId });
+  if (error) {
+    if (Folgen.fehltSchema(error)) return { ok: false, fehler: 'Folgeanfragen gehen erst nach dem Datenbank-Update.' };
+    throw error;
+  }
+  if (data !== true) return { ok: false, fehler: 'Diese Folgeanfrage gibt es nicht mehr' };
+  return { ok: true };
+});
+
+/**
+ * Kasten 6.7 (E16-6): Folgeanfrage ablehnen — die gefolgte Person löscht die
+ * Zeile (Regel „Follower entfernen", Schema 150). Null Zeilen = Fehler.
+ */
+const handleFolgeanfrageAblehnen = handler('Folgeanfrage ablehnen', async (client, nutzerId, vonId) => {
+  const { error, count } = await client
+    .from('follows')
+    .delete({ count: 'exact' })
+    .eq('follower_id', vonId)
+    .eq('followee_id', nutzerId)
+    .eq('angenommen', false);
+  if (error) throw error;
+  if (!count) return { ok: false, fehler: 'Diese Folgeanfrage gibt es nicht mehr' };
+  return { ok: true };
 });
 
 const handleAcceptContactRequest = handler(
@@ -472,7 +542,8 @@ const handleFindPerson = handler('Person suchen', async (client, nutzerId, einga
   const roh = String(eingabe || '').trim();
   if (!roh) return { ok: false, fehler: 'Nichts eingegeben' };
 
-  const spalten = 'id, name, handle, initials, color, privat, about';
+  // E16-6 (Schema 151): about nicht mehr direkt lesbar.
+  const spalten = 'id, name, handle, initials, color, privat';
 
   /*
    * Sicherheitspruefung 04.09.2026 (Fund 1).
@@ -1571,12 +1642,15 @@ const handleLikeComment = handler('Kommentar-Like', async (client, nutzerId, kom
 });
 
 const handleDeleteComment = handler('Kommentar löschen', async (client, nutzerId, kommentarId) => {
-  const { error } = await client
+  const { data, error } = await client
     .from('comments')
     .delete()
     .eq('id', kommentarId)
-    .eq('user_id', nutzerId);
+    .eq('user_id', nutzerId)
+    .select('id');
   if (error) throw error;
+  // Abgelehntes DELETE trifft still null Zeilen — nicht als Erfolg melden.
+  if (!data?.length) return { ok: false, error: 'Der Kommentar wurde nicht gelöscht.' };
   return { ok: true };
 });
 
@@ -2311,12 +2385,106 @@ const handleModerationZahlen = handler('Moderation: Zahlen', async (client, nutz
   return { ok: true, zahlen: data || {} };
 });
 
-const handleBlockUser = handler('Blockieren', async (client, nutzerId, zielId) => {
-  const gesetzt = await umschalten(client, 'blocks', {
-    user_id: nutzerId,
-    blocked_user_id: zielId,
-  });
-  return { ok: true, blockiert: gesetzt };
+/*
+ * Blockieren je Bereich — Einstellungsfeedback 11.26, Kasten 6.4 (E16-6),
+ * Schema 149. Kein Umschalter mehr: gesetzt werden genau die gewählten
+ * Bereiche (fehlende einfügen, übrige löschen, leer = überall entsperren).
+ * Gleicher Ablauf wie blockierenSetzen in app/lib/aktionen.ts — auch die
+ * Folgen: neu im Messenger → raus aus den eigenen Kontakten; neu unter
+ * Videos → ich folge nicht mehr.
+ */
+const handleBlockSetzen = handler('Blockieren', async (client, nutzerId, zielId, bereiche) => {
+  if (!zielId || zielId === nutzerId) throw new Error('Sich selbst blockieren geht nicht');
+  if (!Array.isArray(bereiche) || bereiche.some((b) => !BlockRegel.istBereich(b))) {
+    throw new Error('Unbekannter Bereich');
+  }
+  const soll = BlockRegel.bereinigen(bereiche);
+
+  const { data: vorher, error: fehlerLesen } = await client
+    .from('blocks')
+    .select('bereich')
+    .eq('user_id', nutzerId)
+    .eq('blocked_user_id', zielId);
+  if (fehlerLesen) throw fehlerLesen;
+  const ist = BlockRegel.bereinigen((vorher || []).map((z) => z.bereich || 'messenger'));
+  const neu = soll.filter((b) => !ist.includes(b));
+  const weg = ist.filter((b) => !soll.includes(b));
+
+  if (neu.length) {
+    const { error } = await client
+      .from('blocks')
+      .upsert(
+        neu.map((bereich) => ({ user_id: nutzerId, blocked_user_id: zielId, bereich })),
+        { onConflict: 'user_id,blocked_user_id,bereich', ignoreDuplicates: true }
+      );
+    if (error) throw error;
+  }
+  if (weg.length) {
+    // count: 'exact' — ein verbotenes DELETE meldet sonst still Erfolg.
+    const { error, count } = await client
+      .from('blocks')
+      .delete({ count: 'exact' })
+      .eq('user_id', nutzerId)
+      .eq('blocked_user_id', zielId)
+      .in('bereich', weg);
+    if (error) throw error;
+    if ((count || 0) < weg.length) throw new Error('Die Blockierung ließ sich nicht aufheben');
+  }
+  if (neu.includes('messenger')) {
+    const { error } = await client.from('contacts').delete().eq('user_id', nutzerId).eq('contact_id', zielId);
+    if (error) throw error;
+  }
+  if (neu.includes('videos')) {
+    const { error } = await client.from('follows').delete().eq('follower_id', nutzerId).eq('followee_id', zielId);
+    if (error) throw error;
+  }
+  return { ok: true, bereiche: soll, vorher: ist };
+});
+
+/*
+ * Was das Blatt „<Name> blockieren" anbietet — gleiche Abfragen wie
+ * blockBeziehungen in app/lib/aktionen.ts. Fehler werden geworfen: ein
+ * leerer Befund sähe sonst aus wie „keine Beziehung".
+ */
+const handleBlockBeziehungen = handler('Blockieren laden', async (client, nutzerId, zielId) => {
+  const [blocks, kontakt, ichFolge, folgtMir, freund, meine] = await Promise.all([
+    client.from('blocks').select('bereich').eq('user_id', nutzerId).eq('blocked_user_id', zielId),
+    client.from('contacts').select('contact_id').eq('user_id', nutzerId).eq('contact_id', zielId).limit(1),
+    client.from('follows').select('followee_id').eq('follower_id', nutzerId).eq('followee_id', zielId).limit(1),
+    client.from('follows').select('follower_id').eq('follower_id', zielId).eq('followee_id', nutzerId).limit(1),
+    client
+      .from('freundschaften')
+      .select('von')
+      .eq('angenommen', true)
+      .or(`and(von.eq.${nutzerId},an.eq.${zielId}),and(von.eq.${zielId},an.eq.${nutzerId})`)
+      .limit(1),
+    client.from('community_members').select('community_id').eq('user_id', nutzerId),
+  ]);
+  for (const r of [blocks, kontakt, ichFolge, folgtMir, freund, meine]) if (r.error) throw r.error;
+
+  const meineIds = (meine.data || []).map((z) => z.community_id);
+  let gemeinsameCommunity = false;
+  for (let i = 0; i < meineIds.length && !gemeinsameCommunity; i += 150) {
+    const { data, error } = await client
+      .from('community_members')
+      .select('community_id')
+      .eq('user_id', zielId)
+      .in('community_id', meineIds.slice(i, i + 150))
+      .limit(1);
+    if (error) throw error;
+    gemeinsameCommunity = (data || []).length > 0;
+  }
+  return {
+    ok: true,
+    aktuell: BlockRegel.bereinigen((blocks.data || []).map((z) => z.bereich || 'messenger')),
+    fakten: {
+      kontakt: (kontakt.data || []).length > 0,
+      ichFolge: (ichFolge.data || []).length > 0,
+      folgtMir: (folgtMir.data || []).length > 0,
+      befreundet: (freund.data || []).length > 0,
+      gemeinsameCommunity,
+    },
+  };
 });
 
 const handleMuteUser = handler('Stummschalten', async (client, nutzerId, zielId) => {
@@ -2832,6 +3000,11 @@ const BEREICHE = [
   // schreibt direkt nach Supabase und war nicht betroffen.
   'kommentare',
   'markierung',
+  // E16-6 (6.2, Schema 148): Profilbild und Info je Bereich.
+  'profilbild_messenger',
+  'info_messenger',
+  'profilbild_profil',
+  'info_profil',
 ];
 
 const handleSichtbarkeit = handler(
@@ -2877,11 +3050,14 @@ const handleStoryInVideos = handler(
 
 const handleSichtbarkeitAusnahme = handler(
   'Ausnahme',
-  async (client, nutzerId, bereich, zielId) => {
+  async (client, nutzerId, bereich, zielId, liste) => {
     if (!BEREICHE.includes(bereich)) return { ok: false, fehler: 'Unbekannter Bereich' };
+    // E16-6 (6.10, Schema 148): getrennte Listen für „Niemand bis auf“ / „Alle bis auf“.
+    if (liste !== 'erlaubt' && liste !== 'gesperrt') return { ok: false, fehler: 'Unbekannte Liste' };
     const drin = await umschalten(client, 'visibility_exceptions', {
       user_id: nutzerId,
       bereich,
+      liste,
       target_id: zielId,
     });
     return { ok: true, drin };
@@ -3148,6 +3324,8 @@ module.exports = {
   handleEinladungAnnehmen,
   handleUpdateProfile,
   handleFollowUser,
+  handleFolgeanfrageAnnehmen,
+  handleFolgeanfrageAblehnen,
   handleAcceptContactRequest,
   handleChatAction,
   handleLeaveChat,
@@ -3224,7 +3402,8 @@ module.exports = {
   handleSperreNachtragen,
   handleMediumVermerken,
   belegOhneMedien,
-  handleBlockUser,
+  handleBlockSetzen,
+  handleBlockBeziehungen,
   handleMuteUser,
   handleMarkNotificationRead,
   handleMarkAllNotificationsRead,

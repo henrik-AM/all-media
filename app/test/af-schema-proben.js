@@ -131,7 +131,7 @@ if(nr===129){
  sql+=als(C,check('fremd_dislike_privat',`not exists(select 1 from public.post_dislikes where post_id='${P}')`));
  sql+=als(A,check('eigen_geplant_like',`public.beitrag_reaktion('${F}','like')`));
  sql+=als(W,deny('wartend_RPC_zu',`perform public.beitrag_reaktion('${P}','dislike')`)+deny('wartend_Rang_zu',`perform public.feed_rang(array['${P}'::uuid])`)+check('wartend_liste_leer',`not exists(select 1 from public.post_dislikes)`));
- sql+=als(B,`insert into public.blocks(user_id,blocked_user_id) values(auth.uid(),'${A}');`+deny('blockiert_RPC_zu',`perform public.beitrag_reaktion('${P}','like')`)+check('blockiert_Rang_leer',`not exists(select 1 from public.feed_rang(array['${P}'::uuid]))`));
+ sql+=als(B,`insert into public.blocks(user_id,blocked_user_id,bereich) select auth.uid(),'${A}', x from unnest(array['messenger','videos','communitys']) x;`+deny('blockiert_RPC_zu',`perform public.beitrag_reaktion('${P}','like')`)+check('blockiert_Rang_leer',`not exists(select 1 from public.feed_rang(array['${P}'::uuid]))`));
 }
 if(nr===130){
  sql+=owner(check('anon_Analyse_zu',`not has_function_privilege('anon','public.meine_kontoanalysen()','EXECUTE')`));
@@ -152,7 +152,7 @@ if(nr===131){
  sql+=als(C,check('liste_privatsphäre',`not exists(select 1 from public.enge_freunde where user_id='${A}')`)+check('postfach_eins',`(select count(*)=1 from public.instant_postfach())`)+check('badge_eins',`public.instant_stand()=1`)+check('direkt_storage_zu',`not exists(select 1 from storage.objects where bucket_id='media' and name='${pfad}')`)+deny('fremd_zurückziehen_zu',`perform public.instant_zurueckziehen(current_setting('probe.instant')::uuid)`));
  sql+=als(B,check('oeffnen_ok',`public.instant_oeffnen(current_setting('probe.instant')::uuid)`)+check('badge_danach_null',`public.instant_stand()=0`)+check('geöffnet_unzugänglich',`not intern.instant_zugang(current_setting('probe.instant')::uuid)`)+deny('zweites_oeffnen_zu',`perform public.instant_oeffnen(current_setting('probe.instant')::uuid)`));
  sql+=als(W,check('wartend_postfach_leer',`public.instant_stand()=0`)+deny('wartend_senden_zu',`perform public.instant_senden('${pfad}','x')`)+deny('wartend_liste_zu',`insert into public.enge_freunde(user_id,freund_id) values(auth.uid(),'${A}')`));
- sql+=als(C,`insert into public.blocks(user_id,blocked_user_id) values(auth.uid(),'${A}');`+check('blockiert_zugang_zu',`not intern.instant_zugang(current_setting('probe.instant')::uuid)`)+check('blockiert_badge_null',`public.instant_stand()=0`));
+ sql+=als(C,`insert into public.blocks(user_id,blocked_user_id,bereich) select auth.uid(),'${A}', x from unnest(array['messenger','videos','communitys']) x;`+check('blockiert_zugang_zu',`not intern.instant_zugang(current_setting('probe.instant')::uuid)`)+check('blockiert_badge_null',`public.instant_stand()=0`));
  sql+=als(A,check('blockierte_liste_weg',`not exists(select 1 from public.enge_freunde where freund_id='${C}')`)+`perform public.instant_zurueckziehen(current_setting('probe.instant')::uuid);`+check('zurückgezogen_zu',`not intern.instant_zugang(current_setting('probe.instant')::uuid)`));
  sql+=owner(check('loeschkandidat',`exists(select 1 from public.instant_loeschkandidaten() where bild_pfad='${pfad}')`));
 }

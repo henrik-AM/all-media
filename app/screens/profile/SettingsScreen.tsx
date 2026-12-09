@@ -34,7 +34,7 @@ import { useFarbfilter } from '../../components/Farbfilter';
 import { useAktionen } from '../../lib/useAktionen';
 import { useSpendenweg } from '../../contexts/SpendenwegContext';
 import { useSupabase } from '../../contexts/SupabaseContext';
-import { ladeBanne, ladeFolgeListe, ladeStatistik, Statistik } from '../../lib/daten';
+import { ICH, ladeBanne, ladeFolgeListe, ladeStatistik, Statistik } from '../../lib/daten';
 import { useEinstellungen } from '../../contexts/EinstellungenContext';
 import {
   EigenerKommentar,
@@ -53,12 +53,18 @@ import { BildschirmzeitSheet, BzAnsicht } from '../../components/BildschirmzeitS
 import { useBildschirmzeit } from '../../contexts/BildschirmzeitContext';
 import { Bildschirmzeit } from '../../lib/bildschirmzeit';
 import { KONTAKTE_SCHLUESSEL, kontakteEntfernen, kontakteErlauben } from '../../lib/kontakte';
+// Einstellungsfeedback 11.26, Kasten 6.4 (E16-6): Blockierte je Bereich, mit „Person blockieren“.
+import { BlockierteListeSheet } from '../../components/BlockierteListeSheet';
+import type { BlockBereich } from '../../../gemeinsam/blockieren';
+import { FolgeanfragenSheet } from '../../components/FolgeanfragenSheet';
 
 // Dieselbe Regel wie auf der Website — siehe gemeinsam/telefon.js.
 const Telefon = require('../../../gemeinsam/telefon') as typeof import('../../../gemeinsam/telefon');
 const Sichtbarkeit = require('../../../gemeinsam/sichtbarkeit') as typeof import('../../../gemeinsam/sichtbarkeit');
 const Farbfilter = require('../../../gemeinsam/farbfilter') as typeof import('../../../gemeinsam/farbfilter');
 const SicherheitTexte = require('../../../gemeinsam/sicherheit') as typeof import('../../../gemeinsam/sicherheit');
+// Einstellungsfeedback 11.26, Kasten 6.7 (E16-6): privates Profil, Folgeanfragen.
+const FolgeRegel = require('../../../gemeinsam/folgen') as typeof import('../../../gemeinsam/folgen');
 const TELEFON_REGEL = Telefon.REGEL_TEXT;
 const telefonPruefen = Telefon.pruefe;
 
@@ -104,6 +110,8 @@ interface Item {
   pruefen?: (werte: Record<string, string>) => string | null;
   fertig?: string;
   liste?: string;
+  /** Kasten 6.4 (E16-6): bei liste 'blockiert' nur dieser Bereich (ohne: alle). */
+  listeBereich?: BlockBereich;
   /*
    * Sichtbarkeit in den vier Stufen des Handbuchs, mit Ausnahmeliste.
    * Der Wert ist der Bereich in der Datenbank — standort, story, repost,
@@ -112,7 +120,7 @@ interface Item {
   sichtbar?: SichtbarkeitBereich;
   info?: string;
   bestaetigen?: string;
-  aktion?: 'profilseite' | 'sicherung' | 'einladen' | 'alter' | 'datenauskunft' | 'passwort' | 'telefon' | 'spendencode' | 'zahlungsmethoden' | 'lenkung' | 'farbfilter' | 'schriftgroesse' | 'entsperrcode' | 'problem' | 'meinemeldungen' | 'kontostatus' | 'kontoLoeschen' | 'engefreunde' | 'zweifaktor' | 'geraete';
+  aktion?: 'profilseite' | 'sicherung' | 'einladen' | 'alter' | 'datenauskunft' | 'passwort' | 'telefon' | 'spendencode' | 'zahlungsmethoden' | 'lenkung' | 'farbfilter' | 'schriftgroesse' | 'entsperrcode' | 'problem' | 'meinemeldungen' | 'kontostatus' | 'kontoLoeschen' | 'engefreunde' | 'zweifaktor' | 'geraete' | 'folgeanfragen';
   /**
    * Einstellungen 16.11., Q29/Q30 (Kasten 4.7): kleines „i“ im Kreis neben
    * der Beschriftung, das kurz erklärt, was der Punkt tut.
@@ -280,16 +288,12 @@ const SECTIONS: Section[] = [
     title: 'Datenschutz',
     items: [
       /*
-       * Dieselbe Frage wie unter Messenger -> "Zuletzt online", und deshalb
-       * auch derselbe Bereich. Hier stand bis zum 03.09.2026 eine eigene
-       * Dreier-Wahl; nebenan standen vier Stufen mit Ausnahmeliste. Zwei
-       * Orte, dieselbe Frage, verschiedene Antworten.
+       * E16-6 (Q24–Q28): „Zuletzt online“, „Profilbild/Info sichtbar für“ und
+       * „Hinzufügen in Gruppen“ stehen jetzt in ihrem Bereich (Messenger bzw.
+       * Videos/Communitys), nicht mehr hier: „Zuletzt online“ erscheint nur im
+       * Messenger, Profilbild und Info gibt es je Profil getrennt.
        */
-      { label: 'Zuletzt online', icon: 'time-outline', sichtbar: 'onlinestatus' },
-      { label: 'Profilbild sichtbar für', icon: 'image-outline', wahlKey: 'profilbildSichtbar', wahl: WER, standard: 'Alle' },
-      { label: 'Info sichtbar für', icon: 'information-circle-outline', wahlKey: 'infoSichtbar', wahl: WER, standard: 'Meine Kontakte' },
       { label: 'Blockierte Kontakte', icon: 'ban-outline', liste: 'blockiert' },
-      { label: 'Gruppen: wer darf hinzufügen', icon: 'people-outline', wahlKey: 'gruppenHinzufuegen', wahl: WER, standard: 'Meine Kontakte' },
       /*
        * Schema 87: Nummern aus dem Adressbuch für „Personen, die du kennen
        * könntest". An fragt das Handy um Erlaubnis (lib/kontakte.ts), aus
@@ -343,13 +347,21 @@ const SECTIONS: Section[] = [
        * Ueberschrift, die er sich erst uebersetzen muss. Die Website hat
        * beide Orte laengst.
        */
-      { label: 'Blockierte Kontakte', icon: 'ban-outline', liste: 'blockiert' },
+      { label: 'Blockierte Kontakte', icon: 'ban-outline', liste: 'blockiert', listeBereich: 'messenger' },
+      /*
+       * E16-6 (Q24/Q42): „Zuletzt online“ erscheint im Kopf eines Einzelchats
+       * (Messenger und Community-Chats) — darum steht es hier und unter Communitys.
+       * Q25–Q27: Profilbild und Info des privaten Messenger-Profils.
+       */
+      { label: 'Zuletzt online', icon: 'time-outline', sichtbar: 'onlinestatus', erklaerung: Sichtbarkeit.BEREICH_INFO.onlinestatus.info },
+      { label: 'Profilbild sichtbar für', icon: 'image-outline', sichtbar: 'profilbild_messenger' },
+      { label: 'Info sichtbar für', icon: 'information-circle-outline', sichtbar: 'info_messenger' },
       { label: 'Standort-Sichtbarkeit', icon: 'location-outline', sichtbar: 'standort' },
       { label: 'Story-Sichtbarkeit', icon: 'eye-outline', sichtbar: 'story' },
-      { label: 'Zuletzt online', icon: 'eye-outline', sichtbar: 'onlinestatus' },
       { label: 'Mit Enter senden', icon: 'return-down-back-outline', toggle: 'entersenden' },
       { label: 'Chat-Hintergrund', icon: 'color-palette-outline', wahlKey: 'chatHintergrund', wahl: ['Hell', 'Dunkel', 'Farbverlauf'], standard: 'Hell' },
-      { label: 'Wer darf mich zu Gruppen hinzufügen', icon: 'people-outline', wahlKey: 'gruppenHinzufuegen', wahl: ['Alle', 'Meine Kontakte', 'Niemand'], standard: 'Meine Kontakte' },
+      // E16-6 (Q28): umbenannt, mit Info-i; wirkt in der Datenbank (Schema 120/148).
+      { label: 'Hinzufügen in Gruppen', icon: 'people-outline', wahlKey: 'gruppenHinzufuegen', wahl: WER, standard: 'Meine Kontakte', erklaerung: Sichtbarkeit.GRUPPEN_INFO.messenger },
       { label: 'Selbstlöschende Nachrichten', icon: 'time-outline', wahlKey: 'selbstloeschend', wahl: ['Aus', 'Nach 24 Stunden', 'Nach 7 Tagen', 'Nach 90 Tagen'], standard: 'Aus' },
       { label: 'Chat-Verlauf sichern', icon: 'cloud-upload-outline', aktion: 'sicherung' },
       { label: 'Archivierte Chats', icon: 'archive-outline', liste: 'archiv' },
@@ -359,7 +371,12 @@ const SECTIONS: Section[] = [
     id: 'videos',
     title: 'Videos',
     items: [
-      { label: 'Privates Profil', icon: 'lock-closed-outline', toggle: 'videoPrivate' },
+      { label: 'Privates Profil', icon: 'lock-closed-outline', toggle: 'videoPrivate', erklaerung: FolgeRegel.ERKLAERUNG_PRIVAT },
+      // Einstellungsfeedback 11.26, Kasten 6.7 (E16-6): offene Folgeanfragen an mein privates Profil.
+      { label: 'Folgeanfragen', icon: 'person-add-outline', aktion: 'folgeanfragen' },
+      // E16-6 (Q25–Q27): das gemeinsame Profil von Videos und Communitys.
+      { label: 'Profilbild sichtbar für', icon: 'image-outline', sichtbar: 'profilbild_profil' },
+      { label: 'Info sichtbar für', icon: 'information-circle-outline', sichtbar: 'info_profil' },
       // Q55 (Kasten 4.1): Spenden-PIN steht kontoweit unter Allgemein, hier nicht doppelt.
       { label: 'Insights', icon: 'compass-outline', liste: 'insights' },
       { label: 'Enge Freunde', icon: 'people-outline', aktion: 'engefreunde' },
@@ -367,6 +384,8 @@ const SECTIONS: Section[] = [
       { label: 'Konto-Analysen', icon: 'analytics-outline', liste: 'kontoanalysen' },
       { label: 'Wem ich folge', icon: 'person-outline', liste: 'gefolgt' },
       { label: 'Mit Glocke markierte Profile', icon: 'notifications-outline', liste: 'glocke' },
+      // Kasten 6.4 (E16-6): nur Sperren unter Videos.
+      { label: 'Blockierte Profile', icon: 'ban-outline', liste: 'blockiert', listeBereich: 'videos' },
       /*
        * Kasten 24 (Henrik, 06.10.2026): den eigenen Algorithmus lenken —
        * #Hashtags, Sounds, Orte, Profile, Stichwörter auf „mehr“ oder
@@ -397,14 +416,15 @@ const SECTIONS: Section[] = [
       { label: 'Wer darf kommentieren', icon: 'chatbubble-ellipses-outline', sichtbar: 'kommentare' },
       { label: 'Wer darf mich markieren', icon: 'pricetag-outline', sichtbar: 'markierung' },
       { label: 'Downloadeinstellungen', icon: 'image-outline', sichtbar: 'download' },
-      { label: 'Story-Sichtbarkeit (Videos)', icon: 'eye-outline', sichtbar: 'story' },
+      // E16-6 (Q66): ohne „(Videos)“ — wir sind schon im Abschnitt Videos.
+      { label: 'Story-Sichtbarkeit', icon: 'eye-outline', sichtbar: 'story' },
       { label: 'Nutzerstatus', icon: 'person-outline', wahlKey: 'nutzerstatus', wahl: STATUS, standard: 'Aktiv' },
       /*
-       * "Nutzerstatus -> immer offline fuer ..." aus dem Handbuch. Es ist
-       * keine eigene Einstellung, sondern der Onlinestatus in der Stufe
-       * "Alle bis auf ..." — deshalb steht hier derselbe Bereich.
+       * E16-6 (Q24): „Immer offline für …“ entfällt hier. Es war der Online-
+       * Status (Bereich onlinestatus), und der erscheint nur im Messenger —
+       * die Einstellung steht dort als „Zuletzt online“ (Q67 erledigt das
+       * Gegenstück beim Nutzerstatus, Kasten 12).
        */
-      { label: 'Immer offline für …', icon: 'eye-off-outline', sichtbar: 'onlinestatus' },
       { label: 'Profilbann-Verlauf', icon: 'warning-outline', liste: 'banne' },
       { label: 'Profilbanner', icon: 'tv-outline', wahlKey: 'profilbanner', wahl: ['Ohne', 'Farbverlauf', 'Eigenes Bild'], standard: 'Ohne' },
     ],
@@ -415,11 +435,22 @@ const SECTIONS: Section[] = [
     items: [
       SPENDENCODE,
       { label: 'Nutzerstatus', icon: 'person-outline', wahlKey: 'nutzerstatus', wahl: STATUS, standard: 'Aktiv' },
-      { label: 'Privates Profil', icon: 'lock-closed-outline', toggle: 'commPrivate' },
+      { label: 'Privates Profil', icon: 'lock-closed-outline', toggle: 'commPrivate', erklaerung: FolgeRegel.ERKLAERUNG_PRIVAT },
+      // Einstellungsfeedback 11.26, Kasten 6.7 (E16-6): dieselbe Liste wie unter Videos.
+      { label: 'Folgeanfragen', icon: 'person-add-outline', aktion: 'folgeanfragen' },
+      // E16-6 (Q25–Q27): dasselbe Profil wie unter Videos — dieselbe Einstellung.
+      { label: 'Profilbild sichtbar für', icon: 'image-outline', sichtbar: 'profilbild_profil' },
+      { label: 'Info sichtbar für', icon: 'information-circle-outline', sichtbar: 'info_profil' },
+      // E16-6 (Gegenprüfung R1-15): Community-Einzelchats zeigen den Online-Status auch.
+      { label: 'Zuletzt online', icon: 'time-outline', sichtbar: 'onlinestatus', erklaerung: Sichtbarkeit.BEREICH_INFO.onlinestatus.info },
+      // E16-6 (Q28): eigener Wert für Community-Gruppenchats (Schema 148).
+      { label: 'Hinzufügen in Gruppen', icon: 'people-outline', wahlKey: 'gruppenHinzufuegenCommunity', wahl: WER, standard: 'Meine Kontakte', erklaerung: Sichtbarkeit.GRUPPEN_INFO.community },
       { label: 'Nachrichten erlaubt von', icon: 'chatbubble-outline', sichtbar: 'dm' },
       { label: 'Push-to-Talk Benachrichtigung', icon: 'mic-outline', sichtbar: 'ptt' },
       { label: 'Gestummte Communitys', icon: 'volume-mute-outline', liste: 'stummeKanaele' },
       { label: 'Gestummte Profile', icon: 'ban-outline', liste: 'stummeProfile' },
+      // Kasten 6.4 (E16-6): nur Sperren unter Communitys.
+      { label: 'Blockierte Profile', icon: 'ban-outline', liste: 'blockiert', listeBereich: 'communitys' },
     ],
   },
   /*
@@ -515,8 +546,10 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
   const isDark = useFarbthema();
   const { chats: alleChats, posts: alleBeitraege, users: alleNutzer } = useDaten();
   const { user, konten } = useContext(AuthContext);
-  const { communities, istBlockiert, istStumm, raster, gefolgt } =
+  const { communities, blockiertIn, istBlockiert, istStumm, raster, gefolgt, folgeanfragen, folgeanfragenAlleAngenommen } =
     useProfil();
+  // Kasten 6.7 (E16-6): Blatt „Folgeanfragen".
+  const [folgeanfragenOffen, setFolgeanfragenOffen] = useState(false);
   const insets = useSafeAreaInsets();
   const scroll = useRef<ScrollViewInstance>(null);
   const [offen, setOffen] = useState<Item | null>(null);
@@ -538,9 +571,10 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
   /** Inhalt der Listen-Punkte. Alles kommt aus dem echten Zustand. */
   const listeVon = (art: string): { zeilen: ListenZeile[]; leer: string; fehler?: boolean } => {
     // Geräte: seit Kasten 4 eigenes Blatt mit echten Sitzungen (GeraeteSheet).
+    // Kasten 6.4 (E16-6): „Blockierte …“ öffnet BlockierteListeSheet; dies bleibt als Rückfall.
     if (art === 'blockiert') {
-      const ids = Object.keys(alleNutzer).filter((id) => istBlockiert(id));
-      return { leer: 'Du hast niemanden blockiert.', zeilen: ids.map((id) => ({ text: alleNutzer[id].name, neben: 'blockiert' })) };
+      const ids = Object.keys(blockiertIn);
+      return { leer: 'Du hast niemanden blockiert.', zeilen: ids.map((id) => ({ text: alleNutzer[id]?.name ?? 'Unbekanntes Profil', neben: (blockiertIn[id] ?? []).join(', ') })) };
     }
     if (art === 'stummeProfile') {
       const ids = Object.keys(alleNutzer).filter((id) => istStumm(id));
@@ -690,7 +724,7 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
           schluessel: k.id,
           text: kommentarZeile(k),
           neben: new Date(k.wann).toLocaleDateString('de-DE'),
-          onPress: beitragOeffnen({ id: k.beitragId, kind: k.kind }),
+          onPress: k.beitragId ? beitragOeffnen({ id: k.beitragId, kind: k.kind }) : undefined,
         })),
       };
     }
@@ -739,6 +773,7 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
     if (item.aktion === 'passwort') return setGeheimnis('passwort');
     if (item.aktion === 'zweifaktor') return setZweiFaktorOffen(true);
     if (item.aktion === 'geraete') return setGeraeteOffen(true);
+    if (item.aktion === 'folgeanfragen') return setFolgeanfragenOffen(true);
     if (item.aktion === 'zahlungsmethoden') return spendenweg.verwalten('methoden', thema);
     if (item.aktion === 'farbfilter') return setFarbfilterOffen(true);
     if (item.aktion === 'schriftgroesse') return setSchriftgroesseOffen(true);
@@ -762,6 +797,7 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
    * Weg, auf dem Anzeige und Wirklichkeit auseinanderlaufen.
    */
   const { sichtbarkeit, ichId, neuLaden } = useDaten();
+  const [privatSofort, setPrivatSofort] = useState<boolean | null>(null);
   const { supabase } = useSupabase();
   const aktionen = useAktionen(onNotice);
   /*
@@ -947,7 +983,8 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
    * Oeffnen des Blatts, nicht bei jedem Besuch der Einstellungen.
    */
   const [folgeLeute, setFolgeLeute] = useState<string[] | undefined>(undefined);
-  const likesOffen = sichtOffen?.sichtbar === 'likes';
+  // E16-6: Follower/Gefolgte auch für Profilbild/Info des Profils (Videos/Communitys).
+  const likesOffen = ['likes', 'profilbild_profil', 'info_profil'].includes(sichtOffen?.sichtbar ?? '');
   useEffect(() => {
     if (!likesOffen || !supabase || !ichId) return;
     Promise.all([
@@ -960,7 +997,7 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
 
   /** Stufe und Ausnahmen zu einem Bereich — ohne Eintrag gilt „alle". */
   const sicht = (bereich?: SichtbarkeitBereich) =>
-    (bereich && sichtbarkeit[bereich]) || { stufe: 'alle' as SichtbarkeitStufe, ausnahmen: [] };
+    (bereich && sichtbarkeit[bereich]) || { stufe: 'alle' as SichtbarkeitStufe, ausnahmen: [] as string[], erlaubt: [] as string[], gesperrt: [] as string[] };
 
   /** Was rechts neben dem Punkt steht. */
   const sichtText = (bereich?: SichtbarkeitBereich) => {
@@ -974,7 +1011,21 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
    * EinstellungenContext — dort, wo ihn auch andere Bildschirme lesen
    * koennen. `an()` zieht ihn selbst heran.
    */
-  const schalter = (schluessel: string) => an(schluessel);
+  /*
+   * Kasten 6.7 (E16-6): „Privates Profil" (videoPrivate/commPrivate) zeigt
+   * ohne gespeicherte Einstellung den echten Wert aus `profiles.privat` —
+   * beide Einträge denselben, nicht einen Standard, der nicht stimmt.
+   */
+  // Gegenprüfung R1-14: der wirksame Wert (profiles.privat) gewinnt, sobald er
+  // geladen ist; während des Speicherns steht die gewählte Stellung (privatSofort).
+  const schalter = (schluessel: string) =>
+    schluessel === 'videoPrivate' || schluessel === 'commPrivate'
+      ? privatSofort !== null
+        ? privatSofort
+        : alleNutzer[ICH]
+        ? Boolean(alleNutzer[ICH]?.privat)
+        : an(schluessel, false)
+      : an(schluessel);
 
   // Die Abstaende stehen erst nach dem ersten Zeichnen fest, deshalb der
   // kurze Aufschub - vorher waere offsets.current noch leer.
@@ -1176,6 +1227,8 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
                   ? Farbfilter.statusText(farbfilter)
                   : item.bz
                   ? bzText(item.bz)
+                  : item.aktion === 'folgeanfragen'
+                  ? (folgeanfragen.length > 0 ? String(folgeanfragen.length) : '')
                   : '';
                 const schalterAn = item.toggle
                   ? item.toggle === 'theme'
@@ -1238,6 +1291,24 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
                             }
                             onNotice(next ? 'Bildschirmsperre an' : 'Bildschirmsperre aus');
                           })();
+                          return;
+                        }
+                        /*
+                         * Kasten 6.7 (E16-6): beim Wechsel auf öffentlich nimmt
+                         * die Datenbank alle offenen Folgeanfragen an
+                         * (folgeanfragen_bei_oeffentlich, Schema 150) — die
+                         * Liste hier leert sich mit.
+                         */
+                        if (item.toggle === 'videoPrivate' || item.toggle === 'commPrivate') {
+                          setPrivatSofort(next);
+                          void einstellungSetzen(item.toggle, next ? 'an' : 'aus').then(async (ok) => {
+                            if (!ok) return setPrivatSofort(null);
+                            if (!next) folgeanfragenAlleAngenommen();
+                            onNotice(next ? 'Profil ist jetzt privat' : 'Profil ist jetzt öffentlich');
+                            // profiles.privat neu lesen, dann gilt wieder der wirksame Wert.
+                            await neuLaden().catch(() => {});
+                            setPrivatSofort(null);
+                          });
                           return;
                         }
                         // 'an'/'aus' statt true/false: der Wert ist Text in
@@ -1351,29 +1422,18 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
           titel={sichtOffen.label}
           bereich={sichtOffen.sichtbar}
           stufe={sicht(sichtOffen.sichtbar).stufe}
-          ausnahmen={sicht(sichtOffen.sichtbar).ausnahmen}
+          erlaubt={sicht(sichtOffen.sichtbar).erlaubt}
+          gesperrt={sicht(sichtOffen.sichtbar).gesperrt}
           onStufe={async (stufe) => {
             await aktionen.sichtbarkeit(sichtOffen.sichtbar!, stufe, () => {});
             await neuLaden();
           }}
-          onAusnahme={async (userId) => {
-            await aktionen.sichtbarkeitAusnahme(sichtOffen.sichtbar!, userId, () => {});
+          onAusnahme={async (userId, liste) => {
+            await aktionen.sichtbarkeitAusnahme(sichtOffen.sichtbar!, userId, liste, () => {});
             await neuLaden();
           }}
-          /*
-           * Den Zusatz gibt es nur bei der Story. `onInVideos` bleibt sonst
-           * undefiniert, und das Blatt laesst die Zeile dann ganz weg.
-           */
-          weitere={sichtOffen.sichtbar === 'likes' ? folgeLeute ?? [] : undefined}
-          inVideos={sichtOffen.sichtbar === 'story' ? sicht('story').inVideos : undefined}
-          onInVideos={
-            sichtOffen.sichtbar === 'story'
-              ? async (an: boolean) => {
-                  await aktionen.storyInVideos(an, () => {});
-                  await neuLaden();
-                }
-              : undefined
-          }
+          // Follower/Gefolgte zusätzlich zu den Kontakten: bei Likes und beim Profil (Videos/Communitys).
+          weitere={['likes', 'profilbild_profil', 'info_profil'].includes(sichtOffen.sichtbar ?? '') ? folgeLeute ?? [] : undefined}
           onClose={() => setSichtOffen(null)}
         />
       )}
@@ -1396,6 +1456,7 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
       {geheimnis && <SicherheitscodeSheet art={geheimnis} onClose={() => setGeheimnis(null)} onNotice={onNotice} />}
       {zweiFaktorOffen && <ZweiFaktorSheet onClose={() => setZweiFaktorOffen(false)} />}
       {geraeteOffen && <GeraeteSheet onClose={() => setGeraeteOffen(false)} />}
+      {folgeanfragenOffen && <FolgeanfragenSheet onClose={() => setFolgeanfragenOffen(false)} />}
       {erklaerung && (
         <EinstellungSheet titel={erklaerung.titel} info={erklaerung.text} onClose={() => setErklaerung(null)} />
       )}
@@ -1461,7 +1522,16 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
         />
       )}
 
-      {offen && offen.aktion !== "engefreunde" && !offen.eingabe && (
+      {offen?.liste === 'blockiert' && (
+        <BlockierteListeSheet
+          titel={offen.label}
+          bereich={offen.listeBereich ?? null}
+          onClose={() => setOffen(null)}
+          onNotice={onNotice}
+        />
+      )}
+
+      {offen && offen.aktion !== "engefreunde" && !offen.eingabe && offen.liste !== 'blockiert' && (
         <EinstellungSheet
           titel={offen.label}
           wahl={offen.wahl}

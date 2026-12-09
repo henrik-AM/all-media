@@ -151,10 +151,11 @@ async function anmelden(zugang) {
     // Zielwahl-Regel, die beide Oberflächen zeigen
     const vonVideos = StoryRegeln.zielWahl('videos', true).map((z) => z.label);
     const vonMessenger = StoryRegeln.zielWahl('messenger', true).map((z) => z.label);
-    pruefe('Aus Videos: „Nur Videos" und „Messenger und Videos"',
-      vonVideos.join('|') === 'Nur Videos|Messenger und Videos', vonVideos.join(', '));
-    pruefe('Aus dem Messenger: „Nur Messenger" und „Messenger und Videos"',
-      vonMessenger.join('|') === 'Nur Messenger|Messenger und Videos', vonMessenger.join(', '));
+    // E16-6 (6.6): Teilen in den anderen Bereich pro Story.
+    pruefe('Aus Videos: „Nur Videos" und „Auch im Messenger teilen"',
+      vonVideos.join('|') === 'Nur Videos|Auch im Messenger teilen', vonVideos.join(', '));
+    pruefe('Aus dem Messenger: „Nur Messenger" und „Auch in Videos teilen"',
+      vonMessenger.join('|') === 'Nur Messenger|Auch in Videos teilen', vonMessenger.join(', '));
 
     // Kontakt herstellen (über die Nummer des Testkontos, wie _chatanfrage.js)
     const { data: treffer, error: nFehler } = await fremder.client

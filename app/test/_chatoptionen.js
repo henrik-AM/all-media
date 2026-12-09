@@ -257,11 +257,20 @@ const ZIEL = process.env.ZIEL || 'http://localhost:3000/';
         )
         .catch(() => {});
 
+    // Kasten 6.4 (E16-6): der Punkt öffnet das Blatt „<Name> blockieren“;
+    // der Bereich des Chats (Messenger) ist vorausgewählt.
     await page.click('[data-chatopt="blockieren"]');
+    await page.waitForSelector('.sheet [data-blockbereich="messenger"]', { timeout: 8000 });
+    if (await page.$eval('.sheet [data-blockbereich="messenger"]', (e) => e.getAttribute('aria-checked')) !== 'true') {
+      await page.click('.sheet [data-blockbereich="messenger"]');
+    }
+    await page.click('#blockSpeichern');
     await wartetAuf('Blockierung aufheben');
     const text = await page.$eval('[data-chatopt="blockieren"]', (n) => n.textContent.trim());
     if (text !== 'Blockierung aufheben') throw new Error('der Knopf sagt „' + text + '"');
     await page.click('[data-chatopt="blockieren"]');
+    await page.waitForSelector('#blockEntsperren', { timeout: 8000 });
+    await page.click('#blockEntsperren');
     await wartetAuf('Blockieren');
     const zurueck = await page.$eval('[data-chatopt="blockieren"]', (n) => n.textContent.trim());
     if (zurueck !== 'Blockieren') throw new Error('der Knopf sagt „' + zurueck + '"');

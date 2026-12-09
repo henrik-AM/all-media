@@ -75,7 +75,7 @@ export const MessengerProfileScreen = ({ onSwitchArea, onSwitchAccount, onOpenSe
   const [sichtOffen, setSichtOffen] = useState<{ bereich: SichtbarkeitBereich; titel: string } | null>(null);
 
   const sicht = (bereich: SichtbarkeitBereich) =>
-    sichtbarkeit[bereich] || { stufe: 'alle' as SichtbarkeitStufe, ausnahmen: [] };
+    sichtbarkeit[bereich] || { stufe: 'alle' as SichtbarkeitStufe, ausnahmen: [] as string[], erlaubt: [] as string[], gesperrt: [] as string[] };
 
   /** Was rechts neben dem Punkt steht — wortgleich mit den Einstellungen. */
   const sichtText = (bereich: SichtbarkeitBereich) => {
@@ -208,24 +208,16 @@ export const MessengerProfileScreen = ({ onSwitchArea, onSwitchAccount, onOpenSe
         titel={sichtOffen.titel}
         bereich={sichtOffen.bereich}
         stufe={sicht(sichtOffen.bereich).stufe}
-        ausnahmen={sicht(sichtOffen.bereich).ausnahmen}
+        erlaubt={sicht(sichtOffen.bereich).erlaubt}
+        gesperrt={sicht(sichtOffen.bereich).gesperrt}
         onStufe={async (stufe) => {
           await aktionen.sichtbarkeit(sichtOffen.bereich, stufe, () => {});
           await neuLaden();
         }}
-        onAusnahme={async (userId) => {
-          await aktionen.sichtbarkeitAusnahme(sichtOffen.bereich, userId, () => {});
+        onAusnahme={async (userId, liste) => {
+          await aktionen.sichtbarkeitAusnahme(sichtOffen.bereich, userId, liste, () => {});
           await neuLaden();
         }}
-        inVideos={sichtOffen.bereich === 'story' ? sicht('story').inVideos : undefined}
-        onInVideos={
-          sichtOffen.bereich === 'story'
-            ? async (an: boolean) => {
-                await aktionen.storyInVideos(an, () => {});
-                await neuLaden();
-              }
-            : undefined
-        }
         onClose={() => setSichtOffen(null)}
       />
     )}

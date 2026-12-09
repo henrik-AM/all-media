@@ -32,7 +32,6 @@ import { Avatar } from './Avatar';
 import { Druck } from './Druck';
 import { SearchBar } from './SearchBar';
 import { SheetRahmen } from './SheetRahmen';
-import { Schalter } from './Schalter';
 import { AuswahlZeile, Gruppentitel, Karte } from './EinstellungBausteine';
 import { useFarbthema, colors, radius, spacing, themenStyles, typography } from '../constants/design';
 import { useDaten } from '../contexts/DatenContext';
@@ -56,18 +55,20 @@ interface Props {
    */
   bereich?: string;
   stufe: SichtbarkeitStufe;
-  ausnahmen: string[];
+  /*
+   * E16-6 (6.10, Schema 148): beide Listen. Angezeigt und bearbeitet wird die
+   * der gewählten Stufe; die andere bleibt unberührt erhalten.
+   */
+  erlaubt: string[];
+  gesperrt: string[];
   onStufe: (stufe: SichtbarkeitStufe) => void;
-  onAusnahme: (userId: string) => void;
+  onAusnahme: (userId: string, liste: 'erlaubt' | 'gesperrt') => void;
   onClose: () => void;
   /*
-   * Nur bei der Story-Sichtbarkeit gesetzt. Das Handbuch haengt den Zusatz
-   * „Jeder -> Story auch in Videos teilen" ausdruecklich an die Stufe
-   * „Jeder" — deshalb steht er hier unter der Wahl und nicht als eigene
-   * Zeile in den Einstellungen: dort waere nicht zu sehen, wovon er abhaengt.
+   * E16-6 (6.6, Q41/Q66, Henrik 03.12.2026): „Story auch in Videos teilen“
+   * gibt es hier nicht mehr — ob eine Story zusätzlich in Videos bzw. im
+   * Messenger erscheint, wird bei jeder Story beim Posten entschieden.
    */
-  inVideos?: boolean;
-  onInVideos?: (an: boolean) => void;
   /*
    * Kasten 9.1 (28.09.2026): Personen, die zusaetzlich zu den
    * Messenger-Kontakten zur Wahl stehen. Bei den Likes sind das Follower und
@@ -84,12 +85,11 @@ export const SichtbarkeitSheet = ({
   titel,
   bereich,
   stufe,
-  ausnahmen,
+  erlaubt,
+  gesperrt,
   onStufe,
   onAusnahme,
   onClose,
-  inVideos,
-  onInVideos,
   weitere,
 }: Props) => {
   useFarbthema();
@@ -97,6 +97,9 @@ export const SichtbarkeitSheet = ({
   const [suche, setSuche] = useState('');
 
   const brauchtListe = Sichtbarkeit.brauchtListe(stufe);
+  const listeArt = Sichtbarkeit.listeFuer(stufe);
+  const ausnahmen = listeArt === 'erlaubt' ? erlaubt : listeArt === 'gesperrt' ? gesperrt : [];
+  const info = bereich ? Sichtbarkeit.BEREICH_INFO[bereich]?.info : undefined;
   const stufen = Sichtbarkeit.stufenFuer(bereich ?? '');
   const istLikes = bereich === 'likes';
 
@@ -124,9 +127,11 @@ export const SichtbarkeitSheet = ({
       .map((id) => ({ id, name: users[id]!.name })),
     // Wer schon auf der Liste steht, aber weder Kontakt noch Follower ist,
     // muss trotzdem wieder heruntergenommen werden koennen.
+    // Gegenprüfung R1-13: auch ohne geladenes Profil — sonst zählt die
+    // Zusammenfassung eine Ausnahme, die man nicht mehr entfernen kann.
     ...ausnahmen
-      .filter((id) => !kontaktIds.has(id) && !zusatz.includes(id) && users[id])
-      .map((id) => ({ id, name: users[id]!.name })),
+      .filter((id) => !kontaktIds.has(id) && !zusatz.includes(id))
+      .map((id) => ({ id, name: users[id]?.name ?? 'Profil nicht geladen' })),
   ]
     .filter((k) => !suche || k.name.toLowerCase().includes(suche.toLowerCase()))
     .sort((a, b) => {
@@ -144,9 +149,15 @@ export const SichtbarkeitSheet = ({
           * für die Öffentlichkeit.“ Das steht hier über allen Stufen, damit
           * „Niemand“ nicht als „auch der Ersteller nicht“ gelesen wird.
           */}
+        {/* E16-6: was die Einstellung bewirkt und wo — dieselben Sätze wie die Website. */}
+        {info && !istLikes ? <Text style={styles.erstellerHinweis} testID="sicht-info">{info}</Text> : null}
         {istLikes && (
           <Text style={styles.erstellerHinweis}>{Sichtbarkeit.LIKES_ERSTELLER_HINWEIS}</Text>
         )}
+        {/* E16-6 (6.10): klare Zusammenfassung der aktuellen Wahl. */}
+        <Text style={styles.zusammenfassung} testID="sicht-zusammenfassung">
+          {Sichtbarkeit.zusammenfassung(stufe, ausnahmen.length)}
+        </Text>
         {/* Kasten E16-1.5: dasselbe Auswahlmuster wie jede andere „eine aus mehreren“-Einstellung. */}
         <Gruppentitel>Wer darf das?</Gruppentitel>
         <Karte>
@@ -163,38 +174,6 @@ export const SichtbarkeitSheet = ({
           ))}
         </Karte>
 
-        {/*
-          * Der Zusatz zur Stufe „Jeder". Er steht auch dann da, wenn eine
-          * andere Stufe gewaehlt ist — sonst wuesste niemand, dass es ihn
-          * gibt —, ist dann aber abgeblendet und nicht bedienbar. Die
-          * Datenbank nimmt ihn beim Stufenwechsel selbst zurueck (Schema 30).
-          */}
-        {onInVideos && (
-          <Druck
-            style={styles.zusatz}
-            onPress={() => onInVideos(!inVideos)}
-            // Nach Runde 3: eine bedienbare Fläche mit Name, Zustand und echter Sperre.
-            disabled={stufe !== 'alle'}
-            accessibilityRole="switch"
-            accessibilityLabel="Story auch in Videos teilen"
-            accessibilityState={{ checked: !!inVideos && stufe === 'alle', disabled: stufe !== 'alle' }}
-          >
-            <View style={styles.stufeText}>
-              <Text style={[styles.stufeLabel, stufe !== 'alle' && styles.zusatzAus]}>
-                Story auch in Videos teilen
-              </Text>
-              <Text style={styles.stufeHinweis}>
-                {stufe === 'alle'
-                  ? 'Deine Story erscheint dann auch bei Profilen, die dir folgen.'
-                  : 'Nur bei „Alle" möglich.'}
-              </Text>
-            </View>
-            {/* E16-1.2 (Gegenprüfung R2): derselbe Grau-Grün-Schalter, außerhalb von „Alle“ gesperrt. */}
-            <View pointerEvents="none" importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-              <Schalter value={!!inVideos && stufe === 'alle'} onValueChange={() => {}} disabled={stufe !== 'alle'} />
-            </View>
-          </Druck>
-        )}
 
         {brauchtListe && (
           <>
@@ -231,7 +210,7 @@ export const SichtbarkeitSheet = ({
             {liste.map((p) => {
               const drauf = ausnahmen.includes(p.id);
               return (
-                <Druck key={p.id} style={styles.person} onPress={() => onAusnahme(p.id)}>
+                <Druck key={p.id} style={styles.person} onPress={() => listeArt && onAusnahme(p.id, listeArt)}>
                   <Avatar id={p.id} name={p.name} size={36} />
                   <Text style={styles.personName} numberOfLines={1}>
                     {p.name}
@@ -259,17 +238,7 @@ const styles = themenStyles((colors) => ({
   stufeLabelAn: { fontWeight: '600', color: colors.brand },
   stufeHinweis: { ...typography.small, fontWeight: '400', color: colors.text3, marginTop: 2 },
   erstellerHinweis: { ...typography.small, fontWeight: '400', color: colors.text2, paddingHorizontal: spacing.lg, paddingTop: spacing.sm },
-  zusatz: {
-    marginHorizontal: spacing.lg,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    paddingVertical: 11,
-    marginTop: spacing.xs,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-  },
-  zusatzAus: { color: colors.text3 },
+  zusammenfassung: { ...typography.body, fontWeight: '600', color: colors.text, paddingHorizontal: spacing.lg, paddingTop: spacing.sm },
   listeTitel: {
     marginHorizontal: spacing.lg,
     ...typography.small,

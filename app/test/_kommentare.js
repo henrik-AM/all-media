@@ -17,6 +17,7 @@ const path = require('path');
 const { chromium } = require('playwright-core');
 const { anmelden, zuruecksetzen, beenden } = require('./_konto');
 const K = require('./_kennungen');
+const { beispielprofilFolgen } = require('./_aufraeumen');
 
 const ZIEL = process.env.ZIEL || 'http://localhost:3000/';
 const bild = (name) => path.join(__dirname, '..', '..', 'bilder', 'kasten5', `web-${name}.png`);
@@ -56,6 +57,8 @@ const bild = (name) => path.join(__dirname, '..', '..', 'bilder', 'kasten5', `we
   await startSchritt('Neuladen nach Anmeldung', () => page.reload({ waitUntil: 'load' }));
   await startSchritt('Anmeldung bereit nach Neuladen', () => page.evaluate(() => window.Anmeldung?.bereit?.catch(() => null)));
   await startSchritt('Zweiter Reset mit Neuladen', () => zuruecksetzen(page));
+  // E16-6: das Live-Beispielvideo gehört dem privaten Beispielprofil @bob.
+  await startSchritt('@bob angenommen folgen', () => beispielprofilFolgen('@bob'));
   await startSchritt('Neuladen nach zweitem Reset', () => page.reload({ waitUntil: 'load' }));
   await startSchritt('Oberfläche bereit', () => page.waitForSelector('#topbar button'));
 

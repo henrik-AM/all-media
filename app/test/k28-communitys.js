@@ -90,7 +90,7 @@ function teilA() {
   pruefe('14.1 App.tsx gibt der Seite die Datenbanksuche', /<CommunityNeuerChatScreen[\s\S]{0,300}suchen=\{aktion\.communitySuche\}/.test(shell));
   pruefe('14.1 Seite fragt ab zwei Zeichen die Datenbank, mit Pause', /Beitritt\.suchmuster\(query\)/.test(neu) && /setTimeout\(\(\) => \{\s*suchen\(query\)/.test(neu));
   pruefe('14.1 verspätete Antwort wird verworfen', /if \(aktuell\) setDb/.test(neu) && /aktuell = false/.test(neu) && /db\.wort === query/.test(neu));
-  pruefe('14.1 Datenbanktreffer kommen dazu, Blockierte nicht', /for \(const p of db\.personen\)/.test(neu) && /!istBlockiert\(u\.id\)/.test(neu));
+  pruefe('14.1 Datenbanktreffer kommen dazu, Blockierte nicht', /for \(const p of db\.personen\)/.test(neu) && /!istBlockiert\(u\.id(, 'communitys')?\)/.test(neu)); // E16-6 (6.4): Sperre je Bereich
   pruefe('14.2 Name eines Datenbanktreffers geht mit', /onChat\(u\.id, u\.name\)/.test(neu) && /chatAnlegenUndOeffnen\(userId, wo, person\?\.name \?\? nameAusSuche\)/.test(shell) && /name: name \?\? 'Chat'/.test(shell));
   // Fund 2: Annehmen/Ablehnen zieht die offene Chat-Info und ihren Rücksprung mit.
   zustandSetzenProbe(shell);
@@ -158,6 +158,7 @@ async function teilB() {
       'u-block': { id: 'u-block', name: 'Bernd Blockiert', handle: 'bernd', initials: 'BB' },
     },
     blockiert: ['u-block'],
+    blockiertIn: { 'u-block': ['messenger', 'videos', 'communitys'] }, // E16-6 (6.4): Sperren je Bereich
     communityChats: [
       { id: 'cc-ben', name: 'Ben Berg', userId: 'u-ben', isGroup: false, preview: 'Hallo', time: '12:00', unread: 0 },
       { id: 'cc-cara', name: 'Cara Klein', userId: 'u-cara', isGroup: false, preview: 'Hi', time: '11:00', unread: 0, messengerAnfrage: 'eingegangen' },
