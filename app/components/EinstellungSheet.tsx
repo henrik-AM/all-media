@@ -26,6 +26,8 @@ export interface ListenZeile {
    * Protokoll, kein Verlauf. Zeilen ohne onPress bleiben, wie sie waren.
    */
   onPress?: () => void;
+  loeschen?: () => void;
+  loescht?: boolean;
   /** Eindeutiger Schlüssel, wenn `text` sich wiederholen kann. */
   schluessel?: string;
 }
@@ -130,6 +132,29 @@ export const EinstellungSheet = ({
                 );
               }
               const ecken = [erste && styles.oben, letzte && styles.unten];
+              if (z.loeschen) {
+                const Inhalt = z.onPress ? Druck : View;
+                return (
+                  <View key={z.schluessel} style={[styles.zeile, ...ecken]}>
+                    <View style={[styles.kommentar, !letzte && styles.trenner]}>
+                      <Inhalt style={[styles.zeileInnen, styles.kommentarInhalt]} onPress={z.onPress}>
+                        <Text style={styles.label}>{z.text}</Text>
+                        {!!z.neben && <Text style={styles.neben}>{z.neben}</Text>}
+                        {z.onPress && <Ionicons name="chevron-forward" size={16} color={colors.text3} />}
+                      </Inhalt>
+                      <Druck
+                        style={styles.loeschen}
+                        disabled={z.loescht}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Kommentar löschen: ${z.text}`}
+                        onPress={z.loeschen}
+                      >
+                        <Ionicons name="trash-outline" size={20} color={colors.danger} />
+                      </Druck>
+                    </View>
+                  </View>
+                );
+              }
               return z.onPress ? (
                 <Druck
                   key={`${i}-${z.schluessel ?? z.text}`}
@@ -175,6 +200,9 @@ const styles = themenStyles((colors) => ({
   zeileInnen: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 50, paddingVertical: 10, paddingRight: spacing.lg },
   trenner: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
   gedrueckt: { backgroundColor: colors.surface3 },
+  kommentar: { flexDirection: 'row', alignItems: 'center' },
+  kommentarInhalt: { flex: 1, paddingRight: 0 },
+  loeschen: { width: 48, minHeight: 48, justifyContent: 'center', alignItems: 'center' },
   label: { flex: 1, ...typography.body, color: colors.text },
   neben: { ...typography.preview, color: colors.text3, maxWidth: '50%', textAlign: 'right' },
   /* Wie die Abschnittsüberschriften der Einstellungsseite selbst. */

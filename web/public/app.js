@@ -10919,6 +10919,7 @@ function einstellungsListe(art) {
       leer: 'Du hast noch nichts kommentiert.',
       zeilen: state.kommentiert.map((k) => ({
         text: k.zeile,
+        kommentarId: k.id,
         neben: new Date(k.wann).toLocaleDateString('de-DE'),
         // E16-6 (Gegenprüfung R3-6): ohne lesbaren Beitrag kein Sprung.
         ziel: k.beitragId ? { kind: k.kind, id: k.beitragId } : undefined,
@@ -10969,6 +10970,12 @@ function listenZeilenHtml(zeilen, leer) {
                     */
                    z.kopf
                      ? `<div class="sheet__gruppe">${esc(z.text)}</div>`
+                     : z.kommentarId
+                     ? `<div class="meinkommentar">
+                       ${listenZeilenHtml([{ ...z, kommentarId: null }], '')}
+                       <button class="meinkommentar__loeschen" data-kommentar-loeschen="${esc(z.kommentarId)}"
+                         aria-label="Kommentar löschen: ${esc(z.text)}">${ICONS.trash}</button>
+                       </div>`
                      : z.ziel
                      ? // Verlauf, Gelikte, Kommentare: zum Beitrag (Kasten 10.1).
                        `<button class="item" data-ziel-kind="${esc(z.ziel.kind || '')}" data-ziel-id="${esc(z.ziel.id)}">
@@ -10987,6 +10994,33 @@ function listenZeilenHtml(zeilen, leer) {
   );
 }
 function listenZeilenBinden(sheet, close) {
+  sheet.querySelectorAll('[data-kommentar-loeschen]').forEach((knopf) =>
+    knopf.addEventListener('click', async () => {
+      const liste = knopf.closest('[data-liste="kommentiert"]');
+      const konto = state.users.me?.id;
+      if (!liste || !konto || liste.dataset.loescht) return;
+      liste.dataset.loescht = 'ja';
+      knopf.disabled = true;
+      try {
+        if (!await bestaetigen('Kommentar löschen?', 'Der Kommentar verschwindet für alle.', 'Löschen')) return;
+        if (state.users.me?.id !== konto) return;
+        const id = knopf.dataset.kommentarLoeschen;
+        const ergebnis = await api(`/api/kommentare/${encodeURIComponent(id)}/loeschen`);
+        if (state.users.me?.id !== konto) return;
+        if (!ergebnis.ok) return toast(ergebnis.error || 'Kommentar konnte nicht gelöscht werden');
+        state.kommentiert = state.kommentiert?.filter((k) => k.id !== id);
+        if (liste.isConnected) {
+          const { zeilen, leer } = einstellungsListe('kommentiert');
+          liste.innerHTML = listenZeilenHtml(zeilen, leer);
+          listenZeilenBinden(liste, close);
+        }
+        toast('Kommentar gelöscht');
+      } finally {
+        delete liste.dataset.loescht;
+        knopf.disabled = false;
+      }
+    })
+  );
   sheet.querySelectorAll('[data-ziel-id]').forEach((b) =>
     b.addEventListener('click', () => {
       close();

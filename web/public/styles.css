@@ -5832,3 +5832,24 @@ body:has(.erstellseite) .toast { bottom: calc(84px + env(safe-area-inset-bottom,
   color: var(--text);
   padding: 4px 16px 8px;
 }
+
+/* Eigene Kommentare im Einstellungsblatt */
+.meinkommentar {
+  display: flex;
+  align-items: center;
+}
+.meinkommentar > .item {
+  flex: 1;
+  min-width: 0;
+}
+.meinkommentar__loeschen {
+  display: grid;
+  place-items: center;
+  flex: 0 0 44px;
+  min-height: 44px;
+  color: var(--danger);
+}
+.meinkommentar__loeschen svg {
+  width: 20px;
+  height: 20px;
+}

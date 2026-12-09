@@ -3239,6 +3239,10 @@ app.get('/api/markierungen', route(async (req) => {
 // Kommentare
 // ============================================================================
 
+app.post('/api/kommentare/:id/loeschen', route(async (req) =>
+  antwort(await syncHandlers.handleDeleteComment(req.db, req.nutzerId, req.params.id))
+));
+
 app.get('/api/comments/:targetId', route(async (req) =>
   supabaseApi.ladeKommentare(req.db, req.nutzerId, req.params.targetId)
 ));
