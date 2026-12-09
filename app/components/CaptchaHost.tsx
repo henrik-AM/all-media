@@ -105,11 +105,16 @@ function Pruefung({ offen }: { offen: Offen }) {
           // Simulator 26.11.2026: interaktives Widget unsichtbar).
           containerStyle={styles.webBehaelter}
           onMessage={empfangen}
-          originWhitelist={[herkunft, 'https://challenges.cloudflare.com']}
+          // Turnstile legt ein iframe mit `about:srcdoc` an. Fehlt es in beiden
+          // Listen, hält react-native-webview es für einen fremden Link
+          // („Can't open url: about:srcdoc“) und das Widget bleibt bei
+          // „Verifiziere…“ stehen (Simulator 09.12.2026, Captcha an).
+          originWhitelist={[herkunft, 'https://challenges.cloudflare.com', 'about:blank', 'about:srcdoc']}
           onShouldStartLoadWithRequest={(r) =>
             r.url.startsWith(herkunft + '/captcha') ||
             r.url.startsWith('https://challenges.cloudflare.com/') ||
-            r.url === 'about:blank'
+            r.url === 'about:blank' ||
+            r.url === 'about:srcdoc'
           }
           javaScriptEnabled
           incognito
