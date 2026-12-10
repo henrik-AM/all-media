@@ -220,14 +220,25 @@ async function teilBC() {
       });
 
       await pruefeAsync('6.3 GIF/Sticker-Knopf öffnet Reiter, Sticker landet im Chat', async () => {
-        const vorher = await page.$$eval('.msg__sticker', (e) => e.length);
         await page.click('#gifStickerBtn');
         await page.waitForSelector('[data-reiter="gif"]');
         await page.click('[data-reiter="gif"]');
         if (!(await page.isVisible('[data-gifwahl]'))) throw new Error('GIF-Reiter zeigt keinen Galerie-Knopf');
         await page.click('[data-reiter="sticker"]');
-        await page.click('[data-sticker]');
-        await page.waitForFunction((n) => document.querySelectorAll('.msg__sticker').length > n, vorher);
+        const sticker = page.locator('[data-sticker]').first();
+        const zeichen = await sticker.getAttribute('data-sticker');
+        const pfad = `/api/messages/${chatId}/anhang`;
+        const [antwort] = await Promise.all([
+          page.waitForResponse((r) => r.request().method() === 'POST' && new globalThis.URL(r.url()).pathname === pfad),
+          sticker.click(),
+        ]);
+        const daten = await antwort.json();
+        if (!antwort.ok() || !daten.ok || !daten.message?.id) {
+          throw new Error(`Sticker-Versand: HTTP ${antwort.status()} ${daten.error || ''}`);
+        }
+        const gesendet = page.locator(`#messages [data-msgid="${daten.message.id}"] .msg__sticker`);
+        await gesendet.waitFor();
+        if ((await gesendet.textContent()).trim() !== zeichen) throw new Error('anderer Sticker angezeigt');
       });
 
       await pruefeAsync('6.5 Standort über die Suche senden → Karte in der Blase', async () => {
