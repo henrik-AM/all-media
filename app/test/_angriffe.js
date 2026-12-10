@@ -166,9 +166,9 @@ const weg = (name, anweisung) => `
     -- Erst hochladen, dann verweisen (Schema 117: nur eigene Dateien).
     ${weg('story_eigener_eimer', `insert into storage.objects (bucket_id, name, owner_id) values ('media', 'stories/${PRUEFKONTO}-1-abc.jpg', auth.uid()::text);
       insert into stories (user_id, media_url, media_type) values (auth.uid(),
-      'https://ijztosbjfybdgotpdixw.supabase.co/storage/v1/object/public/media/stories/${PRUEFKONTO}-1-abc.jpg', 'image')`)}
+      public.medien_adresse('stories/${PRUEFKONTO}-1-abc.jpg'), 'image')`)}
     ${versuch('story_ohne_datei', `insert into stories (user_id, media_url, media_type) values (auth.uid(),
-      'https://ijztosbjfybdgotpdixw.supabase.co/storage/v1/object/public/media/stories/${PRUEFKONTO}-nie-hochgeladen.jpg', 'image')`)}
+      public.medien_adresse('stories/${PRUEFKONTO}-nie-hochgeladen.jpg'), 'image')`)}
     ${versuch('story_fremde_adresse', `insert into stories (user_id, media_url, media_type) values (auth.uid(), 'x);"><meta http-equiv=refresh>', 'image')`)}
     insert into stories (user_id, media_url, media_type, expires_at) values (auth.uid(), null, 'image', '2036-01-01')
       returning (expires_at <= now() + interval '24 hours')::text into t;
