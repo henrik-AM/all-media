@@ -30,6 +30,10 @@ const opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? Number(args[i
 const AB = opt('--ab', 0);
 const BIS = opt('--bis', Infinity);
 const HALT = args.includes('--halt');
+const FRISCH = args.includes('--frisch');
+// Passwörter der Testkonten: aus app/.env.local des Hauptordners (Worktrees haben keine).
+const HAUPT_ENV = process.env.AM_ENV_DATEI || path.join(process.env.HOME,
+  'Library/CloudStorage/OneDrive-Persönlich/Business/AI/Henrik/All-Media/app/.env.local');
 
 function container() {
   let namen = '';
@@ -57,6 +61,40 @@ function dateien() {
     .filter((d) => d.nr >= AB && d.nr <= BIS);
 }
 
+function lokal() {
+  const env = execFileSync('supabase', ['status', '-o', 'env'], { cwd: WURZEL, encoding: 'utf8' });
+  const w = (n) => (env.match(new RegExp('^' + n + '="?([^"\\n]*)"?$', 'm')) || [])[1] || '';
+  const url = w('API_URL');
+  if (!/^http:\/\/(127\.0\.0\.1|localhost):\d+$/.test(url)) abbruch('API_URL nicht lokal: ' + url);
+  return { url, admin: w('SECRET_KEY') || w('SERVICE_ROLE_KEY') };
+}
+
+async function testkontenAnlegen() {
+  const datei = fs.existsSync(HAUPT_ENV) ? fs.readFileSync(HAUPT_ENV, 'utf8') : '';
+  const pw = (n) => process.env[n] || (datei.match(new RegExp('^' + n + '=(.*)$', 'm')) || [])[1] || '';
+  const { url, admin } = lokal();
+  const konten = [['test@all-media.app', 'AM_TESTKONTO_PASS'], ['all.media.prueflauf@web.de', 'AM_PRUEFKONTO_PASS']];
+  for (const n of [2, 3, 4]) konten.push([`prueflauf${n}@all-media.app`, 'AM_POOL_PASS'], [`test${n}@all-media.app`, 'AM_POOL_PASS']);
+  for (const [email, name] of konten) {
+    const password = pw(name);
+    if (!password) abbruch(`${name} fehlt (${HAUPT_ENV})`);
+    const r = await fetch(`${url}/auth/v1/admin/users`, {
+      method: 'POST',
+      headers: { apikey: admin, Authorization: `Bearer ${admin}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password, email_confirm: true }),
+    });
+    const t = await r.text();
+    const ok = r.ok || /already|exists|registered/i.test(t);
+    console.log(`${ok ? 'Konto ' : 'FEHLER Konto '}${email}${ok ? '' : ' — HTTP ' + r.status + ' ' + t.slice(0, 160)}`);
+    fs.appendFileSync(LOG, `${ok ? 'KONTO ' : 'FEHLER KONTO'} ${email}\n`);
+  }
+}
+
+if (FRISCH) {
+  lokal(); // Sperre: nur wenn lokal
+  console.log('supabase db reset --local …');
+  execFileSync('supabase', ['db', 'reset', '--local'], { cwd: WURZEL, stdio: 'inherit' });
+}
 const DB = container();
 const liste = dateien();
 const zeit = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
@@ -66,22 +104,49 @@ const LOG = path.join(ZIEL, `einspielen-${zeit}.log`);
 const ergebnis = [];
 console.log(`Container ${DB}, ${liste.length} Dateien. Protokoll: ${LOG}`);
 
-for (const [i, d] of liste.entries()) {
+function einspielen(d) {
   const sql = fs.readFileSync(path.join(WURZEL, d.datei));
   const t0 = Date.now();
   const r = spawnSync('docker', ['exec', '-i', DB, 'psql', '-U', 'postgres', '-d', 'postgres',
     '-v', 'ON_ERROR_STOP=1', '--single-transaction', '-q', '-X'], { input: sql, encoding: 'utf8', timeout: 300000 });
   const ok = r.status === 0;
   const fehler = ok ? '' : ((r.stderr || '') + (r.error ? String(r.error) : '')).trim();
-  const ms = Date.now() - t0;
-  ergebnis.push({ nr: d.nr, datei: d.datei, ok, ms, fehler: fehler.split('\n').slice(-6).join('\n') });
-  fs.appendFileSync(LOG, `${ok ? 'OK    ' : 'FEHLER'} ${d.datei} (${ms} ms)\n${ok ? '' : fehler + '\n\n'}`);
-  console.log(`[${i + 1}/${liste.length}] ${ok ? 'OK    ' : 'FEHLER'} ${d.datei}${ok ? '' : ' — ' + fehler.split('\n').filter(Boolean).pop()}`);
-  if (!ok && HALT) break;
+  return { ok, fehler, ms: Date.now() - t0 };
 }
 
+// Gescheiterte Dateien warten und werden nach jeder späteren erfolgreichen Datei erneut versucht
+// (live wurde nicht streng nach Nummer eingespielt, z. B. braucht 23 eine Spalte aus 30).
+(async () => {
+  let wartend = [];
+  let kontenDa = false;
+  for (const [i, d] of liste.entries()) {
+    if (!kontenDa && d.nr >= 7) { await testkontenAnlegen(); kontenDa = true; }
+    const e = einspielen(d);
+    const eintrag = { nr: d.nr, datei: d.datei, ok: e.ok, ms: e.ms, fehler: e.fehler.split('\n').slice(-6).join('\n') };
+    ergebnis.push(eintrag);
+    fs.appendFileSync(LOG, `${e.ok ? 'OK    ' : 'FEHLER'} ${d.datei} (${e.ms} ms)\n${e.ok ? '' : e.fehler + '\n\n'}`);
+    console.log(`[${i + 1}/${liste.length}] ${e.ok ? 'OK    ' : 'WARTET'} ${d.datei}${e.ok ? '' : ' — ' + e.fehler.split('\n').filter(Boolean).pop()}`);
+    if (!e.ok) { if (HALT) break; wartend.push(eintrag); continue; }
+    let fortschritt = true;
+    while (fortschritt) {
+      fortschritt = false;
+      for (const w of wartend) {
+        const n = einspielen(w);
+        if (n.ok) {
+          Object.assign(w, { ok: true, fehler: '', nachgeholt_nach: d.nr });
+          fs.appendFileSync(LOG, `NACHGEHOLT ${w.datei} nach ${d.datei}\n`);
+          console.log(`        NACHGEHOLT ${w.datei} (nach ${d.nr})`);
+          fortschritt = true;
+        } else w.fehler = n.fehler.split('\n').slice(-6).join('\n');
+      }
+      wartend = wartend.filter((w) => !w.ok);
+    }
+  }
 const rot = ergebnis.filter((e) => !e.ok);
 fs.writeFileSync(LOG.replace(/\.log$/, '.json'), JSON.stringify(ergebnis, null, 2));
 console.log(`\n${ergebnis.length - rot.length}/${ergebnis.length} Dateien eingespielt, ${rot.length} gescheitert.`);
 if (rot.length) console.log('Gescheitert: ' + rot.map((e) => e.nr).join(', '));
+const nach = ergebnis.filter((e) => e.nachgeholt_nach);
+if (nach.length) console.log('Nachgeholt (außer Reihe): ' + nach.map((e) => `${e.nr}→nach ${e.nachgeholt_nach}`).join(', '));
 process.exit(rot.length ? 1 : 0);
+})();
