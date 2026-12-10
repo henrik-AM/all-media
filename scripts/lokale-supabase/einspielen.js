@@ -156,6 +156,12 @@ function einspielen(d) {
     const t = einspielen({ datei: path.relative(WURZEL, path.join(__dirname, 'testbestand-lokal.sql')) });
     console.log(`Testbestand lokal: ${t.ok ? 'OK' : 'FEHLER — ' + t.fehler.split('\n').filter(Boolean).pop()}`);
     ergebnis.push({ nr: 1000, datei: 'testbestand-lokal.sql', ok: t.ok, ms: t.ms, fehler: t.fehler });
+    const m = einspielen({ datei: path.relative(WURZEL, path.join(__dirname, 'lokal-medien.sql')) });
+    fs.appendFileSync(LOG, `${m.ok ? 'OK    ' : 'FEHLER'} lokal-medien.sql\n${m.ok ? '' : m.fehler + '\n'}`);
+    ergebnis.push({ nr: 1001, datei: 'lokal-medien.sql', ok: m.ok, ms: m.ms, fehler: m.fehler });
+    const pl = require('node:child_process').spawnSync(process.execPath, [path.join(__dirname, 'medien-lokal.js')], { encoding: 'utf8' });
+    fs.appendFileSync(LOG, `${pl.status === 0 ? 'OK    ' : 'FEHLER'} medien-lokal.js ${(pl.stdout || '').trim()}\n${pl.status === 0 ? '' : (pl.stderr || '') + '\n'}`);
+    ergebnis.push({ nr: 1002, datei: 'medien-lokal.js', ok: pl.status === 0, ms: 0, fehler: pl.status === 0 ? null : pl.stderr });
   }
 const rot = ergebnis.filter((e) => !e.ok);
 fs.writeFileSync(LOG.replace(/\.log$/, '.json'), JSON.stringify(ergebnis, null, 2));
