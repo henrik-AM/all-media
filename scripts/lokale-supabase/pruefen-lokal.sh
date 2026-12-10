@@ -3,6 +3,7 @@
 #
 #   scripts/lokale-supabase/pruefen-lokal.sh test:schema
 #   scripts/lokale-supabase/pruefen-lokal.sh test:rechte
+#   scripts/lokale-supabase/pruefen-lokal.sh test:alles      # startet dazu den Website-Server auf SERVER_PORT (3300)
 #
 # - liest Adresse und Schlüssel aus `supabase status -o env` (Ordner mit supabase/config.toml)
 # - bricht hart ab, wenn die Adresse nicht 127.0.0.1/localhost ist — kein stiller Rückfall auf Live
@@ -10,12 +11,15 @@
 # - SUPABASE_TOKEN wird durch einen Platzhalter ersetzt: ein übersehener Live-Weg scheitert mit 401
 # - startet die SQL-Weiche (sql-weiche.js) für die database/query-Aufrufe
 #
-# Noch NICHT abgedeckt: Läufe über den Website-Server (Port 3000 / Kontenpool). Der lädt web/.env.local
-# und spricht damit Live an. Solche Läufe hier nicht starten, bis ein lokaler Server-Start ergänzt ist.
+# - startet den Website-Server dieses Worktrees auf SERVER_PORT (Standard 3300, nie 3000 — der gehört
+#   dem gemeinsamen Prüfserver) mit lokaler Supabase; ZIEL/AM_URL/BASIS/BASE zeigen darauf.
+#   Bunny bleibt wie bei Live-Prüfläufen (web/.env.local, Prüfpfad). OHNE_SERVER=1 lässt ihn weg.
 set -euo pipefail
 WURZEL="$(cd "$(dirname "$0")/../.." && pwd)"
 SKRIPT="${1:?Welcher npm-Lauf? z. B. test:schema}"
 WEICHE_PORT="${WEICHE_PORT:-54399}"
+SERVER_PORT="${SERVER_PORT:-3300}"
+[ "$SERVER_PORT" != 3000 ] || { echo "ABBRUCH SERVER_PORT 3000 gehört dem gemeinsamen Prüfserver"; exit 2; }
 
 UMG="$(cd "$WURZEL" && supabase status -o env 2>/dev/null)" || { echo "ABBRUCH lokale Supabase läuft nicht (supabase start)"; exit 2; }
 holen() { printf '%s\n' "$UMG" | sed -n "s/^$1=\"\{0,1\}\([^\"]*\)\"\{0,1\}$/\1/p" | head -1; }
@@ -49,8 +53,22 @@ set -a; . <(grep -E '^AM_(TESTKONTO|PRUEFKONTO|POOL)_PASS=' "$HAUPT_ENV"); set +
 
 node "$WURZEL/scripts/lokale-supabase/sql-weiche.js" "$WEICHE_PORT" &
 WEICHE=$!
-trap 'kill $WEICHE 2>/dev/null' EXIT
+SERVER=""
+trap 'kill $WEICHE $SERVER 2>/dev/null' EXIT
 for _ in 1 2 3 4 5 6 7 8 9 10; do curl -s -o /dev/null "http://127.0.0.1:$WEICHE_PORT" && break; sleep 0.3; done
+
+if [ "${OHNE_SERVER:-}" != 1 ]; then
+  if lsof -nP -tiTCP:"$SERVER_PORT" -sTCP:LISTEN >/dev/null; then echo "ABBRUCH Port $SERVER_PORT ist belegt"; exit 2; fi
+  mkdir -p "$WURZEL/pruefstand/lokale-supabase"
+  (cd "$WURZEL/web" && PORT="$SERVER_PORT" exec node server/lokal.js) > "$WURZEL/pruefstand/lokale-supabase/server.log" 2>&1 &
+  SERVER=$!
+  for _ in $(seq 1 60); do curl -sf -o /dev/null "http://localhost:$SERVER_PORT/api/config" && break; sleep 0.5; done
+  KONF="$(curl -sf "http://localhost:$SERVER_PORT/api/config" || true)"
+  case "$KONF" in *"\"supabaseUrl\":\"$URL\""*) ;; *) echo "ABBRUCH Server auf $SERVER_PORT meldet nicht die lokale Supabase: ${KONF:0:120}"; exit 2 ;; esac
+  export ZIEL="http://localhost:$SERVER_PORT/" AM_URL="http://localhost:$SERVER_PORT" BASIS="http://localhost:$SERVER_PORT"
+  export BASE="http://localhost:$SERVER_PORT" PAKET9_BASIS="http://localhost:$SERVER_PORT"
+  echo "Website-Server lokal: http://localhost:$SERVER_PORT (PID $SERVER)"
+fi
 
 echo "Prüflauf $SKRIPT gegen $URL (lokal)"
 cd "$WURZEL/app" && npm run "$SKRIPT"

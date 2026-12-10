@@ -16,7 +16,7 @@ const { testpaarSichern, testpaarLoesen, TESTKONTO } = require('./_testpaar');
 
 const UMG = fs.readFileSync(path.join(__dirname, '..', '.env.local'), 'utf8');
 const wert = (n) => (UMG.match(new RegExp('^' + n + '=(.*)$', 'm')) || [])[1] || '';
-const BASIS = 'http://localhost:3000';
+const BASIS = process.env.BASIS || 'http://localhost:3000';
 const MEDIEN = path.join(__dirname, 'ergebnisse-paket9', 'medien');
 
 async function konto(email, pass) {

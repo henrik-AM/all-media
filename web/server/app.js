@@ -151,7 +151,7 @@ app.use(
          * Datenschutzerklärung nennt die Ortssuche (gemeinsam/rechtstexte.js);
          * test:recht gleicht jede Quelle hier mit ihr ab.
          */
-        connectSrc: ["'self'", supabaseUrl, supabaseUrl.replace('https://', 'wss://'),
+        connectSrc: ["'self'", supabaseUrl, supabaseUrl.replace(/^http(s?):\/\//, 'ws$1://'),
           'https://api.pwnedpasswords.com', 'https://nominatim.openstreetmap.org'],
         frameAncestors: ["'none'"],
         objectSrc: ["'none'"],

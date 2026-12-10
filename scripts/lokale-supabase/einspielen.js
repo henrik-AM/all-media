@@ -147,6 +147,13 @@ function einspielen(d) {
       wartend = wartend.filter((w) => !w.ok);
     }
   }
+  // Live-Angleich (Abweichungen ohne Schemadatei, siehe live-angleich.sql)
+  if (!args.includes('--ohne-angleich') && AB === 0 && BIS === Infinity) {
+    const a = einspielen({ datei: path.relative(WURZEL, path.join(__dirname, 'live-angleich.sql')) });
+    fs.appendFileSync(LOG, `${a.ok ? 'OK    ' : 'FEHLER'} live-angleich.sql\n${a.ok ? '' : a.fehler + '\n'}`);
+    console.log(`Live-Angleich: ${a.ok ? 'OK' : 'FEHLER — ' + a.fehler.split('\n').filter(Boolean).pop()}`);
+    ergebnis.push({ nr: 999, datei: 'live-angleich.sql', ok: a.ok, ms: a.ms, fehler: a.fehler });
+  }
 const rot = ergebnis.filter((e) => !e.ok);
 fs.writeFileSync(LOG.replace(/\.log$/, '.json'), JSON.stringify(ergebnis, null, 2));
 console.log(`\n${ergebnis.length - rot.length}/${ergebnis.length} Dateien eingespielt, ${rot.length} gescheitert.`);
