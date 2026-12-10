@@ -54,6 +54,7 @@ http.createServer((req, res) => {
       const daten = await r.json().catch(() => null);
       if (r.ok && Array.isArray(daten)) return antwort(201, daten);
       const text = (daten && (daten.error || daten.message)) || `HTTP ${r.status}`;
+      if (process.env.WEICHE_LOG) console.error(`[weiche] ${r.status} ${JSON.stringify(daten).slice(0, 400)} :: ${String(query).slice(0, 300)}`);
       return antwort(400, { message: typeof text === 'string' ? text : JSON.stringify(text) });
     } catch (e) {
       return antwort(502, { message: 'Lokale Weiche: ' + e.message });

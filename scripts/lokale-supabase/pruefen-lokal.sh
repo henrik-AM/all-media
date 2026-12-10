@@ -36,6 +36,17 @@ export SUPABASE_API_BASIS="http://127.0.0.1:$WEICHE_PORT"
 export SUPABASE_TOKEN="lokal-kein-live-token"
 export SUPABASE_PROJEKT=lokal PRUEF_ZIEL=lokal
 
+# app/.env.local dieses Worktrees zeigt nur auf lokal (gitignored); Passwörter aus dem Hauptordner.
+HAUPT_ENV="${AM_ENV_DATEI:-$HOME/Library/CloudStorage/OneDrive-Persönlich/Business/AI/Henrik/All-Media/app/.env.local}"
+[ "$(cd "$WURZEL" && pwd -P)" != "$(cd "$(dirname "$HAUPT_ENV")/.." && pwd -P)" ] || { echo "ABBRUCH nicht im Hauptordner laufen lassen (würde dessen .env.local überschreiben)"; exit 2; }
+{
+  echo "# Erzeugt von pruefen-lokal.sh — LOKALE Supabase, nie Live"
+  echo "EXPO_PUBLIC_SUPABASE_URL=$URL"
+  echo "EXPO_PUBLIC_SUPABASE_ANON_KEY=$ANON"
+  grep -E '^AM_(TESTKONTO|PRUEFKONTO|POOL)_PASS=' "$HAUPT_ENV"
+} > "$WURZEL/app/.env.local"
+set -a; . <(grep -E '^AM_(TESTKONTO|PRUEFKONTO|POOL)_PASS=' "$HAUPT_ENV"); set +a
+
 node "$WURZEL/scripts/lokale-supabase/sql-weiche.js" "$WEICHE_PORT" &
 WEICHE=$!
 trap 'kill $WEICHE 2>/dev/null' EXIT

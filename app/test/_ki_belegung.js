@@ -44,6 +44,11 @@ function pruefeBelegung(sache = 'testbestand') {
   if (globalThis.__kiBelegungGeprueft) return;
   globalThis.__kiBelegungGeprueft = true;
 
+  // Lokale Supabase (scripts/lokale-supabase/pruefen-lokal.sh) gehört nur dieser Sitzung —
+  // kein gemeinsamer Testbestand, keine Belegung nötig. Beide Bedingungen, damit Live nie durchrutscht.
+  if (process.env.PRUEF_ZIEL === 'lokal' &&
+      /^http:\/\/(127\.0\.0\.1|localhost):\d+$/.test(process.env.SUPABASE_URL || '')) return;
+
   // Kontenpool (Schema 138): „testbestand" heißt der Platz dieser Sitzung,
   // Platz 1 = testbestand, Platz n = testbestand-n.
   if (sache === 'testbestand') {

@@ -73,15 +73,20 @@ async function testkontenAnlegen() {
   const datei = fs.existsSync(HAUPT_ENV) ? fs.readFileSync(HAUPT_ENV, 'utf8') : '';
   const pw = (n) => process.env[n] || (datei.match(new RegExp('^' + n + '=(.*)$', 'm')) || [])[1] || '';
   const { url, admin } = lokal();
-  const konten = [['test@all-media.app', 'AM_TESTKONTO_PASS'], ['all.media.prueflauf@web.de', 'AM_PRUEFKONTO_PASS']];
-  for (const n of [2, 3, 4]) konten.push([`prueflauf${n}@all-media.app`, 'AM_POOL_PASS'], [`test${n}@all-media.app`, 'AM_POOL_PASS']);
-  for (const [email, name] of konten) {
+  // Gleiche IDs wie live: Prüfläufe nennen die Konten fest (app/test/_kontenpool.js).
+  const { PLAETZE } = require(path.join(WURZEL, 'app/test/_kontenpool.js'));
+  const konten = [];
+  for (const [nr, p] of Object.entries(PLAETZE)) {
+    const pw = nr === '1' ? ['AM_PRUEFKONTO_PASS', 'AM_TESTKONTO_PASS'] : ['AM_POOL_PASS', 'AM_POOL_PASS'];
+    konten.push([p.pruef, pw[0], p.pruefId], [p.partner, pw[1], p.partnerId]);
+  }
+  for (const [email, name, id] of konten) {
     const password = pw(name);
     if (!password) abbruch(`${name} fehlt (${HAUPT_ENV})`);
     const r = await fetch(`${url}/auth/v1/admin/users`, {
       method: 'POST',
       headers: { apikey: admin, Authorization: `Bearer ${admin}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password, email_confirm: true }),
+      body: JSON.stringify({ id, email, password, email_confirm: true }),
     });
     const t = await r.text();
     const ok = r.ok || /already|exists|registered/i.test(t);

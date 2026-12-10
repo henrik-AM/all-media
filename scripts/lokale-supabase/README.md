@@ -1,8 +1,7 @@
 # Prüfläufe auf lokaler Supabase
 
 Plan und Begründung: Vault `02 Projekte/All Media/All-Media-Prueflaeufe-lokale-Supabase-Plan.md`.
-Stand 10.12.2026 (Claude, Zweig `lokale-supabase`): **Vorbereitung fertig, noch nie gegen eine laufende
-lokale Supabase gelaufen** — Supabase-CLI und Colima-Start brauchten Henriks Freigabe (Ordnergrenze).
+Zweig `lokale-supabase`, Stand siehe unten.
 
 ## Ablauf
 
@@ -27,6 +26,26 @@ scripts/lokale-supabase/pruefen-lokal.sh test:schema
 In `app/test/` lesen jetzt alle Aufrufe der Verwaltungs-API die Basis aus `SUPABASE_API_BASIS`
 (Standard weiter `https://api.supabase.com`), und `SUPABASE_PROJEKT` dient als Rückfall, wenn die
 Adresse kein `*.supabase.co` ist. Ohne die Umgebungsnamen verhält sich alles wie vorher.
+
+## Stand 10.12.2026, mittags
+
+- Supabase-CLI 3.6.0, Colima, `supabase start` (Postgres 17.12). `supabase/config.jsonc` aus `supabase init`.
+- `einspielen.js --frisch`: **144/144**. Fünf Dateien laufen live außer Reihe und werden nachgeholt:
+  23→nach 30, 92→nach 102, 94→nach 95, 97→nach 102, 99→nach 103.
+- Vor Schema 7 legt das Skript die 8 Pool-Konten mit **denselben IDs wie live** an (`_kontenpool.js`), Passwörter aus `app/.env.local` des Hauptordners.
+- `pruefen-lokal.sh` schreibt `app/.env.local` des Worktrees nur mit lokaler Adresse; Belegungsprüfung entfällt nur bei `PRUEF_ZIEL=lokal` + localhost.
+
+| Lauf (lokal) | Ergebnis |
+|---|---|
+| test:rechte | 334/334 |
+| test:datenbank | grün |
+| test:angriffe | 58/60 |
+| test:minderjaehrig | 10 rot |
+
+Rot, Ursachen:
+- **Dateien ≠ live:** Trigger-Funktionen aus Schema 44 (`mitteilung_bei_like`, `_folgen`, `_beitritt` …) haben lokal EXECUTE für PUBLIC.
+  `alter default privileges in schema …` (23/37) nimmt das globale PUBLIC-Recht nicht weg; live wurde es offenbar von Hand entzogen, ohne Schemadatei.
+- „Öffentlicher Community beitreten“ 42501 und die Eltern-Anfragen: Testbestand fehlt (Testkonten ohne Telefonnummer, keine Beispiel-Communitys) — Plan Schritt 5.
 
 ## Geprüft (10.12.)
 
