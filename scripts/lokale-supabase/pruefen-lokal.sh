@@ -54,6 +54,14 @@ HAUPT_ENV="${AM_ENV_DATEI:-$HOME/Library/CloudStorage/OneDrive-Persönlich/Busin
 } > "$WURZEL/app/.env.local"
 set -a; . <(grep -E '^AM_(TESTKONTO|PRUEFKONTO|POOL)_PASS=' "$HAUPT_ENV"); set +a
 
+# Vor dem Gesamtlauf: Testbestand neu (idempotent) — räumt Mitteilungen aus Einzelläufen weg,
+# sonst bricht test:alles mit „alte Testmitteilungen ohne Laufjournal“ ab.
+if [ "$SKRIPT" = "test:alles" ]; then
+  DB="$(docker ps --format '{{.Names}}' | grep '^supabase_db_' | head -1)"
+  docker exec -i "$DB" psql -U postgres -q -v ON_ERROR_STOP=1 --single-transaction \
+    < "$WURZEL/scripts/lokale-supabase/testbestand-lokal.sql" >/dev/null || { echo "ABBRUCH Testbestand"; exit 2; }
+fi
+
 node "$WURZEL/scripts/lokale-supabase/sql-weiche.js" "$WEICHE_PORT" &
 WEICHE=$!
 SERVER=""
