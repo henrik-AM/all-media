@@ -51,6 +51,12 @@ const pruefe = (name, bedingung, zusatz = '') => {
 };
 
 async function main() {
+  if (process.env.PRUEF_ZIEL === 'lokal') {
+    // Die Schalter stehen im Live-Dashboard, nicht in der lokalen Supabase (config.jsonc).
+    console.log('UEBERSPRUNGEN — lokale Supabase: Auth-Schalter gibt es nur live.');
+    console.log('Der Lauf hat nichts geprueft. Live (nur lesend): SUPABASE_TOKEN=… npm run test:auth');
+    process.exit(0);
+  }
   const token = process.env.SUPABASE_TOKEN;
   if (!token || !PROJEKT) {
     console.log('UEBERSPRUNGEN — ohne SUPABASE_TOKEN sind die Auth-Schalter nicht lesbar.');
