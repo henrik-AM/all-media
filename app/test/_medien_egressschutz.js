@@ -61,7 +61,9 @@ function bunnyHost(host) {
   const konfiguriert = pullHost && URL.parse(
     pullHost.includes('://') ? pullHost : `https://${pullHost}`
   )?.hostname.toLowerCase().replace(/\.$/, '');
-  return normalisiert.endsWith('.b-cdn.net') || normalisiert === konfiguriert;
+  // Eigener Medien-Host seit 10.12.2026 (Welle 3): Render liefert über ihn aus,
+  // auch wenn der Prüfprozess BUNNY_PULL_HOST nicht in der Umgebung hat.
+  return normalisiert.endsWith('.b-cdn.net') || normalisiert === 'medien.all-media.app' || normalisiert === konfiguriert;
 }
 
 function cloudMedium(adresse) {
