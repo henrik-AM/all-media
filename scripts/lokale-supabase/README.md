@@ -45,7 +45,7 @@ Adresse kein `*.supabase.co` ist. Ohne die Umgebungsnamen verhält sich alles wi
 Rot, Ursachen:
 - **Dateien ≠ live:** Trigger-Funktionen aus Schema 44 (`mitteilung_bei_like`, `_folgen`, `_beitritt` …) haben lokal EXECUTE für PUBLIC.
   `alter default privileges in schema …` (23/37) nimmt das globale PUBLIC-Recht nicht weg; live wurde es offenbar von Hand entzogen, ohne Schemadatei.
-- „Öffentlicher Community beitreten“ 42501 und die Eltern-Anfragen: Testbestand fehlt (Testkonten ohne Telefonnummer, keine Beispiel-Communitys) — Plan Schritt 5.
+- „Öffentlicher Community beitreten“ 42501 und die Eltern-Anfragen: vermutlich fehlender Testbestand (ungeprüft) (Testkonten ohne Telefonnummer, keine Beispiel-Communitys) — Plan Schritt 5.
 
 ## Geprüft (10.12.)
 
