@@ -62,8 +62,8 @@ if [ "${OHNE_SERVER:-}" != 1 ]; then
   mkdir -p "$WURZEL/pruefstand/lokale-supabase"
   (cd "$WURZEL/web" && PORT="$SERVER_PORT" exec node server/lokal.js) > "$WURZEL/pruefstand/lokale-supabase/server.log" 2>&1 &
   SERVER=$!
-  for _ in $(seq 1 60); do curl -sf -o /dev/null "http://localhost:$SERVER_PORT/api/config" && break; sleep 0.5; done
-  KONF="$(curl -sf "http://localhost:$SERVER_PORT/api/config" || true)"
+  for _ in $(seq 1 60); do curl -sf -o /dev/null "http://localhost:$SERVER_PORT/api/konfiguration" && break; sleep 0.5; done
+  KONF="$(curl -sf "http://localhost:$SERVER_PORT/api/konfiguration" || true)"
   case "$KONF" in *"\"supabaseUrl\":\"$URL\""*) ;; *) echo "ABBRUCH Server auf $SERVER_PORT meldet nicht die lokale Supabase: ${KONF:0:120}"; exit 2 ;; esac
   export ZIEL="http://localhost:$SERVER_PORT/" AM_URL="http://localhost:$SERVER_PORT" BASIS="http://localhost:$SERVER_PORT"
   export BASE="http://localhost:$SERVER_PORT" PAKET9_BASIS="http://localhost:$SERVER_PORT"
