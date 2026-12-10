@@ -36,10 +36,12 @@ Adresse kein `*.supabase.co` ist. Ohne die Umgebungsnamen verhält sich alles wi
 - `pruefen-lokal.sh test:<lauf>` startet Weiche + Website-Server (Claude 3200/54399, Codex `KI_NAME=codex` 3300/54398; 3000 nie),
   `pruefen-lokal.sh -- <befehl>` für freie Befehle in `app/`. Vor `test:alles` spielt es `testbestand-lokal.sql` neu ein.
 
-**test:alles lokal: 4355/4356, 133/135 Läufe grün** (alles-6, 10.12.).
+**test:alles lokal nach frischem Einspielen (HEAD, alles-7, 10.12.): 4324/4325, 131/135 Läufe grün.**
+Vorher am handgepflegten Stand (alles-6) 133/135. In alles-7 zusätzlich rot, einzeln grün (Wackler im Gesamtlauf):
+`e16-4-sicherheit` (Zeitüberschreitung `code_koppeln`; einzeln 2× 73/73), `aktionen` (Teilen: Startbeitrag null; einzeln grün).
 - `auth`: lokal bewusst übersprungen — die Schalter stehen nur im Live-Dashboard (live: `SUPABASE_TOKEN=… npm run test:auth`, liest nur).
 - `kasten8` 8.2 „Ort antippen öffnet die Standortseite“: Beitrag …013 trägt `location = 'Köln'`, `places` kennt nur „Rheinpark Köln“ (ort „Rheinpark“) —
-  **live gleich** (nur lesend geprüft), also kein Lokalfehler. Bestand oder Suche nach Ort anpassen: eigener Auftrag.
+  Bestand **live gleich** (nur lesend geprüft); ob der Lauf live ebenso rot ist, ist ungeprüft. Bestand oder Ortssuche anpassen: eigener Auftrag.
 
 ### Was lokal vom Live-Katalog abweicht (bewusst)
 
