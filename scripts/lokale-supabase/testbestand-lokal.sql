@@ -28,3 +28,13 @@ on conflict (id) do nothing;
 insert into public.community_members (community_id, user_id)
 select 'b0ca1000-0000-4000-8000-000000000001', p.id from public.profiles p where p.handle = '@elif'
 on conflict do nothing;
+
+-- Mitteilungen, die beim Einspielen (Beispielbestand der Schemadateien) für Pool-Konten entstehen.
+-- test:alles bricht sonst ab („alte Testmitteilungen ohne Laufjournal“, _lauf_mitteilungen.js).
+delete from public.notifications
+ where actor_id in (select id from auth.users where email in ('all.media.prueflauf@web.de','test@all-media.app',
+         'prueflauf2@all-media.app','test2@all-media.app','prueflauf3@all-media.app','test3@all-media.app',
+         'prueflauf4@all-media.app','test4@all-media.app'))
+    or user_id  in (select id from auth.users where email in ('all.media.prueflauf@web.de','test@all-media.app',
+         'prueflauf2@all-media.app','test2@all-media.app','prueflauf3@all-media.app','test3@all-media.app',
+         'prueflauf4@all-media.app','test4@all-media.app'));
