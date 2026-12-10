@@ -38,3 +38,16 @@ delete from public.notifications
     or user_id  in (select id from auth.users where email in ('all.media.prueflauf@web.de','test@all-media.app',
          'prueflauf2@all-media.app','test2@all-media.app','prueflauf3@all-media.app','test3@all-media.app',
          'prueflauf4@all-media.app','test4@all-media.app'));
+
+-- Zustimmungen der Pool-Konten wie live (dort per Nachtrag, 4 Zeilen je Konto).
+-- Ohne sie zeigt die Seite nach der Anmeldung nur „Unsere Bedingungen“, und
+-- jeder Browser-Lauf findet keine Navigation (smoke, feedback, … rot).
+insert into public.einwilligungen (user_id, dokument, version, pruefsumme, art, durch, quelle)
+select u.id, f.dokument, f.version, f.pruefsumme, f.art, u.id, 'nachtrag'
+  from auth.users u
+ cross join public.rechtstext_fassungen f
+ where u.email in ('all.media.prueflauf@web.de','test@all-media.app',
+                   'prueflauf2@all-media.app','test2@all-media.app','prueflauf3@all-media.app','test3@all-media.app',
+                   'prueflauf4@all-media.app','test4@all-media.app')
+   and not exists (select 1 from public.einwilligungen e
+                    where e.user_id = u.id and e.dokument = f.dokument and e.version = f.version);

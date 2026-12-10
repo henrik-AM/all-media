@@ -73,5 +73,11 @@ if [ "${OHNE_SERVER:-}" != 1 ]; then
   echo "Website-Server lokal: http://localhost:$SERVER_PORT (PID $SERVER)"
 fi
 
-echo "Prüflauf $SKRIPT gegen $URL (lokal)"
-cd "$WURZEL/app" && npm run "$SKRIPT"
+if [ "$SKRIPT" = "--" ]; then
+  # Freier Befehl in app/, z. B. pruefen-lokal.sh -- node test/smoke.js
+  shift; echo "Befehl $* gegen $URL (lokal)"
+  cd "$WURZEL/app" && "$@"
+else
+  echo "Prüflauf $SKRIPT gegen $URL (lokal)"
+  cd "$WURZEL/app" && npm run "$SKRIPT"
+fi
