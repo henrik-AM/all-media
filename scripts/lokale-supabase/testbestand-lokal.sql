@@ -3,18 +3,18 @@
 --
 -- Benutzernamen wie live (@prueflauf statt des aus der Mail abgeleiteten @all.media.prueflauf).
 -- Telefonnummern: test:minderjaehrig fragt den Elternteil (Pool-Partner) per Nummer an.
--- Live tragen die Pool-Konten am 10.12.2026 KEINE Nummer (Katalogabgleich) — dort ist der
--- Lauf damit vermutlich ebenfalls rot. Lokal erfundene, eindeutige Nummern (+49 151 0000000n).
+-- Nummern aus app/test/_kontenpool.js (pruefTelefon/partnerTelefon): chatanfrage, storys,
+-- storyvideos suchen das Testkonto per finde_per_nummer(KONTENPOOL.partnerTelefon).
 update public.profiles p set handle = v.handle, phone = v.phone
   from (values
-    ('62616c1d-82e2-4ee4-aab9-950e40e438a4'::uuid, '@prueflauf',  '+49 15100000001'),
-    ('3baafacd-bbdb-40fb-8ef4-a4e365ae00c4'::uuid, '@test',       '+49 15100000002'),
-    ('5102dc2b-760a-4eab-bfd6-52aad76a62e4'::uuid, '@prueflauf2', '+49 15100000003'),
-    ('cf188d34-1c06-4032-baaa-fddc1962f1e5'::uuid, '@test2',      '+49 15100000004'),
-    ('96b4bed8-ef40-4008-a234-9dd9980157cd'::uuid, '@prueflauf3', '+49 15100000005'),
-    ('53f6c454-c64d-4c36-900f-199acf22cd71'::uuid, '@test3',      '+49 15100000006'),
-    ('ccafa28b-a34c-458c-87e1-bc1867d15811'::uuid, '@prueflauf4', '+49 15100000007'),
-    ('a97dd738-9f60-4a17-83ae-348d1d187858'::uuid, '@test4',      '+49 15100000008')
+    ('62616c1d-82e2-4ee4-aab9-950e40e438a4'::uuid, '@prueflauf',  '+49 151 9900110'),
+    ('3baafacd-bbdb-40fb-8ef4-a4e365ae00c4'::uuid, '@test',       '+49 151 9990001'),
+    ('5102dc2b-760a-4eab-bfd6-52aad76a62e4'::uuid, '@prueflauf2', '+49 1550 0000221'),
+    ('cf188d34-1c06-4032-baaa-fddc1962f1e5'::uuid, '@test2',      '+49 1550 0000222'),
+    ('96b4bed8-ef40-4008-a234-9dd9980157cd'::uuid, '@prueflauf3', '+49 1550 0000231'),
+    ('53f6c454-c64d-4c36-900f-199acf22cd71'::uuid, '@test3',      '+49 1550 0000232'),
+    ('ccafa28b-a34c-458c-87e1-bc1867d15811'::uuid, '@prueflauf4', '+49 1550 0000241'),
+    ('a97dd738-9f60-4a17-83ae-348d1d187858'::uuid, '@test4',      '+49 1550 0000242')
   ) as v(id, handle, phone)
  where p.id = v.id;
 
