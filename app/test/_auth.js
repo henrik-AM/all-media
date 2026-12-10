@@ -166,9 +166,11 @@ async function main() {
   pruefe(
     'Eigener Mailversand nur zusammen mit CAPTCHA',
     !eigenerVersand || captchaAn,
-    eigenerVersand
-      ? 'SMTP ist eingerichtet — ab jetzt kann sich jeder registrieren, CAPTCHA fehlt'
-      : 'kein eigener SMTP, fremde Adressen werden ohnehin abgewiesen'
+    !eigenerVersand
+      ? 'kein eigener SMTP, fremde Adressen werden ohnehin abgewiesen'
+      : captchaAn
+        ? `SMTP ist eingerichtet (${k.smtp_host}), CAPTCHA ist an`
+        : 'SMTP ist eingerichtet — ab jetzt kann sich jeder registrieren, CAPTCHA fehlt'
   );
 
   console.log(`\n${gesamt - fehler} von ${gesamt} Pruefungen bestanden`);
