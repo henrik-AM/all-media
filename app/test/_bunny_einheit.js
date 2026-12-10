@@ -342,7 +342,7 @@ async function main() {
 
   console.log('\n10. Zentraler Signierweg (Leserechte vor jeder Unterschrift)');
   pruefe('Adapter exportiert keinen zweiten Listen-Signierweg', !bunny.signiereMedien && !Bunny.signiereMedien);
-  const dauer = (p) => `https://ijztosbjfybdgotpdixw.supabase.co/storage/v1/object/public/media/${p}`;
+  const dauer = (p) => `${require('../../web/server/supabase').supabaseUrl}/storage/v1/object/public/media/${p}`; // wie medien.js (lokal: SUPABASE_URL)
   const daten = { posts: [{ media_url: dauer('stories/clip.mp4'), text: 'hallo' }, { media_url: dauer('ptt/ton.m4a') }], fremd: 'https://anderswo.de/x.jpg' };
   const Medien=require('../../web/server/medien');
   const altSignatur=Bunny.signierteAdresse,altZone=process.env.BUNNY_STORAGE_ZONE;

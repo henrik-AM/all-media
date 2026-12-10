@@ -51,3 +51,14 @@ select u.id, f.dokument, f.version, f.pruefsumme, f.art, u.id, 'nachtrag'
                    'prueflauf4@all-media.app','test4@all-media.app')
    and not exists (select 1 from public.einwilligungen e
                     where e.user_id = u.id and e.dokument = f.dokument and e.version = f.version);
+
+-- Ein „echtes“ Konto (kein Testkonto, kein demo): test:vorschlaege Teil B, Prüfung 10, sucht
+-- eins und prüft, dass seine Vorschläge keine Testwelt zeigen. Lokal erfunden, ohne Passwort.
+insert into auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
+                        raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
+values ('00000000-0000-0000-0000-000000000000', 'ec470000-0000-4000-8000-000000000001', 'authenticated',
+        'authenticated', 'echt.lokal@example.invalid', '', now(),
+        '{"provider":"email","providers":["email"]}', '{}', now(), now())
+on conflict (id) do nothing;
+update public.profiles set handle = '@echtlokal', name = 'Echt Lokal', demo = false
+ where id = 'ec470000-0000-4000-8000-000000000001';

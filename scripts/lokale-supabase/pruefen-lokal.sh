@@ -71,7 +71,7 @@ for _ in 1 2 3 4 5 6 7 8 9 10; do curl -s -o /dev/null "http://127.0.0.1:$WEICHE
 if [ "${OHNE_SERVER:-}" != 1 ]; then
   if lsof -nP -tiTCP:"$SERVER_PORT" -sTCP:LISTEN >/dev/null; then echo "ABBRUCH Port $SERVER_PORT ist belegt"; exit 2; fi
   mkdir -p "$WURZEL/pruefstand/lokale-supabase"
-  (cd "$WURZEL/web" && PORT="$SERVER_PORT" exec node server/lokal.js) > "$WURZEL/pruefstand/lokale-supabase/server.log" 2>&1 &
+  (cd "$WURZEL/web" && PORT="$SERVER_PORT" API_BREMSE_MAX=3000 exec node server/lokal.js) > "$WURZEL/pruefstand/lokale-supabase/server.log" 2>&1 &
   SERVER=$!
   for _ in $(seq 1 60); do curl -sf -o /dev/null "http://localhost:$SERVER_PORT/api/konfiguration" && break; sleep 0.5; done
   KONF="$(curl -sf "http://localhost:$SERVER_PORT/api/konfiguration" || true)"

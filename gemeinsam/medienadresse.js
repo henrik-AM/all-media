@@ -84,7 +84,8 @@
   function gespeichert(wert, ordner, basis) {
     if (typeof wert !== 'string') return false;
     var liste = ordner == null ? null : [].concat(ordner);
-    var t = /^(https:\/\/[^\/?#]+)\/storage\/v1\/object\/public\/media\/([a-z]+)\/([A-Za-z0-9._-]+)$/.exec(wert);
+    // http nur für die lokale Supabase (127.0.0.1/localhost); der Host muss ohnehin `basis` sein.
+    var t = /^(https:\/\/[^\/?#]+|http:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?)\/storage\/v1\/object\/public\/media\/([a-z]+)\/([A-Za-z0-9._-]+)$/.exec(wert);
     if (!t) return false;
     if (t[1].toLowerCase() !== basisVon(basis) || t[1] !== t[1].toLowerCase()) return false;
     if (liste && liste.indexOf(t[2]) === -1) return false;
