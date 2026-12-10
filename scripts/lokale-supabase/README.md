@@ -27,38 +27,39 @@ In `app/test/` lesen jetzt alle Aufrufe der Verwaltungs-API die Basis aus `SUPAB
 (Standard weiter `https://api.supabase.com`), und `SUPABASE_PROJEKT` dient als Rückfall, wenn die
 Adresse kein `*.supabase.co` ist. Ohne die Umgebungsnamen verhält sich alles wie vorher.
 
-## Stand 10.12.2026, mittags
+## Stand 10.12.2026, abends
 
-- Supabase-CLI 3.6.0, Colima, `supabase start` (Postgres 17.12). `supabase/config.jsonc` aus `supabase init`.
-- `einspielen.js --frisch`: **144/144**. Fünf Dateien laufen live außer Reihe und werden nachgeholt:
-  23→nach 30, 92→nach 102, 94→nach 95, 97→nach 102, 99→nach 103.
+- Supabase-CLI 3.6.0, Colima (6 GB), `supabase start` (Postgres 17.12). `supabase/config.jsonc` aus `supabase init`, dazu TOTP-MFA an (test:e16-4-sicherheit).
+- `einspielen.js --frisch`: 144 Schemadateien + `live-angleich.sql` + `testbestand-lokal.sql` + `lokal-medien.sql` + `medien-lokal.js`.
+  Fünf Dateien laufen live außer Reihe und werden nachgeholt: 23→nach 30, 92→nach 102, 94→nach 95, 97→nach 102, 99→nach 103.
 - Vor Schema 7 legt das Skript die 8 Pool-Konten mit **denselben IDs wie live** an (`_kontenpool.js`), Passwörter aus `app/.env.local` des Hauptordners.
-- `pruefen-lokal.sh` schreibt `app/.env.local` des Worktrees nur mit lokaler Adresse; Belegungsprüfung entfällt nur bei `PRUEF_ZIEL=lokal` + localhost.
+- `pruefen-lokal.sh test:<lauf>` startet Weiche + Website-Server (Claude 3200/54399, Codex `KI_NAME=codex` 3300/54398; 3000 nie),
+  `pruefen-lokal.sh -- <befehl>` für freie Befehle in `app/`. Vor `test:alles` spielt es `testbestand-lokal.sql` neu ein.
 
-| Lauf (lokal) | Ergebnis |
+**test:alles lokal: 4355/4356, 133/135 Läufe grün** (alles-6, 10.12.).
+- `auth`: lokal bewusst übersprungen — die Schalter stehen nur im Live-Dashboard (live: `SUPABASE_TOKEN=… npm run test:auth`, liest nur).
+- `kasten8` 8.2 „Ort antippen öffnet die Standortseite“: Beitrag …013 trägt `location = 'Köln'`, `places` kennt nur „Rheinpark Köln“ (ort „Rheinpark“) —
+  **live gleich** (nur lesend geprüft), also kein Lokalfehler. Bestand oder Suche nach Ort anpassen: eigener Auftrag.
+
+### Was lokal vom Live-Katalog abweicht (bewusst)
+
+| Datei | Warum |
 |---|---|
-| test:rechte | 334/334 |
-| test:datenbank | grün |
-| test:angriffe | 58/60 |
-| test:minderjaehrig | 10 rot |
+| `live-angleich.sql` | Live-Stand ohne Schemadatei: EXECUTE-Entzug Mitteilungs-Auslöser, zwei entfernte Regeln, ein entfernter Auslöser, `starter_inhalte()` |
+| `testbestand-lokal.sql` | Pool-Handles, Telefonnummern aus `_kontenpool.js`, Zustimmungen (`einwilligungen`), Community „Laufen lokal“, Mitteilungen der Pool-Konten weg, erfundenes „echtes“ Konto `@echtlokal` |
+| `lokal-medien.sql` | `medien_adresse()`/`medien_adresse_gueltig()` mit `http://127.0.0.1:54321`, Bestandsadressen umgeschrieben |
+| `medien-lokal.js` | Platzhalter (graues PNG / `app/test/ersatzmedien`) für jede Medienadresse im Bestand; kein Download aus der Cloud |
 
-Rot, Ursachen:
-- **Dateien ≠ live:** Trigger-Funktionen aus Schema 44 (`mitteilung_bei_like`, `_folgen`, `_beitritt` …) haben lokal EXECUTE für PUBLIC.
-  `alter default privileges in schema …` (23/37) nimmt das globale PUBLIC-Recht nicht weg; live wurde es offenbar von Hand entzogen, ohne Schemadatei.
-- „Öffentlicher Community beitreten“ 42501 und die Eltern-Anfragen: vermutlich fehlender Testbestand (ungeprüft) (Testkonten ohne Telefonnummer, keine Beispiel-Communitys) — Plan Schritt 5.
+Katalogvergleich (`katalog-vergleich.sh`): Rest-Abweichungen nur aus ungemergten Codex-Zweigen (Schema 157/158, `kontaktnummer_setzen`), pg_cron, Vault-Version, dazu die beiden Medienfunktionen oben.
 
-## Geprüft (10.12.)
+### Änderungen außerhalb `scripts/` (wirken nur lokal)
 
-- Weiche gegen eine Attrappe: Zeilen → 201, Fehler → 400 `{message}`, `config/auth` → 501, Live-Adresse → Abbruch.
-- `einspielen.js` ohne Docker → Abbruch mit Hinweis; Reihenfolge 144 Dateien (Basis, 2, 3 … 156).
-- Syntax aller geänderten Prüfdateien (`node --check`).
+- `app/test/*`: Verwaltungs-API über `SUPABASE_API_BASIS`, `SUPABASE_PROJEKT` als Rückfall; `_ki_belegung.js` ohne Belegung nur bei `PRUEF_ZIEL=lokal` + localhost; `_auth.js` überspringt lokal; `_bunny_einheit.js` Basis aus `SUPABASE_URL`.
+- `web/server/app.js`: CSP `ws://` für http-Supabase; API-Bremse über `API_BREMSE_MAX` (Standard 300, lokal 3000).
+- `gemeinsam/medienadresse.js`: `gespeichert()` nimmt zusätzlich `http://127.0.0.1|localhost` — nur, wenn das auch die eigene Basis ist.
 
 ## Offen
 
-1. CLI installieren, `supabase start`, erster Einspiellauf; Fehlschläge auswerten (28 Dateien berühren `auth.users`, `storage.buckets` oder nennen das Live-Projekt).
-2. Ungeprüft: Route `/pg/query` und Fehlerform von postgres-meta in der lokalen Supabase; Schlüsselnamen in `supabase status -o env` (PUBLISHABLE/SECRET oder ANON/SERVICE_ROLE — beide abgefangen).
-3. Läufe über den Website-Server (Port 3000/Kontenpool): Server lädt `web/.env.local` → Live. Lokaler Serverstart mit lokaler Umgebung fehlt noch; solche Läufe nicht mit `pruefen-lokal.sh` starten.
-4. `test:auth` liest Auth-Einstellungen über `/config/auth` — lokal gibt es das nicht (Weiche 501); Ersatz über `supabase/config.toml`.
-5. Testkonten/Kontenpool, Buckets, Captcha-Umgehung, Mails (Inbucket/Mailpit), Realtime-Tagesablage, Bunny (Plan Schritt 5).
-6. Danach `test:alles` lokal; Regel für beide KIs und Skill `neues-schema` (Plan Schritte 7–8) erst nach grünem Lauf.
-7. Lokales Abbild entsteht aus den Dateien, nicht aus Live. Abweichungen (z. B. „live zusätzlich“ in SUPABASE_REIHENFOLGE.md, Schema 146) sind möglich; Gegenprobe per `test:schema`.
+1. Merge nach `main` erst nach Henriks Ja.
+2. Captcha, Mails (Mailpit), Realtime-Tagesablage, echte Bunny-Uploads: lokal nicht nachgebaut; die Läufe sind trotzdem grün (Prüfbrowser-Ersatz).
+3. Neues Schema: lokal mit `einspielen.js --frisch` nachziehen, `katalog-vergleich.sh` (Skill `neues-schema`, Schritt 4.4).
