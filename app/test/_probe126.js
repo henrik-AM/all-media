@@ -36,7 +36,7 @@ const pruefe = (name, wahr, zusatz = '') => {
 };
 
 async function sql(text) {
-  const r = await fetch(`https://api.supabase.com/v1/projects/${PROJEKT}/database/query`, {
+  const r = await fetch(`${process.env.SUPABASE_API_BASIS || 'https://api.supabase.com'}/v1/projects/${PROJEKT}/database/query`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${process.env.SUPABASE_TOKEN}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ query: text }),

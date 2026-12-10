@@ -215,7 +215,7 @@ do $$ begin raise exception 'ERG %', current_setting('probe.erg', true); end $$;
 (async () => {
   // \\gset ist psql, nicht SQL — die Zeile wird entfernt.
   const text = sql.replace(/^select count\(\*\) from public\.entsperrcodes where user_id = '[^']+' \\gset\n/m, '');
-  const antwort = await fetch(`https://api.supabase.com/v1/projects/${PROJEKT}/database/query`, {
+  const antwort = await fetch(`${process.env.SUPABASE_API_BASIS || 'https://api.supabase.com'}/v1/projects/${PROJEKT}/database/query`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${TOKEN}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ query: text }),

@@ -30,7 +30,7 @@ const wert = (name) => (UMGEBUNG.match(new RegExp('^' + name + '=(.*)$', 'm')) |
 
 const URL = process.env.SUPABASE_URL || wert('EXPO_PUBLIC_SUPABASE_URL');
 const KEY = process.env.SUPABASE_ANON_KEY || wert('EXPO_PUBLIC_SUPABASE_ANON_KEY');
-const PROJEKT = (URL.match(/https:\/\/([a-z0-9]+)\.supabase\.co/) || [])[1] || '';
+const PROJEKT = (URL.match(/https:\/\/([a-z0-9]+)\.supabase\.co/) || [])[1] || process.env.SUPABASE_PROJEKT || '';
 
 // Das Testkonto aus SUPABASE_SCHEMA_7_testkonto.sql.
 const KONTO = { email: KONTENPOOL.partner, passwort: TESTKONTO_PASS };
@@ -75,7 +75,7 @@ async function zaehlerLeeren(nutzerId) {
   const token = process.env.SUPABASE_TOKEN;
   if (!token || !PROJEKT) return false;
 
-  const antwort = await fetch(`https://api.supabase.com/v1/projects/${PROJEKT}/database/query`, {
+  const antwort = await fetch(`${process.env.SUPABASE_API_BASIS || 'https://api.supabase.com'}/v1/projects/${PROJEKT}/database/query`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({

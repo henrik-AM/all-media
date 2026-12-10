@@ -170,7 +170,7 @@ async function zurueckstellen() {
 // ------------------------------------------------------ Management-API ---
 async function sql(abfrage) {
   const r = await mitFrist(
-    fetch(`https://api.supabase.com/v1/projects/${PROJEKT}/database/query`, {
+    fetch(`${process.env.SUPABASE_API_BASIS || 'https://api.supabase.com'}/v1/projects/${PROJEKT}/database/query`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${TOKEN}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ query: abfrage }),

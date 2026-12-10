@@ -51,7 +51,7 @@ async function frage(sql, { erwarteterFehler } = {}) {
   const { token, projekt, konto } = umgebung();
   if (!token || !projekt) return null;
 
-  const antwort = await fetch(`https://api.supabase.com/v1/projects/${projekt}/database/query`, {
+  const antwort = await fetch(`${process.env.SUPABASE_API_BASIS || 'https://api.supabase.com'}/v1/projects/${projekt}/database/query`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ query: sql.replaceAll('$KONTO', `'${konto.replace(/'/g, "''")}'`) }),
@@ -76,7 +76,7 @@ function umgebung() {
     process.env.SUPABASE_URL || (inhalt.match(/^EXPO_PUBLIC_SUPABASE_URL=(.*)$/m) || [])[1] || '';
   return {
     token: process.env.SUPABASE_TOKEN,
-    projekt: (url.match(/https:\/\/([a-z0-9]+)\.supabase\.co/) || [])[1] || '',
+    projekt: (url.match(/https:\/\/([a-z0-9]+)\.supabase\.co/) || [])[1] || process.env.SUPABASE_PROJEKT || '',
     konto: nurTestkonto(process.env.AM_TEST_MAIL || 'all.media.prueflauf@web.de'),
   };
 }

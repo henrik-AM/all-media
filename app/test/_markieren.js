@@ -94,7 +94,7 @@ async function teilMinderjaehrig(a, b) {
     perform set_config('request.jwt.claims', json_build_object('sub', '${uid}', 'role', 'authenticated')::text, true);
     set local role authenticated;`;
   const suche = sqlWert(b.handle.slice(1, 5));
-  const r = await fetch(`https://api.supabase.com/v1/projects/${PROJEKT}/database/query`, {
+  const r = await fetch(`${process.env.SUPABASE_API_BASIS || 'https://api.supabase.com'}/v1/projects/${PROJEKT}/database/query`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${process.env.SUPABASE_TOKEN}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ query: `begin;
@@ -131,7 +131,7 @@ async function teilMinderjaehrig(a, b) {
   pruefe('@-Liste: B auch über die freie Suche', JSON.stringify(erg.suche) === '["suche"]', JSON.stringify(erg.suche));
   pruefe('Story-Liste: B auch über die freie Suche', erg.story_suche === true);
   pruefe('@-Liste: B, sobald A ihm folgt (Nähe)', JSON.stringify(erg.nah) === '["nah"]', JSON.stringify(erg.nah));
-  const [{ n } = {}] = JSON.parse((await (await fetch(`https://api.supabase.com/v1/projects/${PROJEKT}/database/query`, {
+  const [{ n } = {}] = JSON.parse((await (await fetch(`${process.env.SUPABASE_API_BASIS || 'https://api.supabase.com'}/v1/projects/${PROJEKT}/database/query`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${process.env.SUPABASE_TOKEN}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ query: `select count(*)::int as n from public.posts where user_id = '${a.id}' and description = 'Prüflauf ' || ${sqlWert(b.handle)}` }),
@@ -313,7 +313,7 @@ async function teilDatenbank(a, b) {
       if (bereich === 'messenger') {
         if (!process.env.SUPABASE_TOKEN) eMb = { message: 'Messenger-Teil braucht SUPABASE_TOKEN' };
         else {
-          const r = await fetch(`https://api.supabase.com/v1/projects/${PROJEKT}/database/query`, {
+          const r = await fetch(`${process.env.SUPABASE_API_BASIS || 'https://api.supabase.com'}/v1/projects/${PROJEKT}/database/query`, {
             method: 'POST',
             headers: { Authorization: `Bearer ${process.env.SUPABASE_TOKEN}`, 'Content-Type': 'application/json' },
             body: JSON.stringify({ query: `insert into public.chat_members (chat_id, user_id)

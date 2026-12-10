@@ -138,9 +138,9 @@ const SPALTEN = 'id, anbieter, anzeigename, letzte4, ablauf_monat, ablauf_jahr, 
 
 async function sqlFrage(sql) {
   const token = process.env.SUPABASE_TOKEN;
-  const projekt = (URL.match(/https:\/\/([a-z0-9]+)\.supabase\.co/) || [])[1];
+  const projekt = (URL.match(/https:\/\/([a-z0-9]+)\.supabase\.co/) || [])[1] || process.env.SUPABASE_PROJEKT;
   if (!token || !projekt) return null;
-  const r = await fetch(`https://api.supabase.com/v1/projects/${projekt}/database/query`, {
+  const r = await fetch(`${process.env.SUPABASE_API_BASIS || 'https://api.supabase.com'}/v1/projects/${projekt}/database/query`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ query: sql }),

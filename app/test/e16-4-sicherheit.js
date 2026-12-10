@@ -247,7 +247,7 @@ async function teilC() {
   const offen = [];
 
   if (process.env.SUPABASE_TOKEN) {
-    const r = await fetch('https://api.supabase.com/v1/projects/ijztosbjfybdgotpdixw/database/query', {
+    const r = await fetch(`${process.env.SUPABASE_API_BASIS || 'https://api.supabase.com'}/v1/projects/ijztosbjfybdgotpdixw/database/query`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${process.env.SUPABASE_TOKEN}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ query: "select (select rolconfig::text from pg_roles where rolname='authenticator') cfg, pg_get_functiondef('public.konto_freigegeben()'::regprocedure) kf" }),

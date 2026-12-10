@@ -161,7 +161,7 @@ if(process.env.AF_PROBE_SQL){fs.writeFileSync(process.env.AF_PROBE_SQL,sql);proc
 (async()=>{
  const token=process.env.SUPABASE_TOKEN;if(!token)throw Error('SUPABASE_TOKEN fehlt');
  const env=fs.readFileSync(path.join(root,'app/.env.local'),'utf8'),ref=env.match(/https:\/\/([a-z0-9]+)\.supabase\.co/)?.[1];
- const query=async query=>{const r=await fetch(`https://api.supabase.com/v1/projects/${ref}/database/query`,{method:'POST',headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json'},body:JSON.stringify({query}),signal:AbortSignal.timeout(60000)});return r.json();};
+ const query=async query=>{const r=await fetch(`${process.env.SUPABASE_API_BASIS || 'https://api.supabase.com'}/v1/projects/${ref}/database/query`,{method:'POST',headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json'},body:JSON.stringify({query}),signal:AbortSignal.timeout(60000)});return r.json();};
  const r=await query(sql),s=JSON.stringify(r),match=s.match(/AF_ROLLBACK_ERG:([^"\\]*)/);
  if(!match){console.error(s.slice(0,2000));process.exitCode=1;return;}
  const ok=new Set(match[1].split('|'));for(const c of checks)console.log(`${ok.has(c)?'OK':'FEHL'} ${c}`);

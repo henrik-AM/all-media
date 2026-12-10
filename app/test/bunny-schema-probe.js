@@ -89,7 +89,7 @@ if(process.env.BUNNY_PROBE_SQL){fs.writeFileSync(process.env.BUNNY_PROBE_SQL,sql
 (async()=>{
  const token=process.env.SUPABASE_TOKEN;if(!token)throw Error('SUPABASE_TOKEN fehlt');
  const env=fs.readFileSync(path.join(root,'app/.env.local'),'utf8'),ref=env.match(/https:\/\/([a-z0-9]+)\.supabase\.co/)?.[1];if(!ref)throw Error('Projektkennung fehlt');
- const query=async query=>{const r=await fetch(`https://api.supabase.com/v1/projects/${ref}/database/query`,{method:'POST',headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json'},body:JSON.stringify({query}),signal:AbortSignal.timeout(60000)});return r.json();};
+ const query=async query=>{const r=await fetch(`${process.env.SUPABASE_API_BASIS || 'https://api.supabase.com'}/v1/projects/${ref}/database/query`,{method:'POST',headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json'},body:JSON.stringify({query}),signal:AbortSignal.timeout(60000)});return r.json();};
  const result=await query(sql),text=JSON.stringify(result),match=text.match(/BUNNY_ROLLBACK_ERG:([^"\\]*)/);
  // Auch bei SQL-Fehlern anschließend unabhängig nachsehen.
  const nach=await query(`select (select count(*) from auth.users where id in ('${A}','${B}','${C}','${W}')) as konten,to_regclass('public.medien_objekte') as tabelle,exists(select 1 from information_schema.columns where table_schema='public' and table_name='posts' and column_name='medien') as spalte`);

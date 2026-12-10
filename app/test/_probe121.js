@@ -45,7 +45,7 @@ async function frage(sql) {
   const url = (env.match(/^EXPO_PUBLIC_SUPABASE_URL=(.*)$/m) || [])[1] || '';
   const projekt = process.env.SUPABASE_PROJEKT || url.replace(/^https:\/\//, '').split('.')[0];
   if (!process.env.SUPABASE_TOKEN || !projekt) throw new Error('SUPABASE_TOKEN/Projekt fehlt');
-  const a = await fetch(`https://api.supabase.com/v1/projects/${projekt}/database/query`, {
+  const a = await fetch(`${process.env.SUPABASE_API_BASIS || 'https://api.supabase.com'}/v1/projects/${projekt}/database/query`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${process.env.SUPABASE_TOKEN}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ query: sql }),

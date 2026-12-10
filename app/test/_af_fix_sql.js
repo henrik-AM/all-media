@@ -16,7 +16,7 @@ async function ausfuehren(sql){require('./_ki_belegung').pruefeBelegung('supabas
  if(process.env.AF_FIX_SQL){fs.writeFileSync(process.env.AF_FIX_SQL,sql);return;}
  const token=process.env.SUPABASE_TOKEN;if(!token)throw Error('SUPABASE_TOKEN fehlt');
  const ref=fs.readFileSync(path.join(root,'app/.env.local'),'utf8').match(/https:\/\/([a-z0-9]+)\.supabase\.co/)?.[1];
- const query=async query=>{const r=await fetch(`https://api.supabase.com/v1/projects/${ref}/database/query`,{method:'POST',headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json'},body:JSON.stringify({query}),signal:AbortSignal.timeout(60000)});return r.json();};
+ const query=async query=>{const r=await fetch(`${process.env.SUPABASE_API_BASIS || 'https://api.supabase.com'}/v1/projects/${ref}/database/query`,{method:'POST',headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json'},body:JSON.stringify({query}),signal:AbortSignal.timeout(60000)});return r.json();};
  const result=JSON.stringify(await query(sql)),match=result.match(/AF_FIX_ROLLBACK:([^"\\]*)/);
  const ok=new Set(match?.[1].split('|')||[]);for(const c of checks)console.log(`${ok.has(c)?'OK':'FEHL'} ${c}`);
  if(!match)console.error(result.slice(0,1500));

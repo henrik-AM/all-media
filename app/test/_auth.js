@@ -35,7 +35,7 @@ const UMGEBUNG = fs.existsSync(path.join(__dirname, '..', '.env.local'))
 const wert = (name) => (UMGEBUNG.match(new RegExp('^' + name + '=(.*)$', 'm')) || [])[1] || '';
 
 const URL = process.env.SUPABASE_URL || wert('EXPO_PUBLIC_SUPABASE_URL');
-const PROJEKT = (URL.match(/https:\/\/([a-z0-9]+)\.supabase\.co/) || [])[1] || '';
+const PROJEKT = (URL.match(/https:\/\/([a-z0-9]+)\.supabase\.co/) || [])[1] || process.env.SUPABASE_PROJEKT || '';
 
 // Die Stellen, an denen sich App und Website anmelden, findet seit 19.11.2026
 // test/_captcha_clients.js selbst. Ist ein CAPTCHA aktiv, muss in jedem
@@ -58,7 +58,7 @@ async function main() {
     process.exit(0);
   }
 
-  const antwort = await fetch(`https://api.supabase.com/v1/projects/${PROJEKT}/config/auth`, {
+  const antwort = await fetch(`${process.env.SUPABASE_API_BASIS || 'https://api.supabase.com'}/v1/projects/${PROJEKT}/config/auth`, {
     headers: { Authorization: `Bearer ${token}` },
   });
   if (!antwort.ok) {
