@@ -64,6 +64,12 @@ function useStand() {
   return { offen: aktuell, ebenen };
 }
 
+/** Exakter Herkunftsvergleich, Pfad (falls geliefert) muss /captcha sein. Exportiert für den Offlinetest. */
+export function nachrichtVonCaptchaSeite(url: string, herkunft: string): boolean {
+  if (url === herkunft) return true;
+  return url === herkunft + '/captcha' || url.startsWith(herkunft + '/captcha?') || url.startsWith(herkunft + '/captcha#');
+}
+
 function Pruefung({ offen }: { offen: Offen }) {
   const herkunft = offen.adresse.replace(/^(https?:\/\/[^/]+).*$/, '$1');
 
@@ -76,8 +82,13 @@ function Pruefung({ offen }: { offen: Offen }) {
   };
 
   const empfangen = (e: WebViewMessageEvent) => {
-    // Nur Nachrichten von der eigenen /captcha-Seite.
-    if (!String(e.nativeEvent.url || '').startsWith(herkunft + '/captcha')) return;
+    // Nur Nachrichten von der eigenen /captcha-Seite. iOS und die alte
+    // Android-Bridge liefern die volle Seitenadresse; die moderne Android-Bridge
+    // (WebMessageListener, react-native-webview 14) nur die Herkunft ohne Pfad.
+    // Darum: genau die eigene Herkunft oder deren /captcha-Seite — nie ein
+    // Präfix wie „https://all-media.app.evil…“. Andere eigene Seiten kann diese
+    // Ansicht nicht laden (onShouldStartLoadWithRequest unten).
+    if (!nachrichtVonCaptchaSeite(String(e.nativeEvent.url || ''), herkunft)) return;
     let n: { art?: string; token?: string; grund?: string } = {};
     try {
       n = JSON.parse(e.nativeEvent.data);
