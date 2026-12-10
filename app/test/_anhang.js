@@ -97,18 +97,16 @@ require('./_fixtures').bereiteFixturesVor();
   /*
    * Kasten 28/6 (Henrik 28.09.2026, Website seit 11.10.2026): Das Plus ist ein
    * Raster runder Symbole mit Kurztexten. „Foto aufnehmen" sitzt als Kamera
-   * im Eingabefeld, GIF und Sticker hinter ihrem eigenen Knopf, Live-Standort
-   * ist bis zum eigenen Server ausgeblendet (6.4). Die alte Liste mit acht
-   * Punkten prüfte also einen Stand, den es nicht mehr gibt. Die Liste wird
-   * weiter vollständig geprüft, weil ein verschwundener Punkt sonst niemandem
-   * auffällt. Ausführlich: test/k28-anhaenge.js.
+   * im Eingabefeld, GIF und Sticker hinter ihrem eigenen Knopf. Im
+   * Messenger-Einzelchat ist auch der befristete Live-Standort verfügbar
+   * (E16-6 Nachlauf). Die vollständige Liste wird geprüft.
    */
   await pruefe('Das Plus zeigt alle Anhang-Arten', async () => {
     try {
       await page.click('#attach');
       await page.waitForSelector('[data-anhang]', { timeout: 3000 });
       const punkte = await page.$$eval('[data-anhang]', (els) => els.map((e) => e.textContent.trim()));
-      const soll = ['Galerie', 'Dokument', 'Standort', 'Standort anfragen', 'Kontakt'];
+      const soll = ['Galerie', 'Dokument', 'Standort', 'Live-Standort', 'Standort anfragen', 'Kontakt'];
       if (JSON.stringify(punkte) !== JSON.stringify(soll)) throw new Error(punkte.join(' | '));
     } finally {
       // Das Anhang-Menue schliesst wie das Neu-Menue: Tippen daneben. Das
