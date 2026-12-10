@@ -252,7 +252,8 @@ app.use(
     windowMs: 60 * 1000,
     // API_BREMSE_MAX nur für Prüfläufe gegen die lokale Supabase (pruefen-lokal.sh): dort
     // antwortet die Datenbank schneller, und Läufe wie sammlungen überschreiten 300/min.
-    max: Number(process.env.API_BREMSE_MAX) > 0 ? Number(process.env.API_BREMSE_MAX) : 300,
+    // Nur wirksam, wenn der Server auf eine Loopback-Supabase zeigt — in Produktion bleibt es bei 300.
+    max: Number(process.env.API_BREMSE_MAX) > 0 && /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(String(supabaseUrl || '')) ? Number(process.env.API_BREMSE_MAX) : 300,
     standardHeaders: true,
     legacyHeaders: false,
     message: { ok: false, error: 'Zu viele Anfragen. Bitte kurz warten.' },
