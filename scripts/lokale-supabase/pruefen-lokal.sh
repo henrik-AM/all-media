@@ -11,14 +11,17 @@
 # - SUPABASE_TOKEN wird durch einen Platzhalter ersetzt: ein übersehener Live-Weg scheitert mit 401
 # - startet die SQL-Weiche (sql-weiche.js) für die database/query-Aufrufe
 #
-# - startet den Website-Server dieses Worktrees auf SERVER_PORT (Standard 3300, nie 3000 — der gehört
+# - startet den Website-Server dieses Worktrees auf SERVER_PORT (Claude 3200, Codex 3300 — nach KI_NAME; nie 3000 — der gehört
 #   dem gemeinsamen Prüfserver) mit lokaler Supabase; ZIEL/AM_URL/BASIS/BASE zeigen darauf.
 #   Bunny bleibt wie bei Live-Prüfläufen (web/.env.local, Prüfpfad). OHNE_SERVER=1 lässt ihn weg.
 set -euo pipefail
 WURZEL="$(cd "$(dirname "$0")/../.." && pwd)"
 SKRIPT="${1:?Welcher npm-Lauf? z. B. test:schema}"
-WEICHE_PORT="${WEICHE_PORT:-54399}"
-SERVER_PORT="${SERVER_PORT:-3300}"
+WEICHE_PORT="${WEICHE_PORT:-}"
+# Spuren laut Zusammenarbeit.md: Claude 3200/3201, Codex 3300/3301.
+case "${KI_NAME:-}" in codex|Codex) STD_SERVER=3300; STD_WEICHE=54398 ;; *) STD_SERVER=3200; STD_WEICHE=54399 ;; esac
+SERVER_PORT="${SERVER_PORT:-$STD_SERVER}"
+WEICHE_PORT="${WEICHE_PORT:-$STD_WEICHE}"
 [ "$SERVER_PORT" != 3000 ] || { echo "ABBRUCH SERVER_PORT 3000 gehört dem gemeinsamen Prüfserver"; exit 2; }
 
 UMG="$(cd "$WURZEL" && supabase status -o env 2>/dev/null)" || { echo "ABBRUCH lokale Supabase läuft nicht (supabase start)"; exit 2; }
