@@ -44,7 +44,8 @@ async function befehl(s) {
     const url = z.dateien?.[0]?.url;
     if(!r.ok||!url) throw new Error('Signatur fehlgeschlagen: '+r.status);
     const u = new URL(url);
-    if(u.hostname!=='allmedia-cdn.b-cdn.net') throw new Error('Falscher CDN-Host');
+    const erwartet = new URL(/^https?:\/\//.test(process.env.BUNNY_PULL_HOST||'') ? process.env.BUNNY_PULL_HOST : 'https://'+(process.env.BUNNY_PULL_HOST||'medien.all-media.app')).hostname;
+    if(u.hostname!==erwartet) throw new Error('Falscher CDN-Host: '+u.hostname+' statt '+erwartet);
     const antwort = await fetch(url,{headers:{Range:'bytes=0-1023'}});
     await antwort.arrayBuffer();
     belege.set(p.id,{url,pfad});
