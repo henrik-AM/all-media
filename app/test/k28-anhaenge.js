@@ -105,8 +105,10 @@ function teilA() {
     pruefe(`6.1 Website-Blatt ohne „${weg}"`, !punkteWeb.includes(weg), punkteWeb.join(','));
   }
   pruefe('6.1 Kamera im App-Eingabefeld öffnet die eigene Kamera', /accessibilityLabel="Kamera"/.test(chat) && /wennFrei\(\(\) => setKameraAuf\(true\)\)/.test(chat));
-  // 6.4 (Henrik 11.10.2026): ausgeblendet bis zum eigenen Server — auf beiden Seiten nicht im Menü.
-  pruefe('6.4 Live-Standort steht in keinem Anhang-Menü', !/key: 'liveStandort'/.test(blatt) && !/'liveStandort'\s*:\s*\[|data-anhang="liveStandort"|\{ key: 'liveStandort'/.test(web));
+  pruefe('6.4 Live-Standort nur im Messenger-Einzelchat verdrahtet',
+    punkteApp.includes('liveStandort') && punkteWeb.includes('liveStandort') &&
+    chat.includes('onLiveStandort={liveStandortMoeglich ?') &&
+    webPunkteTeil.includes('liveStandortChat?.id === chat?.id'));
   pruefe('6.5 Ortssuche nennt den Kontakt (Website-Adresse)', /https:\/\/all-media\.app/.test(lies('gemeinsam/ortsuche.js')));
   pruefe('6.1 Kamera im Website-Unterthema', web.includes('id="commKamera"') && web.includes("anhangSenden(kanalZiel, 'kamera')"));
 
@@ -206,7 +208,7 @@ async function teilBC() {
         await page.click('#attach');
         await page.waitForSelector('.anhangraster__kachel');
         const t = await kachelTexte();
-        const soll = ['Galerie', 'Dokument', 'Standort', 'Standort anfragen', 'Kontakt'];
+        const soll = ['Galerie', 'Dokument', 'Standort', 'Live-Standort', 'Standort anfragen', 'Kontakt'];
         if (JSON.stringify(t) !== JSON.stringify(soll)) throw new Error(t.join(' | '));
         const runde = await page.$eval('.anhangraster__kreis', (e) => getComputedStyle(e).borderRadius);
         if (!/50%|29px/.test(runde)) throw new Error('Symbol nicht rund: ' + runde);
@@ -218,14 +220,25 @@ async function teilBC() {
       });
 
       await pruefeAsync('6.3 GIF/Sticker-Knopf öffnet Reiter, Sticker landet im Chat', async () => {
-        const vorher = await page.$$eval('.msg__sticker', (e) => e.length);
         await page.click('#gifStickerBtn');
         await page.waitForSelector('[data-reiter="gif"]');
         await page.click('[data-reiter="gif"]');
         if (!(await page.isVisible('[data-gifwahl]'))) throw new Error('GIF-Reiter zeigt keinen Galerie-Knopf');
         await page.click('[data-reiter="sticker"]');
-        await page.click('[data-sticker]');
-        await page.waitForFunction((n) => document.querySelectorAll('.msg__sticker').length > n, vorher);
+        const sticker = page.locator('[data-sticker]').first();
+        const zeichen = await sticker.getAttribute('data-sticker');
+        const pfad = `/api/messages/${chatId}/anhang`;
+        const [antwort] = await Promise.all([
+          page.waitForResponse((r) => r.request().method() === 'POST' && new globalThis.URL(r.url()).pathname === pfad),
+          sticker.click(),
+        ]);
+        const daten = await antwort.json();
+        if (!antwort.ok() || !daten.ok || !daten.message?.id) {
+          throw new Error(`Sticker-Versand: HTTP ${antwort.status()} ${daten.error || ''}`);
+        }
+        const gesendet = page.locator(`#messages [data-msgid="${daten.message.id}"] .msg__sticker`);
+        await gesendet.waitFor();
+        if ((await gesendet.textContent()).trim() !== zeichen) throw new Error('anderer Sticker angezeigt');
       });
 
       await pruefeAsync('6.5 Standort über die Suche senden → Karte in der Blase', async () => {
@@ -303,7 +316,7 @@ async function teilBC() {
         );
         await page.waitForSelector('#commAttach');
 
-        await pruefeAsync('6.6 Unterthema: dasselbe Raster, ohne „Standort anfragen"', async () => {
+        await pruefeAsync('6.6 Unterthema: Standortversand im Raster, keine Einzelchat-Freigaben', async () => {
           await page.click('#commAttach');
           await page.waitForSelector('.anhangraster__kachel');
           const t = await kachelTexte();

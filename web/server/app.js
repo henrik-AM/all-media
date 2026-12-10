@@ -3242,6 +3242,10 @@ app.get('/api/markierungen', route(async (req) => {
 // Kommentare
 // ============================================================================
 
+app.post('/api/kommentare/:id/loeschen', route(async (req) =>
+  antwort(await syncHandlers.handleDeleteComment(req.db, req.nutzerId, req.params.id))
+));
+
 app.get('/api/comments/:targetId', route(async (req) =>
   supabaseApi.ladeKommentare(req.db, req.nutzerId, req.params.targetId)
 ));
@@ -4308,6 +4312,36 @@ app.post('/api/spenden/:userId', route(async (req) => {
     return { ok: false, error: ergebnis.fehler || 'Hat nicht geklappt', grund: ergebnis.grund, verbleibend: ergebnis.verbleibend };
   }
   return antwort(ergebnis);
+}));
+
+// Live-Standort: Die RPCs prüfen Chat, Empfänger und Sichtbarkeit bei jedem Zugriff.
+app.get('/api/chats/:chatId/live-standort', route(async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const { data, error } = await req.db.rpc('live_standort_lesen', { p_chat: req.params.chatId });
+  if (error) throw error;
+  return { ok: true, standort: data[0] ?? null };
+}));
+
+app.post('/api/chats/:chatId/live-standort', route(async (req) => {
+  const { data, error } = await req.db.rpc('live_standort_start', {
+    p_chat: req.params.chatId, p_empfaenger: req.body?.empfaenger, p_minuten: req.body?.minuten,
+  });
+  if (error) return { ok: false, error: 'Standortfreigabe für diesen Kontakt nicht möglich.' };
+  return { ok: true, id: data };
+}));
+
+app.post('/api/live-standort/:id/position', route(async (req) => {
+  const { data, error } = await req.db.rpc('live_standort_schreiben', {
+    p_id: req.params.id, p_lat: req.body?.lat, p_lng: req.body?.lng,
+  });
+  if (error) throw error;
+  return { ok: true, aktiv: data === true };
+}));
+
+app.post('/api/live-standort/:id/beenden', route(async (req) => {
+  const { error } = await req.db.rpc('live_standort_beenden', { p_id: req.params.id });
+  if (error) throw error;
+  return { ok: true };
 }));
 
 // ------------------------------------------------------ Standortanfrage --

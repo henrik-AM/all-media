@@ -2,7 +2,7 @@ import * as TeilenLinks from '../../../gemeinsam/teilen-links';
 import {EngeFreundeSheet} from '../../components/InstantsBereich';
 import * as Analyse from '../../../gemeinsam/analyse';
 import React, { useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, View, type ScrollViewInstance } from 'react-native';
+import { Alert, ScrollView, StyleSheet, View, type ScrollViewInstance } from 'react-native';
 import { Text } from '../../components/AppText';
 import { Schalter } from '../../components/Schalter';
 import { OberthemaKontext } from '../../components/Oberthema';
@@ -40,6 +40,7 @@ import {
   EigenerKommentar,
   GelikterBeitrag,
   gelikteVon,
+  kommentarLoeschen,
   kommentarZeile,
   kommentierteVon,
   SichtbarkeitBereich,
@@ -725,6 +726,8 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
           text: kommentarZeile(k),
           neben: new Date(k.wann).toLocaleDateString('de-DE'),
           onPress: k.beitragId ? beitragOeffnen({ id: k.beitragId, kind: k.kind }) : undefined,
+          loeschen: () => kommentarLoeschenFragen(k.id),
+          loescht: kommentarLoescht !== null,
         })),
       };
     }
@@ -927,6 +930,27 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
    */
   const [gelikt, setGelikt] = useState<GelikterBeitrag[] | null>(null);
   const [kommentiert, setKommentiert] = useState<EigenerKommentar[] | null>(null);
+  const [kommentarLoescht, setKommentarLoescht] = useState<string | null>(null);
+
+  function kommentarLoeschenFragen(id: string) {
+    if (!supabase || !ichId || kommentarLoescht) return;
+    Alert.alert('Kommentar löschen?', 'Der Kommentar verschwindet für alle.', [
+      { text: 'Abbrechen', style: 'cancel' },
+      { text: 'Löschen', style: 'destructive', onPress: async () => {
+        setKommentarLoescht(id);
+        try {
+          await kommentarLoeschen(supabase, ichId, id);
+          setKommentiert((liste) => liste?.filter((k) => k.id !== id) ?? null);
+          setVerlauf(null);
+          onNotice('Kommentar gelöscht');
+        } catch {
+          Alert.alert('Kommentar konnte nicht gelöscht werden', 'Bitte versuch es erneut.');
+        } finally {
+          setKommentarLoescht(null);
+        }
+      } },
+    ]);
+  }
   const [verlauf, setVerlauf] = useState<VerlaufEintrag[] | null>(null);
   const [verlaufFehler, setVerlaufFehler] = useState(false);
 

@@ -10919,6 +10919,7 @@ function einstellungsListe(art) {
       leer: 'Du hast noch nichts kommentiert.',
       zeilen: state.kommentiert.map((k) => ({
         text: k.zeile,
+        kommentarId: k.id,
         neben: new Date(k.wann).toLocaleDateString('de-DE'),
         // E16-6 (Gegenprüfung R3-6): ohne lesbaren Beitrag kein Sprung.
         ziel: k.beitragId ? { kind: k.kind, id: k.beitragId } : undefined,
@@ -10969,6 +10970,12 @@ function listenZeilenHtml(zeilen, leer) {
                     */
                    z.kopf
                      ? `<div class="sheet__gruppe">${esc(z.text)}</div>`
+                     : z.kommentarId
+                     ? `<div class="meinkommentar">
+                       ${listenZeilenHtml([{ ...z, kommentarId: null }], '')}
+                       <button class="meinkommentar__loeschen" data-kommentar-loeschen="${esc(z.kommentarId)}"
+                         aria-label="Kommentar löschen: ${esc(z.text)}">${ICONS.trash}</button>
+                       </div>`
                      : z.ziel
                      ? // Verlauf, Gelikte, Kommentare: zum Beitrag (Kasten 10.1).
                        `<button class="item" data-ziel-kind="${esc(z.ziel.kind || '')}" data-ziel-id="${esc(z.ziel.id)}">
@@ -10987,6 +10994,33 @@ function listenZeilenHtml(zeilen, leer) {
   );
 }
 function listenZeilenBinden(sheet, close) {
+  sheet.querySelectorAll('[data-kommentar-loeschen]').forEach((knopf) =>
+    knopf.addEventListener('click', async () => {
+      const liste = knopf.closest('[data-liste="kommentiert"]');
+      const konto = window.Anmeldung?.nutzer?.()?.id;
+      if (!liste || !konto || liste.dataset.loescht) return;
+      liste.dataset.loescht = 'ja';
+      knopf.disabled = true;
+      try {
+        if (!await bestaetigen('Kommentar löschen?', 'Der Kommentar verschwindet für alle.', 'Löschen')) return;
+        if (window.Anmeldung?.nutzer?.()?.id !== konto) return;
+        const id = knopf.dataset.kommentarLoeschen;
+        const ergebnis = await api(`/api/kommentare/${encodeURIComponent(id)}/loeschen`);
+        if (window.Anmeldung?.nutzer?.()?.id !== konto) return;
+        if (!ergebnis.ok) return toast(ergebnis.error || 'Kommentar konnte nicht gelöscht werden');
+        state.kommentiert = state.kommentiert?.filter((k) => k.id !== id);
+        if (liste.isConnected) {
+          const { zeilen, leer } = einstellungsListe('kommentiert');
+          liste.innerHTML = listenZeilenHtml(zeilen, leer);
+          listenZeilenBinden(liste, close);
+        }
+        toast('Kommentar gelöscht');
+      } finally {
+        delete liste.dataset.loescht;
+        knopf.disabled = false;
+      }
+    })
+  );
   sheet.querySelectorAll('[data-ziel-id]').forEach((b) =>
     b.addEventListener('click', () => {
       close();
@@ -16117,6 +16151,162 @@ function openProfilSenden(profile) {
   );
 }
 
+let liveStandortChat = null;
+
+function liveStandortEinbinden(chat, nachrichten, konto) {
+  const L = window.LiveStandort;
+  const leiste = document.createElement('div');
+  leiste.className = 'live-standort';
+  leiste.hidden = true;
+  nachrichten.before(leiste);
+
+  let offen = true;
+  let laufend = false;
+  let standort = null;
+  let status = 'aus';
+  let stopp = null;
+  let auswahlSchliessen;
+  const aktuell = () => offen && window.Anmeldung?.nutzer?.()?.id === konto && state.openChatId === chat.id && leiste.isConnected;
+  const pfad = `/api/chats/${encodeURIComponent(chat.id)}/live-standort`;
+  const freigabePfad = (id, aktion) => `/api/live-standort/${encodeURIComponent(id)}/${aktion}`;
+
+  function zeichnen() {
+    if (!aktuell()) return;
+    leiste.hidden = !standort && status === 'aus';
+    const beschriftung = {
+      startet: 'Ortung startet …',
+      aktiv: 'Du teilst deinen Live-Standort',
+      stoppt: 'Wird beendet …',
+      stoppFehler: 'Freigabe konnte nicht bestätigt beendet werden',
+    };
+    leiste.innerHTML = `
+      ${status !== 'aus' ? `<div class="live-standort__zeile">
+        <span>${beschriftung[status]}</span>
+        <button type="button" class="btn" data-live-stopp ${status === 'stoppt' ? 'disabled' : ''}>Teilen beenden</button>
+      </div>` : ''}
+      ${standort ? `<div class="live-standort__zeile">
+        <span>${esc(chat.name)} teilt den Live-Standort</span>
+        <span data-live-position>${standort.lat.toFixed(5)}, ${standort.lng.toFixed(5)}</span>
+      </div>` : ''}`;
+    leiste.querySelector('[data-live-stopp]')?.addEventListener('click', () => {
+      status = 'stoppt';
+      zeichnen();
+      void stopp?.();
+    });
+  }
+
+  async function lesen() {
+    if (!aktuell()) return schliessen();
+    if (laufend || document.hidden) return;
+    laufend = true;
+    let neu = null;
+    try {
+      const antwort = await fetch(pfad, { cache: 'no-store' });
+      if (antwort.ok) neu = (await antwort.json()).standort ?? null;
+    } catch {
+      // Bei einem Verbindungsfehler keine alte Position als live zeigen.
+    } finally {
+      laufend = false;
+    }
+    if (!aktuell() || document.hidden) return;
+    if (neu?.geaendert === standort?.geaendert) return;
+    standort = neu;
+    zeichnen();
+  }
+
+  async function schreiben(adresse, koerper) {
+    const daten = await api(adresse, koerper);
+    if (!daten.ok) throw new Error(daten.error || 'Live-Standort nicht verfügbar.');
+    return daten;
+  }
+
+  function start(minuten) {
+    if (!aktuell() || stopp) return;
+    status = 'startet';
+    zeichnen();
+    stopp = L.freigeben({
+      minuten,
+      start: async (dauer) => (await schreiben(pfad, { minuten: dauer, empfaenger: chat.userId })).id,
+      schreiben: async (id, position) => (await schreiben(freigabePfad(id, 'position'), position)).aktiv,
+      beenden: (id) => schreiben(freigabePfad(id, 'beenden')),
+      beobachten: async (position, fehler, aussetzer) => {
+        if (!navigator.geolocation) throw new Error('Ortung ist in diesem Browser nicht verfügbar.');
+        return new Promise((fertig, ablehnen) => {
+          let erste = true;
+          const watch = navigator.geolocation.watchPosition(
+            ({ coords }) => {
+              if (erste) {
+                erste = false;
+                fertig(() => navigator.geolocation.clearWatch(watch));
+              }
+              position({ lat: coords.latitude, lng: coords.longitude });
+            },
+            (ortungsfehler) => {
+              // Kurzer Signalverlust kann zwischen zwei gültigen Positionen auftreten.
+              if (!erste && ortungsfehler.code !== 1) return aussetzer();
+              navigator.geolocation.clearWatch(watch);
+              if (erste) ablehnen(new Error('Standortzugriff wurde nicht erlaubt oder ist nicht verfügbar.'));
+              else fehler();
+            },
+            { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 }
+          );
+        });
+      },
+      melden: (zustand, fehler) => {
+        status = zustand === 'fehler' ? 'aus' : zustand;
+        if (status === 'aus') stopp = null;
+        if (!aktuell()) return;
+        if (fehler) toast(fehler);
+        zeichnen();
+      },
+    });
+  }
+
+  function sichtbarkeit() {
+    if (document.hidden) {
+      standort = null;
+      zeichnen();
+      void stopp?.();
+    } else {
+      void lesen();
+    }
+  }
+
+  function schliessen() {
+    if (!offen) return;
+    offen = false;
+    clearInterval(takt);
+    document.removeEventListener('visibilitychange', sichtbarkeit);
+    auswahlSchliessen?.();
+    void stopp?.();
+    leiste.remove();
+  }
+
+  const takt = setInterval(lesen, 4000);
+  document.addEventListener('visibilitychange', sichtbarkeit);
+  void lesen();
+
+  return {
+    id: chat.id,
+    schliessen,
+    auswahl() {
+      if (!aktuell() || stopp) return;
+      openSheet('Live-Standort teilen', `<div class="sheet__body">
+        <p class="sheet__hint">Mit ${esc(chat.name)} teilen, solange dieser Chat im Vordergrund offen ist.</p>
+        ${L.laufzeiten.map((dauer) => `<button class="item" data-live-dauer="${dauer.minuten}"><span class="item__label">${esc(dauer.label)}</span></button>`).join('')}
+      </div>`, (sheet, close) => {
+        auswahlSchliessen = close;
+        sheet.querySelectorAll('[data-live-dauer]').forEach((knopf) => {
+          knopf.addEventListener('click', () => {
+            close();
+            start(Number(knopf.dataset.liveDauer));
+          });
+        });
+      }, { schliessen: true, beimSchliessen: () => { auswahlSchliessen = undefined; } });
+    },
+  };
+}
+
 /* ------------------------------------------------------- Anhang im Chat */
 /*
  * Das Plus in der Nachrichtenzeile. Foto, Standort und Kontakt - alles
@@ -16215,6 +16405,8 @@ function openAnhang(ziel, chat) {
      * anhangSenden() bleiben — die neuen Knöpfe benutzen sie.
      */
     { key: 'standort', label: 'Standort senden', icon: 'mapPin' },
+    ...(liveStandortChat?.id === chat?.id && liveStandortChat
+      ? [{ key: 'liveStandort', label: 'Live-Standort teilen', icon: 'mapPin' }] : []),
     { key: 'standortAnfragen', label: 'Standort anfragen', icon: 'standortAnfrage' },
     { key: 'kontakt', label: 'Kontakt senden', icon: 'person' },
   ];
@@ -16256,6 +16448,7 @@ function openAnhang(ziel, chat) {
       sheet.querySelectorAll('[data-anhang]').forEach((b) =>
         b.addEventListener('click', () => {
           close();
+          if (b.dataset.anhang === 'liveStandort') return liveStandortChat?.auswahl();
           anhangSenden(ziel, b.dataset.anhang, chat);
         })
       );
@@ -22559,6 +22752,8 @@ async function openChat(chatId) {
     if (!weiter || oeffnungsStand !== chatNachsehenGeneration) return;
   }
 
+  liveStandortChat?.schliessen();
+  liveStandortChat = null;
   state.openChatId = chatId;
   /*
    * Kasten 27: Bearbeiten und Bezug gehoeren zu EINEM Chat. Beide standen
@@ -22776,6 +22971,9 @@ async function openChat(chatId) {
 
   // Kasten 27: ab jetzt im Takt nachsehen, solange der Chat offen ist.
   chatNachsehenStarten(chat);
+  if (!chat.isGroup && chat.userId && istMessengerChat(chat)) {
+    liveStandortChat = liveStandortEinbinden(chat, document.querySelector('#messages'), window.Anmeldung?.nutzer?.()?.id);
+  }
 }
 
 /*
@@ -23929,6 +24127,8 @@ async function sendMessage(chat) {
  */
 
 function closeChat() {
+  liveStandortChat?.schliessen();
+  liveStandortChat = null;
   state.openChatId = null;
   // Kasten 27: Takt aus, Bearbeiten/Bezug vergessen, Liste sofort frisch —
   // dort steht danach die letzte Nachricht, auch die eben geschriebene.

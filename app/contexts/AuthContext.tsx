@@ -19,6 +19,7 @@
  */
 
 import React, { createContext, useEffect, useState, useCallback } from 'react';
+import { vorKontowechsel } from '../../gemeinsam/live-standort';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SupabaseClient } from '@supabase/supabase-js';
 import { AuthUser } from '../types';
@@ -393,6 +394,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         return;
       }
 
+      await vorKontowechsel();
       const result = await signInWithEmail(supabase, email, password);
       if (!result.success || !result.user) {
         scheitern(result.error || 'Anmeldung fehlgeschlagen');
@@ -449,6 +451,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     }
     const weg = konten.find((k) => k.id === aktivId);
     if (weg) merken(weg);
+    await vorKontowechsel();
     await signOut(supabase);
     await sitzungVergessen(aktivId).catch(() => undefined);
     let rest = konten.filter((k) => k.id !== aktivId);
@@ -482,6 +485,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         return true;
       }
 
+      await vorKontowechsel();
       const geklappt = await sitzungWechseln(supabase, kontoId);
       if (!geklappt) {
         // Das Konto wandert nach „Zuletzt verwendet": dort fragt die App
@@ -520,6 +524,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const kontoHinzufuegen = useCallback(
     async (email: string, password: string, neu?: NeuesKonto) => {
       setError(null);
+      await vorKontowechsel();
 
       const existiert = konten.find((k) => k.email.toLowerCase() === email.toLowerCase());
       if (existiert && !neu) {
