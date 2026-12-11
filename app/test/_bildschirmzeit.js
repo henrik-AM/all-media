@@ -342,6 +342,14 @@ const gehe = (page, area, unter) =>
       [{ auszeit: { an: true, von: '22:00', bis: '07:00' } }, { auszeit: { an: true, von: '21:30', bis: '07:00' } }],
       [{ auszeit: { an: true, von: '22:00', bis: '07:00' } }, { auszeit: { an: true, von: '23:00', bis: '07:00' } }],
       [{ pause: 20 }, { pause: 0 }],
+      // E16-8: Überschreitung, Pausendauer, Pausenbereiche
+      [{}, { ueberziehen: { an: true, anzahl: 3, minuten: 5 } }],
+      [{ ueberziehen: { an: true, anzahl: 2, minuten: 5 } }, { ueberziehen: { an: true, anzahl: 3, minuten: 5 } }],
+      [{ ueberziehen: { an: true, anzahl: 2, minuten: 5 } }, { ueberziehen: { an: true, anzahl: 2, minuten: 10 } }],
+      [{ ueberziehen: { an: true, anzahl: 3, minuten: 5 } }, { ueberziehen: { an: false, anzahl: 3, minuten: 5 } }],
+      [{ pause: 20, pauseDauer: 10 }, { pause: 20, pauseDauer: 5 }],
+      [{ pause: 20, pauseDauer: 5 }, { pause: 20, pauseDauer: 10 }],
+      [{ pause: 20 }, { pause: 20, pauseBereiche: ['messenger', 'videos'] }],
     ];
     for (const [alt, neu] of faelle) {
       const [{ r }] = await frage(`select public.bildschirmzeit_lockerer(${sql(JSON.stringify(alt))}::jsonb, ${sql(JSON.stringify(neu))}::jsonb) as r`);
