@@ -1911,14 +1911,15 @@ export async function ladeStandorte(client: SupabaseClient): Promise<Place[]> {
 export async function ladeMitteilungen(
   client: SupabaseClient,
   ichId: string,
-  neu?: { seit: string },
+  neu?: { seit?: string },
 ): Promise<Mitteilung[]> {
   const abfrage = client
     .from('notifications')
     .select('id, actor_id, art, bereich, target_type, target_id, text, read_at, created_at')
     .eq('user_id', ichId);
   if (neu) {
-    abfrage.in('bereich', ['videos', 'communities']).gte('created_at', neu.seit);
+    abfrage.in('bereich', ['videos', 'communities']);
+    if (neu.seit) abfrage.gte('created_at', neu.seit);
   }
   const { data, error } = await abfrage
     .order('created_at', { ascending: false })

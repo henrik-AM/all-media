@@ -26,9 +26,10 @@ type HinweisChat = {
   muted?: boolean;
   mitteilungenAus?: boolean;
 };
-export function neueChatnachricht(
+type ChatHinweis = { chatId: string; absender: string; zeit: string };
+export function neueChatnachrichten(
   vorher: HinweisChat[], jetzt: HinweisChat[], ich: string,
   einstellungen: Record<string, string>, bereich: MitteilungsBereich,
   stummeProfile: string[],
-): boolean;
-export function eigenerGlockenhinweis(art: string, zielart: string): boolean;
+): ChatHinweis[];
+export function chatHinweisfilter(): (quelle: 'chat' | 'glocke', hinweis: ChatHinweis) => boolean;

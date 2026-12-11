@@ -74,7 +74,7 @@ const zeit = '2026-12-11T10:00:00.000Z';
 const n = { id: 'm1', absender: 'B', zeit };
 const chat = { id: 'chat', isGroup: true, unreadCount: 1, letzteNachricht: n };
 const neu = (aenderung = {}, werte = {}, stumm = [], vorher = [], bereich = 'messenger') =>
-  M.neueChatnachricht(vorher, [{ ...chat, ...aenderung }], 'A', werte, bereich, stumm);
+  M.neueChatnachrichten(vorher, [{ ...chat, ...aenderung }], 'A', werte, bereich, stumm).length > 0;
 pruefe('Eingehende ungelesene Nachricht gibt einen Hinweis', neu());
 pruefe('Eigene Nachricht bleibt still', !neu({ letzteNachricht: { ...n, absender: 'A' } }));
 pruefe('Gelesene, alte oder schon gesehene Nachricht bleibt still',
@@ -93,9 +93,17 @@ pruefe('Lokaler Ton und Vibration erben den globalen Schalter oder überschreibe
   && M.aktiv({ vibration: 'aus', 'vibration:communities': 'An' }, 'vibration', 'communities')
   && !M.aktiv({ vorschau: 'an', 'vorschau:messenger': 'Aus' }, 'vorschau', 'messenger'));
 
-pruefe('Chat-Erwähnung hat nur den Hinweis der Chatnachricht, PTT und andere Erwähnungen behalten ihren Glockenhinweis',
-  !M.eigenerGlockenhinweis('mention', 'chat') && M.eigenerGlockenhinweis('ptt', 'channel')
-  && M.eigenerGlockenhinweis('mention', 'post'));
+const signal = { chatId: chat.id, absender: n.absender, zeit: n.zeit };
+const erstChat = M.chatHinweisfilter();
+const erstGlocke = M.chatHinweisfilter();
+pruefe('Chat und Glocke melden dasselbe Ereignis unabhängig von der Reihenfolge genau einmal',
+  erstChat('chat', signal) && !erstChat('glocke', signal)
+  && erstGlocke('glocke', signal) && !erstGlocke('chat', signal));
+pruefe('Zwei gleichzeitige Chatnachrichten bleiben eigenständig',
+  erstChat('chat', signal) && erstChat('chat', signal)
+  && erstChat('glocke', { ...signal, chatId: 'anderer-chat' }));
+pruefe('Erste Nachricht eines bekannten leeren Chats bleibt nach späterem Zeitstempel im anderen Chat hörbar',
+  neu({}, {}, [], [{...chat, letzteNachricht: undefined}, { ...chat, id: 'anderer-chat', letzteNachricht: { ...n, zeit: '2026-12-11T10:01:00Z' } }]));
 
 console.log('\n4. Schema-Entwurf: stumm → keine Mitteilung');
 const datei = fs.readdirSync(WURZEL).find((d) => /^SUPABASE_SCHEMA_\w+_stumm_mitteilungen\.sql$/.test(d));

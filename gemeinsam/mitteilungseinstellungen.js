@@ -34,29 +34,45 @@
     return einstellungen?.[stummSchluessel(bereich, art, id)] === 'an';
   }
 
-  function neueChatnachricht(vorher, jetzt, ich, einstellungen, bereich, stummeProfile) {
+  function neueChatnachrichten(vorher, jetzt, ich, einstellungen, bereich, stummeProfile) {
     const alteNachrichten = new Map(vorher.map((chat) => [chat.id, chat.letzteNachricht]));
-    // Alle Vergleichszeiten stammen aus der Datenbank. Bei einem erstmals
-    // sichtbaren Chat, etwa nach Annahme einer Anfrage, keinen Altbestand tönen lassen.
+    // Alle Vergleichszeiten stammen aus der Datenbank.
     const letzterStand = Math.max(-Infinity, ...vorher.map((chat) => Date.parse(chat.letzteNachricht?.zeit) || -Infinity));
-    return jetzt.some((chat) => {
+    return jetzt.flatMap((chat) => {
       const n = chat.letzteNachricht;
       const alt = alteNachrichten.get(chat.id);
       const zeit = Date.parse(n?.zeit);
-      const neuer = alt ? n?.id !== alt.id && zeit >= Date.parse(alt.zeit) : zeit >= letzterStand;
-      return n?.absender && n.absender !== ich && neuer
+      const neuer = alt ? n?.id !== alt.id && zeit >= Date.parse(alt.zeit)
+        : Number.isFinite(zeit) && (alteNachrichten.has(chat.id) || zeit >= letzterStand);
+      if (n?.absender && n.absender !== ich && neuer
         && (chat.unreadCount ?? chat.unread) > 0 && !chat.muted && !chat.mitteilungenAus
         && !stummeProfile.includes(n.absender)
         && !stumm(einstellungen, bereich, 'p', n.absender)
-        && !(chat.isGroup && stumm(einstellungen, bereich, 'g', chat.id));
+        && !(chat.isGroup && stumm(einstellungen, bereich, 'g', chat.id))) {
+        return [{ chatId: chat.id, absender: n.absender, zeit: n.zeit }];
+      }
+      return [];
     });
   }
 
-  function eigenerGlockenhinweis(art, zielart) {
-    // Die Chatnachricht hat ihren eigenen Hinweis. Die Erwähnung bleibt in
-    // der Glocke, erzeugt beim späteren Polling aber kein zweites Signal.
-    return art !== 'mention' || zielart !== 'chat';
+  function chatHinweisfilter() {
+    // Eine Chat-Erwähnung kann vor oder nach dem Chat selbst ankommen. Beide
+    // Ereignisse tragen Datenbankzeiten. Je Chat und Absender wird nur ein
+    // zeitnahes Paar zusammengeführt, damit die normalen Chat-Hinweise bleiben.
+    const offen = [];
+    return (quelle, { chatId, absender, zeit }) => {
+      const ms = Date.parse(zeit);
+      const gegenstueck = offen.findIndex((e) => e.quelle !== quelle && e.chatId === chatId
+        && e.absender === absender && Math.abs(e.ms - ms) <= 5000);
+      if (gegenstueck >= 0) {
+        offen.splice(gegenstueck, 1);
+        return false;
+      }
+      offen.push({ quelle, chatId, absender, ms });
+      if (offen.length > 64) offen.shift();
+      return true;
+    };
   }
 
-  return { STANDARD, WAHL, VORSCHAU_INFO, BEREICHE, schluessel, aktiv, stummSchluessel, stummIds, stumm, neueChatnachricht, eigenerGlockenhinweis };
+  return { STANDARD, WAHL, VORSCHAU_INFO, BEREICHE, schluessel, aktiv, stummSchluessel, stummIds, stumm, neueChatnachrichten, chatHinweisfilter };
 });

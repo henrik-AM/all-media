@@ -9788,25 +9788,35 @@ function mitteilungHinweisen(bereich) {
 }
 
 let hinweiseUhr;
+let chatSignal = window.Mitteilungseinstellungen.chatHinweisfilter();
 let hinweiseUeberpruefen = () => {};
 
 function mitteilungHinweiseStarten(konto) {
   clearInterval(hinweiseUhr);
-  let seit = new Date().toISOString();
+  chatSignal = window.Mitteilungseinstellungen.chatHinweisfilter();
+  let seit;
+  let anfangsstandGelesen = false;
   let laeuft = false;
   const gesehen = new Set();
   hinweiseUeberpruefen = async () => {
     if (!konto || document.hidden || laeuft || window.Anmeldung?.nutzer?.()?.id !== konto) return;
     laeuft = true;
     try {
-      const r = await fetch(`/api/mitteilungen-hinweise?seit=${encodeURIComponent(seit)}`);
+      const r = await fetch(seit ? `/api/mitteilungen-hinweise?seit=${encodeURIComponent(seit)}` : '/api/mitteilungen-hinweise');
       if (!r.ok || window.Anmeldung?.nutzer?.()?.id !== konto) return;
       const { eintraege } = await r.json();
       if (!Array.isArray(eintraege) || window.Anmeldung?.nutzer?.()?.id !== konto) return;
       const bereiche = new Set();
       for (const e of eintraege) {
-        if (!gesehen.has(e.id) && window.Mitteilungseinstellungen.eigenerGlockenhinweis(e.art, e.target_type)) {
-          bereiche.add(e.bereich);
+        if (anfangsstandGelesen && !gesehen.has(e.id)) {
+          if (e.art !== 'mention' || e.target_type !== 'chat' || !e.actor_id) {
+            bereiche.add(e.bereich);
+          } else {
+            const chat = state.communityChats?.find((c) => c.id === e.target_id) ?? state.chats?.find((c) => c.id === e.target_id);
+            if (!chat?.mitteilungenAus && chatSignal('glocke', { chatId: e.target_id, absender: e.actor_id, zeit: e.created_at })) {
+              bereiche.add(e.bereich);
+            }
+          }
         }
         gesehen.add(e.id);
       }
@@ -9814,6 +9824,7 @@ function mitteilungHinweiseStarten(konto) {
         if (gesehen.size <= 150) break;
         gesehen.delete(id);
       }
+      anfangsstandGelesen = true;
       if (eintraege[0]) seit = new Date(Date.parse(eintraege[0].created_at) - 30000).toISOString();
       bereiche.forEach(mitteilungHinweisen);
     } catch (e) {
@@ -9822,7 +9833,10 @@ function mitteilungHinweiseStarten(konto) {
       laeuft = false;
     }
   };
-  if (konto) hinweiseUhr = setInterval(hinweiseUeberpruefen, 15000);
+  if (konto) {
+    void hinweiseUeberpruefen();
+    hinweiseUhr = setInterval(hinweiseUeberpruefen, 15000);
+  }
 }
 
 /* ---------------------------------------------- Ein Einstellungspunkt */
@@ -23788,11 +23802,13 @@ async function listeNachsehen(sofort = false, geklingelt = false) {
     listenStand = stand;
     listenKuvertBestaetigt = kuvertVorher;
     const werte = einstellungenLaden();
-    const neue = window.Mitteilungseinstellungen.neueChatnachricht;
-    const stumm = state.stummgeschaltet || [];
     if (vorher !== null) {
-      if (neue(state.chats || [], d.chats || [], konto, werte, 'messenger', stumm)) mitteilungHinweisen('messenger');
-      if (neue(state.communityChats || [], d.communityChats || [], konto, werte, 'communities', stumm)) mitteilungHinweisen('communities');
+      const stumm = state.stummgeschaltet || [];
+      const neue = (bereich, alt, neu) => window.Mitteilungseinstellungen
+        .neueChatnachrichten(alt || [], neu || [], konto, werte, bereich, stumm)
+        .map((hinweis) => chatSignal('chat', hinweis)).includes(true);
+      if (neue('messenger', state.chats, d.chats)) mitteilungHinweisen('messenger');
+      if (neue('communities', state.communityChats, d.communityChats)) mitteilungHinweisen('communities');
     }
     state.chats = d.chats || [];
     state.communityChats = d.communityChats || [];

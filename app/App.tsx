@@ -1,8 +1,8 @@
-import { aktiv as mitteilungsOptionAn, neueChatnachricht, eigenerGlockenhinweis } from '../gemeinsam/mitteilungseinstellungen';
+import { aktiv as mitteilungsOptionAn, neueChatnachrichten, chatHinweisfilter } from '../gemeinsam/mitteilungseinstellungen';
 import type { MitteilungsBereich as HinweisBereich } from '../gemeinsam/mitteilungseinstellungen';
 import { nachrichtTon } from './lib/toene';
 import { mitteilungVibrieren } from './lib/haptics';
-import React, { useEffect, useCallback, useContext, useRef, useState } from 'react';
+import React, { useEffect, useCallback, useContext, useMemo, useRef, useState } from 'react';
 import { AppState, StatusBar, StyleSheet, View } from 'react-native';
 import { Modal } from './components/SperrModal';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -371,6 +371,7 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
     if (mitteilungsOptionAn(werte, 'toene', bereich)) void nachrichtTon(true);
   }, []);
 
+  const chatSignal = useMemo(() => chatHinweisfilter(), [eigenId]);
   const chatHinweise = useRef<{ konto: string; chats: Chat[]; communityChats: Chat[] } | null>(null);
   useEffect(() => {
     if (!eigenId || daten.ichId !== eigenId) return;
@@ -378,13 +379,12 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
     chatHinweise.current = { konto: eigenId, chats: daten.chats, communityChats: daten.communityChats };
     const werte = hinweisWerte.current;
     if (!werte || vorher?.konto !== eigenId) return;
-    if (neueChatnachricht(vorher.chats, daten.chats, eigenId, werte, 'messenger', daten.stummgeschaltet)) {
-      mitteilungHinweisen('messenger');
-    }
-    if (neueChatnachricht(vorher.communityChats, daten.communityChats, eigenId, werte, 'communities', daten.stummgeschaltet)) {
-      mitteilungHinweisen('communities');
-    }
-  }, [daten.chats, daten.communityChats, daten.ichId, daten.stummgeschaltet, eigenId, mitteilungHinweisen]);
+    const neue = (bereich: HinweisBereich, alt: Chat[], neu: Chat[]) =>
+      neueChatnachrichten(alt, neu, eigenId, werte, bereich, daten.stummgeschaltet)
+        .map((hinweis) => chatSignal('chat', hinweis)).includes(true);
+    if (neue('messenger', vorher.chats, daten.chats)) mitteilungHinweisen('messenger');
+    if (neue('communities', vorher.communityChats, daten.communityChats)) mitteilungHinweisen('communities');
+  }, [daten.chats, daten.communityChats, daten.ichId, daten.stummgeschaltet, eigenId, chatSignal, mitteilungHinweisen]);
 
   // Mitteilungen bleiben bei geschlossener App serverseitig verfügbar.
   // Im Vordergrund fragen wir kompakt nach neuen Einträgen für beide Glocken.
@@ -392,7 +392,8 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
     if (!sbClient || !eigenId) return;
     let aktiv = true;
     let laeuft = false;
-    let seit = new Date().toISOString();
+    let seit: string | undefined;
+    let anfangsstandGelesen = false;
     let zuletzt = 0;
     const gesehen = new Set<string>();
     const kanalIds = new Set<string>();
@@ -404,9 +405,17 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
         const liste = await ladeMitteilungen(sbClient, eigenId, { seit });
         if (!aktiv) return;
         const bereiche = new Set<HinweisBereich>();
-        for (const { id, art, ziel, bereich, gelesen } of liste) {
-          if (!gesehen.has(id) && !gelesen && (bereich === 'videos' || bereich === 'communities') && eigenerGlockenhinweis(art, ziel.art)) {
-            bereiche.add(bereich);
+        for (const { id, art, ziel, bereich, gelesen, userId, zeitpunkt } of liste) {
+          if (anfangsstandGelesen && !gesehen.has(id) && !gelesen && (bereich === 'videos' || bereich === 'communities')) {
+            if (art !== 'mention' || ziel.art !== 'chat' || !userId || !zeitpunkt) {
+              bereiche.add(bereich);
+            } else {
+              const stand = chatHinweise.current;
+              const chat = stand?.communityChats.find((c) => c.id === ziel.id) ?? stand?.chats.find((c) => c.id === ziel.id);
+              if (!chat?.mitteilungenAus && chatSignal('glocke', { chatId: ziel.id, absender: userId, zeit: zeitpunkt })) {
+                bereiche.add(bereich);
+              }
+            }
           }
           gesehen.add(id);
           if (ziel.art !== 'channel' || kanalIds.has(ziel.id)) continue;
@@ -427,6 +436,7 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
             gesehen.delete(id);
           }
         }
+        anfangsstandGelesen = true;
         pttMitteilungenErgaenzen(liste);
         bereiche.forEach(mitteilungHinweisen);
       } catch (e: any) {
@@ -447,7 +457,7 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
       clearInterval(uhr);
       horcher.remove();
     };
-  }, [sbClient, eigenId, pttMitteilungenErgaenzen, communityMerken, mitteilungHinweisen]);
+  }, [sbClient, eigenId, pttMitteilungenErgaenzen, communityMerken, chatSignal, mitteilungHinweisen]);
 
   const setSub = (next: SubKey) => {setEinzelZiel(null);setStartBeitrag(null);setSubs((prev) => ({ ...prev, [area]: next }));};
 

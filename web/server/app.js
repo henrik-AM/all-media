@@ -3922,14 +3922,17 @@ function mitteilungText(m, namen, communityNamen, kanalCommunity = new Map()) {
 app.get('/api/mitteilungen-hinweise', route(async (req) => {
   const jetzt = Date.now();
   const seit = Date.parse(String(req.query.seit || ''));
-  const { data, error } = await req.db.from('notifications')
-    .select('id, art, bereich, target_type, created_at')
+  const abfrage = req.db.from('notifications')
+    .select('id, actor_id, art, bereich, target_type, target_id, created_at')
     .eq('user_id', req.nutzerId)
     .in('bereich', ['videos', 'communities'])
     .is('read_at', null)
-    .gte('created_at', new Date(Math.min(jetzt, Math.max(jetzt - 3600000, Number.isFinite(seit) ? seit : jetzt))).toISOString())
     .order('created_at', { ascending: false })
     .limit(50);
+  if (Number.isFinite(seit)) {
+    abfrage.gte('created_at', new Date(Math.min(jetzt, Math.max(jetzt - 3600000, seit))).toISOString());
+  }
+  const { data, error } = await abfrage;
   if (error) throw error;
   return { eintraege: data || [] };
 }));
