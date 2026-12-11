@@ -447,7 +447,7 @@ const SECTIONS: Section[] = [
       // E16-6 (Q28): eigener Wert für Community-Gruppenchats (Schema 148).
       { label: 'Hinzufügen in Gruppen', icon: 'people-outline', wahlKey: 'gruppenHinzufuegenCommunity', wahl: WER, standard: 'Meine Kontakte', erklaerung: Sichtbarkeit.GRUPPEN_INFO.community },
       { label: 'Nachrichten erlaubt von', icon: 'chatbubble-outline', sichtbar: 'dm' },
-      { label: 'Push-to-Talk Benachrichtigung', icon: 'mic-outline', sichtbar: 'ptt' },
+      { label: Sichtbarkeit.BEREICH_INFO.ptt.titel, icon: 'mic-outline', sichtbar: 'ptt', erklaerung: Sichtbarkeit.BEREICH_INFO.ptt.info },
       { label: 'Gestummte Communitys', icon: 'volume-mute-outline', liste: 'stummeKanaele' },
       { label: 'Gestummte Profile', icon: 'ban-outline', liste: 'stummeProfile' },
       // Kasten 6.4 (E16-6): nur Sperren unter Communitys.
@@ -1457,7 +1457,11 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
             await neuLaden();
           }}
           // Follower/Gefolgte zusätzlich zu den Kontakten: bei Likes und beim Profil (Videos/Communitys).
-          weitere={['likes', 'profilbild_profil', 'info_profil'].includes(sichtOffen.sichtbar ?? '') ? folgeLeute ?? [] : undefined}
+          weitere={sichtOffen.sichtbar === 'ptt'
+            ? Object.keys(alleNutzer).filter((id) => id !== 'me' && id !== ichId)
+            : ['likes', 'profilbild_profil', 'info_profil'].includes(sichtOffen.sichtbar)
+              ? folgeLeute ?? []
+              : undefined}
           onClose={() => setSichtOffen(null)}
         />
       )}

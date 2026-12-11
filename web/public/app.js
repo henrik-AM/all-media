@@ -9627,7 +9627,7 @@ const SETTINGS = [
       // E16-6 (Q28): eigener Wert für Community-Gruppenchats (Schema 148).
       { label: 'Hinzufügen in Gruppen', icon: 'people', wahlKey: 'gruppenHinzufuegenCommunity', wahl: ['Alle', 'Meine Kontakte', 'Niemand'], standard: 'Meine Kontakte', erklaerung: window.Sichtbarkeit?.GRUPPEN_INFO.community },
       { label: 'Nachrichten erlaubt von', icon: 'chat', sichtbar: 'dm' },
-      { label: 'Push-to-Talk Benachrichtigung', icon: 'mic', sichtbar: 'ptt' },
+      { label: window.Sichtbarkeit.BEREICH_INFO.ptt.titel, icon: 'mic', sichtbar: 'ptt', erklaerung: window.Sichtbarkeit.BEREICH_INFO.ptt.info },
       { label: 'Gestummte Communitys', icon: 'mute', liste: 'stummeKanaele' },
       { label: 'Gestummte Profile', icon: 'block', liste: 'stummeProfile' },
       // Kasten 6.4 (E16-6): nur Sperren unter Communitys.
@@ -10282,7 +10282,9 @@ function openSichtbarkeit(punkt) {
      * `weitere` in app/components/SichtbarkeitSheet.tsx.
      */
     const kontaktIds = new Set((state.contacts || []).map((k) => k.id));
-    const zusatz = folgeLeute || [];
+    const zusatz = bereich === 'ptt'
+      ? Object.keys(state.users).filter((id) => id !== 'me' && id !== window.Anmeldung?.nutzer?.()?.id)
+      : folgeLeute || [];
     const personen = [
       ...(state.contacts || []).map((k) => ({ id: k.id, name: state.users[k.id]?.name || k.name || 'Unbenannter Kontakt' })),
       ...zusatz
@@ -10317,8 +10319,8 @@ function openSichtbarkeit(punkt) {
                ? `<div class="sheet__hint" data-testid="sicht-info">${esc(info)}</div>`
                : ''
          }
-         <div class="sicht__zusammenfassung" data-testid="sicht-zusammenfassung">${esc(window.Sichtbarkeit.zusammenfassung(jetzt.stufe, jetzt.ausnahmen.length))}</div>
-         <div class="listhead">Wer darf das?</div>
+         <div class="sicht__zusammenfassung" data-testid="sicht-zusammenfassung">${esc(window.Sichtbarkeit.zusammenfassung(jetzt.stufe, jetzt.ausnahmen.length, bereich))}</div>
+         <div class="listhead">${bereich === 'ptt' ? 'Mitteilungen von' : 'Wer darf das?'}</div>
          <div class="einst-wahl" role="radiogroup" aria-label="${esc(punkt.label)}">${window.Sichtbarkeit.stufenFuer(bereich).map(
            // Kasten E16-1.5: dasselbe Auswahlmuster wie jede „eine aus mehreren“-Einstellung.
            (st) => `<button class="einst-wahl__zeile sicht__stufe${st.key === jetzt.stufe ? ' is-active' : ''}" role="radio" aria-checked="${st.key === jetzt.stufe}" data-stufe="${st.key}">

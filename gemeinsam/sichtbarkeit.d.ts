@@ -28,7 +28,7 @@ export function stufeText(stufe: string, ausnahmenZahl?: number): string;
 export type AusnahmeListe = 'erlaubt' | 'gesperrt';
 export function listeFuer(stufe: string): AusnahmeListe | null;
 export function standardStufe(bereich: string): SichtbarkeitStufe;
-export function zusammenfassung(stufe: string, anzahl?: number): string;
+export function zusammenfassung(stufe: string, anzahl?: number, bereich?: string): string;
 export function teiltMitJemandem(stufe: string, erlaubt?: string[]): boolean;
 export function stufeBeimEinschalten(erlaubt?: string[]): 'niemand_bis_auf' | null;
 export const BEREICH_INFO: Record<string, { titel: string; info: string }>;

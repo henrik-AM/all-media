@@ -156,10 +156,10 @@ export const SichtbarkeitSheet = ({
         )}
         {/* E16-6 (6.10): klare Zusammenfassung der aktuellen Wahl. */}
         <Text style={styles.zusammenfassung} testID="sicht-zusammenfassung">
-          {Sichtbarkeit.zusammenfassung(stufe, ausnahmen.length)}
+          {Sichtbarkeit.zusammenfassung(stufe, ausnahmen.length, bereich)}
         </Text>
         {/* Kasten E16-1.5: dasselbe Auswahlmuster wie jede andere „eine aus mehreren“-Einstellung. */}
-        <Gruppentitel>Wer darf das?</Gruppentitel>
+        <Gruppentitel>{bereich === 'ptt' ? 'Mitteilungen von' : 'Wer darf das?'}</Gruppentitel>
         <Karte>
           {stufen.map((st, nr) => (
             <AuswahlZeile

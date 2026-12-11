@@ -84,7 +84,15 @@
 
   /** Die Stufen, die in einem Bereich angeboten werden. */
   function stufenFuer(bereich) {
-    return STUFEN.filter((s) => !s.nurBereiche || s.nurBereiche.includes(bereich));
+    const stufen = STUFEN.filter((s) => !s.nurBereiche || s.nurBereiche.includes(bereich));
+    if (bereich !== 'ptt') return stufen;
+    const hinweise = {
+      niemand: 'Keine Push-to-Talk-Mitteilungen.',
+      niemand_bis_auf: 'Mitteilungen nur von den eingetragenen Personen.',
+      alle_bis_auf: 'Mitteilungen von allen außer den eingetragenen Personen.',
+      alle: 'Mitteilungen von allen, die im Unterthema sprechen dürfen.',
+    };
+    return stufen.map((stufe) => ({ ...stufe, hinweis: hinweise[stufe.key] }));
   }
 
   /** Darf diese Stufe in diesem Bereich gespeichert werden? */
@@ -156,7 +164,10 @@
     markierung: { titel: 'Wer darf mich markieren', info: 'Wer dich in Beiträgen und Storys markieren darf.' },
     download: { titel: 'Downloads erlauben für', info: 'Wer deine Beiträge herunterladen darf.' },
     dm: { titel: 'Nachrichten erlaubt von', info: 'Wer dir in Communitys eine Direktnachricht schreiben darf.' },
-    ptt: { titel: 'Push-to-Talk', info: 'Wessen Push-to-Talk-Nachrichten dich erreichen.' },
+    ptt: {
+      titel: 'Push-to-Talk-Benachrichtigungen',
+      info: 'Wähle, wessen Push-to-Talk-Mitteilungen du erhältst. Schalte sie zusätzlich bei den Communitys ein, aus denen du Mitteilungen möchtest.',
+    },
   };
 
   /** Info-Satz zu „Hinzufügen in Gruppen" je Bereich (6.3). */
@@ -192,9 +203,15 @@
     return true;
   }
 
-  function zusammenfassung(stufe, anzahl) {
+  function zusammenfassung(stufe, anzahl, bereich) {
     const n = anzahl || 0;
     const personen = n === 1 ? '1 Person' : `${n} Personen`;
+    if (bereich === 'ptt') {
+      if (stufe === 'niemand' || (stufe === 'niemand_bis_auf' && !n)) return 'Du erhältst keine Push-to-Talk-Mitteilungen.';
+      if (stufe === 'niemand_bis_auf') return `Du erhältst Mitteilungen von ${personen} aus deiner Liste.`;
+      if (stufe === 'alle_bis_auf' && n) return `Du erhältst Mitteilungen von allen außer ${personen}.`;
+      return 'Du erhältst Mitteilungen von allen zugelassenen Personen.';
+    }
     switch (stufe) {
       case 'niemand': return 'Niemand außer dir.';
       case 'niemand_bis_auf': return n ? `Nur ${personen} aus deiner Liste.` : 'Noch niemand eingetragen — also niemand außer dir.';
