@@ -29,5 +29,6 @@ type HinweisChat = {
 export function neueChatnachricht(
   vorher: HinweisChat[], jetzt: HinweisChat[], ich: string,
   einstellungen: Record<string, string>, bereich: MitteilungsBereich,
-  stummeProfile: string[], seit: number,
+  stummeProfile: string[],
 ): boolean;
+export function eigenerGlockenhinweis(art: string, zielart: string): boolean;

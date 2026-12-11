@@ -1,4 +1,4 @@
-import { aktiv as mitteilungsOptionAn, neueChatnachricht } from '../gemeinsam/mitteilungseinstellungen';
+import { aktiv as mitteilungsOptionAn, neueChatnachricht, eigenerGlockenhinweis } from '../gemeinsam/mitteilungseinstellungen';
 import type { MitteilungsBereich as HinweisBereich } from '../gemeinsam/mitteilungseinstellungen';
 import { nachrichtTon } from './lib/toene';
 import { mitteilungVibrieren } from './lib/haptics';
@@ -371,18 +371,17 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
     if (mitteilungsOptionAn(werte, 'toene', bereich)) void nachrichtTon(true);
   }, []);
 
-  const chatHinweise = useRef<{ konto: string; zeit: number; chats: Chat[]; communityChats: Chat[] } | null>(null);
+  const chatHinweise = useRef<{ konto: string; chats: Chat[]; communityChats: Chat[] } | null>(null);
   useEffect(() => {
     if (!eigenId || daten.ichId !== eigenId) return;
     const vorher = chatHinweise.current;
-    chatHinweise.current = { konto: eigenId, zeit: Date.now(), chats: daten.chats, communityChats: daten.communityChats };
+    chatHinweise.current = { konto: eigenId, chats: daten.chats, communityChats: daten.communityChats };
     const werte = hinweisWerte.current;
     if (!werte || vorher?.konto !== eigenId) return;
-    const seit = vorher.zeit - 5000;
-    if (neueChatnachricht(vorher.chats, daten.chats, eigenId, werte, 'messenger', daten.stummgeschaltet, seit)) {
+    if (neueChatnachricht(vorher.chats, daten.chats, eigenId, werte, 'messenger', daten.stummgeschaltet)) {
       mitteilungHinweisen('messenger');
     }
-    if (neueChatnachricht(vorher.communityChats, daten.communityChats, eigenId, werte, 'communities', daten.stummgeschaltet, seit)) {
+    if (neueChatnachricht(vorher.communityChats, daten.communityChats, eigenId, werte, 'communities', daten.stummgeschaltet)) {
       mitteilungHinweisen('communities');
     }
   }, [daten.chats, daten.communityChats, daten.ichId, daten.stummgeschaltet, eigenId, mitteilungHinweisen]);
@@ -405,8 +404,10 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
         const liste = await ladeMitteilungen(sbClient, eigenId, { seit });
         if (!aktiv) return;
         const bereiche = new Set<HinweisBereich>();
-        for (const { id, ziel, bereich, gelesen } of liste) {
-          if (!gesehen.has(id) && !gelesen && (bereich === 'videos' || bereich === 'communities')) bereiche.add(bereich);
+        for (const { id, art, ziel, bereich, gelesen } of liste) {
+          if (!gesehen.has(id) && !gelesen && (bereich === 'videos' || bereich === 'communities') && eigenerGlockenhinweis(art, ziel.art)) {
+            bereiche.add(bereich);
+          }
           gesehen.add(id);
           if (ziel.art !== 'channel' || kanalIds.has(ziel.id)) continue;
           const imBestand = profilCommunities.current.some((c) => (c.unterthemen ?? []).some((u) => u.id === ziel.id));

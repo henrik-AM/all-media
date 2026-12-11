@@ -73,12 +73,13 @@ const M = require('../../gemeinsam/mitteilungseinstellungen');
 const zeit = '2026-12-11T10:00:00.000Z';
 const n = { id: 'm1', absender: 'B', zeit };
 const chat = { id: 'chat', isGroup: true, unreadCount: 1, letzteNachricht: n };
-const neu = (aenderung = {}, werte = {}, stumm = [], vorher = [], seit = Date.parse(zeit), bereich = 'messenger') =>
-  M.neueChatnachricht(vorher, [{ ...chat, ...aenderung }], 'A', werte, bereich, stumm, seit);
+const neu = (aenderung = {}, werte = {}, stumm = [], vorher = [], bereich = 'messenger') =>
+  M.neueChatnachricht(vorher, [{ ...chat, ...aenderung }], 'A', werte, bereich, stumm);
 pruefe('Eingehende ungelesene Nachricht gibt einen Hinweis', neu());
 pruefe('Eigene Nachricht bleibt still', !neu({ letzteNachricht: { ...n, absender: 'A' } }));
 pruefe('Gelesene, alte oder schon gesehene Nachricht bleibt still',
-  !neu({ unreadCount: 0 }) && !neu({}, {}, [], [], Date.parse(zeit) + 1) && !neu({}, {}, [], [chat]));
+  !neu({ unreadCount: 0 }) && !neu({}, {}, [], [{ ...chat, letzteNachricht: { ...n, id: 'm2', zeit: '2026-12-11T10:01:00Z' } }])
+  && !neu({}, {}, [], [chat]));
 pruefe('Stummer Chat und ausgeschaltete Chatmitteilungen bleiben still',
   !neu({ muted: true }) && !neu({ mitteilungenAus: true }));
 pruefe('Global stumme Profile bleiben still', !neu({}, {}, ['B']));
@@ -86,11 +87,15 @@ const bereichsstumm = { [M.stummSchluessel('messenger', 'p', 'B')]: 'an' };
 pruefe('Bereichsstummschaltung greift für Profile und Gruppen',
   !neu({}, bereichsstumm) && !neu({}, { [M.stummSchluessel('messenger', 'g', chat.id)]: 'an' }));
 pruefe('Stummschaltung lässt den anderen Bereich unverändert',
-  neu({}, bereichsstumm, [], [], Date.parse(zeit), 'communities'));
+  neu({}, bereichsstumm, [], [], 'communities'));
 pruefe('Lokaler Ton und Vibration erben den globalen Schalter oder überschreiben ihn',
   !M.aktiv({ toene: 'aus', 'toene:videos': 'Wie global' }, 'toene', 'videos')
   && M.aktiv({ vibration: 'aus', 'vibration:communities': 'An' }, 'vibration', 'communities')
   && !M.aktiv({ vorschau: 'an', 'vorschau:messenger': 'Aus' }, 'vorschau', 'messenger'));
+
+pruefe('Chat-Erwähnung hat nur den Hinweis der Chatnachricht, PTT und andere Erwähnungen behalten ihren Glockenhinweis',
+  !M.eigenerGlockenhinweis('mention', 'chat') && M.eigenerGlockenhinweis('ptt', 'channel')
+  && M.eigenerGlockenhinweis('mention', 'post'));
 
 console.log('\n4. Schema-Entwurf: stumm → keine Mitteilung');
 const datei = fs.readdirSync(WURZEL).find((d) => /^SUPABASE_SCHEMA_\w+_stumm_mitteilungen\.sql$/.test(d));

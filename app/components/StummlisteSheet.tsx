@@ -76,12 +76,12 @@ export const StummlisteSheet = ({ titel, art, onClose, onNotice }: Props) => {
     setFehler('');
     try {
       if (auswahl === 'kanaele') {
-        kanalStummSetzen(ziel.id, await communityStumm(supabase, ichId, ziel.id));
+        kanalStummSetzen(ziel.id, await communityStumm(supabase, ichId, ziel.id, hinzufuegen));
       } else if (auswahl === 'profile') {
-        await stummschalten(supabase, ichId, ziel.id);
+        await stummschalten(supabase, ichId, ziel.id, hinzufuegen);
         await neuLaden();
       } else {
-        const wert = gruppe.stumm.includes(ziel.id) ? 'aus' : 'an';
+        const wert = hinzufuegen ? 'an' : 'aus';
         if (!await setzen(stummSchluessel(auswahl, gruppe.art, ziel.id), wert)) throw new Error();
       }
     } catch {

@@ -17,6 +17,7 @@ async function main() {
       an uuid := '${pruefId}';
       von uuid := '${partnerId}';
       gruppe uuid;
+      einzelchat uuid;
       id uuid;
       ziel uuid := gen_random_uuid();
     begin
@@ -59,13 +60,33 @@ async function main() {
         values (an, von, 'follow', 'videos', 'user', ziel) returning notifications.id into id;
       if id is null then raise exception 'E16-7 Entstummen'; end if;
 
-      raise exception 'E16-7 6 von 6 Prüfungen, Transaktion verworfen';
+
+      insert into public.chats (name, is_group, bereich, created_by)
+        values ('E16-7 verworfener Einzelchat', false, 'messenger', von) returning chats.id into einzelchat;
+      insert into public.chat_members (chat_id, user_id, notifications_off) values (einzelchat, an, true);
+
+      insert into public.user_settings (user_id, schluessel, wert)
+        values (an, 'ms:communities:p:' || von, 'an')
+        on conflict (user_id, schluessel) do update set wert = 'an';
+      insert into public.notifications (user_id, actor_id, art, bereich, target_type, target_id)
+        values (an, von, 'messenger_ok', 'communities', 'chat', einzelchat) returning notifications.id into id;
+      if id is not null then raise exception 'E16-7 Messenger-Ziel gehört in die Stummliste der Community-Glocke'; end if;
+
+      update public.user_settings set wert = 'aus' where user_id = an and schluessel = 'ms:communities:p:' || von;
+      insert into public.user_settings (user_id, schluessel, wert)
+        values (an, 'ms:messenger:p:' || von, 'an')
+        on conflict (user_id, schluessel) do update set wert = 'an';
+      insert into public.notifications (user_id, actor_id, art, bereich, target_type, target_id)
+        values (an, von, 'messenger_ok', 'communities', 'chat', einzelchat) returning notifications.id into id;
+      if id is null then raise exception 'E16-7 Messenger-Stummliste und Chat-Schalter lassen die Community-Glocke wie bisher'; end if;
+
+      raise exception 'E16-7 8 von 8 Prüfungen, Transaktion verworfen';
     end $probe$;
-  `, { erwarteterFehler: /E16-7 6 von 6 Prüfungen/ });
-  assert.match(probe?.message || '', /6 von 6 Prüfungen/);
+  `, { erwarteterFehler: /E16-7 8 von 8 Prüfungen/ });
+  assert.match(probe?.message || '', /8 von 8 Prüfungen/);
   const danach = await frage("select to_regprocedure('intern.mitteilung_bereich_filtern()') is not null as vorhanden");
   assert.deepEqual(danach, vorher);
-  console.log('Schema 160: 6/6 in verworfener Transaktion, Katalogzustand danach bestätigt.');
+  console.log('Schema 160: 8/8 in verworfener Transaktion, Katalogzustand danach bestätigt.');
 }
 main().catch((e) => {
   console.error(e.message);

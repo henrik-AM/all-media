@@ -9805,7 +9805,9 @@ function mitteilungHinweiseStarten(konto) {
       if (!Array.isArray(eintraege) || window.Anmeldung?.nutzer?.()?.id !== konto) return;
       const bereiche = new Set();
       for (const e of eintraege) {
-        if (!gesehen.has(e.id)) bereiche.add(e.bereich);
+        if (!gesehen.has(e.id) && window.Mitteilungseinstellungen.eigenerGlockenhinweis(e.art, e.target_type)) {
+          bereiche.add(e.bereich);
+        }
         gesehen.add(e.id);
       }
       for (const id of gesehen) {
@@ -11473,13 +11475,13 @@ function openStummliste(punkt) {
       zeichne();
       try {
         if (bereich === 'kanaele') {
-          const r = await api(`/api/communities/${id}/stumm`);
+          const r = await api(`/api/communities/${id}/stumm`, { an: hinzufuegen });
           if (!r?.ok) throw new Error();
           if (window.Anmeldung?.nutzer?.()?.id !== sitzung) return;
           const ziel = state.communities.find((c) => c.id === id);
           if (ziel) ziel.stumm = r.stumm;
         } else if (bereich === 'profile') {
-          const r = await api(`/api/profile/${id}/stumm`);
+          const r = await api(`/api/profile/${id}/stumm`, { an: hinzufuegen });
           if (!r?.ok) throw new Error();
           if (window.Anmeldung?.nutzer?.()?.id !== sitzung) return;
           state.stummgeschaltet = (state.stummgeschaltet || []).filter((x) => x !== id);
@@ -23741,7 +23743,6 @@ function chatStandMitziehen(chat, felder) {
 let listenKlingelAus = () => {};
 let listenKlingelDa = false;
 let listenLetzteAbfrage = 0;
-let listenLetzteBestaetigteAbfrage = 0;
 let listenLaeuft = false;
 let listenNochmal = false;
 let listenSofort = false;
@@ -23789,12 +23790,10 @@ async function listeNachsehen(sofort = false, geklingelt = false) {
     const werte = einstellungenLaden();
     const neue = window.Mitteilungseinstellungen.neueChatnachricht;
     const stumm = state.stummgeschaltet || [];
-    if (vorher !== null && listenLetzteBestaetigteAbfrage > 0) {
-      const seit = listenLetzteBestaetigteAbfrage - 5000;
-      if (neue(state.chats || [], d.chats || [], konto, werte, 'messenger', stumm, seit)) mitteilungHinweisen('messenger');
-      if (neue(state.communityChats || [], d.communityChats || [], konto, werte, 'communities', stumm, seit)) mitteilungHinweisen('communities');
+    if (vorher !== null) {
+      if (neue(state.chats || [], d.chats || [], konto, werte, 'messenger', stumm)) mitteilungHinweisen('messenger');
+      if (neue(state.communityChats || [], d.communityChats || [], konto, werte, 'communities', stumm)) mitteilungHinweisen('communities');
     }
-    listenLetzteBestaetigteAbfrage = Date.now();
     state.chats = d.chats || [];
     state.communityChats = d.communityChats || [];
     vorschauenOeffnen(state.chats);
@@ -23833,7 +23832,6 @@ function listeNachsehenStarten() {
   listenGeneration++;
   listenKuvertVersion = listenKuvertBestaetigt = 0;
   listenLetzteAbfrage = 0;
-  listenLetzteBestaetigteAbfrage = 0;
   clearInterval(listenUhr);
   listenStand = null;
   listeNachsehen(false, true);

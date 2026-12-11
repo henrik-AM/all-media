@@ -34,11 +34,17 @@
     return einstellungen?.[stummSchluessel(bereich, art, id)] === 'an';
   }
 
-  function neueChatnachricht(vorher, jetzt, ich, einstellungen, bereich, stummeProfile, seit) {
-    const alt = new Set(vorher.map((chat) => chat.letzteNachricht?.id));
+  function neueChatnachricht(vorher, jetzt, ich, einstellungen, bereich, stummeProfile) {
+    const alteNachrichten = new Map(vorher.map((chat) => [chat.id, chat.letzteNachricht]));
+    // Alle Vergleichszeiten stammen aus der Datenbank. Bei einem erstmals
+    // sichtbaren Chat, etwa nach Annahme einer Anfrage, keinen Altbestand tönen lassen.
+    const letzterStand = Math.max(-Infinity, ...vorher.map((chat) => Date.parse(chat.letzteNachricht?.zeit) || -Infinity));
     return jetzt.some((chat) => {
       const n = chat.letzteNachricht;
-      return n?.absender && n.absender !== ich && !alt.has(n.id) && Date.parse(n.zeit) >= seit
+      const alt = alteNachrichten.get(chat.id);
+      const zeit = Date.parse(n?.zeit);
+      const neuer = alt ? n?.id !== alt.id && zeit >= Date.parse(alt.zeit) : zeit >= letzterStand;
+      return n?.absender && n.absender !== ich && neuer
         && (chat.unreadCount ?? chat.unread) > 0 && !chat.muted && !chat.mitteilungenAus
         && !stummeProfile.includes(n.absender)
         && !stumm(einstellungen, bereich, 'p', n.absender)
@@ -46,5 +52,11 @@
     });
   }
 
-  return { STANDARD, WAHL, VORSCHAU_INFO, BEREICHE, schluessel, aktiv, stummSchluessel, stummIds, stumm, neueChatnachricht };
+  function eigenerGlockenhinweis(art, zielart) {
+    // Die Chatnachricht hat ihren eigenen Hinweis. Die Erwähnung bleibt in
+    // der Glocke, erzeugt beim späteren Polling aber kein zweites Signal.
+    return art !== 'mention' || zielart !== 'chat';
+  }
+
+  return { STANDARD, WAHL, VORSCHAU_INFO, BEREICHE, schluessel, aktiv, stummSchluessel, stummIds, stumm, neueChatnachricht, eigenerGlockenhinweis };
 });

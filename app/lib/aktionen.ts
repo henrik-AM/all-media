@@ -82,7 +82,8 @@ const FolgeRegel = require('../../gemeinsam/folgen') as typeof import('../../gem
 async function umschalten(
   client: SupabaseClient,
   tabelle: string,
-  schluessel: Record<string, string>
+  schluessel: Record<string, string>,
+  gesetzt?: boolean
 ): Promise<boolean> {
   let abfrage = client.from(tabelle).select('*', { count: 'exact', head: true });
   for (const [spalte, wert] of Object.entries(schluessel)) abfrage = abfrage.eq(spalte, wert);
@@ -90,7 +91,9 @@ async function umschalten(
   const { count, error: fehlerLesen } = await abfrage;
   if (fehlerLesen) throw fehlerLesen;
 
-  if ((count ?? 0) > 0) {
+  const vorhanden = (count ?? 0) > 0;
+  if (gesetzt === vorhanden) return vorhanden;
+  if (vorhanden) {
     /*
      * `count: 'exact'` ist hier keine Zierde.
      *
@@ -104,6 +107,11 @@ async function umschalten(
     for (const [spalte, wert] of Object.entries(schluessel)) loeschen = loeschen.eq(spalte, wert);
     const { error, count: geloescht } = await loeschen;
     if (error) throw error;
+    if ((geloescht ?? 0) === 0 && gesetzt === false) {
+      const erneut = await abfrage;
+      if (erneut.error) throw erneut.error;
+      if (erneut.count === 0) return false;
+    }
     if ((geloescht ?? 0) === 0) throw new Error(`Zeile in ${tabelle} liess sich nicht entfernen`);
     return false;
   }
@@ -463,7 +471,8 @@ export async function freundschaftAblehnen(client: SupabaseClient, ichId: string
 export async function communityStumm(
   client: SupabaseClient,
   ichId: string,
-  communityId: string
+  communityId: string,
+  stumm?: boolean
 ): Promise<boolean> {
   const { data: zeile, error: fehlerLesen } = await client
     .from('community_members')
@@ -474,14 +483,16 @@ export async function communityStumm(
   if (fehlerLesen) throw fehlerLesen;
   if (!zeile) throw new Error('Du bist in dieser Community nicht Mitglied.');
 
-  const neu = !zeile.is_muted;
-  const { error } = await client
+  const neu = stumm ?? !zeile.is_muted;
+  const { data: gespeichert, error } = await client
     .from('community_members')
     .update({ is_muted: neu })
     .eq('community_id', communityId)
-    .eq('user_id', ichId);
+    .eq('user_id', ichId)
+    .select('is_muted')
+    .single();
   if (error) throw error;
-  return neu;
+  return Boolean(gespeichert.is_muted);
 }
 
 /**
@@ -667,9 +678,9 @@ export async function blockiertNamen(
 }
 
 /** Jemanden stummschalten oder wieder hoerbar machen. */
-export function stummschalten(client: SupabaseClient, ichId: string, zielId: string) {
+export function stummschalten(client: SupabaseClient, ichId: string, zielId: string, stumm?: boolean) {
   if (zielId === ichId) throw new Error('Sich selbst stummschalten geht nicht');
-  return umschalten(client, 'mutes', { user_id: ichId, muted_user_id: zielId });
+  return umschalten(client, 'mutes', { user_id: ichId, muted_user_id: zielId }, stumm);
 }
 
 /**

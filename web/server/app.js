@@ -1583,7 +1583,7 @@ app.post('/api/profile/:userId/:was', (req, res, next) => {
     const { userId, was } = req.params;
 
     if (was === 'stumm') {
-      const e = await syncHandlers.handleMuteUser(req.db, req.nutzerId, userId);
+      const e = await syncHandlers.handleMuteUser(req.db, req.nutzerId, userId, req.body?.an);
       return antwort(e, { muted: e?.stumm });
     }
     // Kasten RS 3: Kategorie, Begründung, Häkchen — inhalt_melden (Schema 102).
@@ -3719,7 +3719,7 @@ app.post('/api/communities/:id/ptt-benachrichtigung', route(async (req) =>
 ));
 
 app.post('/api/communities/:id/stumm', route(async (req) =>
-  antwort(await syncHandlers.handleCommunityStumm(req.db, req.nutzerId, req.params.id))
+  antwort(await syncHandlers.handleCommunityStumm(req.db, req.nutzerId, req.params.id, req.body?.an))
 ));
 
 app.post('/api/communities/:id/channels', route(async (req) => {
@@ -3923,7 +3923,7 @@ app.get('/api/mitteilungen-hinweise', route(async (req) => {
   const jetzt = Date.now();
   const seit = Date.parse(String(req.query.seit || ''));
   const { data, error } = await req.db.from('notifications')
-    .select('id, bereich, created_at')
+    .select('id, art, bereich, target_type, created_at')
     .eq('user_id', req.nutzerId)
     .in('bereich', ['videos', 'communities'])
     .is('read_at', null)

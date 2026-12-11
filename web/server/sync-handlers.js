@@ -43,14 +43,16 @@ const Krypto = require('../../gemeinsam/krypto');
 const { schluesselHolen } = require('../../gemeinsam/kryptodaten');
 
 // Ein Umschalter (Like, Gespeichert, Repost …): Zeile da → weg, sonst → hin.
-async function umschalten(client, tabelle, schluessel) {
+async function umschalten(client, tabelle, schluessel, gesetzt) {
   let abfrage = client.from(tabelle).select('*', { count: 'exact', head: true });
   for (const [spalte, wert] of Object.entries(schluessel)) abfrage = abfrage.eq(spalte, wert);
 
   const { count, error: fehlerLesen } = await abfrage;
   if (fehlerLesen) throw fehlerLesen;
 
-  if (count > 0) {
+  const vorhanden = count > 0;
+  if (gesetzt === vorhanden) return vorhanden;
+  if (vorhanden) {
     /*
      * `count: 'exact'` ist hier keine Zierde.
      *
@@ -63,6 +65,11 @@ async function umschalten(client, tabelle, schluessel) {
     for (const [spalte, wert] of Object.entries(schluessel)) loeschen = loeschen.eq(spalte, wert);
     const { error, count: geloescht } = await loeschen;
     if (error) throw error;
+    if (!geloescht && gesetzt === false) {
+      const erneut = await abfrage;
+      if (erneut.error) throw erneut.error;
+      if (erneut.count === 0) return false;
+    }
     if (!geloescht) {
       // Ohne Tabellennamen — der Satz geht an den Browser (Paket 8).
       console.error(`Zeile in ${tabelle} liess sich nicht entfernen`);
@@ -2054,7 +2061,7 @@ const handleFreundschaftAblehnen = handler('Freundschaft ablehnen', async (clien
  */
 const handleCommunityStumm = handler(
   'Community stummschalten',
-  async (client, nutzerId, communityId) => {
+  async (client, nutzerId, communityId, stumm) => {
     const { data: zeile, error: fehlerLesen } = await client
       .from('community_members')
       .select('is_muted')
@@ -2064,14 +2071,16 @@ const handleCommunityStumm = handler(
     if (fehlerLesen) throw fehlerLesen;
     if (!zeile) return { ok: false, error: 'Du bist in dieser Community nicht Mitglied.' };
 
-    const neu = !zeile.is_muted;
-    const { error } = await client
+    const neu = typeof stumm === 'boolean' ? stumm : !zeile.is_muted;
+    const { data: gespeichert, error } = await client
       .from('community_members')
       .update({ is_muted: neu })
       .eq('community_id', communityId)
-      .eq('user_id', nutzerId);
+      .eq('user_id', nutzerId)
+      .select('is_muted')
+      .single();
     if (error) throw error;
-    return { ok: true, stumm: neu };
+    return { ok: true, stumm: Boolean(gespeichert.is_muted) };
   }
 );
 
@@ -2487,8 +2496,9 @@ const handleBlockBeziehungen = handler('Blockieren laden', async (client, nutzer
   };
 });
 
-const handleMuteUser = handler('Stummschalten', async (client, nutzerId, zielId) => {
-  const gesetzt = await umschalten(client, 'mutes', { user_id: nutzerId, muted_user_id: zielId });
+const handleMuteUser = handler('Stummschalten', async (client, nutzerId, zielId, stumm) => {
+  const gewollt = typeof stumm === 'boolean' ? stumm : undefined;
+  const gesetzt = await umschalten(client, 'mutes', { user_id: nutzerId, muted_user_id: zielId }, gewollt);
   return { ok: true, stumm: gesetzt };
 });
 

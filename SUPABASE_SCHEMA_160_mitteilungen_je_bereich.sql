@@ -23,16 +23,10 @@ begin
     else new.bereich
   end;
   if new.target_type = 'chat' then
-    select case when c.bereich = 'community' then 'communities' else 'messenger' end,
-           case when c.is_group then c.id end
-      into bereich, gruppen_id
-      from public.chats c where c.id = new.target_id;
-    if exists (
-      select 1 from public.chat_members m
-       where m.user_id = new.user_id and m.chat_id = new.target_id and m.notifications_off
-    ) then
-      return null;
-    end if;
+    -- Maßgeblich ist die Glocke, in der die Mitteilung ankommt.
+    -- Eine angenommene Messenger-Anfrage kann in Communitys erscheinen.
+    select c.id into gruppen_id
+      from public.chats c where c.id = new.target_id and c.is_group;
   elsif new.target_type = 'community' then
     community_id := new.target_id;
   elsif new.target_type = 'channel' then
