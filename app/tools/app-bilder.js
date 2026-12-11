@@ -51,6 +51,12 @@ let GERAET = null;
 // Bereich/Unterpunkt, Name des Bildes. Dieselbe Liste wie test/_ansehen.js
 // fuer die Website, damit sich beide Seiten nebeneinander vergleichen lassen.
 const SEITEN = [
+  // Einstellungsfeedback 11.26, Kasten 8 (E16-8): Bildschirmzeit neu gegliedert.
+  ['settings#liste:bz-uebersicht', 'e16-8-analyse'],
+  ['settings#liste:bz-limits', 'e16-8-limits'],
+  ['settings#liste:bz-auszeit', 'e16-8-auszeit'],
+  ['settings#liste:bz-ruhezeiten', 'e16-8-ruhezeiten'],
+  ['settings#liste:bz-pause', 'e16-8-pause'],
   // Einstellungsfeedback 11.26, Kasten 6 (E16-6): Privatsphäre.
   ['settings#sicht:onlinestatus', 'e16-6-zuletzt-online'],
   ['settings#sicht:profilbild_messenger', 'e16-6-profilbild-messenger'],
