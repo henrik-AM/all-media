@@ -47,8 +47,9 @@ export const nachrichtTon = async (aktiv = toeneAn) => {
     if (!(await hinweistonModus())) return;
     if (!spieler) {
       spieler = createAudioPlayer(require('../assets/nachricht.wav'));
+    } else {
+      await spieler.seekTo(0, 0, 0);
     }
-    spieler.seekTo(0);
     spieler.play();
   } catch (e) {
     /* Kein Ton ist kein Fehler, der jemanden aufhalten darf. */
