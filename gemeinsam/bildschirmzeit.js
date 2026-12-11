@@ -167,7 +167,9 @@
     pauseTitel: 'Zeit für eine Pause?',
     pauseText: (min) => `Du bist seit ${dauerText(min * 60)} am Stück hier. Kurz aufstehen, etwas trinken, aus dem Fenster sehen.`,
     mehrKnopf: (st) => `${st.mehrMinuten} Min. mehr` + (st.mehrUebrig > 1 ? ` (noch ${st.mehrUebrig}×)` : ' (letztes Mal)'),
-    mehrDanach: (min) => `${min} Minuten mehr — danach ist wieder Schluss`,
+    mehrDanach: (min) => `${min} ${Number(min) === 1 ? 'Minute' : 'Minuten'} mehr — danach ist wieder Schluss`,
+    ueberziehenHeisst: (anzahl, min) =>
+      `Heißt: Nach einem Limit oder in der Auszeit kannst du dir bis zu ${anzahl}-mal je ${min} ${Number(min) === 1 ? 'Minute' : 'Minuten'} selbst geben. Danach öffnet nur der Entsperrcode.`,
     mehrAufgebraucht: 'Alle Überschreitungen sind genutzt — jetzt öffnet nur noch der Entsperrcode.',
     pauseLaeuft: (sek) => `Noch ${uhrText(sek)} Pause. Leg das Handy weg — die Uhr läuft auch, wenn du die App schließt.`,
   };

@@ -165,9 +165,23 @@ export const BildschirmzeitSheet = ({ ansicht, onClose }: Props) => {
     setStapel(neu);
   };
 
+  /*
+   * Änderungen laufen nacheinander und bauen auf dem zuletzt gespeicherten
+   * Stand auf (regelnRef) — sonst überschreibt ein schnell getippter zweiter
+   * Schalter den ersten mit alten Regeln. Gleich in web/public/app.js.
+   */
+  const regelnRef = useRef(regeln);
+  regelnRef.current = regeln;
+  const kette = useRef<Promise<unknown>>(Promise.resolve());
+  const aendern = (f: (r: Regeln) => void, danach?: string): Promise<boolean> => {
+    const lauf = kette.current.then(() => aendernJetzt(f, danach)).catch(() => false);
+    kette.current = lauf;
+    return lauf;
+  };
+
   /** Eine Änderung speichern, mit Grund im Blatt bei Ablehnung. */
-  const aendern = async (f: (r: Regeln) => void, danach?: string) => {
-    const neu = JSON.parse(JSON.stringify(regeln)) as Regeln;
+  const aendernJetzt = async (f: (r: Regeln) => void, danach?: string) => {
+    const neu = JSON.parse(JSON.stringify(regelnRef.current)) as Regeln;
     f(neu);
     const fehler = Bildschirmzeit.pruefen(Bildschirmzeit.normalisieren(neu));
     if (fehler) {
@@ -180,6 +194,7 @@ export const BildschirmzeitSheet = ({ ansicht, onClose }: Props) => {
       setErfolg(null);
       return false;
     }
+    regelnRef.current = Bildschirmzeit.normalisieren(neu);
     setMeldung(null);
     setErfolg(danach ?? null);
     setOffenesFeld(null);
@@ -335,7 +350,7 @@ export const BildschirmzeitSheet = ({ ansicht, onClose }: Props) => {
               aendern((r) => {
                 r.ueberziehen = { ...r.ueberziehen, an: true, minuten: n };
               }, `Gespeichert: ${u.anzahl} × ${n} Min.`), { art: 'minuten', min: 1, max: Bildschirmzeit.UEBERZIEHEN_MINUTEN_MAX, einheit: 'Min.' })}
-            {hinweis(`Heißt: Nach einem Limit oder in der Auszeit kannst du dir bis zu ${u.anzahl}-mal je ${u.minuten} Minuten selbst geben. Danach öffnet nur der Entsperrcode.`)}
+            {hinweis(Bildschirmzeit.TEXTE.ueberziehenHeisst(u.anzahl, u.minuten))}
           </>
         )}
       </>

@@ -143,6 +143,7 @@
     "test:farbfilter": "node test/_farbfilter.js",
     "test:farbfilterrechnung": "node test/_farbfilter_rechnung.js",
     "test:bildschirmzeit": "node test/_bildschirmzeit.js",
+    "test:bildschirmzeit-e16-8": "node test/_bildschirmzeit_e16_8.js",
     "test:bildschirmzeit-einheit": "node test/_bildschirmzeit_einheit.js",
     "test:ruhezeiten-einheit": "node test/_ruhezeiten_einheit.js",
     "test:medienadresse-einheit": "node test/_medienadresse_einheit.js",

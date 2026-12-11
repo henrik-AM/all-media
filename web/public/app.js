@@ -8982,6 +8982,8 @@ function bzPauseZeigen(minuten, dauer) {
     bz.pauseOffen = false;
     karte.remove();
     bz.pauseBis = Date.now() + dauer * 60000;
+    // Sofort anhalten, nicht erst beim nächsten Takt.
+    bz.uhr.setzen(bz.bereich, false, Date.now(), true);
     bzPauseLaeuft();
   });
 }
@@ -9230,7 +9232,14 @@ function openBildschirmzeit(ansicht) {
     verlaufFehler = !verlauf;
   };
 
-  const aendern = async (f, danach) => {
+  /*
+   * Änderungen laufen nacheinander und bauen jeweils auf dem zuletzt
+   * GESPEICHERTEN Stand auf — sonst überschreibt ein schneller zweiter
+   * Schalter den ersten mit alten Regeln (Prüflauf E16-8).
+   */
+  let kette = Promise.resolve();
+  const aendern = (f, danach) => (kette = kette.then(() => aendernJetzt(f, danach)).catch(() => {}));
+  const aendernJetzt = async (f, danach) => {
     const neu = JSON.parse(JSON.stringify(BZ.normalisieren(aktuell()?.regeln)));
     f(neu);
     const fehler = BZ.pruefen(BZ.normalisieren(neu));
@@ -9245,6 +9254,9 @@ function openBildschirmzeit(ansicht) {
     if (a?.ok) {
       offenesFeld = null;
       entwurf = {};
+      // Sofort übernehmen; das Nachladen danach bestätigt nur.
+      const st = aktuell();
+      if (st) st.regeln = BZ.normalisieren(neu);
       if (kind) await kindLaden();
       else await bzLaden();
       renderSettingsWert();
@@ -9344,7 +9356,7 @@ function openBildschirmzeit(ansicht) {
       (u.an
         ? walzenZeile('ueb-anzahl', 'Wie oft', `${u.anzahl} ×`, zahlWalze('ueb-anzahl', u.anzahl, 1, BZ.UEBERZIEHEN_ANZAHL_MAX, '×', 'Wie oft')) +
           walzenZeile('ueb-minuten', 'Wie lange je Mal', BZ.minutenText(u.minuten), zahlWalze('ueb-minuten', u.minuten, 1, BZ.UEBERZIEHEN_MINUTEN_MAX, 'Min.', 'Minuten je Mal')) +
-          hinweis(`Heißt: Nach einem Limit oder in der Auszeit kannst du dir bis zu ${u.anzahl}-mal je ${u.minuten} Minuten selbst geben. Danach öffnet nur der Entsperrcode.`)
+          hinweis(BZ.TEXTE.ueberziehenHeisst(u.anzahl, u.minuten))
         : '');
   };
 
