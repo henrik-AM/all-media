@@ -10410,7 +10410,7 @@ function openSichtbarkeit(punkt) {
                     bedienen.
                   */ ''}
                 <div class="sicht__suche">
-                  <input type="search" id="sichtSuche" placeholder="${mitFolgeLeuten ? 'Person suchen …' : 'Kontakt suchen …'}" value="${esc(suche)}" />
+                  <input type="search" id="sichtSuche" placeholder="${mitFolgeLeuten || bereich === 'ptt' ? 'Person suchen …' : 'Kontakt suchen …'}" value="${esc(suche)}" />
                 </div>
                 ${
                   personen.length
@@ -11435,8 +11435,10 @@ function openStummliste(punkt) {
           `<button type="button" role="tab" aria-selected="${b === bereich}" class="pill ${b === bereich ? 'is-active' : ''}" data-stumm-bereich="${b}" ${speichert ? 'disabled' : ''}>${name}</button>`
         ).join('')}</div>` : ''}
         ${M.BEREICHE[bereich] ? '<div class="sheet__hint">Stummschalten unterdrückt Hinweise in diesem Bereich. Nachrichten und Profile bleiben zugänglich.</div>' : ''}
-        <button type="button" class="prof__btn" data-stumm-suche ${speichert ? 'disabled' : ''}>${hinzufuegen ? 'Stummliste anzeigen' : 'Hinzufügen'}</button>
-        ${hinzufuegen ? `<label class="searchbox">${ICONS.search}<input type="search" aria-label="Name suchen" placeholder="Name suchen …" value="${esc(suche)}" data-stummsuchtext></label>` : ''}
+        <div class="stummliste-suche">
+          <button type="button" class="prof__btn" data-stumm-suche ${speichert ? 'disabled' : ''}>${hinzufuegen ? 'Stummliste anzeigen' : 'Hinzufügen'}</button>
+          ${hinzufuegen ? `<label class="searchbox">${ICONS.search}<input type="search" aria-label="Name suchen" placeholder="Name suchen …" value="${esc(suche)}" data-stummsuchtext></label>` : ''}
+        </div>
         ${fehler ? `<div class="einst-fehler" role="alert">${esc(fehler)}</div>` : ''}
         <div data-stummzeilen></div>`;
       zeichneZeilen();

@@ -5866,3 +5866,14 @@ body:has(.erstellseite) .toast { bottom: calc(84px + env(safe-area-inset-bottom,
   align-items: center;
   justify-content: space-between;
 }
+
+.stummliste-suche {
+  display: grid;
+  gap: 8px;
+  padding: 8px 16px;
+}
+
+.stummliste-suche > button {
+  justify-self: start;
+  padding-inline: 14px;
+}
