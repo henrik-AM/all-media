@@ -158,6 +158,8 @@ const gehe = (page, area, unter) =>
         live: { modus: 'gesperrt' },
         querformat: { modus: 'limit', werktag: 6, wochenende: 6 },
       },
+      // E16-8: Selbst überschreiten ist jetzt optional (Standard aus) — hier einmal 15 Min. wie bisher.
+      ueberziehen: { an: true, anzahl: 1, minuten: 15 },
     };
     let a = await rpc(p, 'bildschirmzeit_setzen', { p_regeln: regeln, p_zeitzone: 'Europe/Berlin', p_ziel: null });
     pruefe('Regeln speichern', a?.ok, JSON.stringify(a));

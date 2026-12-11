@@ -180,6 +180,9 @@ export const TEXTE: {
   pauseTitel: string;
   pauseText: (minuten: number) => string;
   pauseLaeuft: (sekunden: number) => string;
+  mehrKnopf: (status: { mehrMinuten: number; mehrUebrig: number }) => string;
+  mehrDanach: (minuten: number) => string;
+  mehrAufgebraucht: string;
   ueberziehenErklaerung: string;
   pauseErklaerung: (dauer: number) => string;
 };

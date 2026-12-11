@@ -331,23 +331,23 @@ const SECTIONS: Section[] = [
       { label: 'Vibration', icon: 'phone-portrait-outline', toggle: 'vibration' },
       { label: 'Vorschau anzeigen', icon: 'eye-outline', toggle: 'vorschau', erklaerung: MitteilungsOptionen.VORSCHAU_INFO },
       { label: 'Mitteilungen stummschalten', icon: 'volume-mute-outline', stummliste: 'alle' },
-      { label: 'Ruhezeiten', icon: 'moon-outline', wahlKey: 'ruhezeiten', wahl: ['Aus', '22 – 7 Uhr', '23 – 8 Uhr', '0 – 9 Uhr'], standard: 'Aus' },
+      // E16-8 (Q33): „Ruhezeiten“ steht jetzt unter Bildschirmzeit.
     ],
   },
   /*
-   * Kasten 22 (Henrik 06.10.2026): eigene Bildschirmzeit — Tageslimit,
-   * Limits je Bereich, Auszeit, Pausen-Erinnerung, Übersicht. Abgegrenzt
-   * von „Ruhezeiten" unter Mitteilungen: die schalten nur Töne stumm, die
-   * Auszeit sperrt Bereiche. Gleicher Abschnitt auf der Website.
+   * Kasten 22 (Henrik 06.10.2026): eigene Bildschirmzeit. E16-8 (Q33–Q37):
+   * Analyse statt „Heute und letzte 7 Tage“, Tageslimit + Bereichslimits als
+   * eine Seite „Limits“, Ruhezeiten (stumm, nicht gesperrt) hierher verlegt.
+   * Gleicher Abschnitt auf der Website.
    */
   {
     id: 'bildschirmzeit',
     title: 'Bildschirmzeit',
     items: [
-      { label: 'Heute und letzte 7 Tage', icon: 'bar-chart-outline', bz: 'uebersicht' },
-      { label: 'Tageslimit gesamt', icon: 'hourglass-outline', bz: 'gesamt' },
-      { label: 'Limits je Bereich', icon: 'apps-outline', bz: 'bereiche' },
+      { label: 'Nutzung & Analyse', icon: 'bar-chart-outline', bz: 'uebersicht' },
+      { label: 'Limits', icon: 'hourglass-outline', bz: 'limits' },
       { label: 'Auszeit', icon: 'moon-outline', bz: 'auszeit' },
+      { label: 'Ruhezeiten', icon: 'notifications-off-outline', bz: 'ruhezeiten', erklaerung: MitteilungsOptionen.RUHE_INFO },
       { label: 'Pausen-Erinnerung', icon: 'cafe-outline', bz: 'pause' },
       { label: 'Bildschirmzeit meiner Kinder', icon: 'people-outline', bz: 'kinder', nurEltern: true },
     ],
@@ -874,6 +874,8 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
   const bzText = (a: BzAnsicht) =>
     a === 'kinder'
       ? String(bz.stand?.kinder.length ?? '')
+      : a === 'ruhezeiten'
+      ? MitteilungsOptionen.ruhezeitenWert(einstellungen?.[MitteilungsOptionen.RUHE_SCHLUESSEL])
       : bz.stand
         ? Bildschirmzeit.wertText(a, bz.stand.regeln, bz.nutzungJetzt())
         : '';

@@ -65,6 +65,10 @@ export function bzMeldung(a: BzAntwort | null | undefined): string {
       return 'Dafür musst du angemeldet sein';
     case 'ungueltig':
       return 'Die Angabe ist ungültig.';
+    case 'aus':
+      return 'Selbst überschreiten ist ausgeschaltet. Öffnen geht nur mit dem Entsperrcode.';
+    case 'nicht_noetig':
+      return 'Gerade ist keine Auszeit.';
     default:
       return 'Das hat nicht geklappt';
   }
@@ -83,6 +87,16 @@ async function rpc(supabase: SupabaseClient, fn: string, args: Record<string, un
 export async function bzStandLaden(supabase: SupabaseClient, kind?: string | null): Promise<BzStand | null> {
   const a = await rpc(supabase, 'bildschirmzeit_stand', { p_ziel: kind ?? null });
   return a.ok ? (a as unknown as BzStand) : null;
+}
+
+/** E16-8 (Q34): gemessene Tage für die Analyse — bis 60 Tage, eigenes Konto oder eigenes Kind. */
+export async function bzVerlaufLaden(
+  supabase: SupabaseClient,
+  kind?: string | null,
+  tage: number = Bildschirmzeit.VERLAUF_TAGE_MAX,
+): Promise<{ tag: string; zeilen: { tag: string; bereich: string; sekunden: number }[] } | null> {
+  const a = await rpc(supabase, 'bildschirmzeit_verlauf', { p_tage: tage, p_ziel: kind ?? null });
+  return a.ok ? (a as unknown as { tag: string; zeilen: { tag: string; bereich: string; sekunden: number }[] }) : null;
 }
 
 export function bzRegelnSetzen(supabase: SupabaseClient, regeln: unknown, kind?: string | null) {

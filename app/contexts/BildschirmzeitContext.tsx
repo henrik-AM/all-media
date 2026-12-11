@@ -71,7 +71,10 @@ type Wert = {
   entsperren: (ziel: BzZiel, code: string, minuten: number | null) => Promise<BzAntwort>;
 };
 
-const OFFEN: BzStatus = { offen: true, grund: null, ziel: null, rest: null, restGrund: null, hinweis: false, mehrMoeglich: false };
+const OFFEN: BzStatus = {
+  offen: true, grund: null, ziel: null, rest: null, restGrund: null, hinweis: false,
+  mehrMoeglich: false, mehrUebrig: 0, mehrMinuten: Bildschirmzeit.UEBERZIEHEN_VORSCHLAG.minuten,
+};
 
 const leer: Wert = {
   stand: null,
@@ -103,6 +106,8 @@ export const BildschirmzeitProvider = ({
   // Taktgeber: alle 5 s neu rechnen (Restzeit läuft ab, Sperre greift ohne Navigation).
   const [jetzt, setJetzt] = useState(Date.now());
   const [pauseOffen, setPauseOffen] = useState(false);
+  // E16-8 (Q37): laufende Pause — bis wann (ms). Solange zählt nichts.
+  const [pauseBis, setPauseBis] = useState<number | null>(null);
   const uhr = useRef(Bildschirmzeit.uhr()).current;
   const gezeigt = useRef<string | null>(null);
   const schickt = useRef(false);
@@ -222,9 +227,23 @@ export const BildschirmzeitProvider = ({
   // Die Uhr kennt immer den Bereich und ob er sichtbar ist. Vor der
   // Sperrseite wird nicht gezählt — dort nutzt niemand den Bereich.
   const zaehltBereich = status.offen ? bereich : null;
+  const regelnJetzt = useMemo(() => Bildschirmzeit.normalisieren(stand?.regeln), [stand?.regeln]);
+  // E16-8: Pausendauer und -bereiche aus den Regeln (Q37).
   useEffect(() => {
-    uhr.setzen(zaehltBereich, vordergrund && !!user?.id, Date.now());
-  }, [zaehltBereich, vordergrund, user?.id, uhr]);
+    uhr.ruheSetzen(regelnJetzt.pauseDauer * 60);
+  }, [regelnJetzt.pauseDauer, uhr]);
+  const pauseLaeuft = pauseBis != null && jetzt < pauseBis;
+  const fuerPause = Bildschirmzeit.pauseZaehlt(regelnJetzt, zaehltBereich);
+  useEffect(() => {
+    uhr.setzen(zaehltBereich, vordergrund && !!user?.id && !pauseLaeuft, Date.now(), fuerPause);
+  }, [zaehltBereich, vordergrund, user?.id, uhr, pauseLaeuft, fuerPause]);
+  // Pause vorbei: die Uhr beginnt neu.
+  useEffect(() => {
+    if (pauseBis != null && jetzt >= pauseBis) {
+      setPauseBis(null);
+      uhr.stueckNeu(Date.now());
+    }
+  }, [jetzt, pauseBis, uhr]);
 
   // Hinweis kurz vor der Sperre — einmal je Bereich und Grenze.
   useEffect(() => {
@@ -236,11 +255,17 @@ export const BildschirmzeitProvider = ({
   }, [status, bereich, stand?.tag, vordergrund, onNotice]);
 
   // Pausen-Erinnerung nach X Minuten am Stück.
-  const pause = stand ? Bildschirmzeit.normalisieren(stand.regeln).pause : 0;
+  const pause = stand ? regelnJetzt.pause : 0;
   useEffect(() => {
-    if (!pause || pauseOffen || !vordergrund) return;
+    if (!pause || pauseOffen || pauseLaeuft || !vordergrund || !fuerPause) return;
     if (uhr.amStueck(jetzt) >= pause * 60) setPauseOffen(true);
-  }, [jetzt, pause, pauseOffen, vordergrund, uhr]);
+  }, [jetzt, pause, pauseOffen, pauseLaeuft, vordergrund, uhr, fuerPause]);
+  // Sekundentakt nur während einer laufenden Pause (für den Countdown).
+  useEffect(() => {
+    if (pauseBis == null) return;
+    const t = setInterval(() => setJetzt(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [pauseBis]);
 
   const speichern = useCallback(
     async (regeln: unknown, kind?: string | null) => {
@@ -282,21 +307,51 @@ export const BildschirmzeitProvider = ({
   return (
     <BildschirmzeitContext.Provider value={wert}>
       {children}
-      <Modal visible={pauseOffen} transparent animationType="fade" onRequestClose={() => setPauseOffen(false)}>
+      <Modal visible={pauseOffen || pauseLaeuft} transparent animationType="fade" onRequestClose={() => setPauseOffen(false)}>
         <View style={styles.schleier}>
-          <View style={styles.karte} accessibilityLabel="Pausen-Erinnerung">
-            <Text style={styles.titel}>{Bildschirmzeit.TEXTE.pauseTitel}</Text>
-            <Text style={styles.text}>{Bildschirmzeit.TEXTE.pauseText(pause)}</Text>
-            <Druck
-              style={styles.knopf}
-              onPress={() => {
-                uhr.stueckNeu(Date.now());
-                setPauseOffen(false);
-              }}
-            >
-              <Text style={styles.knopfText}>Okay</Text>
-            </Druck>
-          </View>
+          {pauseLaeuft ? (
+            <View style={styles.karte} accessibilityLabel="Pause läuft" testID="bz-pause-laeuft">
+              <Text style={styles.titel}>Pause</Text>
+              <Text style={styles.uhr} accessibilityLiveRegion="polite">{Bildschirmzeit.uhrText((pauseBis! - jetzt) / 1000)}</Text>
+              <Text style={styles.text}>{Bildschirmzeit.TEXTE.pauseLaeuft((pauseBis! - jetzt) / 1000)}</Text>
+              <Druck
+                style={styles.leise}
+                onPress={() => {
+                  setPauseBis(null);
+                  uhr.stueckNeu(Date.now());
+                }}
+                testID="bz-pause-beenden"
+              >
+                <Text style={styles.leiseText}>Pause beenden</Text>
+              </Druck>
+            </View>
+          ) : (
+            <View style={styles.karte} accessibilityLabel="Pausen-Erinnerung" testID="bz-pause-erinnerung">
+              <Text style={styles.titel}>{Bildschirmzeit.TEXTE.pauseTitel}</Text>
+              <Text style={styles.text}>{Bildschirmzeit.TEXTE.pauseText(pause)}</Text>
+              <Druck
+                style={styles.knopf}
+                onPress={() => {
+                  setPauseOffen(false);
+                  setPauseBis(Date.now() + regelnJetzt.pauseDauer * 60000);
+                  setJetzt(Date.now());
+                }}
+                testID="bz-pause-starten"
+              >
+                <Text style={styles.knopfText}>{`Pause starten (${Bildschirmzeit.minutenText(regelnJetzt.pauseDauer)})`}</Text>
+              </Druck>
+              <Druck
+                style={styles.leise}
+                onPress={() => {
+                  uhr.stueckNeu(Date.now());
+                  setPauseOffen(false);
+                }}
+                testID="bz-pause-spaeter"
+              >
+                <Text style={styles.leiseText}>Später</Text>
+              </Druck>
+            </View>
+          )}
         </View>
       </Modal>
     </BildschirmzeitContext.Provider>
@@ -312,4 +367,7 @@ const styles = themenStyles((colors) => ({
   text: { ...typography.body, color: colors.text2 },
   knopf: { backgroundColor: colors.brand, borderRadius: radius.md, paddingVertical: 12, alignItems: 'center' },
   knopfText: { color: '#fff', fontWeight: '600' },
+  leise: { borderRadius: radius.md, paddingVertical: 12, alignItems: 'center', borderWidth: 1, borderColor: colors.border },
+  leiseText: { color: colors.text, fontWeight: '600' },
+  uhr: { fontSize: 44, fontWeight: '700', fontVariant: ['tabular-nums'], color: colors.text, textAlign: 'center' },
 }));

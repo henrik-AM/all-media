@@ -8698,6 +8698,7 @@ const bz = {
   takt: 0,
   hinweisGezeigt: null,
   pauseOffen: false,
+  pauseBis: null, // E16-8: laufende Pause bis (ms) — solange zählt nichts
   hauptGesperrt: false,
   schickt: false,
   geladenUm: null, // ms, wann das letzte Laden begann (BZ.standFaellig)
@@ -8838,7 +8839,8 @@ function bzSperreHtml(bereich, st, vollbild) {
     <h2 class="bzsperre__titel">${esc(text.titel)}</h2>
     <p class="bzsperre__satz">${esc(text.satz)}</p>
     <p class="bzsperre__zahl">Heute in ${esc(BZ.bereichName(bereich))}: ${esc(BZ.dauerText(bzNutzungJetzt()[bereich] || 0))}</p>
-    ${st.mehrMoeglich ? `<button class="prof__btn is-primary" data-bz-mehr>${BZ.MEHR_MINUTEN} Min. mehr</button>` : ''}
+    ${st.mehrMoeglich ? `<button class="prof__btn is-primary" data-bz-mehr>${esc(BZ.TEXTE.mehrKnopf(st))}</button>` : ''}
+    ${!st.mehrMoeglich && st.grund !== 'gesperrt' && BZ.normalisieren(bz.stand?.regeln).ueberziehen.an ? `<p class="bzsperre__hinweis" data-bz-mehr-aufgebraucht>${esc(BZ.TEXTE.mehrAufgebraucht)}</p>` : ''}
     <button class="prof__btn" data-bz-code-auf>Mit ${esc(text.feld)} freigeben</button>
     <div class="bzsperre__code" data-bz-code hidden>
       <p class="bzsperre__hinweis">${esc(text.code)}</p>
@@ -8877,7 +8879,7 @@ function bzSperreBinden(wurzel, bereich, st, nachher) {
     const a = await api('/api/bildschirmzeit/mehr', { ziel });
     if (!a?.ok) return melden(bzMeldungText(a));
     await bzLaden();
-    toast('15 Minuten mehr — danach ist wieder Schluss');
+    toast(BZ.TEXTE.mehrDanach(Number(a.minuten) || st.mehrMinuten));
     nachher();
   });
   wurzel.querySelector('[data-bz-code-auf]')?.addEventListener('click', (e) => {
@@ -8954,7 +8956,12 @@ function bzDecke(bereich, st) {
   });
 }
 
-function bzPauseZeigen(minuten) {
+/*
+ * Pausen-Erinnerung (E16-8, Q37): „Pause starten“ legt eine Karte mit
+ * Countdown über alles — die eingestellte Pausendauer lang. Gleicher Ablauf
+ * in contexts/BildschirmzeitContext.tsx.
+ */
+function bzPauseZeigen(minuten, dauer) {
   if (document.getElementById('bzPause')) return;
   const karte = document.createElement('div');
   karte.id = 'bzPause';
@@ -8962,7 +8969,8 @@ function bzPauseZeigen(minuten) {
   karte.innerHTML = `<div class="bzpause" role="dialog" aria-label="Pausen-Erinnerung">
     <h2>${esc(BZ.TEXTE.pauseTitel)}</h2>
     <p>${esc(BZ.TEXTE.pauseText(minuten))}</p>
-    <button class="prof__btn is-primary" id="bzPauseOk">Okay</button>
+    <button class="prof__btn is-primary" id="bzPauseStart">Pause starten (${esc(BZ.minutenText(dauer))})</button>
+    <button class="prof__btn" id="bzPauseOk">Später</button>
   </div>`;
   document.querySelector('.app').appendChild(karte);
   karte.querySelector('#bzPauseOk').addEventListener('click', () => {
@@ -8970,6 +8978,45 @@ function bzPauseZeigen(minuten) {
     bz.pauseOffen = false;
     karte.remove();
   });
+  karte.querySelector('#bzPauseStart').addEventListener('click', () => {
+    bz.pauseOffen = false;
+    karte.remove();
+    bz.pauseBis = Date.now() + dauer * 60000;
+    bzPauseLaeuft();
+  });
+}
+
+function bzPauseLaeuft() {
+  let karte = document.getElementById('bzPauseLaeuft');
+  const rest = bz.pauseBis == null ? 0 : (bz.pauseBis - Date.now()) / 1000;
+  if (rest <= 0) {
+    karte?.remove();
+    if (bz.pauseBis != null) {
+      bz.pauseBis = null;
+      bz.uhr.stueckNeu(Date.now());
+    }
+    return;
+  }
+  if (!karte) {
+    karte = document.createElement('div');
+    karte.id = 'bzPauseLaeuft';
+    karte.className = 'bzdecke bzdecke--pause';
+    karte.innerHTML = `<div class="bzpause" role="dialog" aria-label="Pause läuft">
+      <h2>Pause</h2><p class="bzpause__uhr" aria-live="polite"></p><p class="bzpause__text"></p>
+      <button class="prof__btn" id="bzPauseEnde">Pause beenden</button></div>`;
+    document.querySelector('.app').appendChild(karte);
+    karte.querySelector('#bzPauseEnde').addEventListener('click', () => {
+      bz.pauseBis = null;
+      bz.uhr.stueckNeu(Date.now());
+      karte.remove();
+    });
+    const takt = setInterval(() => {
+      if (!document.getElementById('bzPauseLaeuft')) return clearInterval(takt);
+      bzPauseLaeuft();
+    }, 1000);
+  }
+  karte.querySelector('.bzpause__uhr').textContent = BZ.uhrText(rest);
+  karte.querySelector('.bzpause__text').textContent = BZ.TEXTE.pauseLaeuft(rest);
 }
 
 /** Alle 2 s: Bereich, Uhr, Sperre, Hinweis, Pause; alle 30 s schicken. */
@@ -9002,7 +9049,11 @@ async function bzTick() {
   const st = bzStatus(bereich);
   // Vor der Sperrseite wird nicht gezählt — dort nutzt niemand den Bereich.
   bz.bereich = st.offen ? bereich : null;
-  bz.uhr.setzen(bz.bereich, sichtbar, Date.now());
+  const regeln = BZ.normalisieren(bz.stand.regeln);
+  bz.uhr.ruheSetzen(regeln.pauseDauer * 60);
+  const pauseLaeuft = bz.pauseBis != null && Date.now() < bz.pauseBis;
+  const fuerPause = BZ.pauseZaehlt(regeln, bz.bereich);
+  bz.uhr.setzen(bz.bereich, sichtbar && !pauseLaeuft, Date.now(), fuerPause);
 
   // Vollbildansicht: Decke darüber. Hauptseite: neu zeichnen, wenn sich der Zustand dreht.
   bzDecke(bereich, art ? st : null);
@@ -9020,10 +9071,10 @@ async function bzTick() {
     }
   }
 
-  const pause = BZ.normalisieren(bz.stand.regeln).pause;
-  if (pause && sichtbar && !bz.pauseOffen && bz.uhr.amStueck(Date.now()) >= pause * 60) {
+  const pause = regeln.pause;
+  if (pause && sichtbar && fuerPause && !pauseLaeuft && !bz.pauseOffen && bz.uhr.amStueck(Date.now()) >= pause * 60) {
     bz.pauseOffen = true;
-    bzPauseZeigen(pause);
+    bzPauseZeigen(pause, regeln.pauseDauer);
   }
 
   bz.takt += 2;
@@ -9042,39 +9093,111 @@ async function bzTick() {
 if (BZ) {
   setInterval(() => void bzTick(), 2000);
   document.addEventListener('visibilitychange', () => {
-    bz.uhr.setzen(bz.bereich, document.visibilityState === 'visible', Date.now());
+    bz.uhr.setzen(bz.bereich, document.visibilityState === 'visible' && !(bz.pauseBis != null && Date.now() < bz.pauseBis), Date.now(), BZ.pauseZaehlt(bz.stand?.regeln, bz.bereich));
     if (document.visibilityState !== 'visible') void bzSchicken(true);
     else void bzLaden().then(() => bzTick());
   });
 }
 
-/* --- Einstellungen → Bildschirmzeit (gleiches Blatt wie BildschirmzeitSheet.tsx) --- */
+/* --- Einstellungen → Bildschirmzeit (gleiches Blatt wie BildschirmzeitSheet.tsx) ---
+ * E16-8 (Q33–Q37): Nutzung & Analyse, Limits (Tageslimit + Bereiche +
+ * begrenzte Überschreitung), Auszeit, Ruhezeiten, Pausen-Erinnerung — Zeiten
+ * per Drehwalze (walzeHtml(), CSS scroll-snap, .walze in styles.css).
+ */
 const BZ_TITEL = {
-  uebersicht: 'Heute und letzte 7 Tage',
-  gesamt: 'Tageslimit gesamt',
-  bereiche: 'Limits je Bereich',
+  uebersicht: 'Nutzung & Analyse',
+  limits: 'Limits',
   auszeit: 'Auszeit',
+  ruhezeiten: 'Ruhezeiten',
   pause: 'Pausen-Erinnerung',
   kinder: 'Bildschirmzeit meiner Kinder',
   menue: 'Bildschirmzeit',
 };
+const BZ_PAUSE_VORGABEN = [15, 20, 30, 45, 60, 90];
+const BZ_PAUSE_DAUER_VORGABEN = [5, 10, 15, 30];
 
 function bzWertText(ansicht) {
+  if (ansicht === 'ruhezeiten') {
+    return window.Mitteilungseinstellungen.ruhezeitenWert(einstellungenLaden()[window.Mitteilungseinstellungen.RUHE_SCHLUESSEL]);
+  }
   if (!bzBereit()) return '';
   if (ansicht === 'kinder') return String((bz.stand.kinder || []).length);
   return BZ.wertText(ansicht, bz.stand.regeln, bzNutzungJetzt());
+}
+
+/*
+ * Eine Drehwalze: senkrechte Liste mit scroll-snap, die mittlere Zeile ist
+ * gewählt. Tastatur: Pfeil hoch/runter; Bildschirmleser: role=spinbutton.
+ * Gegenstück: Walze in app/components/Drehwalze.tsx (gleiche 40-px-Zeilen).
+ */
+const WALZE_ZEILE = 40;
+function walzeHtml(feld, teil, werte, wert, text, label) {
+  const i = Math.max(0, werte.indexOf(wert));
+  return `<div class="walze" role="spinbutton" tabindex="0" aria-label="${esc(label)}"
+      aria-valuenow="${esc(String(werte[i]))}" aria-valuetext="${esc(text(werte[i]))}" aria-valuemin="${werte[0]}" aria-valuemax="${werte[werte.length - 1]}"
+      data-walze="${esc(feld)}" data-teil="${esc(teil)}" data-index="${i}" data-werte="${esc(werte.join(','))}">
+    <div class="walze__band" aria-hidden="true"></div>
+    <div class="walze__liste">${werte
+      .map((w, j) => `<div class="walze__zeile ${j === i ? 'is-mitte' : ''}" data-j="${j}">${esc(text(w))}</div>`)
+      .join('')}</div>
+  </div>`;
+}
+const zwei2 = (n) => (n < 10 ? '0' : '') + n;
+const bisZahl = (von, bis) => Array.from({ length: bis - von + 1 }, (_, k) => von + k);
+
+/** Walzen in `wurzel` lebendig machen; `melden(feld, teil, wert)` bei jedem Einrasten. */
+function walzenBinden(wurzel, melden) {
+  wurzel.querySelectorAll('.walze').forEach((w) => {
+    const liste = w.querySelector('.walze__liste');
+    const werte = w.dataset.werte.split(',').map(Number);
+    const zeilen = liste.querySelectorAll('.walze__zeile');
+    const setzen = (i, rollen) => {
+      i = Math.max(0, Math.min(werte.length - 1, i));
+      const alt = Number(w.dataset.index);
+      w.dataset.index = String(i);
+      zeilen.forEach((z, j) => z.classList.toggle('is-mitte', j === i));
+      w.setAttribute('aria-valuenow', String(werte[i]));
+      w.setAttribute('aria-valuetext', zeilen[i].textContent);
+      if (rollen) liste.scrollTo({ top: i * WALZE_ZEILE, behavior: 'smooth' });
+      if (alt !== i) melden(w.dataset.walze, w.dataset.teil, werte[i]);
+    };
+    liste.scrollTop = Number(w.dataset.index) * WALZE_ZEILE;
+    let ruhe;
+    liste.addEventListener('scroll', () => {
+      const i = Math.round(liste.scrollTop / WALZE_ZEILE);
+      zeilen.forEach((z, j) => z.classList.toggle('is-mitte', j === i));
+      clearTimeout(ruhe);
+      ruhe = setTimeout(() => setzen(i, false), 120);
+    });
+    zeilen.forEach((z) => z.addEventListener('click', () => setzen(Number(z.dataset.j), true)));
+    w.addEventListener('keydown', (e) => {
+      if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+      e.preventDefault();
+      setzen(Number(w.dataset.index) + (e.key === 'ArrowDown' ? 1 : -1), true);
+    });
+  });
 }
 
 function openBildschirmzeit(ansicht) {
   // Kasten E16-1.4: Oberthema beim Öffnen festhalten (der Kopf wird bei jedem Schritt neu gezeichnet).
   const bzThema = state.area === 'settings' ? state.blattThema : null;
   if (!BZ) return toast('Die Bildschirmzeit ist gerade nicht verfügbar');
-  const stapel = [ansicht];
+  const M = window.Mitteilungseinstellungen;
+  // 'gesamt'/'bereiche' sind ältere Einstiege und führen auf „Limits“.
+  const stapel = [ansicht === 'gesamt' || ansicht === 'bereiche' ? 'limits' : ansicht];
   let kind = null;
   let kindStand = null;
   let meldung = '';
+  let erfolg = '';
   let sheet = null;
   let schliessen = null;
+  let zeitraum = 'woche';
+  let verlauf = null;
+  let verlaufFehler = false;
+  let verlaufFuer = undefined;
+  let offenesFeld = null;
+  let entwurf = {};
+  let ruheEntwurf = null;
   // Kasten RS 5 (Schema 106): Zustimmung zurücknehmen — wie im Kind-Menü der App.
   let einw = null;
   let widerrufFrage = false;
@@ -9086,6 +9209,7 @@ function openBildschirmzeit(ansicht) {
 
   const aktuell = () => (kind ? kindStand : bz.stand);
   const nutzung = () => (kind ? kindStand?.nutzung || {} : bzNutzungJetzt());
+  const ruhezeiten = () => M.ruhezeitenLesen(einstellungenLaden()[M.RUHE_SCHLUESSEL]);
 
   const kindLaden = async () => {
     if (!kind) return;
@@ -9093,18 +9217,34 @@ function openBildschirmzeit(ansicht) {
     const d = r.ok ? await r.json() : null;
     kindStand = d?.ok ? d : null;
   };
+  const verlaufLaden = async () => {
+    const fuer = kind?.id || null;
+    if (verlaufFuer === fuer && verlauf) return;
+    verlaufFuer = fuer;
+    verlauf = null;
+    verlaufFehler = false;
+    const r = await fetch('/api/bildschirmzeit/verlauf?tage=60' + (fuer ? '&kind=' + encodeURIComponent(fuer) : '')).catch(() => null);
+    const d = r?.ok ? await r.json() : null;
+    if (verlaufFuer !== fuer) return;
+    verlauf = d?.ok ? d : null;
+    verlaufFehler = !verlauf;
+  };
 
-  const aendern = async (f) => {
+  const aendern = async (f, danach) => {
     const neu = JSON.parse(JSON.stringify(BZ.normalisieren(aktuell()?.regeln)));
     f(neu);
     const fehler = BZ.pruefen(BZ.normalisieren(neu));
     if (fehler) {
       meldung = fehler;
+      erfolg = '';
       return zeichnen();
     }
     const a = await api('/api/bildschirmzeit/regeln', { regeln: neu, zeitzone: BZ.geraetezone(), kind: kind?.id || null });
     meldung = a?.ok ? '' : bzMeldungText(a);
+    erfolg = a?.ok ? danach || '' : '';
     if (a?.ok) {
+      offenesFeld = null;
+      entwurf = {};
       if (kind) await kindLaden();
       else await bzLaden();
       renderSettingsWert();
@@ -9112,17 +9252,101 @@ function openBildschirmzeit(ansicht) {
     zeichnen();
   };
 
+  const ruhezeitenSpeichern = async (liste, danach) => {
+    let text;
+    try {
+      text = M.ruhezeitenSchreiben(liste);
+    } catch (e) {
+      meldung = e.message;
+      zeichnen();
+      return false;
+    }
+    const ok = await einstellungSetzen({ wahlKey: M.RUHE_SCHLUESSEL, label: 'Ruhezeiten' }, text);
+    meldung = ok ? '' : 'Die Ruhezeiten konnten nicht gespeichert werden.';
+    erfolg = ok ? danach : '';
+    renderSettingsWert();
+    return ok;
+  };
+
   const zeile = (text, neben, attr = '', haken) => `<button class="item" ${attr}>
       <span class="item__label">${esc(text)}</span>
       ${neben ? `<span class="item__value">${esc(neben)}</span>` : ''}
       ${haken ? `<span class="item__haken">${ICONS.check}</span>` : attr ? `<span class="row__chevron">${ICONS.chevron}</span>` : ''}
     </button>`;
-  const chips = (werte, jetzt, text, art) =>
-    `<div class="bzchips">${werte
-      .map((w) => `<button class="bzchip ${jetzt === w ? 'is-an' : ''}" data-bz-chip="${art}" data-wert="${w == null ? '' : w}">${esc(text(w))}</button>`)
-      .join('')}</div>`;
+  const infoZeile = (text, neben) => `<div class="item"><span class="item__label">${esc(text)}</span>${neben ? `<span class="item__value">${esc(neben)}</span>` : ''}</div>`;
   const kopf = (t) => `<div class="sheet__gruppe">${esc(t)}</div>`;
   const hinweis = (t) => `<p class="sheet__text bz__hinweis">${esc(t)}</p>`;
+  const schalter = (text, an, attr) => `<div class="item"><span class="item__label">${esc(text)}</span>
+      <button class="switch ${an ? 'is-on' : ''}" ${attr} aria-label="${esc(text)}"><span class="switch__knob"></span></button></div>`;
+
+  /** Zeile mit Wert; aufgeklappt Drehwalze + „Speichern“ (feld = Entwurfsschlüssel). */
+  const walzenZeile = (feld, titel, wertText, walzen) => {
+    const offen = offenesFeld === feld;
+    return `<button class="item bz__walzenzeile" data-bz-feld="${esc(feld)}" aria-expanded="${offen}">
+        <span class="item__label">${esc(titel)}</span>
+        <span class="item__value ${offen ? 'is-offen' : ''}">${esc(wertText)}</span>
+        <span class="row__chevron ${offen ? 'is-auf' : ''}">${ICONS.chevron}</span>
+      </button>
+      ${offen ? `<div class="bz__walzen"><div class="walzen">${walzen}</div>
+        <button class="prof__btn is-primary bz__speichern" data-bz-speichern="${esc(feld)}" disabled>Speichern</button></div>` : ''}`;
+  };
+  const dauerWalzen = (feld, minuten, max) => {
+    const h = Math.floor(minuten / 60);
+    const m = minuten % 60;
+    return (max >= 60
+      ? walzeHtml(feld, 'h', bisZahl(0, Math.floor(max / 60)), h, String, 'Stunden') + '<span class="walzen__einheit">Std.</span>'
+      : '') + walzeHtml(feld, 'm', bisZahl(0, 59), m, String, 'Minuten') + '<span class="walzen__einheit">Min.</span>';
+  };
+  const uhrWalzen = (feld, zeit) => {
+    const [h, m] = zeit.split(':').map(Number);
+    return walzeHtml(feld, 'h', bisZahl(0, 23), h, zwei2, 'Stunde') + '<span class="walzen__doppelpunkt">:</span>' +
+      walzeHtml(feld, 'm', bisZahl(0, 59), m, zwei2, 'Minute') + '<span class="walzen__einheit">Uhr</span>';
+  };
+  const zahlWalze = (feld, wert, von, bis, einheit, label) =>
+    walzeHtml(feld, 'n', bisZahl(von, bis), wert, String, label) + `<span class="walzen__einheit">${esc(einheit)}</span>`;
+
+  /*
+   * Was die Walzen eines Feldes meinen und wie gespeichert wird. Jedes Feld:
+   * aktuell (Zahl oder 'HH:MM'), wert(entwurf) und speichern(wert).
+   */
+  const felder = (r, key) => {
+    const e = key ? r.bereiche[key] || {} : {};
+    const dauer = (aktuell, min, max, set, text) => ({
+      aktuell, art: 'dauer',
+      wert: (t) => Math.max(min, Math.min(max, (t.h ?? Math.floor(aktuell / 60)) * 60 + (t.m ?? aktuell % 60))),
+      speichern: (v) => aendern((x) => set(x, v), text(v)),
+    });
+    const uhr = (aktuell, set, text) => ({
+      aktuell, art: 'uhr',
+      wert: (t) => `${zwei2(t.h ?? Number(aktuell.slice(0, 2)))}:${zwei2(t.m ?? Number(aktuell.slice(3)))}`,
+      speichern: (v) => aendern((x) => set(x, v), text(v)),
+    });
+    const zahl = (aktuell, set, text) => ({ aktuell, art: 'zahl', wert: (t) => t.n ?? aktuell, speichern: (v) => aendern((x) => set(x, v), text(v)) });
+    return {
+      gw: dauer(r.gesamt.werktag ?? 120, 1, 1440, (x, v) => { x.gesamt.werktag = v; }, (v) => `Werktags: ${BZ.minutenText(v)}`),
+      gwe: dauer(r.gesamt.wochenende ?? r.gesamt.werktag ?? 120, 1, 1440, (x, v) => { x.gesamt.wochenende = v === x.gesamt.werktag ? null : v; }, (v) => `Wochenende: ${BZ.minutenText(v)}`),
+      bw: dauer(e.werktag ?? 30, 1, 1440, (x, v) => { x.bereiche[key] = { ...x.bereiche[key], modus: 'limit', werktag: v }; }, (v) => `Werktags: ${BZ.minutenText(v)}`),
+      bwe: dauer(e.wochenende ?? e.werktag ?? 30, 1, 1440, (x, v) => { const b = x.bereiche[key]; x.bereiche[key] = { ...b, modus: 'limit', wochenende: v === b.werktag ? null : v }; }, (v) => `Wochenende: ${BZ.minutenText(v)}`),
+      av: uhr(r.auszeit.von, (x, v) => { x.auszeit.von = v; }, (v) => `Beginn ${v}`),
+      ab: uhr(r.auszeit.bis, (x, v) => { x.auszeit.bis = v; }, (v) => `Ende ${v}`),
+      'ueb-anzahl': zahl(r.ueberziehen.anzahl, (x, v) => { x.ueberziehen = { ...x.ueberziehen, an: true, anzahl: v }; }, (v) => `Gespeichert: ${v} × ${r.ueberziehen.minuten} Min.`),
+      'ueb-minuten': zahl(r.ueberziehen.minuten, (x, v) => { x.ueberziehen = { ...x.ueberziehen, an: true, minuten: v }; }, (v) => `Gespeichert: ${r.ueberziehen.anzahl} × ${v} Min.`),
+      pause: dauer(r.pause || 45, 1, 240, (x, v) => { x.pause = v; }, (v) => `Erinnerung nach ${BZ.minutenText(v)}`),
+      pausedauer: dauer(r.pauseDauer, 1, BZ.PAUSE_DAUER_MAX, (x, v) => { x.pauseDauer = v; }, (v) => `Pause: ${BZ.minutenText(v)}`),
+    };
+  };
+
+  const ueberziehenBlock = (r) => {
+    const u = r.ueberziehen;
+    return kopf('Begrenzte Überschreitung') +
+      schalter('Selbst kurz verlängern', u.an, 'data-bz-ueberziehen') +
+      hinweis(BZ.TEXTE.ueberziehenErklaerung) +
+      (u.an
+        ? walzenZeile('ueb-anzahl', 'Wie oft', `${u.anzahl} ×`, zahlWalze('ueb-anzahl', u.anzahl, 1, BZ.UEBERZIEHEN_ANZAHL_MAX, '×', 'Wie oft')) +
+          walzenZeile('ueb-minuten', 'Wie lange je Mal', BZ.minutenText(u.minuten), zahlWalze('ueb-minuten', u.minuten, 1, BZ.UEBERZIEHEN_MINUTEN_MAX, 'Min.', 'Minuten je Mal')) +
+          hinweis(`Heißt: Nach einem Limit oder in der Auszeit kannst du dir bis zu ${u.anzahl}-mal je ${u.minuten} Minuten selbst geben. Danach öffnet nur der Entsperrcode.`)
+        : '');
+  };
 
   // Nur wenn Schema 106 da ist und es etwas zu sehen gibt — kein Knopf ohne Wirkung.
   const zustimmungBlock = () => {
@@ -9137,6 +9361,54 @@ function openBildschirmzeit(ansicht) {
         : '');
   };
 
+  const analyseHtml = (st, r, n) => {
+    if (!verlauf && !verlaufFehler) return hinweis('Wird geladen …');
+    const tage = BZ.ZEITRAEUME.find((z) => z.key === zeitraum).tage;
+    const a = BZ.analyse({ zeilen: verlauf?.zeilen || st.woche, heute: verlauf?.tag || st.tag, tage, regeln: r, heuteNutzung: kind ? undefined : n });
+    const limit = BZ.heutigesLimit(r.gesamt, false);
+    const balken = tage === 1
+      ? a.bereiche.map((b) => ({ key: b.key, unten: b.label.split(' ')[0], wert: b.sekunden }))
+      : a.verlauf.map((t) => ({ key: t.tag, unten: tage <= 7 ? t.wochentag : t.tag.slice(8, 10), wert: t.gesamt, wochenende: t.wochenende }));
+    const max = Math.max(60, ...balken.map((b) => b.wert), limit && tage > 1 ? limit * 60 : 0);
+    const ver = a.veraenderung;
+    const kachel = (titel, wert, unter, klasse = '') => `<div class="bzkachel"><span class="bzkachel__titel">${esc(titel)}</span>
+      <strong class="bzkachel__wert">${esc(wert)}</strong>${unter ? `<span class="bzkachel__unter ${klasse}">${esc(unter)}</span>` : ''}</div>`;
+    return `<div class="bzsegment" role="tablist">${BZ.ZEITRAEUME.map((z) =>
+        `<button role="tab" aria-selected="${zeitraum === z.key}" class="bzsegment__teil ${zeitraum === z.key ? 'is-an' : ''}" data-bz-zeitraum="${z.key}">${esc(z.label)}</button>`).join('')}</div>` +
+      (verlaufFehler ? hinweis('Ältere Tage konnten nicht geladen werden — gezeigt wird, was vorliegt.') : '') +
+      `<div class="bzkacheln">` +
+      kachel(tage === 1 ? 'Heute' : 'Gesamt', BZ.dauerText(a.gesamt)) +
+      (tage > 1 ? kachel('Ø pro Tag', BZ.dauerText(a.schnitt)) : '') +
+      kachel(tage === 1 ? 'Gestern' : 'Zeitraum davor', BZ.dauerText(tage === 1 ? a.vorherGesamt : a.vorherSchnitt) + (tage === 1 ? '' : ' Ø'),
+        ver == null ? 'kein Vergleich' : ver === 0 ? 'gleich' : `${ver > 0 ? '+' : '−'}${Math.abs(ver)} %`,
+        ver == null || ver === 0 ? '' : ver < 0 ? 'is-gut' : 'is-mehr') +
+      `</div>` +
+      kopf(tage === 1 ? 'Heute nach Bereich' : 'Verlauf') +
+      (balken.length
+        ? `<div class="bzbalken ${tage > 7 ? 'bzbalken--eng' : ''}" aria-label="${esc(tage === 1 ? 'Nutzung heute je Bereich' : `Nutzung der letzten ${tage} Tage`)}">
+            ${limit && tage > 1 ? `<div class="bzbalken__limit" style="bottom:calc(18px + ${((limit * 60) / max) * 100}% * 0.85)"><span>Limit ${esc(BZ.minutenText(limit))}</span></div>` : ''}
+            ${balken.map((b) => `<div class="bzbalken__spalte" title="${esc(BZ.dauerText(b.wert))}"><div class="bzbalken__rahmen"><div class="bzbalken__fuell ${b.wochenende ? 'is-we' : ''}" style="height:${Math.round((b.wert / max) * 100)}%"></div></div><span>${tage <= 7 || Number(b.unten) % 5 === 0 ? esc(b.unten) : '&nbsp;'}</span></div>`).join('')}
+          </div>`
+        : hinweis('Heute wurde noch nichts gemessen.')) +
+      kopf('Was auffällt') +
+      a.saetze.map((s) => `<p class="bzsatz">${ICONS.star || ''}<span>${esc(s)}</span></p>`).join('') +
+      (a.bereiche.length ? kopf('Bereiche') : '') +
+      a.bereiche.map((b) => `<div class="bzbereich">
+          <div class="bzbereich__kopf"><span>${esc(b.label)}</span><span>${esc(BZ.dauerText(b.sekunden))}</span></div>
+          <div class="bzbereich__rahmen"><div style="width:${Math.max(2, b.anteil)}%"></div></div>
+          <small>${esc(`${b.anteil} %` + (tage > 1 ? ` · Ø ${BZ.dauerText(b.schnitt)} pro Tag` : '') + (b.veraenderung != null ? ` · ${b.veraenderung > 0 ? '+' : b.veraenderung < 0 ? '−' : '±'}${Math.abs(b.veraenderung)} % zum Zeitraum davor` : ''))}</small>
+        </div>`).join('') +
+      (tage > 1 && a.tageMitDaten
+        ? kopf('Muster') +
+          (a.werktagSchnitt != null ? infoZeile('Ø werktags', BZ.dauerText(a.werktagSchnitt)) : '') +
+          (a.wochenendeSchnitt != null ? infoZeile('Ø am Wochenende', BZ.dauerText(a.wochenendeSchnitt)) : '') +
+          (a.spitze ? infoZeile(`Längster Tag: ${a.spitze.wochentag}, ${a.spitze.tag.slice(8, 10)}.${a.spitze.tag.slice(5, 7)}.`, BZ.dauerText(a.spitze.gesamt)) : '') +
+          (a.imLimit ? infoZeile('Tageslimit eingehalten', `${a.imLimit.gehalten} von ${a.imLimit.von} Tagen`) : '') +
+          infoZeile('Tage mit Nutzung', `${a.tageMitDaten} von ${tage}`)
+        : '') +
+      hinweis('Gezählt wird nur, solange ein Bereich offen und im Vordergrund ist — App und Website zusammen. Vergleiche erscheinen erst, wenn es genug gemessene Tage gibt.');
+  };
+
   const inhalt = () => {
     const st = aktuell();
     if (!st) return hinweis('Wird geladen …');
@@ -9145,9 +9417,10 @@ function openBildschirmzeit(ansicht) {
     const n = nutzung();
 
     if (seite === 'menue') {
-      return ['uebersicht', 'gesamt', 'bereiche', 'auszeit', 'pause']
+      return ['uebersicht', 'limits', 'auszeit', 'pause']
         .map((p) => zeile(BZ_TITEL[p], BZ.wertText(p, r, n), `data-bz-zu="${p}"`))
-        .join('') + `<div class="sheet__footer"><button class="prof__btn is-danger" data-bz-beenden>Elternkontrolle beenden</button></div>` +
+        .join('') + hinweis('Ruhezeiten legt jedes Konto selbst fest — sie schalten nur Töne stumm.') +
+        `<div class="sheet__footer"><button class="prof__btn is-danger" data-bz-beenden>Elternkontrolle beenden</button></div>` +
         zustimmungBlock();
     }
     if (seite === 'kinder') {
@@ -9156,35 +9429,20 @@ function openBildschirmzeit(ansicht) {
       return hinweis('Was du hier festlegst, kann dein Kind nur strenger machen. Entsperren geht mit deinem Entsperrcode.') +
         kinder.map((k) => zeile(k.name, k.handle, `data-bz-kind="${esc(k.id)}"`)).join('');
     }
-    if (seite === 'uebersicht') {
-      const woche = BZ.woche(st.woche, st.tag);
-      woche[6] = { ...woche[6], bereiche: { ...n }, gesamt: BZ.summe(n) };
-      const max = Math.max(60, ...woche.map((t) => t.gesamt));
-      const genutzt = BZ.BEREICHE.filter((b) => (n[b.key] || 0) > 0);
-      return kopf(`Heute · ${BZ.dauerText(BZ.summe(n))}`) +
-        (genutzt.length
-          ? genutzt.map((b) => `<div class="item"><span class="item__label">${esc(b.label)}</span><span class="item__value">${esc(BZ.dauerText(n[b.key]))}</span></div>`).join('')
-          : hinweis('Heute wurde noch nichts gemessen.')) +
-        kopf('Letzte 7 Tage') +
-        `<div class="bzbalken" aria-label="Nutzung der letzten 7 Tage">${woche
-          .map((t) => `<div class="bzbalken__spalte"><div class="bzbalken__rahmen"><div class="bzbalken__fuell" style="height:${Math.round((t.gesamt / max) * 100)}%"></div></div><span>${esc(t.wochentag)}</span></div>`)
-          .join('')}</div>` +
-        woche.slice().reverse()
-          .map((t) => `<div class="item"><span class="item__label">${esc(`${t.wochentag}, ${t.tag.slice(8, 10)}.${t.tag.slice(5, 7)}.`)}</span><span class="item__value">${esc(BZ.dauerText(t.gesamt))}</span></div>`)
-          .join('') +
-        hinweis('Gezählt wird nur, solange ein Bereich offen und im Vordergrund ist — App und Website zusammen.');
-    }
-    if (seite === 'gesamt') {
-      return hinweis('Ist es erreicht, bleiben nur Bereiche mit „Immer erlaubt" offen. Sie zählen nicht mit.') +
-        kopf('Werktags (Mo–Fr)') +
-        chips([null, ...BZ.GESAMT_MINUTEN], r.gesamt.werktag, (x) => BZ.minutenText(x), 'gw') +
-        (r.gesamt.werktag != null
-          ? kopf('Am Wochenende (Sa, So)') + chips([null, ...BZ.GESAMT_MINUTEN], r.gesamt.wochenende, (x) => (x == null ? 'Wie werktags' : BZ.minutenText(x)), 'gwe')
-          : '');
-    }
-    if (seite === 'bereiche') {
-      return hinweis('Die Bereiche tun Verschiedenes — leg für jeden fest, wie lange er offen sein darf.') +
-        BZ.BEREICHE.map((b) => zeile(b.label, BZ.bereichWertText(r, b.key), `data-bz-zu="bereich:${b.key}"`)).join('');
+    if (seite === 'uebersicht') return analyseHtml(st, r, n);
+    if (seite === 'limits') {
+      const w = r.gesamt.werktag;
+      const we = r.gesamt.wochenende;
+      return hinweis('Lege fest, wie lange du All Media am Tag nutzen willst — gesamt und je Bereich. Ist ein Limit erreicht, schließt der Bereich bis morgen.') +
+        kopf('Tageslimit gesamt') + schalter('Tageslimit', w != null, 'data-bz-tageslimit') +
+        (w != null
+          ? walzenZeile('gw', 'Werktags (Mo–Fr)', BZ.minutenText(w), dauerWalzen('gw', w, 1440)) +
+            walzenZeile('gwe', 'Am Wochenende (Sa, So)', we == null ? 'Wie werktags' : BZ.minutenText(we), dauerWalzen('gwe', we ?? w, 1440)) +
+            hinweis('Ist es erreicht, bleiben nur Bereiche mit „Immer erlaubt“ offen. Sie zählen nicht mit.')
+          : '') +
+        kopf('Limits je Bereich') +
+        BZ.BEREICHE.map((b) => zeile(b.label, BZ.bereichWertText(r, b.key), `data-bz-zu="bereich:${b.key}"`)).join('') +
+        ueberziehenBlock(r);
     }
     if (seite.startsWith('bereich:')) {
       const key = seite.slice(8);
@@ -9196,55 +9454,101 @@ function openBildschirmzeit(ansicht) {
             <span class="item__label">${esc(m.label)}<small>${esc(m.hinweis)}</small></span>
             ${modus === m.key ? `<span class="item__haken">${ICONS.check}</span>` : ''}
           </button>`).join('') +
-        (modus === 'limit'
-          ? kopf('Werktags (Mo–Fr)') + chips(BZ.LIMIT_MINUTEN, e.werktag ?? null, (x) => BZ.minutenText(x), 'bw') +
-            kopf('Am Wochenende (Sa, So)') + chips([null, ...BZ.LIMIT_MINUTEN], e.wochenende ?? null, (x) => (x == null ? 'Wie werktags' : BZ.minutenText(x)), 'bwe')
+        (modus === 'limit' && e.werktag != null
+          ? kopf('Limit') +
+            walzenZeile('bw', 'Werktags (Mo–Fr)', BZ.minutenText(e.werktag), dauerWalzen('bw', e.werktag, 1440)) +
+            walzenZeile('bwe', 'Am Wochenende (Sa, So)', e.wochenende == null ? 'Wie werktags' : BZ.minutenText(e.wochenende), dauerWalzen('bwe', e.wochenende ?? e.werktag, 1440))
           : '');
     }
     if (seite === 'auszeit') {
       const a = r.auszeit;
-      const minuten = BZ.UHRZEITEN.map(BZ.minuteAus);
-      return `<div class="item"><span class="item__label">Auszeit</span>
-          <button class="switch ${a.an ? 'is-on' : ''}" data-bz-auszeit aria-label="Auszeit"><span class="switch__knob"></span></button></div>` +
+      return schalter('Auszeit', a.an, 'data-bz-auszeit') +
         hinweis(BZ.TEXTE.auszeitErklaerung) +
-        kopf('Beginn') + chips(minuten, BZ.minuteAus(a.von), (x) => BZ.uhrzeit(x), 'av') +
-        kopf('Ende') + chips(minuten, BZ.minuteAus(a.bis), (x) => BZ.uhrzeit(x), 'ab');
+        kopf('Zeitraum') +
+        walzenZeile('av', 'Beginn', a.von, uhrWalzen('av', a.von)) +
+        walzenZeile('ab', 'Ende', a.bis, uhrWalzen('ab', a.bis)) +
+        (BZ.minuteAus(a.von) > BZ.minuteAus(a.bis) ? hinweis(`Geht über Mitternacht: von ${a.von} bis ${a.bis} am nächsten Morgen.`) : '') +
+        ueberziehenBlock(r);
     }
-    return hinweis('Nach so vielen Minuten am Stück erinnert dich All Media an eine Pause. Fünf Minuten weg zählen als Pause.') +
-      BZ.PAUSE_MINUTEN.map((p) => zeile(p ? `Alle ${BZ.minutenText(p)}` : 'Aus', '', `data-bz-pause="${p}"`, r.pause === p)).join('');
+    if (seite === 'ruhezeiten') {
+      const l = ruhezeiten();
+      return `<div class="bz__info">${ICONS.info}<span>${esc(M.RUHE_INFO)}</span></div>` +
+        (M.ruhezeitAktiv(l, new Date()) ? `<p class="bz__aktiv" data-bz-ruhe-aktiv>Gerade ist Ruhezeit — Töne und Vibration sind still.</p>` : '') +
+        (l.length
+          ? l.map((x, i) => zeile(`${x.von}–${x.bis}`, M.tageText(x.tage), `data-bz-ruhezeit="${i}"`)).join('')
+          : hinweis('Noch keine Ruhezeit. Lege eine oder mehrere fest — zum Beispiel nachts und während der Arbeit.')) +
+        (l.length < M.RUHE_MAX ? `<button class="item bz__hinzu" data-bz-ruhezeit="neu"><span class="item__icon">${ICONS.plus}</span><span class="item__label">Ruhezeit hinzufügen</span></button>` : '');
+    }
+    if (seite.startsWith('ruhezeit:')) {
+      const e = ruheEntwurf;
+      if (!e) return '';
+      const fehler = M.ruhezeitPruefen(e);
+      return kopf('Beginn') + `<div class="walzen">${uhrWalzen('rv', e.von)}</div>` +
+        kopf('Ende') + `<div class="walzen">${uhrWalzen('rb', e.bis)}</div>` +
+        kopf('An diesen Tagen') +
+        `<div class="bztage">${M.ALLE_TAGE.map((t) => `<button class="bztag ${e.tage.includes(t) ? 'is-an' : ''}" role="checkbox" aria-checked="${e.tage.includes(t)}" data-bz-tag="${t}">${M.TAG_NAMEN[t - 1]}</button>`).join('')}</div>` +
+        `<p class="sheet__text bz__hinweis" data-bz-ruhe-text>${esc(fehler || M.ruhezeitText(e) + (BZ.minuteAus(e.von) > BZ.minuteAus(e.bis) ? ' (über Mitternacht)' : ''))}</p>` +
+        `<div class="sheet__footer"><button class="prof__btn is-primary" data-bz-ruhe-speichern ${fehler ? 'disabled' : ''}>Speichern</button>
+          ${seite !== 'ruhezeit:neu' ? '<button class="prof__btn is-danger" data-bz-ruhe-loeschen>Ruhezeit löschen</button>' : ''}</div>`;
+    }
+    // pause
+    const eigen = r.pause > 0 && !BZ_PAUSE_VORGABEN.includes(r.pause);
+    const dauerEigen = !BZ_PAUSE_DAUER_VORGABEN.includes(r.pauseDauer);
+    return schalter('Pausen-Erinnerung', r.pause > 0, 'data-bz-pause-an') +
+      hinweis(BZ.TEXTE.pauseErklaerung(r.pauseDauer)) +
+      (r.pause > 0
+        ? kopf('Erinnern nach') +
+          BZ_PAUSE_VORGABEN.map((p) => zeile(BZ.minutenText(p), '', `data-bz-pause="${p}"`, r.pause === p)).join('') +
+          walzenZeile('pause', 'Eigene Zeit auswählen', eigen ? BZ.minutenText(r.pause) : '', dauerWalzen('pause', r.pause, 240)) +
+          kopf('Pause dauert') +
+          BZ_PAUSE_DAUER_VORGABEN.map((p) => zeile(BZ.minutenText(p), '', `data-bz-pausedauer="${p}"`, r.pauseDauer === p)).join('') +
+          walzenZeile('pausedauer', 'Eigene Zeit auswählen', dauerEigen ? BZ.minutenText(r.pauseDauer) : '', dauerWalzen('pausedauer', r.pauseDauer, BZ.PAUSE_DAUER_MAX)) +
+          kopf('Erinnern in') +
+          BZ.PAUSE_GRUPPEN.map((g) => schalter(g.label, r.pauseBereiche.includes(g.key), `data-bz-pausebereich="${g.key}"`)).join('') +
+          hinweis('Zeit in einem Bereich ohne Erinnerung zählt nicht mit — sie gilt als Pause.')
+        : '');
   };
 
   const zeichnen = () => {
     const seite = stapel[stapel.length - 1];
     const titel = seite.startsWith('bereich:')
       ? BZ.bereichName(seite.slice(8))
-      : kind && seite !== 'kinder' ? `${BZ_TITEL[seite]} · ${kind.name}` : BZ_TITEL[seite];
-    const eltern = !kind && bz.stand?.eltern && seite !== 'uebersicht' && seite !== 'kinder'
+      : seite.startsWith('ruhezeit:')
+        ? seite === 'ruhezeit:neu' ? 'Neue Ruhezeit' : 'Ruhezeit'
+        : kind && seite !== 'kinder' ? `${BZ_TITEL[seite]} · ${kind.name}` : BZ_TITEL[seite];
+    const eltern = !kind && bz.stand?.eltern && !['uebersicht', 'kinder', 'ruhezeiten'].includes(seite) && !seite.startsWith('ruhezeit:')
       ? `<p class="bz__eltern">${esc(BZ.TEXTE.elternGesetzt(bz.stand.eltern.name))}</p>` : '';
     const blatt = sheet.querySelector('.sheet');
+    const oben = blatt.querySelector('.sheet__body')?.scrollTop || 0;
     blatt.innerHTML = `${sheetKopf(titel, true, bzThema)}
       <div class="sheet__body" data-bz-blatt="${esc(seite)}">${eltern}
-        ${meldung ? `<p class="sheet__fehler" role="alert">${esc(meldung)}</p>` : ''}
+        ${meldung ? `<p class="sheet__fehler" role="alert" data-bz-meldung-blatt>${esc(meldung)}</p>` : ''}
+        ${erfolg && !meldung ? `<p class="bz__erfolg" role="status" data-bz-erfolg>${esc(erfolg)}</p>` : ''}
         ${inhalt()}
       </div>`;
+    blatt.querySelector('.sheet__body').scrollTop = oben;
     binden(blatt);
-    // Die gewählte Uhrzeit/Minute sichtbar machen — sonst steht „22:00" weit rechts außer Sicht.
-    blatt.querySelectorAll('.bzchips').forEach((reihe) => {
-      const an = reihe.querySelector('.bzchip.is-an');
-      if (an) reihe.scrollLeft = an.offsetLeft - reihe.clientWidth / 2 + an.clientWidth / 2;
-    });
   };
 
   const zu = (s) => {
     meldung = '';
+    erfolg = '';
+    offenesFeld = null;
+    entwurf = {};
     stapel.push(s);
     zeichnen();
+    const body = sheet.querySelector('.sheet__body');
+    if (body) body.scrollTop = 0;
+    if (s === 'uebersicht') void verlaufLaden().then(zeichnen);
   };
 
   const binden = (blatt) => {
     blatt.querySelector('[data-sheet-close]').addEventListener('click', (e) => {
       e.stopImmediatePropagation();
       meldung = '';
+      erfolg = '';
+      offenesFeld = null;
+      entwurf = {};
       if (stapel.length <= 1) return schliessen();
       if (stapel[stapel.length - 1] === 'menue') {
         kind = null;
@@ -9285,55 +9589,145 @@ function openBildschirmzeit(ansicht) {
       await kindLaden();
       zeichnen();
     });
-    const seite = stapel[stapel.length - 1];
-    const key = seite.startsWith('bereich:') ? seite.slice(8) : null;
-    blatt.querySelectorAll('[data-bz-chip]').forEach((b) =>
+    blatt.querySelectorAll('[data-bz-zeitraum]').forEach((b) =>
       b.addEventListener('click', () => {
-        const w = b.dataset.wert === '' ? null : Number(b.dataset.wert);
-        const art = b.dataset.bzChip;
-        void aendern((r) => {
-          if (art === 'gw') {
-            r.gesamt.werktag = w;
-            if (w == null) r.gesamt.wochenende = null;
-          } else if (art === 'gwe') r.gesamt.wochenende = w;
-          else if (art === 'bw') r.bereiche[key] = { ...r.bereiche[key], modus: 'limit', werktag: w };
-          else if (art === 'bwe') r.bereiche[key] = { ...r.bereiche[key], modus: 'limit', wochenende: w };
-          else if (art === 'av') r.auszeit.von = BZ.uhrzeit(w);
-          else if (art === 'ab') r.auszeit.bis = BZ.uhrzeit(w);
-        });
+        zeitraum = b.dataset.bzZeitraum;
+        zeichnen();
       })
     );
+    const seite = stapel[stapel.length - 1];
+    const key = seite.startsWith('bereich:') ? seite.slice(8) : null;
+    const r = BZ.normalisieren(aktuell()?.regeln);
+    const fd = felder(r, key);
+
+    // Walzen-Zeilen auf- und zuklappen, Walzen melden in den Entwurf.
+    blatt.querySelectorAll('[data-bz-feld]').forEach((b) =>
+      b.addEventListener('click', () => {
+        offenesFeld = offenesFeld === b.dataset.bzFeld ? null : b.dataset.bzFeld;
+        entwurf = {};
+        zeichnen();
+      })
+    );
+    walzenBinden(blatt, (feld, teil, wert) => {
+      if (feld === 'rv' || feld === 'rb') {
+        const alt = feld === 'rv' ? ruheEntwurf.von : ruheEntwurf.bis;
+        const neu = teil === 'h' ? `${zwei2(wert)}:${alt.slice(3)}` : `${alt.slice(0, 2)}:${zwei2(wert)}`;
+        ruheEntwurf = { ...ruheEntwurf, [feld === 'rv' ? 'von' : 'bis']: neu };
+        const f = M.ruhezeitPruefen(ruheEntwurf);
+        const t = blatt.querySelector('[data-bz-ruhe-text]');
+        if (t) t.textContent = f || M.ruhezeitText(ruheEntwurf) + (BZ.minuteAus(ruheEntwurf.von) > BZ.minuteAus(ruheEntwurf.bis) ? ' (über Mitternacht)' : '');
+        const k = blatt.querySelector('[data-bz-ruhe-speichern]');
+        if (k) k.disabled = Boolean(f);
+        return;
+      }
+      entwurf = { ...entwurf, [teil]: wert };
+      const f = fd[feld];
+      const knopf = blatt.querySelector(`[data-bz-speichern="${feld}"]`);
+      if (f && knopf) knopf.disabled = f.wert(entwurf) === f.aktuell;
+    });
+    blatt.querySelectorAll('[data-bz-speichern]').forEach((b) =>
+      b.addEventListener('click', () => {
+        const f = fd[b.dataset.bzSpeichern];
+        if (f) void f.speichern(f.wert(entwurf));
+      })
+    );
+
+    blatt.querySelector('[data-bz-tageslimit]')?.addEventListener('click', () =>
+      void aendern((x) => {
+        x.gesamt = x.gesamt.werktag == null ? { werktag: 120, wochenende: null } : { werktag: null, wochenende: null };
+      }, r.gesamt.werktag == null ? 'Tageslimit 2 Std. eingeschaltet' : 'Tageslimit ausgeschaltet')
+    );
+    blatt.querySelector('[data-bz-ueberziehen]')?.addEventListener('click', () => {
+      const u = r.ueberziehen;
+      void aendern((x) => {
+        x.ueberziehen = u.an ? { ...x.ueberziehen, an: false } : { an: true, anzahl: u.anzahl, minuten: u.minuten };
+      }, u.an ? 'Ausgeschaltet' : `Eingeschaltet: ${u.anzahl} × ${u.minuten} Min.`);
+    });
     blatt.querySelectorAll('[data-bz-modus]').forEach((b) =>
       b.addEventListener('click', () => {
         const m = b.dataset.bzModus;
-        void aendern((r) => {
-          const e = r.bereiche[key];
-          if (m === 'standard') delete r.bereiche[key];
-          else if (m === 'limit') r.bereiche[key] = { modus: 'limit', werktag: e?.werktag ?? 30, wochenende: e?.wochenende ?? null };
-          else r.bereiche[key] = { modus: m };
-        });
+        void aendern((x) => {
+          const e = x.bereiche[key];
+          if (m === 'standard') delete x.bereiche[key];
+          else if (m === 'limit') x.bereiche[key] = { modus: 'limit', werktag: e?.werktag ?? 30, wochenende: e?.wochenende ?? null };
+          else x.bereiche[key] = { modus: m };
+        }, `${BZ.bereichName(key)}: ${BZ.MODI.find((y) => y.key === m).label}`);
       })
     );
     blatt.querySelector('[data-bz-auszeit]')?.addEventListener('click', () =>
-      void aendern((r) => {
-        r.auszeit.an = !r.auszeit.an;
-      })
+      void aendern((x) => {
+        x.auszeit.an = !x.auszeit.an;
+      }, r.auszeit.an ? 'Auszeit ausgeschaltet' : `Auszeit ${r.auszeit.von}–${r.auszeit.bis} eingeschaltet`)
+    );
+    blatt.querySelector('[data-bz-pause-an]')?.addEventListener('click', () =>
+      void aendern((x) => {
+        x.pause = x.pause > 0 ? 0 : 45;
+      }, r.pause > 0 ? 'Pausen-Erinnerung ausgeschaltet' : 'Erinnerung alle 45 Min. eingeschaltet')
     );
     blatt.querySelectorAll('[data-bz-pause]').forEach((b) =>
       b.addEventListener('click', () =>
-        void aendern((r) => {
-          r.pause = Number(b.dataset.bzPause);
-        })
+        void aendern((x) => {
+          x.pause = Number(b.dataset.bzPause);
+        }, `Erinnerung nach ${BZ.minutenText(Number(b.dataset.bzPause))}`)
       )
     );
+    blatt.querySelectorAll('[data-bz-pausedauer]').forEach((b) =>
+      b.addEventListener('click', () =>
+        void aendern((x) => {
+          x.pauseDauer = Number(b.dataset.bzPausedauer);
+        }, `Pause: ${BZ.minutenText(Number(b.dataset.bzPausedauer))}`)
+      )
+    );
+    blatt.querySelectorAll('[data-bz-pausebereich]').forEach((b) =>
+      b.addEventListener('click', () => {
+        const g = b.dataset.bzPausebereich;
+        const an = r.pauseBereiche.includes(g);
+        void aendern((x) => {
+          x.pauseBereiche = an ? x.pauseBereiche.filter((y) => y !== g) : [...x.pauseBereiche, g];
+        }, `${BZ.PAUSE_GRUPPEN.find((y) => y.key === g).label}: ${an ? 'aus' : 'an'}`);
+      })
+    );
+    blatt.querySelectorAll('[data-bz-ruhezeit]').forEach((b) =>
+      b.addEventListener('click', () => {
+        const nr = b.dataset.bzRuhezeit;
+        const l = ruhezeiten();
+        ruheEntwurf = nr === 'neu' ? { von: '22:00', bis: '07:00', tage: [...M.ALLE_TAGE] } : { ...l[Number(nr)], tage: [...l[Number(nr)].tage] };
+        zu(`ruhezeit:${nr}`);
+      })
+    );
+    blatt.querySelectorAll('[data-bz-tag]').forEach((b) =>
+      b.addEventListener('click', () => {
+        const t = Number(b.dataset.bzTag);
+        ruheEntwurf = { ...ruheEntwurf, tage: ruheEntwurf.tage.includes(t) ? ruheEntwurf.tage.filter((x) => x !== t) : [...ruheEntwurf.tage, t].sort() };
+        zeichnen();
+      })
+    );
+    const ruheZurueck = () => {
+      stapel.pop();
+      zeichnen();
+    };
+    blatt.querySelector('[data-bz-ruhe-speichern]')?.addEventListener('click', async () => {
+      const nr = seite.slice(9);
+      const l = ruhezeiten();
+      if (nr === 'neu') l.push(ruheEntwurf);
+      else l[Number(nr)] = ruheEntwurf;
+      if (await ruhezeitenSpeichern(l, 'Ruhezeit gespeichert')) ruheZurueck();
+      else zeichnen();
+    });
+    blatt.querySelector('[data-bz-ruhe-loeschen]')?.addEventListener('click', async () => {
+      const nr = Number(seite.slice(9));
+      if (await ruhezeitenSpeichern(ruhezeiten().filter((_, i) => i !== nr), 'Ruhezeit gelöscht')) ruheZurueck();
+      else zeichnen();
+    });
   };
 
-  sheet = openSheet(BZ_TITEL[ansicht], '<div class="sheet__body"></div>', (s, close) => {
+  sheet = openSheet(BZ_TITEL[stapel[0]], '<div class="sheet__body"></div>', (s, close) => {
     schliessen = close;
   }, { schliessen: true, hoch: true });
   zeichnen();
   // Frisch holen — die App kann inzwischen gezählt oder geändert haben.
   void bzLaden().then(zeichnen);
+  if (stapel[0] === 'uebersicht') void verlaufLaden().then(zeichnen);
 }
 
 /** Nur die Werte rechts neben den Bildschirmzeit-Punkten nachziehen. */
@@ -9527,22 +9921,22 @@ const SETTINGS = [
       { label: 'Vibration', icon: 'portrait', toggle: 'vibration' },
       { label: 'Vorschau anzeigen', icon: 'eye', toggle: 'vorschau', erklaerung: window.Mitteilungseinstellungen.VORSCHAU_INFO },
       { label: 'Mitteilungen stummschalten', icon: 'mute', stummliste: 'alle' },
-      { label: 'Ruhezeiten', icon: 'moon', wahlKey: 'ruhezeiten', wahl: ['Aus', '22 – 7 Uhr', '23 – 8 Uhr', '0 – 9 Uhr'], standard: 'Aus' },
+      // E16-8 (Q33): „Ruhezeiten“ steht jetzt unter Bildschirmzeit.
     ],
   },
   /*
-   * Kasten 22 (Henrik 06.10.2026): eigene Bildschirmzeit. Abgegrenzt von
-   * „Ruhezeiten" unter Mitteilungen: die schalten nur Töne stumm, die
-   * Auszeit sperrt Bereiche. Gleicher Abschnitt in der App.
+   * Kasten 22 (Henrik 06.10.2026): eigene Bildschirmzeit. E16-8 (Q33–Q37):
+   * Analyse, Limits auf einer Seite, Ruhezeiten (stumm, nicht gesperrt)
+   * hierher verlegt. Gleicher Abschnitt in der App.
    */
   {
     id: 'bildschirmzeit',
     title: 'Bildschirmzeit',
     items: [
-      { label: 'Heute und letzte 7 Tage', icon: 'eye', bz: 'uebersicht' },
-      { label: 'Tageslimit gesamt', icon: 'clock', bz: 'gesamt' },
-      { label: 'Limits je Bereich', icon: 'grid', bz: 'bereiche' },
+      { label: 'Nutzung & Analyse', icon: 'eye', bz: 'uebersicht' },
+      { label: 'Limits', icon: 'clock', bz: 'limits' },
       { label: 'Auszeit', icon: 'moon', bz: 'auszeit' },
+      { label: 'Ruhezeiten', icon: 'bell', bz: 'ruhezeiten', erklaerung: window.Mitteilungseinstellungen.RUHE_INFO },
       { label: 'Pausen-Erinnerung', icon: 'pause', bz: 'pause' },
       { label: 'Bildschirmzeit meiner Kinder', icon: 'people', bz: 'kinder', nurEltern: true },
     ],
@@ -9781,10 +10175,12 @@ function nachrichtTon(bereich) {
 
 function mitteilungHinweisen(bereich) {
   if (document.hidden) return;
-  if (window.Mitteilungseinstellungen.aktiv(einstellungenLaden(), 'vibration', bereich)) {
+  // E16-8 (Q33): in einer Ruhezeit weder Vibration noch Ton (gleiche Rechnung wie App.tsx).
+  const M = window.Mitteilungseinstellungen;
+  if (M.hinweisAn(einstellungenLaden(), 'vibration', bereich)) {
     navigator.vibrate?.(80);
   }
-  nachrichtTon(bereich);
+  if (M.hinweisAn(einstellungenLaden(), 'toene', bereich)) nachrichtTon(bereich);
 }
 
 let hinweiseUhr;

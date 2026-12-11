@@ -5104,6 +5104,65 @@ body.ist-abgemeldet .ptr-indicator {
 .bzbalken__rahmen { flex: 1; width: 70%; display: flex; align-items: flex-end; background: var(--surface-2); border-radius: 6px; overflow: hidden; }
 .bzbalken__fuell { width: 100%; background: var(--brand); border-radius: 6px; }
 
+/* E16-8 (Q33–Q37): Drehwalzen wie im Apple-Timer (walzeHtml in app.js,
+   Gegenstück app/components/Drehwalze.tsx — gleiche 40-px-Zeilen). */
+.walzen { display: flex; align-items: center; justify-content: center; gap: 4px; padding: 8px 16px; }
+.walzen__einheit { font-size: 0.9375rem; color: var(--text-2); min-width: 34px; }
+.walzen__doppelpunkt { font-size: 1.375rem; font-weight: 600; }
+.walze { position: relative; width: 72px; height: 200px; outline: none; border-radius: 12px; }
+.walze:focus-visible { box-shadow: 0 0 0 2px var(--brand); }
+.walze__band { position: absolute; left: 0; right: 0; top: 80px; height: 40px; border-radius: 10px; background: var(--surface-2); pointer-events: none; }
+.bz__walzen .walze__band { background: var(--surface); }
+.walze__liste {
+  position: relative; height: 100%; overflow-y: auto; scroll-snap-type: y mandatory; scrollbar-width: none;
+  padding: 80px 0; box-sizing: border-box; overscroll-behavior: contain;
+  -webkit-mask-image: linear-gradient(transparent, #000 30%, #000 70%, transparent);
+          mask-image: linear-gradient(transparent, #000 30%, #000 70%, transparent);
+}
+.walze__liste::-webkit-scrollbar { display: none; }
+.walze__zeile {
+  height: 40px; display: flex; align-items: center; justify-content: center; scroll-snap-align: center;
+  font-size: 1.25rem; font-variant-numeric: tabular-nums; color: var(--text-3); cursor: pointer; user-select: none;
+}
+.walze__zeile.is-mitte { color: var(--text); font-weight: 600; }
+.bz__walzen { background: var(--surface-2); border-bottom: 1px solid var(--border); padding-bottom: 10px; display: flex; flex-direction: column; }
+.bz__walzen .bz__speichern { margin: 4px 16px 0; }
+.bz__walzenzeile .item__value.is-offen { color: var(--brand); }
+.bz__walzenzeile .row__chevron.is-auf { transform: rotate(-90deg); }
+.bz__walzenzeile .row__chevron { transform: rotate(90deg); transition: transform 0.15s; }
+.bz__erfolg { margin: 10px 16px 0; font-size: 0.8125rem; color: var(--success); }
+.bz__info { display: flex; gap: 10px; margin: 12px 16px; padding: 12px; border-radius: 12px; background: var(--brand-soft); font-size: 0.8125rem; color: var(--text); }
+.bz__info svg { flex: none; width: 18px; height: 18px; color: var(--brand); }
+.bz__aktiv { margin: 0 16px 8px; font-size: 0.8125rem; font-weight: 600; color: var(--success); }
+.bz__hinzu .item__label, .bz__hinzu .item__icon { color: var(--brand); font-weight: 600; }
+.bztage { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 16px; }
+.bztag { width: 42px; height: 42px; border-radius: 50%; border: 1px solid var(--border); background: var(--surface); font-size: 0.8125rem; font-weight: 600; color: var(--text-2); cursor: pointer; }
+.bztag.is-an { background: var(--brand); border-color: var(--brand); color: #fff; }
+.bzsegment { display: flex; margin: 14px 16px 6px; padding: 3px; border-radius: 12px; background: var(--surface-2); }
+.bzsegment__teil { flex: 1; padding: 8px; border: 0; border-radius: 10px; background: transparent; font-size: 0.8125rem; font-weight: 600; color: var(--text-2); cursor: pointer; }
+.bzsegment__teil.is-an { background: var(--surface); color: var(--text); box-shadow: 0 1px 4px rgba(0,0,0,0.08); }
+.bzkacheln { display: flex; gap: 8px; padding: 8px 16px; }
+.bzkachel { flex: 1; padding: 12px; border-radius: 12px; background: var(--surface-2); display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.bzkachel__titel, .bzkachel__unter { font-size: 0.75rem; color: var(--text-3); }
+.bzkachel__wert { font-size: 1rem; }
+.bzkachel__unter.is-gut { color: var(--success); }
+.bzkachel__unter.is-mehr { color: var(--danger); }
+.bzbalken { position: relative; }
+.bzbalken--eng { gap: 2px; }
+.bzbalken--eng .bzbalken__rahmen { width: 85%; border-radius: 3px; }
+.bzbalken__fuell.is-we { opacity: 0.6; }
+.bzbalken__limit { position: absolute; left: 16px; right: 16px; border-top: 1px dashed var(--danger); pointer-events: none; }
+.bzbalken__limit span { position: absolute; right: 0; top: -16px; font-size: 0.6875rem; color: var(--danger); }
+.bzsatz { display: flex; gap: 8px; margin: 0; padding: 6px 16px; font-size: 0.9375rem; align-items: flex-start; }
+.bzsatz svg { flex: none; width: 14px; height: 14px; color: var(--brand); margin-top: 3px; }
+.bzbereich { padding: 10px 16px; border-bottom: 1px solid var(--border); display: flex; flex-direction: column; gap: 4px; }
+.bzbereich__kopf { display: flex; justify-content: space-between; gap: 8px; font-size: 0.9375rem; }
+.bzbereich__kopf span:last-child { color: var(--text-3); }
+.bzbereich__rahmen { height: 6px; border-radius: 3px; background: var(--surface-2); overflow: hidden; }
+.bzbereich__rahmen div { height: 100%; background: var(--brand); border-radius: 3px; }
+.bzbereich small { font-size: 0.75rem; color: var(--text-3); }
+.bzpause__uhr { font-size: 2.75rem !important; font-weight: 700; text-align: center; color: var(--text) !important; font-variant-numeric: tabular-nums; }
+
 /* ---------------------------------------------- @-Markierungen (Kasten 25) */
 /* Ein @-Name, den es gibt, ist ein Link zum Profil (markierterText). */
 .markierung { color: var(--brand); font-weight: 600; cursor: pointer; }

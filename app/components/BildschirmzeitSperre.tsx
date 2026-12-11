@@ -61,7 +61,7 @@ export const BildschirmzeitSperre = ({ bereich, onSchliessen, vollbild, onNotice
     const a = await mehr(ziel);
     setLaeuft(false);
     if (!a.ok) return setMeldung(bzMeldung(a));
-    onNotice('15 Minuten mehr — danach ist wieder Schluss');
+    onNotice(Bildschirmzeit.TEXTE.mehrDanach(Number(a.minuten) || status.mehrMinuten));
   };
 
   const freigeben = async () => {
@@ -93,9 +93,12 @@ export const BildschirmzeitSperre = ({ bereich, onSchliessen, vollbild, onNotice
       </Text>
 
       {status.mehrMoeglich && (
-        <Druck style={styles.knopf} onPress={mehrNehmen} disabled={laeuft}>
-          <Text style={styles.knopfText}>{Bildschirmzeit.MEHR_MINUTEN} Min. mehr</Text>
+        <Druck style={styles.knopf} onPress={mehrNehmen} disabled={laeuft} testID="bz-mehr">
+          <Text style={styles.knopfText}>{Bildschirmzeit.TEXTE.mehrKnopf(status)}</Text>
         </Druck>
+      )}
+      {!status.mehrMoeglich && status.grund !== 'gesperrt' && Bildschirmzeit.normalisieren(stand?.regeln).ueberziehen.an && (
+        <Text style={styles.zahl} testID="bz-mehr-aufgebraucht">{Bildschirmzeit.TEXTE.mehrAufgebraucht}</Text>
       )}
 
       {!codeOffen ? (

@@ -1,4 +1,4 @@
-import { aktiv as mitteilungsOptionAn, neueChatnachrichten, chatHinweisfilter } from '../gemeinsam/mitteilungseinstellungen';
+import { neueChatnachrichten, chatHinweisfilter, hinweisAn } from '../gemeinsam/mitteilungseinstellungen';
 import type { MitteilungsBereich as HinweisBereich } from '../gemeinsam/mitteilungseinstellungen';
 import { nachrichtTon } from './lib/toene';
 import { mitteilungVibrieren } from './lib/haptics';
@@ -367,8 +367,9 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
   const mitteilungHinweisen = useCallback((bereich: HinweisBereich) => {
     const werte = hinweisWerte.current;
     if (!werte || AppState.currentState !== 'active') return;
-    if (mitteilungsOptionAn(werte, 'vibration', bereich)) void mitteilungVibrieren();
-    if (mitteilungsOptionAn(werte, 'toene', bereich)) void nachrichtTon(true);
+    // E16-8 (Q33): in einer Ruhezeit weder Vibration noch Ton.
+    if (hinweisAn(werte, 'vibration', bereich)) void mitteilungVibrieren();
+    if (hinweisAn(werte, 'toene', bereich)) void nachrichtTon(true);
   }, []);
 
   const chatSignal = useMemo(() => chatHinweisfilter(), [eigenId]);

@@ -84,7 +84,7 @@ const SEITEN = [
   ['settings', 'einstellungen'],
   // Kästen 21, 22, 24 (06.10.2026)
   ['settings#liste:farbfilter', 'detail-farbfilter'],
-  ['settings#liste:bz-bereiche', 'detail-bildschirmzeit-bereiche'],
+  ['settings#liste:bz-limits', 'detail-bildschirmzeit-bereiche'],
   ['settings#liste:bz-uebersicht', 'detail-bildschirmzeit-uebersicht'],
   ['settings#liste:lenkung', 'detail-feed-steuern'],
 

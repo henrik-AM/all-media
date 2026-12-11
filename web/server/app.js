@@ -1819,6 +1819,14 @@ app.get('/api/bildschirmzeit', route(async (req) =>
   bzRpc(req, 'bildschirmzeit_stand', { p_ziel: req.query.kind ? String(req.query.kind) : null })
 ));
 
+// E16-8 (Q34): gemessene Tage für die Analyse, bis 60 Tage — eigenes Konto oder eigenes Kind.
+app.get('/api/bildschirmzeit/verlauf', route(async (req) =>
+  bzRpc(req, 'bildschirmzeit_verlauf', {
+    p_tage: Math.max(1, Math.min(Bildschirmzeit.VERLAUF_TAGE_MAX, Number(req.query.tage) || Bildschirmzeit.VERLAUF_TAGE_MAX)),
+    p_ziel: req.query.kind ? String(req.query.kind) : null,
+  })
+));
+
 app.post('/api/bildschirmzeit/regeln', route(async (req) =>
   bzRpc(req, 'bildschirmzeit_setzen', {
     p_regeln: Bildschirmzeit.normalisieren(req.body?.regeln),
