@@ -1,3 +1,4 @@
+import { aktiv as mitteilungsOptionAn } from '../../../gemeinsam/mitteilungseinstellungen';
 import React, { useMemo, useState } from 'react';
 import { FlatList, StyleSheet, View } from 'react-native';
 import { Text } from '../../components/AppText';
@@ -63,8 +64,8 @@ export const CommunityChatsScreen = ({ onOpenChat, onNewChat, onChatOptionen }: 
   useFarbthema();
   const { communityChats } = useDaten();
   // „Vorschau anzeigen" — dieselbe Regel wie in der Messenger-Chatliste.
-  const { an } = useEinstellungen();
-  const vorschauZeigen = an('vorschau', true);
+  const { einstellungen } = useEinstellungen();
+  const vorschauZeigen = mitteilungsOptionAn(einstellungen, 'vorschau', 'communities');
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
 

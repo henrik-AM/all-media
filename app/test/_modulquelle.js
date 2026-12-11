@@ -78,6 +78,7 @@ function gemeinsameSpalten() {
  * neuen gemeinsamen Baustein einfuehrt, muss ihn in diese Liste eintragen.
  */
 const UMD_BAUSTEINE = [
+  ['mitteilungseinstellungen', 'Mitteilungseinstellungen'],
   ['beitragschema', 'Beitragschema'],
   ['einzelbeitrag', 'Einzelbeitrag'],
   ['telefon', 'Telefon'],

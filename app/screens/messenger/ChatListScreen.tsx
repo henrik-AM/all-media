@@ -1,3 +1,4 @@
+import { aktiv as mitteilungsOptionAn } from '../../../gemeinsam/mitteilungseinstellungen';
 import {InstantsBereich} from '../../components/InstantsBereich';
 import React, { useEffect, useMemo, useState } from 'react';
 import { FlatList, StyleSheet, View, RefreshControl } from 'react-native';
@@ -74,8 +75,8 @@ export const ChatListScreen = ({
    * Nachrichtentextes nur „Neue Nachricht" — wer über die Schulter schaut,
    * liest nicht mit. Gleiche Regel in web/public/app.js (chatRow).
    */
-  const { an } = useEinstellungen();
-  const vorschauZeigen = an('vorschau', true);
+  const { einstellungen } = useEinstellungen();
+  const vorschauZeigen = mitteilungsOptionAn(einstellungen, 'vorschau', 'messenger');
   const [filter, setFilter] = useState<Filter>('all');
   const [query, setQuery] = useState('');
   const [isRefreshing, setIsRefreshing] = useState(false);

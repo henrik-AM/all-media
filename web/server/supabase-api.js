@@ -722,6 +722,7 @@ async function ladeChats(client, nutzerId, bereich = 'messenger', schluesselId =
               kuvert: vorschauKuverts.get(vorschau.id) || null,
             }
           : undefined,
+        letzteNachricht: vorschau ? { id: vorschau.id, absender: vorschau.sender_id, zeit: vorschau.created_at } : undefined,
         mediaPreview: vorschau?.media_type || undefined,
         time: chatZeit(vorschau ? vorschau.created_at : z.chats.updated_at),
         zeitpunkt: vorschau ? vorschau.created_at : z.chats.updated_at,

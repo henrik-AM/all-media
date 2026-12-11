@@ -11,10 +11,9 @@
  *      false), der Nachrichtenton stellt ihn vor jedem Ton neu her und
  *      schweigt, solange ein Video mit Ton oder die Hörprobe läuft; die
  *      Hörprobe setzt den Wiedergabemodus selbst.
- *   2. Website: der Ton ist unverändert (Browser kennen keinen Stummschalter).
- *   3. Weder App noch Website spielen einen Ton oder zeigen einen Hinweis bei
- *      EINGEHENDEN Nachrichten — es gibt also nichts, was ein stummer Chat
- *      unterdrücken müsste. Kommt so etwas dazu, schlägt diese Prüfung an.
+ *   2. Website: Sendeton und Hinweistöne lesen die Bereichseinstellung.
+ *   3. Neue Chatnachrichten geben nur bei aktivem, freigegebenem Eingang
+ *      einen Hinweis. Die gemeinsame Entscheidung wird mit Chatdaten geprüft.
  *   4. Schema-Entwurf: mitteilung_anlegen und benachrichtige fragen Konto-,
  *      Community- und Chat-Stummschaltung ab; kein EXECUTE für PUBLIC/anon.
  *
@@ -63,20 +62,35 @@ const video = ohneKommentar(lies('app/components/Videoflaeche.tsx'));
 pruefe('Video mit Ton meldet sich als laufend an', /aktiveWiedergabe\(kennung, hoerbar\)/.test(video) && /laeuft && !stumm/.test(video));
 pruefe('App-Start setzt den Grundzustand', lies('app/App.tsx').includes('tonModusSetzen();'));
 
-console.log('\n2. Website: unverändert');
+console.log('\n2. Website: Ton nach Bereich');
 const web = lies('web/public/app.js');
-const webTon = web.slice(web.indexOf('function nachrichtTon()'), web.indexOf('function nachrichtTon()') + 400);
-pruefe('Website spielt den Sendeton weiter nur nach dem Schalter „Töne"', webTon.includes("schalterAn('toene')") && webTon.includes("new Audio('/nachricht.wav')"));
+const webTon = web.slice(web.indexOf('function nachrichtTon(bereich)'), web.indexOf('function nachrichtTon(bereich)') + 400);
+pruefe('Website spielt den Ton abhängig von der Bereichseinstellung',
+  webTon.includes("aktiv(einstellungenLaden(), 'toene', bereich)") && webTon.includes("new Audio('/nachricht.wav')"));
 
-console.log('\n3. Kein Ton und kein Hinweis bei eingehenden Nachrichten');
-const appQuellen = ['app/App.tsx', 'app/contexts/ProfilContext.tsx', 'app/contexts/DatenContext.tsx', 'app/screens/messenger/ChatDetailScreen.tsx', 'app/screens/messenger/ChatListScreen.tsx']
-  .map(lies).map(ohneKommentar).join('\n');
-pruefe('App: nachrichtTon nur beim Senden (ChatDetailScreen.send)',
-  (appQuellen.match(/nachrichtTon\(\)/g) || []).length === 1 && /const send = async[\s\S]{0,400}nachrichtTon\(\)/.test(appQuellen));
-pruefe('App: keine Echtzeit-Horcher auf neue Nachrichten', !/postgres_changes/.test(appQuellen));
-const webOhne = ohneKommentar(web);
-pruefe('Website: nachrichtTon nur an einer Stelle gerufen', (webOhne.match(/\bnachrichtTon\(\);/g) || []).length === 1);
-pruefe('Website: keine Echtzeit-Horcher, keine Browser-Mitteilungen', !/postgres_changes|new Notification\(/.test(webOhne));
+console.log('\n3. Eingehende Nachrichten');
+const M = require('../../gemeinsam/mitteilungseinstellungen');
+const zeit = '2026-12-11T10:00:00.000Z';
+const n = { id: 'm1', absender: 'B', zeit };
+const chat = { id: 'chat', isGroup: true, unreadCount: 1, letzteNachricht: n };
+const neu = (aenderung = {}, werte = {}, stumm = [], vorher = [], seit = Date.parse(zeit), bereich = 'messenger') =>
+  M.neueChatnachricht(vorher, [{ ...chat, ...aenderung }], 'A', werte, bereich, stumm, seit);
+pruefe('Eingehende ungelesene Nachricht gibt einen Hinweis', neu());
+pruefe('Eigene Nachricht bleibt still', !neu({ letzteNachricht: { ...n, absender: 'A' } }));
+pruefe('Gelesene, alte oder schon gesehene Nachricht bleibt still',
+  !neu({ unreadCount: 0 }) && !neu({}, {}, [], [], Date.parse(zeit) + 1) && !neu({}, {}, [], [chat]));
+pruefe('Stummer Chat und ausgeschaltete Chatmitteilungen bleiben still',
+  !neu({ muted: true }) && !neu({ mitteilungenAus: true }));
+pruefe('Global stumme Profile bleiben still', !neu({}, {}, ['B']));
+const bereichsstumm = { [M.stummSchluessel('messenger', 'p', 'B')]: 'an' };
+pruefe('Bereichsstummschaltung greift für Profile und Gruppen',
+  !neu({}, bereichsstumm) && !neu({}, { [M.stummSchluessel('messenger', 'g', chat.id)]: 'an' }));
+pruefe('Stummschaltung lässt den anderen Bereich unverändert',
+  neu({}, bereichsstumm, [], [], Date.parse(zeit), 'communities'));
+pruefe('Lokaler Ton und Vibration erben den globalen Schalter oder überschreiben ihn',
+  !M.aktiv({ toene: 'aus', 'toene:videos': 'Wie global' }, 'toene', 'videos')
+  && M.aktiv({ vibration: 'aus', 'vibration:communities': 'An' }, 'vibration', 'communities')
+  && !M.aktiv({ vorschau: 'an', 'vorschau:messenger': 'Aus' }, 'vorschau', 'messenger'));
 
 console.log('\n4. Schema-Entwurf: stumm → keine Mitteilung');
 const datei = fs.readdirSync(WURZEL).find((d) => /^SUPABASE_SCHEMA_\w+_stumm_mitteilungen\.sql$/.test(d));

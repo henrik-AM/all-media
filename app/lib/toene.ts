@@ -39,8 +39,8 @@ let spieler: ReturnType<typeof createAudioPlayer> | null = null;
  * wenn das iPhone stummgeschaltet ist (Kasten 20.1, siehe lib/tonModus.ts)
  * und solange ein Video mit Ton oder die Hörprobe läuft.
  */
-export const nachrichtTon = async () => {
-  if (!toeneAn) return;
+export const nachrichtTon = async (aktiv = toeneAn) => {
+  if (!aktiv) return;
   try {
     // Erst den Modus „Stummschalter gilt" herstellen — ein Video kann die
     // Sitzung seit dem letzten Ton auf „playback" gestellt haben.

@@ -1,3 +1,4 @@
+import { aktiv as mitteilungsOptionAn } from '../../../gemeinsam/mitteilungseinstellungen';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AppState,
@@ -178,7 +179,7 @@ export const ChatDetailScreen = ({
   const [meldeZiel, setMeldeZiel] = useState<MeldeZiel | null>(null);
   const { users: alleNutzer, ichId, communities, chats: alleChats, communityChats } = useDaten();
   // „Mit Enter senden" — siehe SCHALTER_STANDARD im EinstellungenContext.
-  const { an } = useEinstellungen();
+  const { an, einstellungen } = useEinstellungen();
   const enterSendet = an('entersenden');
   const { supabase } = useSupabase();
   const { istBlockiert, markierte, markieren } = useProfil();
@@ -571,7 +572,8 @@ export const ChatDetailScreen = ({
      * Befund 1). `lib/toene.ts` schweigt von selbst, wenn der Schalter aus
      * ist. Gleiche Regel in web/public/app.js (sendMessage).
      */
-    void nachrichtTon();
+    const bereich = communityChats.some((c) => c.id === chat.id) ? 'communities' : 'messenger';
+    void nachrichtTon(mitteilungsOptionAn(einstellungen, 'toene', bereich));
 
     /*
      * Bearbeiten laeuft ueber denselben Knopf wie Senden.

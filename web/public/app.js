@@ -1816,7 +1816,7 @@ function renderChats() {
     <div class="scroll">
       ${
         list.length
-          ? `<ul class="rows">${list.map(chatRow).join('')}</ul>`
+          ? `<ul class="rows">${list.map((c) => chatRow(c)).join('')}</ul>`
           : state.query
           ? `<div class="empty">${ICONS.search}
               <div class="empty__title">Keine Treffer</div>
@@ -2101,7 +2101,7 @@ function erwaehnungenNachsehen() {
     .catch(() => {});
 }
 
-function chatRow(c) {
+function chatRow(c, bereich = 'messenger') {
   erwaehnungenNachsehen();
   const mediaIcon = c.mediaPreview === 'image' ? ICONS.image : c.mediaPreview === 'audio' ? ICONS.mic : '';
   /*
@@ -2114,7 +2114,7 @@ function chatRow(c) {
    * 17.09.2026, Befund 1). Ist er aus, steht statt des Nachrichtentextes nur
    * "Neue Nachricht". Gleiche Regel in app/screens/messenger/ChatListScreen.tsx.
    */
-  const vorschauZeigen = schalterAn('vorschau');
+  const vorschauZeigen = window.Mitteilungseinstellungen.aktiv(einstellungenLaden(), 'vorschau', bereich);
   const vorschau = c.gesperrt
     ? `<span class="row__preview row__preview--gesperrt">${ICONS.lock}Gesperrt</span>`
     : vorschauZeigen
@@ -9385,6 +9385,20 @@ function renderSettingsWert() {
  * "Videos" und "Communitys" stammen aus "VP + Einstellung" und
  * "CP + Einstellung".
  */
+function mitteilungsOptionen(bereich) {
+  const M = window.Mitteilungseinstellungen;
+  return [
+    { label: 'Nachrichten-Töne', icon: 'bell', art: 'toene' },
+    { label: 'Vibration', icon: 'portrait', art: 'vibration' },
+    { label: 'Vorschau anzeigen', icon: 'eye', art: 'vorschau', erklaerung: M.VORSCHAU_INFO },
+  ].map(({ art, ...punkt }) => ({
+    ...punkt,
+    wahlKey: M.schluessel(art, bereich),
+    wahl: M.WAHL,
+    standard: M.STANDARD,
+  }));
+}
+
 const SETTINGS = [
   {
     id: 'allgemein',
@@ -9511,8 +9525,8 @@ const SETTINGS = [
     items: [
       { label: 'Nachrichten-Töne', icon: 'bell', toggle: 'toene' },
       { label: 'Vibration', icon: 'portrait', toggle: 'vibration' },
-      { label: 'Vorschau anzeigen', icon: 'eye', toggle: 'vorschau' },
-      { label: 'Gruppen-Mitteilungen', icon: 'people', wahlKey: 'gruppenMitteilungen', wahl: ['Alle Nachrichten', 'Nur Erwähnungen', 'Aus'], standard: 'Alle Nachrichten' },
+      { label: 'Vorschau anzeigen', icon: 'eye', toggle: 'vorschau', erklaerung: window.Mitteilungseinstellungen.VORSCHAU_INFO },
+      { label: 'Mitteilungen stummschalten', icon: 'mute', stummliste: 'alle' },
       { label: 'Ruhezeiten', icon: 'moon', wahlKey: 'ruhezeiten', wahl: ['Aus', '22 – 7 Uhr', '23 – 8 Uhr', '0 – 9 Uhr'], standard: 'Aus' },
     ],
   },
@@ -9540,6 +9554,8 @@ const SETTINGS = [
     id: 'messenger',
     title: 'Messenger',
     items: [
+      ...mitteilungsOptionen('messenger'),
+      { label: 'Mitteilungen stummschalten', icon: 'mute', stummliste: 'messenger' },
       { label: 'Lesebestätigung', icon: 'checkDouble', toggle: 'lesebestaetigung' },
       // E16-6 (Q24/Q42): „Zuletzt online“ erscheint nur im Messenger (Kopf eines Einzelchats).
       { label: 'Zuletzt online', icon: 'clock', sichtbar: 'onlinestatus', erklaerung: window.Sichtbarkeit?.BEREICH_INFO.onlinestatus.info },
@@ -9563,6 +9579,8 @@ const SETTINGS = [
     id: 'videos',
     title: 'Videos',
     items: [
+      ...mitteilungsOptionen('videos'),
+      { label: 'Mitteilungen stummschalten', icon: 'mute', stummliste: 'videos' },
       { label: 'Privates Profil', icon: 'lock', toggle: 'videoPrivate', erklaerung: window.Folgen?.ERKLAERUNG_PRIVAT },
       // Einstellungsfeedback 11.26, Kasten 6.7 (E16-6): offene Folgeanfragen an mein privates Profil.
       { label: 'Folgeanfragen', icon: 'person', aktion: 'folgeanfragen' },
@@ -9614,6 +9632,8 @@ const SETTINGS = [
     id: 'communitys',
     title: 'Communitys',
     items: [
+      ...mitteilungsOptionen('communities'),
+      { label: 'Mitteilungen stummschalten', icon: 'mute', stummliste: 'communities' },
       { label: 'Spenden-PIN', icon: 'bookmark', aktion: 'spendencode' },
       { label: 'Nutzerstatus', icon: 'person', wahlKey: 'nutzerstatus', wahl: ['Aktiv', 'Beschäftigt', 'Unsichtbar'], standard: 'Aktiv' },
       { label: 'Privates Profil', icon: 'lock', toggle: 'commPrivate', erklaerung: window.Folgen?.ERKLAERUNG_PRIVAT },
@@ -9628,8 +9648,8 @@ const SETTINGS = [
       { label: 'Hinzufügen in Gruppen', icon: 'people', wahlKey: 'gruppenHinzufuegenCommunity', wahl: ['Alle', 'Meine Kontakte', 'Niemand'], standard: 'Meine Kontakte', erklaerung: window.Sichtbarkeit?.GRUPPEN_INFO.community },
       { label: 'Nachrichten erlaubt von', icon: 'chat', sichtbar: 'dm' },
       { label: window.Sichtbarkeit.BEREICH_INFO.ptt.titel, icon: 'mic', sichtbar: 'ptt', erklaerung: window.Sichtbarkeit.BEREICH_INFO.ptt.info },
-      { label: 'Gestummte Communitys', icon: 'mute', liste: 'stummeKanaele' },
-      { label: 'Gestummte Profile', icon: 'block', liste: 'stummeProfile' },
+      { label: 'Stummgeschaltete Communitys', icon: 'mute', stummliste: 'kanaele' },
+      { label: 'Stummgeschaltete Profile', icon: 'mute', stummliste: 'profile' },
       // Kasten 6.4 (E16-6): nur Sperren unter Communitys.
       { label: 'Blockierte Profile', icon: 'block', liste: 'blockiert', listeBereich: 'communitys' },
     ],
@@ -9747,8 +9767,8 @@ const schalterAn = (schluessel) => {
  */
 let sendeTon = null;
 
-function nachrichtTon() {
-  if (!schalterAn('toene')) return;
+function nachrichtTon(bereich) {
+  if (!window.Mitteilungseinstellungen.aktiv(einstellungenLaden(), 'toene', bereich)) return;
   try {
     if (!sendeTon) sendeTon = new Audio('/nachricht.wav');
     sendeTon.currentTime = 0;
@@ -9757,6 +9777,50 @@ function nachrichtTon() {
   } catch {
     /* Kein Ton ist kein Fehler, der jemanden aufhalten darf. */
   }
+}
+
+function mitteilungHinweisen(bereich) {
+  if (document.hidden) return;
+  if (window.Mitteilungseinstellungen.aktiv(einstellungenLaden(), 'vibration', bereich)) {
+    navigator.vibrate?.(80);
+  }
+  nachrichtTon(bereich);
+}
+
+let hinweiseUhr;
+let hinweiseUeberpruefen = () => {};
+
+function mitteilungHinweiseStarten(konto) {
+  clearInterval(hinweiseUhr);
+  let seit = new Date().toISOString();
+  let laeuft = false;
+  const gesehen = new Set();
+  hinweiseUeberpruefen = async () => {
+    if (!konto || document.hidden || laeuft || window.Anmeldung?.nutzer?.()?.id !== konto) return;
+    laeuft = true;
+    try {
+      const r = await fetch(`/api/mitteilungen-hinweise?seit=${encodeURIComponent(seit)}`);
+      if (!r.ok || window.Anmeldung?.nutzer?.()?.id !== konto) return;
+      const { eintraege } = await r.json();
+      if (!Array.isArray(eintraege) || window.Anmeldung?.nutzer?.()?.id !== konto) return;
+      const bereiche = new Set();
+      for (const e of eintraege) {
+        if (!gesehen.has(e.id)) bereiche.add(e.bereich);
+        gesehen.add(e.id);
+      }
+      for (const id of gesehen) {
+        if (gesehen.size <= 150) break;
+        gesehen.delete(id);
+      }
+      if (eintraege[0]) seit = new Date(Date.parse(eintraege[0].created_at) - 30000).toISOString();
+      bereiche.forEach(mitteilungHinweisen);
+    } catch (e) {
+      console.warn('Neue Mitteilungshinweise konnten nicht geprüft werden:', e?.message || e);
+    } finally {
+      laeuft = false;
+    }
+  };
+  if (konto) hinweiseUhr = setInterval(hinweiseUeberpruefen, 15000);
 }
 
 /* ---------------------------------------------- Ein Einstellungspunkt */
@@ -10935,24 +10999,7 @@ function einstellungsListe(art) {
       zeilen: ids.map((id) => ({ text: user(id).name, neben: user(id).handle })),
     };
   }
-  /*
-   * Hier standen Gruppen*chats* — `state.chats.filter(c => c.isGroup &&
-   * c.muted)`. Das ist etwas anderes als eine Community, und die App zeigte
-   * an derselben Stelle wieder etwas Drittes. Beide lesen jetzt
-   * community_members.is_muted.
-   */
-  if (art === 'stummeKanaele') {
-    const stumm = state.communities.filter((c) => c.stumm);
-    return {
-      leer: 'Keine Community ist stummgeschaltet.',
-      zeilen: stumm.map((c) => ({ text: c.name, neben: 'stumm' })),
-    };
-  }
-  const stummeProfile = state.stummgeschaltet || [];
-  return {
-    leer: 'Kein Profil ist stummgeschaltet.',
-    zeilen: stummeProfile.map((id) => ({ text: user(id).name, neben: 'stumm' })),
-  };
+  return { leer: '', zeilen: [] };
 }
 
 /** `nachher` wird gerufen, wenn sich etwas geaendert hat - damit die
@@ -11328,6 +11375,128 @@ function openBlockierteListe(punkt) {
   );
 }
 
+function openStummliste(punkt) {
+  const M = window.Mitteilungseinstellungen;
+  const sitzung = window.Anmeldung?.nutzer?.()?.id;
+  let bereich = punkt.stummliste === 'alle' ? 'messenger' : punkt.stummliste;
+  let hinzufuegen = false;
+  let suche = '';
+  let speichert = false;
+  let fehler = '';
+
+  function gruppen() {
+    const profile = Object.values(state.users).filter((u) => u.id !== sitzung && u.id !== 'me');
+    const communities = state.communities.filter((c) => c.joined);
+    if (bereich === 'kanaele') {
+      return [{ titel: 'Communitys', art: 'c', kandidaten: communities, stumm: communities.filter((c) => c.stumm).map((c) => c.id) }];
+    }
+    if (bereich === 'profile') {
+      return [{ titel: 'Profile', art: 'p', kandidaten: profile, stumm: state.stummgeschaltet || [] }];
+    }
+    const werte = einstellungenLaden();
+    const liste = [{
+      titel: bereich === 'messenger' ? 'Kontakte' : 'Profile', art: 'p',
+      kandidaten: bereich === 'messenger' ? (state.contacts || []).map((p) => ({ id: p.id, name: state.users[p.id]?.name || p.name })) : profile,
+      stumm: M.stummIds(werte, bereich, 'p'),
+    }];
+    if (bereich !== 'videos') {
+      const chats = bereich === 'messenger' ? state.chats : state.communityChats || [];
+      liste.push({ titel: 'Gruppenchats', art: 'g', kandidaten: chats.filter((c) => c.isGroup), stumm: M.stummIds(werte, bereich, 'g') });
+    }
+    if (bereich === 'communities') {
+      liste.push({ titel: 'Communitys', art: 'c', kandidaten: communities, stumm: M.stummIds(werte, bereich, 'c') });
+    }
+    return liste;
+  }
+
+  openSheet(punkt.label, '<div class="sheet__body" data-stummliste></div>', (sheet, close) => {
+    const ort = sheet.querySelector('[data-stummliste]');
+    const zeichneZeilen = () => {
+      ort.querySelector('[data-stummzeilen]').innerHTML = gruppen().map((gruppe) => {
+        const kandidaten = new Map(gruppe.kandidaten.map((ziel) => [ziel.id, ziel]));
+        const zeilen = hinzufuegen
+          ? gruppe.kandidaten.filter((ziel) => !gruppe.stumm.includes(ziel.id) && ziel.name?.toLowerCase().includes(suche.trim().toLowerCase())).slice(0, 50)
+          : gruppe.stumm.map((id) => kandidaten.get(id) || { id, name: state.users[id]?.name || 'Eintrag nicht verfügbar' });
+        return `<div class="sheet__gruppe">${esc(gruppe.titel)}</div>${zeilen.length ? zeilen.map((ziel) => {
+          const aktion = hinzufuegen ? 'Stummschalten' : 'Entstummen';
+          return `<div class="item"><span class="item__label">${esc(ziel.name)}</span>
+            <button type="button" class="prof__btn" data-stumm-art="${gruppe.art}" data-stumm-id="${esc(ziel.id)}"
+              aria-label="${esc(ziel.name)} ${aktion.toLowerCase()}" ${speichert ? 'disabled' : ''}>${aktion}</button>
+            ${bereich === 'messenger' && gruppe.art === 'p'
+              ? `<button type="button" class="prof__btn" data-stumm-block="${esc(ziel.id)}" ${speichert ? 'disabled' : ''}>Blockieren …</button>` : ''}
+          </div>`;
+        }).join('') : `<div class="sheet__hint">${hinzufuegen ? 'Keine passenden Einträge.' : 'Keine stummgeschalteten Einträge.'}</div>`}`;
+      }).join('');
+    };
+
+    const zeichne = () => {
+      ort.innerHTML = `
+        ${punkt.stummliste === 'alle' ? `<div class="pills" role="tablist" aria-label="Bereich">${Object.entries(M.BEREICHE).map(([b, name]) =>
+          `<button type="button" role="tab" aria-selected="${b === bereich}" class="pill ${b === bereich ? 'is-active' : ''}" data-stumm-bereich="${b}" ${speichert ? 'disabled' : ''}>${name}</button>`
+        ).join('')}</div>` : ''}
+        ${M.BEREICHE[bereich] ? '<div class="sheet__hint">Stummschalten unterdrückt Hinweise in diesem Bereich. Nachrichten und Profile bleiben zugänglich.</div>' : ''}
+        <button type="button" class="prof__btn" data-stumm-suche ${speichert ? 'disabled' : ''}>${hinzufuegen ? 'Stummliste anzeigen' : 'Hinzufügen'}</button>
+        ${hinzufuegen ? `<label class="searchbox">${ICONS.search}<input type="search" aria-label="Name suchen" placeholder="Name suchen …" value="${esc(suche)}" data-stummsuchtext></label>` : ''}
+        ${fehler ? `<div class="einst-fehler" role="alert">${esc(fehler)}</div>` : ''}
+        <div data-stummzeilen></div>`;
+      zeichneZeilen();
+    };
+
+    ort.addEventListener('input', (e) => {
+      if (!e.target.matches('[data-stummsuchtext]')) return;
+      suche = e.target.value;
+      zeichneZeilen();
+    });
+
+    ort.addEventListener('click', async (e) => {
+      const knopf = e.target.closest('button');
+      if (!knopf || speichert) return;
+      if (knopf.matches('[data-stumm-suche]') || knopf.dataset.stummBereich) {
+        if (knopf.dataset.stummBereich) bereich = knopf.dataset.stummBereich;
+        else hinzufuegen = !hinzufuegen;
+        suche = '';
+        fehler = '';
+        zeichne();
+        ort.querySelector('[data-stummsuchtext]')?.focus();
+        return;
+      }
+      if (knopf.dataset.stummBlock) {
+        close();
+        return openBlockierenBlatt(knopf.dataset.stummBlock, 'messenger');
+      }
+      const id = knopf.dataset.stummId;
+      if (!id) return;
+      speichert = true;
+      fehler = '';
+      zeichne();
+      try {
+        if (bereich === 'kanaele') {
+          const r = await api(`/api/communities/${id}/stumm`);
+          if (!r?.ok) throw new Error();
+          if (window.Anmeldung?.nutzer?.()?.id !== sitzung) return;
+          const ziel = state.communities.find((c) => c.id === id);
+          if (ziel) ziel.stumm = r.stumm;
+        } else if (bereich === 'profile') {
+          const r = await api(`/api/profile/${id}/stumm`);
+          if (!r?.ok) throw new Error();
+          if (window.Anmeldung?.nutzer?.()?.id !== sitzung) return;
+          state.stummgeschaltet = (state.stummgeschaltet || []).filter((x) => x !== id);
+          if (r.muted) state.stummgeschaltet.push(id);
+        } else {
+          const wahlKey = M.stummSchluessel(bereich, knopf.dataset.stummArt, id);
+          if (!await einstellungSetzen({ wahlKey }, hinzufuegen ? 'an' : 'aus')) throw new Error();
+        }
+      } catch {
+        fehler = 'Die Änderung konnte nicht gespeichert werden.';
+      } finally {
+        speichert = false;
+        if (ort.isConnected) zeichne();
+      }
+    });
+    zeichne();
+  }, { schliessen: true, hoch: true });
+}
+
 function openEinstellung(punkt, nachher) {
   /*
    * Kasten E16-1.4 (Gegenprüfung 24.11.): das Oberthema gehört zum Aufruf.
@@ -11338,6 +11507,7 @@ function openEinstellung(punkt, nachher) {
   // Späte Antwort (Verlauf, Analysen): inzwischen woanders oder ein anderer Punkt geöffnet → verwerfen.
   if (punkt._frisch && (state.area !== 'settings' || punkt._aufruf !== state.blattAufruf)) return;
   state.blattThema = punkt._thema;
+  if (punkt.stummliste) return openStummliste(punkt);
   // Sichtbarkeit hat ein eigenes Blatt: vier Stufen plus Ausnahmeliste.
   if (punkt.sichtbar) return openSichtbarkeit(punkt);
   // Kasten 6.4 (E16-6): Blockierte je Bereich, mit „Person blockieren“.
@@ -14650,11 +14820,12 @@ async function openMitteilungen(bereich) {
   const res = await fetch(`/api/mitteilungen/${bereich}`);
   const { eintraege } = await res.json();
 
+  const vorschau = window.Mitteilungseinstellungen.aktiv(einstellungenLaden(), 'vorschau', bereich);
   const zeile = (m) => `
     <li>
       <button class="mitt ${m.gelesen ? '' : 'is-neu'}" data-mitt="${m.id}" data-ziel-art="${m.ziel.art}" data-ziel-id="${m.ziel.id}">
         <span class="mitt__icon">${ICONS.bell}${m.gelesen ? '' : '<i class="mitt__dot"></i>'}</span>
-        <span class="mitt__text">${esc(m.text)}</span>
+        <span class="mitt__text">${esc(vorschau || m.art === 'system' ? m.text : 'Neue Mitteilung')}</span>
         <span class="mitt__zeit">${esc(m.zeit)}</span>
       </button>
       ${
@@ -21621,7 +21792,7 @@ function renderCommunityChats() {
     <div class="scroll">
       ${
         list.length
-          ? `<ul class="rows">${list.map(chatRow).join('')}</ul>`
+          ? `<ul class="rows">${list.map((c) => chatRow(c, 'communities')).join('')}</ul>`
           : `<div class="empty">${ICONS.chat}
               <div class="empty__title">${state.commSearchQuery ? 'Kein Chat gefunden' : 'Noch keine Unterhaltung'}</div>
               <div class="empty__text">${
@@ -23568,6 +23739,7 @@ function chatStandMitziehen(chat, felder) {
 let listenKlingelAus = () => {};
 let listenKlingelDa = false;
 let listenLetzteAbfrage = 0;
+let listenLetzteBestaetigteAbfrage = 0;
 let listenLaeuft = false;
 let listenNochmal = false;
 let listenSofort = false;
@@ -23612,6 +23784,15 @@ async function listeNachsehen(sofort = false, geklingelt = false) {
     }
     listenStand = stand;
     listenKuvertBestaetigt = kuvertVorher;
+    const werte = einstellungenLaden();
+    const neue = window.Mitteilungseinstellungen.neueChatnachricht;
+    const stumm = state.stummgeschaltet || [];
+    if (vorher !== null && listenLetzteBestaetigteAbfrage > 0) {
+      const seit = listenLetzteBestaetigteAbfrage - 5000;
+      if (neue(state.chats || [], d.chats || [], konto, werte, 'messenger', stumm, seit)) mitteilungHinweisen('messenger');
+      if (neue(state.communityChats || [], d.communityChats || [], konto, werte, 'communities', stumm, seit)) mitteilungHinweisen('communities');
+    }
+    listenLetzteBestaetigteAbfrage = Date.now();
     state.chats = d.chats || [];
     state.communityChats = d.communityChats || [];
     vorschauenOeffnen(state.chats);
@@ -23650,6 +23831,7 @@ function listeNachsehenStarten() {
   listenGeneration++;
   listenKuvertVersion = listenKuvertBestaetigt = 0;
   listenLetzteAbfrage = 0;
+  listenLetzteBestaetigteAbfrage = 0;
   clearInterval(listenUhr);
   listenStand = null;
   listeNachsehen(false, true);
@@ -23657,6 +23839,7 @@ function listeNachsehenStarten() {
   listenKlingelAus();
   listenKlingelAus = () => {};
   const ich = window.Anmeldung?.nutzer?.()?.id;
+  mitteilungHinweiseStarten(ich);
   if (window.ChatAbgleich && ich) {
     listenKlingelAus = window.ChatAbgleich.klingelHoeren(
       klingelClient(),
@@ -23679,6 +23862,7 @@ function chatsNachholen() {
   chatNachsehenJetzt?.(true);
   kanalNachsehenJetzt?.(true);
   listeNachsehen(false, true);
+  void hinweiseUeberpruefen();
 }
 document.addEventListener('visibilitychange', chatsNachholen);
 window.addEventListener('online', chatsNachholen);
@@ -23991,7 +24175,7 @@ async function sendMessage(chat) {
   if (!text || input.dataset.sendet === 'ja') return;
   input.dataset.sendet = 'ja';
 
-  nachrichtTon();
+  nachrichtTon((state.communityChats || []).some((c) => c.id === chat.id) ? 'communities' : 'messenger');
 
   const bearbeitet = msgBearbeitet;
   const bezug = msgBezug;

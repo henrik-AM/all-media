@@ -1,3 +1,5 @@
+import { aktiv as mitteilungsOptionAn } from '../../gemeinsam/mitteilungseinstellungen';
+import { useEinstellungen } from './EinstellungenContext';
 import * as Reel from '../../gemeinsam/reel';
 import { reaktion } from '../../gemeinsam/rang';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
@@ -635,6 +637,7 @@ export const ProfilProvider = ({ children }: { children: React.ReactNode }) => {
     setAlle((prev) => prev.filter((m) => m.art !== 'folge_anfrage'));
   }, []);
 
+  const { einstellungen } = useEinstellungen();
   const mitteilungen = useCallback(
     (bereich: MitteilungsBereich): MitteilungAnzeige[] =>
       alle
@@ -643,14 +646,16 @@ export const ProfilProvider = ({ children }: { children: React.ReactNode }) => {
         .sort((a, b) => a.minuten - b.minuten)
         .map((m) => ({
           id: m.id,
-          text: mitteilungText(m, communities, daten.users),
+          text: m.bereich === 'system' || mitteilungsOptionAn(einstellungen, 'vorschau', bereich)
+            ? mitteilungText(m, communities, daten.users)
+            : 'Neue Mitteilung',
           zeit: zeitText(m.minuten),
           gelesen: m.gelesen,
           ziel: m.art === 'system' ? { art: 'meldung' as const, id: m.ziel.id } : m.ziel,
           art: m.art,
           userId: m.userId,
         })),
-    [alle, communities, daten.users]
+    [alle, communities, daten.users, einstellungen]
   );
 
   const ungelesen = useCallback(

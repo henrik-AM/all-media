@@ -111,3 +111,12 @@ export const haptic = {
     }
   },
 };
+
+/** Hinweisvibration folgt den Einstellungen des Bereichs. */
+export async function mitteilungVibrieren() {
+  try {
+    await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+  } catch {
+    // Nicht jedes Gerät unterstützt haptische Rückmeldungen.
+  }
+}

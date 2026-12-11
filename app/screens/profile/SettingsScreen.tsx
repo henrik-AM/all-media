@@ -55,12 +55,16 @@ import { useBildschirmzeit } from '../../contexts/BildschirmzeitContext';
 import { Bildschirmzeit } from '../../lib/bildschirmzeit';
 import { KONTAKTE_SCHLUESSEL, kontakteEntfernen, kontakteErlauben } from '../../lib/kontakte';
 // Einstellungsfeedback 11.26, Kasten 6.4 (E16-6): Blockierte je Bereich, mit „Person blockieren“.
+import { StummlisteSheet, type StummlisteArt } from '../../components/StummlisteSheet';
 import { BlockierteListeSheet } from '../../components/BlockierteListeSheet';
 import type { BlockBereich } from '../../../gemeinsam/blockieren';
 import { FolgeanfragenSheet } from '../../components/FolgeanfragenSheet';
 
 // Dieselbe Regel wie auf der Website — siehe gemeinsam/telefon.js.
 const Telefon = require('../../../gemeinsam/telefon') as typeof import('../../../gemeinsam/telefon');
+import type { MitteilungsBereich as Einstellungsbereich } from '../../../gemeinsam/mitteilungseinstellungen';
+
+const MitteilungsOptionen = require('../../../gemeinsam/mitteilungseinstellungen') as typeof import('../../../gemeinsam/mitteilungseinstellungen');
 const Sichtbarkeit = require('../../../gemeinsam/sichtbarkeit') as typeof import('../../../gemeinsam/sichtbarkeit');
 const Farbfilter = require('../../../gemeinsam/farbfilter') as typeof import('../../../gemeinsam/farbfilter');
 const SicherheitTexte = require('../../../gemeinsam/sicherheit') as typeof import('../../../gemeinsam/sicherheit');
@@ -105,6 +109,7 @@ interface Item {
    * steht unter Datenschutz und unter Messenger und meint beide Male
    * dasselbe. Ein Schluessel, ein Wert, und beide zeigen dasselbe.
    */
+  stummliste?: StummlisteArt;
   wahlKey?: string;
   standard?: string;
   eingabe?: EingabeFeld[];
@@ -171,6 +176,19 @@ const ZAHLUNGSMETHODEN: Item = {
   icon: 'card-outline',
   aktion: 'zahlungsmethoden',
 };
+
+function mitteilungsOptionen(bereich: Einstellungsbereich): Item[] {
+  return [
+    { label: 'Nachrichten-Töne', icon: 'notifications-outline' as const, art: 'toene' as const },
+    { label: 'Vibration', icon: 'phone-portrait-outline' as const, art: 'vibration' as const },
+    { label: 'Vorschau anzeigen', icon: 'eye-outline' as const, art: 'vorschau' as const, erklaerung: MitteilungsOptionen.VORSCHAU_INFO },
+  ].map(({ art, ...punkt }) => ({
+    ...punkt,
+    wahlKey: MitteilungsOptionen.schluessel(art, bereich),
+    wahl: MitteilungsOptionen.WAHL,
+    standard: MitteilungsOptionen.STANDARD,
+  }));
+}
 
 const SECTIONS: Section[] = [
   {
@@ -311,8 +329,8 @@ const SECTIONS: Section[] = [
     items: [
       { label: 'Nachrichten-Töne', icon: 'notifications-outline', toggle: 'toene' },
       { label: 'Vibration', icon: 'phone-portrait-outline', toggle: 'vibration' },
-      { label: 'Vorschau anzeigen', icon: 'eye-outline', toggle: 'vorschau' },
-      { label: 'Gruppen-Mitteilungen', icon: 'people-circle-outline', wahlKey: 'gruppenMitteilungen', wahl: ['Alle Nachrichten', 'Nur Erwähnungen', 'Aus'], standard: 'Alle Nachrichten' },
+      { label: 'Vorschau anzeigen', icon: 'eye-outline', toggle: 'vorschau', erklaerung: MitteilungsOptionen.VORSCHAU_INFO },
+      { label: 'Mitteilungen stummschalten', icon: 'volume-mute-outline', stummliste: 'alle' },
       { label: 'Ruhezeiten', icon: 'moon-outline', wahlKey: 'ruhezeiten', wahl: ['Aus', '22 – 7 Uhr', '23 – 8 Uhr', '0 – 9 Uhr'], standard: 'Aus' },
     ],
   },
@@ -341,6 +359,8 @@ const SECTIONS: Section[] = [
     id: 'messenger',
     title: 'Messenger',
     items: [
+      ...mitteilungsOptionen('messenger'),
+      { label: 'Mitteilungen stummschalten', icon: 'volume-mute-outline', stummliste: 'messenger' },
       { label: 'Lesebestätigung', icon: 'checkmark-done-outline', toggle: 'lesebestaetigung' },
       /*
        * Steht auch unter Datenschutz. Absichtlich zweimal: wer jemanden
@@ -372,6 +392,8 @@ const SECTIONS: Section[] = [
     id: 'videos',
     title: 'Videos',
     items: [
+      ...mitteilungsOptionen('videos'),
+      { label: 'Mitteilungen stummschalten', icon: 'volume-mute-outline', stummliste: 'videos' },
       { label: 'Privates Profil', icon: 'lock-closed-outline', toggle: 'videoPrivate', erklaerung: FolgeRegel.ERKLAERUNG_PRIVAT },
       // Einstellungsfeedback 11.26, Kasten 6.7 (E16-6): offene Folgeanfragen an mein privates Profil.
       { label: 'Folgeanfragen', icon: 'person-add-outline', aktion: 'folgeanfragen' },
@@ -434,6 +456,8 @@ const SECTIONS: Section[] = [
     id: 'communitys',
     title: 'Communitys',
     items: [
+      ...mitteilungsOptionen('communities'),
+      { label: 'Mitteilungen stummschalten', icon: 'volume-mute-outline', stummliste: 'communities' },
       SPENDENCODE,
       { label: 'Nutzerstatus', icon: 'person-outline', wahlKey: 'nutzerstatus', wahl: STATUS, standard: 'Aktiv' },
       { label: 'Privates Profil', icon: 'lock-closed-outline', toggle: 'commPrivate', erklaerung: FolgeRegel.ERKLAERUNG_PRIVAT },
@@ -448,8 +472,8 @@ const SECTIONS: Section[] = [
       { label: 'Hinzufügen in Gruppen', icon: 'people-outline', wahlKey: 'gruppenHinzufuegenCommunity', wahl: WER, standard: 'Meine Kontakte', erklaerung: Sichtbarkeit.GRUPPEN_INFO.community },
       { label: 'Nachrichten erlaubt von', icon: 'chatbubble-outline', sichtbar: 'dm' },
       { label: Sichtbarkeit.BEREICH_INFO.ptt.titel, icon: 'mic-outline', sichtbar: 'ptt', erklaerung: Sichtbarkeit.BEREICH_INFO.ptt.info },
-      { label: 'Gestummte Communitys', icon: 'volume-mute-outline', liste: 'stummeKanaele' },
-      { label: 'Gestummte Profile', icon: 'ban-outline', liste: 'stummeProfile' },
+      { label: 'Stummgeschaltete Communitys', icon: 'volume-mute-outline', stummliste: 'kanaele' },
+      { label: 'Stummgeschaltete Profile', icon: 'volume-mute-outline', stummliste: 'profile' },
       // Kasten 6.4 (E16-6): nur Sperren unter Communitys.
       { label: 'Blockierte Profile', icon: 'ban-outline', liste: 'blockiert', listeBereich: 'communitys' },
     ],
@@ -547,7 +571,7 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
   const isDark = useFarbthema();
   const { chats: alleChats, posts: alleBeitraege, users: alleNutzer } = useDaten();
   const { user, konten } = useContext(AuthContext);
-  const { communities, blockiertIn, istBlockiert, istStumm, raster, gefolgt, folgeanfragen, folgeanfragenAlleAngenommen } =
+  const { communities, blockiertIn, istBlockiert, raster, gefolgt, folgeanfragen, folgeanfragenAlleAngenommen } =
     useProfil();
   // Kasten 6.7 (E16-6): Blatt „Folgeanfragen".
   const [folgeanfragenOffen, setFolgeanfragenOffen] = useState(false);
@@ -576,22 +600,6 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
     if (art === 'blockiert') {
       const ids = Object.keys(blockiertIn);
       return { leer: 'Du hast niemanden blockiert.', zeilen: ids.map((id) => ({ text: alleNutzer[id]?.name ?? 'Unbekanntes Profil', neben: (blockiertIn[id] ?? []).join(', ') })) };
-    }
-    if (art === 'stummeProfile') {
-      const ids = Object.keys(alleNutzer).filter((id) => istStumm(id));
-      return { leer: 'Kein Profil ist stummgeschaltet.', zeilen: ids.map((id) => ({ text: alleNutzer[id].name, neben: 'stumm' })) };
-    }
-    /*
-     * Hier stand `joined && unreadCount === 0 && visibility === 'private'`.
-     * `unreadCount` steht in lib/daten.ts fest auf 0, die Bedingung war also
-     * immer erfuellt: die Liste zeigte jede private Community, in der man
-     * Mitglied ist — als waeren sie alle stummgeschaltet. Die Website zeigte
-     * an derselben Stelle Gruppen*chats*. Beide lesen jetzt
-     * community_members.is_muted.
-     */
-    if (art === 'stummeKanaele') {
-      const stumm = communities.filter((c) => c.stumm);
-      return { leer: 'Keine Community ist stummgeschaltet.', zeilen: stumm.map((c) => ({ text: c.name, neben: 'stumm' })) };
     }
     if (art === 'archiv') {
       /*
@@ -1559,7 +1567,11 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
         />
       )}
 
-      {offen && offen.aktion !== "engefreunde" && !offen.eingabe && offen.liste !== 'blockiert' && (
+      {offen?.stummliste && (
+        <StummlisteSheet titel={offen.label} art={offen.stummliste} onClose={() => setOffen(null)} onNotice={onNotice} />
+      )}
+
+      {offen && !offen.stummliste && offen.aktion !== "engefreunde" && !offen.eingabe && offen.liste !== 'blockiert' && (
         <EinstellungSheet
           titel={offen.label}
           wahl={offen.wahl}

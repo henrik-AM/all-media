@@ -817,3 +817,5 @@ Livestream-Ende rechnet die Aufzeichnungsdauer aus `created_at`. Probe `node app
   Wurzel. Die Antwort bleibt als eigenständiger Kommentar. **Nach 92 einspielen**.
 - **159** `kommentarantwort_mitteilung`: Beim Löschen eines Kommentars verschwindet dessen
   Antwort-Mitteilung auch nach dem Lösen von der Wurzel. **Nach 158 einspielen**.
+- **160** `mitteilungen_je_bereich`: Vorhandene Mitteilungsauslöser beachten zusätzlich
+  die Stummliste für Profil, Gruppenchat und Community im jeweiligen Bereich.

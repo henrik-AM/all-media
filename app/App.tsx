@@ -1,3 +1,7 @@
+import { aktiv as mitteilungsOptionAn, neueChatnachricht } from '../gemeinsam/mitteilungseinstellungen';
+import type { MitteilungsBereich as HinweisBereich } from '../gemeinsam/mitteilungseinstellungen';
+import { nachrichtTon } from './lib/toene';
+import { mitteilungVibrieren } from './lib/haptics';
 import React, { useEffect, useCallback, useContext, useRef, useState } from 'react';
 import { AppState, StatusBar, StyleSheet, View } from 'react-native';
 import { Modal } from './components/SperrModal';
@@ -6,7 +10,7 @@ import { AuthContext, AuthProvider } from './contexts/AuthContext';
 import { ThemeProvider } from './contexts/ThemeContext';
 import { SupabaseProvider, useSupabase } from './contexts/SupabaseContext';
 import { DatenProvider } from './contexts/DatenContext';
-import { EinstellungenProvider } from './contexts/EinstellungenContext';
+import { EinstellungenProvider, useEinstellungen } from './contexts/EinstellungenContext';
 import { RepostProvider } from './contexts/RepostContext';
 import { ProfilProvider, useProfil } from './contexts/ProfilContext';
 import { SpendenwegProvider } from './contexts/SpendenwegContext';
@@ -354,23 +358,59 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
   const pttGlockeSichtbar = area === 'communities' && sub === 'profile' && !overlay
     && (!sheet || sheet === 'mitteilungen');
 
-  // Die Live-Datenbank veröffentlicht keine Realtime-Ereignisse für Mitteilungen.
-  // Nur die sichtbare Community-Glocke fragt nach neuen PTT-Einladungen.
+  const { einstellungen } = useEinstellungen();
+  const hinweisWerte = useRef(einstellungen);
+  hinweisWerte.current = einstellungen;
+  const pttGlocke = useRef(pttGlockeSichtbar);
+  pttGlocke.current = pttGlockeSichtbar;
+
+  const mitteilungHinweisen = useCallback((bereich: HinweisBereich) => {
+    const werte = hinweisWerte.current;
+    if (!werte || AppState.currentState !== 'active') return;
+    if (mitteilungsOptionAn(werte, 'vibration', bereich)) void mitteilungVibrieren();
+    if (mitteilungsOptionAn(werte, 'toene', bereich)) void nachrichtTon(true);
+  }, []);
+
+  const chatHinweise = useRef<{ konto: string; zeit: number; chats: Chat[]; communityChats: Chat[] } | null>(null);
   useEffect(() => {
-    if (!pttGlockeSichtbar || !sbClient || !eigenId) return;
+    if (!eigenId || daten.ichId !== eigenId) return;
+    const vorher = chatHinweise.current;
+    chatHinweise.current = { konto: eigenId, zeit: Date.now(), chats: daten.chats, communityChats: daten.communityChats };
+    const werte = hinweisWerte.current;
+    if (!werte || vorher?.konto !== eigenId) return;
+    const seit = vorher.zeit - 5000;
+    if (neueChatnachricht(vorher.chats, daten.chats, eigenId, werte, 'messenger', daten.stummgeschaltet, seit)) {
+      mitteilungHinweisen('messenger');
+    }
+    if (neueChatnachricht(vorher.communityChats, daten.communityChats, eigenId, werte, 'communities', daten.stummgeschaltet, seit)) {
+      mitteilungHinweisen('communities');
+    }
+  }, [daten.chats, daten.communityChats, daten.ichId, daten.stummgeschaltet, eigenId, mitteilungHinweisen]);
+
+  // Mitteilungen bleiben bei geschlossener App serverseitig verfügbar.
+  // Im Vordergrund fragen wir kompakt nach neuen Einträgen für beide Glocken.
+  useEffect(() => {
+    if (!sbClient || !eigenId) return;
     let aktiv = true;
     let laeuft = false;
-    let seit: string | undefined;
-    const kanalIds = new Set(profilCommunities.current.flatMap((c) => (c.unterthemen ?? []).map((u) => u.id)));
+    let seit = new Date().toISOString();
+    let zuletzt = 0;
+    const gesehen = new Set<string>();
+    const kanalIds = new Set<string>();
     const laden = async () => {
       if (laeuft || AppState.currentState !== 'active') return;
       laeuft = true;
+      zuletzt = Date.now();
       try {
         const liste = await ladeMitteilungen(sbClient, eigenId, { seit });
         if (!aktiv) return;
-        for (const { ziel } of liste) {
+        const bereiche = new Set<HinweisBereich>();
+        for (const { id, ziel, bereich, gelesen } of liste) {
+          if (!gesehen.has(id) && !gelesen && (bereich === 'videos' || bereich === 'communities')) bereiche.add(bereich);
+          gesehen.add(id);
           if (ziel.art !== 'channel' || kanalIds.has(ziel.id)) continue;
-          const community = await ladeCommunityZuUnterthema(sbClient, eigenId, ziel.id);
+          const imBestand = profilCommunities.current.some((c) => (c.unterthemen ?? []).some((u) => u.id === ziel.id));
+          const community = imBestand ? null : await ladeCommunityZuUnterthema(sbClient, eigenId, ziel.id);
           if (!aktiv) return;
           kanalIds.add(ziel.id);
           if (community) {
@@ -380,15 +420,24 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
         }
         // Kurze Überlappung für gleichzeitig abgeschlossene Schreibvorgänge.
         if (liste[0]?.zeitpunkt) seit = new Date(Date.parse(liste[0].zeitpunkt) - 30000).toISOString();
+        if (gesehen.size > 200) {
+          for (const id of gesehen) {
+            if (gesehen.size <= 150) break;
+            gesehen.delete(id);
+          }
+        }
         pttMitteilungenErgaenzen(liste);
+        bereiche.forEach(mitteilungHinweisen);
       } catch (e: any) {
-        if (aktiv) console.warn('PTT-Mitteilungen nachladen fehlgeschlagen:', e?.message ?? e);
+        if (aktiv) console.warn('Mitteilungen nachladen fehlgeschlagen:', e?.message ?? e);
       } finally {
         laeuft = false;
       }
     };
     void laden();
-    const uhr = setInterval(laden, 5000);
+    const uhr = setInterval(() => {
+      if (pttGlocke.current || Date.now() - zuletzt >= 15000) void laden();
+    }, 5000);
     const horcher = AppState.addEventListener('change', (z) => {
       if (z === 'active') void laden();
     });
@@ -397,7 +446,7 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
       clearInterval(uhr);
       horcher.remove();
     };
-  }, [pttGlockeSichtbar, sbClient, eigenId, pttMitteilungenErgaenzen, communityMerken]);
+  }, [sbClient, eigenId, pttMitteilungenErgaenzen, communityMerken, mitteilungHinweisen]);
 
   const setSub = (next: SubKey) => {setEinzelZiel(null);setStartBeitrag(null);setSubs((prev) => ({ ...prev, [area]: next }));};
 

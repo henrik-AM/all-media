@@ -203,6 +203,7 @@ export interface Chat {
   isGroup: boolean;
   memberIds?: string[];
   preview: string;
+  letzteNachricht?: { id: string; absender: string; zeit: string };
   previewMedia?: MediaType;
   time: string;
   unreadCount: number;

@@ -3919,6 +3919,21 @@ function mitteilungText(m, namen, communityNamen, kanalCommunity = new Map()) {
   }[m.art] || m.text || '';
 }
 
+app.get('/api/mitteilungen-hinweise', route(async (req) => {
+  const jetzt = Date.now();
+  const seit = Date.parse(String(req.query.seit || ''));
+  const { data, error } = await req.db.from('notifications')
+    .select('id, bereich, created_at')
+    .eq('user_id', req.nutzerId)
+    .in('bereich', ['videos', 'communities'])
+    .is('read_at', null)
+    .gte('created_at', new Date(Math.min(jetzt, Math.max(jetzt - 3600000, Number.isFinite(seit) ? seit : jetzt))).toISOString())
+    .order('created_at', { ascending: false })
+    .limit(50);
+  if (error) throw error;
+  return { eintraege: data || [] };
+}));
+
 app.get('/api/mitteilungen/:bereich', route(async (req) => {
   const [eintraege, nutzer, communities] = await Promise.all([
     supabaseApi.ladeBenachrichtigungen(req.db, req.nutzerId, req.params.bereich),

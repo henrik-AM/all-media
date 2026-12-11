@@ -778,6 +778,7 @@ export async function ladeChats(
             StoryRegeln.istMarkierungsHinweis(vorschau)
             ? StoryRegeln.markierungVorschau(vorschau.sender_id === ichId)
             : Chatblase.geteiltVorschau(vorschau, geteiltSichtbar) ?? vorschau?.text ?? '',
+        letzteNachricht: vorschau ? { id: vorschau.id, absender: vorschau.sender_id, zeit: vorschau.created_at } : undefined,
         previewMedia: vorschau?.media_type ?? undefined,
         time: chatZeit(vorschau?.created_at ?? z.chats.updated_at),
         unreadCount: z.is_read ? 0 : 1,
@@ -1910,19 +1911,18 @@ export async function ladeStandorte(client: SupabaseClient): Promise<Place[]> {
 export async function ladeMitteilungen(
   client: SupabaseClient,
   ichId: string,
-  ptt?: { seit?: string },
+  neu?: { seit: string },
 ): Promise<Mitteilung[]> {
   const abfrage = client
     .from('notifications')
     .select('id, actor_id, art, bereich, target_type, target_id, text, read_at, created_at')
     .eq('user_id', ichId);
-  if (ptt) {
-    abfrage.eq('art', 'ptt');
-    if (ptt.seit) abfrage.gte('created_at', ptt.seit);
+  if (neu) {
+    abfrage.in('bereich', ['videos', 'communities']).gte('created_at', neu.seit);
   }
   const { data, error } = await abfrage
     .order('created_at', { ascending: false })
-    .limit(ptt ? 20 : 100);
+    .limit(neu ? 50 : 100);
   if (error) throw error;
 
   return (data ?? []).map((b: any) => ({
