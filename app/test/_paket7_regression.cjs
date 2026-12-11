@@ -18,7 +18,12 @@ for(const app of [false,true])test((app?'App':'Server')+': fehlgeschlagene Reakt
  const client={from:t=>{const q={select:()=>q,eq:()=>q,order:()=>q,limit:()=>q,in:()=>q,then:r=>r(t==='message_reactions'?{data:null,error:Error('Ausfall')}:{data:[{id:'m'}],error:null})};return q;}};
  if(app)assert.equal(await ctx.laden(client,'chat'),null);else await assert.rejects(ctx.laden(client,'chat'),/Ausfall/);
 });
-function liste(fetch){const ctx={console,fetch,Date,document:{hidden:false,activeElement:null},window:{Anmeldung:{angemeldet:()=>true,nutzer:()=>({id:'a'})},ChatAbgleich:C},state:{openChatId:'chat'},vorschauenOeffnen(){},main:{contains:()=>false},render(){}};
+function liste(fetch){
+ const state={openChatId:'chat',einstellungen:{}};
+ const window={Anmeldung:{angemeldet:()=>true,nutzer:()=>({id:'a'})},ChatAbgleich:C,
+   Mitteilungseinstellungen:require('../../gemeinsam/mitteilungseinstellungen')};
+ const ctx={console,fetch,Date,document:{hidden:false,activeElement:null},window,state,
+   einstellungenLaden:()=>state.einstellungen,vorschauenOeffnen(){},main:{contains:()=>false},render(){}};
  vm.runInNewContext(`let listenKlingelDa=false,listenLetzteAbfrage=0,listenLaeuft=false,listenNochmal=false,listenSofort=false,listenGeneration=0,listenKuvertVersion=0,listenKuvertBestaetigt=0,listenStand=null,chatListeAenderungen=0;`+fn('web/public/app.js','listeNachsehen')+';globalThis.run=listeNachsehen;globalThis.kuvert=()=>{listenKuvertVersion++;return listeNachsehen(false,true);};',ctx);return ctx;}
 test('Website-Chatliste lädt ersten Stand und wiederholt fehlgeschlagene Listenabrufe',async()=>{
  let n=0;const c=liste(async url=>({ok:true,json:async()=>url==='/api/chatstand'?{stand:'s'}:++n===1?{ok:false}:{ok:true,chats:[{id:'c',preview:'neu'}],communityChats:[]}}));
