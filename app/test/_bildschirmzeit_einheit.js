@@ -90,6 +90,8 @@ const regeln = {
     videos: { modus: 'limit', werktag: 20, wochenende: 40 },
     live: { modus: 'gesperrt' },
   },
+  // E16-8: Überschreitung ist optional; hier wie bis E16-8 einmal 15 Min.
+  ueberziehen: { an: true, anzahl: 1, minuten: 15 },
 };
 const ein = (nutzung, freigaben = [], jetzt = DIENSTAG_15) => ({ regeln, nutzung, freigaben, jetzt, zeitzone: ZONE });
 
@@ -183,6 +185,75 @@ pruefe('wertText gesamt', B.wertText('gesamt', regeln) === '1 Std. · Wochenende
 pruefe('bereichWertText Limit', B.bereichWertText(regeln, 'videos') === '20 Min. · Wochenende 40 Min.', B.bereichWertText(regeln, 'videos'));
 pruefe('bereichWertText Immer', B.bereichWertText(regeln, 'chats') === 'Immer erlaubt');
 pruefe('Sperrtext Limit', B.sperrText({ grund: 'limit' }, 'videos').titel === 'Limit für Videos (Home & Hochformat) erreicht');
+
+console.log('\n11. E16-8: begrenzte Überschreitung, Pausen, Analyse');
+pruefe('ohne Einstellung ist die Überschreitung aus', B.normalisieren({}).ueberziehen.an === false);
+st = B.status({ regeln: { bereiche: { videos: { modus: 'limit', werktag: 20 } } }, nutzung: { videos: 20 * 60 }, jetzt: DIENSTAG_15, zeitzone: ZONE }, 'videos');
+pruefe('Überschreitung aus → Limit zu, keine Selbstfreigabe', !st.offen && !st.mehrMoeglich && st.mehrUebrig === 0, JSON.stringify(st));
+const r3x5 = { bereiche: { videos: { modus: 'limit', werktag: 20 } }, ueberziehen: { an: true, anzahl: 3, minuten: 5 } };
+const f = (n, basis) => ({ ziel: 'videos', art: 'mehr', minuten: 5, basis, tag: '2026-10-06', created_at: `2026-10-06T12:5${n}:00.000Z` });
+st = B.status({ regeln: r3x5, nutzung: { videos: 20 * 60 }, jetzt: DIENSTAG_15, zeitzone: ZONE }, 'videos');
+pruefe('3 × 5 Min.: erst 3 übrig, je 5 Min.', !st.offen && st.mehrUebrig === 3 && st.mehrMinuten === 5, JSON.stringify(st));
+st = B.status({ regeln: r3x5, nutzung: { videos: 24 * 60 }, freigaben: [f(0, 1200)], jetzt: DIENSTAG_15, zeitzone: ZONE }, 'videos');
+pruefe('nach der 1. Überschreitung: offen, 1 Min. Rest', st.offen && st.rest === 60, JSON.stringify(st));
+st = B.status({ regeln: r3x5, nutzung: { videos: 25 * 60 }, freigaben: [f(0, 1200)], jetzt: DIENSTAG_15, zeitzone: ZONE }, 'videos');
+pruefe('… danach zu, noch 2 übrig', !st.offen && st.mehrUebrig === 2);
+st = B.status({ regeln: r3x5, nutzung: { videos: 35 * 60 }, freigaben: [f(0, 1200), f(1, 1500), f(2, 1800)], jetzt: DIENSTAG_15, zeitzone: ZONE }, 'videos');
+pruefe('nach 3 × 5 Min. komplett gesperrt', !st.offen && !st.mehrMoeglich && st.mehrUebrig === 0, JSON.stringify(st));
+const ausz = { auszeit: { an: true, von: '22:00', bis: '07:00' }, ueberziehen: { an: true, anzahl: 2, minuten: 10 } };
+const am = (iso) => ({ ziel: 'auszeit', art: 'mehr', minuten: 10, basis: 0, tag: '2026-10-06', created_at: iso });
+st = B.status({ regeln: ausz, nutzung: {}, freigaben: [am('2026-10-05T21:10:00.000Z'), am('2026-10-05T21:30:00.000Z')], jetzt: nacht, zeitzone: ZONE }, 'suche');
+pruefe('Auszeit: Überschreitungen der Vornacht zählen nicht', !st.offen && st.mehrUebrig === 2, JSON.stringify(st));
+st = B.status({ regeln: ausz, nutzung: {}, freigaben: [am('2026-10-06T20:05:00.000Z'), am('2026-10-06T20:30:00.000Z')], jetzt: nacht, zeitzone: ZONE }, 'suche');
+pruefe('Auszeit: zwei in dieser Auszeit genutzt → zu, keine mehr', !st.offen && st.mehrUebrig === 0, JSON.stringify(st));
+pruefe('auszeitBeginn 23:30 bei 22:00 → 90 Min. zurück', B.auszeitBeginn(nacht, 23 * 60 + 30, 22 * 60) === nacht - 90 * 60000);
+pruefe('pruefen: 6 Überschreitungen zu viel', B.pruefen({ ueberziehen: { an: true, anzahl: 6, minuten: 5 } }) !== null);
+pruefe('pruefen: 31 Min. zu lang', B.pruefen({ ueberziehen: { an: true, anzahl: 1, minuten: 31 } }) !== null);
+pruefe('pruefen: Pausendauer 0 abgelehnt', B.pruefen({ pause: 30, pauseDauer: 0 }) !== null);
+pruefe('pruefen: Pause ohne Bereich abgelehnt', B.pruefen({ pause: 30, pauseBereiche: [] }) !== null);
+pruefe('pruefen: neue Felder gültig', B.pruefen({ pause: 30, pauseDauer: 10, pauseBereiche: ['videos'], ueberziehen: { an: true, anzahl: 3, minuten: 5 } }) === null);
+pruefe('lockerer: Überschreitung einschalten', B.lockerer({}, { ueberziehen: { an: true, anzahl: 1, minuten: 1 } }) !== null);
+pruefe('lockerer: öfter überschreiten', B.lockerer(r3x5, { ...r3x5, ueberziehen: { an: true, anzahl: 4, minuten: 5 } }) !== null);
+pruefe('lockerer: länger überschreiten', B.lockerer(r3x5, { ...r3x5, ueberziehen: { an: true, anzahl: 3, minuten: 6 } }) !== null);
+pruefe('strenger: Überschreitung aus', B.lockerer(r3x5, { ...r3x5, ueberziehen: { an: false } }) === null);
+pruefe('strenger: seltener', B.lockerer(r3x5, { ...r3x5, ueberziehen: { an: true, anzahl: 2, minuten: 5 } }) === null);
+const p30 = { pause: 30, pauseDauer: 10, pauseBereiche: ['messenger', 'videos'] };
+pruefe('lockerer: Pause kürzer', B.lockerer(p30, { ...p30, pauseDauer: 5 }) !== null);
+pruefe('lockerer: Pausenbereich weg', B.lockerer(p30, { ...p30, pauseBereiche: ['videos'] }) !== null);
+pruefe('strenger: Pause länger, Bereich dazu', B.lockerer(p30, { ...p30, pauseDauer: 15, pauseBereiche: ['messenger', 'videos', 'communitys'] }) === null);
+pruefe('pauseZaehlt: nur gewählte Gruppen', B.pauseZaehlt(p30, 'chats') && B.pauseZaehlt(p30, 'suche') && !B.pauseZaehlt(p30, 'communitys'));
+pruefe('pauseZaehlt: ohne Angabe alle', B.pauseZaehlt({ pause: 30 }, 'communitys'));
+const u3 = B.uhr();
+u3.ruheSetzen(10 * 60);
+u3.setzen('videos', true, 0, true);
+u3.setzen('communitys', true, 20 * 60000, false); // Bereich ohne Pausen-Erinnerung
+pruefe('Zeit in Bereich ohne Erinnerung zählt nicht weiter', u3.amStueck(25 * 60000) === 20 * 60, String(u3.amStueck(25 * 60000)));
+u3.setzen('videos', true, 26 * 60000, true);
+pruefe('6 Min. weg < 10 Min. Pausendauer: Uhr läuft weiter', u3.amStueck(27 * 60000) === 27 * 60, String(u3.amStueck(27 * 60000)));
+u3.setzen('videos', false, 27 * 60000, true);
+u3.setzen('videos', true, 38 * 60000, true);
+pruefe('11 Min. weg ≥ 10 Min. Pausendauer: Uhr beginnt neu', u3.amStueck(39 * 60000) === 60, String(u3.amStueck(39 * 60000)));
+
+const zeilen = [];
+for (let i = 0; i < 14; i++) {
+  const t = new Date(Date.UTC(2026, 9, 6 - i));
+  const tag = t.toISOString().slice(0, 10);
+  zeilen.push({ tag, bereich: 'videos', sekunden: i < 7 ? 1800 : 3600 });
+  if (i < 7) zeilen.push({ tag, bereich: 'chats', sekunden: 600 });
+}
+const an = B.analyse({ zeilen, heute: '2026-10-06', tage: 7, regeln: { gesamt: { werktag: 30 } } });
+pruefe('Analyse: Summe 7 Tage', an.gesamt === 7 * 2400, String(an.gesamt));
+pruefe('Analyse: Schnitt 40 Min.', an.schnitt === 2400);
+pruefe('Analyse: −33 % zum Vorzeitraum', an.veraenderung === -33, String(an.veraenderung));
+pruefe('Analyse: Videos zuerst, 75 %', an.bereiche[0].key === 'videos' && an.bereiche[0].anteil === 75, JSON.stringify(an.bereiche[0]));
+pruefe('Analyse: Limit 30 Min. an 0 von 6 Tagen gehalten', an.imLimit.gehalten === 0 && an.imLimit.von === 6, JSON.stringify(an.imLimit));
+pruefe('Analyse: Sätze nur aus Daten', an.saetze.some((x) => x.includes('33 % weniger')) && an.saetze.some((x) => x.includes('0 von 6')), JSON.stringify(an.saetze));
+const leer = B.analyse({ zeilen: [], heute: '2026-10-06', tage: 30 });
+pruefe('Analyse ohne Daten: kein Vergleich, ehrlicher Satz', leer.veraenderung === null && leer.saetze[0].includes('noch keine Messung'));
+const heuteNur = B.analyse({ zeilen, heute: '2026-10-06', tage: 1, heuteNutzung: { live: 120 } });
+pruefe('Analyse heute: ungeschickte Sekunden zählen', heuteNur.gesamt === 120 && heuteNur.bereiche[0].key === 'live');
+pruefe('wertText limits', B.wertText('limits', regeln) === '1 Std. · 4 Bereiche', B.wertText('limits', regeln));
+pruefe('wertText pause', B.wertText('pause', p30) === 'alle 30 Min. · 10 Min. Pause', B.wertText('pause', p30));
 
 console.log(`\n${geprueft - fehler} von ${geprueft} Pruefungen bestanden`);
 process.exit(fehler ? 1 : 0);

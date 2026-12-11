@@ -32,7 +32,15 @@ export interface BzRegeln {
   bereiche: Partial<Record<BzBereich, BzBereichRegel>>;
   auszeit: { an: boolean; von: string; bis: string };
   pause: number;
+  /** E16-8: so lange weg zählt als Pause (Minuten). */
+  pauseDauer: number;
+  /** E16-8: für welche Oberbereiche die Pausen-Erinnerung gilt. */
+  pauseBereiche: BzPauseGruppe[];
+  /** E16-8: begrenzte Überschreitung — x-mal y Minuten selbst genehmigen. */
+  ueberziehen: { an: boolean; anzahl: number; minuten: number };
 }
+
+export type BzPauseGruppe = 'messenger' | 'videos' | 'communitys';
 
 export interface BzFreigabe {
   ziel: BzZiel;
@@ -60,6 +68,36 @@ export interface BzStatus {
   restGrund: BzGrund | null;
   hinweis: boolean;
   mehrMoeglich: boolean;
+  /** E16-8: wie viele Überschreitungen noch übrig sind. */
+  mehrUebrig: number;
+  /** E16-8: wie lange eine Überschreitung dauert (Minuten). */
+  mehrMinuten: number;
+}
+
+export interface BzAnalyseBereich {
+  key: BzBereich;
+  label: string;
+  sekunden: number;
+  anteil: number;
+  schnitt: number;
+  veraenderung: number | null;
+}
+
+export interface BzAnalyse {
+  tage: number;
+  verlauf: BzTag[];
+  gesamt: number;
+  schnitt: number;
+  tageMitDaten: number;
+  vorherGesamt: number;
+  vorherSchnitt: number;
+  veraenderung: number | null;
+  bereiche: BzAnalyseBereich[];
+  werktagSchnitt: number | null;
+  wochenendeSchnitt: number | null;
+  spitze: BzTag | null;
+  imLimit: { gehalten: number; von: number } | null;
+  saetze: string[];
 }
 
 export interface BzOrt {
@@ -72,6 +110,7 @@ export interface BzOrt {
 export interface BzTag {
   tag: string;
   wochentag: string;
+  wochenende?: boolean;
   gesamt: number;
   bereiche: Partial<Record<BzBereich, number>>;
 }
@@ -82,7 +121,8 @@ export interface BzStueck {
 }
 
 export interface BzUhr {
-  setzen(bereich: BzBereich | null, sichtbar: boolean, jetzt?: number): void;
+  setzen(bereich: BzBereich | null, sichtbar: boolean, jetzt?: number, fuerPause?: boolean): void;
+  ruheSetzen(sekunden: number): void;
   abgeben(jetzt?: number): BzStueck[];
   zuruecklegen(liste: BzStueck[]): void;
   offen(jetzt?: number): Partial<Record<BzBereich, number>>;
@@ -101,6 +141,27 @@ export const PAUSE_MINUTEN: number[];
 export const UHRZEITEN: string[];
 export const CODE_MINUTEN: (number | null)[];
 export const MEHR_MINUTEN: number;
+export const UEBERZIEHEN_ANZAHL_MAX: number;
+export const UEBERZIEHEN_MINUTEN_MAX: number;
+export const UEBERZIEHEN_VORSCHLAG: { an: boolean; anzahl: number; minuten: number };
+export const PAUSE_DAUER_STANDARD: number;
+export const PAUSE_DAUER_MAX: number;
+export const PAUSE_GRUPPEN: { key: BzPauseGruppe; label: string; bereiche: BzBereich[] }[];
+export const PAUSE_GRUPPEN_SCHLUESSEL: BzPauseGruppe[];
+export const ZEITRAEUME: { key: 'heute' | 'woche' | 'monat'; label: string; tage: number }[];
+export const VERLAUF_TAGE_MAX: number;
+export function uhrText(sekunden: number): string;
+export function mehrGenutzt(freigaben: BzFreigabe[], ziel: BzZiel, tag: string | null, seitMs: number | null): number;
+export function auszeitBeginn(jetztMs: number, ortMinute: number, von: number): number;
+export function tageListe(zeilen: { tag: string; bereich: string; sekunden: number }[], heute: string, anzahl: number): BzTag[];
+export function analyse(eingabe: {
+  zeilen: { tag: string; bereich: string; sekunden: number }[];
+  heute: string;
+  tage: number;
+  regeln?: unknown;
+  heuteNutzung?: Partial<Record<string, number>>;
+}): BzAnalyse;
+export function pauseZaehlt(regeln: unknown, bereich: BzBereich | null): boolean;
 export const AUSZEIT_MEHR_STUNDEN: number;
 export const HINWEIS_SEKUNDEN: number;
 export const PAUSE_RUHE_SEKUNDEN: number;
@@ -118,6 +179,9 @@ export const TEXTE: {
   codeArten: string[];
   pauseTitel: string;
   pauseText: (minuten: number) => string;
+  pauseLaeuft: (sekunden: number) => string;
+  ueberziehenErklaerung: string;
+  pauseErklaerung: (dauer: number) => string;
 };
 
 export function uhrzeit(minute: number): string;
@@ -136,7 +200,7 @@ export function lockerer(alt: unknown, neu: unknown): string | null;
 export function bereichFuer(area: string, sub: string | null | undefined, overlay?: string | null, zusatz?: string | null): BzBereich | null;
 export function bereichName(key: string): string;
 export function grenzeMit(freigaben: BzFreigabe[], ziel: BzZiel, tag: string | null, basis: number): number;
-export function mehrNochFrei(freigaben: BzFreigabe[], ziel: BzZiel, tag: string | null, jetztMs?: number): boolean;
+export function mehrNochFrei(freigaben: BzFreigabe[], ziel: BzZiel, tag: string | null, jetztMs?: number, regeln?: unknown, seitMs?: number | null): boolean;
 export function auszeitFrei(freigaben: BzFreigabe[], jetztMs: number): boolean;
 export function gesamtGenutzt(regeln: unknown, nutzung: Partial<Record<string, number>>): number;
 export function summe(nutzung: Partial<Record<string, number>>): number;
@@ -153,7 +217,7 @@ export const ENTSPERRCODE_MAX: number;
 export const ENTSPERRCODE_MAX_BYTE: number;
 export const ENTSPERRCODE_REGEL: string;
 export function entsperrcodePruefen(code: string): string | null;
-export function wertText(punkt: 'uebersicht' | 'gesamt' | 'bereiche' | 'auszeit' | 'pause', regeln: unknown, nutzung?: Partial<Record<string, number>>): string;
+export function wertText(punkt: 'uebersicht' | 'limits' | 'gesamt' | 'bereiche' | 'auszeit' | 'pause', regeln: unknown, nutzung?: Partial<Record<string, number>>): string;
 export function bereichWertText(regeln: unknown, bereich: BzBereich): string;
 export function woche(zeilen: { tag: string; bereich: string; sekunden: number }[], heute: string): BzTag[];
 export function uhr(): BzUhr;

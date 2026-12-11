@@ -144,6 +144,7 @@
     "test:farbfilterrechnung": "node test/_farbfilter_rechnung.js",
     "test:bildschirmzeit": "node test/_bildschirmzeit.js",
     "test:bildschirmzeit-einheit": "node test/_bildschirmzeit_einheit.js",
+    "test:ruhezeiten-einheit": "node test/_ruhezeiten_einheit.js",
     "test:medienadresse-einheit": "node test/_medienadresse_einheit.js",
     "test:paket8-einheit": "node test/_paket8_einheit.js",
     "test:owasp-server": "node test/_owasp_server_einheit.js",

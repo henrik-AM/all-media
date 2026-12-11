@@ -90,8 +90,33 @@
     return liste;
   })();
 
-  /** „15 Min. mehr" — einmal je Ziel und Tag (Datenbank: bildschirmzeit_mehr). */
-  const MEHR_MINUTEN = 15;
+  /*
+   * Begrenzte Überschreitung (E16-8, Henrik Q35/Q36): „nach einem Limit noch
+   * x-mal für y Minuten selbst genehmigen, dann komplett gesperrt“. Optional —
+   * ohne eigene Einstellung ist sie aus (bis E16-8 gab es fest einmal 15 Min.).
+   * Gilt gleich für Limits, Tageslimit und Auszeit. Gezählt wird in
+   * bildschirmzeit_mehr() (Datenbank): je Ziel und Tag, bei der Auszeit je
+   * Auszeit-Fenster. Neustart oder zweites Gerät bringen keine neuen.
+   */
+  const UEBERZIEHEN_ANZAHL_MAX = 5;
+  const UEBERZIEHEN_MINUTEN_MAX = 30;
+  /** Was beim Einschalten vorgeschlagen wird — Henriks Beispiel 3 × 5 Min. */
+  const UEBERZIEHEN_VORSCHLAG = { an: true, anzahl: 3, minuten: 5 };
+  /** Nur noch für ältere Aufrufer: Standardlänge einer Überschreitung. */
+  const MEHR_MINUTEN = 5;
+  /** Pausen-Erinnerung: so lange weg zählt als Pause (frei wählbar 1–120). */
+  const PAUSE_DAUER_STANDARD = 5;
+  const PAUSE_DAUER_MAX = 120;
+  /**
+   * Die Pausen-Erinnerung lässt sich je Oberbereich einschalten (Q37). Die
+   * Suche gehört zu Videos und Communitys — sie ist in beiden zu Hause.
+   */
+  const PAUSE_GRUPPEN = [
+    { key: 'messenger', label: 'Messenger', bereiche: ['chats', 'anrufe', 'storys', 'friendmap'] },
+    { key: 'videos', label: 'Videos', bereiche: ['videos', 'querformat', 'live', 'suche'] },
+    { key: 'communitys', label: 'Communitys', bereiche: ['communitys', 'suche'] },
+  ];
+  const PAUSE_GRUPPEN_SCHLUESSEL = PAUSE_GRUPPEN.map((g) => g.key);
   /** Hinweis so viele Sekunden vor Ablauf. */
   const HINWEIS_SEKUNDEN = 5 * 60;
   /** Nach so langer Abwesenheit beginnt die Pausen-Uhr von vorn. */
@@ -125,7 +150,13 @@
       'Gezählt wird nur, solange der Bereich wirklich offen und im Vordergrund ist; App und Website zählen zusammen.',
     auszeitErklaerung:
       'In der Auszeit sind nur Bereiche mit „Immer erlaubt" offen. ' +
-      'Das ist etwas anderes als die Ruhezeiten unter Mitteilungen: die schalten nur Töne und Mitteilungen stumm.',
+      'Das ist etwas anderes als die Ruhezeiten: die schalten nur Töne und Vibration stumm, alles bleibt offen.',
+    ueberziehenErklaerung:
+      'Ist ein Limit oder die Auszeit erreicht, kannst du dir selbst noch ein paar Minuten genehmigen — ' +
+      'so oft, wie du hier festlegst. Danach ist wirklich Schluss, dann hilft nur noch der Entsperrcode. ' +
+      'Gezählt wird je Limit und Tag, bei der Auszeit je Auszeit.',
+    pauseErklaerung: (dauer) =>
+      `Nach so langer Nutzung am Stück erinnert dich All Media an eine Pause. ${dauerText(dauer * 60)} weg zählen als Pause — danach beginnt die Uhr neu.`,
     elternGesetzt: (name) =>
       `Diese Limits hat ${name} als Elternteil festgelegt. Du kannst sie nur strenger machen.`,
     // Schema 87: ohne eigenen Entsperrcode entsperrt die Spenden-PIN.
@@ -135,6 +166,7 @@
     codeArten: ['Spenden-PIN verwenden', 'Eigener Code'],
     pauseTitel: 'Zeit für eine Pause?',
     pauseText: (min) => `Du bist seit ${dauerText(min * 60)} am Stück hier. Kurz aufstehen, etwas trinken, aus dem Fenster sehen.`,
+    pauseLaeuft: (sek) => `Noch ${uhrText(sek)} Pause. Leg das Handy weg — die Uhr läuft auch, wenn du die App schließt.`,
   };
 
   // ---------------------------------------------------------------- Zeiten --
@@ -237,6 +269,12 @@
     return m ? `${h} Std. ${m} Min.` : `${h} Std.`;
   }
 
+  /** 125 → „2:05" (Restzeit einer laufenden Pause). */
+  function uhrText(sekunden) {
+    const s = Math.max(0, Math.ceil(Number(sekunden) || 0));
+    return Math.floor(s / 60) + ':' + zwei(s % 60);
+  }
+
   /** Minuten als Auswahltext: 90 → „1 Std. 30 Min."; null → „Aus". */
   function minutenText(minuten, leer) {
     if (minuten == null) return leer || 'Aus';
@@ -285,11 +323,25 @@
       bis: bis == null ? '07:00' : uhrzeit(bis),
     };
     const pause = ganzzahl(r.pause, 0, 240);
+    const u = r.ueberziehen && typeof r.ueberziehen === 'object' ? r.ueberziehen : {};
+    const anzahl = ganzzahl(u.anzahl, 1, UEBERZIEHEN_ANZAHL_MAX);
+    const minuten = ganzzahl(u.minuten, 1, UEBERZIEHEN_MINUTEN_MAX);
+    const dauer = ganzzahl(r.pauseDauer, 1, PAUSE_DAUER_MAX);
+    const gruppen = Array.isArray(r.pauseBereiche)
+      ? PAUSE_GRUPPEN_SCHLUESSEL.filter((k) => r.pauseBereiche.includes(k))
+      : PAUSE_GRUPPEN_SCHLUESSEL.slice();
     return {
       gesamt: { werktag: zahl(g.werktag), wochenende: zahl(g.wochenende) },
       bereiche,
       auszeit,
       pause: pause == null || pause === undefined ? 0 : pause,
+      pauseDauer: dauer == null || dauer === undefined ? PAUSE_DAUER_STANDARD : dauer,
+      pauseBereiche: gruppen,
+      ueberziehen: {
+        an: u.an === true && anzahl != null && anzahl !== undefined && minuten != null && minuten !== undefined,
+        anzahl: anzahl == null || anzahl === undefined ? UEBERZIEHEN_VORSCHLAG.anzahl : anzahl,
+        minuten: minuten == null || minuten === undefined ? UEBERZIEHEN_VORSCHLAG.minuten : minuten,
+      },
     };
   }
 
@@ -300,7 +352,7 @@
   function pruefen(r) {
     if (!r || typeof r !== 'object' || Array.isArray(r)) return 'Die Regeln sind unvollständig.';
     for (const k of Object.keys(r)) {
-      if (!['gesamt', 'bereiche', 'auszeit', 'pause'].includes(k)) return `Unbekannte Angabe „${k}".`;
+      if (!['gesamt', 'bereiche', 'auszeit', 'pause', 'pauseDauer', 'pauseBereiche', 'ueberziehen'].includes(k)) return `Unbekannte Angabe „${k}".`;
     }
     const g = r.gesamt || {};
     for (const w of ['werktag', 'wochenende']) {
@@ -322,6 +374,27 @@
       if (von === bis) return 'Beginn und Ende der Auszeit sind gleich.';
     }
     if (ganzzahl(r.pause == null ? 0 : r.pause, 0, 240) === undefined) return 'Die Pausen-Erinnerung muss zwischen 0 und 240 Minuten liegen.';
+    if (r.pauseDauer != null && !ganzzahl(r.pauseDauer, 1, PAUSE_DAUER_MAX)) {
+      return `Die Pause muss zwischen 1 und ${PAUSE_DAUER_MAX} Minuten dauern.`;
+    }
+    if (r.pauseBereiche != null) {
+      if (!Array.isArray(r.pauseBereiche) || r.pauseBereiche.some((k) => !PAUSE_GRUPPEN_SCHLUESSEL.includes(k))) {
+        return 'Unbekannter Bereich für die Pausen-Erinnerung.';
+      }
+      if ((r.pause || 0) > 0 && !r.pauseBereiche.length) return 'Wähle mindestens einen Bereich für die Pausen-Erinnerung.';
+    }
+    if (r.ueberziehen != null) {
+      const u = r.ueberziehen;
+      if (typeof u !== 'object' || Array.isArray(u)) return 'Die Überschreitung ist ungültig.';
+      if (u.an != null && typeof u.an !== 'boolean') return 'Die Überschreitung ist ungültig.';
+      if (u.anzahl != null && !ganzzahl(u.anzahl, 1, UEBERZIEHEN_ANZAHL_MAX)) {
+        return `Höchstens ${UEBERZIEHEN_ANZAHL_MAX}-mal überschreiten.`;
+      }
+      if (u.minuten != null && !ganzzahl(u.minuten, 1, UEBERZIEHEN_MINUTEN_MAX)) {
+        return `Eine Überschreitung dauert 1 bis ${UEBERZIEHEN_MINUTEN_MAX} Minuten.`;
+      }
+      if (u.an === true && (u.anzahl == null || u.minuten == null)) return 'Die Überschreitung braucht Anzahl und Minuten.';
+    }
     return null;
   }
 
@@ -379,6 +452,17 @@
 
     if (alt.pause > 0 && (neu.pause === 0 || neu.pause > alt.pause)) {
       return 'Die Pausen-Erinnerung darf nur häufiger kommen.';
+    }
+    if (alt.pause > 0) {
+      if (neu.pauseDauer < alt.pauseDauer) return 'Die Pause darf nur länger werden.';
+      if (alt.pauseBereiche.some((k) => !neu.pauseBereiche.includes(k))) {
+        return 'Die Pausen-Erinnerung darf für keinen Bereich ausgeschaltet werden.';
+      }
+    }
+    const ua = alt.ueberziehen;
+    const un = neu.ueberziehen;
+    if (un.an && (!ua.an || un.anzahl > ua.anzahl || un.minuten > ua.minuten)) {
+      return 'Die Überschreitung darf nur seltener und kürzer werden.';
     }
     return null;
   }
@@ -498,17 +582,31 @@
   }
 
   /**
-   * Ist „15 Min. mehr" für dieses Ziel noch frei? Einmal je Bereich bzw.
-   * Tageslimit und Tag; für die Auszeit einmal in 12 Stunden (sie geht über
-   * Mitternacht). Dieselbe Regel in bildschirmzeit_mehr().
+   * Beginn der laufenden Auszeit in ms: volle Minute minus die Minuten seit
+   * „von“. Dieselbe Rechnung in bz_auszeit_beginn() (Datenbank).
    */
-  function mehrNochFrei(freigaben, ziel, tag, jetztMs) {
-    const t = jetztMs == null ? Date.now() : jetztMs;
-    return !(freigaben || []).some((f) => {
+  function auszeitBeginn(jetztMs, ortMinute, von) {
+    return Math.floor(jetztMs / 60000) * 60000 - minutenBis(von, ortMinute) * 60000;
+  }
+
+  /**
+   * Wie oft wurde für dieses Ziel schon selbst überschritten? Je Bereich bzw.
+   * Tageslimit und Tag; bei der Auszeit seit Beginn der laufenden Auszeit
+   * (`seitMs`). Dieselbe Zählung in bildschirmzeit_mehr().
+   */
+  function mehrGenutzt(freigaben, ziel, tag, seitMs) {
+    return (freigaben || []).filter((f) => {
       if (f.ziel !== ziel || f.art !== 'mehr') return false;
-      if (ziel === 'auszeit') return t - Date.parse(f.created_at) < AUSZEIT_MEHR_STUNDEN * 3600000;
+      if (ziel === 'auszeit') return seitMs != null && Date.parse(f.created_at) >= seitMs;
       return !tag || !f.tag || f.tag === tag;
-    });
+    }).length;
+  }
+
+  /** Nur noch für ältere Aufrufer: ist überhaupt noch eine Überschreitung frei? */
+  function mehrNochFrei(freigaben, ziel, tag, jetztMs, regeln, seitMs) {
+    const u = normalisieren(regeln).ueberziehen;
+    if (!u.an) return false;
+    return mehrGenutzt(freigaben, ziel, tag, seitMs) < u.anzahl;
   }
 
   /** Gezählte Sekunden heute in allen Bereichen, die zum Tageslimit gesamt zählen. */
@@ -556,26 +654,39 @@
     const ort = ortszeit(jetztMs, eingabe && eingabe.zeitzone);
     const tag = (eingabe && eingabe.tag) || ort.tag;
 
-    const offen = { offen: true, grund: null, ziel: null, rest: null, restGrund: null, hinweis: false, mehrMoeglich: false };
+    const ueb = regeln.ueberziehen;
+    const offen = {
+      offen: true, grund: null, ziel: null, rest: null, restGrund: null, hinweis: false,
+      mehrMoeglich: false, mehrUebrig: 0, mehrMinuten: ueb.minuten,
+    };
     if (!bereich || !BEREICH_SCHLUESSEL.includes(bereich)) return offen;
     const modus = modusVon(regeln, bereich);
     if (modus === 'immer') return offen;
 
-    const mehrFrei = (ziel) => mehrNochFrei(freigaben, ziel, tag, jetztMs);
-    const zu = (grund, ziel) => ({
-      offen: false,
-      grund,
-      ziel,
-      rest: 0,
-      restGrund: grund,
-      hinweis: false,
-      mehrMoeglich: grund !== 'gesperrt' && mehrFrei(ziel),
-    });
-
-    // 1. Auszeit
     const a = regeln.auszeit;
     const av = minuteAus(a.von);
     const ab = minuteAus(a.bis);
+    const uebrig = (ziel) => {
+      if (!ueb.an) return 0;
+      const seit = ziel === 'auszeit' ? auszeitBeginn(jetztMs, ort.minute, av) : null;
+      return Math.max(0, ueb.anzahl - mehrGenutzt(freigaben, ziel, tag, seit));
+    };
+    const zu = (grund, ziel) => {
+      const n = grund === 'gesperrt' ? 0 : uebrig(ziel);
+      return {
+        offen: false,
+        grund,
+        ziel,
+        rest: 0,
+        restGrund: grund,
+        hinweis: false,
+        mehrMoeglich: n > 0,
+        mehrUebrig: n,
+        mehrMinuten: ueb.minuten,
+      };
+    };
+
+    // 1. Auszeit
     const frei = auszeitFrei(freigaben, jetztMs);
     if (a.an && imFenster(ort.minute, av, ab) && !frei) return zu('auszeit', 'auszeit');
 
@@ -618,15 +729,11 @@
     if (!grenzen.length) return offen;
     grenzen.sort((x, y) => x[0] - y[0]);
     const [rest, restGrund] = grenzen[0];
-    return {
-      offen: true,
-      grund: null,
-      ziel: null,
+    return Object.assign({}, offen, {
       rest: Math.max(0, Math.round(rest)),
       restGrund,
       hinweis: rest <= HINWEIS_SEKUNDEN,
-      mehrMoeglich: false,
-    };
+    });
   }
 
   /** Überschrift und Satz für die Sperrseite. */
@@ -711,7 +818,14 @@
   /** Was in den Einstellungen rechts neben dem Punkt steht. */
   function wertText(punkt, regelnRoh, nutzung) {
     const r = normalisieren(regelnRoh);
-    if (punkt === 'uebersicht') return nutzung ? dauerText(summe(nutzung)) : '';
+    if (punkt === 'uebersicht') return nutzung ? `Heute ${dauerText(summe(nutzung))}` : '';
+    if (punkt === 'limits') {
+      const teile = [];
+      if (r.gesamt.werktag != null) teile.push(minutenText(heutigesLimit(r.gesamt, false)));
+      const n = Object.keys(r.bereiche).length;
+      if (n) teile.push(n === 1 ? '1 Bereich' : `${n} Bereiche`);
+      return teile.length ? teile.join(' · ') : 'Keine';
+    }
     if (punkt === 'gesamt') {
       if (r.gesamt.werktag == null) return 'Aus';
       const w = minutenText(r.gesamt.werktag);
@@ -724,7 +838,7 @@
       return n ? `${n} festgelegt` : 'Keine';
     }
     if (punkt === 'auszeit') return r.auszeit.an ? `${r.auszeit.von} – ${r.auszeit.bis}` : 'Aus';
-    if (punkt === 'pause') return r.pause ? `alle ${minutenText(r.pause)}` : 'Aus';
+    if (punkt === 'pause') return r.pause ? `alle ${minutenText(r.pause)} · ${minutenText(r.pauseDauer)} Pause` : 'Aus';
     return '';
   }
 
@@ -750,13 +864,18 @@
    * Ergebnis: [{ tag, wochentag: 'Mo', gesamt, bereiche: {key: s} }], ältester zuerst.
    */
   function woche(zeilen, heute) {
+    return tageListe(zeilen, heute, 7);
+  }
+
+  /** Wie woche(), aber über `anzahl` Tage bis einschließlich `heute`. */
+  function tageListe(zeilen, heute, anzahl) {
     const NAMEN = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
     const [y, m, d] = String(heute).split('-').map(Number);
     const tage = [];
-    for (let i = 6; i >= 0; i--) {
+    for (let i = anzahl - 1; i >= 0; i--) {
       const t = new Date(Date.UTC(y, m - 1, d - i));
       const key = `${t.getUTCFullYear()}-${zwei(t.getUTCMonth() + 1)}-${zwei(t.getUTCDate())}`;
-      tage.push({ tag: key, wochentag: NAMEN[t.getUTCDay()], gesamt: 0, bereiche: {} });
+      tage.push({ tag: key, wochentag: NAMEN[t.getUTCDay()], wochenende: t.getUTCDay() === 0 || t.getUTCDay() === 6, gesamt: 0, bereiche: {} });
     }
     for (const z of zeilen || []) {
       const eintrag = tage.find((t) => t.tag === String(z.tag).slice(0, 10));
@@ -766,6 +885,141 @@
       eintrag.gesamt += s;
     }
     return tage;
+  }
+
+  // ------------------------------------------------------------ Analyse --
+
+  /** Angebotene Zeiträume der Analyse (Tage einschließlich heute). */
+  const ZEITRAEUME = [
+    { key: 'heute', label: 'Heute', tage: 1 },
+    { key: 'woche', label: '7 Tage', tage: 7 },
+    { key: 'monat', label: '30 Tage', tage: 30 },
+  ];
+  /** So weit zurück liefert bildschirmzeit_verlauf() höchstens (zwei Monate zum Vergleich). */
+  const VERLAUF_TAGE_MAX = 60;
+
+  function prozent(neu, alt) {
+    if (!(alt > 0)) return null;
+    return Math.round(((neu - alt) / alt) * 100);
+  }
+
+  /**
+   * Die persönliche Analyse (Q34) — nur aus gemessenen Zeilen, nichts
+   * geschätzt. `zeilen` wie bei woche(), über bis zu 60 Tage; `heuteNutzung`
+   * ersetzt den heutigen Tag (enthält die noch nicht geschickten Sekunden).
+   *
+   * Vergleichszahlen und Sätze gibt es nur, wenn es genug Messung gibt:
+   * Ein Zeitraum ohne einen einzigen gemessenen Tag im Vorzeitraum bekommt
+   * keinen Prozentvergleich, ein Trend braucht mindestens drei Tage mit Daten.
+   */
+  function analyse(eingabe) {
+    const e = eingabe || {};
+    const anzahl = Math.max(1, Math.min(30, Number(e.tage) || 7));
+    const regeln = normalisieren(e.regeln);
+    const alle = tageListe(e.zeilen, e.heute, anzahl * 2);
+    if (e.heuteNutzung) {
+      const h = alle[alle.length - 1];
+      h.bereiche = {};
+      h.gesamt = 0;
+      for (const key of BEREICH_SCHLUESSEL) {
+        const s = Math.round(Number(e.heuteNutzung[key]) || 0);
+        if (s > 0) {
+          h.bereiche[key] = s;
+          h.gesamt += s;
+        }
+      }
+    }
+    const tage = alle.slice(anzahl);
+    const vorher = alle.slice(0, anzahl);
+    const summeVon = (liste) => liste.reduce((a, t) => a + t.gesamt, 0);
+    const mitDaten = (liste) => liste.filter((t) => t.gesamt > 0);
+    const gesamt = summeVon(tage);
+    const tageMitDaten = mitDaten(tage).length;
+    // Tagesschnitt über alle Tage des Zeitraums — ein Tag ohne Nutzung ist ein echter Tag mit 0.
+    const schnitt = Math.round(gesamt / anzahl);
+    const vorherGesamt = summeVon(vorher);
+    const vorherTage = mitDaten(vorher).length;
+
+    const bereiche = BEREICHE.map((b) => {
+      const s = tage.reduce((a, t) => a + (t.bereiche[b.key] || 0), 0);
+      const v = vorher.reduce((a, t) => a + (t.bereiche[b.key] || 0), 0);
+      return {
+        key: b.key,
+        label: b.label,
+        sekunden: s,
+        anteil: gesamt ? Math.round((s / gesamt) * 100) : 0,
+        schnitt: Math.round(s / anzahl),
+        veraenderung: vorherTage ? prozent(s, v) : null,
+      };
+    })
+      .filter((b) => b.sekunden > 0)
+      .sort((x, y) => y.sekunden - x.sekunden);
+
+    const werktage = tage.filter((t) => !t.wochenende);
+    const wochenenden = tage.filter((t) => t.wochenende);
+    const werktagSchnitt = werktage.length ? Math.round(summeVon(werktage) / werktage.length) : null;
+    const wochenendeSchnitt = wochenenden.length ? Math.round(summeVon(wochenenden) / wochenenden.length) : null;
+    const spitze = tage.reduce((a, t) => (t.gesamt > (a ? a.gesamt : 0) ? t : a), null);
+
+    // Tageslimit gesamt: an wie vielen Tagen mit Daten eingehalten (heute zählt erst, wenn er vorbei ist).
+    let imLimit = null;
+    if (regeln.gesamt.werktag != null && tageMitDaten) {
+      const vergangen = mitDaten(tage.slice(0, -1));
+      const gehalten = vergangen.filter((t) => {
+        const grenze = heutigesLimit(regeln.gesamt, t.wochenende) * 60;
+        const zaehlt = BEREICH_SCHLUESSEL.reduce((a, k) => a + (modusVon(regeln, k) === 'immer' ? 0 : t.bereiche[k] || 0), 0);
+        return zaehlt <= grenze;
+      }).length;
+      imLimit = { gehalten, von: vergangen.length };
+    }
+
+    const saetze = [];
+    if (!tageMitDaten) {
+      saetze.push('Für diesen Zeitraum gibt es noch keine Messung.');
+    } else {
+      if (bereiche[0]) {
+        saetze.push(`Die meiste Zeit verbringst du in ${bereiche[0].label} — ${bereiche[0].anteil} % deiner Zeit.`);
+      }
+      const ver = vorherTage ? prozent(gesamt, vorherGesamt) : null;
+      if (anzahl > 1 && ver != null && tageMitDaten >= 3) {
+        if (Math.abs(ver) < 5) saetze.push('Ungefähr so viel wie im Zeitraum davor.');
+        else saetze.push(ver < 0
+          ? `${Math.abs(ver)} % weniger als im Zeitraum davor.`
+          : `${ver} % mehr als im Zeitraum davor.`);
+      }
+      if (werktagSchnitt != null && wochenendeSchnitt != null && tageMitDaten >= 3 && Math.max(werktagSchnitt, wochenendeSchnitt) >= 600) {
+        const mehr = wochenendeSchnitt > werktagSchnitt;
+        const diff = Math.abs(wochenendeSchnitt - werktagSchnitt);
+        if (diff >= 600) saetze.push(mehr
+          ? `Am Wochenende bist du im Schnitt ${dauerText(diff)} länger hier als werktags.`
+          : `Werktags bist du im Schnitt ${dauerText(diff)} länger hier als am Wochenende.`);
+      }
+      if (imLimit && imLimit.von) saetze.push(`Dein Tageslimit hast du an ${imLimit.gehalten} von ${imLimit.von} Tagen eingehalten.`);
+    }
+
+    return {
+      tage: anzahl,
+      verlauf: tage,
+      gesamt,
+      schnitt,
+      tageMitDaten,
+      vorherGesamt,
+      vorherSchnitt: Math.round(vorherGesamt / anzahl),
+      veraenderung: vorherTage ? prozent(gesamt, vorherGesamt) : null,
+      bereiche,
+      werktagSchnitt,
+      wochenendeSchnitt,
+      spitze: spitze && spitze.gesamt > 0 ? spitze : null,
+      imLimit,
+      saetze,
+    };
+  }
+
+  /** Gehört der Bereich zu einer Gruppe, für die die Pausen-Erinnerung an ist? */
+  function pauseZaehlt(regelnRoh, bereich) {
+    if (!bereich) return false;
+    const r = normalisieren(regelnRoh);
+    return PAUSE_GRUPPEN.some((g) => r.pauseBereiche.includes(g.key) && g.bereiche.includes(bereich));
   }
 
   // ------------------------------------------------------------ Messung --
@@ -787,7 +1041,9 @@
     let seit = null; // ms, seit wann gezählt wird
     let offen = {}; // gesammelt, noch nicht abgegeben
     let stueckSeit = null; // Beginn der Nutzung am Stück
-    let wegSeit = null; // seit wann nichts gezählt wird
+    let wegSeit = null; // seit wann nichts gezählt wird (für die Pause)
+    let pauseAn = false; // zählt der Bereich gerade für die Pausen-Erinnerung?
+    let ruheMs = PAUSE_RUHE_SEKUNDEN * 1000; // so lange weg ist eine Pause
 
     function sammeln(jetzt) {
       if (bereich && sichtbar && seit != null) {
@@ -798,20 +1054,31 @@
     }
 
     return {
-      setzen(neuerBereich, neuSichtbar, jetzt) {
+      /**
+       * `fuerPause` (E16-8): zählt dieser Bereich für die Pausen-Erinnerung?
+       * Ohne Angabe ja. Zeit in einem Bereich, für den sie aus ist, gilt für
+       * die Pause wie Abwesenheit.
+       */
+      setzen(neuerBereich, neuSichtbar, jetzt, fuerPause) {
         const t = jetzt == null ? Date.now() : jetzt;
         sammeln(t);
         const zaehltJetzt = Boolean(neuerBereich) && Boolean(neuSichtbar);
-        const zaehlteVorher = Boolean(bereich) && sichtbar;
-        if (zaehltJetzt && !zaehlteVorher) {
-          if (stueckSeit == null || (wegSeit != null && t - wegSeit >= PAUSE_RUHE_SEKUNDEN * 1000)) stueckSeit = t;
+        const pauseJetzt = zaehltJetzt && fuerPause !== false;
+        if (pauseJetzt && !pauseAn) {
+          if (stueckSeit == null || (wegSeit != null && t - wegSeit >= ruheMs)) stueckSeit = t;
           wegSeit = null;
-        } else if (!zaehltJetzt && zaehlteVorher) {
+        } else if (!pauseJetzt && pauseAn) {
           wegSeit = t;
         }
+        pauseAn = pauseJetzt;
         bereich = neuerBereich || null;
         sichtbar = Boolean(neuSichtbar);
         seit = zaehltJetzt ? t : null;
+      },
+      /** Wie lange weg als Pause zählt (Sekunden, Einstellung „Pausendauer“). */
+      ruheSetzen(sekunden) {
+        const s = Number(sekunden);
+        if (s > 0) ruheMs = s * 1000;
       },
       /** Gesammelte ganze Sekunden zum Schicken — höchstens 120 je Bereich. */
       abgeben(jetzt) {
@@ -843,12 +1110,15 @@
       amStueck(jetzt) {
         const t = jetzt == null ? Date.now() : jetzt;
         if (stueckSeit == null) return 0;
-        if (!(bereich && sichtbar) && wegSeit != null && t - wegSeit >= PAUSE_RUHE_SEKUNDEN * 1000) return 0;
-        return Math.max(0, Math.round((t - stueckSeit) / 1000));
+        if (!pauseAn && wegSeit != null && t - wegSeit >= ruheMs) return 0;
+        // Während einer kurzen Abwesenheit läuft die Uhr nicht weiter.
+        const bis = !pauseAn && wegSeit != null ? wegSeit : t;
+        return Math.max(0, Math.round((bis - stueckSeit) / 1000));
       },
       /** Pause genommen bzw. Erinnerung bestätigt: die Uhr fängt neu an. */
       stueckNeu(jetzt) {
         stueckSeit = jetzt == null ? Date.now() : jetzt;
+        if (!pauseAn) wegSeit = stueckSeit;
       },
       get bereich() {
         return bereich;
@@ -890,6 +1160,15 @@
     CODE_MINUTEN,
     MEHR_MINUTEN,
     AUSZEIT_MEHR_STUNDEN,
+    UEBERZIEHEN_ANZAHL_MAX,
+    UEBERZIEHEN_MINUTEN_MAX,
+    UEBERZIEHEN_VORSCHLAG,
+    PAUSE_DAUER_STANDARD,
+    PAUSE_DAUER_MAX,
+    PAUSE_GRUPPEN,
+    PAUSE_GRUPPEN_SCHLUESSEL,
+    ZEITRAEUME,
+    VERLAUF_TAGE_MAX,
     HINWEIS_SEKUNDEN,
     PAUSE_RUHE_SEKUNDEN,
     TAKT_SEKUNDEN,
@@ -904,6 +1183,7 @@
     ortszeit,
     geraetezone,
     dauerText,
+    uhrText,
     minutenText,
     normalisieren,
     pruefen,
@@ -914,6 +1194,8 @@
     bereichName,
     grenzeMit,
     mehrNochFrei,
+    mehrGenutzt,
+    auszeitBeginn,
     auszeitFrei,
     gesamtGenutzt,
     summe,
@@ -928,6 +1210,9 @@
     wertText,
     bereichWertText,
     woche,
+    tageListe,
+    analyse,
+    pauseZaehlt,
     uhr,
     standFaellig,
     zusammen,
