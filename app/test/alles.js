@@ -267,6 +267,9 @@ const LAEUFE = [
   ['bildschirmzeit-einheit', '_bildschirmzeit_einheit.js'],
   ['recht', '_rechtstexte_einheit.js'],
   ['bildschirmzeit', '_bildschirmzeit.js'],
+  // E16-8 (11.12.2026): Analyse, Limits, Überschreitung, Auszeit, Ruhezeiten, Pause.
+  ['bildschirmzeit-e16-8', '_bildschirmzeit_e16_8.js'],
+  ['ruhezeiten-einheit', '_ruhezeiten_einheit.js'],
   ['vorschlaege', '_vorschlaege.js'],
   ['lenkung-einheit', '_lenkung_einheit.js'],
   ['af3-negativ', 'af3-negativ.js'],

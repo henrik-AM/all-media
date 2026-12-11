@@ -22,7 +22,7 @@ const { pruefAnmelden, seiteAnmelden } = require('./_anmelden'); // captcha-fest
  * Nur das PRÜFKONTO (eigenes Testkonto). Am Ende werden seine Bildschirmzeit
  * und seine Ruhezeiten geleert.
  *
- * Start:  SUPABASE_TOKEN=… node test/_bildschirmzeit_e16_8.js   (Server auf Port 3000)
+ * Start:  SUPABASE_TOKEN=… [BILDER=<ordner>] node test/_bildschirmzeit_e16_8.js   (Server auf Port 3000)
  */
 
 const fs = require('fs');
@@ -43,8 +43,9 @@ const wert = (name) => (UMGEBUNG.match(new RegExp('^' + name + '=(.*)$', 'm')) |
 const URL = process.env.SUPABASE_URL || wert('EXPO_PUBLIC_SUPABASE_URL');
 const KEY = process.env.SUPABASE_ANON_KEY || wert('EXPO_PUBLIC_SUPABASE_ANON_KEY');
 const ZIEL = process.env.ZIEL || 'http://localhost:3000/';
-const BILDER = path.join(__dirname, 'bilder', 'e16-8');
-fs.mkdirSync(BILDER, { recursive: true });
+// Bilder nur, wenn BILDER=<ordner> gesetzt ist (nicht ins Repo).
+const BILDER = process.env.BILDER || '';
+if (BILDER) fs.mkdirSync(BILDER, { recursive: true });
 
 const PRUEFER = {
   email: nurTestkonto(process.env.AM_TEST_MAIL || 'all.media.prueflauf@web.de'),
@@ -113,7 +114,7 @@ const oeffne = async (page, label) => {
   await page.waitForTimeout(300);
 };
 const erfolgText = (page) => page.locator('[data-bz-erfolg]').innerText({ timeout: 6000 }).catch(() => '');
-const bild = (page, name) => page.screenshot({ path: path.join(BILDER, `${name}.png`) });
+const bild = (page, name) => (BILDER ? page.screenshot({ path: path.join(BILDER, `${name}.png`) }) : null);
 
 /** Eine Walze per Pfeiltasten um `schritte` drehen (negativ = hoch). */
 async function drehen(page, feld, teil, schritte) {
