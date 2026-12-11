@@ -47,6 +47,9 @@ Die Spalte „gilt" nennt die Datei, die zuletzt läuft und damit gewinnt.
 | Funktion public.darf_markieren_person() | SUPABASE_SCHEMA_86_markierungen.sql → SUPABASE_SCHEMA_87_entsperrcode_kontakte_minderjaehrige.sql | **SUPABASE_SCHEMA_87_entsperrcode_kontakte_minderjaehrige.sql** |
 | Funktion public.markierung_vorschlaege() | SUPABASE_SCHEMA_86_markierungen.sql → SUPABASE_SCHEMA_87_entsperrcode_kontakte_minderjaehrige.sql | **SUPABASE_SCHEMA_87_entsperrcode_kontakte_minderjaehrige.sql** |
 | Funktion public.personen_vorschlaege() | SUPABASE_SCHEMA_85_personen_vorschlaege.sql → SUPABASE_SCHEMA_87_entsperrcode_kontakte_minderjaehrige.sql | **SUPABASE_SCHEMA_87_entsperrcode_kontakte_minderjaehrige.sql** |
+| Funktion public.bildschirmzeit_pruefen() | SUPABASE_SCHEMA_83_bildschirmzeit.sql → SUPABASE_SCHEMA_161_bildschirmzeit_e16_8.sql | **SUPABASE_SCHEMA_161_bildschirmzeit_e16_8.sql** (E16-8: ueberziehen, pauseDauer, pauseBereiche) |
+| Funktion public.bildschirmzeit_lockerer() | SUPABASE_SCHEMA_83_bildschirmzeit.sql → SUPABASE_SCHEMA_161_bildschirmzeit_e16_8.sql | **SUPABASE_SCHEMA_161_bildschirmzeit_e16_8.sql** |
+| Funktion public.bildschirmzeit_mehr() | SUPABASE_SCHEMA_83_bildschirmzeit.sql → SUPABASE_SCHEMA_161_bildschirmzeit_e16_8.sql | **SUPABASE_SCHEMA_161_bildschirmzeit_e16_8.sql** (Anzahl/Minuten aus den Regeln, Auszeit je Fenster) |
 | Funktion public.bildschirmzeit_stand() | SUPABASE_SCHEMA_83_bildschirmzeit.sql → SUPABASE_SCHEMA_87_entsperrcode_kontakte_minderjaehrige.sql | **SUPABASE_SCHEMA_87_entsperrcode_kontakte_minderjaehrige.sql** |
 | Funktion public.bildschirmzeit_entsperren() | SUPABASE_SCHEMA_83_bildschirmzeit.sql → SUPABASE_SCHEMA_87_entsperrcode_kontakte_minderjaehrige.sql → SUPABASE_SCHEMA_96_entsperrcode_frei.sql | **SUPABASE_SCHEMA_96_entsperrcode_frei.sql** (live seit 17.10.; Code frei ab 4 Zeichen, Tagesbremse 20 Fehlversuche) |
 | Funktion public.konto_freigegeben() | SUPABASE_SCHEMA_52_geburtsdatum.sql → SUPABASE_SCHEMA_141_sicherheit_e16_4.sql | **SUPABASE_SCHEMA_141_sicherheit_e16_4.sql** (E16-4: zusätzlich intern.sitzung_gueltig() — abgemeldete Sitzung und fehlender Zwei-Faktor-Code. **Schema 52 neu einspielen schaltet beides still ab**) |
@@ -819,3 +822,6 @@ Livestream-Ende rechnet die Aufzeichnungsdauer aus `created_at`. Probe `node app
   Antwort-Mitteilung auch nach dem Lösen von der Wurzel. **Nach 158 einspielen**.
 - **160** `mitteilungen_je_bereich`: Vorhandene Mitteilungsauslöser beachten zusätzlich
   die Stummliste für Profil, Gruppenchat und Community im jeweiligen Bereich.
+- **161** `bildschirmzeit_e16_8`: Regeln mit begrenzter Überschreitung (`ueberziehen`), Pausendauer und
+  Pausenbereichen; `bildschirmzeit_mehr` zählt nach den gespeicherten Regeln; neue Lesefunktion
+  `bildschirmzeit_verlauf`. **83 neu eingespielt → 161 nachziehen.**
