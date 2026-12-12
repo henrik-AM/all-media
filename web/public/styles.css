@@ -5963,3 +5963,21 @@ body:has(.erstellseite) .toast { bottom: calc(84px + env(safe-area-inset-bottom,
 .chat-sicherung-nachricht { padding: 10px; border-radius: 10px; background: var(--surface-2); overflow-wrap: anywhere; }
 .chat-sicherung-nachricht small { color: var(--text-2); }
 .chat-sicherung-nachricht p { white-space: pre-wrap; }
+
+.chat-hintergrund-form, .chat-sicherung-form, .chat-archiv-form { padding: 16px; }
+.chat-hintergrund-form > p, .chat-sicherung-form p, .chat-archiv-form .sheet__text { margin: 0; }
+.chat-hintergrund-form select, .chat-hintergrund-form input, .chat-sicherung-form input {
+  width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+}
+.chat-hintergrund-form fieldset { margin: 0; padding: 10px; border: 1px solid var(--border); border-radius: 8px; }
+.chat-archiv-form .item { padding-inline: 0; }
+.chat-archiv-form .chat-archiv-name { text-align: left; min-height: 36px; overflow-wrap: anywhere; }
+.chat-archiv-form [data-archiv-auswahl] { width: 100%; margin-top: 12px; }

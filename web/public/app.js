@@ -12154,14 +12154,14 @@ function openChatHintergrund(punkt, nachher) {
 function openChatArchiv(punkt, auswahl = false) {
   const chats = auswahl ? state.chats.filter((c) => !c.archiviert) : (state.archiviert || []);
   const zeilen = chats.map((c) => `<div class="item">
-    <button class="item__label" data-archiv-chat="${esc(c.id)}">${esc(c.name)}</button>
+    <button class="item__label chat-archiv-name" data-archiv-chat="${esc(c.id)}">${esc(c.name)}</button>
     ${auswahl ? '' : `<button class="btn" data-archiv-zurueck="${esc(c.id)}" aria-label="${esc(c.name)} aus dem Archiv holen">Zurückholen</button>`}
   </div>`).join('');
   openSheet(auswahl ? 'Chat archivieren' : 'Archivierte Chats',
-    `<div class="sheet__body">
+    `<div class="sheet__body chat-archiv-form">
       ${zeilen || `<p class="sheet__text">${auswahl ? 'Keine Chats zum Archivieren.' : 'Kein Chat ist archiviert.'}</p>`}
       <p class="sheet__text" data-archiv-fehler role="status" hidden></p>
-      <button class="btn" data-archiv-auswahl>${auswahl ? 'Zurück zum Archiv' : 'Chat archivieren'}</button>
+      <button class="btn btn--primary" data-archiv-auswahl>${auswahl ? 'Zurück zum Archiv' : 'Chat archivieren'}</button>
     </div>`,
     (sheet, close) => {
       sheet.querySelector('[data-archiv-auswahl]').addEventListener('click', () => {
