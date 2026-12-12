@@ -13,12 +13,12 @@
     return id ? (kanal ? 'kanalFrist:' : GLOBAL + ':') + id : GLOBAL;
   }
 
-  function anzeigen(einstellungen, id, kanal) {
+  function anzeigen(einstellungen, id, kanal, kontovorgabeErlaubt) {
     var werte = einstellungen || {};
     var global = FRISTEN.includes(werte[GLOBAL]) ? werte[GLOBAL] : 'Aus';
     if (!id) return global;
     var lokal = werte[eintrag(id, kanal)];
-    return FRISTEN.includes(lokal) ? lokal : VORGABE + ' · ' + global;
+    return FRISTEN.includes(lokal) ? lokal : kanal || kontovorgabeErlaubt === false ? 'Aus' : VORGABE + ' · ' + global;
   }
 
   function sichtbar(nachricht, jetzt) {

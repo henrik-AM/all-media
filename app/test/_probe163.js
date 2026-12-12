@@ -13,11 +13,16 @@ async function pruefen() {
   const community = randomUUID();
   const kanal = randomUUID();
   const kanalnachricht = randomUUID();
+  const communityChat = randomUUID();
+  const communityNachricht = randomUUID();
+  const kanalOhneWahl = randomUUID();
   const nachricht = Array.from({ length: 5 }, () => randomUUID());
   const schema = readFileSync(join(__dirname, '../../SUPABASE_SCHEMA_163_nachrichtenfrist.sql'), 'utf8');
+  const nachfolger = readFileSync(join(__dirname, '../../SUPABASE_SCHEMA_164_nachrichtenfrist_bereiche.sql'), 'utf8');
   const sql = `
 begin;
 ${schema}
+${nachfolger}
 insert into public.chats(id, name, is_group, created_by)
   values ('${chat}', 'E16-9 Probe', true, '${pruefId}');
 insert into public.chat_members(chat_id, user_id)
@@ -46,6 +51,14 @@ insert into public.community_members(community_id, user_id)
   values ('${community}', '${pruefId}'), ('${community}', '${partnerId}') on conflict do nothing;
 insert into public.community_channels(id, community_id, slug, name)
   values ('${kanal}', '${community}', 'e16-9-probe', 'Probe');
+insert into public.chats(id, name, is_group, created_by, bereich)
+  values ('${communityChat}', 'E16-9 Community-Chat', true, '${pruefId}', 'community');
+insert into public.chat_members(chat_id, user_id)
+  values ('${communityChat}', '${pruefId}') on conflict do nothing;
+insert into public.messages(id, chat_id, sender_id, text)
+  values ('${communityNachricht}', '${communityChat}', '${pruefId}', 'Kein Messenger-Standard im Community-Chat');
+insert into public.community_channel_messages(id, channel_id, sender_id, text)
+  values ('${kanalOhneWahl}', '${kanal}', '${pruefId}', 'Kein Messenger-Standard im Kanal');
 insert into public.user_settings(user_id, schluessel, wert)
   values ('${pruefId}', 'kanalFrist:${kanal}', 'Nach 90 Tagen');
 insert into public.community_channel_messages(id, channel_id, sender_id, text)
@@ -59,6 +72,8 @@ begin
   assert (select selbstloeschung_am = now() + interval '24 hours' from public.messages where id = '${nachricht[3]}'), 'Chat + Unveränderlichkeit';
   assert (select selbstloeschung_am is null from public.messages where id = '${nachricht[4]}'), 'Partner';
   assert (select selbstloeschung_am = now() + interval '2160 hours' from public.community_channel_messages where id = '${kanalnachricht}'), 'Unterthema';
+  assert (select selbstloeschung_am is null from public.community_channel_messages where id = '${kanalOhneWahl}'), 'Keine Kanal-Vererbung';
+  assert (select selbstloeschung_am is null from public.messages where id = '${communityNachricht}'), 'Keine Community-Chat-Vererbung';
   assert not has_function_privilege('authenticated', 'intern.nachrichtenfrist_setzen()', 'execute'), 'Kein direkter Funktionsaufruf';
 end $probe$;
 alter table public.messages disable trigger nachrichtenfrist;
@@ -80,7 +95,7 @@ end $probe$;
   assert.match(ergebnis?.message || '', /E16_9_PROBE_OK/);
   const rest = await frage(`select count(*)::int as anzahl from public.chats where id = '${chat}'`);
   assert.equal(rest[0]?.anzahl, 0);
-  console.log('12/12 Schema 163 · neue Fristen, Partner und Rücknahme der Prüftransaktion');
+  console.log('14/14 Schemas 163/164 · neue Fristen, Partner und Rücknahme der Prüftransaktion');
 }
 
 pruefen().catch((e) => { console.error(e.message); process.exitCode = 1; });

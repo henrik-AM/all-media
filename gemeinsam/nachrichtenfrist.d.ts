@@ -4,7 +4,7 @@ export const FRISTEN: string[];
 export const VORGABE: string;
 export const INFO: string;
 export function eintrag(id?: string, kanal?: boolean): string;
-export function anzeigen(einstellungen?: Record<string, string> | null, id?: string, kanal?: boolean): string;
+export function anzeigen(einstellungen?: Record<string, string> | null, id?: string, kanal?: boolean, kontovorgabeErlaubt?: boolean): string;
 type MitFrist = { selbstloeschungAm?: string | null };
 export function faelligeEntfernen<N extends MitFrist>(nachrichten: N[], jetzt: number): N[];
 export function beiAblauf(nachrichten: MitFrist[], aufruf: () => void): () => void;

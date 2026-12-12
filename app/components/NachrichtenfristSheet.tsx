@@ -3,20 +3,22 @@ import { EinstellungSheet } from './EinstellungSheet';
 import { useEinstellungen } from '../contexts/EinstellungenContext';
 import { FRISTEN, VORGABE, TITEL, INFO, eintrag, anzeigen } from '../../gemeinsam/nachrichtenfrist';
 
-export function NachrichtenfristSheet({ id, kanal, onClose }: {
+export function NachrichtenfristSheet({ id, kanal, community, onClose }: {
   id?: string;
   kanal?: boolean;
+  community?: boolean;
   onClose: () => void;
 }) {
   const { einstellungen, setzen } = useEinstellungen();
   const [fehler, setFehler] = useState<string | null>(null);
-  const aktuell = anzeigen(einstellungen, id, kanal);
+  const vererben = Boolean(id && !kanal && !community);
+  const aktuell = anzeigen(einstellungen, id, kanal, vererben);
   const global = anzeigen(einstellungen);
   const vorgabe = `${VORGABE} · ${global}`;
 
   return <EinstellungSheet
     titel={TITEL}
-    wahl={id ? [vorgabe, ...FRISTEN] : FRISTEN}
+    wahl={vererben ? [vorgabe, ...FRISTEN] : FRISTEN}
     aktuell={aktuell}
     info={INFO}
     fehler={fehler}

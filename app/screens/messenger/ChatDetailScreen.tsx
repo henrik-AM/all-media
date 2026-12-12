@@ -1823,9 +1823,8 @@ export const ChatDetailScreen = ({
               placeholderTextColor={colors.text3}
               editable={!gesperrt}
               multiline
-              submitBehavior="submit"
-              returnKeyType="send"
-              onSubmitEditing={() => send()}
+              submitBehavior="newline"
+              returnKeyType="default"
             />
             {/*
               Kasten 28/6.1: die Kamera sitzt nur noch hier, nicht mehr im

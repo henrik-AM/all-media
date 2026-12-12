@@ -953,6 +953,15 @@ async function bootstrap() {
     await window.Anmeldung.bereit.catch(() => null);
   }
 
+  einstellungenKontoAbgleichen();
+  // Frühere Fassungen legten Chat-Einstellungen im gemeinsamen Cache ab.
+  try {
+    const zwischenstand = localStorage.getItem(EINSTELLUNGEN_SPEICHER);
+    if (zwischenstand) localStorage.setItem(EINSTELLUNGEN_SPEICHER, JSON.stringify(
+      einstellungenOhneChatdaten(JSON.parse(zwischenstand))
+    ));
+  } catch {}
+
   /*
    * Den Geraetschluessel vor dem ersten Laden anmelden: erst dann steht seine
    * Kennung im Kopf jeder Anfrage, und der Server gibt zu den Vorschauen das
@@ -4979,7 +4988,7 @@ async function openContactProfile(userId, optionen = {}) {
       </div>
 
       <div class="kp__liste">
-        ${chat ? zeile('Selbstlöschende Nachrichten', window.Nachrichtenfrist.anzeigen(einstellungenLaden(), chat.id)) : ''}
+        ${chat ? zeile('Selbstlöschende Nachrichten', window.Nachrichtenfrist.anzeigen(einstellungenLaden(), chat.id, false, imMessenger)) : ''}
         <div class="kp__zeile">
           <span class="kp__zeileText">Chat sperren</span>
           <button class="switch ${chat?.gesperrt ? 'is-on' : ''}" id="kpSperre" aria-label="Chat sperren"><span class="switch__knob"></span></button>
@@ -5317,7 +5326,7 @@ async function openGruppenInfo(chatId) {
 
       <div class="kp__liste">
         ${zeile('stumm', 'Benachrichtigungen', chat.muted ? 'Aus' : 'An')}
-        ${zeile('frist', 'Selbstlöschende Nachrichten', window.Nachrichtenfrist.anzeigen(einstellungenLaden(), chat.id))}
+        ${zeile('frist', 'Selbstlöschende Nachrichten', window.Nachrichtenfrist.anzeigen(einstellungenLaden(), chat.id, false, messenger))}
         <div class="kp__zeile">
           <span class="kp__zeileText">Chat sperren</span>
           <button class="switch ${chat.gesperrt ? 'is-on' : ''}" id="giSperre" aria-label="Chat sperren"><span class="switch__knob"></span></button>
@@ -7886,9 +7895,9 @@ async function renderCommunityChat(community, kanal, thema, entwurfBehalten = fa
   feld.addEventListener('input', () => {
     sendKnopf.disabled = !feld.value.trim();
   });
-  // Enter sendet, Umschalt+Enter fügt einen Zeilenumbruch ein.
+  // Am Rechner sendet Enter. Auf Touchgeräten fügt die Tastatur eine Zeile ein.
   feld.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !window.matchMedia('(pointer: coarse)').matches) {
       e.preventDefault();
       $('#commForm').requestSubmit();
     }
@@ -10295,10 +10304,30 @@ const EINSTELLUNGEN_SPEICHER = 'am-einstellungen';
  * Der localStorage bleibt als Rueckfall fuer den Moment vor dem ersten
  * Laden — sonst springt jeder Schalter beim Seitenaufbau einmal.
  */
+let einstellungenInhaber;
+let einstellungenStand = 0;
+
+function einstellungenKontoAbgleichen() {
+  const konto = window.Anmeldung?.nutzer?.()?.id ?? null;
+  if (konto === einstellungenInhaber) return;
+  einstellungenInhaber = konto;
+  einstellungenStand++;
+  state.einstellungen = null;
+  for (const register of [einstellungSchreibNr, einstellungReihe, einstellungBestaetigt, einstellungGeschriebenUm]) {
+    for (const key of Object.keys(register)) delete register[key];
+  }
+}
+
+function einstellungenOhneChatdaten(werte) {
+  return Object.fromEntries(Object.entries(werte || {}).filter(([key]) =>
+    key !== 'chatHintergrund' && !/^(?:nachrichtenFrist(?::|$)|kanalFrist:)/.test(key)));
+}
+
 function einstellungenLaden() {
+  einstellungenKontoAbgleichen();
   if (state.einstellungen) return state.einstellungen;
   try {
-    return JSON.parse(localStorage.getItem(EINSTELLUNGEN_SPEICHER) || '{}');
+    return einstellungenOhneChatdaten(JSON.parse(localStorage.getItem(EINSTELLUNGEN_SPEICHER) || '{}'));
   } catch {
     return {};
   }
@@ -10344,15 +10373,23 @@ async function einstellungenHolen() {
    * nicht antwortet. Sonst dreht sich renderSettings() im Kreis: es holt,
    * wenn nichts da ist, und zeichnet danach neu.
    */
+  einstellungenKontoAbgleichen();
+  const kontoStand = einstellungenStand;
+  const aktuell = () => {
+    einstellungenKontoAbgleichen();
+    return kontoStand === einstellungenStand;
+  };
   try {
     const schreibstand = darstellungWache.stand();
     const start = Date.now();
     const r = await fetch('/api/einstellungen');
+    if (!aktuell()) return;
     if (!r.ok) {
       state.einstellungen = einstellungenLaden();
       return;
     }
     const d = await r.json();
+    if (!aktuell()) return;
     const werte = { ...(d.einstellungen || {}) };
     // E16-8 (R3/1): frisch hier geschriebene Werte nicht mit dem älteren Ladestand
     // überschreiben (5 s Puffer) — gleich wie schuetzen() in EinstellungenContext.tsx.
@@ -10366,13 +10403,13 @@ async function einstellungenHolen() {
       const bestaetigt = frisch ? werte : Darstellung.darstellungBeibehalten(
         werte, JSON.parse(localStorage.getItem(EINSTELLUNGEN_SPEICHER) || '{}'),
       );
-      localStorage.setItem(EINSTELLUNGEN_SPEICHER, JSON.stringify(bestaetigt));
+      localStorage.setItem(EINSTELLUNGEN_SPEICHER, JSON.stringify(einstellungenOhneChatdaten(bestaetigt)));
     } catch {
       /* Speicher gesperrt — dann eben ohne Rueckfall. */
     }
   } catch (fehler) {
     console.error('Einstellungen laden fehlgeschlagen:', fehler);
-    state.einstellungen = einstellungenLaden();
+    if (aktuell()) state.einstellungen = einstellungenLaden();
   }
 }
 
@@ -11218,6 +11255,8 @@ const einstellungReihe = {};
 const einstellungBestaetigt = {};
 const einstellungGeschriebenUm = {};
 function einstellungSetzen(punkt, wert) {
+  einstellungenKontoAbgleichen();
+  const kontoStand = einstellungenStand;
   const schluessel = einstellungsSchluessel(punkt);
   einstellungGeschriebenUm[schluessel] = Date.now();
   const reihe = schluessel === 'videoPrivate' || schluessel === 'commPrivate' ? 'privat' : schluessel;
@@ -11228,17 +11267,21 @@ function einstellungSetzen(punkt, wert) {
   state.einstellungen = { ...(state.einstellungen || {}), [schluessel]: wert };
   const beenden = darstellungWache.beginnen(schluessel);
   const lauf = (einstellungReihe[reihe] || Promise.resolve())
-    .then(() => einstellungSchreiben(punkt, wert, reihe, nr))
+    .then(() => einstellungSchreiben(punkt, wert, reihe, nr, kontoStand))
     .finally(beenden);
   einstellungReihe[reihe] = lauf.catch(() => false);
   return lauf;
 }
-async function einstellungSchreiben(punkt, wert, reihe, nr) {
+async function einstellungSchreiben(punkt, wert, reihe, nr, kontoStand) {
   const schluessel = einstellungsSchluessel(punkt);
+  einstellungenKontoAbgleichen();
+  if (kontoStand !== einstellungenStand) return false;
   // Eine neuere Wahl steht schon an: diese gar nicht erst schreiben.
   if (einstellungSchreibNr[reihe] !== nr) return true;
 
   const antwort = await api(`/api/einstellungen/${encodeURIComponent(schluessel)}`, { wert });
+  einstellungenKontoAbgleichen();
+  if (kontoStand !== einstellungenStand) return false;
   if (antwort?.ok) einstellungBestaetigt[schluessel] = wert;
   // Inzwischen wurde neu gewählt: diese Antwort darf nichts mehr zurückdrehen.
   if (einstellungSchreibNr[reihe] !== nr) return !!antwort?.ok;
@@ -11279,7 +11322,7 @@ async function einstellungSchreiben(punkt, wert, reihe, nr) {
   }
 
   try {
-    localStorage.setItem(EINSTELLUNGEN_SPEICHER, JSON.stringify(state.einstellungen));
+    localStorage.setItem(EINSTELLUNGEN_SPEICHER, JSON.stringify(einstellungenOhneChatdaten(state.einstellungen)));
   } catch {
     /* Speicher gesperrt — dann eben ohne Rueckfall. */
   }
@@ -12076,18 +12119,19 @@ function openChatSicherung(punkt) {
 
 function openNachrichtenfrist(id, kanal, nachher) {
   const regel = window.Nachrichtenfrist;
+  const vererben = id && !kanal && istMessengerChat({ id });
   return openEinstellung({
     label: regel.TITEL,
     wahlKey: regel.eintrag(id, kanal),
-    wahl: id ? [regel.VORGABE, ...regel.FRISTEN] : regel.FRISTEN,
-    standard: id ? regel.VORGABE : 'Aus',
-    wahlInfo: id ? `Kontovorgabe: ${regel.anzeigen(einstellungenLaden())}. ${regel.INFO}` : regel.INFO,
+    wahl: vererben ? [regel.VORGABE, ...regel.FRISTEN] : regel.FRISTEN,
+    standard: vererben ? regel.VORGABE : 'Aus',
+    wahlInfo: vererben ? `Kontovorgabe: ${regel.anzeigen(einstellungenLaden())}. ${regel.INFO}` : regel.INFO,
   }, nachher);
 }
 
 function openChatHintergrund(punkt, nachher) {
   const { SCHLUESSEL, MOTIVE, MAX_FOTO, normalisieren } = window.ChatHintergrund;
-  let entwurf = normalisieren(state.einstellungen?.[SCHLUESSEL]);
+  let entwurf = normalisieren(einstellungenLaden()[SCHLUESSEL]);
   let beschaeftigt = false;
   openSheet(punkt.label,
     `<div class="sheet__body chat-hintergrund-form">
@@ -23278,7 +23322,7 @@ async function openChatSettings(chatId) {
       <button class="item" data-chatopt-aktion="frist">
         <span class="item__icon">${ICONS.clock}</span>
         <span class="item__label">Selbstlöschende Nachrichten</span>
-        <span class="item__value">${esc(window.Nachrichtenfrist.anzeigen(einstellungenLaden(), chatId))}</span>
+        <span class="item__value">${esc(window.Nachrichtenfrist.anzeigen(einstellungenLaden(), chatId, false, istMessengerChat(chat)))}</span>
       </button>
       <div class="item">
         <span class="item__icon">${ICONS.lock}</span>
@@ -23863,10 +23907,10 @@ async function openChat(chatId) {
 
   const input = $('#msgInput');
   if (istMessengerChat(chat)) {
-    chatHintergrundZeichnen($('#messages'), state.einstellungen?.chatHintergrund);
+    chatHintergrundZeichnen($('#messages'), einstellungenLaden().chatHintergrund);
     if (!state.einstellungen) {
       void einstellungenHolen().then(() => {
-        if (aktuell()) chatHintergrundZeichnen($('#messages'), state.einstellungen?.chatHintergrund);
+        if (state.openChatId === chatId && $('#messages')) chatHintergrundZeichnen($('#messages'), einstellungenLaden().chatHintergrund);
       });
     }
   }
@@ -23879,7 +23923,7 @@ async function openChat(chatId) {
     sendBtn.disabled = !input.value.trim();
   });
   input.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !window.matchMedia('(pointer: coarse)').matches) {
       e.preventDefault();
       $('#composer').requestSubmit();
     }

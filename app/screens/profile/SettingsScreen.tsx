@@ -1586,7 +1586,7 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
         />
       )}
 
-      {sicherungOffen && <ChatSicherungSheet chats={alleChats} onClose={() => setSicherungOffen(false)} />}
+      {sicherungOffen && user && <ChatSicherungSheet key={user.id} chats={alleChats} onClose={() => setSicherungOffen(false)} />}
       {fristOffen && <NachrichtenfristSheet onClose={() => setFristOffen(false)} />}
       {chatHintergrundOffen && <ChatHintergrundSheet onClose={() => setChatHintergrundOffen(false)} />}
 

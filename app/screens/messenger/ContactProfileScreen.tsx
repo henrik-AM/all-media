@@ -525,7 +525,7 @@ export const ContactProfileScreen = ({
         </View>
 
         <View style={styles.liste}>
-          {chat && zeile(FRIST_TITEL, fristAnzeigen(einstellungen, chat.id), () => setFristOffen(true))}
+          {chat && zeile(FRIST_TITEL, fristAnzeigen(einstellungen, chat.id, false, imMessenger), () => setFristOffen(true))}
           <View style={styles.zeile}>
             <Text style={styles.zeileText}>Chat sperren</Text>
             <Schalter
@@ -785,7 +785,7 @@ export const ContactProfileScreen = ({
           </ScrollView>
         </SheetRahmen>
       )}
-      {fristOffen && chat && <NachrichtenfristSheet id={chat.id} onClose={() => setFristOffen(false)} />}
+      {fristOffen && chat && <NachrichtenfristSheet id={chat.id} community={!imMessenger} onClose={() => setFristOffen(false)} />}
       {hintergrundOffen && <ChatHintergrundSheet onClose={() => setHintergrundOffen(false)} />}
     </View>
   );

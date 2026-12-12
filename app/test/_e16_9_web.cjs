@@ -5,7 +5,7 @@ const { join } = require('node:path');
 const { chromium } = require('playwright-core');
 const { frage } = require('./_aufraeumen');
 const { konten } = require('./_kontenpool');
-const { PRUEFKONTO_PASS } = require('./_testpasswoerter');
+const { PRUEFKONTO_PASS, TESTKONTO_PASS } = require('./_testpasswoerter');
 const { seiteAnmelden } = require('./_anmelden');
 const { medienEgressSchuetzen } = require('./_medien_egressschutz');
 
@@ -21,7 +21,7 @@ async function pruefe(titel, lauf) {
 }
 
 async function start() {
-  const { pruefId, partnerId, pruef } = konten();
+  const { pruefId, partnerId, pruef, partner } = konten();
   const prueftext = 'Prüfnachricht aus der Sicherung ✓';
   mkdirSync(bilder, { recursive: true });
   const browser = await chromium.launch();
@@ -79,6 +79,9 @@ async function start() {
     });
     await pruefe('Enter sendet tatsächlich im Chat', async () => {
       const eingabe = page.locator('#msgInput');
+      await eingabe.fill('E16-9 Entwurf');
+      await eingabe.press('Shift+Enter');
+      assert.match(await eingabe.inputValue(), /\n$/);
       await eingabe.fill('E16-9 Enter gesendet');
       const gesendet = page.waitForResponse((r) => r.url().endsWith('/api/messages/' + chat) && r.request().method() === 'POST');
       await eingabe.press('Enter');
@@ -200,7 +203,58 @@ async function start() {
       await zeile.waitFor({ state: 'attached' });
       await zeile.waitFor({ state: 'detached', timeout: 35000 });
     });
-    console.log(`${anzahl} von 10 Prüfungen bestanden · E16-9 Website`);
+    await pruefe('Kontowechsel übernimmt weder Foto noch Frist, alter Browsercache wird bereinigt', async () => {
+      const eigenes = await page.evaluate(() => {
+        const werte = einstellungenLaden();
+        const gespeichert = JSON.parse(localStorage.getItem('am-einstellungen') || '{}');
+        localStorage.setItem('am-einstellungen', JSON.stringify({
+          ...gespeichert, chatHintergrund: werte.chatHintergrund, nachrichtenFrist: 'Nach 7 Tagen',
+        }));
+        return { motiv: ChatHintergrund.normalisieren(werte.chatHintergrund).motiv, fotoImCache: 'chatHintergrund' in gespeichert };
+      });
+      assert.equal(eigenes.motiv, 'Foto');
+      assert.equal(eigenes.fotoImCache, false);
+      const wechsel = await seiteAnmelden(page, partner, TESTKONTO_PASS);
+      assert.ok(wechsel.ok, wechsel.fehler);
+      await page.evaluate(() => bootstrap());
+      const stand = await page.evaluate(() => ({
+        konto: Anmeldung.nutzer()?.id,
+        motiv: ChatHintergrund.normalisieren(einstellungenLaden().chatHintergrund).motiv,
+        frist: Nachrichtenfrist.anzeigen(einstellungenLaden()),
+        cache: Object.keys(JSON.parse(localStorage.getItem('am-einstellungen') || '{}'))
+          .filter((k) => /chatHintergrund|nachrichtenFrist|kanalFrist/.test(k)),
+      }));
+      assert.equal(stand.konto, partnerId);
+      assert.equal(stand.motiv, 'System');
+      assert.equal(stand.frist, 'Aus');
+      assert.deepEqual(stand.cache, []);
+    });
+    await pruefe('Touch-Tastatur fügt einen Umbruch ein, Senden bleibt eine eigene Aktion', async () => {
+      const touch = await browser.newContext({ isMobile: true, hasTouch: true, viewport: { width: 430, height: 900 } });
+      try {
+        const mobil = await touch.newPage();
+        await medienEgressSchuetzen(mobil);
+        await mobil.goto(basis);
+        await mobil.waitForFunction(() => !!window.Anmeldung);
+        const anmeldung = await seiteAnmelden(mobil, partner, TESTKONTO_PASS);
+        assert.ok(anmeldung.ok, anmeldung.fehler);
+        await mobil.evaluate(() => bootstrap());
+        await mobil.locator('[data-area="messenger"]').first().click();
+        await mobil.locator(`[data-chat="${chat}"]`).click();
+        assert.equal(await mobil.evaluate(() => matchMedia('(pointer: coarse)').matches), true);
+        const feld = mobil.locator('#msgInput');
+        await feld.fill('Erste Zeile');
+        await feld.press('Enter');
+        await feld.press('End');
+        await feld.pressSequentially('Zweite Zeile');
+        assert.equal(await feld.inputValue(), 'Erste Zeile\nZweite Zeile');
+        await mobil.locator('#sendBtn').click();
+        await mobil.waitForFunction(() => document.querySelector('#messages')?.textContent.includes('Zweite Zeile'));
+      } finally {
+        await touch.close();
+      }
+    });
+    console.log(`${anzahl} von 12 Prüfungen bestanden · E16-9 Website`);
   } finally {
     await browser.close();
     await frage(`delete from public.chats where id = '${chat}';

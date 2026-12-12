@@ -212,7 +212,7 @@ export const GroupSettingsScreen = ({ chat, onBack, onCall, onOpenMitglied, onVe
             chatStummUmschalten(chat.id, Boolean(chat.muted));
             onNotice(jetzt ? 'Benachrichtigungen aus' : 'Benachrichtigungen an');
           })}
-          {zeile(FRIST_TITEL, fristAnzeigen(einstellungen, chat.id), () => setFristOffen(true))}
+          {zeile(FRIST_TITEL, fristAnzeigen(einstellungen, chat.id, false, imMessenger), () => setFristOffen(true))}
           <View style={styles.zeile}>
             <Text style={styles.zeileText}>Chat sperren</Text>
             <Schalter
@@ -315,7 +315,7 @@ export const GroupSettingsScreen = ({ chat, onBack, onCall, onOpenMitglied, onVe
           </ScrollView>
         </SheetRahmen>
       )}
-      {fristOffen && <NachrichtenfristSheet id={chat.id} onClose={() => setFristOffen(false)} />}
+      {fristOffen && <NachrichtenfristSheet id={chat.id} community={!imMessenger} onClose={() => setFristOffen(false)} />}
     </View>
   );
 };

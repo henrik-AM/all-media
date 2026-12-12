@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useContext, useEffect, useRef, useState } from 'react';
 import { ScrollView, TextInput, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import * as DocumentPicker from 'expo-document-picker';
@@ -7,6 +7,7 @@ import * as Sharing from 'expo-sharing';
 import {
   MAX_DATEI, UMFANG, WIEDERHERSTELLUNG, erstellen, oeffnen, type ChatSicherung,
 } from '../../gemeinsam/chat-sicherung';
+import { AuthContext } from '../contexts/AuthContext';
 import { useDaten } from '../contexts/DatenContext';
 import { useSupabase } from '../contexts/SupabaseContext';
 import { ladeNachrichten } from '../lib/daten';
@@ -21,6 +22,13 @@ export function ChatSicherungSheet({ chats, onClose }: { chats: Chat[]; onClose:
   useFarbthema();
   const { supabase } = useSupabase();
   const { ichId, users } = useDaten();
+  const { user } = useContext(AuthContext);
+  const kontoRef = useRef(user?.id);
+  kontoRef.current = user?.id;
+  useEffect(() => {
+    kontoRef.current = user?.id;
+    return () => { kontoRef.current = undefined; };
+  }, [user?.id]);
   const [abschnitt, setAbschnitt] = useState<'start' | 'sichern' | 'wiederherstellen'>('start');
   const [paket, setPaket] = useState<ReturnType<typeof erstellen> | null>(null);
   const [datei, setDatei] = useState<{ name: string; inhalt: string } | null>(null);
@@ -48,8 +56,9 @@ export function ChatSicherungSheet({ chats, onClose }: { chats: Chat[]; onClose:
   };
 
   const vorbereiten = (chat: Chat) => lade(async () => {
-    if (!supabase || !ichId) throw new Error('Melde dich zum Sichern an.');
+    if (!supabase || !ichId || kontoRef.current !== ichId) throw new Error('Melde dich zum Sichern an.');
     const nachrichten = await ladeNachrichten(supabase, chat.id, ichId, true);
+    if (kontoRef.current !== ichId) return;
     setPaket(erstellen(ichId, chat.name, nachrichten
       .filter((n) => n.text?.trim() && !n.kuvertFehlt && !n.nichtPruefbar)
       .map((n) => ({
@@ -61,6 +70,7 @@ export function ChatSicherungSheet({ chats, onClose }: { chats: Chat[]; onClose:
 
   const dateiTeilen = () => lade(async () => {
     if (!paket || !(await Sharing.isAvailableAsync())) throw new Error('Dateien lassen sich hier gerade nicht teilen.');
+    if (kontoRef.current !== ichId) return;
     const ziel = new File(Paths.cache, `all-media-chat-${Date.now()}.amchat`);
     try {
       ziel.create();
@@ -78,7 +88,9 @@ export function ChatSicherungSheet({ chats, onClose }: { chats: Chat[]; onClose:
     const quellDatei = new File(auswahl.assets[0].uri);
     try {
       if (quellDatei.size > MAX_DATEI) throw new Error('Die Sicherungsdatei ist zu groß.');
-      setDatei({ name: auswahl.assets[0].name, inhalt: await quellDatei.text() });
+      const inhalt = await quellDatei.text();
+      if (kontoRef.current !== ichId) return;
+      setDatei({ name: auswahl.assets[0].name, inhalt });
       setVerlauf(null);
     } finally {
       if (quellDatei.exists) quellDatei.delete();
@@ -86,7 +98,7 @@ export function ChatSicherungSheet({ chats, onClose }: { chats: Chat[]; onClose:
   });
 
   const wiederherstellen = () => lade(async () => {
-    if (!datei || !schluessel.trim() || !ichId) throw new Error('Wähle die Datei und gib den Wiederherstellungsschlüssel ein.');
+    if (!datei || !schluessel.trim() || !ichId || kontoRef.current !== ichId) throw new Error('Wähle die Datei und gib den Wiederherstellungsschlüssel ein.');
     setVerlauf(oeffnen(ichId, datei.inhalt, schluessel));
     setSchluessel('');
   });
