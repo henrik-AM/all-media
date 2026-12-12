@@ -36,8 +36,9 @@ async function api(pfad, konto, optionen = {}) {
   const t = await anmelden(KONTENPOOL.partner, TESTKONTO_PASS, KONTENPOOL.partnerId);
   if (process.argv[2] === 'weg') {
     const z = JSON.parse(fs.readFileSync(ZUSTAND, 'utf8'));
-    for (const { wer, pfad } of z.pfade) await api('/api/medien/loeschen', wer === 'p' ? p : t, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pfad }) });
+    // Erst den Chat (Nachrichten fallen mit), sonst verweigert medium_loeschrecht das Löschen der noch referenzierten Dateien.
     await frage(`delete from public.chats where id = ${sql(z.chatId)} and name = 'Prüflauf E16-10';`);
+    for (const { wer, pfad } of z.pfade) await api('/api/medien/loeschen', wer === 'p' ? p : t, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pfad }) });
     await frage(`delete from public.user_settings where user_id = ${sql(p.id)} and schluessel in ('autoDownloadFotos','autoDownloadVideos','autoDownloadGrenze','medienqualitaet','datensparen');`);
     const rest = await frage(`select count(*)::int as n from public.medien_objekte where pfad in (${z.pfade.map((x) => sql(x.pfad)).join(',')})`);
     console.log('aufgeräumt, Restdateien', rest?.[0]?.n);
