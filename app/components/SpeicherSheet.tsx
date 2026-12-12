@@ -31,6 +31,8 @@ type Uebersicht = {
   unbenutzt: { pfad: string; bytes: number; art: 'foto' | 'video' }[];
   ohneGroesse: number;
   begrenzt: boolean;
+  begrenztChats?: boolean;
+  begrenztUnterthemen?: boolean;
 };
 
 /*
@@ -64,12 +66,15 @@ function cacheMessen(): { bytes: number; dateien: number; eigene: number } {
   return { bytes, dateien, eigene };
 }
 
-function cacheLeeren() {
+/** Leert den Zwischenspeicher; gibt die Zahl der Einträge zurück, die sich nicht löschen ließen. */
+function cacheLeeren(): number {
   const { Directory, Paths } = require('expo-file-system') as typeof import('expo-file-system');
+  let fehlgeschlagen = 0;
   for (const e of new Directory(Paths.cache).list()) {
     if (e instanceof Directory && EIGENE_AUFNAHMEN.test(e.name)) continue;
-    try { e.delete(); } catch { /* eine gesperrte Datei hält den Rest nicht auf */ }
+    try { e.delete(); } catch { fehlgeschlagen++; /* eine gesperrte Datei hält den Rest nicht auf */ }
   }
+  return fehlgeschlagen;
 }
 
 const ARTEN_TEXT: Record<'foto' | 'video' | 'ton', string> = { foto: 'Fotos', video: 'Videos', ton: 'Sprachaufnahmen' };
@@ -118,9 +123,11 @@ export const SpeicherSheet = ({ onClose, onNotice }: { onClose: () => void; onNo
         {
           text: 'Leeren',
           onPress: () => {
-            try { cacheLeeren(); } catch { onNotice('Der Zwischenspeicher ließ sich nicht ganz leeren.'); }
-            setGeraet(cacheMessen());
-            onNotice('Zwischenspeicher geleert');
+            let fehlgeschlagen = 0;
+            try { fehlgeschlagen = cacheLeeren(); } catch { fehlgeschlagen = 1; }
+            const nachher = cacheMessen();
+            setGeraet(nachher);
+            onNotice(fehlgeschlagen ? `Teilweise geleert — ${Medienwahl.groesse(nachher.bytes)} ließen sich nicht löschen` : 'Zwischenspeicher geleert');
           },
         },
       ]
@@ -164,7 +171,7 @@ export const SpeicherSheet = ({ onClose, onNotice }: { onClose: () => void; onNo
             setLaeuft(g.nachrichtId);
             try {
               const r = await medienAnfrage(supabase, '/api/speicher/endgueltig', { nachrichtId: g.nachrichtId });
-              if (r.dateiGeloescht) onNotice('Gelöscht — für alle im Chat');
+              if (r.dateiGeloescht) onNotice(r.hinweis || 'Gelöscht — für alle im Chat');
               else Alert.alert('Nachricht gelöscht', r.hinweis || 'Die Datei bleibt gespeichert.');
               await laden();
             } catch (e: any) {
@@ -257,7 +264,7 @@ export const SpeicherSheet = ({ onClose, onNotice }: { onClose: () => void; onNo
               ))}
             </Karte>
             {daten.ohneGroesse > 0 && <Hinweis>{daten.ohneGroesse} ältere Dateien ohne bekannte Größe sind nicht mitgezählt.</Hinweis>}
-            {daten.begrenzt && <Hinweis>Gezählt sind die neuesten 3000 Anhänge je Art (Chats, Unterthemen).</Hinweis>}
+            {daten.begrenzt && <Hinweis>{`Gezählt sind die neuesten 3000 Anhänge${daten.begrenztChats && daten.begrenztUnterthemen ? ' in Chats und in Unterthemen' : daten.begrenztChats ? ' in Chats' : ' in Unterthemen'} — ältere fehlen in dieser Übersicht.`}</Hinweis>}
 
             {(() => {
               const liste = daten.dateien

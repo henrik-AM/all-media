@@ -60,7 +60,7 @@ async function bytesJePfad(dienst, pfade) {
   const karte = new Map();
   const liste = [...new Set(pfade)];
   for (let i = 0; i < liste.length; i += 80) {
-    const { data, error } = await dienst.from('medien_objekte').select('pfad, bytes, typ').in('pfad', liste.slice(i, i + 80));
+    const { data, error } = await dienst.from('medien_objekte').select('pfad, bytes, typ').in('pfad', liste.slice(i, i + 80)).is('geloescht_am', null);
     if (error) throw error;
     for (const z of data || []) karte.set(z.pfad, { bytes: Number(z.bytes) || 0, typ: z.typ });
   }
@@ -116,7 +116,8 @@ async function uebersicht(client, nutzerId) {
   // 1. Eigene Uploads je Bereich (Ordner) und Medienart.
   const eigene = [];
   for (let von = 0; von < 20000; von += 1000) {
-    const { data, error } = await dienst.from('medien_objekte').select('pfad, bytes, typ').eq('owner_id', nutzerId).range(von, von + 999);
+    // Löschmarken umgezogener Altmedien (Schema 116) zählen nicht mehr als Belegung.
+    const { data, error } = await dienst.from('medien_objekte').select('pfad, bytes, typ').eq('owner_id', nutzerId).is('geloescht_am', null).order('pfad').range(von, von + 999);
     if (error) throw error;
     eigene.push(...(data || []));
     if (!data || data.length < 1000) break;
@@ -137,32 +138,43 @@ async function uebersicht(client, nutzerId) {
   // 2. Medien in den eigenen Chats und Unterthemen — gelesen mit der Sitzung
   //    der Person (RLS), danach nur, was medien_leseliste freigibt (Gegenprüfung R1).
   const GRENZE = 3000;
-  const { data: zeilen, error } = await client
+  // PostgREST liefert je Anfrage höchstens 1000 Zeilen (max-rows): seitenweise
+  // holen, stabil sortiert, bis GRENZE. Gekürzt wird je Quelle getrennt gemeldet.
+  const seitenweise = async (abfrage) => {
+    const raus = [];
+    for (let von = 0; von < GRENZE; von += 1000) {
+      const { data, error } = await abfrage().range(von, Math.min(von + 999, GRENZE - 1));
+      if (error) throw error;
+      raus.push(...(data || []));
+      if (!data || data.length < Math.min(1000, GRENZE - von)) return { zeilen: raus, gekuerzt: false };
+    }
+    return { zeilen: raus, gekuerzt: true };
+  };
+  const chatTeil = await seitenweise(() => client
     .from('messages')
     .select('id, chat_id, sender_id, media_url, media_type, created_at')
     .not('media_url', 'is', null)
     .is('deleted_at', null)
     .order('created_at', { ascending: false })
-    .limit(GRENZE);
-  if (error) throw error;
-  let kanalZeilen = [];
+    .order('id', { ascending: true }));
+  const zeilen = chatTeil.zeilen;
+  let kanalTeil = { zeilen: [], gekuerzt: false };
   const { data: mitglied } = await client.from('community_members').select('community_id').eq('user_id', nutzerId);
   const gemeinschaften = (mitglied || []).map((m) => m.community_id).filter(Boolean);
   if (gemeinschaften.length) {
     const { data: kanaele } = await client.from('community_channels').select('id').in('community_id', gemeinschaften.slice(0, 200));
     const kanalIds = (kanaele || []).map((k) => k.id);
     if (kanalIds.length) {
-      const { data: kz, error: kf } = await client
+      kanalTeil = await seitenweise(() => client
         .from('community_channel_messages')
         .select('id, channel_id, sender_id, media_url, media_type, created_at')
         .in('channel_id', kanalIds.slice(0, 300))
         .not('media_url', 'is', null)
         .order('created_at', { ascending: false })
-        .limit(GRENZE);
-      if (kf) throw kf;
-      kanalZeilen = kz || [];
+        .order('id', { ascending: true }));
     }
   }
+  const kanalZeilen = kanalTeil.zeilen;
   const alle = [
     ...(zeilen || []).map((z) => ({ ...z, quelle: 'chat', ort: z.chat_id })),
     ...kanalZeilen.map((z) => ({ ...z, quelle: 'kanal', ort: z.channel_id })),
@@ -191,16 +203,16 @@ async function uebersicht(client, nutzerId) {
     chats.set(z.ort, c);
   }
   dateien.sort((a, b) => b.bytes - a.bytes);
-  // Gegenprüfung R2: nicht global kappen und dann je Chat filtern (dann fehlten
-  // kleine Dateien eines Chats). Je Chat die 60 größten, dazu alle großen Dateien.
+  // Gegenprüfung R2/R3: nicht global kappen. Je Chat und Medienart die 60
+  // größten, dazu alle großen Dateien — so verdrängen Fotos keine Videos.
   const jeOrt = new Map();
-  const auswahl = new Set();
+  const liste = [];
   for (const d of dateien) {
-    const n = jeOrt.get(d.chatId) || 0;
-    if (n < 60) { auswahl.add(d); jeOrt.set(d.chatId, n + 1); }
-    if (d.bytes >= Medienwahl.GROSS_AB) auswahl.add(d);
+    const k = d.chatId + '|' + d.art;
+    const n = jeOrt.get(k) || 0;
+    if (n < 60 || d.bytes >= Medienwahl.GROSS_AB) liste.push(d);
+    jeOrt.set(k, n + 1);
   }
-  const liste = dateien.filter((d) => auswahl.has(d)).slice(0, 2000);
 
   // 3. Eigene Chat-Uploads, die nirgends mehr stecken (z. B. nach einem
   //    abgebrochenen endgültigen Löschen) — zum erneuten Löschen anbieten.
@@ -232,7 +244,9 @@ async function uebersicht(client, nutzerId) {
     gross: liste.filter((d) => d.bytes >= Medienwahl.GROSS_AB).slice(0, 40),
     unbenutzt,
     ohneGroesse,
-    begrenzt: (zeilen || []).length >= GRENZE || kanalZeilen.length >= GRENZE,
+    begrenzt: chatTeil.gekuerzt || kanalTeil.gekuerzt,
+    begrenztChats: chatTeil.gekuerzt,
+    begrenztUnterthemen: kanalTeil.gekuerzt,
     grossAb: Medienwahl.GROSS_AB,
   };
 }
@@ -272,7 +286,13 @@ async function endgueltig(client, nutzerId, nachrichtId) {
   let dateiGeloescht = false;
   let hinweis = '';
   let erneut = null;
+  let altbestand = false;
   if (pfad) {
+    const dienst = dienstClient();
+    if (dienst) {
+      const { data: obj } = await dienst.from('medien_objekte').select('migriert_am').eq('pfad', pfad).maybeSingle();
+      altbestand = !!obj?.migriert_am;
+    }
     const r = await Medien.loeschen(client, nutzerId, pfad);
     dateiGeloescht = !!r?.ok;
     if (!dateiGeloescht) {
@@ -285,7 +305,10 @@ async function endgueltig(client, nutzerId, nachrichtId) {
       } else hinweis = 'Die Nachricht ist gelöscht. Die Datei bleibt, weil sie noch an anderer Stelle steckt (z. B. weitergeleitet).';
     }
   }
-  return { ok: true, dateiGeloescht, hinweis, erneut };
+  // Umgezogene Altmedien (Schema 116): Die abrufbare Kopie ist weg, die
+  // gesperrte Sicherung beim alten Speicher bleibt (bunny_ursprung_frei = false).
+  if (dateiGeloescht && altbestand) hinweis = 'Gelöscht — für niemanden mehr abrufbar. Eine gesperrte Sicherungskopie beim früheren Speicher bleibt bestehen; niemand kann sie öffnen.';
+  return { ok: true, dateiGeloescht, hinweis, erneut, altbestand };
 }
 
 module.exports = { groessen, uebersicht, endgueltig, pfadVonAdresse, lesbarePfade };

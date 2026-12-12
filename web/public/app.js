@@ -11462,7 +11462,7 @@ async function openSpeicher() {
           ${d.chats.length ? d.chats.map((c) => `<button class="item einst-zeile${filterChat === c.chatId ? ' einst-gewaehlt' : ''}" data-speicher-chat="${esc(c.chatId)}" aria-pressed="${filterChat === c.chatId}" data-testid="speicher-chat"><span class="item__label">${esc(chatName(c.chatId))}${c.quelle === 'kanal' ? ' (Unterthema)' : ''}<span class="einst-unter">${c.fotos} ${c.fotos === 1 ? 'Foto' : 'Fotos'} · ${c.videos} ${c.videos === 1 ? 'Video' : 'Videos'}${c.eigeneBytes ? ` · ${esc(M.groesse(c.eigeneBytes))} von dir` : ''}</span></span><span class="item__value">${esc(M.groesse(c.bytes))}</span></button>`).join('') : '<p class="sheet__hint">In deinen Chats liegen keine Fotos oder Videos.</p>'}
         </div>
         ${d.ohneGroesse ? `<p class="sheet__hint">${d.ohneGroesse} ältere Dateien ohne bekannte Größe sind nicht mitgezählt.</p>` : ''}
-        ${d.begrenzt ? '<p class="sheet__hint">Gezählt sind die neuesten 3000 Anhänge je Art (Chats, Unterthemen).</p>' : ''}
+        ${d.begrenzt ? `<p class="sheet__hint">Gezählt sind die neuesten 3000 Anhänge${d.begrenztChats && d.begrenztUnterthemen ? ' in Chats und in Unterthemen' : d.begrenztChats ? ' in Chats' : ' in Unterthemen'} — ältere fehlen in dieser Übersicht.</p>` : ''}
         <div class="listhead">${filterChat ? `Dateien in „${esc(chatName(filterChat))}“` : `Große Dateien (ab ${esc(M.groesse(M.GROSS_AB))})`}</div>
         <div class="einst-chips" role="group" aria-label="Medienart">
           ${['alle', 'foto', 'video'].map((a) => `<button class="einst-chip${filterArt === a ? ' is-on' : ''}" data-speicher-art="${a}" aria-pressed="${filterArt === a}" data-testid="speicher-filter-${a}">${({ alle: 'Alle', foto: 'Fotos', video: 'Videos' })[a]}</button>`).join('')}
@@ -11491,6 +11491,10 @@ async function openSpeicher() {
       if (r?.ok) daten = r; else fehler = r?.error || 'Speicher konnte nicht geladen werden.';
       if (sheet.isConnected) neu();
     };
+    // R3: Netz- oder Einstellungswechsel bei offenem Blatt → Vorschauen neu bewerten
+    // (gesperrte <img> fliegen raus, bevor sie beim Scrollen nachladen).
+    const neuBewerten = () => { if (!sheet.isConnected) return document.removeEventListener('am-medienwahl', neuBewerten); if (daten) neu(); };
+    document.addEventListener('am-medienwahl', neuBewerten);
     sheet.addEventListener('click', async (e) => {
       if (e.target.closest('[data-speicher-neu]')) return laden();
       const chatKnopf = e.target.closest('[data-speicher-chat]');
@@ -11500,10 +11504,11 @@ async function openSpeicher() {
       if (artKnopf) { filterArt = artKnopf.dataset.speicherArt; return neu(); }
       if (e.target.closest('[data-speicher-leeren]')) {
         if (!confirm('Zwischenspeicher leeren? Zwischengespeicherte Kopien in diesem Browser werden gelöscht. Deine Chats, Fotos und Videos in All Media bleiben erhalten — auch deine gesendeten Chatfotos.')) return;
-        try { for (const k of (await caches?.keys?.()) || []) await caches.delete(k); } catch {}
+        let fehlgeschlagen = 0;
+        try { for (const k of (await caches?.keys?.()) || []) if (!(await caches.delete(k).catch(() => false))) fehlgeschlagen++; } catch { fehlgeschlagen++; }
         g = await geraet();
         neu();
-        return toast('Zwischenspeicher geleert');
+        return toast(fehlgeschlagen ? `Teilweise geleert — ${g.cacheEintraege} Dateien ließen sich nicht löschen` : 'Zwischenspeicher geleert');
       }
       const weg = e.target.closest('[data-unbenutzt]');
       if (weg) {
@@ -11522,7 +11527,7 @@ async function openSpeicher() {
         knopf.disabled = true;
         const r = await api('/api/speicher/endgueltig', { nachrichtId: x.nachrichtId });
         if (!r?.ok) toast(r?.error || 'Löschen fehlgeschlagen');
-        else if (r.dateiGeloescht) toast('Gelöscht — für alle im Chat');
+        else if (r.dateiGeloescht) toast(r.hinweis || 'Gelöscht — für alle im Chat');
         else alert(`Nachricht gelöscht\n\n${r.hinweis || 'Die Datei bleibt gespeichert.'}`);
         await laden();
       }
