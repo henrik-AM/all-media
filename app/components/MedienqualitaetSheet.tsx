@@ -32,8 +32,8 @@ export const MedienqualitaetSheet = ({ onClose }: { onClose: () => void }) => {
   return (
     <SheetRahmen visible title="Medienqualität" onClose={onClose} hoch>
       <ScrollView contentContainerStyle={styles.inhalt} testID="medienqualitaet-blatt">
-        <Hinweis>Für Fotos und Videos, die du sendest oder veröffentlichst.</Hinweis>
-        <Gruppentitel>Qualität beim Senden</Gruppentitel>
+        <Hinweis>Für Fotos und Videos, die du veröffentlichst: Storys, Beiträge, Insight Time.</Hinweis>
+        <Gruppentitel>Qualität beim Hochladen</Gruppentitel>
         <Karte>
           {Medienwahl.QUALI_WAHL.map((w, i) => (
             <AuswahlZeile
@@ -48,7 +48,7 @@ export const MedienqualitaetSheet = ({ onClose }: { onClose: () => void }) => {
           ))}
         </Karte>
         <Hinweis>
-          Höher heißt schärfer, aber größer: mehr Datenvolumen beim Senden und für alle, die es ansehen. Andere sehen
+          Höher heißt schärfer, aber größer: mehr Datenvolumen beim Hochladen und für alle, die es ansehen. Andere sehen
           genau die Fassung, die du hochlädst — schärfer als die Aufnahme wird nichts. Grenzen je Datei: Fotos 10 MB,
           Videos 50 MB.
         </Hinweis>

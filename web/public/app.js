@@ -11254,7 +11254,7 @@ function openSchriftgroesse() {
  * Speicher verwalten, Medienqualität. Regeln aus gemeinsam/medienwahl.js,
  * dieselben wie in der App (AutoDownloadSheet, SpeicherSheet,
  * MedienqualitaetSheet). Wirkung: anhangInhalt (Chat-Platzhalter),
- * bildFuerQualitaet (Fotos beim Senden).
+ * Beitragsfotos (bildVerkleinern mit der Kante der Stufe).
  * ---------------------------------------------------------------------- */
 const MEDIEN_NETZ_TEXT = { wlan: 'WLAN', mobil: 'Mobilfunk', offline: 'keine Verbindung', unbekannt: 'nicht erkennbar — gilt wie WLAN' };
 
@@ -11344,12 +11344,12 @@ function openAutoDownload() {
 function openMedienqualitaet() {
   const M = window.Medienwahl;
   openSheet('Medienqualität', `<div class="sheet__body einst-medien" data-testid="medienqualitaet-blatt">
-      <p class="sheet__hint">Für Fotos und Videos, die du sendest oder veröffentlichst.</p>
-      <div class="listhead">Qualität beim Senden</div>
+      <p class="sheet__hint">Für Fotos und Videos, die du veröffentlichst: Storys, Beiträge, Insight Time.</p>
+      <div class="listhead">Qualität beim Hochladen</div>
       <div class="einst-wahl" role="radiogroup" aria-label="Medienqualität" data-schluessel="${esc(M.QUALI_SCHLUESSEL)}" data-testid="medienqualitaet-wahl">
         ${medienWahlZeilen(M.QUALI_WAHL, M.stufe(einstellungenLaden()), Object.fromEntries(M.QUALI_WAHL.map((w) => [w, M.QUALI[w].text])))}
       </div>
-      <p class="sheet__hint">Höher heißt schärfer, aber größer: mehr Datenvolumen beim Senden und für alle, die es ansehen. Andere sehen genau die Fassung, die du hochlädst — schärfer als die Aufnahme wird nichts. Grenzen je Datei: Fotos 10 MB, Videos 50 MB.</p>
+      <p class="sheet__hint">Höher heißt schärfer, aber größer: mehr Datenvolumen beim Hochladen und für alle, die es ansehen. Andere sehen genau die Fassung, die du hochlädst — schärfer als die Aufnahme wird nichts. Grenzen je Datei: Fotos 10 MB, Videos 50 MB.</p>
       <div class="listhead">Was wo wirkt</div>
       <p class="sheet__hint">${esc(M.QUALI_GRENZEN)}</p>
     </div>`, (sheet) => medienWahlBinden(sheet, () => M.stufe(einstellungenLaden()), () => {

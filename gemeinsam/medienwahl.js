@@ -80,13 +80,14 @@
     Original: { bildKante: null, bildQualitaet: 1, videoQualitaet: '2160p', aufloesung: 'höchste', text: 'Fotos unverkleinert, Videoaufnahmen in der höchsten Stufe der Kamera (bis 4K). Größte Dateien.' },
   };
   const QUALI_INFO =
-    'Gilt für Fotos und Videos, die du sendest oder veröffentlichst: Chats, Storys, Beiträge. ' +
+    'Gilt für Fotos und Videos, die du veröffentlichst: Storys, Beiträge, Insight Time. ' +
     'Höher heißt schärfer, aber größer — mehr Datenvolumen beim Senden und für alle, die es ansehen. ' +
     'Andere sehen genau die Fassung, die du hochlädst; schärfer als die Aufnahme selbst wird nichts. ' +
     'Grenzen: Fotos bis 10 MB, Videos bis 50 MB je Datei.';
   const QUALI_GRENZEN =
-    'App: Fotos für Chats, Storys, Beiträge und Insight Time werden vor dem Senden auf die Stufe verkleinert; ' +
-    'die Videostufe gilt für Aufnahmen mit der Kamera der App. Videos aus der Mediathek gehen unverändert hoch. ' +
+    'App: Fotos für Storys, Beiträge und Insight Time werden vor dem Hochladen auf die Stufe verkleinert; ' +
+    'die Videostufe gilt für Story-Aufnahmen mit der Kamera der App. Videos aus der Mediathek gehen unverändert hoch. ' +
+    'Fotos im Chat werden nicht hochgeladen und bleiben, wie sie sind. ' +
     'Website: die Stufe gilt für Fotos in Beiträgen; Story-Fotos bleiben dort bei 1200 px, Videos unverändert. ' +
     'Ist eine Aufnahme kleiner als die Stufe, bleibt sie, wie sie ist; kann die Kamera eine Stufe nicht, nimmt sie die nächstbeste.';
 
