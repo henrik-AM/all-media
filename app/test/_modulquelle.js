@@ -210,6 +210,8 @@ const UMD_BAUSTEINE = [
   ['analyse', 'Analyse'],
   ['instants', 'Instants'],
   ['instantsdaten', 'InstantsDaten'],
+  // 12.12.2026: `medienwahl.js` — Auto-Download, Datensparen, Medienqualität (E16-10).
+  ['medienwahl', 'Medienwahl'],
 ];
 
 function umdTeile() {
