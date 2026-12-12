@@ -158,6 +158,9 @@ async function chatOeffnen(page, chatId) {
     const g = await api('/api/medien/groessen', p, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ adressen: [fremdFoto.url, versteckt.body.url] }) });
     pruefe('lesbares Chatfoto: echte Bytes', g.body?.groessen?.[fremdFoto.url] === fremdFoto.bytes, JSON.stringify(g.body?.groessen?.[fremdFoto.url]));
     pruefe('nicht lesbare fremde Datei: keine Größe (kein Orakel)', g.body?.groessen?.[versteckt.body.url] === null, JSON.stringify(g.body?.groessen?.[versteckt.body.url]));
+    const fremdHost = `https://fremd.example/storage/v1/object/public/media/${fremdFoto.pfad}`;
+    const g2 = await api('/api/medien/groessen', p, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ adressen: [fremdHost, 42] }) });
+    pruefe('fremder Host mit Speicherpfad: keine Größe (R1/11)', g2.body?.ok === true && g2.body?.groessen?.[fremdHost] === null, JSON.stringify(g2.body));
     const endFremd = await api('/api/speicher/endgueltig', p, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ nachrichtId: fremdFoto.id }) });
     pruefe('fremde Nachricht endgültig löschen → abgelehnt', endFremd.body?.ok === false, endFremd.body?.error);
     const nochDa = await frage(`select media_url is not null as da from public.messages where id = ${sql(fremdFoto.id)}`);
@@ -284,6 +287,29 @@ async function chatOeffnen(page, chatId) {
     pruefe('W: Video im Mobilfunk zurückgehalten (Voreinstellung)', (await m.locator(`[data-anhangladen="${fremdVideo.id}"]`).count()) === 1 && !mAbgerufen(fremdVideo.pfad));
     pruefe('W: Foto 6 MB lädt im Mobilfunk (Grenze 15 MB)', (await m.locator(`img.msg__bild[src*="${fremdFoto.pfad.split('/').pop()}"]`).count()) === 1);
     await bild(m, 'web-10-mobil-video');
+    // R1/6: Strengere Grenze von einem anderen Gerät (Einstellungsabgleich) wirkt ohne Neuladen auf das geladene Foto.
+    await m.evaluate(() => { state.einstellungen.autoDownloadGrenze = 'Bis 5 MB'; document.dispatchEvent(new CustomEvent('am-einstellungen-geholt')); });
+    await m.waitForTimeout(500);
+    const sofort = (await m.locator(`[data-anhangladen="${fremdFoto.id}"]`).innerText().catch(() => '')) || '';
+    pruefe('W: geladenes Foto wird bei strengerer Grenze sofort Platzhalter (ohne Neuladen)', /Größer als 5 MB/.test(sofort), sofort.replace(/\s+/g, ' '));
+    await m.evaluate(() => { state.einstellungen.autoDownloadGrenze = 'Bis 15 MB'; document.dispatchEvent(new CustomEvent('am-einstellungen-geholt')); });
+    await m.waitForTimeout(500);
+    pruefe('Gegenprobe: Grenze wieder 15 MB → Foto lädt wieder', (await m.locator(`img.msg__bild[src*="${fremdFoto.pfad.split('/').pop()}"]`).count()) === 1);
+    // R1/4: Größe nicht ermittelbar (Serverfehler) → im Mobilfunk mit Grenze erst auf Klick.
+    const m2 = await mobil.newPage();
+    await m2.route('**/api/medien/groessen', (r) => r.fulfill({ status: 500, contentType: 'application/json', body: '{"ok":false,"error":"Test"}' }));
+    const m2Abrufe = [];
+    m2.on('request', (r) => m2Abrufe.push(r.url()));
+    await m2.goto(ZIEL, { waitUntil: 'load' });
+    await m2.waitForFunction(() => window.Medienwahl && state.einstellungen, null, { timeout: 30000 });
+    await chatOeffnen(m2, chatId);
+    await m2.waitForTimeout(1500);
+    const unbekText = (await m2.locator(`[data-anhangladen="${fremdFoto.id}"]`).innerText().catch(() => '')) || '';
+    pruefe('W: unbekannte Größe im Mobilfunk → Platzhalter, kein Abruf', /geprüft|unbekannt/.test(unbekText) && !m2Abrufe.some((u) => u.includes(fremdFoto.pfad.split('/').pop())), unbekText.replace(/\s+/g, ' '));
+    const anfragen = m2Abrufe.filter((u) => u.includes('/api/medien/groessen')).length;
+    await m2.waitForTimeout(3000);
+    pruefe('Keine Anfrage-Schleife bei Fehler (≤ 2 in 3 s)', m2Abrufe.filter((u) => u.includes('/api/medien/groessen')).length - anfragen <= 1, String(m2Abrufe.filter((u) => u.includes('/api/medien/groessen')).length));
+    await m2.close();
     // Grenze 5 MB
     await oeffne(m, 'Automatischer Download');
     await wahl(m, 'autodownload-grenze', 'Bis 5 MB');
@@ -366,12 +392,32 @@ async function chatOeffnen(page, chatId) {
     pruefe('Keine erfundene Zeile „wird beim Beenden geleert“', !(await page.locator('.sheet').last().innerText()).includes('wird beim Beenden geleert'));
     await bild(page, 'web-10-speicher');
     // Zwischenspeicher leeren
-    await page.evaluate(() => localStorage.setItem('am-eigene-medien', JSON.stringify({ x: 'data:image/jpeg;base64,' + 'A'.repeat(5000) })));
+    const eigeneVorher = await page.evaluate(() => localStorage.getItem('am-eigene-medien'));
+    await page.evaluate(async () => {
+      localStorage.setItem('am-eigene-medien', JSON.stringify({ ...(JSON.parse(localStorage.getItem('am-eigene-medien') || '{}')), pruef: 'data:image/jpeg;base64,' + 'A'.repeat(5000) }));
+      const c = await caches.open('e16-10-pruef'); await c.put('/e16-10-pruef', new Response('x'.repeat(2000)));
+    });
     page.once('dialog', (d) => d.accept());
     await page.locator('[data-speicher-leeren]').click();
     await page.waitForTimeout(800);
-    pruefe('Zwischenspeicher leeren entfernt nur lokale Kopien', (await page.evaluate(() => localStorage.getItem('am-eigene-medien'))) === null
-      && (await frage(`select count(*)::int as n from public.messages where chat_id = ${sql(chatId)} and media_url is not null`))?.[0]?.n === 3);
+    const nachLeeren = await page.evaluate(async () => ({ eigene: JSON.parse(localStorage.getItem('am-eigene-medien') || '{}'), caches: await caches.keys() }));
+    pruefe('Leeren: eigene gesendete Chatfotos bleiben (R1)', !!nachLeeren.eigene.pruef, Object.keys(nachLeeren.eigene).length + ' Einträge');
+    pruefe('Leeren: Zwischenspeicher (Cache Storage) geleert', !nachLeeren.caches.includes('e16-10-pruef'), nachLeeren.caches.join(','));
+    pruefe('Leeren: nichts aus den Chats entfernt', (await frage(`select count(*)::int as n from public.messages where chat_id = ${sql(chatId)} and media_url is not null`))?.[0]?.n === 3);
+    pruefe('Blatt zeigt eigene Chatfotos getrennt', /bleiben beim Leeren/.test(await page.locator('.sheet').last().innerText()));
+    await page.evaluate((v) => { if (v == null) localStorage.removeItem('am-eigene-medien'); else localStorage.setItem('am-eigene-medien', v); }, eigeneVorher);
+    // R1/7: gezielt aufräumen — Chat wählen, nur Fotos/Videos zeigen.
+    await page.locator('[data-testid="speicher-chat"]').first().click();
+    await page.waitForTimeout(300);
+    pruefe('Chat gewählt: Liste zeigt Dateien dieses Chats (auch kleine)', /Dateien in/i.test(await page.locator('.sheet').last().innerText()) && (await page.locator('[data-testid="speicher-gross"]').count()) >= 3, String(await page.locator('[data-testid="speicher-gross"]').count()));
+    await page.locator('[data-testid="speicher-filter-video"]').click();
+    await page.waitForTimeout(300);
+    const nurVideo = await page.locator('[data-testid="speicher-gross"]').allInnerTexts();
+    pruefe('Filter „Videos“: nur Videos', nurVideo.length >= 1 && nurVideo.every((z) => /Video/.test(z)), nurVideo.join(' | ').slice(0, 120));
+    await page.locator('[data-testid="speicher-filter-alle"]').click();
+    await bild(page, 'web-10-speicher-chatfilter');
+    await page.locator('[data-testid="speicher-filter-chat-weg"]').click();
+    await page.waitForTimeout(300);
     // Endgültig löschen
     page.once('dialog', (d) => d.accept());
     const weg = page.waitForResponse((r) => r.url().includes('/api/speicher/endgueltig'), { timeout: 30000 }).catch(() => null);
@@ -392,6 +438,10 @@ async function chatOeffnen(page, chatId) {
     await oeffne(page, 'Herunterladen durch andere');
     const sichtText = await page.locator('.sheet').last().innerText();
     pruefe('Blatt erklärt: andere Personen, nicht eigener Download, Bildschirmfotos', /andere Personen/.test(sichtText) && /automatischen Download/.test(sichtText) && /Bildschirmfotos/.test(sichtText), sichtText.slice(0, 160));
+    pruefe('Blatt verspricht keinen Kopierschutz (R1)', /kein vollständiger Kopierschutz|Ein vollständiger Kopierschutz ist das nicht/.test(sichtText) && !/lehnt den Weg/.test(sichtText));
+    // R1/8: Fehler bei der Erlaubnisfrage → nein (fail closed).
+    const erl = await page.evaluate(async () => (await (await fetch('/api/download-erlaubt/keine-uuid')).json()));
+    pruefe('Download-Erlaubnis bei Fehler: nein', erl?.erlaubt === false, JSON.stringify(erl));
     await bild(page, 'web-10-download-erlaubnis');
     await blattZu(page);
 
@@ -422,6 +472,13 @@ async function chatOeffnen(page, chatId) {
     }
     await frage(`delete from public.user_settings where user_id = ${sql(p.id)} and schluessel in (${SCHLUESSEL.map(sql).join(',')});`).catch(() => {});
     if (chatId) await frage(`delete from public.chats where id = ${sql(chatId)} and name = 'Prüflauf E16-10';`).catch(() => {});
+    // Zweiter Durchgang: was noch liegt (z. B. Speicher kurz nicht erreichbar), erneut löschen.
+    const liegt = await frage(`select pfad from public.medien_objekte where pfad in (${pfade.map((x) => sql(x.pfad)).join(',') || "''"})`).catch(() => []);
+    for (const { pfad } of liegt || []) {
+      const x = pfade.find((y) => y.pfad === pfad);
+      const r = await api('/api/medien/loeschen', x.konto, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pfad }) }).catch((e) => ({ body: { error: e.message } }));
+      if (!r.body?.ok) console.log('  Rest nicht löschbar: ' + pfad + ' — ' + (r.body?.error || r.status));
+    }
     const rest = await frage(`select count(*)::int as n from public.medien_objekte where pfad in (${pfade.map((x) => sql(x.pfad)).join(',') || "''"})`).catch(() => null);
     console.log(`\n  Aufgeräumt: ${nachrichten.length} Nachrichten, Restdateien ${rest?.[0]?.n ?? '?'}`);
   }

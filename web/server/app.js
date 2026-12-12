@@ -1927,11 +1927,12 @@ app.post('/api/praesenz', route(async (req) => {
  * nicht.
  */
 app.get('/api/download-erlaubt/:userId', route(async (req) => {
-  const { data } = await req.db.rpc('darf_herunterladen', {
+  const { data, error } = await req.db.rpc('darf_herunterladen', {
     inhaber: req.params.userId,
     wer: req.nutzerId,
   });
-  return { ok: true, erlaubt: data !== false };
+  // E16-10, Gegenprüfung R1: im Zweifel nein (Fehler, null) — wie die App (aktionen.ts).
+  return { ok: true, erlaubt: !error && data === true };
 }));
 
 /*

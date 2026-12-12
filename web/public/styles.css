@@ -6000,3 +6000,9 @@ body:has(.erstellseite) .toast { bottom: calc(84px + env(safe-area-inset-bottom,
 .msg__anhangZurueckLaden { display: inline-flex; align-items: center; gap: 4px; color: var(--brand); font-weight: 600; font-size: 0.8125rem; }
 .msg__anhangZurueckLaden svg { width: 15px; height: 15px; color: var(--brand); }
 .msg__anhangZurueckGrund { font-size: 0.75rem; color: var(--text-3); text-align: center; }
+/* E16-10 Gegenprüfung R1: Speicher gezielt filtern */
+.einst-chips { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 16px 8px; }
+.einst-chip { padding: 6px 12px; border-radius: 999px; border: 1px solid var(--border); background: transparent; color: var(--text); font: inherit; font-size: 14px; cursor: pointer; }
+.einst-chip.is-on { background: var(--brand); border-color: var(--brand); color: #fff; font-weight: 600; }
+.einst-gewaehlt { background: var(--brand-soft, rgba(124, 92, 255, 0.12)); }
+button.item.einst-zeile[data-speicher-chat] { width: 100%; text-align: left; }

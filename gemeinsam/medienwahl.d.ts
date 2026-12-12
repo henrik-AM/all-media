@@ -1,5 +1,5 @@
 export type MedienArt = 'foto' | 'video';
-export type NetzArt = 'wlan' | 'mobil' | 'offline' | 'unbekannt';
+export type NetzArt = 'wlan' | 'mobil' | 'offline' | 'unbekannt' | 'pruefen';
 export type Werte = Record<string, string> | null | undefined;
 export interface Qualitaet {
   bildKante: number | null;

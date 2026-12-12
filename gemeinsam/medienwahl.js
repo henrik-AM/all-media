@@ -58,7 +58,8 @@
     'Wer Roamingkosten vermeiden will, wählt „Nur im WLAN“.';
   const NETZ_HINWEIS_WEB =
     'Die Website erfährt das Netz nur, wenn der Browser es meldet (meist Chrome auf Android). ' +
-    'Sonst gilt hier WLAN.';
+    'Sonst gilt hier WLAN — „Nur im WLAN“ schützt dann nicht. Wer im Browser unterwegs oder im Ausland ' +
+    'Daten sparen will, wählt „Nie“: dann lädt nur, was du antippst.';
 
   const DATENSPAREN_INFO =
     'Spart mobile Daten auf diesem Konto: Videos im Feed starten erst, wenn du tippst, ' +
@@ -94,7 +95,9 @@
   const DOWNLOAD_ERLAUBNIS_INFO =
     'Wer deine Beiträge und Storys über „Herunterladen“ auf sein Gerät speichern darf. ' +
     'Das betrifft andere Personen — nicht, was dein eigenes Gerät lädt (dafür: Speicher → Automatischer Download). ' +
-    'Bildschirmfotos kann keine App verhindern; die Einstellung entfernt den Knopf und lehnt den Weg über All Media ab.';
+    'Ist es aus, zeigt All Media anderen keinen Knopf „Herunterladen“ bzw. „Sichern“. ' +
+    'Ein vollständiger Kopierschutz ist das nicht: Was jemand ansehen kann, lässt sich mit Bildschirmfotos ' +
+    'oder Bildschirmaufnahmen festhalten — das kann keine App verhindern.';
 
   function wahl(werte, art) {
     const a = ARTEN[art];
@@ -143,10 +146,15 @@
     const w = wahl(werte, medienArt);
     if (w === NIE) return { laden: false, grund: `Automatischer Download für ${a.titel}: Nie` };
     if (netzArt === 'offline') return { laden: false, grund: 'Keine Verbindung' };
+    // Netz noch nicht erkannt (App-Start): erst warten, nicht vorsorglich laden (Gegenprüfung R1).
+    if (netzArt === 'pruefen') return { laden: false, grund: 'Netz wird geprüft …' };
     if (netzArt !== 'mobil') return { laden: true, grund: '' };
     if (w === WLAN) return { laden: false, grund: `${a.titel} laden im Mobilfunk erst auf Tippen` };
     if (datensparen) return { laden: false, grund: 'Datensparmodus: im Mobilfunk erst auf Tippen' };
     const g = grenzeBytes(werte);
+    // Bei einer Grenze lädt nur, was nachweislich darunter liegt. Unbekannte
+    // Größe (alte Datei, Fehler) heißt: erst auf Tippen (Gegenprüfung R1).
+    if (g !== Infinity && !(typeof bytes === 'number' && bytes >= 0)) return { laden: false, grund: 'Größe unbekannt — im Mobilfunk erst auf Tippen' };
     if (Number(bytes) > g) return { laden: false, grund: `Größer als ${groesse(g)} — im Mobilfunk erst auf Tippen` };
     return { laden: true, grund: '' };
   }

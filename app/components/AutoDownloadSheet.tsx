@@ -18,6 +18,7 @@ const NETZ_TEXT: Record<Medienwahl.NetzArt, string> = {
   wlan: 'WLAN',
   mobil: 'Mobilfunk',
   offline: 'keine Verbindung',
+  pruefen: 'wird geprüft …',
   unbekannt: 'nicht erkennbar — gilt wie WLAN',
 };
 

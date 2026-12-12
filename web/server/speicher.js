@@ -21,7 +21,7 @@
 const Bunny = require('./bunny');
 const Medienwahl = require('../../gemeinsam/medienwahl');
 
-const SUPABASE_FORM = /\/storage\/v1\/object\/(?:public|sign)\/media\/(.+)$/;
+const SUPABASE_FORM = /^\/storage\/v1\/object\/(?:public|sign)\/media\/(.+)$/;
 
 function dienstClient() {
   if (!process.env.SUPABASE_SERVICE_ROLE_KEY) return null;
@@ -37,7 +37,9 @@ function pfadVonAdresse(adresse) {
   try { u = new URL(adresse); } catch { return null; }
   let roh = null;
   const treffer = u.pathname.match(SUPABASE_FORM);
-  if (treffer) roh = treffer[1];
+  let supabaseUrsprung = null;
+  try { supabaseUrsprung = new URL(require('./supabase').supabaseUrl).origin; } catch { /* ohne Konfiguration keine Supabase-Form */ }
+  if (treffer && u.origin === supabaseUrsprung) roh = treffer[1];
   else {
     const konfig = Bunny.konfigurationAus();
     if (konfig.ok) {
@@ -65,6 +67,18 @@ async function bytesJePfad(dienst, pfade) {
   return karte;
 }
 
+/** Welche dieser Pfade darf die Person lesen? (`medien_leseliste`, ihre Sitzung) */
+async function lesbarePfade(client, pfade) {
+  const lesbar = new Set();
+  const liste = [...new Set(pfade)];
+  for (let i = 0; i < liste.length; i += 300) {
+    const { data, error } = await client.rpc('medien_leseliste', { p_pfade: liste.slice(i, i + 300) });
+    if (error) throw new Error('Leserechte konnten nicht geprüft werden.');
+    for (const z of data || []) if (z && z.pfad) lesbar.add(z.pfad);
+  }
+  return lesbar;
+}
+
 /**
  * Größen für angezeigte Adressen. Nur Pfade, die `medien_leseliste` unter
  * der Sitzung des Aufrufers freigibt, bekommen eine Zahl; alle anderen null.
@@ -76,19 +90,16 @@ async function groessen(client, adressen) {
   if (!dienst) return { ok: false, error: 'Der Medienspeicher ist derzeit nicht vollständig eingerichtet.' };
   const pfadJeAdresse = new Map();
   for (const a of adressen) {
+    if (typeof a !== 'string') continue;
     const p = pfadVonAdresse(a);
     if (p) pfadJeAdresse.set(a, p);
   }
-  const pfade = [...new Set(pfadJeAdresse.values())];
-  const lesbar = new Set();
-  for (let i = 0; i < pfade.length; i += 300) {
-    const { data, error } = await client.rpc('medien_leseliste', { p_pfade: pfade.slice(i, i + 300) });
-    if (error) return { ok: false, error: 'Größen konnten nicht geprüft werden.' };
-    for (const z of data || []) if (z && z.pfad) lesbar.add(z.pfad);
-  }
+  let lesbar;
+  try { lesbar = await lesbarePfade(client, [...pfadJeAdresse.values()]); } catch { return { ok: false, error: 'Größen konnten nicht geprüft werden.' }; }
   const bytes = await bytesJePfad(dienst, [...lesbar]);
   const ergebnis = {};
   for (const a of adressen) {
+    if (typeof a !== 'string') continue;
     const p = pfadJeAdresse.get(a);
     ergebnis[a] = p && lesbar.has(p) && bytes.has(p) ? bytes.get(p).bytes : null;
   }
@@ -123,48 +134,96 @@ async function uebersicht(client, nutzerId) {
     gesamt += Number(z.bytes) || 0;
   }
 
-  // 2. Medien in den eigenen Chats — gelesen mit der Sitzung der Person (RLS).
+  // 2. Medien in den eigenen Chats und Unterthemen — gelesen mit der Sitzung
+  //    der Person (RLS), danach nur, was medien_leseliste freigibt (Gegenprüfung R1).
+  const GRENZE = 3000;
   const { data: zeilen, error } = await client
     .from('messages')
     .select('id, chat_id, sender_id, media_url, media_type, created_at')
     .not('media_url', 'is', null)
     .is('deleted_at', null)
     .order('created_at', { ascending: false })
-    .limit(3000);
+    .limit(GRENZE);
   if (error) throw error;
-  const mitPfad = (zeilen || []).map((z) => ({ ...z, pfad: Medien.pfadAus(z.media_url) })).filter((z) => z.pfad);
-  const bytes = await bytesJePfad(dienst, mitPfad.map((z) => z.pfad));
+  let kanalZeilen = [];
+  const { data: mitglied } = await client.from('community_members').select('community_id').eq('user_id', nutzerId);
+  const gemeinschaften = (mitglied || []).map((m) => m.community_id).filter(Boolean);
+  if (gemeinschaften.length) {
+    const { data: kanaele } = await client.from('community_channels').select('id').in('community_id', gemeinschaften.slice(0, 200));
+    const kanalIds = (kanaele || []).map((k) => k.id);
+    if (kanalIds.length) {
+      const { data: kz, error: kf } = await client
+        .from('community_channel_messages')
+        .select('id, channel_id, sender_id, media_url, media_type, created_at')
+        .in('channel_id', kanalIds.slice(0, 300))
+        .not('media_url', 'is', null)
+        .order('created_at', { ascending: false })
+        .limit(GRENZE);
+      if (kf) throw kf;
+      kanalZeilen = kz || [];
+    }
+  }
+  const alle = [
+    ...(zeilen || []).map((z) => ({ ...z, quelle: 'chat', ort: z.chat_id })),
+    ...kanalZeilen.map((z) => ({ ...z, quelle: 'kanal', ort: z.channel_id })),
+  ].map((z) => ({ ...z, pfad: Medien.pfadAus(z.media_url) })).filter((z) => z.pfad);
+  const lesbar = await lesbarePfade(client, alle.map((z) => z.pfad));
+  const sichtbar = alle.filter((z) => lesbar.has(z.pfad));
+  const bytes = await bytesJePfad(dienst, sichtbar.map((z) => z.pfad));
   const chats = new Map();
-  const gross = [];
+  const dateien = [];
   let ohneGroesse = 0;
-  for (const z of mitPfad) {
+  for (const z of sichtbar) {
     const info = bytes.get(z.pfad);
-    const c = chats.get(z.chat_id) || { chatId: z.chat_id, anzahl: 0, bytes: 0, eigeneBytes: 0, fotos: 0, videos: 0 };
+    const c = chats.get(z.ort) || { chatId: z.ort, quelle: z.quelle, anzahl: 0, bytes: 0, eigeneBytes: 0, fotos: 0, videos: 0, _pfade: new Set() };
+    // Dieselbe Datei (weitergeleitet) zählt je Chat nur einmal.
+    if (c._pfade.has(z.pfad)) continue;
+    c._pfade.add(z.pfad);
     c.anzahl++;
     const art = Medienwahl.art(z.media_type, z.media_url) || 'foto';
     if (art === 'video') c.videos++; else c.fotos++;
     if (info) {
       c.bytes += info.bytes;
       if (z.sender_id === nutzerId) c.eigeneBytes += info.bytes;
-      if (info.bytes >= Medienwahl.GROSS_AB) {
-        gross.push({ nachrichtId: z.id, chatId: z.chat_id, eigen: z.sender_id === nutzerId, art, bytes: info.bytes, wann: z.created_at, adresse: z.media_url });
-      }
+      const eigen = z.sender_id === nutzerId;
+      dateien.push({ nachrichtId: z.id, chatId: z.ort, quelle: z.quelle, eigen, loeschbar: eigen && z.quelle === 'chat', art, bytes: info.bytes, wann: z.created_at, adresse: z.media_url });
     } else ohneGroesse++;
-    chats.set(z.chat_id, c);
+    chats.set(z.ort, c);
   }
-  gross.sort((a, b) => b.bytes - a.bytes);
-  const grosseListe = gross.slice(0, 40);
-  // Vorschau nur für diese höchstens 40 Dateien unterschreiben (Lesbarkeit prüft Supabase erneut).
-  const signiert = await Medien.signiereMedien(client, grosseListe.map((g) => g.adresse));
-  grosseListe.forEach((g, i) => { g.anzeige = signiert?.[i] || null; delete g.adresse; });
+  dateien.sort((a, b) => b.bytes - a.bytes);
+  const liste = dateien.slice(0, 200);
+
+  // 3. Eigene Chat-Uploads, die nirgends mehr stecken (z. B. nach einem
+  //    abgebrochenen endgültigen Löschen) — zum erneuten Löschen anbieten.
+  //    Was in einer lesbaren Nachricht steckt, ist sicher noch verwendet;
+  //    den Rest prüft medium_loeschrecht (stabil, ohne Nebenwirkung).
+  const verwendet = new Set(alle.map((z) => z.pfad));
+  const kandidaten = eigene
+    .filter((z) => String(z.pfad).startsWith('messages/') && !verwendet.has(z.pfad))
+    .sort((a, b) => (Number(b.bytes) || 0) - (Number(a.bytes) || 0))
+    .slice(0, 40);
+  const unbenutzt = [];
+  for (const z of kandidaten) {
+    const { data: frei, error: fe } = await client.rpc('medium_loeschrecht', { p_pfad: z.pfad });
+    if (!fe && frei) unbenutzt.push({ pfad: z.pfad, bytes: Number(z.bytes) || 0, art: String(z.typ).startsWith('video/') ? 'video' : 'foto' });
+  }
+
+  // Vorschau nur für Fotos der Liste unterschreiben (Lesbarkeit prüft Supabase erneut).
+  const fotos = liste.filter((d) => d.art === 'foto');
+  const signiert = await Medien.signiereMedien(client, fotos.map((d) => d.adresse));
+  fotos.forEach((d, i) => { d.anzeige = signiert?.[i] || null; });
+  liste.forEach((d) => { if (!('anzeige' in d)) d.anzeige = null; delete d.adresse; });
 
   return {
     ok: true,
     stand: new Date().toISOString(),
     eigene: { anzahl: eigene.length, bytes: gesamt, bereiche: [...bereiche.values()].sort((a, b) => b.bytes - a.bytes), arten },
-    chats: [...chats.values()].sort((a, b) => b.bytes - a.bytes),
-    gross: grosseListe,
+    chats: [...chats.values()].map(({ _pfade, ...c }) => c).sort((a, b) => b.bytes - a.bytes),
+    dateien: liste,
+    gross: liste.filter((d) => d.bytes >= Medienwahl.GROSS_AB).slice(0, 40),
+    unbenutzt,
     ohneGroesse,
+    begrenzt: (zeilen || []).length >= GRENZE || kanalZeilen.length >= GRENZE,
     grossAb: Medienwahl.GROSS_AB,
   };
 }
@@ -196,17 +255,28 @@ async function endgueltig(client, nutzerId, nachrichtId) {
     })
     .eq('id', nachrichtId)
     .eq('sender_id', nutzerId)
+    .eq('media_url', zeile.media_url)
+    .is('deleted_at', null)
     .select('id');
   if (fehler) throw fehler;
   if (!weg || weg.length !== 1) return { ok: false, error: 'Die Nachricht ließ sich nicht löschen.' };
   let dateiGeloescht = false;
   let hinweis = '';
+  let erneut = null;
   if (pfad) {
     const r = await Medien.loeschen(client, nutzerId, pfad);
     dateiGeloescht = !!r?.ok;
-    if (!dateiGeloescht) hinweis = 'Die Datei bleibt gespeichert, weil sie noch an anderer Stelle verwendet wird (z. B. weitergeleitet).';
+    if (!dateiGeloescht) {
+      // Warum nicht? Ist die Datei frei, war es ein technischer Fehler: dann
+      // erneut anbieten (taucht auch unter „Nicht mehr verwendet“ auf).
+      const { data: frei } = await client.rpc('medium_loeschrecht', { p_pfad: pfad });
+      if (frei) {
+        erneut = pfad;
+        hinweis = 'Die Nachricht ist gelöscht, die Datei noch nicht: ' + (r?.error || 'Fehler beim Speicher') + ' Unter „Nicht mehr verwendet“ erneut löschen.';
+      } else hinweis = 'Die Nachricht ist gelöscht. Die Datei bleibt, weil sie noch an anderer Stelle steckt (z. B. weitergeleitet).';
+    }
   }
-  return { ok: true, dateiGeloescht, hinweis };
+  return { ok: true, dateiGeloescht, hinweis, erneut };
 }
 
-module.exports = { groessen, uebersicht, endgueltig, pfadVonAdresse };
+module.exports = { groessen, uebersicht, endgueltig, pfadVonAdresse, lesbarePfade };

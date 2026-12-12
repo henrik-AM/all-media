@@ -59,9 +59,14 @@ export async function bildVorbereiten(uri: string): Promise<string> {
   }
 }
 
-/** Netz des Geräts als 'wlan' | 'mobil' | 'offline' | 'unbekannt'. */
+/**
+ * Netz des Geräts als 'wlan' | 'mobil' | 'offline' | 'unbekannt' — und
+ * 'pruefen', solange expo-network noch nichts gemeldet hat. Vorher lud ein
+ * Anhang beim Öffnen sofort „wie im WLAN“ (Gegenprüfung R1).
+ */
 export function useNetz(): Medienwahl.NetzArt {
   const stand = useNetworkState();
+  if (stand.type === undefined && stand.isConnected === undefined) return 'pruefen';
   if (stand.isConnected === false && stand.type === 'NONE') return 'offline';
   return Medienwahl.netz(stand.type);
 }
@@ -69,6 +74,7 @@ export function useNetz(): Medienwahl.NetzArt {
 /* Größen je angezeigter Adresse: undefined = noch nicht gefragt, null = unbekannt. */
 const groessen = new Map<string, number | null>();
 const offen = new Set<string>();
+const versuche = new Map<string, number>();
 const hoerer = new Set<() => void>();
 let zeitgeber: ReturnType<typeof setTimeout> | null = null;
 
@@ -83,7 +89,14 @@ function abholen(client: SupabaseClient) {
       const r = await medienAnfrage(client, '/api/medien/groessen', { adressen: liste });
       for (const a of liste) groessen.set(a, typeof r.groessen?.[a] === 'number' ? r.groessen[a] : null);
     } catch {
-      for (const a of liste) groessen.set(a, null);
+      // Vorübergehender Fehler: bis zu zwei weitere Versuche, danach „unbekannt“
+      // (im Mobilfunk mit Grenze heißt das: erst auf Tippen).
+      for (const a of liste) {
+        const n = (versuche.get(a) ?? 0) + 1;
+        versuche.set(a, n);
+        if (n >= 3) groessen.set(a, null);
+        else setTimeout(() => { if (!groessen.has(a)) { offen.add(a); abholen(client); } }, 10000 * n);
+      }
     }
     hoerer.forEach((h) => h());
     if (offen.size) abholen(client);

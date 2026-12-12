@@ -814,9 +814,10 @@ export const ChatDetailScreen = ({
     if (!p || anhangFrei[id]) return null;
     const bytes = anhangGroessen.get(p.adresse);
     const e = Medienwahl.entscheiden({ art: p.art, netz: netzArt, bytes, werte: einstellungen, datensparen });
-    // Im Mobilfunk mit Größengrenze erst laden, wenn die Größe bekannt ist.
-    const wartet = e.laden && netzArt === 'mobil' && bytes === undefined && Medienwahl.grenzeBytes(einstellungen) !== Infinity;
-    return e.laden && !wartet ? null : { grund: e.grund || 'Größe wird geprüft …', bytes, art: p.art };
+    if (e.laden) return null;
+    // Im Mobilfunk mit Größengrenze: solange die Größe noch abgefragt wird, das sagen.
+    const fragt = bytes === undefined && netzArt === 'mobil' && /unbekannt/.test(e.grund);
+    return { grund: fragt ? 'Größe wird geprüft …' : e.grund, bytes, art: p.art };
   };
 
   const renderMessage = ({ item, index }: { item: Message; index: number }) => {

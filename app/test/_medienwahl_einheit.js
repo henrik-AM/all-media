@@ -51,7 +51,11 @@ pruefe('Grenze 15 MB im Mobilfunk', !e({ art: 'foto', netz: 'mobil', bytes: 16 *
 pruefe('Grenze 5 MB wählbar', !e({ art: 'video', netz: 'mobil', bytes: 6 * MB, werte: { autoDownloadVideos: M.IMMER, autoDownloadGrenze: 'Bis 5 MB' } }).laden);
 pruefe('Ohne Grenze', e({ art: 'video', netz: 'mobil', bytes: 49 * MB, werte: { autoDownloadVideos: M.IMMER, autoDownloadGrenze: 'Ohne Grenze' } }).laden);
 pruefe('Grenze gilt im WLAN nicht', e({ art: 'video', netz: 'wlan', bytes: 49 * MB }).laden);
-pruefe('unbekannte Größe: keine Grenze', e({ art: 'foto', netz: 'mobil' }).laden);
+pruefe('unbekannte Größe im Mobilfunk mit Grenze: erst auf Tippen (R1)', !e({ art: 'foto', netz: 'mobil' }).laden && /unbekannt/.test(e({ art: 'foto', netz: 'mobil', bytes: null }).grund));
+pruefe('unbekannte Größe, „Ohne Grenze“: lädt', e({ art: 'foto', netz: 'mobil', werte: { autoDownloadGrenze: 'Ohne Grenze' } }).laden);
+pruefe('bekannte Größe unter Grenze: lädt', e({ art: 'foto', netz: 'mobil', bytes: 3 * MB }).laden);
+pruefe('Netz wird noch geprüft: nicht laden (R1)', !e({ art: 'foto', netz: 'pruefen' }).laden);
+pruefe('Netz geprüft, eigene Medien laden trotzdem', e({ art: 'foto', netz: 'pruefen', eigen: true }).laden);
 pruefe('andere Anhänge laden wie bisher', e({ art: null, netz: 'mobil', werte: { autoDownloadFotos: M.NIE } }).laden);
 
 console.log('4. Medienart');
