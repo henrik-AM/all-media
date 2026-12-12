@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '../../components/AppText';
 import { Druck } from '../../components/Druck';
@@ -11,11 +11,15 @@ import { SearchBar } from '../../components/SearchBar';
 import { useFarbthema, colors, radius, spacing, themenStyles, typography } from '../../constants/design';
 import { useDaten } from '../../contexts/DatenContext';
 import { ExplorerZiel } from './ExplorerScreen';
+import { useSupabase } from '../../contexts/SupabaseContext';
 import { useProfil } from '../../contexts/ProfilContext';
 import { useKachelHoehe } from '../../lib/raster';
 import { nachInteresse, VORSCHAU } from '../../lib/interesse';
 
+const Profilglocke = require('../../../gemeinsam/profilglocke') as typeof import('../../../gemeinsam/profilglocke');
+
 interface Props {
+  profilglockenSuchen?: boolean;
   profilZurueck?: () => void;
   onOpenProfile: (userId: string) => void;
   /** Oeffnet die Seite zu einem Hashtag, Standort oder Sound. */
@@ -93,12 +97,46 @@ const Row = ({
  * Prototyp-Frame "Video - Suche": Explorer mit den Abschnitten Reels,
  * Querformat, Beiträge, Profile, Hashtags, Standorte und Sounds.
  */
-export const VideoSearchScreen = ({ onOpenProfile, onOpenExplorer, onOpenEintrag, onNotice, profilZurueck }: Props) => {
+export const VideoSearchScreen = ({ onOpenProfile, onOpenExplorer, onOpenEintrag, onNotice, profilZurueck, profilglockenSuchen }: Props) => {
   useFarbthema();
   const { hashtags: alleHashtags, places: alleOrte, posts: alleBeitraege, sounds: alleSounds, users: alleNutzer, videos: alleVideos } = useDaten();
   const kachelHoehe = useKachelHoehe();
   // Eigene Aufnahmen sollen auch ueber die Suche zu finden sein.
   const { clips, eigeneBeitraege, eigeneVideos, folgtPerson } = useProfil();
+  const { supabase } = useSupabase();
+  const { ichId } = useDaten();
+  const [glocken, setGlocken] = useState<string[] | null>(null);
+  const [glockenFehler, setGlockenFehler] = useState('');
+  const [glockenAbruf, setGlockenAbruf] = useState(0);
+  const glockeLaeuft = useRef(new Set<string>());
+  useEffect(() => {
+    if (!profilglockenSuchen || !supabase || !ichId) return;
+    let aktiv = true;
+    setGlocken(null);
+    setGlockenFehler('');
+    Profilglocke.laden(supabase, ichId).then((ids) => {
+      if (aktiv) setGlocken(ids);
+    }).catch(() => {
+      if (aktiv) setGlockenFehler('Die Profilglocken konnten nicht geladen werden.');
+    });
+    return () => { aktiv = false; };
+  }, [profilglockenSuchen, supabase, ichId, glockenAbruf]);
+
+  const glockeUmschalten = async (id: string) => {
+    if (!supabase || !ichId || !glocken || glockeLaeuft.current.has(id)) return;
+    const an = !glocken.includes(id);
+    glockeLaeuft.current.add(id);
+    setGlockenFehler('');
+    try {
+      await Profilglocke.setzen(supabase, ichId, id, an);
+      setGlocken((stand) => an ? [...(stand ?? []), id] : stand?.filter((ziel) => ziel !== id) ?? []);
+    } catch {
+      setGlockenFehler('Die Glocke konnte nicht geändert werden.');
+    } finally {
+      glockeLaeuft.current.delete(id);
+    }
+  };
+
   const [query, setQuery] = useState('');
   const filterArt = profilZurueck ? 'people' : 'alle';
 
@@ -181,6 +219,12 @@ export const VideoSearchScreen = ({ onOpenProfile, onOpenExplorer, onOpenEintrag
             <Text style={styles.profilTitel} accessibilityRole="header">Profile</Text>
           </View>
         )}
+        {!!glockenFehler && <Text accessibilityRole="alert" style={styles.rowSub}>{glockenFehler}</Text>}
+        {profilglockenSuchen && !glocken && !!glockenFehler && (
+          <Druck onPress={() => setGlockenAbruf((n) => n + 1)} style={styles.glocke}>
+            <Text style={styles.glockeText}>Erneut versuchen</Text>
+          </Druck>
+        )}
         <SearchBar
           value={query}
           onChangeText={setQuery}
@@ -246,17 +290,27 @@ export const VideoSearchScreen = ({ onOpenProfile, onOpenExplorer, onOpenEintrag
           )}
 
           {result.people.length > 0 && (
-            <Section title="Profile" onTitlePress={() => onOpenExplorer({ art: 'profile', wert: '', suche: query })}>
-              {result.people.map((u) => (
-                <Druck key={u.id} style={styles.row} onPress={() => onOpenProfile(u.id)}>
-                  {/* Kasten 11.1: Ring in der Suche; das Bild öffnet die Story. */}
-                  <StoryAvatar id={u.id} name={u.name} size={48} bereich="videos" onPressOhneStory={() => onOpenProfile(u.id)} />
-                  <View style={styles.rowText}>
-                    <Text style={styles.rowTitle}>{u.name}</Text>
-                    <Text style={styles.rowSub}>{u.handle}</Text>
+            <Section title="Profile" onTitlePress={profilZurueck ? undefined : () => onOpenExplorer({ art: 'profile', wert: '', suche: query })}>
+              {result.people.map((u) => {
+                const label = glocken?.includes(u.id) ? 'Glocke deaktivieren' : 'Glocke aktivieren';
+                return (
+                  <View key={u.id} style={styles.profilTreffer}>
+                    <Druck style={styles.profilTrefferName} onPress={() => onOpenProfile(u.id)}>
+                      <StoryAvatar id={u.id} name={u.name} size={48} bereich="videos" onPressOhneStory={() => onOpenProfile(u.id)} />
+                      <View style={styles.rowText}>
+                        <Text style={styles.rowTitle}>{u.name}</Text>
+                        <Text style={styles.rowSub}>{u.handle}</Text>
+                      </View>
+                    </Druck>
+                    {profilglockenSuchen && glocken && (
+                      <Druck style={styles.glocke} accessibilityRole="button"
+                        accessibilityLabel={`${label}: ${u.name}`} onPress={() => void glockeUmschalten(u.id)}>
+                        <Text style={styles.glockeText}>{label}</Text>
+                      </Druck>
+                    )}
                   </View>
-                </Druck>
-              ))}
+                );
+              })}
             </Section>
           )}
 
@@ -313,6 +367,10 @@ export const VideoSearchScreen = ({ onOpenProfile, onOpenExplorer, onOpenEintrag
 const styles = themenStyles((colors) => ({
   screen: { flex: 1, backgroundColor: colors.surface },
   head: { paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.sm },
+  profilTreffer: { marginHorizontal: spacing.lg, paddingVertical: spacing.xs, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm },
+  profilTrefferName: { minWidth: 140, flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  glocke: { minHeight: 44, justifyContent: 'center', paddingHorizontal: spacing.md, borderRadius: radius.md, backgroundColor: colors.brandSoft },
+  glockeText: { ...typography.preview, color: colors.brand },
   profilKopf: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.sm },
   profilZurueck: { minWidth: 44, minHeight: 44, justifyContent: 'center' },
   profilTitel: { ...typography.h2, color: colors.text },

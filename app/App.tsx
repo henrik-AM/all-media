@@ -2619,6 +2619,7 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
       if (sub === 'search')
         return (
           <VideoSearchScreen
+            profilglockenSuchen={profilSucheVon === 'glocke'}
             profilZurueck={profilSucheVon ? () => {
               setProfilListeZurueck(profilSucheVon);
               setProfilSucheVon(null);

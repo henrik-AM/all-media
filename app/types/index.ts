@@ -618,6 +618,7 @@ export type MitteilungArt =
   // Einstellungsfeedback 11.26, Kasten 6.7 (E16-6): Folgeanfrage an ein privates Profil (Schema 150).
   | 'folge_anfrage'
   | 'folge_ok'
+  | 'profil_beitrag'
   | 'instant';
 
 export type MitteilungsBereich = 'videos' | 'communities';

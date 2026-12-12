@@ -6016,3 +6016,8 @@ button.item.einst-zeile[data-speicher-chat] { width: 100%; text-align: left; }
 .einst-profilzeile small { color: var(--text-3); }
 .einst-profilzeile__aktionen { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
 .einst-profilzeile__aktionen .prof__btn { min-height: 44px; }
+
+.exp__profiltreffer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.exp__profiltreffer .exp__row { flex: 1 1 160px; }
+.exp__profiltreffer .prof__btn { min-height: 44px; margin: 4px; }
+.einst-profilfehler:not(:empty) { padding: 12px 16px; color: var(--danger); }

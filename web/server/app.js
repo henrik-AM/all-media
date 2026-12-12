@@ -1765,6 +1765,29 @@ app.get('/api/kontoanalysen', route(async (req) => {
   return data;
 }));
 
+const Profilglocke = require('../../gemeinsam/profilglocke');
+
+app.get('/api/profilglocken', route(async (req) => {
+  const ids = await Profilglocke.laden(req.db, req.nutzerId);
+  const personen = await supabaseApi.ladePersonenKurz(req.db, req.nutzerId, ids);
+  return { ok: true, ids, personen };
+}));
+
+app.post('/api/profilglocken/:id', route(async (req, res) => {
+  const id = req.params.id.toLowerCase();
+  if (!UUID_MUSTER.test(id) || id === req.nutzerId || typeof req.body?.an !== 'boolean') {
+    return res.status(400).json({ ok: false, error: 'Wähle ein anderes Profil.' });
+  }
+  await Profilglocke.setzen(req.db, req.nutzerId, id, req.body.an);
+  return { ok: true };
+}));
+
+app.get('/api/inhalts-insights', route(async (req) => {
+  const { data, error } = await req.db.rpc('meine_inhalts_insights');
+  if (error) throw error;
+  return { ok: true, insights: data };
+}));
+
 app.get('/api/statistik', route(async (req) => ({
   ok: true,
   statistik: await supabaseApi.ladeStatistik(req.db, req.nutzerId),
@@ -3892,6 +3915,7 @@ function mitteilungText(m, namen, communityNamen, kanalCommunity = new Map()) {
   return {
     like: `${name} gefällt dein ${GEGENSTAND[m.ziel?.art] || 'Beitrag'}.`,
     follow: `${name} folgt dir jetzt.`,
+    profil_beitrag: `${name} hat ${m.ziel?.art === 'post' ? 'einen neuen Beitrag' : 'ein neues Video'} veröffentlicht.`,
     // Nachtrag 4.3d (Schema 92): Ziel 'comment' = Antwort auf einen Kommentar.
     comment: m.ziel?.art === 'comment' ? Kommentar.mitteilungAntwort(name) : `${name} hat deinen Beitrag kommentiert.`,
     repost: `${name} hat dein Video repostet.`,

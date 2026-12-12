@@ -11687,10 +11687,9 @@ function einstellungsListe(art) {
     };
   }
   if (art === 'glocke') {
-    const mit = state.posts.filter((p) => p.notify);
     return {
-      leer: 'Du hast bei keinem Profil die Glocke angeschaltet.',
-      zeilen: mit.map((p) => ({ text: user(p.userId).name, neben: 'Glocke an' })),
+      leer: 'Wird geladen …',
+      zeilen: [],
     };
   }
   /*
@@ -11783,7 +11782,7 @@ function listenZeilenHtml(zeilen, leer) {
                         <strong>${esc(z.text)}</strong>
                         <small>${esc(z.neben || '')}</small>
                         <div class="einst-profilzeile__aktionen">
-                          <button class="prof__btn" data-profil-entfolgen="${esc(z.profilId)}"
+                          <button class="prof__btn" data-profil-aktion="${esc(z.profilId)}"
                             aria-label="${esc(z.profilAktion + ': ' + z.text)}">${esc(z.profilAktion)}</button>
                           <button class="prof__btn" data-profil-nachricht="${esc(z.profilId)}"
                             aria-label="Nachricht: ${esc(z.text)}">Nachricht</button>
@@ -11812,19 +11811,55 @@ function listenZeilenHtml(zeilen, leer) {
          
   );
 }
+async function profilglockenHolen() {
+  const konto = window.Anmeldung?.nutzer?.()?.id;
+  const antwort = await fetch('/api/profilglocken').then((r) => r.json()).catch(() => null);
+  if (!antwort?.ok || window.Anmeldung?.nutzer?.()?.id !== konto) return null;
+  return antwort;
+}
+
+async function profilglockenListeLaden(liste, close) {
+  const stand = await profilglockenHolen();
+  if (!liste.isConnected) return;
+  if (!stand) {
+    liste.innerHTML = '<div class="sheet__hint" role="alert">Die Profilglocken konnten nicht geladen werden.</div><button class="prof__btn" data-glocke-neu>Erneut versuchen</button>';
+    liste.querySelector('[data-glocke-neu]').onclick = () => profilglockenListeLaden(liste, close);
+    return;
+  }
+  const zeilen = stand.ids.map((id) => ({
+    text: stand.personen[id]?.name || 'Profil',
+    neben: stand.personen[id]?.handle,
+    profilId: id,
+    profilAktion: 'Glocke deaktivieren',
+  }));
+  liste.innerHTML = '<div class="einst-profilfehler" role="alert" data-glocke-fehler></div>'
+    + listenZeilenHtml(zeilen, 'Du hast bei keinem Profil die Glocke angeschaltet.');
+  listenZeilenBinden(liste, close);
+}
+
 function listenZeilenBinden(sheet, close) {
-  sheet.querySelectorAll('[data-profil-entfolgen]').forEach((knopf) =>
+  sheet.querySelectorAll('[data-profil-aktion]').forEach((knopf) =>
     knopf.addEventListener('click', async () => {
-      const liste = knopf.closest('[data-liste="gefolgt"]');
+      const liste = knopf.closest('[data-liste]');
       if (!liste || knopf.disabled) return;
       knopf.disabled = true;
-      const id = knopf.dataset.profilEntfolgen;
+      const id = knopf.dataset.profilAktion;
       try {
-        if (folgeZustandVon(id) === 'gefolgt') await folgenSenden(id);
-        if (!liste.isConnected) return;
-        const { zeilen, leer } = einstellungsListe('gefolgt');
-        liste.innerHTML = listenZeilenHtml(zeilen, leer);
-        listenZeilenBinden(liste, close);
+        if (liste.dataset.liste === 'glocke') {
+          const ergebnis = await api(`/api/profilglocken/${encodeURIComponent(id)}`, { an: false });
+          if (!liste.isConnected) return;
+          if (!ergebnis.ok) {
+            liste.querySelector('[data-glocke-fehler]').textContent = 'Die Glocke konnte nicht deaktiviert werden.';
+            return;
+          }
+          await profilglockenListeLaden(liste, close);
+        } else {
+          if (folgeZustandVon(id) === 'gefolgt') await folgenSenden(id);
+          if (!liste.isConnected) return;
+          const { zeilen, leer } = einstellungsListe('gefolgt');
+          liste.innerHTML = listenZeilenHtml(zeilen, leer);
+          listenZeilenBinden(liste, close);
+        }
       } finally {
         knopf.disabled = false;
       }
@@ -12761,7 +12796,7 @@ function openEinstellung(punkt, nachher) {
     const { zeilen, leer, knopf, knopfText } = punkt._zeilen
       ? { zeilen: punkt._zeilen, leer: '', knopf: null, knopfText: '' }
       : einstellungsListe(punkt.liste);
-    const profilSuche = punkt.liste === 'gefolgt' ? 'Neue Personen folgen' : '';
+    const profilSuche = { gefolgt: 'Neue Personen folgen', glocke: 'Weitere Profile finden' }[punkt.liste];
     const nachladeName = Object.keys(NACHLADE_LISTE).find((k) => NACHLADE_LISTE[k] === punkt.liste);
     const ladeFehler = nachladeName && !state[nachladeName] && einstellungNachgeladen[nachladeName] && einstellungNachgeladen[nachladeName] !== 'laeuft';
     return openSheet(
@@ -12778,7 +12813,7 @@ function openEinstellung(punkt, nachher) {
         sheet.querySelector('#einstProfileSuchen')?.addEventListener('click', () => {
           close();
           verlasseExplorer();
-          state.einstProfilSuche = punkt.label;
+          state.einstProfilSuche = { label: punkt.label, liste: punkt.liste };
           state.area = 'videos';
           state.sub.videos = 'search';
           state.videoSearchQuery = '';
@@ -12793,6 +12828,7 @@ function openEinstellung(punkt, nachher) {
         // Für das Nachladen im offenen Blatt (einstellungNachladen).
         const body = sheet.querySelector('[data-liste]');
         if (body) body._zu = close;
+        if (punkt.liste === 'glocke' && body) void profilglockenListeLaden(body, close);
       },
       { schliessen: true, hoch: zeilen.length > 4 }
     );
@@ -15360,7 +15396,7 @@ function explorerZurueck() {
     state.explorerView = null;
     state.explorerParam = null;
     if (state.einstProfilSuche) {
-      const punkt = state.einstProfilSuche;
+      const punkt = state.einstProfilSuche.label;
       state.einstProfilSuche = null;
       state.settingsSprung = 'videos';
       state.settingsPunkt = punkt;
@@ -15441,6 +15477,18 @@ function renderHashtagExplorer(tag) {
  * die Beschraenkung auf den Suchbegriff.
  */
 function renderProfileExplorer() {
+  const suche = state.einstProfilSuche;
+  const glocke = suche?.liste === 'glocke';
+  if (glocke && !suche.glocken && !suche.laden && !suche.fehler) {
+    suche.laden = true;
+    void profilglockenHolen().then((stand) => {
+      suche.laden = false;
+      if (state.einstProfilSuche !== suche || state.explorerView !== 'profile') return;
+      suche.glocken = stand && new Set(stand.ids);
+      suche.fehler = !stand;
+      renderProfileExplorer();
+    });
+  }
   const leute = suchTreffer().people;
   main.innerHTML = `
     ${explorerKopf('Profile')}
@@ -15448,13 +15496,21 @@ function renderProfileExplorer() {
       <input id="einstProfilSuche" type="search" aria-label="Profile suchen" placeholder="Profile suchen"
         value="${esc(state.videoSearchQuery)}" autocomplete="off">
     </label></div>` : ''}
+    ${glocke ? `<div class="einst-profilfehler" role="alert" data-glocke-suche-fehler></div>` : ''}
+    ${glocke && suche.fehler ? '<button class="prof__btn" data-glocke-suche-neu>Profilglocken erneut laden</button>' : ''}
     <div class="scroll">
       <div class="exp__list">${leute
         .map(
-          (u) => `<button class="exp__row" data-profile="${u.id}">
+          (u) => `<div class="exp__profiltreffer">
+          <button class="exp__row" data-profile="${u.id}">
             ${mitStoryRing(u.id, `<span class="avatar avatar--44" style="background:${farbe(u.color)}">${esc(u.initials)}</span>`)}
             <span class="exp__text"><strong>${esc(u.name)}</strong><small>${esc(u.handle)}</small></span>
-          </button>`
+          </button>
+          ${glocke && suche.glocken ? `<button class="prof__btn" data-suchglocke="${esc(u.id)}"
+            aria-label="${suche.glocken.has(u.id) ? 'Glocke deaktivieren' : 'Glocke aktivieren'}: ${esc(u.name)}">
+            ${suche.glocken.has(u.id) ? 'Glocke deaktivieren' : 'Glocke aktivieren'}
+          </button>` : ''}
+          </div>`
         )
         .join('')}</div>
       ${leute.length ? '' : '<div class="empty__text">Keine Profile gefunden.</div>'}
@@ -15464,6 +15520,32 @@ function renderProfileExplorer() {
     renderProfileExplorer();
     main.querySelector('#einstProfilSuche')?.focus();
   });
+  main.querySelector('[data-glocke-suche-neu]')?.addEventListener('click', () => {
+    suche.fehler = false;
+    renderProfileExplorer();
+  });
+  main.querySelectorAll('[data-suchglocke]').forEach((knopf) => knopf.addEventListener('click', async () => {
+    const id = knopf.dataset.suchglocke;
+    suche.offen ??= new Set();
+    if (suche.offen.has(id)) return;
+    suche.offen.add(id);
+    knopf.disabled = true;
+    const an = !suche.glocken.has(id);
+    try {
+      const ergebnis = await api(`/api/profilglocken/${encodeURIComponent(id)}`, { an });
+      if (state.einstProfilSuche !== suche || state.explorerView !== 'profile') return;
+      if (!ergebnis.ok) {
+        main.querySelector('[data-glocke-suche-fehler]').textContent = 'Die Glocke konnte nicht geändert werden.';
+        return;
+      }
+      if (an) suche.glocken.add(id);
+      else suche.glocken.delete(id);
+      renderProfileExplorer();
+    } finally {
+      suche.offen.delete(id);
+      knopf.disabled = false;
+    }
+  }));
   // data-profile faengt der Klickfaenger an .app ab - hier nichts verdrahten,
   // sonst ginge das Profil zweimal auf.
   explorerZurueck();

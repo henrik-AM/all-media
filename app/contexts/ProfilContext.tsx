@@ -98,6 +98,8 @@ const mitteilungText = (
      */
     case 'system':
       return m.text || 'Neuigkeit zu einer Meldung. Details unter Einstellungen → Meine Meldungen.';
+    case 'profil_beitrag':
+      return `${name} hat ${m.ziel.art === 'post' ? 'einen neuen Beitrag' : 'ein neues Video'} veröffentlicht.`;
     case 'like':
       return `${name} gefällt dein ${GEGENSTAND[m.ziel.art] ?? 'Beitrag'}.`;
     case 'follow':

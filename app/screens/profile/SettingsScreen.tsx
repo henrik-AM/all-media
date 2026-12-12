@@ -69,6 +69,7 @@ import { ChatHintergrundSheet } from '../../components/ChatHintergrundSheet';
 import { FolgeanfragenSheet } from '../../components/FolgeanfragenSheet';
 
 // Dieselbe Regel wie auf der Website — siehe gemeinsam/telefon.js.
+const Profilglocke = require('../../../gemeinsam/profilglocke') as typeof import('../../../gemeinsam/profilglocke');
 const Verlauf = require('../../../gemeinsam/verlauf') as typeof import('../../../gemeinsam/verlauf');
 const Telefon = require('../../../gemeinsam/telefon') as typeof import('../../../gemeinsam/telefon');
 import type { MitteilungsBereich as Einstellungsbereich } from '../../../gemeinsam/mitteilungseinstellungen';
@@ -588,7 +589,7 @@ interface Props {
 
 export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, onSprungFertig, onProfilBearbeiten, onBack, pruefSicht, pruefListe, onOpenKachel, chats, onOpenChat, onArchiv, onProfileSuchen, profilListeZurueck, onProfilListeErreicht, onNachricht }: Props) => {
   const isDark = useFarbthema();
-  const { chats: aktiveChats, archivierteChats, posts: alleBeitraege, users: alleNutzer } = useDaten();
+  const { chats: aktiveChats, archivierteChats, users: alleNutzer, personenNachladen } = useDaten();
   const alleChats = chats ?? [...aktiveChats, ...archivierteChats];
   const [sicherungOffen, setSicherungOffen] = useState(false);
   const [fristOffen, setFristOffen] = useState(false);
@@ -605,6 +606,8 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
   const scroll = useRef<ScrollViewInstance>(null);
   const [offen, setOffen] = useState<Item | null>(null);
   const [profilMeldung, setProfilMeldung] = useState('');
+  const [glocken, setGlocken] = useState<string[] | null>(null);
+  const glockeLaeuft = useRef(new Set<string>());
   useEffect(() => {
     if (!profilListeZurueck) return;
     const punkt = SECTIONS.flatMap((s) => s.items).find((i) => i.liste === profilListeZurueck);
@@ -782,10 +785,10 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
         })),
       };
     }
-    const mit = alleBeitraege.filter((p) => p.notify);
+    if (!glocken) return { leer: profilMeldung || 'Wird geladen …', zeilen: [], fehler: !!profilMeldung };
     return {
       leer: 'Du hast bei keinem Profil die Glocke angeschaltet.',
-      zeilen: mit.map((p) => ({ text: alleNutzer[p.userId].name, neben: 'Glocke an' })),
+      zeilen: glocken.map((id) => profilZeile(id, 'Glocke deaktivieren', () => void glockeAusschalten(id))),
     };
   };
 
@@ -814,6 +817,20 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
       } }] : []),
     ],
   });
+
+  const glockeAusschalten = async (id: string) => {
+    if (!supabase || !ichId || glockeLaeuft.current.has(id)) return;
+    glockeLaeuft.current.add(id);
+    setProfilMeldung('');
+    try {
+      await Profilglocke.setzen(supabase, ichId, id, false);
+      setGlocken((stand) => stand?.filter((ziel) => ziel !== id) ?? null);
+    } catch {
+      setProfilMeldung('Die Glocke konnte nicht deaktiviert werden.');
+    } finally {
+      glockeLaeuft.current.delete(id);
+    }
+  };
 
   const spendenweg = useSpendenweg();
   const oeffne = (item: Item, thema?: string) => {
@@ -858,6 +875,24 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
    * Weg, auf dem Anzeige und Wirklichkeit auseinanderlaufen.
    */
   const { sichtbarkeit, ichId, neuLaden } = useDaten();
+  const [glockenAbruf, setGlockenAbruf] = useState(0);
+  useEffect(() => {
+    if (offen?.liste === 'gefolgt' && gefolgt.length) void personenNachladen(gefolgt);
+  }, [offen?.liste, gefolgt, personenNachladen]);
+  useEffect(() => {
+    if (offen?.liste !== 'glocke' || !supabase || !ichId) return;
+    let aktiv = true;
+    setGlocken(null);
+    setProfilMeldung('');
+    Profilglocke.laden(supabase, ichId).then(async (ids) => {
+      if (!aktiv) return;
+      await personenNachladen(ids);
+      if (aktiv) setGlocken(ids);
+    }).catch(() => {
+      if (aktiv) setProfilMeldung('Die Profilglocken konnten nicht geladen werden.');
+    });
+    return () => { aktiv = false; };
+  }, [offen?.liste, supabase, ichId, personenNachladen, glockenAbruf]);
   const [privatSofort, setPrivatSofort] = useState<boolean | null>(null);
   const { supabase } = useSupabase();
   const aktionen = useAktionen(onNotice);
@@ -1660,10 +1695,14 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
           fehler={wahlFehler}
           zeilen={offen.liste ? listeVon(offen.liste).zeilen : undefined}
           leer={offen.liste ? listeVon(offen.liste).leer : undefined}
-          fehler={offen.liste === 'gefolgt' ? profilMeldung : undefined}
-          knopf={offen.liste === 'gefolgt' && onProfileSuchen ? 'Neue Personen folgen' : offen.liste === 'archiv' ? (archivAuswahl ? 'Zurück zum Archiv' : 'Chat archivieren') :
+          fehler={offen.liste === 'gefolgt' || (offen.liste === 'glocke' && glocken) ? profilMeldung : undefined}
+          knopf={offen.liste === 'glocke' && !glocken && profilMeldung ? 'Erneut versuchen' :
+            offen.liste === 'glocke' && onProfileSuchen ? 'Weitere Profile finden' :
+            offen.liste === 'gefolgt' && onProfileSuchen ? 'Neue Personen folgen' : offen.liste === 'archiv' ? (archivAuswahl ? 'Zurück zum Archiv' : 'Chat archivieren') :
             offen.liste && listeVon(offen.liste).fehler ? 'Erneut versuchen' : undefined}
           onKnopf={() =>
+            offen.liste === 'glocke' && !glocken && profilMeldung ? setGlockenAbruf((n) => n + 1) :
+            offen.liste === 'glocke' && onProfileSuchen ? onProfileSuchen('glocke') :
             offen.liste === 'gefolgt' && onProfileSuchen ? onProfileSuchen('gefolgt') :
             offen.liste === 'archiv' ? setArchivAuswahl(!archivAuswahl) :
             offen.liste === 'verlauf'
