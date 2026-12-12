@@ -48,6 +48,7 @@ Die Spalte „gilt" nennt die Datei, die zuletzt läuft und damit gewinnt.
 | Funktion public.markierung_vorschlaege() | SUPABASE_SCHEMA_86_markierungen.sql → SUPABASE_SCHEMA_87_entsperrcode_kontakte_minderjaehrige.sql | **SUPABASE_SCHEMA_87_entsperrcode_kontakte_minderjaehrige.sql** |
 | Funktion public.personen_vorschlaege() | SUPABASE_SCHEMA_85_personen_vorschlaege.sql → SUPABASE_SCHEMA_87_entsperrcode_kontakte_minderjaehrige.sql | **SUPABASE_SCHEMA_87_entsperrcode_kontakte_minderjaehrige.sql** |
 | Funktion intern.nachrichtenfrist_setzen() | SUPABASE_SCHEMA_163_nachrichtenfrist.sql → SUPABASE_SCHEMA_164_nachrichtenfrist_bereiche.sql | **SUPABASE_SCHEMA_164_nachrichtenfrist_bereiche.sql** (Kontovorgabe nur im Messenger) |
+| Constraint notifications_art_check | Schema 2 → 5 → 49 → 57 → 90/97/98 → 150 → 165 | **SUPABASE_SCHEMA_165_videoeinstellungen.sql** (Profilglocke als eigene Mitteilungsart) |
 | Funktion public.bildschirmzeit_pruefen() | SUPABASE_SCHEMA_83_bildschirmzeit.sql → SUPABASE_SCHEMA_161_bildschirmzeit_e16_8.sql | **SUPABASE_SCHEMA_161_bildschirmzeit_e16_8.sql** (E16-8: ueberziehen, pauseDauer, pauseBereiche) |
 | Funktion public.bildschirmzeit_lockerer() | SUPABASE_SCHEMA_83_bildschirmzeit.sql → SUPABASE_SCHEMA_161_bildschirmzeit_e16_8.sql | **SUPABASE_SCHEMA_161_bildschirmzeit_e16_8.sql** |
 | Funktion public.bildschirmzeit_mehr() | SUPABASE_SCHEMA_83_bildschirmzeit.sql → SUPABASE_SCHEMA_161_bildschirmzeit_e16_8.sql → SUPABASE_SCHEMA_162_bildschirmzeit_e16_8_gegenpruefung.sql | **SUPABASE_SCHEMA_162_bildschirmzeit_e16_8_gegenpruefung.sql** (Anzahl/Minuten aus den Regeln, Auszeit je Fenster, zeitzonenfest, Doppelklick einmal) |
@@ -833,3 +834,5 @@ Livestream-Ende rechnet die Aufzeichnungsdauer aus `created_at`. Probe `node app
 ### Schema 163 · Nachrichtenfrist (E16-9)
 
 Nach Schema 162 anwenden. Fügt die Ablaufzeit nur für neu versendete Nachrichten mit wirksamer Frist hinzu. Ein Minutenjob räumt abgelaufene Zeilen in Chats und Unterthemen auf.
+
+- **165:** E16-11. Profilglocken in privaten Einstellungen und eigene aggregierte Inhalts-Insights.
