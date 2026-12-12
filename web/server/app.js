@@ -921,7 +921,7 @@ app.get('/api/chats/:chatId/zustand', route(async (req) => {
 }));
 
 app.get('/api/messages/:chatId', route(async (req) =>
-  supabaseApi.ladeNachrichten(req.db, req.params.chatId, req.nutzerId, req.schluesselId)
+  supabaseApi.ladeNachrichten(req.db, req.params.chatId, req.nutzerId, req.schluesselId, req.query.sicherung === '1')
 ));
 
 /*

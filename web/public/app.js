@@ -11956,6 +11956,109 @@ async function chatHintergrundFoto(datei) {
   }
 }
 
+function openChatSicherung(punkt) {
+  const regel = window.ChatSicherung;
+  const konto = window.Anmeldung?.nutzer?.()?.id;
+  const chats = [...state.chats, ...(state.archiviert || [])];
+  openSheet(punkt.label,
+    `<div class="sheet__body chat-sicherung-form">
+      <p>${esc(regel.UMFANG)}</p>
+      <p>${esc(regel.WIEDERHERSTELLUNG)}</p>
+      <p data-sicherung-meldung role="status"></p>
+      <button class="btn" data-sicherung-auswahl>Sicherung erstellen</button>
+      <button class="btn" data-sicherung-import>Sicherung wiederherstellen</button>
+      <div data-sicherung-inhalt></div>
+    </div>`,
+    (sheet) => {
+      const inhalt = sheet.querySelector('[data-sicherung-inhalt]');
+      const meldung = sheet.querySelector('[data-sicherung-meldung]');
+      let generation = 0;
+      const kontoGleich = () => konto && konto === window.Anmeldung?.nutzer?.()?.id;
+      const fehler = (e) => { meldung.textContent = e.message || 'Das hat gerade nicht geklappt.'; };
+      sheet.querySelector('[data-sicherung-auswahl]').addEventListener('click', () => {
+        const stand = ++generation;
+        meldung.textContent = '';
+        inhalt.innerHTML = chats.length ? chats.map((chat) =>
+          `<button class="item" data-sicherung-chat="${esc(chat.id)}"><span class="item__label">${esc(chat.name)}</span><span class="item__value">${chat.archiviert ? 'Archiviert' : ''}</span></button>`
+        ).join('') : '<p>Du hast noch keine Messenger-Chats.</p>';
+        inhalt.querySelectorAll('[data-sicherung-chat]').forEach((knopf) => knopf.addEventListener('click', async () => {
+          const chat = chats.find((c) => c.id === knopf.dataset.sicherungChat);
+          const knoepfe = [...inhalt.querySelectorAll('button')];
+          knoepfe.forEach((b) => { b.disabled = true; });
+          meldung.textContent = 'Sicherung wird vorbereitet …';
+          try {
+            if (!kontoGleich()) throw new Error('Das Konto wurde gewechselt.');
+            const res = await fetch(`/api/messages/${encodeURIComponent(chat.id)}?sicherung=1`);
+            if (!res.ok) throw new Error('Der Verlauf konnte nicht geladen werden.');
+            const nachrichten = await res.json();
+            if (!Array.isArray(nachrichten)) throw new Error('Der Verlauf konnte nicht geladen werden.');
+            window.KryptoWeb?.stapelOeffnen(nachrichten);
+            await window.KryptoWeb?.absenderPruefen(nachrichten);
+            if (!kontoGleich() || !inhalt.isConnected || stand !== generation) return;
+            const paket = regel.erstellen(konto, chat.name, nachrichten
+              .filter((n) => n.text?.trim() && !n.kuvertFehlt && !n.nichtPruefbar && (!n.krypto || n._geoeffnet))
+              .map((n) => ({
+                absender: n.from === 'me' ? 'Du' : user(n.from).name || 'Unbekanntes Profil',
+                zeit: n.zeitpunkt || n.time,
+                text: n.text,
+              })));
+            inhalt.innerHTML = `<label>Wiederherstellungsschlüssel <input readonly value="${esc(paket.schluessel)}"></label>
+              <button class="btn" data-sicherung-speichern>Verschlüsselte Datei speichern</button>`;
+            inhalt.querySelector('[data-sicherung-speichern]').addEventListener('click', () => {
+              if (!kontoGleich()) return;
+              const adresse = URL.createObjectURL(new Blob([paket.datei], { type: 'application/octet-stream' }));
+              const a = document.createElement('a');
+              a.href = adresse;
+              a.download = `all-media-chat-${Date.now()}.amchat`;
+              a.click();
+              setTimeout(() => URL.revokeObjectURL(adresse), 1000);
+            });
+            meldung.textContent = 'Sicherung vorbereitet. Kopiere den Schlüssel und speichere die Datei.';
+          } catch (e) {
+            if (stand === generation) fehler(e);
+          } finally {
+            knoepfe.forEach((b) => { b.disabled = false; });
+          }
+        }));
+      });
+
+      sheet.querySelector('[data-sicherung-import]').addEventListener('click', () => {
+        const stand = ++generation;
+        meldung.textContent = '';
+        inhalt.innerHTML = `<form data-sicherung-oeffnen>
+          <label>Sicherungsdatei <input required type="file" accept=".amchat"></label>
+          <label>Wiederherstellungsschlüssel <input required type="password" autocomplete="off"></label>
+          <button class="btn" type="submit">Verlauf wiederherstellen</button>
+        </form>`;
+        inhalt.querySelector('form').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const form = e.currentTarget;
+          const knopf = form.querySelector('button');
+          const datei = form.querySelector('[type=file]').files[0];
+          const code = form.querySelector('[type=password]').value;
+          knopf.disabled = true;
+          meldung.textContent = '';
+          try {
+            if (!datei || datei.size > regel.MAX_DATEI) throw new Error('Wähle eine Sicherungsdatei bis 2 MB.');
+            const verschlossen = await datei.text();
+            if (!kontoGleich() || !inhalt.isConnected || stand !== generation) return;
+            const verlauf = regel.oeffnen(konto, verschlossen, code);
+            const datum = (wert) => Number.isNaN(new Date(wert).valueOf()) ? wert : new Date(wert).toLocaleString('de-DE');
+            inhalt.innerHTML = `<h3>${esc(verlauf.chat)} · Gesicherter Verlauf</h3><p>${esc(datum(verlauf.zeitpunkt))}</p>` +
+              verlauf.nachrichten.map((n) => `<div class="chat-sicherung-nachricht">
+                <small>${esc(n.absender)} · ${esc(datum(n.zeit))}</small><p>${esc(n.text)}</p></div>`).join('');
+          } catch (e) {
+            if (stand === generation) fehler(e);
+          } finally {
+            knopf.disabled = false;
+          }
+        });
+      });
+    },
+    { schliessen: true, hoch: true, oberthema: punkt._thema }
+  );
+}
+
 function openNachrichtenfrist(id, kanal, nachher) {
   const regel = window.Nachrichtenfrist;
   return openEinstellung({
@@ -12378,10 +12481,7 @@ function openEinstellung(punkt, nachher) {
     })();
   }
 
-  if (punkt.aktion === 'sicherung') {
-    const anzahl = state.chats.length;
-    return toast(`Sicherung erstellt — ${anzahl} Unterhaltungen gespeichert`);
-  }
+  if (punkt.aktion === 'sicherung') return openChatSicherung(punkt);
 
   if (punkt.rechtstext) return openRechtstext(punkt.rechtstext);
 
@@ -14641,7 +14741,7 @@ function renderMessengerProfile() {
         <div class="item">
           <span class="item__label">Lesebestätigung</span>
           <button class="switch ${schalterAn('lesebestaetigung') ? 'is-on' : ''}" id="mprofLesen"
-                  aria-label="Lesebestätigung"><span class="switch__knob"></span></button>
+                  aria-label="Lesebestätigung" role="switch" aria-checked="${schalterAn('lesebestaetigung')}"><span class="switch__knob"></span></button>
         </div>
       </div>
     </div>`;
@@ -14673,12 +14773,16 @@ function renderMessengerProfile() {
     const knopf = e.currentTarget;
     const neu = !schalterAn('lesebestaetigung');
     knopf.classList.toggle('is-on', neu);
+    knopf.setAttribute('aria-checked', String(neu));
     void (async () => {
       const ok = await einstellungSetzen(
         { label: 'lesebestaetigung', wahlKey: 'lesebestaetigung' },
         neu ? 'an' : 'aus'
       );
-      if (!ok) knopf.classList.toggle('is-on', !neu);
+      if (!ok) {
+        knopf.classList.toggle('is-on', !neu);
+        knopf.setAttribute('aria-checked', String(!neu));
+      }
     })();
   });
   $('#profilBearbeiten')?.addEventListener('click', () => openProfilBearbeiten(renderMessengerProfile));

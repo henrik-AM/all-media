@@ -975,6 +975,8 @@ ul { margin: 0; padding: 0; list-style: none; }
      gleiche Maße wie app/components/Schalter.tsx (51 × 31). */
   flex: 0 0 auto;
   align-self: center;
+  display: flex;
+  align-items: center;
   width: 51px; height: 31px;
   border-radius: 16px;
   background: var(--schalter-aus);
@@ -5953,3 +5955,11 @@ body:has(.erstellseite) .toast { bottom: calc(84px + env(safe-area-inset-bottom,
 [data-hintergrund="Dunkel"], [data-hintergrund="Foto"] { background-color: #232632; }
 [data-hintergrund="Farbverlauf"] { background-image: linear-gradient(140deg, #dbe8ff, #d6ebde, #f3e4f9); }
 [data-hintergrund="Foto"] { background-position: center; background-repeat: no-repeat; }
+
+.chat-sicherung-form { display: grid; gap: 12px; }
+.chat-sicherung-form form, .chat-sicherung-form label { display: grid; gap: 6px; }
+.chat-sicherung-form [data-sicherung-inhalt] { display: grid; gap: 10px; min-width: 0; }
+.chat-sicherung-form [data-sicherung-meldung]:empty { display: none; }
+.chat-sicherung-nachricht { padding: 10px; border-radius: 10px; background: var(--surface-2); overflow-wrap: anywhere; }
+.chat-sicherung-nachricht small { color: var(--text-2); }
+.chat-sicherung-nachricht p { white-space: pre-wrap; }

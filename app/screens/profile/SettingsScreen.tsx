@@ -61,6 +61,7 @@ import type { BlockBereich } from '../../../gemeinsam/blockieren';
 import type { Chat } from '../../types';
 import { NachrichtenfristSheet } from '../../components/NachrichtenfristSheet';
 import { anzeigen as fristAnzeigen } from '../../../gemeinsam/nachrichtenfrist';
+import { ChatSicherungSheet } from '../../components/ChatSicherungSheet';
 import { ChatHintergrundSheet } from '../../components/ChatHintergrundSheet';
 import { FolgeanfragenSheet } from '../../components/FolgeanfragenSheet';
 
@@ -578,6 +579,7 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
   const isDark = useFarbthema();
   const { chats: aktiveChats, archivierteChats, posts: alleBeitraege, users: alleNutzer } = useDaten();
   const alleChats = chats ?? [...aktiveChats, ...archivierteChats];
+  const [sicherungOffen, setSicherungOffen] = useState(false);
   const [fristOffen, setFristOffen] = useState(false);
   const [chatHintergrundOffen, setChatHintergrundOffen] = useState(false);
   const [archivAuswahl, setArchivAuswahl] = useState(false);
@@ -813,9 +815,7 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
     if (item.rechtstext) return setRechtstext(item.rechtstext);
     if (item.aktion === 'nachrichtenfrist') return setFristOffen(true);
     if (item.aktion === 'chatHintergrund') return setChatHintergrundOffen(true);
-    if (item.aktion === 'sicherung') {
-      return onNotice(`Sicherung erstellt — ${alleChats.length} Unterhaltungen gespeichert`);
-    }
+    if (item.aktion === 'sicherung') return setSicherungOffen(true);
     if (item.aktion === 'einladen') {
       return onNotice(TeilenLinks.einladungText());
     }
@@ -1586,6 +1586,7 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
         />
       )}
 
+      {sicherungOffen && <ChatSicherungSheet chats={alleChats} onClose={() => setSicherungOffen(false)} />}
       {fristOffen && <NachrichtenfristSheet onClose={() => setFristOffen(false)} />}
       {chatHintergrundOffen && <ChatHintergrundSheet onClose={() => setChatHintergrundOffen(false)} />}
 

@@ -909,7 +909,8 @@ export async function ladeChatlistenStand(
 export async function ladeNachrichten(
   client: SupabaseClient,
   chatId: string,
-  ichId: string
+  ichId: string,
+  sicherung = false
 ): Promise<Message[]> {
   // Wer den Chat geleert hat, sieht nichts von vorher — siehe
   // handleClearChat() in web/server/sync-handlers.js.
@@ -937,6 +938,7 @@ export async function ladeNachrichten(
     .order('created_at', { ascending: false })
     .limit(500);
   if (strich) abfrage = abfrage.gt('created_at', strich);
+  if (sicherung) abfrage = abfrage.is('selbstloeschung_am', null).is('deleted_at', null);
 
   const { data, error } = await abfrage;
   if (error) throw error;
@@ -1044,6 +1046,7 @@ export async function ladeNachrichten(
     text: n.text,
     kuvertFehlt: Boolean(n.kuvertFehlt),
     time: chatZeit(n.created_at),
+    zeitpunkt: n.created_at,
     media: n.media_type ?? undefined,
     read: Boolean(n.read_at),
     // Der Anhang selbst (Henrik 7.9.) — signiereMedien weiter unten macht

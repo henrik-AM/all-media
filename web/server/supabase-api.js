@@ -785,7 +785,7 @@ async function ladeChatlistenStand(client, nutzerId) {
   return ChatAbgleich.listenStand(mitglieder || [], letzte || []);
 }
 
-async function ladeNachrichten(client, chatId, nutzerId, schluesselId = null) {
+async function ladeNachrichten(client, chatId, nutzerId, schluesselId = null, sicherung = false) {
   if (!client) return null;
 
   /*
@@ -816,6 +816,7 @@ async function ladeNachrichten(client, chatId, nutzerId, schluesselId = null) {
     .order('created_at', { ascending: false })
     .limit(500);
   if (strich) abfrage = abfrage.gt('created_at', strich);
+  if (sicherung) abfrage = abfrage.is('selbstloeschung_am', null).is('deleted_at', null);
 
   const { data, error } = await abfrage;
   if (error) throw error;

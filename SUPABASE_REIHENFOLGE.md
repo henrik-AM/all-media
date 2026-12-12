@@ -828,3 +828,7 @@ Livestream-Ende rechnet die Aufzeichnungsdauer aus `created_at`. Probe `node app
   `bildschirmzeit_verlauf`. **83 neu eingespielt → 161 nachziehen.**
 - **162** `bildschirmzeit_e16_8_gegenpruefung`: `bildschirmzeit_setzen` mit Sperre je Zielkonto (Kind überschreibt
   gleichzeitige Elternregeln nicht), `bildschirmzeit_mehr` zeitzonenfest und ohne Doppelverbrauch. **Nach 161 einspielen; 83 neu eingespielt → 162 nachziehen.**
+
+### Schema 163 · Nachrichtenfrist (E16-9)
+
+Nach Schema 162 anwenden. Fügt die Ablaufzeit nur für neu versendete Nachrichten mit wirksamer Frist hinzu. Ein Minutenjob räumt abgelaufene Zeilen in Chats und Unterthemen auf.
