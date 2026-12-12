@@ -379,7 +379,6 @@ const SECTIONS: Section[] = [
       { label: 'Info sichtbar für', icon: 'information-circle-outline', sichtbar: 'info_messenger' },
       { label: 'Standort-Sichtbarkeit', icon: 'location-outline', sichtbar: 'standort' },
       { label: 'Story-Sichtbarkeit', icon: 'eye-outline', sichtbar: 'story' },
-      { label: 'Mit Enter senden', icon: 'return-down-back-outline', toggle: 'entersenden' },
       { label: 'Chat-Hintergrund', icon: 'color-palette-outline', wahlKey: 'chatHintergrund', wahl: ['Hell', 'Dunkel', 'Farbverlauf'], standard: 'Hell' },
       // E16-6 (Q28): umbenannt, mit Info-i; wirkt in der Datenbank (Schema 120/148).
       { label: 'Hinzufügen in Gruppen', icon: 'people-outline', wahlKey: 'gruppenHinzufuegen', wahl: WER, standard: 'Meine Kontakte', erklaerung: Sichtbarkeit.GRUPPEN_INFO.messenger },

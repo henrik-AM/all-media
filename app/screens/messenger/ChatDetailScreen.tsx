@@ -178,9 +178,7 @@ export const ChatDetailScreen = ({
    */
   const [meldeZiel, setMeldeZiel] = useState<MeldeZiel | null>(null);
   const { users: alleNutzer, ichId, communities, chats: alleChats, communityChats } = useDaten();
-  // „Mit Enter senden" — siehe SCHALTER_STANDARD im EinstellungenContext.
-  const { an, einstellungen } = useEinstellungen();
-  const enterSendet = an('entersenden');
+  const { einstellungen } = useEinstellungen();
   const { supabase } = useSupabase();
   const { istBlockiert, markierte, markieren } = useProfil();
   const insets = useSafeAreaInsets();
@@ -1807,17 +1805,9 @@ export const ChatDetailScreen = ({
               placeholderTextColor={colors.text3}
               editable={!gesperrt}
               multiline
-              /*
-               * „Mit Enter senden" aus den Einstellungen. Der Schalter war
-               * bis zum 17.09.2026 ohne Wirkung: die Eingabe kannte nur die
-               * neue Zeile (Audit vom 17.09.2026, Befund 1). Bei
-               * mehrzeiligen Feldern schickt `submitBehavior="submit"` in RN
-               * 0.86 ein Absende-Ereignis statt eines Zeilenumbruchs.
-               * Gleiche Regel in web/public/app.js (keydown am Composer).
-               */
-              submitBehavior={enterSendet ? 'submit' : 'newline'}
-              returnKeyType={enterSendet ? 'send' : 'default'}
-              onSubmitEditing={enterSendet ? () => send() : undefined}
+              submitBehavior="submit"
+              returnKeyType="send"
+              onSubmitEditing={() => send()}
             />
             {/*
               Kasten 28/6.1: die Kamera sitzt nur noch hier, nicht mehr im

@@ -7874,14 +7874,9 @@ async function renderCommunityChat(community, kanal, thema, entwurfBehalten = fa
   feld.addEventListener('input', () => {
     sendKnopf.disabled = !feld.value.trim();
   });
-  /*
-   * Enter sendet, Umschalt+Enter macht eine neue Zeile - wie im Einzelchat.
-   * Wer den Schalter "Mit Enter senden" ausmacht, dreht das um: Enter setzt
-   * die Zeile, gesendet wird nur ueber den Knopf. Gleiche Regel in
-   * app/screens/messenger/ChatDetailScreen.tsx.
-   */
+  // Enter sendet, Umschalt+Enter fügt einen Zeilenumbruch ein.
   feld.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && !e.shiftKey && schalterAn('entersenden')) {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
       e.preventDefault();
       $('#commForm').requestSubmit();
     }
@@ -9989,7 +9984,6 @@ const SETTINGS = [
       { label: 'Info sichtbar für', icon: 'info', sichtbar: 'info_messenger' },
       { label: 'Standort-Sichtbarkeit', icon: 'mapPin', sichtbar: 'standort' },
       { label: 'Story-Sichtbarkeit', icon: 'eye', sichtbar: 'story' },
-      { label: 'Mit Enter senden', icon: 'send', toggle: 'entersenden' },
       { label: 'Chat-Hintergrund', icon: 'image', wahlKey: 'chatHintergrund', wahl: ['Hell', 'Dunkel', 'Farbverlauf'], standard: 'Hell' },
       // E16-6 (Q28): umbenannt, mit Info-i; wirkt in der Datenbank (Schema 120/148).
       { label: 'Hinzufügen in Gruppen', icon: 'people', wahlKey: 'gruppenHinzufuegen', wahl: ['Alle', 'Meine Kontakte', 'Niemand'], standard: 'Meine Kontakte', erklaerung: window.Sichtbarkeit?.GRUPPEN_INFO.messenger },
@@ -10159,7 +10153,6 @@ const SCHALTER_STANDARD = {
    * liest ihn die Tastenregel wirklich (siehe unten), und der
    * Auslieferungswert beschreibt das gewohnte Verhalten.
    */
-  entersenden: true,
   datensparen: false,
   // Livestream: Aufzeichnung ohne Rueckfrage veroeffentlichen (28.09.2026).
   liveAutoVeroeffentlichen: false,
@@ -23591,9 +23584,8 @@ async function openChat(chatId) {
     input.style.height = Math.min(input.scrollHeight, 108) + 'px';
     sendBtn.disabled = !input.value.trim();
   });
-  // Nur wenn "Mit Enter senden" an ist — siehe SCHALTER_STANDARD.
   input.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && !e.shiftKey && schalterAn('entersenden')) {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
       e.preventDefault();
       $('#composer').requestSubmit();
     }
