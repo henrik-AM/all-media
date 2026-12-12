@@ -544,7 +544,13 @@ const SECTIONS: Section[] = [
   },
 ];
 
+export type VideoProfilListe = 'gefolgt' | 'glocke';
+
 interface Props {
+  onProfileSuchen?: (liste: VideoProfilListe) => void;
+  profilListeZurueck?: VideoProfilListe | null;
+  onProfilListeErreicht?: () => void;
+  onNachricht?: (id: string) => void;
   onNotice: (message: string) => void;
   onLogout: () => void;
   chats?: Chat[];
@@ -580,7 +586,7 @@ interface Props {
   onOpenKachel?: (k: { id: string; kind: string }) => void;
 }
 
-export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, onSprungFertig, onProfilBearbeiten, onBack, pruefSicht, pruefListe, onOpenKachel, chats, onOpenChat, onArchiv }: Props) => {
+export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, onSprungFertig, onProfilBearbeiten, onBack, pruefSicht, pruefListe, onOpenKachel, chats, onOpenChat, onArchiv, onProfileSuchen, profilListeZurueck, onProfilListeErreicht, onNachricht }: Props) => {
   const isDark = useFarbthema();
   const { chats: aktiveChats, archivierteChats, posts: alleBeitraege, users: alleNutzer } = useDaten();
   const alleChats = chats ?? [...aktiveChats, ...archivierteChats];
@@ -589,7 +595,7 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
   const [chatHintergrundOffen, setChatHintergrundOffen] = useState(false);
   const [archivAuswahl, setArchivAuswahl] = useState(false);
   const { user, konten } = useContext(AuthContext);
-  const { communities, blockiertIn, istBlockiert, raster, gefolgt, folgeanfragen, folgeanfragenAlleAngenommen } =
+  const { communities, blockiertIn, istBlockiert, raster, gefolgt, folgenUmschalten, folgeanfragen, folgeanfragenAlleAngenommen } =
     useProfil();
   // Kasten 6.7 (E16-6): Blatt „Folgeanfragen".
   const [folgeanfragenOffen, setFolgeanfragenOffen] = useState(false);
@@ -598,6 +604,16 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
   const insets = useSafeAreaInsets();
   const scroll = useRef<ScrollViewInstance>(null);
   const [offen, setOffen] = useState<Item | null>(null);
+  const [profilMeldung, setProfilMeldung] = useState('');
+  useEffect(() => {
+    if (!profilListeZurueck) return;
+    const punkt = SECTIONS.flatMap((s) => s.items).find((i) => i.liste === profilListeZurueck);
+    if (punkt) {
+      setBlattThema('Videos');
+      setOffen(punkt);
+    }
+    onProfilListeErreicht?.();
+  }, [profilListeZurueck, onProfilListeErreicht]);
   // Kasten 24: das Blatt „Feed steuern".
   const [lenkenOffen, setLenkenOffen] = useState(false);
   // Kasten RS 3: Problem melden, Meine Meldungen, Kontostatus.
@@ -760,9 +776,9 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
     if (art === 'gefolgt') {
       return {
         leer: 'Du folgst noch niemandem.',
-        zeilen: gefolgt.map((id) => ({
-          text: alleNutzer[id]?.name ?? id,
-          neben: alleNutzer[id]?.handle ?? '',
+        zeilen: gefolgt.map((id) => profilZeile(id, 'Entfolgen', () => {
+          setProfilMeldung('');
+          folgenUmschalten(id, setProfilMeldung);
         })),
       };
     }
@@ -786,8 +802,22 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
         }
       : undefined;
 
+  const profilZeile = (id: string, label: string, onPress: () => void): ListenZeile => ({
+    schluessel: id,
+    text: alleNutzer[id]?.name ?? 'Profil',
+    neben: alleNutzer[id]?.handle,
+    profilAktionen: [
+      { label, onPress },
+      ...(onNachricht ? [{ label: 'Nachricht', onPress: () => {
+        setOffen(null);
+        onNachricht(id);
+      } }] : []),
+    ],
+  });
+
   const spendenweg = useSpendenweg();
   const oeffne = (item: Item, thema?: string) => {
+    setProfilMeldung('');
     if (item.liste === 'archiv') setArchivAuswahl(false);
     if (item.aktion === 'profilseite') {
       return onProfilBearbeiten ? onProfilBearbeiten() : onNotice('Profil bearbeiten ist hier nicht verfügbar');
@@ -1630,9 +1660,11 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
           fehler={wahlFehler}
           zeilen={offen.liste ? listeVon(offen.liste).zeilen : undefined}
           leer={offen.liste ? listeVon(offen.liste).leer : undefined}
-          knopf={offen.liste === 'archiv' ? (archivAuswahl ? 'Zurück zum Archiv' : 'Chat archivieren') :
+          fehler={offen.liste === 'gefolgt' ? profilMeldung : undefined}
+          knopf={offen.liste === 'gefolgt' && onProfileSuchen ? 'Neue Personen folgen' : offen.liste === 'archiv' ? (archivAuswahl ? 'Zurück zum Archiv' : 'Chat archivieren') :
             offen.liste && listeVon(offen.liste).fehler ? 'Erneut versuchen' : undefined}
           onKnopf={() =>
+            offen.liste === 'gefolgt' && onProfileSuchen ? onProfileSuchen('gefolgt') :
             offen.liste === 'archiv' ? setArchivAuswahl(!archivAuswahl) :
             offen.liste === 'verlauf'
               ? verlaufLaden()

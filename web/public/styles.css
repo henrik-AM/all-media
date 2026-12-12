@@ -6006,3 +6006,13 @@ body:has(.erstellseite) .toast { bottom: calc(84px + env(safe-area-inset-bottom,
 .einst-chip.is-on { background: var(--brand); border-color: var(--brand); color: #fff; font-weight: 600; }
 .einst-gewaehlt { background: var(--brand-soft, rgba(124, 92, 255, 0.12)); }
 button.item.einst-zeile[data-speicher-chat] { width: 100%; text-align: left; }
+
+.einst-profilzeile {
+  display: grid;
+  gap: 4px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--border);
+}
+.einst-profilzeile small { color: var(--text-3); }
+.einst-profilzeile__aktionen { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.einst-profilzeile__aktionen .prof__btn { min-height: 44px; }

@@ -27,6 +27,7 @@ export interface ListenZeile {
    */
   onPress?: () => void;
   aktion?: { label: string; vorlesen: string; onPress: () => void };
+  profilAktionen?: { label: string; onPress: () => void }[];
   loeschen?: () => void;
   loescht?: boolean;
   /** Eindeutiger Schlüssel, wenn `text` sich wiederholen kann. */
@@ -99,6 +100,7 @@ export const EinstellungSheet = ({
         Kasten E16-1.1/1.5: Auswahl und Liste als Karte im selben Muster wie die
         Einstellungsseite und das Sichtbarkeitsblatt (EinstellungBausteine).
       */}
+      {!wahl && !!fehler && <Text style={styles.fehler} accessibilityRole="alert">{fehler}</Text>}
       {wahl && (
         <ScrollView contentContainerStyle={styles.inhalt}>
           {!!fehler && (
@@ -133,6 +135,24 @@ export const EinstellungSheet = ({
                 );
               }
               const ecken = [erste && styles.oben, letzte && styles.unten];
+              if (z.profilAktionen) {
+                return (
+                  <View key={z.schluessel} style={[styles.zeile, ...ecken]}>
+                    <View style={[styles.profil, !letzte && styles.trenner]}>
+                      <Text style={styles.profilName}>{z.text}</Text>
+                      {!!z.neben && <Text style={styles.profilHandle}>{z.neben}</Text>}
+                      <View style={styles.profilAktionen}>
+                        {z.profilAktionen.map(({ label, onPress }) => (
+                          <Druck key={label} style={styles.profilKnopf} accessibilityRole="button"
+                            accessibilityLabel={`${label}: ${z.text}`} onPress={onPress}>
+                            <Text style={styles.aktionsText}>{label}</Text>
+                          </Druck>
+                        ))}
+                      </View>
+                    </View>
+                  </View>
+                );
+              }
               if (z.loeschen || z.aktion) {
                 const Inhalt = z.onPress ? Druck : View;
                 return (
@@ -203,6 +223,14 @@ const styles = themenStyles((colors) => ({
   zeileInnen: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 50, paddingVertical: 10, paddingRight: spacing.lg },
   trenner: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
   gedrueckt: { backgroundColor: colors.surface3 },
+  profil: { gap: spacing.xs, paddingVertical: spacing.md, paddingRight: spacing.lg },
+  profilName: { ...typography.name, color: colors.text },
+  profilHandle: { ...typography.preview, color: colors.text3 },
+  profilAktionen: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  profilKnopf: {
+    minHeight: 44, justifyContent: 'center', paddingHorizontal: spacing.md,
+    borderRadius: radius.md, backgroundColor: colors.brandSoft,
+  },
   kommentar: { flexDirection: 'row', alignItems: 'center' },
   kommentarInhalt: { flex: 1, paddingRight: 0 },
   aktionsKnopf: { minHeight: 48, paddingHorizontal: spacing.md, justifyContent: 'center' },

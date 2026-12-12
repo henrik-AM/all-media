@@ -77,7 +77,7 @@ import * as Rueckkehr from './lib/rueckkehr';
 import { ProfilbildKopf, ProfilbildSheet, WeitereEinstellungenHinweis } from './components/ProfilbildWahl';
 import { VideoSearchScreen } from './screens/videos/VideoSearchScreen';
 import { HomeFeedScreen } from './screens/home/HomeFeedScreen';
-import { SettingsScreen } from './screens/profile/SettingsScreen';
+import { SettingsScreen, type VideoProfilListe } from './screens/profile/SettingsScreen';
 import { ProfilBearbeitenScreen } from './screens/profile/ProfilBearbeitenScreen';
 import { UserProfileScreen } from './screens/profile/UserProfileScreen';
 import { FollowersScreen } from './screens/profile/FollowersScreen';
@@ -324,6 +324,8 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
     { art: 'community' } | { art: 'unterthema'; communityId: string } | null
   >(null);
   /** Abschnitt, bei dem die Einstellungen aufgehen sollen. */
+  const [profilSucheVon, setProfilSucheVon] = useState<VideoProfilListe | null>(null);
+  const [profilListeZurueck, setProfilListeZurueck] = useState<VideoProfilListe | null>(null);
   const [settingsSprung, setSettingsSprung] = useState<string | null>(null);
   /** Bereich, von dem man zu den Settings kam (messenger/videos/communities). */
   const [settingsVonBereich, setSettingsVonBereich] = useState<AreaKey | null>(null);
@@ -460,7 +462,7 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
     };
   }, [sbClient, eigenId, pttMitteilungenErgaenzen, communityMerken, chatSignal, mitteilungHinweisen]);
 
-  const setSub = (next: SubKey) => {setEinzelZiel(null);setStartBeitrag(null);setSubs((prev) => ({ ...prev, [area]: next }));};
+  const setSub = (next: SubKey) => {setProfilSucheVon(null);setEinzelZiel(null);setStartBeitrag(null);setSubs((prev) => ({ ...prev, [area]: next }));};
 
   /*
    * Bereichswechsel unten: jeder Bereich faengt auf seiner Hauptseite an.
@@ -472,6 +474,7 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
    * mit unterer Leiste.
    */
   const wechsleBereich = (next: AreaKey) => {
+    setProfilSucheVon(null);
     setEinzelZiel(null);setStartBeitrag(null);
     // Untere Leiste verlässt das Video-Profil (oder den Beitrag daraus): Reiter zurück.
     if (area === 'videos' && (subs.videos === 'profile' || profilBeitragOffen.current)) profilVerlassen();
@@ -2616,6 +2619,12 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
       if (sub === 'search')
         return (
           <VideoSearchScreen
+            profilZurueck={profilSucheVon ? () => {
+              setProfilListeZurueck(profilSucheVon);
+              setProfilSucheVon(null);
+              setSettingsSprung('videos');
+              setArea('settings');
+            } : undefined}
             onOpenProfile={openPublicProfile}
             onOpenExplorer={(ziel) => setOverlay({ kind: 'explorer', ziel })}
             onOpenEintrag={eintragOeffnen}
@@ -2723,6 +2732,14 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
 
     return (
       <SettingsScreen
+        profilListeZurueck={profilListeZurueck}
+        onProfilListeErreicht={() => setProfilListeZurueck(null)}
+        onProfileSuchen={(liste) => {
+          setProfilSucheVon(liste);
+          setArea('videos');
+          setSubs((prev) => ({ ...prev, videos: 'search' }));
+        }}
+        onNachricht={openChatWith}
         chats={chats}
         onOpenChat={oeffneChat}
         onArchiv={(chat) => chatUmlegen(chat, 'archiv')}

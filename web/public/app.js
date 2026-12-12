@@ -1642,6 +1642,7 @@ function profilReiterPruefen(zielBereich, zielUnterpunkt) {
 function verlasseExplorer() {
   state.explorerView = null;
   state.explorerParam = null;
+  state.einstProfilSuche = null;
   // Auch die Unterseite der Community-Suche (Kasten 3.1/3.2).
   state.commSuchSeite = null;
   // Kasten 1.3: die Seite „Profil bearbeiten“.
@@ -5892,18 +5893,7 @@ async function openProfile(userId, variante, bereichVorgabe) {
       paint();
     });
 
-    // Gegenprüfung R2-6: dieselbe Chat-Auswahl wie die Sperrprüfung (App: bereichFuer).
-    $('#profMessage').addEventListener('click', async () => {
-      if (nachrichtBereich(userId) === 'messenger') {
-        const chat = (state.chats || []).find((c) => !c.isGroup && c.userId === userId);
-        if (chat) return openChat(chat.id);
-        // Gegenprüfung R3-7: wie die App den Messenger-Chat mit dem Kontakt anlegen.
-        return chatAnlegenUndOeffnen(userId, 'messenger');
-      }
-      const vorhanden = (state.communityChats || []).find((c) => !c.isGroup && c.userId === userId);
-      if (vorhanden) return openChat(vorhanden.id);
-      return commNeuerChatAnlegen(userId);
-    });
+    $('#profMessage').addEventListener('click', () => profilNachrichtOeffnen(userId));
 
     /*
      * Die drei Zahlen ueber dem Namen waren Knoepfe, an denen nichts hing —
@@ -11760,7 +11750,12 @@ function einstellungsListe(art) {
     const ids = Object.keys(state.gefolgt || {}).filter((id) => state.gefolgt[id]);
     return {
       leer: 'Du folgst noch niemandem.',
-      zeilen: ids.map((id) => ({ text: user(id).name, neben: user(id).handle })),
+      zeilen: ids.map((id) => ({
+        text: user(id).name,
+        neben: user(id).handle,
+        profilId: id,
+        profilAktion: 'Entfolgen',
+      })),
     };
   }
   return { leer: '', zeilen: [] };
@@ -11783,6 +11778,17 @@ function listenZeilenHtml(zeilen, leer) {
                     */
                    z.kopf
                      ? `<div class="sheet__gruppe">${esc(z.text)}</div>`
+                     : z.profilId
+                     ? `<div class="einst-profilzeile">
+                        <strong>${esc(z.text)}</strong>
+                        <small>${esc(z.neben || '')}</small>
+                        <div class="einst-profilzeile__aktionen">
+                          <button class="prof__btn" data-profil-entfolgen="${esc(z.profilId)}"
+                            aria-label="${esc(z.profilAktion + ': ' + z.text)}">${esc(z.profilAktion)}</button>
+                          <button class="prof__btn" data-profil-nachricht="${esc(z.profilId)}"
+                            aria-label="Nachricht: ${esc(z.text)}">Nachricht</button>
+                        </div>
+                      </div>`
                      : z.kommentarId
                      ? `<div class="meinkommentar">
                        ${listenZeilenHtml([{ ...z, kommentarId: null }], '')}
@@ -11807,6 +11813,29 @@ function listenZeilenHtml(zeilen, leer) {
   );
 }
 function listenZeilenBinden(sheet, close) {
+  sheet.querySelectorAll('[data-profil-entfolgen]').forEach((knopf) =>
+    knopf.addEventListener('click', async () => {
+      const liste = knopf.closest('[data-liste="gefolgt"]');
+      if (!liste || knopf.disabled) return;
+      knopf.disabled = true;
+      const id = knopf.dataset.profilEntfolgen;
+      try {
+        if (folgeZustandVon(id) === 'gefolgt') await folgenSenden(id);
+        if (!liste.isConnected) return;
+        const { zeilen, leer } = einstellungsListe('gefolgt');
+        liste.innerHTML = listenZeilenHtml(zeilen, leer);
+        listenZeilenBinden(liste, close);
+      } finally {
+        knopf.disabled = false;
+      }
+    })
+  );
+  sheet.querySelectorAll('[data-profil-nachricht]').forEach((knopf) =>
+    knopf.addEventListener('click', () => {
+      close();
+      void profilNachrichtOeffnen(knopf.dataset.profilNachricht);
+    })
+  );
   sheet.querySelectorAll('[data-kommentar-loeschen]').forEach((knopf) =>
     knopf.addEventListener('click', async () => {
       const liste = knopf.closest('[data-liste="kommentiert"]');
@@ -12732,6 +12761,7 @@ function openEinstellung(punkt, nachher) {
     const { zeilen, leer, knopf, knopfText } = punkt._zeilen
       ? { zeilen: punkt._zeilen, leer: '', knopf: null, knopfText: '' }
       : einstellungsListe(punkt.liste);
+    const profilSuche = punkt.liste === 'gefolgt' ? 'Neue Personen folgen' : '';
     const nachladeName = Object.keys(NACHLADE_LISTE).find((k) => NACHLADE_LISTE[k] === punkt.liste);
     const ladeFehler = nachladeName && !state[nachladeName] && einstellungNachgeladen[nachladeName] && einstellungNachgeladen[nachladeName] !== 'laeuft';
     return openSheet(
@@ -12739,11 +12769,22 @@ function openEinstellung(punkt, nachher) {
       `<div class="sheet__body" data-liste="${esc(punkt.liste)}" data-thema="${esc(punkt._thema || '')}">
          ${listenZeilenHtml(zeilen, leer)}
        </div>
+       ${profilSuche ? `<div class="sheet__footer"><button class="prof__btn is-primary" id="einstProfileSuchen">${esc(profilSuche)}</button></div>` : ''}
        ${knopf ? `<div class="sheet__footer"><button class="prof__btn is-primary" id="listenKnopf">${esc(knopf)}</button></div>` : ''}
        ${ladeFehler ? `<div class="sheet__footer"><button class="prof__btn is-primary" id="listeNochmal">Erneut versuchen</button></div>` : ''}`,
       (sheet, close) => {
         // Kasten E16-1.6: nach einem Ladefehler sofort neu fragen statt 30 s zu warten.
         sheet.querySelector('#listeNochmal')?.addEventListener('click', () => listeNochmal(nachladeName, sheet));
+        sheet.querySelector('#einstProfileSuchen')?.addEventListener('click', () => {
+          close();
+          verlasseExplorer();
+          state.einstProfilSuche = punkt.label;
+          state.area = 'videos';
+          state.sub.videos = 'search';
+          state.videoSearchQuery = '';
+          state.explorerView = 'profile';
+          render();
+        });
         sheet.querySelector('#listenKnopf')?.addEventListener('click', () => {
           close();
           toast(knopfText);
@@ -15307,7 +15348,7 @@ function renderLandscapeVideos() {
 function explorerKopf(titel) {
   return `<div class="pagehead">
     <div class="pagehead__row">
-      <button class="iconbtn" data-explorer-back aria-label="Zurück zur Suche">${ICONS.back}</button>
+      <button class="iconbtn" data-explorer-back aria-label="${state.einstProfilSuche ? 'Zurück zu den Einstellungen' : 'Zurück zur Suche'}">${ICONS.back}</button>
       <h2 class="pagehead__title">${titel}</h2>
     </div>
   </div>`;
@@ -15318,6 +15359,13 @@ function explorerZurueck() {
   main.querySelector('[data-explorer-back]')?.addEventListener('click', () => {
     state.explorerView = null;
     state.explorerParam = null;
+    if (state.einstProfilSuche) {
+      const punkt = state.einstProfilSuche;
+      state.einstProfilSuche = null;
+      state.settingsSprung = 'videos';
+      state.settingsPunkt = punkt;
+      state.area = 'settings';
+    }
     render();
   });
 }
@@ -15396,6 +15444,10 @@ function renderProfileExplorer() {
   const leute = suchTreffer().people;
   main.innerHTML = `
     ${explorerKopf('Profile')}
+    ${state.einstProfilSuche ? `<div class="searchrow"><label class="searchbox">${ICONS.search}
+      <input id="einstProfilSuche" type="search" aria-label="Profile suchen" placeholder="Profile suchen"
+        value="${esc(state.videoSearchQuery)}" autocomplete="off">
+    </label></div>` : ''}
     <div class="scroll">
       <div class="exp__list">${leute
         .map(
@@ -15405,7 +15457,13 @@ function renderProfileExplorer() {
           </button>`
         )
         .join('')}</div>
+      ${leute.length ? '' : '<div class="empty__text">Keine Profile gefunden.</div>'}
     </div>`;
+  main.querySelector('#einstProfilSuche')?.addEventListener('input', (e) => {
+    state.videoSearchQuery = e.target.value;
+    renderProfileExplorer();
+    main.querySelector('#einstProfilSuche')?.focus();
+  });
   // data-profile faengt der Klickfaenger an .app ab - hier nichts verdrahten,
   // sonst ginge das Profil zweimal auf.
   explorerZurueck();
@@ -23366,6 +23424,13 @@ function nachrichtBereich(id) {
   return (state.contacts || []).some((k) => k.id === id) || (state.chats || []).some((c) => !c.isGroup && c.userId === id)
     ? 'messenger'
     : 'communitys';
+}
+
+function profilNachrichtOeffnen(id) {
+  const messenger = nachrichtBereich(id) === 'messenger';
+  const liste = messenger ? state.chats : state.communityChats;
+  const chat = liste?.find((c) => !c.isGroup && c.userId === id);
+  return chat ? openChat(chat.id) : chatAnlegenUndOeffnen(id, messenger ? 'messenger' : 'community');
 }
 
 async function commNeuerChatAnlegen(id) {

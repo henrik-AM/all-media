@@ -16,6 +16,7 @@ import { useKachelHoehe } from '../../lib/raster';
 import { nachInteresse, VORSCHAU } from '../../lib/interesse';
 
 interface Props {
+  profilZurueck?: () => void;
   onOpenProfile: (userId: string) => void;
   /** Oeffnet die Seite zu einem Hashtag, Standort oder Sound. */
   onOpenExplorer: (ziel: ExplorerZiel) => void;
@@ -92,14 +93,14 @@ const Row = ({
  * Prototyp-Frame "Video - Suche": Explorer mit den Abschnitten Reels,
  * Querformat, Beiträge, Profile, Hashtags, Standorte und Sounds.
  */
-export const VideoSearchScreen = ({ onOpenProfile, onOpenExplorer, onOpenEintrag, onNotice }: Props) => {
+export const VideoSearchScreen = ({ onOpenProfile, onOpenExplorer, onOpenEintrag, onNotice, profilZurueck }: Props) => {
   useFarbthema();
   const { hashtags: alleHashtags, places: alleOrte, posts: alleBeitraege, sounds: alleSounds, users: alleNutzer, videos: alleVideos } = useDaten();
   const kachelHoehe = useKachelHoehe();
   // Eigene Aufnahmen sollen auch ueber die Suche zu finden sein.
   const { clips, eigeneBeitraege, eigeneVideos, folgtPerson } = useProfil();
   const [query, setQuery] = useState('');
-  const [filterArt, setFilterArt] = useState<'alle' | 'reels' | 'clips' | 'posts' | 'people' | 'tags' | 'places' | 'sounds'>('alle');
+  const filterArt = profilZurueck ? 'people' : 'alle';
 
   const allResults = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -147,7 +148,7 @@ export const VideoSearchScreen = ({ onOpenProfile, onOpenExplorer, onOpenEintrag
       places: nachInteresse(alleOrte.filter((p) => hit(p.name)), (p) => p.posts),
       sounds: nachInteresse(alleSounds.filter((s) => hit(s.title) || hit(s.artist)), (s) => s.uses),
     };
-  }, [query, clips, eigeneBeitraege, eigeneVideos, folgtPerson]);
+  }, [query, clips, eigeneBeitraege, eigeneVideos, folgtPerson, alleHashtags, alleOrte, alleBeitraege, alleSounds, alleNutzer, alleVideos]);
 
   /*
    * Die Vorschau zeigt je Kategorie nur die ersten fuenf; alles Weitere
@@ -171,10 +172,19 @@ export const VideoSearchScreen = ({ onOpenProfile, onOpenExplorer, onOpenEintrag
   return (
     <View style={styles.screen}>
       <View style={styles.head}>
+        {profilZurueck && (
+          <View style={styles.profilKopf}>
+            <Druck onPress={profilZurueck} accessibilityRole="button" accessibilityLabel="Zurück zu den Einstellungen"
+              style={styles.profilZurueck}>
+              <Ionicons name="chevron-back" size={24} color={colors.brand} />
+            </Druck>
+            <Text style={styles.profilTitel} accessibilityRole="header">Profile</Text>
+          </View>
+        )}
         <SearchBar
           value={query}
           onChangeText={setQuery}
-          placeholder="Suche nach Videos, Musik, Profilen, #Hashtags"
+          placeholder={profilZurueck ? "Profile suchen" : "Suche nach Videos, Musik, Profilen, #Hashtags"}
         />
       </View>
 
@@ -303,6 +313,9 @@ export const VideoSearchScreen = ({ onOpenProfile, onOpenExplorer, onOpenEintrag
 const styles = themenStyles((colors) => ({
   screen: { flex: 1, backgroundColor: colors.surface },
   head: { paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.sm },
+  profilKopf: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.sm },
+  profilZurueck: { minWidth: 44, minHeight: 44, justifyContent: 'center' },
+  profilTitel: { ...typography.h2, color: colors.text },
   content: { paddingBottom: spacing.xl },
   section: { paddingBottom: spacing.sm },
   sectionHead: {
