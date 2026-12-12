@@ -58,6 +58,7 @@ import { KONTAKTE_SCHLUESSEL, kontakteEntfernen, kontakteErlauben } from '../../
 import { StummlisteSheet, type StummlisteArt } from '../../components/StummlisteSheet';
 import { BlockierteListeSheet } from '../../components/BlockierteListeSheet';
 import type { BlockBereich } from '../../../gemeinsam/blockieren';
+import type { Chat } from '../../types';
 import { FolgeanfragenSheet } from '../../components/FolgeanfragenSheet';
 
 // Dieselbe Regel wie auf der Website — siehe gemeinsam/telefon.js.
@@ -536,6 +537,10 @@ const SECTIONS: Section[] = [
 interface Props {
   onNotice: (message: string) => void;
   onLogout: () => void;
+  chats?: Chat[];
+  onOpenChat?: (chat: Chat) => void;
+  onArchiv?: (chat: Chat) => void;
+  onChatOptionen?: (chat: Chat) => void;
   /** Oeffnet die Kontoliste zum Umschalten. */
   onSwitchAccount: () => void;
   /**
@@ -566,9 +571,11 @@ interface Props {
   onOpenKachel?: (k: { id: string; kind: string }) => void;
 }
 
-export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, onSprungFertig, onProfilBearbeiten, onBack, pruefSicht, pruefListe, onOpenKachel }: Props) => {
+export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, onSprungFertig, onProfilBearbeiten, onBack, pruefSicht, pruefListe, onOpenKachel, chats, onOpenChat, onArchiv, onChatOptionen }: Props) => {
   const isDark = useFarbthema();
-  const { chats: alleChats, posts: alleBeitraege, users: alleNutzer } = useDaten();
+  const { chats: aktiveChats, archivierteChats, posts: alleBeitraege, users: alleNutzer } = useDaten();
+  const alleChats = chats ?? [...aktiveChats, ...archivierteChats];
+  const [archivAuswahl, setArchivAuswahl] = useState(false);
   const { user, konten } = useContext(AuthContext);
   const { communities, blockiertIn, istBlockiert, raster, gefolgt, folgeanfragen, folgeanfragenAlleAngenommen } =
     useProfil();
@@ -601,16 +608,26 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
       return { leer: 'Du hast niemanden blockiert.', zeilen: ids.map((id) => ({ text: alleNutzer[id]?.name ?? 'Unbekanntes Profil', neben: (blockiertIn[id] ?? []).join(', ') })) };
     }
     if (art === 'archiv') {
-      /*
-       * Hier stand fest "keine". Archiviert wird in chat_members.is_archived
-       * vermerkt, lib/daten.ts liest es mit — die Liste hat nur nie
-       * hineingesehen. Wer auf der Website einen Chat archivierte, fand ihn
-       * in der App unter "Archivierte Chats" trotzdem nicht.
-       */
-      const archiviert = alleChats.filter((c) => c.archiviert);
       return {
-        leer: 'Kein Chat ist archiviert.',
-        zeilen: archiviert.map((c) => ({ text: c.name, neben: 'archiviert' })),
+        leer: archivAuswahl ? 'Keine Chats zum Archivieren.' : 'Kein Chat ist archiviert.',
+        zeilen: alleChats.filter((c) => Boolean(c.archiviert) === !archivAuswahl).map((c) => ({
+          schluessel: c.id,
+          text: c.name,
+          neben: archivAuswahl ? 'Archivieren' : undefined,
+          onPress: () => {
+            if (archivAuswahl) {
+              onArchiv?.(c);
+              setArchivAuswahl(false);
+            } else {
+              setOffen(null);
+              onOpenChat?.(c);
+            }
+          },
+          onLongPress: archivAuswahl || !onChatOptionen ? undefined : () => {
+            setOffen(null);
+            onChatOptionen(c);
+          },
+        })),
       };
     }
     if (art === 'speicher') {
@@ -769,6 +786,7 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
 
   const spendenweg = useSpendenweg();
   const oeffne = (item: Item, thema?: string) => {
+    if (item.liste === 'archiv') setArchivAuswahl(false);
     if (item.aktion === 'profilseite') {
       return onProfilBearbeiten ? onProfilBearbeiten() : onNotice('Profil bearbeiten ist hier nicht verfügbar');
     }
@@ -1574,7 +1592,7 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
 
       {offen && !offen.stummliste && offen.aktion !== "engefreunde" && !offen.eingabe && offen.liste !== 'blockiert' && (
         <EinstellungSheet
-          titel={offen.label}
+          titel={offen.liste === 'archiv' && archivAuswahl ? 'Chat archivieren' : offen.label}
           wahl={offen.wahl}
           aktuell={wert(offen)}
           /*
@@ -1598,8 +1616,10 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
           fehler={wahlFehler}
           zeilen={offen.liste ? listeVon(offen.liste).zeilen : undefined}
           leer={offen.liste ? listeVon(offen.liste).leer : undefined}
-          knopf={offen.liste && listeVon(offen.liste).fehler ? 'Erneut versuchen' : undefined}
+          knopf={offen.liste === 'archiv' ? (archivAuswahl ? 'Zurück zum Archiv' : 'Chat archivieren') :
+            offen.liste && listeVon(offen.liste).fehler ? 'Erneut versuchen' : undefined}
           onKnopf={() =>
+            offen.liste === 'archiv' ? setArchivAuswahl(!archivAuswahl) :
             offen.liste === 'verlauf'
               ? verlaufLaden()
               : offen.liste === 'kontoanalysen'

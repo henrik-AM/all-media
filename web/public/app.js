@@ -11289,28 +11289,6 @@ function einstellungsListe(art) {
       zeilen: Object.keys(blockiertIn).map((id) => ({ text: user(id).name, neben: window.Blockieren.namen(blockiertIn[id]) })),
     };
   }
-  if (art === 'archiv') {
-    /*
-     * `state.archiviert` kommt aus dem Bootstrap und enthaelt die Chat-
-     * OBJEKTE, nicht ihre Kennungen (supabase-api.js: `archiviert: chats
-     * .filter((c) => c.archiviert)`). Die Nachbarliste "Blockiert" darueber
-     * bekommt tatsaechlich Kennungen — daher die Verwechslung.
-     *
-     * Hier stand `ids.map((id) => alle.find((c) => c.id === id))`. Ein Objekt
-     * ist nie gleich einer Kennung, der Treffer blieb immer aus. Und selbst
-     * mit richtigen Kennungen waere nichts gefunden worden: gesucht wurde in
-     * state.chats, aus dem der Server die archivierten eine Zeile vorher
-     * herausgefiltert hat. Die Liste sagte deshalb dauerhaft "Kein Chat ist
-     * archiviert." — auch unmittelbar nach dem Archivieren.
-     *
-     * Gleiche Regel wie in app/screens/profile/SettingsScreen.tsx, wo genau
-     * dieser Fehler am 01.09.2026 fuer die App behoben wurde.
-     */
-    return {
-      leer: 'Kein Chat ist archiviert.',
-      zeilen: (state.archiviert || []).map((c) => ({ text: c.name, neben: 'archiviert' })),
-    };
-  }
   if (art === 'speicher') {
     const nachrichten = state.chats.length;
     return {
@@ -11952,6 +11930,61 @@ function openStummliste(punkt) {
   }, { schliessen: true, hoch: true });
 }
 
+function openChatArchiv(punkt, auswahl = false) {
+  const chats = auswahl ? state.chats.filter((c) => !c.archiviert) : (state.archiviert || []);
+  const zeilen = chats.map((c) => `<div class="item">
+    <button class="item__label" data-archiv-chat="${esc(c.id)}">${esc(c.name)}</button>
+    ${auswahl ? '' : `<button class="btn" data-archiv-zurueck="${esc(c.id)}" aria-label="${esc(c.name)} aus dem Archiv holen">Zurückholen</button>`}
+  </div>`).join('');
+  openSheet(auswahl ? 'Chat archivieren' : 'Archivierte Chats',
+    `<div class="sheet__body">
+      ${zeilen || `<p class="sheet__text">${auswahl ? 'Keine Chats zum Archivieren.' : 'Kein Chat ist archiviert.'}</p>`}
+      <p class="sheet__text" data-archiv-fehler role="status" hidden></p>
+      <button class="btn" data-archiv-auswahl>${auswahl ? 'Zurück zum Archiv' : 'Chat archivieren'}</button>
+    </div>`,
+    (sheet, close) => {
+      sheet.querySelector('[data-archiv-auswahl]').addEventListener('click', () => {
+        close();
+        openChatArchiv(punkt, !auswahl);
+      });
+      const umlegen = async (id, wert) => {
+        const knoepfe = [...sheet.querySelectorAll('button')];
+        knoepfe.forEach((b) => { b.disabled = true; });
+        const antwort = await fetch(`/api/chats/${encodeURIComponent(id)}/archiv`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ wert }),
+        }).then((r) => r.json()).catch(() => null);
+        const feld = sheet.querySelector('[data-archiv-fehler]');
+        if (!antwort?.ok) {
+          knoepfe.forEach((b) => { b.disabled = false; });
+          feld.textContent = antwort?.error || 'Die Änderung konnte nicht gespeichert werden.';
+          feld.hidden = false;
+          return;
+        }
+
+        const chat = chats.find((c) => c.id === id);
+        const ziel = wert ? 'archiviert' : 'chats';
+        state.chats = state.chats.filter((c) => c.id !== id);
+        state.archiviert = (state.archiviert || []).filter((c) => c.id !== id);
+        state[ziel].push({ ...chat, archiviert: wert });
+        if (state.area === 'settings' && state.blattAufruf === punkt._aufruf && feld.isConnected) {
+          close();
+          openChatArchiv(punkt);
+        }
+      };
+      sheet.querySelectorAll('[data-archiv-chat]').forEach((b) => b.addEventListener('click', () => {
+        if (auswahl) return void umlegen(b.dataset.archivChat, true);
+        close();
+        void openChat(b.dataset.archivChat);
+      }));
+      sheet.querySelectorAll('[data-archiv-zurueck]').forEach((b) =>
+        b.addEventListener('click', () => void umlegen(b.dataset.archivZurueck, false))
+      );
+    }, { schliessen: true, hoch: true, oberthema: punkt._thema }
+  );
+}
+
 function openEinstellung(punkt, nachher) {
   /*
    * Kasten E16-1.4 (Gegenprüfung 24.11.): das Oberthema gehört zum Aufruf.
@@ -11967,6 +12000,7 @@ function openEinstellung(punkt, nachher) {
   if (punkt.sichtbar) return openSichtbarkeit(punkt);
   // Kasten 6.4 (E16-6): Blockierte je Bereich, mit „Person blockieren“.
   if (punkt.liste === 'blockiert') return openBlockierteListe(punkt);
+  if (punkt.liste === 'archiv') return openChatArchiv(punkt);
   // Kasten 22: das Bildschirmzeit-Blatt.
   if (punkt.bz) return openBildschirmzeit(punkt.bz);
 
@@ -23350,6 +23384,7 @@ async function openChat(chatId) {
    */
   let chat =
     state.chats.find((c) => c.id === chatId) ||
+    (state.archiviert || []).find((c) => c.id === chatId) ||
     (state.communityChats || []).find((c) => c.id === chatId);
 
   if (!chat) {

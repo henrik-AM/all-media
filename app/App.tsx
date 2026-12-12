@@ -282,7 +282,7 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
 
   useEffect(() => {
     if (!daten.geladen) return;
-    setChats(daten.chats);
+    setChats([...daten.chats, ...daten.archivierteChats]);
     setContacts(daten.contacts);
     setStories(daten.stories);
     setStoriesVideos(daten.storiesVideos);
@@ -306,12 +306,12 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
    */
   useEffect(() => {
     if (!daten.geladen) return;
-    setChats((prev) => ChatAbgleich.chatlisteAbgleichen(prev, daten.chats));
+    setChats((prev) => ChatAbgleich.chatlisteAbgleichen(prev, [...daten.chats, ...daten.archivierteChats]));
     setContacts((prev) => {
       const neu = daten.contacts.filter((c) => !prev.some((p) => p.id === c.id));
       return neu.length ? [...prev, ...neu] : prev;
     });
-  }, [daten.chats, daten.contacts]);
+  }, [daten.chats, daten.archivierteChats, daten.contacts]);
 
   // Die drei Knoepfe oben rechts im eigenen Profil gehoeren zu genau einem
   // Bereich - Videos oder Communitys. Beide haben eigene Mitteilungen und ein
@@ -754,7 +754,7 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
     }
   };
 
-  const unreadCount = chats.reduce((sum, chat) => sum + chat.unreadCount, 0);
+  const unreadCount = chats.reduce((sum, chat) => sum + (chat.archiviert ? 0 : chat.unreadCount), 0);
 
   /*
    * Platz und Zaehler der Dynamic Island.
@@ -2723,6 +2723,10 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
 
     return (
       <SettingsScreen
+        chats={chats}
+        onOpenChat={oeffneChat}
+        onChatOptionen={setChatOptionen}
+        onArchiv={(chat) => chatUmlegen(chat, 'archiv')}
         onNotice={setNotice}
         onLogout={logout}
         onSwitchAccount={() => {

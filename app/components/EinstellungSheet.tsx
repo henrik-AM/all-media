@@ -26,6 +26,7 @@ export interface ListenZeile {
    * Protokoll, kein Verlauf. Zeilen ohne onPress bleiben, wie sie waren.
    */
   onPress?: () => void;
+  onLongPress?: () => void;
   loeschen?: () => void;
   loescht?: boolean;
   /** Eindeutiger Schlüssel, wenn `text` sich wiederholen kann. */
@@ -160,6 +161,8 @@ export const EinstellungSheet = ({
                   key={`${i}-${z.schluessel ?? z.text}`}
                   style={({ pressed }) => [styles.zeile, ...ecken, pressed && styles.gedrueckt]}
                   onPress={z.onPress}
+                  onLongPress={z.onLongPress}
+                  accessibilityHint={z.onLongPress ? "Für Optionen gedrückt halten" : undefined}
                   accessibilityRole="button"
                   accessibilityLabel={z.neben ? `${z.text}, ${z.neben}` : z.text}
                 >

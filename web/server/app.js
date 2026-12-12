@@ -814,7 +814,8 @@ app.post('/api/chats/:chatId/:was', (req, res, next) => {
       return antwort(await syncHandlers.handleMarkChatFavorite(req.db, req.nutzerId, chatId));
     }
 
-    const e = await syncHandlers.handleChatAction(req.db, req.nutzerId, chatId, was);
+    const wert = was === 'archiv' && typeof req.body?.wert === 'boolean' ? req.body.wert : undefined;
+    const e = await syncHandlers.handleChatAction(req.db, req.nutzerId, chatId, was, wert);
     const meldungen = {
       archiv: [`„${chat.name}" archiviert`, `„${chat.name}" ist wieder in der Liste`],
       stumm: [`„${chat.name}" stummgeschaltet`, `„${chat.name}" ist nicht mehr stumm`],
