@@ -649,7 +649,15 @@
   function status(eingabe, bereich) {
     const regeln = normalisieren(eingabe && eingabe.regeln);
     const nutzung = (eingabe && eingabe.nutzung) || {};
-    const freigaben = (eingabe && eingabe.freigaben) || [];
+    /*
+     * Selbst gegebene Minuten („mehr“) gelten nur, solange die Überschreitung
+     * eingeschaltet ist und der Bereich nicht „Gesperrt“ ist — schalten Eltern
+     * sie danach ab, endet auch eine schon gegebene (Gegenprüfung E16-8, R1/4).
+     * Codes („code“) gelten weiter.
+     */
+    const ohneMehr = !normalisieren(eingabe && eingabe.regeln).ueberziehen.an;
+    const freigaben = ((eingabe && eingabe.freigaben) || []).filter((f) =>
+      f.art !== 'mehr' || (!ohneMehr && !(BEREICH_SCHLUESSEL.includes(f.ziel) && modusVon(regeln, f.ziel) === 'gesperrt')));
     const jetztMs =
       eingabe && eingabe.jetzt != null
         ? eingabe.jetzt instanceof Date
