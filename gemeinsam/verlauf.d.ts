@@ -34,5 +34,8 @@ export function zusammenfuehren(roh: {
 export function laden(client: any, ichId: string, grenze?: number): Promise<VerlaufEintrag[]>;
 /** `28.09.2026, 14:05` — auf beiden Seiten gleich. */
 export function zeit(iso: string): string;
+export function nachTag<T extends { wann: string }, Z extends { text: string }>(
+  eintraege: readonly T[], zeile: (eintrag: T) => Z
+): Array<(Z & { neben?: string }) | { text: string; kopf: true }>;
 export function zeile(eintrag: VerlaufEintrag): string;
 export function ziel(eintrag: { kind: string }): 'clip' | 'reel' | 'beitrag';

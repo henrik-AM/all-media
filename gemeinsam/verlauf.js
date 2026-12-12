@@ -203,6 +203,21 @@
       ', ' + zwei(d.getHours()) + ':' + zwei(d.getMinutes());
   }
 
+  /** Gruppiert eine bereits absteigend sortierte Aktivitätsliste nach lokalem Datum. */
+  function nachTag(eintraege, zeile) {
+    const ergebnis = [];
+    let letzterTag;
+    for (const eintrag of eintraege) {
+      const [tag, uhrzeit] = zeit(eintrag.wann).split(', ');
+      if (tag !== letzterTag) {
+        ergebnis.push({ text: tag || 'Ohne Datum', kopf: true });
+        letzterTag = tag;
+      }
+      ergebnis.push({ ...zeile(eintrag), neben: uhrzeit });
+    }
+    return ergebnis;
+  }
+
   /** Die Zeile: `Gespeichert · Titel`, `Geteilt an Anna · Titel`, `Kommentiert „…" · Titel`. */
   function zeile(e) {
     const wort = WORT[e.art] || e.art;
@@ -224,6 +239,7 @@
     zusammenfuehren: zusammenfuehren,
     laden: laden,
     zeit: zeit,
+    nachTag: nachTag,
     zeile: zeile,
     ziel: ziel,
   };

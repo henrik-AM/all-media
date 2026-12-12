@@ -11719,9 +11719,8 @@ function einstellungsListe(art) {
     if (!state.verlauf) return { leer: 'Wird geladen …', zeilen: [] };
     return {
       leer: 'Du hast noch nichts geliked, kommentiert, geteilt, repostet oder gespeichert.',
-      zeilen: state.verlauf.map((e) => ({
+      zeilen: window.Verlauf.nachTag(state.verlauf, (e) => ({
         text: e.zeile,
-        neben: window.Verlauf ? window.Verlauf.zeit(e.wann) : new Date(e.wann).toLocaleString('de-DE'),
         ziel: { kind: e.kind, id: e.beitragId },
       })),
     };
@@ -11734,9 +11733,8 @@ function einstellungsListe(art) {
     if (!state.gelikt) return { leer: nachladenLeer('gelikt'), zeilen: [] };
     return {
       leer: 'Dir hat noch nichts gefallen.',
-      zeilen: state.gelikt.map((b) => ({
+      zeilen: window.Verlauf.nachTag(state.gelikt, (b) => ({
         text: b.titel,
-        neben: new Date(b.wann).toLocaleDateString('de-DE'),
         ziel: { kind: b.kind, id: b.id },
       })),
     };
@@ -11750,10 +11748,9 @@ function einstellungsListe(art) {
     if (!state.kommentiert) return { leer: nachladenLeer('kommentiert'), zeilen: [] };
     return {
       leer: 'Du hast noch nichts kommentiert.',
-      zeilen: state.kommentiert.map((k) => ({
+      zeilen: window.Verlauf.nachTag(state.kommentiert, (k) => ({
         text: k.zeile,
         kommentarId: k.id,
-        neben: new Date(k.wann).toLocaleDateString('de-DE'),
         // E16-6 (Gegenprüfung R3-6): ohne lesbaren Beitrag kein Sprung.
         ziel: k.beitragId ? { kind: k.kind, id: k.beitragId } : undefined,
       })),

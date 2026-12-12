@@ -52,7 +52,6 @@ import {
   VerlaufEintrag,
   verlaufVon,
   verlaufZeile,
-  verlaufZeit,
 } from '../../lib/aktionen';
 import { BildschirmzeitSheet, BzAnsicht } from '../../components/BildschirmzeitSheet';
 import { useBildschirmzeit } from '../../contexts/BildschirmzeitContext';
@@ -70,6 +69,7 @@ import { ChatHintergrundSheet } from '../../components/ChatHintergrundSheet';
 import { FolgeanfragenSheet } from '../../components/FolgeanfragenSheet';
 
 // Dieselbe Regel wie auf der Website — siehe gemeinsam/telefon.js.
+const Verlauf = require('../../../gemeinsam/verlauf') as typeof import('../../../gemeinsam/verlauf');
 const Telefon = require('../../../gemeinsam/telefon') as typeof import('../../../gemeinsam/telefon');
 import type { MitteilungsBereich as Einstellungsbereich } from '../../../gemeinsam/mitteilungseinstellungen';
 
@@ -722,22 +722,20 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
       if (!verlauf) return { leer: 'Wird geladen …', zeilen: [] };
       return {
         leer: 'Du hast noch nichts geliked, kommentiert, geteilt, repostet oder gespeichert.',
-        zeilen: verlauf.map((e) => ({
+        zeilen: Verlauf.nachTag(verlauf, (e) => ({
           schluessel: e.schluessel,
           text: verlaufZeile(e),
-          neben: verlaufZeit(e),
           onPress: beitragOeffnen({ id: e.beitragId, kind: e.kind }),
         })),
       };
     }
     if (art === 'gelikt') {
-      if (!gelikt) return ladeFehler.gelikt ? { leer: 'Konnte gerade nicht geladen werden.', zeilen: [], fehler: true } : { leer: 'Wird geladen …', zeilen: [] };
+      if (!gelikt || ladeFehler.gelikt) return ladeFehler.gelikt ? { leer: 'Konnte gerade nicht geladen werden.', zeilen: [], fehler: true } : { leer: 'Wird geladen …', zeilen: [] };
       return {
         leer: 'Dir hat noch nichts gefallen.',
-        zeilen: gelikt.map((b) => ({
+        zeilen: Verlauf.nachTag(gelikt, (b) => ({
           schluessel: b.id,
           text: b.titel,
-          neben: new Date(b.wann).toLocaleDateString('de-DE'),
           onPress: beitragOeffnen({ id: b.id, kind: b.kind }),
         })),
       };
@@ -747,13 +745,12 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
      * die Website daneben nicht ihre eigene Fassung baut.
      */
     if (art === 'kommentiert') {
-      if (!kommentiert) return ladeFehler.kommentiert ? { leer: 'Konnte gerade nicht geladen werden.', zeilen: [], fehler: true } : { leer: 'Wird geladen …', zeilen: [] };
+      if (!kommentiert || ladeFehler.kommentiert) return ladeFehler.kommentiert ? { leer: 'Konnte gerade nicht geladen werden.', zeilen: [], fehler: true } : { leer: 'Wird geladen …', zeilen: [] };
       return {
         leer: 'Du hast noch nichts kommentiert.',
-        zeilen: kommentiert.map((k) => ({
+        zeilen: Verlauf.nachTag(kommentiert, (k) => ({
           schluessel: k.id,
           text: kommentarZeile(k),
-          neben: new Date(k.wann).toLocaleDateString('de-DE'),
           onPress: k.beitragId ? beitragOeffnen({ id: k.beitragId, kind: k.kind }) : undefined,
           loeschen: () => kommentarLoeschenFragen(k.id),
           loescht: kommentarLoescht !== null,
