@@ -57,11 +57,11 @@ async function start() {
     await pruefe('Lesebestätigung mittig zum Zeilentext', async () => {
       const schalter = page.locator('[data-toggle="lesebestaetigung"]');
       const versatz = await schalter.evaluate((b) => {
+        b.scrollIntoView({ block: 'center' });
         const mitte = (box) => box.y + box.height / 2;
         return Math.abs(mitte(b.getBoundingClientRect()) - mitte(b.closest('.item').querySelector('.item__label').getBoundingClientRect()));
       });
       assert.ok(versatz <= 1, `Versatz ${versatz}`);
-      await schalter.scrollIntoViewIfNeeded();
       await page.screenshot({ animations: 'disabled', path: join(bilder, 'lesebestaetigung.png') });
     });
     await pruefe('Einstellung für Enter entfernt', async () => {
