@@ -120,7 +120,8 @@ const bild = (page, name) => (BILDER ? page.screenshot({ path: path.join(BILDER,
 async function drehen(page, feld, teil, schritte) {
   const w = page.locator(`.walze[data-walze="${feld}"][data-teil="${teil}"]`);
   await w.focus();
-  for (let i = 0; i < Math.abs(schritte); i++) await w.press(schritte > 0 ? 'ArrowDown' : 'ArrowUp');
+  // Spinbutton: Pfeil hoch = größer.
+  for (let i = 0; i < Math.abs(schritte); i++) await w.press(schritte > 0 ? 'ArrowUp' : 'ArrowDown');
   await page.waitForTimeout(500);
   return Number(await w.getAttribute('aria-valuenow'));
 }
@@ -327,7 +328,12 @@ const speichern = async (page, feld) => {
     await page.waitForSelector('[data-bz-sperre]', { state: 'detached', timeout: 8000 }).catch(() => {});
     pruefe('erstes Mal öffnet', !(await page.locator('[data-bz-sperre]').count()));
     let a = await rpc(p, 'bildschirmzeit_mehr', { p_ziel: st.ziel || 'gesamt' });
+    pruefe('Doppelklick (< 10 s) verbraucht keine zweite', a?.ok && a.schon_gegeben === true
+      && (await frage(`select count(*)::int n from public.bildschirmzeit_freigaben where user_id = ${sql(p.id)} and art = 'mehr'`))[0].n === 1, JSON.stringify(a));
+    await frage(`update public.bildschirmzeit_freigaben set created_at = created_at - interval '2 minutes' where user_id = ${sql(p.id)} and art = 'mehr'`);
+    a = await rpc(p, 'bildschirmzeit_mehr', { p_ziel: st.ziel || 'gesamt' });
     pruefe('zweites Mal geht (Server rechnet 1 Min.)', a?.ok && a.minuten === 1 && a.uebrig === 0, JSON.stringify(a));
+    await frage(`update public.bildschirmzeit_freigaben set created_at = created_at - interval '2 minutes' where user_id = ${sql(p.id)} and art = 'mehr'`);
     a = await rpc(p, 'bildschirmzeit_mehr', { p_ziel: st.ziel || 'gesamt' });
     pruefe('drittes Mal nicht mehr', !a?.ok && a?.grund === 'schon_genutzt', JSON.stringify(a));
     // Beide Minuten aufgebraucht: gezählte Zeit über Limit + 2 × 1 Min. heben.
@@ -367,9 +373,20 @@ const speichern = async (page, feld) => {
     a = await rpc(p, 'bildschirmzeit_mehr', { p_ziel: 'auszeit' });
     pruefe('Auszeit: 1. Überschreitung', a?.ok && a.minuten === 1, JSON.stringify(a));
     a = await rpc(p, 'bildschirmzeit_mehr', { p_ziel: 'auszeit' });
+    pruefe('Auszeit: solange die gegebene Minute läuft, keine zweite', a?.ok && a.schon_gegeben === true, JSON.stringify(a));
+    await frage(`update public.bildschirmzeit_freigaben set created_at = created_at - interval '2 minutes' where user_id = ${sql(p.id)} and art = 'mehr'`);
+    a = await rpc(p, 'bildschirmzeit_mehr', { p_ziel: 'auszeit' });
     pruefe('Auszeit: 2. Überschreitung', a?.ok && a.uebrig === 0, JSON.stringify(a));
+    await frage(`update public.bildschirmzeit_freigaben set created_at = created_at - interval '2 minutes' where user_id = ${sql(p.id)} and art = 'mehr'`);
     a = await rpc(p, 'bildschirmzeit_mehr', { p_ziel: 'auszeit' });
     pruefe('Auszeit: 3. nicht mehr', !a?.ok && a?.grund === 'schon_genutzt', JSON.stringify(a));
+    // R1/4: Überschreitung ausgeschaltet → schon gegebene Minuten gelten nicht mehr.
+    await frage(`update public.bildschirmzeit_freigaben set created_at = now() where user_id = ${sql(p.id)} and art = 'mehr'`);
+    stand = await rpc(p, 'bildschirmzeit_stand', { p_ziel: null });
+    const mitMehr = B.status({ ...stand, regeln: { ...stand.regeln } }, 'videos');
+    const ohneMehr = B.status({ ...stand, regeln: { ...stand.regeln, ueberziehen: { an: false, anzahl: 2, minuten: 1 } } }, 'videos');
+    pruefe('laufende Überschreitung öffnet die Auszeit', mitMehr.offen, mitMehr.grund);
+    pruefe('… ausgeschaltet: sie gilt nicht mehr', !ohneMehr.offen && ohneMehr.grund === 'auszeit', ohneMehr.grund);
   } catch (e) {
     fehler++;
     console.log('  FEHL ' + e.message);

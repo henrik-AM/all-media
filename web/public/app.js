@@ -8874,10 +8874,16 @@ function bzSperreBinden(wurzel, bereich, st, nachher) {
     m.textContent = t;
     m.hidden = !t;
   };
-  wurzel.querySelector('[data-bz-mehr]')?.addEventListener('click', async () => {
+  wurzel.querySelector('[data-bz-mehr]')?.addEventListener('click', async (e) => {
+    const knopf = e.currentTarget;
+    if (knopf.disabled) return;
+    knopf.disabled = true; // ein Klick = eine Überschreitung (Gegenprüfung R1/9)
     await bzSchicken();
     const a = await api('/api/bildschirmzeit/mehr', { ziel });
-    if (!a?.ok) return melden(bzMeldungText(a));
+    if (!a?.ok) {
+      knopf.disabled = false;
+      return melden(bzMeldungText(a));
+    }
     await bzLaden();
     toast(BZ.TEXTE.mehrDanach(Number(a.minuten) || st.mehrMinuten));
     nachher();
@@ -9160,14 +9166,16 @@ function walzenBinden(wurzel, melden) {
       zeilen.forEach((z, j) => z.classList.toggle('is-mitte', j === i));
       w.setAttribute('aria-valuenow', String(werte[i]));
       w.setAttribute('aria-valuetext', zeilen[i].textContent);
-      if (rollen) liste.scrollTo({ top: i * WALZE_ZEILE, behavior: 'smooth' });
+      // Sofort, nicht sanft: sonst meldet das Scrollen Zwischenwerte zurück.
+      if (rollen) liste.scrollTop = i * WALZE_ZEILE;
       if (alt !== i) melden(w.dataset.walze, w.dataset.teil, werte[i]);
     };
     liste.scrollTop = Number(w.dataset.index) * WALZE_ZEILE;
     let ruhe;
     liste.addEventListener('scroll', () => {
-      const i = Math.round(liste.scrollTop / WALZE_ZEILE);
-      zeilen.forEach((z, j) => z.classList.toggle('is-mitte', j === i));
+      const i = Math.max(0, Math.min(werte.length - 1, Math.round(liste.scrollTop / WALZE_ZEILE)));
+      // Sofort in den Entwurf — ein schneller „Speichern“-Klick nimmt den sichtbaren Wert (R1/11).
+      if (i !== Number(w.dataset.index)) setzen(i, false);
       clearTimeout(ruhe);
       ruhe = setTimeout(() => setzen(i, false), 120);
     });
@@ -9175,7 +9183,8 @@ function walzenBinden(wurzel, melden) {
     w.addEventListener('keydown', (e) => {
       if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
       e.preventDefault();
-      setzen(Number(w.dataset.index) + (e.key === 'ArrowDown' ? 1 : -1), true);
+      // Wie ein Spinbutton: Pfeil hoch = größerer Wert.
+      setzen(Number(w.dataset.index) + (e.key === 'ArrowUp' ? 1 : -1), true);
     });
   });
 }
@@ -9238,8 +9247,14 @@ function openBildschirmzeit(ansicht) {
    * Schalter den ersten mit alten Regeln (Prüflauf E16-8).
    */
   let kette = Promise.resolve();
-  const aendern = (f, danach) => (kette = kette.then(() => aendernJetzt(f, danach)).catch(() => {}));
-  const aendernJetzt = async (f, danach) => {
+  // Das Zielkonto gilt ab dem Klick — wechselt der Elternteil inzwischen das
+  // Kind oder verlässt das Menü, wird die Änderung verworfen (Gegenprüfung R1/3).
+  const aendern = (f, danach) => {
+    const fuer = kind?.id || null;
+    return (kette = kette.then(() => aendernJetzt(f, danach, fuer)).catch(() => {}));
+  };
+  const aendernJetzt = async (f, danach, fuer) => {
+    if ((kind?.id || null) !== fuer) return;
     const neu = JSON.parse(JSON.stringify(BZ.normalisieren(aktuell()?.regeln)));
     f(neu);
     const fehler = BZ.pruefen(BZ.normalisieren(neu));
@@ -9248,7 +9263,8 @@ function openBildschirmzeit(ansicht) {
       erfolg = '';
       return zeichnen();
     }
-    const a = await api('/api/bildschirmzeit/regeln', { regeln: neu, zeitzone: BZ.geraetezone(), kind: kind?.id || null });
+    const a = await api('/api/bildschirmzeit/regeln', { regeln: neu, zeitzone: BZ.geraetezone(), kind: fuer });
+    if ((kind?.id || null) !== fuer) return;
     meldung = a?.ok ? '' : bzMeldungText(a);
     erfolg = a?.ok ? danach || '' : '';
     if (a?.ok) {
@@ -9375,7 +9391,8 @@ function openBildschirmzeit(ansicht) {
 
   const analyseHtml = (st, r, n) => {
     if (!verlauf && !verlaufFehler) return hinweis('Wird geladen …');
-    const tage = BZ.ZEITRAEUME.find((z) => z.key === zeitraum).tage;
+    // Ohne Verlauf liegen nur 7 Tage vor — dann nie über 30 Tage rechnen (R1/7).
+    const tage = Math.min(BZ.ZEITRAEUME.find((z) => z.key === zeitraum).tage, verlauf ? 30 : 7);
     const a = BZ.analyse({ zeilen: verlauf?.zeilen || st.woche, heute: verlauf?.tag || st.tag, tage, regeln: r, heuteNutzung: kind ? undefined : n });
     const limit = BZ.heutigesLimit(r.gesamt, false);
     const balken = tage === 1
@@ -9387,7 +9404,7 @@ function openBildschirmzeit(ansicht) {
       <strong class="bzkachel__wert">${esc(wert)}</strong>${unter ? `<span class="bzkachel__unter ${klasse}">${esc(unter)}</span>` : ''}</div>`;
     return `<div class="bzsegment" role="tablist">${BZ.ZEITRAEUME.map((z) =>
         `<button role="tab" aria-selected="${zeitraum === z.key}" class="bzsegment__teil ${zeitraum === z.key ? 'is-an' : ''}" data-bz-zeitraum="${z.key}">${esc(z.label)}</button>`).join('')}</div>` +
-      (verlaufFehler ? hinweis('Ältere Tage konnten nicht geladen werden — gezeigt wird, was vorliegt.') : '') +
+      (verlaufFehler ? hinweis('Ältere Tage konnten nicht geladen werden — gezeigt werden höchstens die letzten 7 Tage.') : '') +
       `<div class="bzkacheln">` +
       kachel(tage === 1 ? 'Heute' : 'Gesamt', BZ.dauerText(a.gesamt)) +
       (tage > 1 ? kachel('Ø pro Tag', BZ.dauerText(a.schnitt)) : '') +
@@ -9415,7 +9432,7 @@ function openBildschirmzeit(ansicht) {
           (a.werktagSchnitt != null ? infoZeile('Ø werktags', BZ.dauerText(a.werktagSchnitt)) : '') +
           (a.wochenendeSchnitt != null ? infoZeile('Ø am Wochenende', BZ.dauerText(a.wochenendeSchnitt)) : '') +
           (a.spitze ? infoZeile(`Längster Tag: ${a.spitze.wochentag}, ${a.spitze.tag.slice(8, 10)}.${a.spitze.tag.slice(5, 7)}.`, BZ.dauerText(a.spitze.gesamt)) : '') +
-          (a.imLimit ? infoZeile('Tageslimit eingehalten', `${a.imLimit.gehalten} von ${a.imLimit.von} Tagen`) : '') +
+          (a.imLimit ? infoZeile('Unter dem heutigen Tageslimit', `${a.imLimit.gehalten} von ${a.imLimit.von} Tagen`) : '') +
           infoZeile('Tage mit Nutzung', `${a.tageMitDaten} von ${tage}`)
         : '') +
       hinweis('Gezählt wird nur, solange ein Bereich offen und im Vordergrund ist — App und Website zusammen. Vergleiche erscheinen erst, wenn es genug gemessene Tage gibt.');

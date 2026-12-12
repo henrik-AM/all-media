@@ -121,6 +121,7 @@ export const BildschirmzeitSheet = ({ ansicht, onClose }: Props) => {
   useEffect(() => {
     if (seite !== 'uebersicht' || !supabase) return;
     let gilt = true;
+    setVerlauf(null); // nie den Verlauf eines anderen Kontos unter neuem Namen (R1/8)
     setVerlaufFehler(false);
     void bzVerlaufLaden(supabase, kind?.id ?? null).then((v) => {
       if (!gilt) return;
@@ -173,8 +174,14 @@ export const BildschirmzeitSheet = ({ ansicht, onClose }: Props) => {
   const regelnRef = useRef(regeln);
   regelnRef.current = regeln;
   const kette = useRef<Promise<unknown>>(Promise.resolve());
+  const kindRef = useRef<string | null>(null);
+  kindRef.current = kind?.id ?? null;
+  // Das Zielkonto gilt ab dem Tippen; wechselt es inzwischen, wird verworfen (R1/3).
   const aendern = (f: (r: Regeln) => void, danach?: string): Promise<boolean> => {
-    const lauf = kette.current.then(() => aendernJetzt(f, danach)).catch(() => false);
+    const fuer = kind?.id ?? null;
+    const lauf = kette.current
+      .then(() => (kindRef.current === fuer ? aendernJetzt(f, danach) : false))
+      .catch(() => false);
     kette.current = lauf;
     return lauf;
   };
@@ -358,7 +365,8 @@ export const BildschirmzeitSheet = ({ ansicht, onClose }: Props) => {
   };
 
   const analyseSeite = () => {
-    const tage = Bildschirmzeit.ZEITRAEUME.find((z) => z.key === zeitraum)!.tage;
+    // Ohne Verlauf liegen nur 7 Tage vor — dann nie über 30 Tage rechnen (R1/7).
+    const tage = Math.min(Bildschirmzeit.ZEITRAEUME.find((z) => z.key === zeitraum)!.tage, verlauf ? 30 : 7);
     if (!verlauf && !verlaufFehler) return hinweis('Wird geladen …');
     const zeilen = verlauf?.zeilen ?? stand?.woche ?? [];
     const heute = verlauf?.tag ?? stand!.tag;
@@ -392,7 +400,7 @@ export const BildschirmzeitSheet = ({ ansicht, onClose }: Props) => {
             </Druck>
           ))}
         </View>
-        {verlaufFehler && hinweis('Ältere Tage konnten nicht geladen werden — gezeigt wird, was vorliegt.')}
+        {verlaufFehler && hinweis('Ältere Tage konnten nicht geladen werden — gezeigt werden höchstens die letzten 7 Tage.')}
         <View style={styles.kacheln}>
           {kachel(tage === 1 ? 'Heute' : 'Gesamt', Bildschirmzeit.dauerText(a.gesamt))}
           {tage > 1 && kachel('Ø pro Tag', Bildschirmzeit.dauerText(a.schnitt))}
@@ -453,7 +461,7 @@ export const BildschirmzeitSheet = ({ ansicht, onClose }: Props) => {
             {a.werktagSchnitt != null && zeile('Ø werktags', Bildschirmzeit.dauerText(a.werktagSchnitt))}
             {a.wochenendeSchnitt != null && zeile('Ø am Wochenende', Bildschirmzeit.dauerText(a.wochenendeSchnitt))}
             {a.spitze && zeile(`Längster Tag: ${a.spitze.wochentag}, ${a.spitze.tag.slice(8, 10)}.${a.spitze.tag.slice(5, 7)}.`, Bildschirmzeit.dauerText(a.spitze.gesamt))}
-            {a.imLimit && zeile('Tageslimit eingehalten', `${a.imLimit.gehalten} von ${a.imLimit.von} Tagen`)}
+            {a.imLimit && zeile('Unter dem heutigen Tageslimit', `${a.imLimit.gehalten} von ${a.imLimit.von} Tagen`)}
             {zeile('Tage mit Nutzung', `${a.tageMitDaten} von ${tage}`)}
           </>
         )}

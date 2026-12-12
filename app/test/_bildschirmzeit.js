@@ -218,6 +218,8 @@ const gehe = (page, area, unter) =>
     pruefe('„15 Min. mehr" öffnet Videos wieder', !(await page.locator('[data-bz-sperre]').count()));
     const [{ n: mehrZeilen }] = await frage(`select count(*)::int as n from public.bildschirmzeit_freigaben where user_id = ${sql(p.id)} and ziel = 'videos' and art = 'mehr'`);
     pruefe('… und steht in Supabase', mehrZeilen === 1, String(mehrZeilen));
+    // Schema 162: ein zweiter Klick binnen 10 s zählt nicht — darum die Freigabe altern lassen.
+    await frage(`update public.bildschirmzeit_freigaben set created_at = created_at - interval '2 minutes' where user_id = ${sql(p.id)} and art = 'mehr'`);
     a = await rpc(p, 'bildschirmzeit_mehr', { p_ziel: 'videos' });
     pruefe('ein zweites Mal gibt es heute nicht', !a?.ok && a?.grund === 'schon_genutzt', JSON.stringify(a));
 
