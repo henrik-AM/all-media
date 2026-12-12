@@ -9434,7 +9434,7 @@ function openBildschirmzeit(ansicht) {
           (a.werktagSchnitt != null ? infoZeile('Ø werktags', BZ.dauerText(a.werktagSchnitt)) : '') +
           (a.wochenendeSchnitt != null ? infoZeile('Ø am Wochenende', BZ.dauerText(a.wochenendeSchnitt)) : '') +
           (a.spitze ? infoZeile(`Längster Tag: ${a.spitze.wochentag}, ${a.spitze.tag.slice(8, 10)}.${a.spitze.tag.slice(5, 7)}.`, BZ.dauerText(a.spitze.gesamt)) : '') +
-          (a.imLimit ? infoZeile('Unter dem heutigen Tageslimit', `${a.imLimit.gehalten} von ${a.imLimit.von} Tagen`) : '') +
+          (a.imLimit ? infoZeile('Jetziges Limit nicht überschritten', `${a.imLimit.gehalten} von ${a.imLimit.von} Tagen`) : '') +
           infoZeile('Tage mit Nutzung', `${a.tageMitDaten} von ${tage}`)
         : '') +
       hinweis('Gezählt wird nur, solange ein Bereich offen und im Vordergrund ist — App und Website zusammen. Vergleiche erscheinen erst, wenn es genug gemessene Tage gibt.');
@@ -10341,13 +10341,19 @@ async function einstellungenHolen() {
    */
   try {
     const schreibstand = darstellungWache.stand();
+    const start = Date.now();
     const r = await fetch('/api/einstellungen');
     if (!r.ok) {
       state.einstellungen = einstellungenLaden();
       return;
     }
     const d = await r.json();
-    const werte = d.einstellungen || {};
+    const werte = { ...(d.einstellungen || {}) };
+    // E16-8 (R3/1): frisch hier geschriebene Werte nicht mit dem älteren Ladestand
+    // überschreiben (5 s Puffer) — gleich wie schuetzen() in EinstellungenContext.tsx.
+    for (const [k, um] of Object.entries(einstellungGeschriebenUm)) {
+      if (um >= start - 5000 && state.einstellungen && k in state.einstellungen) werte[k] = state.einstellungen[k];
+    }
     const frisch = darstellungWache.darfLesen(schreibstand);
     state.einstellungen = frisch ? werte : Darstellung.darstellungBeibehalten(werte, state.einstellungen);
     // Ein laufender Schreibvorgang darf im Gerätespeicher erst nach Bestätigung landen.
@@ -11205,8 +11211,10 @@ function openSchriftgroesse() {
 const einstellungSchreibNr = {};
 const einstellungReihe = {};
 const einstellungBestaetigt = {};
+const einstellungGeschriebenUm = {};
 function einstellungSetzen(punkt, wert) {
   const schluessel = einstellungsSchluessel(punkt);
+  einstellungGeschriebenUm[schluessel] = Date.now();
   const reihe = schluessel === 'videoPrivate' || schluessel === 'commPrivate' ? 'privat' : schluessel;
   const nr = (einstellungSchreibNr[reihe] || 0) + 1;
   einstellungSchreibNr[reihe] = nr;

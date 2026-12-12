@@ -290,6 +290,27 @@ const speichern = async (page, feld) => {
     await page.waitForTimeout(1200);
     hin = await tonSpion();
     pruefe('gelöscht: wieder Ton', hin.ton === 1, JSON.stringify(hin));
+    // R3/1: ein verspätetes Nachladen darf eine gerade gespeicherte Ruhezeit nicht zurückdrehen.
+    let freigeben;
+    const halten = new Promise((r) => { freigeben = r; });
+    await page.route('**/api/einstellungen', async (route) => {
+      if (route.request().method() !== 'GET') return route.continue();
+      const antwort = await route.fetch();
+      await halten;
+      await route.fulfill({ response: antwort });
+    });
+    const holen = page.evaluate(() => einstellungenHolen());
+    await page.waitForTimeout(300);
+    const neueRuhe = JSON.stringify([{ von: `${String(vonH).padStart(2, '0')}:00`, bis: `${String(bisH).padStart(2, '0')}:00`, tage: [1, 2, 3, 4, 5, 6, 7] }]);
+    await page.evaluate((w) => einstellungSetzen({ wahlKey: 'ruhezeiten', label: 'Ruhezeiten' }, w), neueRuhe);
+    freigeben();
+    await holen;
+    await page.unroute('**/api/einstellungen');
+    hin = await tonSpion();
+    pruefe('verspätetes Nachladen dreht die neue Ruhezeit nicht zurück', hin.ton === 0
+      && (await page.evaluate(() => einstellungenLaden().ruhezeiten)) === neueRuhe, JSON.stringify(hin));
+    await page.evaluate(() => einstellungSetzen({ wahlKey: 'ruhezeiten', label: 'Ruhezeiten' }, '[]'));
+    await page.waitForTimeout(800);
 
     console.log('\n5. Limits + begrenzte Überschreitung');
     await oeffne(page, 'Limits');

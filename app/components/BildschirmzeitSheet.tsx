@@ -468,7 +468,7 @@ export const BildschirmzeitSheet = ({ ansicht, onClose }: Props) => {
             {a.werktagSchnitt != null && zeile('Ø werktags', Bildschirmzeit.dauerText(a.werktagSchnitt))}
             {a.wochenendeSchnitt != null && zeile('Ø am Wochenende', Bildschirmzeit.dauerText(a.wochenendeSchnitt))}
             {a.spitze && zeile(`Längster Tag: ${a.spitze.wochentag}, ${a.spitze.tag.slice(8, 10)}.${a.spitze.tag.slice(5, 7)}.`, Bildschirmzeit.dauerText(a.spitze.gesamt))}
-            {a.imLimit && zeile('Unter dem heutigen Tageslimit', `${a.imLimit.gehalten} von ${a.imLimit.von} Tagen`)}
+            {a.imLimit && zeile('Jetziges Limit nicht überschritten', `${a.imLimit.gehalten} von ${a.imLimit.von} Tagen`)}
             {zeile('Tage mit Nutzung', `${a.tageMitDaten} von ${tage}`)}
           </>
         )}
