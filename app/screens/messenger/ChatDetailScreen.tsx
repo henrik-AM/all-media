@@ -27,6 +27,8 @@ import { useSupabase } from '../../contexts/SupabaseContext';
 import { ICH as CURRENT_USER_ID, chatZeit, ladeChatStand, ladeChatZustand, ladeKanalNachrichten, ladeNachrichten } from '../../lib/daten';
 import { AnhangSheet } from '../../components/AnhangSheet';
 import { LiveStandortChat } from '../../components/LiveStandortChat';
+import { ChatHintergrundBild } from '../../components/ChatHintergrundSheet';
+import { normalisieren as chatHintergrund } from '../../../gemeinsam/chat-hintergrund';
 import { GifStickerSheet } from '../../components/GifStickerSheet';
 import { StandortAnsicht } from '../../components/StandortAnsicht';
 
@@ -235,6 +237,8 @@ export const ChatDetailScreen = ({
   ) ?? geoeffneteKanalCommunity;
   /** Kasten 8.2: kanalCommunity ist die Community dieses Unterthemas — auch fuer Push-to-Talk. */
   const istKanal = !!kanalCommunity;
+  const hintergrund = chatHintergrund(!istKanal && !communityChats.some((c) => c.id === chat.id)
+    ? einstellungen?.chatHintergrund : undefined);
   const liveStandortMoeglich = !istKanal && !chat.isGroup && !!chat.userId
     && !communityChats.some((c) => c.id === chat.id);
 
@@ -1537,36 +1541,39 @@ export const ChatDetailScreen = ({
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 0}
       >
-        <FlatList
-          ref={listRef}
-          style={styles.messages}
-          contentContainerStyle={styles.messagesContent}
-          data={messages}
-          renderItem={renderMessage}
-          keyExtractor={(item) => item.id}
-          onContentSizeChange={hervor ? undefined : scrollToEnd}
-          // Ohne feste Hoehen kennt die Liste fernere Zeilen noch nicht:
-          // erst grob hinrollen, dann genau (Kasten 4, Zitat → Original).
-          onScrollToIndexFailed={(info) => {
-            listRef.current?.scrollToOffset({ offset: info.averageItemLength * info.index, animated: false });
-            setTimeout(
-              () => listRef.current?.scrollToIndex({ index: info.index, animated: true, viewPosition: 0.4 }),
-              80
-            );
-          }}
-          keyboardShouldPersistTaps="handled"
-          ListHeaderComponent={
-            <View style={styles.dayDivider}>
-              {/*
-                Stand hier immer "Heute" - auch wenn darunter jede Nachricht
-                "Gestern" trug. Jetzt aus der Zeitangabe der ersten Nachricht:
-                eine Uhrzeit heisst heute, alles andere steht selbst da.
-                Gleiche Regel auf der Website (paintMessages).
-              */}
-              <Text style={styles.dayDividerText}>{tagTrenner}</Text>
-            </View>
-          }
-        />
+        <View style={styles.messages}>
+          <ChatHintergrundBild wert={hintergrund} />
+          <FlatList
+            ref={listRef}
+            style={styles.flex}
+            contentContainerStyle={styles.messagesContent}
+            data={messages}
+            renderItem={renderMessage}
+            keyExtractor={(item) => item.id}
+            onContentSizeChange={hervor ? undefined : scrollToEnd}
+            // Ohne feste Hoehen kennt die Liste fernere Zeilen noch nicht:
+            // erst grob hinrollen, dann genau (Kasten 4, Zitat → Original).
+            onScrollToIndexFailed={(info) => {
+              listRef.current?.scrollToOffset({ offset: info.averageItemLength * info.index, animated: false });
+              setTimeout(
+                () => listRef.current?.scrollToIndex({ index: info.index, animated: true, viewPosition: 0.4 }),
+                80
+              );
+            }}
+            keyboardShouldPersistTaps="handled"
+            ListHeaderComponent={
+              <View style={styles.dayDivider}>
+                {/*
+                  Stand hier immer "Heute" - auch wenn darunter jede Nachricht
+                  "Gestern" trug. Jetzt aus der Zeitangabe der ersten Nachricht:
+                  eine Uhrzeit heisst heute, alles andere steht selbst da.
+                  Gleiche Regel auf der Website (paintMessages).
+                */}
+                <Text style={styles.dayDividerText}>{tagTrenner}</Text>
+              </View>
+            }
+          />
+        </View>
 
         {blockiert && (
           <View style={styles.anfrage}>

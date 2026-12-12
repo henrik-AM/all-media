@@ -9984,7 +9984,7 @@ const SETTINGS = [
       { label: 'Info sichtbar für', icon: 'info', sichtbar: 'info_messenger' },
       { label: 'Standort-Sichtbarkeit', icon: 'mapPin', sichtbar: 'standort' },
       { label: 'Story-Sichtbarkeit', icon: 'eye', sichtbar: 'story' },
-      { label: 'Chat-Hintergrund', icon: 'image', wahlKey: 'chatHintergrund', wahl: ['Hell', 'Dunkel', 'Farbverlauf'], standard: 'Hell' },
+      { label: 'Chat-Hintergrund', icon: 'image', aktion: 'chatHintergrund' },
       // E16-6 (Q28): umbenannt, mit Info-i; wirkt in der Datenbank (Schema 120/148).
       { label: 'Hinzufügen in Gruppen', icon: 'people', wahlKey: 'gruppenHinzufuegen', wahl: ['Alle', 'Meine Kontakte', 'Niemand'], standard: 'Meine Kontakte', erklaerung: window.Sichtbarkeit?.GRUPPEN_INFO.messenger },
       { label: 'Selbstlöschende Nachrichten', icon: 'clock', wahlKey: 'selbstloeschend', wahl: ['Aus', 'Nach 24 Stunden', 'Nach 7 Tagen', 'Nach 90 Tagen'], standard: 'Aus' },
@@ -11930,6 +11930,116 @@ function openStummliste(punkt) {
   }, { schliessen: true, hoch: true });
 }
 
+function chatHintergrundZeichnen(feld, wert) {
+  const { motiv, foto, zuschnitt, abdunkeln } = window.ChatHintergrund.normalisieren(wert);
+  feld.dataset.hintergrund = motiv;
+  feld.style.backgroundImage = foto
+    ? `linear-gradient(rgba(0,0,0,${abdunkeln}), rgba(0,0,0,${abdunkeln})), url("${foto}")`
+    : '';
+  feld.style.backgroundSize = foto ? `100% 100%, ${zuschnitt}` : '';
+}
+
+async function chatHintergrundFoto(datei) {
+  if (!['image/jpeg', 'image/png', 'image/webp'].includes(datei.type) || datei.size > 20 * 1024 * 1024) {
+    throw new Error('Wähle ein JPEG-, PNG- oder WebP-Foto bis 20 MB.');
+  }
+  const adresse = URL.createObjectURL(datei);
+  try {
+    const bild = new Image();
+    bild.src = adresse;
+    await bild.decode();
+    const faktor = Math.min(1, 960 / Math.max(bild.naturalWidth, bild.naturalHeight));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(bild.naturalWidth * faktor));
+    canvas.height = Math.max(1, Math.round(bild.naturalHeight * faktor));
+    canvas.getContext('2d').drawImage(bild, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL('image/jpeg', 0.62);
+  } finally {
+    URL.revokeObjectURL(adresse);
+  }
+}
+
+function openChatHintergrund(punkt, nachher) {
+  const { SCHLUESSEL, MOTIVE, MAX_FOTO, normalisieren } = window.ChatHintergrund;
+  let entwurf = normalisieren(state.einstellungen?.[SCHLUESSEL]);
+  let beschaeftigt = false;
+  openSheet(punkt.label,
+    `<div class="sheet__body chat-hintergrund-form">
+      <div class="chat-hintergrund-vorschau" aria-label="Vorschau des Chat-Hintergrunds">
+        <span>So sieht dein Chat aus.</span>
+      </div>
+      <p>Der Hintergrund gilt für deine Messenger-Chats.</p>
+      <label>Motiv <select data-chat-motiv>${MOTIVE.map((m) => `<option>${m}</option>`).join('')}</select></label>
+      <label>Eigenes Foto <input type="file" accept="image/jpeg,image/png,image/webp" data-chat-foto></label>
+      <fieldset data-chat-foto-stil hidden>
+        <label>Zuschnitt <select data-chat-zuschnitt><option value="cover">Rahmen füllen</option><option value="contain">Ganzes Foto</option></select></label>
+        <label>Abdunkeln <select data-chat-abdunkeln><option value="0">0 %</option><option value="0.25">25 %</option><option value="0.5">50 %</option></select></label>
+      </fieldset>
+      <p role="status" data-chat-hintergrund-fehler></p>
+      <button class="btn btn--primary" data-chat-hintergrund-speichern>Speichern</button>
+    </div>`,
+    (sheet, close) => {
+      const motiv = sheet.querySelector('[data-chat-motiv]');
+      const foto = sheet.querySelector('[data-chat-foto]');
+      const zuschnitt = sheet.querySelector('[data-chat-zuschnitt]');
+      const abdunkeln = sheet.querySelector('[data-chat-abdunkeln]');
+      const fehler = sheet.querySelector('[data-chat-hintergrund-fehler]');
+      const speichern = sheet.querySelector('[data-chat-hintergrund-speichern]');
+      const zeichnen = () => {
+        chatHintergrundZeichnen(sheet.querySelector('.chat-hintergrund-vorschau'), entwurf);
+        motiv.value = entwurf.motiv;
+        zuschnitt.value = entwurf.zuschnitt;
+        abdunkeln.value = String(entwurf.abdunkeln);
+        sheet.querySelector('[data-chat-foto-stil]').hidden = entwurf.motiv !== 'Foto';
+        speichern.disabled = beschaeftigt;
+      };
+      motiv.addEventListener('change', () => {
+        if (motiv.value === 'Foto' && !entwurf.foto) foto.click();
+        else entwurf.motiv = motiv.value;
+        zeichnen();
+      });
+      foto.addEventListener('change', async () => {
+        const datei = foto.files[0];
+        foto.value = '';
+        if (!datei || beschaeftigt) return;
+        fehler.textContent = '';
+        beschaeftigt = true;
+        zeichnen();
+        try {
+          const bild = await chatHintergrundFoto(datei);
+          if (bild.length > MAX_FOTO) throw new Error('Dieses Foto ist zu groß. Wähle einen kleineren Ausschnitt oder ein anderes Foto.');
+          entwurf = { ...entwurf, motiv: 'Foto', foto: bild };
+        } catch (e) {
+          fehler.textContent = e.message || 'Das Foto konnte nicht geöffnet werden.';
+        } finally {
+          beschaeftigt = false;
+          zeichnen();
+        }
+      });
+      zuschnitt.addEventListener('change', () => { entwurf.zuschnitt = zuschnitt.value; zeichnen(); });
+      abdunkeln.addEventListener('change', () => { entwurf.abdunkeln = Number(abdunkeln.value); zeichnen(); });
+      speichern.addEventListener('click', async () => {
+        beschaeftigt = true;
+        zeichnen();
+        fehler.textContent = '';
+        try {
+          const ok = await einstellungSetzen({ wahlKey: SCHLUESSEL }, JSON.stringify(normalisieren(entwurf)));
+          if (ok) {
+            if (speichern.isConnected) { close(); nachher?.(); }
+          } else {
+            fehler.textContent = 'Der Hintergrund konnte nicht gespeichert werden.';
+          }
+        } finally {
+          beschaeftigt = false;
+          zeichnen();
+        }
+      });
+      zeichnen();
+    },
+    { schliessen: true, hoch: true, oberthema: punkt._thema }
+  );
+}
+
 function openChatArchiv(punkt, auswahl = false) {
   const chats = auswahl ? state.chats.filter((c) => !c.archiviert) : (state.archiviert || []);
   const zeilen = chats.map((c) => `<div class="item">
@@ -12001,6 +12111,7 @@ function openEinstellung(punkt, nachher) {
   // Kasten 6.4 (E16-6): Blockierte je Bereich, mit „Person blockieren“.
   if (punkt.liste === 'blockiert') return openBlockierteListe(punkt);
   if (punkt.liste === 'archiv') return openChatArchiv(punkt);
+  if (punkt.aktion === 'chatHintergrund') return openChatHintergrund(punkt, nachher);
   // Kasten 22: das Bildschirmzeit-Blatt.
   if (punkt.bz) return openBildschirmzeit(punkt.bz);
 
@@ -23611,6 +23722,14 @@ async function openChat(chatId) {
   });
 
   const input = $('#msgInput');
+  if (istMessengerChat(chat)) {
+    chatHintergrundZeichnen($('#messages'), state.einstellungen?.chatHintergrund);
+    if (!state.einstellungen) {
+      void einstellungenHolen().then(() => {
+        if (aktuell()) chatHintergrundZeichnen($('#messages'), state.einstellungen?.chatHintergrund);
+      });
+    }
+  }
   const sendBtn = $('#sendBtn');
   // Kasten 25.1: @ schlägt zuerst die Mitglieder dieses Chats vor.
   markierungsEingabe(input, { chat: chat.id });
