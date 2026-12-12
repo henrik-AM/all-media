@@ -929,18 +929,22 @@ export async function ladeNachrichten(
    * alten Nachricht. Absteigend holen, dann umdrehen. Gleiche Regel in
    * web/server/supabase-api.js.
    */
-  let abfrage = client
-    .from('messages')
-    .select(
-      NACHRICHT_SPALTEN
-    )
-    .eq('chat_id', chatId)
-    .order('created_at', { ascending: false })
-    .limit(500);
-  if (strich) abfrage = abfrage.gt('created_at', strich);
-  if (sicherung) abfrage = abfrage.is('selbstloeschung_am', null).is('deleted_at', null);
+  const laden = (mitFrist: boolean) => {
+    let abfrage = client
+      .from('messages')
+      .select(mitFrist ? NACHRICHT_SPALTEN + ', selbstloeschung_am' : NACHRICHT_SPALTEN)
+      .eq('chat_id', chatId)
+      .order('created_at', { ascending: false })
+      .limit(500);
+    if (strich) abfrage = abfrage.gt('created_at', strich);
+    if (sicherung) abfrage = abfrage.is('selbstloeschung_am', null).is('deleted_at', null);
 
-  const { data, error } = await abfrage;
+    return abfrage;
+  };
+  let { data, error } = await laden(true);
+  if (!sicherung && Chatblase.fehltSpalte(error, 'selbstloeschung_am')) {
+    ({ data, error } = await laden(false));
+  }
   if (error) throw error;
 
   const zeilen = ChatAbgleich.chronologisch((data ?? []) as any[]);
@@ -1039,13 +1043,17 @@ export async function ladeNachrichten(
   }
 
   // Fund 4: Medienadressen unterschreiben (siehe lib/medien.ts).
-  return signiereMedien(client, zeilen.map((n: any) => ({
+  const lesbar = sicherung
+    ? zeilen.filter((n) => !n.krypto || n._geoeffnet === true)
+    : zeilen;
+  return signiereMedien(client, lesbar.map((n: any) => ({
     id: n.id,
     chatId: n.chat_id,
     senderId: n.sender_id === ichId ? ICH : n.sender_id,
     text: n.text,
     kuvertFehlt: Boolean(n.kuvertFehlt),
     time: chatZeit(n.created_at),
+    selbstloeschungAm: n.selbstloeschung_am ?? undefined,
     zeitpunkt: n.created_at,
     media: n.media_type ?? undefined,
     read: Boolean(n.read_at),
@@ -1722,7 +1730,7 @@ export async function ladeKanalNachrichten(
    * ausgeliefert —, faellt die Abfrage mit 42703 um und das ganze
    * Unterthema saehe leer aus. Dann ohne genau diese Gruppe nochmal.
    */
-  let zusatz = ['reply_to', 'anruf_art, anruf_status, anruf_dauer', 'ptt_sitzung'];
+  let zusatz = ['reply_to', 'anruf_art, anruf_status, anruf_dauer', 'ptt_sitzung', 'selbstloeschung_am'];
   const holen = () =>
     client
       .from('community_channel_messages')
@@ -1774,6 +1782,7 @@ export async function ladeKanalNachrichten(
     senderId: m.sender_id === ichId ? ICH : m.sender_id,
     text: m.text ?? '',
     time: chatZeit(m.created_at),
+    selbstloeschungAm: m.selbstloeschung_am ?? undefined,
     media: m.media_type ?? undefined,
     // `bildUri`, nicht `mediaUrl`: so heisst das Feld in types/index.ts, und
     // die Blase liest genau dieses (ChatDetailScreen.tsx:424).

@@ -21,5 +21,34 @@
     return FRISTEN.includes(lokal) ? lokal : VORGABE + ' · ' + global;
   }
 
-  return { TITEL: TITEL, GLOBAL: GLOBAL, FRISTEN: FRISTEN, VORGABE: VORGABE, INFO: INFO, eintrag: eintrag, anzeigen: anzeigen };
+  function sichtbar(nachricht, jetzt) {
+    var ablauf = Date.parse(nachricht.selbstloeschungAm || '');
+    return !Number.isFinite(ablauf) || ablauf > jetzt;
+  }
+
+  function faelligeEntfernen(nachrichten, jetzt) {
+    if (nachrichten.every(function (n) { return sichtbar(n, jetzt); })) return nachrichten;
+    return nachrichten.filter(function (n) { return sichtbar(n, jetzt); });
+  }
+
+  function beiAblauf(nachrichten, aufruf) {
+    var timer;
+    function planen() {
+      var jetzt = Date.now();
+      var zeit = nachrichten.reduce(function (frueh, n) {
+        var ablauf = Date.parse(n.selbstloeschungAm || '');
+        return Number.isFinite(ablauf) ? Math.min(frueh, ablauf) : frueh;
+      }, Infinity);
+      if (zeit === Infinity) return;
+      var warten = zeit - jetzt;
+      timer = setTimeout(warten > 3600000 ? planen : aufruf, Math.max(0, Math.min(warten, 3600000)));
+    }
+    planen();
+    return function () { clearTimeout(timer); };
+  }
+
+  return {
+    TITEL: TITEL, GLOBAL: GLOBAL, FRISTEN: FRISTEN, VORGABE: VORGABE, INFO: INFO,
+    eintrag: eintrag, anzeigen: anzeigen, faelligeEntfernen: faelligeEntfernen, beiAblauf: beiAblauf,
+  };
 });

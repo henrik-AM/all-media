@@ -27,6 +27,7 @@ import { useSupabase } from '../../contexts/SupabaseContext';
 import { ICH as CURRENT_USER_ID, chatZeit, ladeChatStand, ladeChatZustand, ladeKanalNachrichten, ladeNachrichten } from '../../lib/daten';
 import { AnhangSheet } from '../../components/AnhangSheet';
 import { LiveStandortChat } from '../../components/LiveStandortChat';
+import { beiAblauf, faelligeEntfernen } from '../../../gemeinsam/nachrichtenfrist';
 import { NachrichtenfristSheet } from '../../components/NachrichtenfristSheet';
 import { ChatHintergrundBild } from '../../components/ChatHintergrundSheet';
 import { normalisieren as chatHintergrund } from '../../../gemeinsam/chat-hintergrund';
@@ -191,6 +192,9 @@ export const ChatDetailScreen = ({
   const [messages, setMessages] = useState<Message[]>(
     (extraMessages ?? []).map((m) => ({ ...m, lokal: true }))
   );
+  useEffect(() => beiAblauf(messages, () => {
+    setMessages((alt) => faelligeEntfernen(alt, Date.now()));
+  }), [messages]);
   const [draft, setDraft] = useState('');
   // Der zuletzt gezeichnete Verlauf — fuer das Nachsehen im Takt (Kasten 27).
   const messagesRef = useRef<Message[]>(messages);

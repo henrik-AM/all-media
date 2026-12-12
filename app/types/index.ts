@@ -43,6 +43,7 @@ export interface User {
 }
 
 export interface Message {
+  selbstloeschungAm?: string;
   /** Gerät hat noch kein Kuvert; getrennt von kaputter Chiffre/Absenderwarnung. */
   kuvertFehlt?: boolean;
   id: string;

@@ -7614,6 +7614,7 @@ let kanalUhr = null;
 // Kasten AF 1: Klingel `kanal:<id>` für das offene Unterthema (Schema 100).
 let kanalKlingel = { thema: null, aus: () => {}, da: false };
 let kanalNachsehenJetzt = null;
+let kanalAblaufStoppen = () => {};
 /*
  * Kasten 4.2: worauf die nächste Nachricht im Unterthema antwortet — je
  * Kanal. Liegt außerhalb von renderCommunityChat, weil das Nachsehen im Takt
@@ -7634,7 +7635,7 @@ async function renderCommunityChat(community, kanal, thema, entwurfBehalten = fa
     return false;
   }
 
-  const nachrichten = daten.messages || [];
+  let nachrichten = window.Nachrichtenfrist.faelligeEntfernen(daten.messages || [], Date.now());
   const altesFeld = entwurfBehalten ? $('#commMsgInput') : null;
   const entwurf = altesFeld ? { text: altesFeld.value, fokus: document.activeElement === altesFeld,
     von: altesFeld.selectionStart, bis: altesFeld.selectionEnd } : null;
@@ -7780,6 +7781,20 @@ async function renderCommunityChat(community, kanal, thema, entwurfBehalten = fa
 
   // Der Verlauf steht unten - wie in jedem Chat.
   const liste = $('#commMsgs');
+  kanalAblaufStoppen();
+  const ablaufPruefen = () => {
+    kanalAblaufStoppen = window.Nachrichtenfrist.beiAblauf(nachrichten, () => {
+      if (!liste.isConnected) return;
+      const davor = nachrichten;
+      nachrichten = window.Nachrichtenfrist.faelligeEntfernen(davor, Date.now());
+      const nochSichtbar = new Set(nachrichten.map((m) => m.id));
+      for (const zeile of liste.querySelectorAll('[data-msgid]')) {
+        if (!nochSichtbar.has(zeile.dataset.msgid)) (zeile.closest('.msgzeile') || zeile).remove();
+      }
+      ablaufPruefen();
+    });
+  };
+  ablaufPruefen();
   liste.scrollTop = liste.scrollHeight;
   // Kasten 28/11.4: Profilbild an der Blase → Community-Profil.
   blasenBildBinden(liste);
@@ -23895,7 +23910,11 @@ function tagTrenner(nachrichten) {
   return /^\d{1,2}:\d{2}$/.test(erste.time.trim()) ? 'Heute' : erste.time;
 }
 
+let chatAblaufStoppen = () => {};
+
 function paintMessages(chat) {
+  chatAblaufStoppen();
+  state.messages = window.Nachrichtenfrist.faelligeEntfernen(state.messages, Date.now());
   const box = $('#messages');
   box.innerHTML =
     `<div class="daydivider">${esc(tagTrenner(state.messages))}</div>` +
@@ -23903,6 +23922,12 @@ function paintMessages(chat) {
       blasenAbsenderListe(state.messages)
     );
   box.scrollTop = box.scrollHeight;
+  chatAblaufStoppen = window.Nachrichtenfrist.beiAblauf(state.messages, () => {
+    if (!box.isConnected || state.openChatId !== chat.id) return;
+    const oben = box.scrollTop;
+    paintMessages(chat);
+    box.scrollTop = oben;
+  });
   // Kasten 28/11.4: Profilbild an der Blase (Community-Gruppe) → Community-Profil.
   blasenBildBinden(box);
 
@@ -24338,7 +24363,8 @@ function klingelClient() {
   return window.Anmeldung?.client?.() || null;
 }
 
-function chatNachsehenStoppen() {
+function chatNachsehenStoppen(ablaufAuch = true) {
+  if (ablaufAuch) chatAblaufStoppen();
   chatNachsehenGeneration++;
   clearInterval(chatUhr);
   chatUhr = null;
@@ -24348,7 +24374,7 @@ function chatNachsehenStoppen() {
 }
 
 function chatNachsehenStarten(chat) {
-  chatNachsehenStoppen();
+  chatNachsehenStoppen(false);
   const generation = chatNachsehenGeneration;
   const aktuell = () => generation === chatNachsehenGeneration && state.openChatId === chat.id;
   const takt = window.ChatAbgleich?.INTERVALL_CHAT_MS || 4000;

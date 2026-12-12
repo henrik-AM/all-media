@@ -807,18 +807,22 @@ async function ladeNachrichten(client, chatId, nutzerId, schluesselId = null, si
    * `ascending: true` und `limit(500)` kam ab der 501. Nachricht nichts
    * Neues mehr an. Gleiche Regel in app/lib/daten.ts.
    */
-  let abfrage = client
-    .from('messages')
-    .select(
-      NACHRICHT_SPALTEN
-    )
-    .eq('chat_id', chatId)
-    .order('created_at', { ascending: false })
-    .limit(500);
-  if (strich) abfrage = abfrage.gt('created_at', strich);
-  if (sicherung) abfrage = abfrage.is('selbstloeschung_am', null).is('deleted_at', null);
+  const laden = (mitFrist) => {
+    let abfrage = client
+      .from('messages')
+      .select(mitFrist ? NACHRICHT_SPALTEN + ', selbstloeschung_am' : NACHRICHT_SPALTEN)
+      .eq('chat_id', chatId)
+      .order('created_at', { ascending: false })
+      .limit(500);
+    if (strich) abfrage = abfrage.gt('created_at', strich);
+    if (sicherung) abfrage = abfrage.is('selbstloeschung_am', null).is('deleted_at', null);
 
-  const { data, error } = await abfrage;
+    return abfrage;
+  };
+  let { data, error } = await laden(true);
+  if (!sicherung && Chatblase.fehltSpalte(error, 'selbstloeschung_am')) {
+    ({ data, error } = await laden(false));
+  }
   if (error) throw error;
 
   const zeilen = ChatAbgleich.chronologisch(data || []);
@@ -923,6 +927,7 @@ async function ladeNachrichten(client, chatId, nutzerId, schluesselId = null, si
     media: n.media_type || undefined,
     mediaUrl: n.media_url,
     time: chatZeit(n.created_at),
+    selbstloeschungAm: n.selbstloeschung_am ?? undefined,
     zeitpunkt: n.created_at,
     read: Boolean(n.read_at),
     /*
@@ -1454,7 +1459,7 @@ async function ladeKanalNachrichten(client, nutzerId, kanalId) {
   // Spalten aus spaeteren Schemas: Bezug (91), Anrufeintrag (89), PTT-Sitzung
   // (90). Fehlt eine noch (42703), ohne genau diese Gruppe nochmal — sonst
   // saehe das Unterthema leer aus. Gleiche Regel in app/lib/daten.ts.
-  let zusatz = ['reply_to', 'anruf_art, anruf_status, anruf_dauer', 'ptt_sitzung'];
+  let zusatz = ['reply_to', 'anruf_art, anruf_status, anruf_dauer', 'ptt_sitzung', 'selbstloeschung_am'];
   const holen = () =>
     client
       .from('community_channel_messages')
@@ -1504,6 +1509,7 @@ async function ladeKanalNachrichten(client, nutzerId, kanalId) {
     media: m.media_type || undefined,
     mediaUrl: m.media_url || undefined,
     time: chatZeit(m.created_at),
+    selbstloeschungAm: m.selbstloeschung_am ?? undefined,
     zeitpunkt: m.created_at,
     standort: m.places
       ? {

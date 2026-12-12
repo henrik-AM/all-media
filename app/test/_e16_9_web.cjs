@@ -180,7 +180,27 @@ async function start() {
       assert.equal(await page.getByRole('dialog').getByText('E16-9 befristet', { exact: true }).count(), 0);
       await page.screenshot({ animations: 'disabled', path: join(bilder, 'wiederhergestellt.png') });
     });
-    console.log(`${anzahl}/9 E16-9 Website`);
+    await pruefe('Frist entfernt auch eine ältere Nachricht im geöffneten Chat', async () => {
+      const ablaufId = randomUUID();
+      await frage(`
+        begin;
+        insert into public.messages(id, chat_id, sender_id, text, created_at)
+          values ('${ablaufId}', '${chat}', '${pruefId}', 'Kurze Prüffrist', now() - interval '20 minutes');
+        insert into public.messages(chat_id, sender_id, text, created_at)
+          select '${chat}', '${partnerId}', 'Jüngere Prüfzeile ' || g, now() - g * interval '1 second'
+          from generate_series(1, 35) g;
+        set local session_replication_role = replica;
+        update public.messages set selbstloeschung_am = now() + interval '25 seconds' where id = '${ablaufId}';
+        commit; select 1 as ok;
+      `);
+      await page.keyboard.press('Escape');
+      await page.locator('[data-area="messenger"]').first().click();
+      await page.locator(`[data-chat="${chat}"]`).click();
+      const zeile = page.locator(`[data-msgid="${ablaufId}"]`);
+      await zeile.waitFor({ state: 'attached' });
+      await zeile.waitFor({ state: 'detached', timeout: 35000 });
+    });
+    console.log(`${anzahl} von 10 Prüfungen bestanden · E16-9 Website`);
   } finally {
     await browser.close();
     await frage(`delete from public.chats where id = '${chat}';
