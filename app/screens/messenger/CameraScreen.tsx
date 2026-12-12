@@ -1,3 +1,4 @@
+import { videoQualitaet } from '../../lib/medienwahl';
 import * as Reel from '../../../gemeinsam/reel';
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Linking, ScrollView, StyleSheet, View } from 'react-native';
@@ -442,6 +443,8 @@ export const CameraScreen = ({
                   facing={richtung}
                   flash={blitz}
                   mode={mode === 'photo' ? 'picture' : 'video'}
+                  // E16-10 (Q53): Aufnahmestufe aus „Medienqualität“ (480p … höchste).
+                  videoQuality={videoQualitaet()}
                   onCameraReady={() => setKameraBereit(true)}
                 />
                 {/* Der Filter liegt schon ueber dem Sucher, nicht erst ueber

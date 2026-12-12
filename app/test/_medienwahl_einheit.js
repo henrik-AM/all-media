@@ -60,10 +60,10 @@ pruefe('video → video', M.art('video') === 'video' && M.art('', 'https://x/a.m
 pruefe('ohne Typ und Adresse → null', M.art('', '') === null);
 
 console.log('5. Medienqualität');
-pruefe('Standard ist Voreinstellung', M.stufe({}) === 'Standard' && M.vorgabe({}).videoPreset === 'H264_1280x720');
-pruefe('Hoch = 1080p', M.vorgabe({ medienqualitaet: 'Hoch' }).videoPreset === 'H264_1920x1080');
-pruefe('Original = unverändert', M.vorgabe({ medienqualitaet: 'Original' }).videoPreset === 'Passthrough' && M.vorgabe({ medienqualitaet: 'Original' }).bildKante === null);
-pruefe('Datensparend = 540p', M.vorgabe({ medienqualitaet: 'Datensparend' }).videoPreset === 'H264_960x540');
+pruefe('Standard ist Voreinstellung', M.stufe({}) === 'Standard' && M.vorgabe({}).videoQualitaet === '720p');
+pruefe('Hoch = 1080p', M.vorgabe({ medienqualitaet: 'Hoch' }).videoQualitaet === '1080p');
+pruefe('Original = unverändert', M.vorgabe({ medienqualitaet: 'Original' }).videoQualitaet === '2160p' && M.vorgabe({ medienqualitaet: 'Original' }).bildKante === null);
+pruefe('Datensparend = 480p', M.vorgabe({ medienqualitaet: 'Datensparend' }).videoQualitaet === '480p');
 pruefe('vier Stufen', M.QUALI_WAHL.length === 4);
 pruefe('Foto 4032×3024 bei 2048 → 2048×1536', JSON.stringify(M.bildZiel(4032, 3024, 2048)) === JSON.stringify({ breite: 2048, hoehe: 1536 }));
 pruefe('Hochformat skaliert die lange Kante', JSON.stringify(M.bildZiel(1000, 3000, 1500)) === JSON.stringify({ breite: 500, hoehe: 1500 }));
@@ -83,7 +83,7 @@ pruefe('Bereichsnamen', M.bereichName('messages') === 'Chats' && M.bereichName('
 console.log('7. Texte ehrlich');
 pruefe('Auto-Download nennt Roaming-Grenze', /Roaming/.test(M.AUTO_INFO));
 pruefe('Datensparen nennt beide Wirkungen', /Feed/.test(M.DATENSPAREN_INFO) && /Chats/.test(M.DATENSPAREN_INFO));
-pruefe('Qualität nennt Plattformgrenze Video', /Website/.test(M.QUALI_GRENZEN) && /Android/.test(M.QUALI_GRENZEN));
+pruefe('Qualität nennt Plattformgrenze Video', /Website/.test(M.QUALI_GRENZEN) && /Mediathek/.test(M.QUALI_GRENZEN));
 pruefe('Download-Erlaubnis trennt von eigenem Download', /Automatischer Download/.test(M.DOWNLOAD_ERLAUBNIS_INFO) && /Bildschirmfotos/.test(M.DOWNLOAD_ERLAUBNIS_INFO));
 pruefe('Speicher trennt Zwischenspeicher und endgültig', /Zwischenspeicher/.test(M.SPEICHER_INFO) && /Endgültig/.test(M.SPEICHER_INFO));
 

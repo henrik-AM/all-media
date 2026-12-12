@@ -26,6 +26,7 @@ import { einstellungSetzen as schreibeEinstellung } from '../lib/aktionen';
 import { ladeEinstellungen } from '../lib/daten';
 import { vibrationSetzen } from '../lib/haptics';
 import { toeneSetzen } from '../lib/toene';
+import { medienqualitaetSetzen } from '../lib/medienwahl';
 
 type Werte = Record<string, string>;
 
@@ -190,6 +191,11 @@ export const EinstellungenProvider = ({ children }: { children: React.ReactNode 
     const roh = einstellungen.toene;
     toeneSetzen(roh === undefined ? SCHALTER_STANDARD.toene : roh === 'an');
   }, [einstellungen?.toene]);
+
+  /* E16-10: Medienqualität fürs Senden — lib/supabaseStorage.ts liest sie dort. */
+  useEffect(() => {
+    medienqualitaetSetzen(einstellungen);
+  }, [einstellungen?.medienqualitaet]);
 
   const setzen = useCallback(
     async (schluessel: string, neuerWert: string) => {

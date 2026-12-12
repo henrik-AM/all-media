@@ -21,6 +21,8 @@ import { Motiv } from '../../components/Motiv';
 // ins Vollformat. Videoflaeche entscheidet an der Adresse selbst, ob ein
 // Video laeuft oder ein Standbild steht.
 import { Videoflaeche, istVideo } from '../../components/Videoflaeche';
+import * as Medienwahl from '../../../gemeinsam/medienwahl';
+import { useGroessen, useNetz } from '../../lib/medienwahl';
 import { useFarbthema, colors, radius, shadow, sizes, spacing, themenStyles, typography } from '../../constants/design';
 import { useDaten } from '../../contexts/DatenContext';
 import { useSupabase } from '../../contexts/SupabaseContext';
@@ -784,8 +786,42 @@ export const ChatDetailScreen = ({
     [messages]
   );
 
+  /*
+   * E16-10 (Q50, Q52): automatischer Download. Fremde Fotos/Videos laden nur,
+   * wenn „Automatischer Download“ und Datensparmodus es für dieses Netz
+   * erlauben (gemeinsam/medienwahl.js, gleiche Regel in anhangInhalt auf der
+   * Website). Sonst Platzhalter mit Größe; Tippen lädt. Eigene laden immer.
+   */
+  const netzArt = useNetz();
+  const datensparen = an('datensparen');
+  const [anhangFrei, setAnhangFrei] = useState<Record<string, true>>({});
+  const anhangPlan = useMemo(() => {
+    const plan: Record<string, { art: Medienwahl.MedienArt; adresse: string }> = {};
+    for (const m of messages) {
+      if (m.senderId === CURRENT_USER_ID || m.bildUri || !m.mediaUrl || m.media === 'audio' || m.media === 'file') continue;
+      const art = Medienwahl.art(m.media, m.mediaUrl);
+      if (art) plan[m.id] = { art, adresse: m.mediaUrl };
+    }
+    return plan;
+  }, [messages]);
+  // Größen nur nachfragen, wo sie zählen: Platzhalter oder Grenze im Mobilfunk.
+  const groessenNoetig = Object.values(anhangPlan)
+    .filter((p) => netzArt === 'mobil' || !Medienwahl.entscheiden({ art: p.art, netz: netzArt, werte: einstellungen, datensparen }).laden)
+    .map((p) => p.adresse);
+  const anhangGroessen = useGroessen(supabase, groessenNoetig);
+  const anhangZurueck = (id: string): { grund: string; bytes: number | null | undefined; art: Medienwahl.MedienArt } | null => {
+    const p = anhangPlan[id];
+    if (!p || anhangFrei[id]) return null;
+    const bytes = anhangGroessen.get(p.adresse);
+    const e = Medienwahl.entscheiden({ art: p.art, netz: netzArt, bytes, werte: einstellungen, datensparen });
+    // Im Mobilfunk mit Größengrenze erst laden, wenn die Größe bekannt ist.
+    const wartet = e.laden && netzArt === 'mobil' && bytes === undefined && Medienwahl.grenzeBytes(einstellungen) !== Infinity;
+    return e.laden && !wartet ? null : { grund: e.grund || 'Größe wird geprüft …', bytes, art: p.art };
+  };
+
   const renderMessage = ({ item, index }: { item: Message; index: number }) => {
     const out = item.senderId === CURRENT_USER_ID;
+    const zurueck = anhangZurueck(item.id);
     // Kasten 28/6.5: ein frei gewaehlter Ort steht im (ggf. entschluesselten)
     // Text — gemeinsam/ortsuche.js macht daraus dieselbe Karte.
     const ortDerBlase = item.standort ?? (item.media ? null : OrtSuche.ausText(item.text));
@@ -1015,7 +1051,23 @@ export const ChatDetailScreen = ({
           </View>
         ) : null}
 
-        {anhang ? (
+        {anhang && zurueck ? (
+          <Druck
+            style={styles.anhangZurueck}
+            onPress={() => setAnhangFrei((f) => ({ ...f, [item.id]: true }))}
+            accessibilityRole="button"
+            accessibilityLabel={`${Medienwahl.platzhalter(zurueck.art, zurueck.bytes)}. Tippen zum Laden`}
+            testID="anhang-platzhalter"
+          >
+            <Ionicons name={zurueck.art === 'video' ? 'videocam-outline' : 'image-outline'} size={26} color={colors.text2} />
+            <Text style={styles.anhangZurueckTitel}>{Medienwahl.platzhalter(zurueck.art, zurueck.bytes)}</Text>
+            <View style={styles.anhangZurueckKnopf}>
+              <Ionicons name="arrow-down-circle-outline" size={16} color={colors.brand} />
+              <Text style={styles.anhangZurueckLaden}>Tippen zum Laden</Text>
+            </View>
+            <Text style={styles.anhangZurueckGrund} numberOfLines={2}>{zurueck.grund}</Text>
+          </Druck>
+        ) : anhang ? (
           /*
            * Der Anhang in echter Groesse (Henrik 7.9.). `bildUri` ist der
            * gerade aufgenommene Anhang vom Geraet, `mediaUrl` derselbe Anhang
@@ -2219,6 +2271,16 @@ const styles = themenStyles((colors) => ({
   media: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: 6 },
   mediaText: { color: colors.text2, ...typography.preview },
   anhangBild: { width: 210, height: 150, borderRadius: 12, marginBottom: 4 },
+  // E16-10: Platzhalter für nicht automatisch geladene Anhänge — gleiche Fläche wie das Bild.
+  anhangZurueck: {
+    width: 210, minHeight: 150, borderRadius: 12, marginBottom: 4, padding: 10, gap: 4,
+    alignItems: 'center', justifyContent: 'center',
+    backgroundColor: colors.surface3, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border,
+  },
+  anhangZurueckTitel: { ...typography.body, fontWeight: '600', color: colors.text },
+  anhangZurueckKnopf: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  anhangZurueckLaden: { ...typography.small, fontWeight: '600', color: colors.brand },
+  anhangZurueckGrund: { ...typography.small, fontWeight: '400', color: colors.text3, textAlign: 'center' },
   ortKarte: { width: 210, borderRadius: 12, overflow: 'hidden', marginBottom: 4, backgroundColor: 'rgba(0,0,0,0.05)' },
   /* Der Wiedergabeknopf liegt auf der Vorschau — siehe renderMessage. */
   anhangPlay: {

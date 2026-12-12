@@ -4,7 +4,7 @@ export type Werte = Record<string, string> | null | undefined;
 export interface Qualitaet {
   bildKante: number | null;
   bildQualitaet: number;
-  videoPreset: 'H264_960x540' | 'H264_1280x720' | 'H264_1920x1080' | 'Passthrough';
+  videoQualitaet: '480p' | '720p' | '1080p' | '2160p';
   aufloesung: string;
   text: string;
 }

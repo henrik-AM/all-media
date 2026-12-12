@@ -23,6 +23,7 @@
 import { SupabaseClient } from '@supabase/supabase-js';
 import { signiereEine, medienServerBasis, medienAnfrage, uploadStandSetzen, uploadIstAktiv } from './medien';
 import * as MedienUpload from '../../gemeinsam/upload';
+import { bildVorbereiten } from './medienwahl';
 
 
 /*
@@ -160,6 +161,15 @@ export async function ladeHoch(
         handle.close();
       }
     } else {
+      /*
+       * E16-10 (Q53): Fotos in Chats, Storys, Beiträgen und Insight Time auf
+       * die gewählte Medienqualität bringen. Profilbilder, Push-to-Talk und
+       * Instants haben eigene Regeln und bleiben, wie sie sind.
+       */
+      if (nativ && /^file:/i.test(quelle) && ['messages', 'stories', 'posts', 'insights'].includes(ordner)
+        && /\.(jpe?g|png|heic|heif|webp)$/i.test(quelle.split('?')[0])) {
+        quelle = await bildVorbereiten(quelle);
+      }
       const antwort = await fetch(quelle);
       if (!antwort.ok) throw new Error(`Die Aufnahme ließ sich nicht lesen (${antwort.status})`);
       inhalt = await antwort.arrayBuffer();

@@ -74,10 +74,10 @@
   const QUALI_WAHL = ['Datensparend', 'Standard', 'Hoch', 'Original'];
   const QUALI_STANDARD = 'Standard';
   const QUALI = {
-    Datensparend: { bildKante: 1280, bildQualitaet: 0.6, videoPreset: 'H264_960x540', aufloesung: '540p', text: 'Fotos bis 1280 px, Videos 960 × 540. Am wenigsten Daten.' },
-    Standard: { bildKante: 2048, bildQualitaet: 0.8, videoPreset: 'H264_1280x720', aufloesung: '720p', text: 'Fotos bis 2048 px, Videos 1280 × 720 (HD).' },
-    Hoch: { bildKante: 3072, bildQualitaet: 0.9, videoPreset: 'H264_1920x1080', aufloesung: '1080p', text: 'Fotos bis 3072 px, Videos 1920 × 1080 (Full HD).' },
-    Original: { bildKante: null, bildQualitaet: 1, videoPreset: 'Passthrough', aufloesung: 'wie aufgenommen', text: 'Unverändert, so wie aufgenommen (z. B. 4K). Größte Dateien.' },
+    Datensparend: { bildKante: 1280, bildQualitaet: 0.6, videoQualitaet: '480p', aufloesung: '480p', text: 'Fotos bis 1280 px, Videoaufnahmen 480p. Am wenigsten Daten.' },
+    Standard: { bildKante: 2048, bildQualitaet: 0.8, videoQualitaet: '720p', aufloesung: '720p', text: 'Fotos bis 2048 px, Videoaufnahmen 720p (HD).' },
+    Hoch: { bildKante: 3072, bildQualitaet: 0.9, videoQualitaet: '1080p', aufloesung: '1080p', text: 'Fotos bis 3072 px, Videoaufnahmen 1080p (Full HD).' },
+    Original: { bildKante: null, bildQualitaet: 1, videoQualitaet: '2160p', aufloesung: 'höchste', text: 'Fotos unverkleinert, Videoaufnahmen in der höchsten Stufe der Kamera (bis 4K). Größte Dateien.' },
   };
   const QUALI_INFO =
     'Gilt für Fotos und Videos, die du sendest oder veröffentlichst: Chats, Storys, Beiträge. ' +
@@ -85,9 +85,9 @@
     'Andere sehen genau die Fassung, die du hochlädst; schärfer als die Aufnahme selbst wird nichts. ' +
     'Grenzen: Fotos bis 10 MB, Videos bis 50 MB je Datei.';
   const QUALI_GRENZEN =
-    'Fotos verkleinern App und Website. Videos verkleinert nur die iPhone-App beim Auswählen; ' +
-    'auf Android und auf der Website gehen Videos unverändert hoch. ' +
-    'Ist die Aufnahme kleiner als die Stufe, bleibt sie, wie sie ist.';
+    'Fotos verkleinern App und Website vor dem Senden. Die Videostufe gilt für Aufnahmen mit der Kamera in der App; ' +
+    'Videos aus der Mediathek und alle Videos auf der Website gehen unverändert hoch. ' +
+    'Ist eine Aufnahme kleiner als die Stufe, bleibt sie, wie sie ist; kann die Kamera eine Stufe nicht, nimmt sie die nächstbeste.';
 
   const DOWNLOAD_ERLAUBNIS_INFO =
     'Wer deine Beiträge und Storys über „Herunterladen“ auf sein Gerät speichern darf. ' +
