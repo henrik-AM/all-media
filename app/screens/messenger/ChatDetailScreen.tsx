@@ -185,7 +185,7 @@ export const ChatDetailScreen = ({
    */
   const [meldeZiel, setMeldeZiel] = useState<MeldeZiel | null>(null);
   const { users: alleNutzer, ichId, communities, chats: alleChats, communityChats } = useDaten();
-  const { einstellungen } = useEinstellungen();
+  const { an, einstellungen } = useEinstellungen();
   const { supabase } = useSupabase();
   const { istBlockiert, markierte, markieren } = useProfil();
   const insets = useSafeAreaInsets();
