@@ -11424,7 +11424,7 @@ async function openSpeicher() {
         <p class="sheet__hint">Liegt sicher auf dem Server und belegt keinen Platz auf deinem Gerät.</p>
         <div class="listhead">Medien je Chat</div>
         <div class="einst-karte">
-          ${d.chats.length ? d.chats.map((c) => `<div class="item einst-zeile" data-testid="speicher-chat"><span class="item__label">${esc(chatName(c.chatId))}<span class="einst-unter">${c.fotos} Fotos · ${c.videos} Videos${c.eigeneBytes ? ` · ${esc(M.groesse(c.eigeneBytes))} von dir` : ''}</span></span><span class="item__value">${esc(M.groesse(c.bytes))}</span></div>`).join('') : '<p class="sheet__hint">In deinen Chats liegen keine Fotos oder Videos.</p>'}
+          ${d.chats.length ? d.chats.map((c) => `<div class="item einst-zeile" data-testid="speicher-chat"><span class="item__label">${esc(chatName(c.chatId))}<span class="einst-unter">${c.fotos} ${c.fotos === 1 ? 'Foto' : 'Fotos'} · ${c.videos} ${c.videos === 1 ? 'Video' : 'Videos'}${c.eigeneBytes ? ` · ${esc(M.groesse(c.eigeneBytes))} von dir` : ''}</span></span><span class="item__value">${esc(M.groesse(c.bytes))}</span></div>`).join('') : '<p class="sheet__hint">In deinen Chats liegen keine Fotos oder Videos.</p>'}
         </div>
         ${d.ohneGroesse ? `<p class="sheet__hint">${d.ohneGroesse} ältere Dateien ohne bekannte Größe sind nicht mitgezählt.</p>` : ''}
         <div class="listhead">Große Dateien (ab ${esc(M.groesse(M.GROSS_AB))})</div>

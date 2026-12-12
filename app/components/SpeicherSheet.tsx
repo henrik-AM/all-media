@@ -156,12 +156,12 @@ export const SpeicherSheet = ({ onClose, onNotice }: { onClose: () => void; onNo
             <Gruppentitel>Deine Uploads in All Media</Gruppentitel>
             <Karte>
               <View style={styles.zeile}>
-                <Text style={[styles.label, styles.fett]}>Gesamt</Text>
+                <Text style={[styles.label, styles.fett, styles.links]}>Gesamt</Text>
                 <Text style={[styles.wert, styles.fett]} testID="speicher-eigene">{Medienwahl.groesse(daten.eigene.bytes)} · {daten.eigene.anzahl} Dateien</Text>
               </View>
               {daten.eigene.bereiche.map((b) => (
                 <View key={b.ordner} style={styles.zeile}>
-                  <Text style={styles.label}>{b.name}</Text>
+                  <Text style={[styles.label, styles.links]}>{b.name}</Text>
                   <Text style={styles.wert}>{Medienwahl.groesse(b.bytes)} · {b.anzahl}</Text>
                 </View>
               ))}
@@ -181,7 +181,7 @@ export const SpeicherSheet = ({ onClose, onNotice }: { onClose: () => void; onNo
                 <View key={c.chatId} style={styles.zeile} testID="speicher-chat">
                   <View style={styles.text}>
                     <Text style={styles.label} numberOfLines={1}>{chatName(c.chatId)}</Text>
-                    <Text style={styles.unter}>{c.fotos} Fotos · {c.videos} Videos{c.eigeneBytes ? ` · ${Medienwahl.groesse(c.eigeneBytes)} von dir` : ''}</Text>
+                    <Text style={styles.unter}>{c.fotos} {c.fotos === 1 ? 'Foto' : 'Fotos'} · {c.videos} {c.videos === 1 ? 'Video' : 'Videos'}{c.eigeneBytes ? ` · ${Medienwahl.groesse(c.eigeneBytes)} von dir` : ''}</Text>
                   </View>
                   <Text style={styles.wert}>{Medienwahl.groesse(c.bytes)}</Text>
                 </View>
@@ -203,7 +203,7 @@ export const SpeicherSheet = ({ onClose, onNotice }: { onClose: () => void; onNo
                   )}
                   <View style={styles.text}>
                     <Text style={styles.label}>{Medienwahl.platzhalter(g.art, g.bytes)}</Text>
-                    <Text style={styles.unter} numberOfLines={1}>
+                    <Text style={styles.unter} numberOfLines={2}>
                       {chatName(g.chatId)} · {new Date(g.wann).toLocaleDateString('de-DE')}{g.eigen ? '' : ' · nur der Absender kann löschen'}
                     </Text>
                   </View>
@@ -231,6 +231,8 @@ const styles = themenStyles((farben) => ({
   zeile: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: 11, minHeight: 48 },
   text: { flex: 1, minWidth: 0 },
   label: { ...typography.body, color: farben.text, flexShrink: 1 },
+  // Label direkt in der Zeile: nimmt den Platz, der Wert steht rechts.
+  links: { flex: 1 },
   unterLabel: { ...typography.small, color: farben.text2, flex: 1 },
   fett: { fontWeight: '700' },
   unter: { ...typography.small, fontWeight: '400', color: farben.text3, marginTop: 2 },
