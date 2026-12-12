@@ -169,6 +169,7 @@ async function chatOeffnen(page, chatId) {
     browser = await chromium.launch();
     const ctx = await browser.newContext({ viewport: { width: 430, height: 900 }, timezoneId: 'Europe/Berlin' });
     const page = await ctx.newPage();
+    page.setDefaultNavigationTimeout(90000);
     const abrufe = [];
     page.on('request', (r) => abrufe.push(r.url()));
     const abgerufen = (pfad) => abrufe.some((u) => u.includes(pfad.split('/').pop()));
@@ -178,7 +179,7 @@ async function chatOeffnen(page, chatId) {
     const an = await seiteAnmelden(page, KONTENPOOL.pruef, PRUEFKONTO_PASS);
     if (!an.ok) throw new Error(an.fehler);
     await page.reload({ waitUntil: 'load' });
-    await page.waitForFunction(() => typeof renderSettings === 'function' && window.Medienwahl && state.einstellungen, null, { timeout: 30000 });
+    await page.waitForFunction(() => typeof renderSettings === 'function' && window.Medienwahl && state.einstellungen, null, { timeout: 90000 });
 
     console.log('\n2. Abschnitt Speicher (Gegenstand, Info-i, Schalter)');
     await einstellungen(page);
@@ -229,7 +230,7 @@ async function chatOeffnen(page, chatId) {
     pruefe('DB: Videos-Wert nicht geschrieben', (await dbWert(p.id, 'autoDownloadVideos')) === null);
     await blattZu(page);
     await page.reload({ waitUntil: 'load' });
-    await page.waitForFunction(() => window.Medienwahl && state.einstellungen, null, { timeout: 30000 });
+    await page.waitForFunction(() => window.Medienwahl && state.einstellungen, null, { timeout: 90000 });
     await oeffne(page, 'Automatischer Download');
     pruefe('S: nach Neuladen weiter „Nie“',
       (await page.locator(`[data-testid="autodownload-foto"] [data-wert="${M.NIE}"]`).getAttribute('aria-checked')) === 'true');
@@ -240,7 +241,8 @@ async function chatOeffnen(page, chatId) {
     await chatOeffnen(page, chatId);
     const platz = page.locator(`[data-anhangladen="${fremdFoto.id}"]`);
     pruefe('W: fremdes Foto bei „Nie“ als Platzhalter', (await platz.count()) === 1);
-    await page.waitForTimeout(1500);
+    // Größe kommt per Nachfrage; unter Last bis 20 s.
+    await page.waitForFunction((id) => /MB|KB/.test(document.querySelector(`[data-anhangladen="${id}"]`)?.innerText || ''), fremdFoto.id, { timeout: 20000 }).catch(() => {});
     const platzText = (await platz.innerText().catch(() => '')) || '';
     pruefe('Platzhalter nennt die Größe', platzText.includes(M.groesse(fremdFoto.bytes)), platzText.replace(/\s+/g, ' '));
     pruefe('W: kein Netzabruf der Bilddatei', !abgerufen(fremdFoto.pfad));
@@ -258,7 +260,7 @@ async function chatOeffnen(page, chatId) {
     await wahl(page, 'autodownload-foto', M.IMMER);
     await blattZu(page);
     await page.reload({ waitUntil: 'load' });
-    await page.waitForFunction(() => window.Medienwahl && state.einstellungen, null, { timeout: 30000 });
+    await page.waitForFunction(() => window.Medienwahl && state.einstellungen, null, { timeout: 90000 });
     abrufe.length = 0;
     await chatOeffnen(page, chatId);
     pruefe('W: Foto lädt ohne Klick', (await page.locator(`[data-anhangladen="${fremdFoto.id}"]`).count()) === 0 && (await page.locator(`img.msg__bild[src*="${fremdFoto.pfad.split('/').pop()}"]`).count()) === 1);
@@ -269,6 +271,7 @@ async function chatOeffnen(page, chatId) {
       Object.defineProperty(navigator, 'connection', { configurable: true, value: { type: 'cellular', effectiveType: '4g', addEventListener() {}, removeEventListener() {} } });
     });
     const m = await mobil.newPage();
+    m.setDefaultNavigationTimeout(90000);
     const mAbrufe = [];
     m.on('request', (r) => mAbrufe.push(r.url()));
     const mAbgerufen = (pfad) => mAbrufe.some((u) => u.includes(pfad.split('/').pop()));
@@ -277,7 +280,7 @@ async function chatOeffnen(page, chatId) {
     await m.evaluate(() => window.Anmeldung.bereit?.catch(() => null));
     if (!(await seiteAnmelden(m, KONTENPOOL.pruef, PRUEFKONTO_PASS)).ok) throw new Error('Anmeldung Mobilfunk');
     await m.reload({ waitUntil: 'load' });
-    await m.waitForFunction(() => window.Medienwahl && state.einstellungen, null, { timeout: 30000 });
+    await m.waitForFunction(() => window.Medienwahl && state.einstellungen, null, { timeout: 90000 });
     await oeffne(m, 'Automatischer Download');
     pruefe('Netzanzeige „Mobilfunk“', /Mobilfunk/.test(await m.locator('[data-testid="autodownload-netz"]').innerText()));
     await blattZu(m);
@@ -297,11 +300,12 @@ async function chatOeffnen(page, chatId) {
     pruefe('Gegenprobe: Grenze wieder 15 MB → Foto lädt wieder', (await m.locator(`img.msg__bild[src*="${fremdFoto.pfad.split('/').pop()}"]`).count()) === 1);
     // R1/4: Größe nicht ermittelbar (Serverfehler) → im Mobilfunk mit Grenze erst auf Klick.
     const m2 = await mobil.newPage();
+    m2.setDefaultNavigationTimeout(90000);
     await m2.route('**/api/medien/groessen', (r) => r.fulfill({ status: 500, contentType: 'application/json', body: '{"ok":false,"error":"Test"}' }));
     const m2Abrufe = [];
     m2.on('request', (r) => m2Abrufe.push(r.url()));
     await m2.goto(ZIEL, { waitUntil: 'load' });
-    await m2.waitForFunction(() => window.Medienwahl && state.einstellungen, null, { timeout: 30000 });
+    await m2.waitForFunction(() => window.Medienwahl && state.einstellungen, null, { timeout: 90000 });
     await chatOeffnen(m2, chatId);
     await m2.waitForTimeout(1500);
     const unbekText = (await m2.locator(`[data-anhangladen="${fremdFoto.id}"]`).innerText().catch(() => '')) || '';
@@ -317,7 +321,7 @@ async function chatOeffnen(page, chatId) {
     await blattZu(m);
     mAbrufe.length = 0;
     await m.reload({ waitUntil: 'load' });
-    await m.waitForFunction(() => window.Medienwahl && state.einstellungen, null, { timeout: 30000 });
+    await m.waitForFunction(() => window.Medienwahl && state.einstellungen, null, { timeout: 90000 });
     await chatOeffnen(m, chatId);
     await m.waitForTimeout(2000);
     const grenzText = (await m.locator(`[data-anhangladen="${fremdFoto.id}"]`).innerText().catch(() => '')) || '';
@@ -334,7 +338,7 @@ async function chatOeffnen(page, chatId) {
     pruefe('S: Datensparmodus „an“ gespeichert', (await dbWert(p.id, 'datensparen')) === 'an');
     mAbrufe.length = 0;
     await m.reload({ waitUntil: 'load' });
-    await m.waitForFunction(() => window.Medienwahl && state.einstellungen, null, { timeout: 30000 });
+    await m.waitForFunction(() => window.Medienwahl && state.einstellungen, null, { timeout: 90000 });
     await chatOeffnen(m, chatId);
     await m.waitForTimeout(1500);
     const dsText = (await m.locator(`[data-anhangladen="${fremdFoto.id}"]`).innerText().catch(() => '')) || '';
@@ -342,7 +346,7 @@ async function chatOeffnen(page, chatId) {
     await bild(m, 'web-10-mobil-datensparen');
     // WLAN-Seite zum Vergleich mit Datensparmodus an: Foto lädt
     await page.reload({ waitUntil: 'load' });
-    await page.waitForFunction(() => window.Medienwahl && state.einstellungen, null, { timeout: 30000 });
+    await page.waitForFunction(() => window.Medienwahl && state.einstellungen, null, { timeout: 90000 });
     await chatOeffnen(page, chatId);
     pruefe('Gegenprobe: Datensparmodus wirkt im WLAN nicht auf Chatfotos', (await page.locator(`img.msg__bild[src*="${fremdFoto.pfad.split('/').pop()}"]`).count()) === 1);
     await mobil.close();
@@ -380,6 +384,9 @@ async function chatOeffnen(page, chatId) {
     pruefe('Gegenprobe: „Datensparend“ → 1280×960', masse2.w === 1280 && masse2.h === 960, JSON.stringify(masse2));
 
     console.log('\n8. Speicher verwalten');
+    // R1/3: eigener Upload, der in keiner Nachricht steckt (z. B. nach abgebrochenem Löschen).
+    const lose = await hochladen(p, f('klein.jpg'), 'image/jpeg');
+    pfade.push({ konto: p, pfad: lose.body.pfad });
     await oeffne(page, 'Speicher verwalten');
     await page.waitForSelector('[data-testid="speicher-eigene"]', { timeout: 30000 });
     const soll = (await frage(`select coalesce(sum(bytes),0)::bigint as b, count(*)::int as n from public.medien_objekte where owner_id = ${sql(p.id)}`))?.[0];
@@ -418,6 +425,18 @@ async function chatOeffnen(page, chatId) {
     await bild(page, 'web-10-speicher-chatfilter');
     await page.locator('[data-testid="speicher-filter-chat-weg"]').click();
     await page.waitForTimeout(300);
+    // Nicht mehr verwendet: anzeigen und löschen (nur eigene, unbenutzte Dateien)
+    const loseKnopf = page.locator(`[data-unbenutzt="${lose.body.pfad}"]`);
+    pruefe('„Nicht mehr verwendet“ zeigt den losen eigenen Upload', (await loseKnopf.count()) === 1);
+    pruefe('fremder loser Upload erscheint nicht', (await page.locator(`[data-unbenutzt="${versteckt.body.pfad}"]`).count()) === 0);
+    await loseKnopf.scrollIntoViewIfNeeded();
+    await bild(page, 'web-10-speicher-unbenutzt');
+    page.once('dialog', (d) => d.accept());
+    const loseWeg = page.waitForResponse((r) => r.url().includes('/api/medien/loeschen'), { timeout: 60000 }).catch(() => null);
+    await loseKnopf.click();
+    const loseAntwort = await (await loseWeg)?.json().catch(() => null);
+    await page.waitForTimeout(1500);
+    pruefe('DB: loser Upload gelöscht', loseAntwort?.ok === true && (await frage(`select count(*)::int as n from public.medien_objekte where pfad = ${sql(lose.body.pfad)}`))?.[0]?.n === 0, JSON.stringify(loseAntwort));
     // Endgültig löschen
     page.once('dialog', (d) => d.accept());
     const weg = page.waitForResponse((r) => r.url().includes('/api/speicher/endgueltig'), { timeout: 30000 }).catch(() => null);

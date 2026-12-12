@@ -209,6 +209,7 @@
   const SPEICHER_INFO =
     'Zwei getrennte Dinge: Der Zwischenspeicher liegt nur auf diesem Gerät — Leeren löscht Kopien, ' +
     'deine Chats und Medien bleiben in All Media und laden bei Bedarf neu (kostet dann wieder Daten). ' +
+    'Eigene gesendete Chatfotos und Aufnahmen bleiben dabei auf dem Gerät — es gibt sie nur dort. ' +
     'Endgültig löschen entfernt ein eigenes gesendetes Foto oder Video für alle Chatmitglieder; das lässt sich nicht rückgängig machen.';
   const GROSS_AB = 5 * MB;
 
