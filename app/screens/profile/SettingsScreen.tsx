@@ -59,6 +59,8 @@ import { StummlisteSheet, type StummlisteArt } from '../../components/Stummliste
 import { BlockierteListeSheet } from '../../components/BlockierteListeSheet';
 import type { BlockBereich } from '../../../gemeinsam/blockieren';
 import type { Chat } from '../../types';
+import { NachrichtenfristSheet } from '../../components/NachrichtenfristSheet';
+import { anzeigen as fristAnzeigen } from '../../../gemeinsam/nachrichtenfrist';
 import { ChatHintergrundSheet } from '../../components/ChatHintergrundSheet';
 import { FolgeanfragenSheet } from '../../components/FolgeanfragenSheet';
 
@@ -128,7 +130,7 @@ interface Item {
   sichtbar?: SichtbarkeitBereich;
   info?: string;
   bestaetigen?: string;
-  aktion?: 'profilseite' | 'chatHintergrund' | 'sicherung' | 'einladen' | 'alter' | 'datenauskunft' | 'passwort' | 'telefon' | 'spendencode' | 'zahlungsmethoden' | 'lenkung' | 'farbfilter' | 'schriftgroesse' | 'entsperrcode' | 'problem' | 'meinemeldungen' | 'kontostatus' | 'kontoLoeschen' | 'engefreunde' | 'zweifaktor' | 'geraete' | 'folgeanfragen';
+  aktion?: 'profilseite' | 'chatHintergrund' | 'nachrichtenfrist' | 'sicherung' | 'einladen' | 'alter' | 'datenauskunft' | 'passwort' | 'telefon' | 'spendencode' | 'zahlungsmethoden' | 'lenkung' | 'farbfilter' | 'schriftgroesse' | 'entsperrcode' | 'problem' | 'meinemeldungen' | 'kontostatus' | 'kontoLoeschen' | 'engefreunde' | 'zweifaktor' | 'geraete' | 'folgeanfragen';
   /**
    * Einstellungen 16.11., Q29/Q30 (Kasten 4.7): kleines „i“ im Kreis neben
    * der Beschriftung, das kurz erklärt, was der Punkt tut.
@@ -384,7 +386,7 @@ const SECTIONS: Section[] = [
       { label: 'Chat-Hintergrund', icon: 'color-palette-outline', aktion: 'chatHintergrund' },
       // E16-6 (Q28): umbenannt, mit Info-i; wirkt in der Datenbank (Schema 120/148).
       { label: 'Hinzufügen in Gruppen', icon: 'people-outline', wahlKey: 'gruppenHinzufuegen', wahl: WER, standard: 'Meine Kontakte', erklaerung: Sichtbarkeit.GRUPPEN_INFO.messenger },
-      { label: 'Selbstlöschende Nachrichten', icon: 'time-outline', wahlKey: 'selbstloeschend', wahl: ['Aus', 'Nach 24 Stunden', 'Nach 7 Tagen', 'Nach 90 Tagen'], standard: 'Aus' },
+      { label: 'Selbstlöschende Nachrichten', icon: 'time-outline', aktion: 'nachrichtenfrist' },
       { label: 'Chat-Verlauf sichern', icon: 'cloud-upload-outline', aktion: 'sicherung' },
       { label: 'Archivierte Chats', icon: 'archive-outline', liste: 'archiv' },
     ],
@@ -576,6 +578,7 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
   const isDark = useFarbthema();
   const { chats: aktiveChats, archivierteChats, posts: alleBeitraege, users: alleNutzer } = useDaten();
   const alleChats = chats ?? [...aktiveChats, ...archivierteChats];
+  const [fristOffen, setFristOffen] = useState(false);
   const [chatHintergrundOffen, setChatHintergrundOffen] = useState(false);
   const [archivAuswahl, setArchivAuswahl] = useState(false);
   const { user, konten } = useContext(AuthContext);
@@ -808,6 +811,7 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
     if (item.aktion === 'farbfilter') return setFarbfilterOffen(true);
     if (item.aktion === 'schriftgroesse') return setSchriftgroesseOffen(true);
     if (item.rechtstext) return setRechtstext(item.rechtstext);
+    if (item.aktion === 'nachrichtenfrist') return setFristOffen(true);
     if (item.aktion === 'chatHintergrund') return setChatHintergrundOffen(true);
     if (item.aktion === 'sicherung') {
       return onNotice(`Sicherung erstellt — ${alleChats.length} Unterhaltungen gespeichert`);
@@ -1269,7 +1273,9 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
             )}
             <View style={styles.karte}>
               {punkte.map((item, nr) => {
-                const rechts = item.wahl
+                const rechts = item.aktion === 'nachrichtenfrist'
+                  ? fristAnzeigen(einstellungen)
+                  : item.wahl
                   ? wert(item)
                   : item.sichtbar
                   ? sichtText(item.sichtbar)
@@ -1580,6 +1586,7 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
         />
       )}
 
+      {fristOffen && <NachrichtenfristSheet onClose={() => setFristOffen(false)} />}
       {chatHintergrundOffen && <ChatHintergrundSheet onClose={() => setChatHintergrundOffen(false)} />}
 
       {offen?.liste === 'blockiert' && (

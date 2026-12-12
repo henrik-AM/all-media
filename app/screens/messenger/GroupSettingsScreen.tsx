@@ -1,3 +1,6 @@
+import { useEinstellungen } from '../../contexts/EinstellungenContext';
+import { NachrichtenfristSheet } from '../../components/NachrichtenfristSheet';
+import { TITEL as FRIST_TITEL, anzeigen as fristAnzeigen } from '../../../gemeinsam/nachrichtenfrist';
 import React, { useEffect, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { Text, TextInput } from '../../components/AppText';
@@ -64,6 +67,8 @@ export const GroupSettingsScreen = ({ chat, onBack, onCall, onOpenMitglied, onVe
   const imMessenger = useImMessenger();
   const { markierte, chatStummUmschalten, chatStummAnzeige, chatLeeren, geleerteChats } = useProfil();
 
+  const { einstellungen } = useEinstellungen();
+  const [fristOffen, setFristOffen] = useState(false);
   const [offen, setOffen] = useState<Offen>(null);
   const [suche, setSuche] = useState('');
   const [geladen, setGeladen] = useState<Message[]>([]);
@@ -207,6 +212,7 @@ export const GroupSettingsScreen = ({ chat, onBack, onCall, onOpenMitglied, onVe
             chatStummUmschalten(chat.id, Boolean(chat.muted));
             onNotice(jetzt ? 'Benachrichtigungen aus' : 'Benachrichtigungen an');
           })}
+          {zeile(FRIST_TITEL, fristAnzeigen(einstellungen, chat.id), () => setFristOffen(true))}
           <View style={styles.zeile}>
             <Text style={styles.zeileText}>Chat sperren</Text>
             <Schalter
@@ -309,6 +315,7 @@ export const GroupSettingsScreen = ({ chat, onBack, onCall, onOpenMitglied, onVe
           </ScrollView>
         </SheetRahmen>
       )}
+      {fristOffen && <NachrichtenfristSheet id={chat.id} onClose={() => setFristOffen(false)} />}
     </View>
   );
 };

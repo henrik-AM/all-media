@@ -1,3 +1,8 @@
+import { useEinstellungen } from '../../contexts/EinstellungenContext';
+import { ChatHintergrundSheet } from '../../components/ChatHintergrundSheet';
+import { NachrichtenfristSheet } from '../../components/NachrichtenfristSheet';
+import { TITEL as FRIST_TITEL, anzeigen as fristAnzeigen } from '../../../gemeinsam/nachrichtenfrist';
+import { normalisieren as chatHintergrund } from '../../../gemeinsam/chat-hintergrund';
 import * as TeilenLinks from '../../../gemeinsam/teilen-links';
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
@@ -109,6 +114,9 @@ export const ContactProfileScreen = ({
   onZumMessenger,
   onBlockiert,
 }: Props) => {
+  const { einstellungen } = useEinstellungen();
+  const [fristOffen, setFristOffen] = useState(false);
+  const [hintergrundOffen, setHintergrundOffen] = useState(false);
   useFarbthema();
   const imMessenger = bereich === 'messenger';
   const {
@@ -508,8 +516,8 @@ export const ContactProfileScreen = ({
             chatStummUmschalten(chat.id, Boolean(chat.muted));
             onNotice(jetzt ? 'Benachrichtigungen aus' : 'Benachrichtigungen an');
           })}
-          {zeile('Chatdesign', wert('Chat-Hintergrund', 'Hell'), () =>
-            setOffen({ art: 'wahl', label: 'Chat-Hintergrund', wahl: ['Hell', 'Dunkel', 'Farbverlauf'], standard: 'Hell' })
+          {bereich === 'messenger' && zeile('Chatdesign', chatHintergrund(einstellungen?.chatHintergrund).motiv, () =>
+            setHintergrundOffen(true)
           )}
           {zeile('In Fotos speichern', wert('In Fotos speichern', 'Aus'), () =>
             setOffen({ art: 'wahl', label: 'In Fotos speichern', wahl: ['An', 'Aus'], standard: 'Aus' })
@@ -517,14 +525,7 @@ export const ContactProfileScreen = ({
         </View>
 
         <View style={styles.liste}>
-          {zeile('Selbstlöschende Nachrichten', wert('Selbstlöschende Nachrichten', 'Aus'), () =>
-            setOffen({
-              art: 'wahl',
-              label: 'Selbstlöschende Nachrichten',
-              wahl: ['Aus', 'Nach 24 Stunden', 'Nach 7 Tagen'],
-              standard: 'Aus',
-            })
-          )}
+          {chat && zeile(FRIST_TITEL, fristAnzeigen(einstellungen, chat.id), () => setFristOffen(true))}
           <View style={styles.zeile}>
             <Text style={styles.zeileText}>Chat sperren</Text>
             <Schalter
@@ -784,6 +785,8 @@ export const ContactProfileScreen = ({
           </ScrollView>
         </SheetRahmen>
       )}
+      {fristOffen && chat && <NachrichtenfristSheet id={chat.id} onClose={() => setFristOffen(false)} />}
+      {hintergrundOffen && <ChatHintergrundSheet onClose={() => setHintergrundOffen(false)} />}
     </View>
   );
 };

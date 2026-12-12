@@ -27,6 +27,7 @@ import { useSupabase } from '../../contexts/SupabaseContext';
 import { ICH as CURRENT_USER_ID, chatZeit, ladeChatStand, ladeChatZustand, ladeKanalNachrichten, ladeNachrichten } from '../../lib/daten';
 import { AnhangSheet } from '../../components/AnhangSheet';
 import { LiveStandortChat } from '../../components/LiveStandortChat';
+import { NachrichtenfristSheet } from '../../components/NachrichtenfristSheet';
 import { ChatHintergrundBild } from '../../components/ChatHintergrundSheet';
 import { normalisieren as chatHintergrund } from '../../../gemeinsam/chat-hintergrund';
 import { GifStickerSheet } from '../../components/GifStickerSheet';
@@ -164,6 +165,7 @@ export const ChatDetailScreen = ({
   onOpenBeitrag,
 }: Props) => {
   useFarbthema();
+  const [fristOffen, setFristOffen] = useState(false);
   const [anhangOffen, setAnhangOffen] = useState(false);
   const [liveStandortAuswahl, setLiveStandortAuswahl] = useState<string | null>(null);
   // Kasten 28/6.3: GIFs und Sticker hinter dem Knopf rechts im Eingabefeld.
@@ -1501,6 +1503,10 @@ export const ChatDetailScreen = ({
             </Text>
           )}
         </Druck>
+        {istKanal && <Druck style={styles.headerAction} onPress={() => setFristOffen(true)}
+          accessibilityRole="button" accessibilityLabel="Selbstlöschende Nachrichten">
+          <Ionicons name="timer-outline" size={22} color={colors.text2} />
+        </Druck>}
         <Druck
           style={styles.headerAction}
           onPress={() => onCall('video')}
@@ -1536,6 +1542,7 @@ export const ChatDetailScreen = ({
       )}
 
 
+      {fristOffen && <NachrichtenfristSheet id={chat.id} kanal onClose={() => setFristOffen(false)} />}
       <KeyboardAvoidingView
         style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}

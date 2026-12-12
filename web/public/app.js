@@ -4881,7 +4881,7 @@ async function openContactProfile(userId, optionen = {}) {
   const imMessenger = optionen.bereich !== 'community';
 
   const chat = imMessenger
-    ? state.chats.find((c) => !c.isGroup && c.userId === userId)
+    ? [...state.chats, ...(state.archiviert || [])].find((c) => !c.isGroup && c.userId === userId)
     : (state.communityChats || []).find((c) => !c.isGroup && c.userId === userId);
   // Unabhängige Quellen gleichzeitig laden: der Wiederaufbau nach einer
   // Einstellung wartete sonst Profil + Medien + Schlüssel nacheinander ab.
@@ -4974,12 +4974,12 @@ async function openContactProfile(userId, optionen = {}) {
 
       <div class="kp__liste">
         ${zeile('Benachrichtigungen', chat?.muted ? 'Aus' : 'An')}
-        ${zeile('Chatdesign', einstellung({ label: 'Chat-Hintergrund', wahl: ['Hell', 'Dunkel', 'Farbverlauf'], standard: 'Hell' }))}
+        ${imMessenger ? zeile('Chatdesign', window.ChatHintergrund.normalisieren(einstellungenLaden().chatHintergrund).motiv) : ''}
         ${zeile('In Fotos speichern', einstellung({ label: 'In Fotos speichern', wahl: ['An', 'Aus'], standard: 'Aus' }))}
       </div>
 
       <div class="kp__liste">
-        ${zeile('Selbstlöschende Nachrichten', einstellung({ label: 'Selbstlöschende Nachrichten', wahl: ['Aus', 'Nach 24 Stunden', 'Nach 7 Tagen'], standard: 'Aus' }))}
+        ${chat ? zeile('Selbstlöschende Nachrichten', window.Nachrichtenfrist.anzeigen(einstellungenLaden(), chat.id)) : ''}
         <div class="kp__zeile">
           <span class="kp__zeileText">Chat sperren</span>
           <button class="switch ${chat?.gesperrt ? 'is-on' : ''}" id="kpSperre" aria-label="Chat sperren"><span class="switch__knob"></span></button>
@@ -5317,6 +5317,7 @@ async function openGruppenInfo(chatId) {
 
       <div class="kp__liste">
         ${zeile('stumm', 'Benachrichtigungen', chat.muted ? 'Aus' : 'An')}
+        ${zeile('frist', 'Selbstlöschende Nachrichten', window.Nachrichtenfrist.anzeigen(einstellungenLaden(), chat.id))}
         <div class="kp__zeile">
           <span class="kp__zeileText">Chat sperren</span>
           <button class="switch ${chat.gesperrt ? 'is-on' : ''}" id="giSperre" aria-label="Chat sperren"><span class="switch__knob"></span></button>
@@ -5380,6 +5381,7 @@ async function openGruppenInfo(chatId) {
       if (was === 'suche') return openChatSuche(chat);
       if (was === 'medien') return openChatMedien(chat, daten.medien, 'Medien, Links, Doks');
       if (was === 'markiert') return openChatMedien(chat, daten.markiert, 'Mit Stern markiert');
+      if (was === 'frist') return openNachrichtenfrist(chat.id, false, zurueckZurGruppe);
       if (was === 'stumm') {
         const res = await fetch(`/api/chats/${chat.id}/stumm`, { method: 'POST' })
           .then((r) => r.json())
@@ -5470,20 +5472,13 @@ async function kontaktZeile(label, userId, chat, daten, optionen = {}) {
   }
 
   if (label === 'Chatdesign') {
-    return openEinstellung({ label: 'Chat-Hintergrund', wahl: ['Hell', 'Dunkel', 'Farbverlauf'], standard: 'Hell' }, () => openContactProfile(userId, optionen));
+    return openEinstellung({ label: 'Chat-Hintergrund', aktion: 'chatHintergrund' }, () => openContactProfile(userId, optionen));
   }
   if (label === 'In Fotos speichern') {
     return openEinstellung({ label: 'In Fotos speichern', wahl: ['An', 'Aus'], standard: 'Aus' }, () => openContactProfile(userId, optionen));
   }
-  if (label === 'Selbstlöschende Nachrichten') {
-    return openEinstellung(
-      {
-        label: 'Selbstlöschende Nachrichten',
-        wahl: ['Aus', 'Nach 24 Stunden', 'Nach 7 Tagen'],
-        standard: 'Aus',
-      },
-      () => openContactProfile(userId, optionen)
-    );
+  if (label === 'Selbstlöschende Nachrichten' && chat) {
+    return openNachrichtenfrist(chat.id, false, () => openContactProfile(userId, optionen));
   }
   if (label === 'Erweiterter Chat-Datenschutz') {
     return openEinstellung({ label: 'Erweiterter Chat-Datenschutz', wahl: ['Aus', 'An'], standard: 'Aus' }, () => openContactProfile(userId, optionen));
@@ -7653,6 +7648,7 @@ async function renderCommunityChat(community, kanal, thema, entwurfBehalten = fa
       ${/* Kasten 5.2: auch eine Community laesst sich anrufen — wie in der
            App (ChatDetailScreen, Kopf). Der Anruf steht danach hier im Verlauf. */ ''}
       <div class="chathead__actions">
+        <button id="kanalFrist" aria-label="Selbstlöschende Nachrichten">${ICONS.clock}</button>
         <button data-kanalcall="video" aria-label="Videoanruf">${ICONS.video}</button>
         <button data-kanalcall="audio" aria-label="Anruf">${ICONS.phone}</button>
       </div>
@@ -7690,6 +7686,7 @@ async function renderCommunityChat(community, kanal, thema, entwurfBehalten = fa
       <button type="submit" class="composer__send" id="commSend" aria-label="Senden" disabled>${ICONS.send}</button>
     </form>`;
 
+  $('#kanalFrist').addEventListener('click', () => openNachrichtenfrist(kanal.id, true));
   $('#backBtn').addEventListener('click', () => renderKanalThemen(community, kanal));
   // Kasten 28/11.2: Kopf führt auf die Homeseite der Community.
   $('#kanalKopf').addEventListener('click', () => renderCommunityChannels(community.id));
@@ -9987,7 +9984,7 @@ const SETTINGS = [
       { label: 'Chat-Hintergrund', icon: 'image', aktion: 'chatHintergrund' },
       // E16-6 (Q28): umbenannt, mit Info-i; wirkt in der Datenbank (Schema 120/148).
       { label: 'Hinzufügen in Gruppen', icon: 'people', wahlKey: 'gruppenHinzufuegen', wahl: ['Alle', 'Meine Kontakte', 'Niemand'], standard: 'Meine Kontakte', erklaerung: window.Sichtbarkeit?.GRUPPEN_INFO.messenger },
-      { label: 'Selbstlöschende Nachrichten', icon: 'clock', wahlKey: 'selbstloeschend', wahl: ['Aus', 'Nach 24 Stunden', 'Nach 7 Tagen', 'Nach 90 Tagen'], standard: 'Aus' },
+      { label: 'Selbstlöschende Nachrichten', icon: 'clock', aktion: 'nachrichtenfrist' },
       { label: 'Chat-Verlauf sichern', icon: 'bookmark', aktion: 'sicherung' },
       { label: 'Archivierte Chats', icon: 'bookmark', liste: 'archiv' },
       // Kasten 6.4 (E16-6): nur Sperren im Messenger.
@@ -11959,6 +11956,17 @@ async function chatHintergrundFoto(datei) {
   }
 }
 
+function openNachrichtenfrist(id, kanal, nachher) {
+  const regel = window.Nachrichtenfrist;
+  return openEinstellung({
+    label: regel.TITEL,
+    wahlKey: regel.eintrag(id, kanal),
+    wahl: id ? [regel.VORGABE, ...regel.FRISTEN] : regel.FRISTEN,
+    standard: id ? regel.VORGABE : 'Aus',
+    wahlInfo: id ? `Kontovorgabe: ${regel.anzeigen(einstellungenLaden())}. ${regel.INFO}` : regel.INFO,
+  }, nachher);
+}
+
 function openChatHintergrund(punkt, nachher) {
   const { SCHLUESSEL, MOTIVE, MAX_FOTO, normalisieren } = window.ChatHintergrund;
   let entwurf = normalisieren(state.einstellungen?.[SCHLUESSEL]);
@@ -12111,6 +12119,7 @@ function openEinstellung(punkt, nachher) {
   // Kasten 6.4 (E16-6): Blockierte je Bereich, mit „Person blockieren“.
   if (punkt.liste === 'blockiert') return openBlockierteListe(punkt);
   if (punkt.liste === 'archiv') return openChatArchiv(punkt);
+  if (punkt.aktion === 'nachrichtenfrist') return openNachrichtenfrist();
   if (punkt.aktion === 'chatHintergrund') return openChatHintergrund(punkt, nachher);
   // Kasten 22: das Bildschirmzeit-Blatt.
   if (punkt.bz) return openBildschirmzeit(punkt.bz);
@@ -12156,7 +12165,7 @@ function openEinstellung(punkt, nachher) {
     return openSheet(
       punkt.label,
       // Kasten E16-1.5: dasselbe Auswahlmuster wie Sichtbarkeit und App (AuswahlZeile).
-      `<div class="sheet__body"><div class="einst-wahl" role="radiogroup" aria-label="${esc(punkt.label)}">${punkt.wahl
+      `<div class="sheet__body">${punkt.wahlInfo ? `<p class="sheet__text">${esc(punkt.wahlInfo)}</p>` : ''}<div class="einst-wahl" role="radiogroup" aria-label="${esc(punkt.label)}">${punkt.wahl
         .map(
           (w) => `<button class="einst-wahl__zeile" role="radio" aria-checked="${w === jetzt}" data-wahl="${esc(w)}">
             <span class="einst-wahl__text"><span class="einst-wahl__label">${esc(w)}</span></span>
@@ -12568,7 +12577,9 @@ function renderSettings() {
     }
     // Bei einer Auswahl steht rechts, was gerade gilt - sonst muesste man
     // jeden Punkt aufmachen, um den Stand zu sehen.
-    const wert = it.wahl
+    const wert = it.aktion === 'nachrichtenfrist'
+      ? window.Nachrichtenfrist.anzeigen(einstellungenLaden())
+      : it.wahl
       ? einstellung(it)
       : it.sichtbar
       ? sichtText(it.sichtbar)
@@ -23068,6 +23079,7 @@ function renderCommunityListe() {
 async function openChatSettings(chatId) {
   const treffer =
     state.chats.find((c) => c.id === chatId) ||
+    (state.archiviert || []).find((c) => c.id === chatId) ||
     (state.communityChats || []).find((c) => c.id === chatId);
   if (!treffer) return;
 
@@ -23144,6 +23156,11 @@ async function openChatSettings(chatId) {
       </div>
 
       <div class="listhead">Datenschutz</div>
+      <button class="item" data-chatopt-aktion="frist">
+        <span class="item__icon">${ICONS.clock}</span>
+        <span class="item__label">Selbstlöschende Nachrichten</span>
+        <span class="item__value">${esc(window.Nachrichtenfrist.anzeigen(einstellungenLaden(), chatId))}</span>
+      </button>
       <div class="item">
         <span class="item__icon">${ICONS.lock}</span>
         <span class="item__label">Chat sperren</span>
@@ -23220,6 +23237,10 @@ async function openChatSettings(chatId) {
     sheet.querySelectorAll('[data-chatopt-aktion]').forEach((b) =>
       b.addEventListener('click', async () => {
         const was = b.dataset.chatoptAktion;
+
+        if (was === 'frist') return openNachrichtenfrist(chatId, false, () => {
+          if (sheet.isConnected) zeichne(sheet);
+        });
 
         if (was === 'medien' || was === 'markiert') {
           const daten = await (await fetch(`/api/chats/${chatId}/medien`)).json();

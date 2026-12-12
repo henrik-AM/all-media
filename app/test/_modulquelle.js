@@ -80,6 +80,7 @@ function gemeinsameSpalten() {
 const UMD_BAUSTEINE = [
   ['mitteilungseinstellungen', 'Mitteilungseinstellungen'],
   ['chat-hintergrund', 'ChatHintergrund'],
+  ['nachrichtenfrist', 'Nachrichtenfrist'],
   ['beitragschema', 'Beitragschema'],
   ['einzelbeitrag', 'Einzelbeitrag'],
   ['telefon', 'Telefon'],
