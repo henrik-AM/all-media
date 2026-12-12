@@ -2191,7 +2191,7 @@ function chatRow(c, bereich = 'messenger') {
  * rechnete mit NaN, die Leinwand wurde 0 × 0 gross, und heraus kam „data:,".
  * Gefunden bei Kasten 12.5; jetzt gibt es nur noch diese eine.
  */
-function bildVerkleinern(datei, maxKante = 1200) {
+function bildVerkleinern(datei, maxKante = 1200, qualitaet = 0.82) {
   return new Promise((fertig, fehler) => {
     const leser = new FileReader();
     leser.onerror = () => fehler(new Error('Datei nicht lesbar'));
@@ -2204,7 +2204,7 @@ function bildVerkleinern(datei, maxKante = 1200) {
         flaeche.width = Math.round(bild.width * faktor);
         flaeche.height = Math.round(bild.height * faktor);
         flaeche.getContext('2d').drawImage(bild, 0, 0, flaeche.width, flaeche.height);
-        fertig(flaeche.toDataURL('image/jpeg', 0.82));
+        fertig(flaeche.toDataURL('image/jpeg', qualitaet));
       };
       bild.src = leser.result;
     };
@@ -10059,7 +10059,8 @@ const SETTINGS = [
       // Die vierte Gattung aus Henriks Meldung vom 18.09.2026 — dieselbe
       // Stelle wie in der App.
       { label: 'Meine Kommentare', icon: 'comment', liste: 'kommentiert' },
-      { label: 'Downloadeinstellungen', icon: 'image', sichtbar: 'download' },
+      // E16-10 (Q65): Erlaubnis für andere, getrennt vom eigenen automatischen Download.
+      { label: 'Herunterladen durch andere', icon: 'image', sichtbar: 'download', erklaerung: window.Medienwahl?.DOWNLOAD_ERLAUBNIS_INFO },
       // E16-6 (Q66): ohne „(Videos)“.
       { label: 'Story-Sichtbarkeit', icon: 'eye', sichtbar: 'story' },
       { label: 'Nutzerstatus', icon: 'person', wahlKey: 'nutzerstatus', wahl: ['Aktiv', 'Beschäftigt', 'Unsichtbar'], standard: 'Aktiv' },
@@ -10104,10 +10105,11 @@ const SETTINGS = [
     id: 'speicher',
     title: 'Speicher',
     items: [
-      { label: 'Automatischer Download', icon: 'image', wahlKey: 'autoDownload', wahl: ['Nie', 'Nur im WLAN', 'Immer'], standard: 'Nur im WLAN' },
-      { label: 'Speicher verwalten', icon: 'compass', liste: 'speicher' },
-      { label: 'Datensparmodus', icon: 'portrait', toggle: 'datensparen' },
-      { label: 'Medienqualität', icon: 'image', wahlKey: 'medienqualitaet', wahl: ['Standard', 'Hoch'], standard: 'Standard' },
+      // E16-10 (Q50–Q53): eigene Blätter mit Wirkung (gemeinsam/medienwahl.js).
+      { label: 'Automatischer Download', icon: 'download', aktion: 'autodownload', erklaerung: window.Medienwahl?.AUTO_INFO },
+      { label: 'Speicher verwalten', icon: 'compass', aktion: 'speicher', erklaerung: window.Medienwahl?.SPEICHER_INFO },
+      { label: 'Datensparmodus', icon: 'portrait', toggle: 'datensparen', erklaerung: window.Medienwahl?.DATENSPAREN_INFO },
+      { label: 'Medienqualität', icon: 'image', aktion: 'medienqualitaet', erklaerung: window.Medienwahl?.QUALI_INFO },
     ],
   },
   {
@@ -11247,6 +11249,227 @@ function openSchriftgroesse() {
   });
 }
 
+/* ------------------------------------------------------------------------
+ * Einstellungsfeedback 16.11., Kasten 10 (E16-10): Automatischer Download,
+ * Speicher verwalten, Medienqualität. Regeln aus gemeinsam/medienwahl.js,
+ * dieselben wie in der App (AutoDownloadSheet, SpeicherSheet,
+ * MedienqualitaetSheet). Wirkung: anhangInhalt (Chat-Platzhalter),
+ * bildFuerQualitaet (Fotos beim Senden).
+ * ---------------------------------------------------------------------- */
+const MEDIEN_NETZ_TEXT = { wlan: 'WLAN', mobil: 'Mobilfunk', offline: 'keine Verbindung', unbekannt: 'nicht erkennbar — gilt wie WLAN' };
+
+/** Netz des Browsers. Nur Chrome auf Android meldet den Typ; sonst „unbekannt“ (wie WLAN). */
+function medienNetz() {
+  if (navigator.onLine === false) return 'offline';
+  return window.Medienwahl.netz(navigator.connection && navigator.connection.type);
+}
+
+function medienWahlZeilen(werte, aktuell, hinweise = {}) {
+  return werte.map((w) => `<button class="einst-wahl__zeile${w === aktuell ? ' is-active' : ''}" role="radio" aria-checked="${w === aktuell}" data-wert="${esc(w)}">
+      <span class="einst-wahl__text">
+        <span class="einst-wahl__label">${esc(w)}</span>
+        ${hinweise[w] ? `<span class="einst-wahl__hinweis">${esc(hinweise[w])}</span>` : ''}
+      </span>
+      <span class="einst-wahl__kreis" aria-hidden="true"></span>
+    </button>`).join('');
+}
+
+/** Auswahlgruppen mit data-schluessel binden: anzeigen, speichern, bei Fehler zurück. */
+function medienWahlBinden(sheet, effektiv, nachher) {
+  sheet.querySelectorAll('.einst-wahl[data-schluessel]').forEach((gruppe) => {
+    const schluessel = gruppe.dataset.schluessel;
+    const markieren = (wert) => gruppe.querySelectorAll('[data-wert]').forEach((z) => {
+      const an = z.dataset.wert === wert;
+      z.setAttribute('aria-checked', String(an));
+      z.classList.toggle('is-active', an);
+    });
+    gruppe.addEventListener('click', async (e) => {
+      const zeile = e.target.closest('[data-wert]');
+      if (!zeile || gruppe.getAttribute('aria-busy') === 'true') return;
+      markieren(zeile.dataset.wert);
+      gruppe.setAttribute('aria-busy', 'true');
+      await einstellungSetzen({ wahlKey: schluessel, label: schluessel }, zeile.dataset.wert);
+      gruppe.removeAttribute('aria-busy');
+      markieren(effektiv(schluessel));
+      nachher?.();
+    });
+  });
+}
+
+function autoDownloadText() {
+  const M = window.Medienwahl;
+  const kurz = (w) => (w === M.IMMER ? 'immer' : w === M.WLAN ? 'WLAN' : 'nie');
+  const werte = einstellungenLaden();
+  return `Fotos: ${kurz(M.wahl(werte, 'foto'))} · Videos: ${kurz(M.wahl(werte, 'video'))}`;
+}
+
+function openAutoDownload() {
+  const M = window.Medienwahl;
+  const werte = einstellungenLaden();
+  const effektiv = (schluessel) => {
+    const w = einstellungenLaden();
+    if (schluessel === M.GRENZE_SCHLUESSEL) return M.grenze(w);
+    const art = Object.keys(M.ARTEN).find((a) => M.ARTEN[a].schluessel === schluessel);
+    return M.wahl(w, art);
+  };
+  openSheet('Automatischer Download', `<div class="sheet__body einst-medien" data-testid="autodownload-blatt">
+      <p class="sheet__hint">Gilt für Fotos und Videos, die andere dir in Messenger- und Community-Chats senden. Was nicht von selbst lädt, steht als Platzhalter mit Größe da — ein Klick lädt es.</p>
+      ${Object.keys(M.ARTEN).map((art) => `
+        <div class="listhead">${esc(M.ARTEN[art].titel)}</div>
+        <div class="einst-wahl" role="radiogroup" aria-label="${esc(M.ARTEN[art].titel)}" data-schluessel="${esc(M.ARTEN[art].schluessel)}" data-testid="autodownload-${art}">
+          ${medienWahlZeilen(M.DOWNLOAD_WAHL, M.wahl(werte, art), M.DOWNLOAD_HINWEIS)}
+        </div>`).join('')}
+      <div class="listhead">Größengrenze im Mobilfunk</div>
+      <div class="einst-wahl" role="radiogroup" aria-label="Größengrenze im Mobilfunk" data-schluessel="${esc(M.GRENZE_SCHLUESSEL)}" data-testid="autodownload-grenze">
+        ${medienWahlZeilen(M.GRENZE_WAHL, M.grenze(werte))}
+      </div>
+      <p class="sheet__hint">Größere Dateien laden im Mobilfunk erst auf Klick. Im WLAN gilt keine Grenze.</p>
+      <div class="listhead">So wirkt es gerade</div>
+      <div class="einst-karte">
+        <div class="item einst-zeile"><span class="item__label">Netz dieses Geräts</span><span class="item__value" data-testid="autodownload-netz">${esc(MEDIEN_NETZ_TEXT[medienNetz()])}</span></div>
+        <div class="item einst-zeile"><span class="item__label">Datensparmodus</span><span class="item__value">${schalterAn('datensparen') ? 'an — im Mobilfunk nichts automatisch' : 'aus'}</span></div>
+      </div>
+      <p class="sheet__hint">${esc(M.NETZ_HINWEIS_WEB)} Mehr automatisch heißt mehr Datenvolumen. Roaming meldet kein Gerät zuverlässig — im Ausland gilt Mobilfunk; gegen Roamingkosten „Nur im WLAN“ wählen.</p>
+    </div>`, (sheet) => medienWahlBinden(sheet, effektiv, () => {
+      darstellungswertAnzeigen('Automatischer Download', autoDownloadText());
+      // Offene Chats sofort nach der neuen Regel zeichnen.
+      document.dispatchEvent(new CustomEvent('am-medienwahl'));
+    }), { schliessen: true, hoch: true });
+}
+
+function openMedienqualitaet() {
+  const M = window.Medienwahl;
+  openSheet('Medienqualität', `<div class="sheet__body einst-medien" data-testid="medienqualitaet-blatt">
+      <p class="sheet__hint">Für Fotos und Videos, die du sendest oder veröffentlichst.</p>
+      <div class="listhead">Qualität beim Senden</div>
+      <div class="einst-wahl" role="radiogroup" aria-label="Medienqualität" data-schluessel="${esc(M.QUALI_SCHLUESSEL)}" data-testid="medienqualitaet-wahl">
+        ${medienWahlZeilen(M.QUALI_WAHL, M.stufe(einstellungenLaden()), Object.fromEntries(M.QUALI_WAHL.map((w) => [w, M.QUALI[w].text])))}
+      </div>
+      <p class="sheet__hint">Höher heißt schärfer, aber größer: mehr Datenvolumen beim Senden und für alle, die es ansehen. Andere sehen genau die Fassung, die du hochlädst — schärfer als die Aufnahme wird nichts. Grenzen je Datei: Fotos 10 MB, Videos 50 MB.</p>
+      <div class="listhead">Was wo wirkt</div>
+      <p class="sheet__hint">${esc(M.QUALI_GRENZEN)}</p>
+    </div>`, (sheet) => medienWahlBinden(sheet, () => M.stufe(einstellungenLaden()), () => {
+      darstellungswertAnzeigen('Medienqualität', M.stufe(einstellungenLaden()));
+    }), { schliessen: true, hoch: true });
+}
+
+/* Größen angezeigter Medien (/api/medien/groessen), je Sitzung gemerkt. */
+const medienGroessen = new Map();
+let medienGroessenOffen = null;
+function medienGroessenHolen(adressen) {
+  const fehlend = adressen.filter((a) => a && !medienGroessen.has(a));
+  if (!fehlend.length) return Promise.resolve(false);
+  fehlend.forEach((a) => medienGroessen.set(a, undefined));
+  const lauf = (medienGroessenOffen || Promise.resolve()).then(async () => {
+    const r = await api('/api/medien/groessen', { adressen: fehlend.slice(0, 300) });
+    fehlend.forEach((a) => medienGroessen.set(a, r?.ok && typeof r.groessen?.[a] === 'number' ? r.groessen[a] : null));
+    return true;
+  });
+  medienGroessenOffen = lauf.catch(() => false);
+  return lauf;
+}
+
+/* Vom Nutzer per Klick freigegebene Anhänge (Nachrichtenkennung). */
+const anhangFreigegeben = new Set();
+
+/** Darf der Anhang dieser Nachricht von selbst laden? null = ja, sonst Grund/Größe. */
+function anhangZurueckhalten(m, anhang) {
+  const M = window.Medienwahl;
+  if (!M || !anhang || m.from === 'me' || anhangFreigegeben.has(m.id)) return null;
+  const art = M.art(m.media, anhang);
+  if (!art) return null;
+  const netz = medienNetz();
+  const werte = einstellungenLaden();
+  const datensparen = schalterAn('datensparen');
+  const bytes = medienGroessen.get(anhang);
+  const e = M.entscheiden({ art, netz, bytes, werte, datensparen });
+  const brauchtGroesse = netz === 'mobil' || !e.laden;
+  if (brauchtGroesse && !medienGroessen.has(anhang)) {
+    medienGroessenHolen([anhang]).then((neu) => { if (neu) document.dispatchEvent(new CustomEvent('am-medienwahl')); });
+  }
+  const wartet = e.laden && netz === 'mobil' && bytes === undefined && M.grenzeBytes(werte) !== Infinity;
+  return e.laden && !wartet ? null : { art, bytes, grund: e.grund || 'Größe wird geprüft …' };
+}
+
+async function openSpeicher() {
+  const M = window.Medienwahl;
+  const geraet = async () => {
+    let eigene = 0;
+    try { eigene = (localStorage.getItem(MEDIEN_SPEICHER) || '').length * 2; } catch {}
+    let nutzung = null;
+    try { nutzung = (await navigator.storage?.estimate?.())?.usage ?? null; } catch {}
+    return { eigene, nutzung };
+  };
+  const chatName = (id) => (state.chats || []).concat(state.communityChats || []).find((c) => c.id === id)?.name || 'Chat';
+  const zeichnen = (d, g, fehler) => `<div class="sheet__body einst-medien" data-testid="speicher-blatt">
+      <div class="listhead">Auf diesem Gerät</div>
+      <div class="einst-karte">
+        <div class="item einst-zeile"><span class="item__label">Zwischenspeicher der Website<span class="einst-unter">Eigene gesendete Fotos, Website-Daten</span></span><span class="item__value" data-testid="speicher-geraet">${esc(M.groesse((g.nutzung || 0) + g.eigene))}</span></div>
+        <button class="item einst-zeile" data-speicher-leeren data-testid="speicher-leeren"><span class="item__icon">${ICONS.trash}</span><span class="item__label">Zwischenspeicher leeren</span></button>
+      </div>
+      <p class="sheet__hint">Löscht nur Kopien in diesem Browser. Nichts verschwindet aus deinen Chats. Bilder, die der Browser selbst zwischenspeichert, leert er über „Browserdaten löschen“.</p>
+      ${fehler ? `<div class="einst-fehler" role="alert">${esc(fehler)} <button class="linkbtn" data-speicher-neu>Erneut versuchen</button></div>` : ''}
+      ${!d && !fehler ? '<p class="sheet__hint" data-testid="speicher-laedt">Wird geladen …</p>' : ''}
+      ${d ? `
+        <div class="listhead">Deine Uploads in All Media</div>
+        <div class="einst-karte">
+          <div class="item einst-zeile"><strong class="item__label">Gesamt</strong><strong class="item__value" data-testid="speicher-eigene">${esc(M.groesse(d.eigene.bytes))} · ${d.eigene.anzahl} Dateien</strong></div>
+          ${d.eigene.bereiche.map((b) => `<div class="item einst-zeile"><span class="item__label">${esc(b.name)}</span><span class="item__value">${esc(M.groesse(b.bytes))} · ${b.anzahl}</span></div>`).join('')}
+          ${['foto', 'video', 'ton'].filter((a) => d.eigene.arten[a].anzahl).map((a) => `<div class="item einst-zeile"><span class="item__label einst-unterlabel">davon ${({ foto: 'Fotos', video: 'Videos', ton: 'Sprachaufnahmen' })[a]}</span><span class="item__value">${esc(M.groesse(d.eigene.arten[a].bytes))}</span></div>`).join('')}
+        </div>
+        <p class="sheet__hint">Liegt sicher auf dem Server und belegt keinen Platz auf deinem Gerät.</p>
+        <div class="listhead">Medien je Chat</div>
+        <div class="einst-karte">
+          ${d.chats.length ? d.chats.map((c) => `<div class="item einst-zeile" data-testid="speicher-chat"><span class="item__label">${esc(chatName(c.chatId))}<span class="einst-unter">${c.fotos} Fotos · ${c.videos} Videos${c.eigeneBytes ? ` · ${esc(M.groesse(c.eigeneBytes))} von dir` : ''}</span></span><span class="item__value">${esc(M.groesse(c.bytes))}</span></div>`).join('') : '<p class="sheet__hint">In deinen Chats liegen keine Fotos oder Videos.</p>'}
+        </div>
+        ${d.ohneGroesse ? `<p class="sheet__hint">${d.ohneGroesse} ältere Dateien ohne bekannte Größe sind nicht mitgezählt.</p>` : ''}
+        <div class="listhead">Große Dateien (ab ${esc(M.groesse(M.GROSS_AB))})</div>
+        <div class="einst-karte">
+          ${d.gross.length ? d.gross.map((x) => `<div class="item einst-zeile" data-testid="speicher-gross">
+              ${x.art === 'foto' && x.anzeige ? `<img class="einst-vorschau" src="${esc(x.anzeige)}" alt="">` : `<span class="item__icon">${x.art === 'video' ? ICONS.video : ICONS.image}</span>`}
+              <span class="item__label">${esc(M.platzhalter(x.art, x.bytes))}<span class="einst-unter">${esc(chatName(x.chatId))} · ${esc(new Date(x.wann).toLocaleDateString('de-DE'))}${x.eigen ? '' : ' · nur der Absender kann löschen'}</span></span>
+              ${x.eigen ? `<button class="linkbtn linkbtn--gefahr" data-endgueltig="${esc(x.nachrichtId)}" data-testid="speicher-endgueltig">Löschen</button>` : ''}
+            </div>`).join('') : '<p class="sheet__hint">Keine Datei ist so groß.</p>'}
+        </div>
+        <p class="sheet__hint">Endgültig löschen nimmt die Nachricht für alle im Chat zurück und entfernt die Datei, wenn sie nirgends sonst steckt.</p>
+        <p class="sheet__hint">Stand ${esc(new Date(d.stand).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }))} Uhr</p>` : ''}
+    </div>`;
+  let daten = null;
+  let fehler = '';
+  let g = await geraet();
+  openSheet('Speicher verwalten', zeichnen(null, g, ''), (sheet) => {
+    const neu = () => { const body = sheet.querySelector('.sheet__body'); if (body) body.outerHTML = zeichnen(daten, g, fehler); };
+    const laden = async () => {
+      fehler = '';
+      const r = await api('/api/speicher', {});
+      if (r?.ok) daten = r; else fehler = r?.error || 'Speicher konnte nicht geladen werden.';
+      if (sheet.isConnected) neu();
+    };
+    sheet.addEventListener('click', async (e) => {
+      if (e.target.closest('[data-speicher-neu]')) return laden();
+      if (e.target.closest('[data-speicher-leeren]')) {
+        if (!confirm('Zwischenspeicher leeren? Kopien in diesem Browser werden gelöscht. Deine Chats, Fotos und Videos in All Media bleiben erhalten.')) return;
+        try { localStorage.removeItem(MEDIEN_SPEICHER); } catch {}
+        try { for (const k of (await caches?.keys?.()) || []) await caches.delete(k); } catch {}
+        g = await geraet();
+        neu();
+        return toast('Zwischenspeicher geleert');
+      }
+      const knopf = e.target.closest('[data-endgueltig]');
+      if (knopf) {
+        const x = daten?.gross.find((y) => y.nachrichtId === knopf.dataset.endgueltig);
+        if (!x) return;
+        if (!confirm(`Endgültig löschen?\n\n${M.platzhalter(x.art, x.bytes)} aus „${chatName(x.chatId)}“ vom ${new Date(x.wann).toLocaleDateString('de-DE')}. Die Nachricht verschwindet für alle im Chat. Das lässt sich nicht rückgängig machen.`)) return;
+        knopf.disabled = true;
+        const r = await api('/api/speicher/endgueltig', { nachrichtId: x.nachrichtId });
+        toast(r?.ok ? (r.dateiGeloescht ? 'Gelöscht — für alle im Chat' : r.hinweis || 'Nachricht gelöscht') : r?.error || 'Löschen fehlgeschlagen');
+        await laden();
+      }
+    });
+    laden();
+  }, { schliessen: true, hoch: true });
+}
+
 
 // Kasten E16-1.6 (Gegenprüfung R2/R3): je Schlüssel zählt nur der jüngste Schreibvorgang;
 // Schreibvorgänge laufen nacheinander, beide Privatprofil-Schalter teilen sich die Reihe.
@@ -11342,17 +11565,6 @@ function einstellungsListe(art) {
     return {
       leer: 'Du hast niemanden blockiert.',
       zeilen: Object.keys(blockiertIn).map((id) => ({ text: user(id).name, neben: window.Blockieren.namen(blockiertIn[id]) })),
-    };
-  }
-  if (art === 'speicher') {
-    const nachrichten = state.chats.length;
-    return {
-      leer: '',
-      zeilen: [
-        { text: 'Chats', neben: `${nachrichten} Unterhaltungen` },
-        { text: 'Fotos und Videos', neben: `${Object.keys(eigeneMedien()).length} eigene Aufnahmen` },
-        { text: 'Zwischenspeicher', neben: 'wird beim Beenden geleert' },
-      ],
     };
   }
   /*
@@ -12515,6 +12727,9 @@ function openEinstellung(punkt, nachher) {
   if (punkt.aktion === 'engefreunde') return openEngeFreunde();
   // Kasten 6.7 (E16-6): offene Folgeanfragen an mein privates Profil.
   if (punkt.aktion === 'folgeanfragen') return openFolgeanfragen();
+  if (punkt.aktion === 'autodownload') return openAutoDownload();
+  if (punkt.aktion === 'medienqualitaet') return openMedienqualitaet();
+  if (punkt.aktion === 'speicher') return openSpeicher();
 
   if (punkt.aktion === 'datenauskunft') return datenauskunftLaden();
   // Kasten E16-1.3: „Über All Media“ unter Hilfe — Fassung und ausgelieferter Stand.
@@ -12750,6 +12965,10 @@ function renderSettings() {
       ? (bz.stand.eigene_art === 'eigen' ? 'Eigener Code' : 'Spenden-PIN')
       : it.aktion === 'folgeanfragen'
       ? ((state.folgeanfragen || []).length ? String(state.folgeanfragen.length) : '')
+      : it.aktion === 'medienqualitaet' && window.Medienwahl
+      ? window.Medienwahl.stufe(einstellungenLaden())
+      : it.aktion === 'autodownload' && window.Medienwahl
+      ? autoDownloadText()
       : '';
     return `<button class="item einst-zeile ${it.gefahr ? 'item--danger' : ''}" data-setting="${esc(it.label)}" data-abschnitt="${esc(sektionId)}">
       <span class="item__icon">${ICONS[it.icon]}</span>
@@ -21058,9 +21277,19 @@ async function erstelle(was) {
         if (!hoch) {
           if (video) hoch = await videoHochladen({ art: 'video', datei: d, typ: d.type }, 'posts');
           else {
-            const klein = await bildVerkleinern(d);
-            const typ = /^data:([^;]+)/.exec(klein)?.[1] || 'image/jpeg';
-            const blob = new Blob([Uint8Array.from(atob(klein.split(',')[1]), c => c.charCodeAt(0))], { type: typ });
+            /*
+             * E16-10 (Q53): Stufe aus „Medienqualität“. „Original“ schickt die
+             * Datei unverändert (JPEG/PNG/WebP bis 10 MB), sonst auf die Kante
+             * der Stufe verkleinert — nie vergrößert.
+             */
+            const v = window.Medienwahl.vorgabe(einstellungenLaden());
+            let blob;
+            if (!v.bildKante && /^image\/(jpeg|png|webp)$/.test(d.type)) blob = d;
+            else {
+              const klein = await bildVerkleinern(d, v.bildKante || 8192, v.bildQualitaet);
+              const typ = /^data:([^;]+)/.exec(klein)?.[1] || 'image/jpeg';
+              blob = new Blob([Uint8Array.from(atob(klein.split(',')[1]), c => c.charCodeAt(0))], { type: typ });
+            }
             hoch = await medienDateiHochladen(blob, 'posts', blob.type);
           }
           if (!hoch.ok) return hoch.error;
@@ -24095,6 +24324,55 @@ function oeffneVollformat(adresse) {
  * einem Sticker IST der Text das Zeichen, bei einer Datei der Dateiname —
  * stuende er zusaetzlich da, saehe man ihn doppelt.
  */
+/** Der echte Anhang in der Blase (Bild oder Video-Standbild). */
+function anhangEchtHtml(anhang) {
+  return istVideoAdresse(anhang)
+    ? `<button class="msg__anhang" data-voll="${esc(anhang)}">
+         <video class="msg__bild" src="${esc(anhang)}" muted playsinline preload="metadata"></video>
+         <span class="msg__anhangPlay">${ICONS.play}</span>
+       </button>`
+    : `<button class="msg__anhang" data-voll="${esc(anhang)}">
+         <img class="msg__bild" src="${esc(anhang)}" alt="Anhang">
+       </button>`;
+}
+
+/** E16-10: Platzhalter mit Größe; Klick lädt (anhangPlatzhalterBinden). */
+function anhangPlatzhalterHtml(m, anhang, z) {
+  const titel = window.Medienwahl.platzhalter(z.art, z.bytes);
+  return `<button class="msg__anhangZurueck" data-anhangladen="${esc(m.id)}" data-anhangurl="${esc(anhang)}" data-anhangart="${esc(m.media || '')}" data-anhangvon="${esc(m.from || '')}" data-testid="anhang-platzhalter" aria-label="${esc(titel)}. Klicken zum Laden">
+      ${z.art === 'video' ? ICONS.video : ICONS.image}
+      <span class="msg__anhangZurueckTitel">${esc(titel)}</span>
+      <span class="msg__anhangZurueckLaden">${ICONS.download} Klicken zum Laden</span>
+      <span class="msg__anhangZurueckGrund">${esc(z.grund)}</span>
+    </button>`;
+}
+
+/* Klick auf einen Platzhalter, und Neubewertung nach neuer Größe/Einstellung — an Ort und Stelle, ohne Sprung. */
+function anhangPlatzhalterErsetzen(knopf, html) {
+  const huelle = document.createElement('div');
+  huelle.innerHTML = html.trim();
+  const neu = huelle.firstElementChild;
+  knopf.replaceWith(neu);
+  if (neu.dataset.voll) neu.addEventListener('click', () => oeffneVollformat(neu.dataset.voll));
+}
+document.addEventListener('click', (e) => {
+  const knopf = e.target.closest && e.target.closest('[data-anhangladen]');
+  if (!knopf) return;
+  e.stopPropagation();
+  anhangFreigegeben.add(knopf.dataset.anhangladen);
+  anhangPlatzhalterErsetzen(knopf, anhangEchtHtml(knopf.dataset.anhangurl));
+}, true);
+document.addEventListener('am-medienwahl', () => {
+  document.querySelectorAll('[data-anhangladen]').forEach((knopf) => {
+    const m = { id: knopf.dataset.anhangladen, media: knopf.dataset.anhangart, from: knopf.dataset.anhangvon };
+    const z = anhangZurueckhalten(m, knopf.dataset.anhangurl);
+    anhangPlatzhalterErsetzen(knopf, z ? anhangPlatzhalterHtml(m, knopf.dataset.anhangurl, z) : anhangEchtHtml(knopf.dataset.anhangurl));
+  });
+});
+// Netzwechsel (nur wo der Browser ihn meldet) und Online/Offline neu bewerten.
+navigator.connection?.addEventListener?.('change', () => document.dispatchEvent(new CustomEvent('am-medienwahl')));
+window.addEventListener('online', () => document.dispatchEvent(new CustomEvent('am-medienwahl')));
+
 function anhangInhalt(m) {
   // Ein selbst geschicktes Foto liegt im Browser, nicht auf dem Server.
   const eigenesBild = eigeneMedien()[m.id];
@@ -24110,15 +24388,16 @@ function anhangInhalt(m) {
    * app/screens/messenger/ChatDetailScreen.tsx).
    */
   const anhang = eigenesBild || (m.media !== 'audio' && m.media !== 'file' ? m.mediaUrl : '');
-  const media = anhang
-    ? istVideoAdresse(anhang)
-      ? `<button class="msg__anhang" data-voll="${esc(anhang)}">
-           <video class="msg__bild" src="${esc(anhang)}" muted playsinline preload="metadata"></video>
-           <span class="msg__anhangPlay">${ICONS.play}</span>
-         </button>`
-      : `<button class="msg__anhang" data-voll="${esc(anhang)}">
-           <img class="msg__bild" src="${esc(anhang)}" alt="Anhang">
-         </button>`
+  /*
+   * E16-10 (Q50, Q52): fremde Fotos/Videos laden nur, wenn „Automatischer
+   * Download“ und Datensparmodus es für dieses Netz erlauben — sonst ein
+   * Platzhalter ohne src (lädt kein Byte). Gleiche Regel in der App.
+   */
+  const zurueck = !eigenesBild && anhangZurueckhalten(m, anhang);
+  const media = anhang && zurueck
+    ? anhangPlatzhalterHtml(m, anhang, zurueck)
+    : anhang
+    ? anhangEchtHtml(anhang)
     : m.media === 'image'
     ? `<div class="msg__media">${ICONS.image} Foto</div>`
     : m.media === 'video'
