@@ -85,39 +85,31 @@ const ZIEL = process.env.ZIEL || 'http://localhost:3000/';
     if (werte.length < 10) throw new Error('nur ' + werte.length + ' Werte');
   });
 
-  /*
-   * Hier stand bis zum 03.09.2026 "Zuletzt online" — und der Lauf sicherte
-   * damit einen Fehler ab: die Einstellung gab es zweimal. Unter Datenschutz
-   * als Dreier-Wahl, die nur im Bildschirmzustand lag, und unter Messenger
-   * als vier Stufen mit Ausnahmeliste, die in die Datenbank gingen. Zwei
-   * Orte, dieselbe Frage, verschiedene Antworten. Geprueft wird die
-   * Dreier-Wahl deshalb jetzt an einem Punkt, der wirklich einer ist.
-   */
-  // E16-6 (6.2/6.10): „Profilbild sichtbar für“ führt jetzt auf die vier
-  // Sichtbarkeitsstufen; eine echte Dreier-Wahl ist der Chat-Hintergrund.
+  // E16-9: Das Hintergrundblatt speichert die Auswahl bewusst erst per Knopf.
+  const hintergrundOeffnen = async () => {
+    await page.locator('[data-setting="Chat-Hintergrund"]').first().click();
+    await page.locator('[data-chat-motiv]').waitFor();
+  };
+  const farbverlauf = '.chat-hintergrund-vorschau[data-hintergrund="Farbverlauf"]';
+
   await pruefe('Eine Auswahl lässt sich ändern und bleibt stehen', async () => {
-    await page.click('[data-setting="Chat-Hintergrund"] >> nth=0');
-    await page.waitForSelector('[data-wahl]');
-    const moeglich = await page.$$eval('[data-wahl]', (els) => els.map((e) => e.dataset.wahl));
-    if (moeglich.length !== 3) throw new Error(moeglich.join(' | '));
-    await page.click('[data-wahl="Farbverlauf"]');
-    await page.waitForTimeout(700);
-    const jetzt = await page.$eval(
-      '[data-setting="Chat-Hintergrund"] .item__value',
-      (e) => e.textContent
-    );
-    if (jetzt !== 'Farbverlauf') throw new Error(jetzt);
+    await hintergrundOeffnen();
+    await page.selectOption('[data-chat-motiv]', 'Farbverlauf');
+    await page.locator(farbverlauf).waitFor();
+    await page.locator('[data-chat-hintergrund-speichern]').click();
+    await page.locator('.chat-hintergrund-form').waitFor({ state: 'detached' });
+    await hintergrundOeffnen();
+    await page.locator(farbverlauf).waitFor();
   });
 
   await pruefe('Die Auswahl übersteht einen Neustart der Seite', async () => {
     await page.reload({ waitUntil: 'load' });
     await page.waitForTimeout(500);
     await zuDenEinstellungen();
-    const jetzt = await page.$eval(
-      '[data-setting="Chat-Hintergrund"] .item__value',
-      (e) => e.textContent
-    );
-    if (jetzt !== 'Farbverlauf') throw new Error(jetzt);
+    await hintergrundOeffnen();
+    await page.locator(farbverlauf).waitFor();
+    await page.keyboard.press('Escape');
+    await page.locator('.chat-hintergrund-form').waitFor({ state: 'detached' });
   });
 
   /*
