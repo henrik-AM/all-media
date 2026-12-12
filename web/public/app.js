@@ -11427,8 +11427,10 @@ async function openSpeicher() {
   const chatName = (id) => (state.chats || []).concat(state.communityChats || []).find((c) => c.id === id)?.name || 'Unterthema';
   let filterChat = null;
   let filterArt = 'alle';
+  // Vorschau = ganze Datei: nur, wenn die Auto-Download-Regel ein fremdes Foto dieser Größe jetzt laden würde.
+  const vorschauErlaubt = (bytes) => M.entscheiden({ art: 'foto', netz: medienNetz(), bytes, werte: einstellungenLaden(), datensparen: schalterAn('datensparen') }).laden;
   const dateiZeile = (x) => `<div class="item einst-zeile" data-testid="speicher-gross">
-      ${x.art === 'foto' && x.anzeige ? `<img class="einst-vorschau" src="${esc(x.anzeige)}" alt="">` : `<span class="item__icon">${x.art === 'video' ? ICONS.video : ICONS.image}</span>`}
+      ${x.art === 'foto' && x.anzeige && vorschauErlaubt(x.bytes) ? `<img class="einst-vorschau" src="${esc(x.anzeige)}" alt="" loading="lazy">` : `<span class="item__icon">${x.art === 'video' ? ICONS.video : ICONS.image}</span>`}
       <span class="item__label">${esc(M.platzhalter(x.art, x.bytes))}<span class="einst-unter">${esc(chatName(x.chatId))} · ${esc(new Date(x.wann).toLocaleDateString('de-DE'))}${x.eigen ? (x.loeschbar ? '' : ' · im Unterthema nicht löschbar') : ' · nur der Absender kann löschen'}</span></span>
       ${x.loeschbar ? `<button class="linkbtn linkbtn--gefahr" data-endgueltig="${esc(x.nachrichtId)}" data-testid="speicher-endgueltig">Löschen</button>` : ''}
     </div>`;
@@ -11574,6 +11576,7 @@ async function einstellungSchreiben(punkt, wert, reihe, nr, kontoStand) {
     const vorher = einstellungBestaetigt[schluessel];
     if (vorher === undefined) delete state.einstellungen[schluessel];
     else state.einstellungen[schluessel] = vorher;
+    if (/^(datensparen|autoDownload)/.test(schluessel)) document.dispatchEvent(new CustomEvent('am-medienwahl'));
     toast(antwort?.error || 'Nicht gespeichert');
     return false;
   }

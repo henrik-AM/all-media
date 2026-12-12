@@ -9,6 +9,8 @@ import { useDaten } from '../contexts/DatenContext';
 import { useSupabase } from '../contexts/SupabaseContext';
 import { colors, radius, spacing, themenStyles, typography, useFarbthema } from '../constants/design';
 import { medienAnfrage, uploadIstAktiv } from '../lib/medien';
+import { useNetz } from '../lib/medienwahl';
+import { useEinstellungen } from '../contexts/EinstellungenContext';
 import * as Medienwahl from '../../gemeinsam/medienwahl';
 
 /*
@@ -33,11 +35,11 @@ type Uebersicht = {
 
 /*
  * Eigene Aufnahmen bleiben beim Leeren (Gegenprüfung R1): Fotos aus Galerie
- * und Kamera liegen im Cache (ImagePicker/, Camera/), und ein gesendetes
- * Chatfoto zeigt genau diese Datei — es wird nicht hochgeladen. Löschen hieße,
+ * und Kamera liegen im Cache (ImagePicker/, Camera/), gesendete Dateien in
+ * DocumentPicker/, und ein gesendetes Chatfoto zeigt genau diese Datei — es wird nicht hochgeladen. Löschen hieße,
  * das eigene Foto im Chat zu verlieren.
  */
-const EIGENE_AUFNAHMEN = /^(ImagePicker|Camera)$/i;
+const EIGENE_AUFNAHMEN = /^(ImagePicker|Camera|DocumentPicker)$/i;
 
 type Datei = { nachrichtId: string; chatId: string; quelle: 'chat' | 'kanal'; eigen: boolean; loeschbar: boolean; art: 'foto' | 'video'; bytes: number; wann: string; anzeige: string | null };
 
@@ -83,6 +85,12 @@ export const SpeicherSheet = ({ onClose, onNotice }: { onClose: () => void; onNo
   // Gezielt aufräumen: Dateien eines Chats und/oder einer Medienart.
   const [filterChat, setFilterChat] = useState<string | null>(null);
   const [filterArt, setFilterArt] = useState<'alle' | 'foto' | 'video'>('alle');
+  // Vorschau = ganze Datei: nur zeigen, wenn die Auto-Download-Regel ein fremdes
+  // Foto dieser Größe jetzt laden würde (Mobilfunk, Grenze, Datensparmodus).
+  const netzArt = useNetz();
+  const { an, einstellungen } = useEinstellungen();
+  const vorschauErlaubt = (bytes: number) =>
+    Medienwahl.entscheiden({ art: 'foto', netz: netzArt, bytes, werte: einstellungen, datensparen: an('datensparen') }).laden;
 
   const laden = useCallback(async () => {
     setFehler('');
@@ -185,7 +193,7 @@ export const SpeicherSheet = ({ onClose, onNotice }: { onClose: () => void; onNo
           <View style={styles.zeile}>
             <View style={styles.text}>
               <Text style={styles.label}>Eigene Aufnahmen</Text>
-              <Text style={styles.unter}>Gesendete Chatfotos und Aufnahmen — bleiben beim Leeren</Text>
+              <Text style={styles.unter}>Gesendete Chatfotos, Dateien und Aufnahmen — bleiben beim Leeren</Text>
             </View>
             <Text style={styles.wert} testID="speicher-eigene-aufnahmen">{geraet ? Medienwahl.groesse(geraet.eigene) : '—'}</Text>
           </View>
@@ -275,7 +283,7 @@ export const SpeicherSheet = ({ onClose, onNotice }: { onClose: () => void; onNo
                     {liste.length === 0 && <Text style={styles.leer}>{filterChat ? 'Keine passenden Dateien in diesem Chat.' : 'Keine Datei ist so groß.'}</Text>}
                     {liste.map((g) => (
                       <View key={g.nachrichtId} style={styles.zeile} testID="speicher-gross">
-                        {g.art === 'foto' && g.anzeige ? (
+                        {g.art === 'foto' && g.anzeige && vorschauErlaubt(g.bytes) ? (
                           <Image source={{ uri: g.anzeige }} style={styles.vorschau} />
                         ) : (
                           <View style={[styles.vorschau, styles.vorschauLeer]}>
