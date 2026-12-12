@@ -181,16 +181,15 @@ const ZIEL = process.env.ZIEL || 'http://localhost:3000/';
     if (vorher === nachher) throw new Error(`bleibt bei ${nachher}`);
   });
 
-  await pruefe('Chatdesign merkt sich die Auswahl', async () => {
+  await pruefe('Chatdesign bleibt gespeichert und färbt den geöffneten Chat', async () => {
     await page.click('[data-kp-item="Chatdesign"]');
-    await page.waitForSelector('[data-wahl]');
-    await page.click('[data-wahl="Dunkel"]');
-    await page.waitForTimeout(700);
-    // Der Wert muss schon ohne Neuaufbau stimmen - dafuer einmal zurueck
-    // und wieder hinein.
-    await zurKontaktinfo();
-    const wert = await page.$eval('[data-kp-item="Chatdesign"] .kp__zeileWert', (e) => e.textContent);
-    if (wert !== 'Dunkel') throw new Error(wert);
+    await page.locator('[data-chat-motiv]').selectOption('Dunkel');
+    await page.locator('[data-chat-hintergrund-speichern]').click();
+    await page.locator('.chat-hintergrund-form').waitFor({ state: 'detached' });
+    await page.waitForFunction(() =>
+      document.querySelector('[data-kp-item="Chatdesign"] .kp__zeileWert')?.textContent === 'Dunkel');
+    await imChat('Anna Schmidt');
+    await page.waitForSelector('#messages[data-hintergrund="Dunkel"]');
   });
 
   await pruefe('Lange Drücken markiert eine Nachricht, sie erscheint in der Liste', async () => {
