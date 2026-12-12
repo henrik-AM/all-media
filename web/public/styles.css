@@ -6021,3 +6021,18 @@ button.item.einst-zeile[data-speicher-chat] { width: 100%; text-align: left; }
 .exp__profiltreffer .exp__row { flex: 1 1 160px; }
 .exp__profiltreffer .prof__btn { min-height: 44px; margin: 4px; }
 .einst-profilfehler:not(:empty) { padding: 12px 16px; color: var(--danger); }
+
+.einst-insights { display: grid; align-content: start; gap: 12px; }
+.einst-insights__zeiten { display: flex; flex-wrap: wrap; gap: 8px; }
+.einst-insights__zeiten .prof__btn { min-height: 44px; }
+.einst-insights__zeiten [aria-pressed="true"] { background: var(--brand-soft); color: var(--brand); }
+.einst-insights__karte { display: grid; gap: 8px; border-radius: 16px; padding: 14px; background: var(--surface-2); }
+.einst-insights :is(h3, p) { margin: 0; }
+.einst-insights p, .einst-insights__achse { color: var(--text-2); font-size: .9em; }
+.einst-insights__zahl { font-size: 1.8em; }
+.einst-insights__verlauf { display: flex; gap: 2px; min-height: 72px; }
+.einst-insights__tag { flex: 1; min-width: 0; padding: 0; border: 0; background: transparent; display: flex; align-items: flex-end; }
+.einst-insights__tag span { width: 100%; background: var(--brand); border-radius: 2px; }
+.einst-insights__tag:hover span, .einst-insights__tag:focus-visible span { opacity: .65; }
+.einst-insights__achse { display: flex; justify-content: space-between; }
+.einst-insights__detail:empty { display: none; }

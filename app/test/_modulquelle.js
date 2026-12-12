@@ -104,6 +104,7 @@ const UMD_BAUSTEINE = [
   // 28.09.2026: `verlauf.js` für „Mein Verlauf" (Feedback 21.09., Kasten 10).
   ['verlauf', 'Verlauf'],
   ['profilglocke', 'Profilglocke'],
+  ['inhalts-insights', 'InhaltsInsights'],
   // 29.09.2026: `story.js` — eine Story-Regel für Ring, Leiste und Bearbeitung
   // (Feedback 21.09., Kasten 11).
   ['story', 'StoryRegeln'],

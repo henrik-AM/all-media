@@ -11612,6 +11612,72 @@ async function einstellungSchreiben(punkt, wert, reihe, nr, kontoStand) {
 }
 
 /** Inhalt der Listen-Punkte. Alles kommt aus dem echten Zustand. */
+function openInhaltsInsights(titel) {
+  return openSheet(titel, '<div class="sheet__body einst-insights" data-liste="insights" aria-live="polite"></div>', (sheet) => {
+    const body = sheet.querySelector('[data-liste="insights"]');
+    const konto = window.Anmeldung?.nutzer?.()?.id;
+    let daten;
+    let zeitraum = 7;
+    const zahl = (n) => Number(n).toLocaleString('de-DE');
+
+    const anzeigen = () => {
+      body.innerHTML = `
+        <div class="einst-insights__zeiten">
+          ${[7, 30].map((n) => `<button class="prof__btn" data-insights-zeit="${n}" aria-pressed="${n === zeitraum}">${n} Tage</button>`).join('')}
+        </div>
+        ${InhaltsInsights.auswerten(daten, zeitraum).map((wert) => `
+          <section class="einst-insights__karte">
+            <h3>${esc(wert.titel)}</h3>
+            <strong class="einst-insights__zahl">${zahl(wert.gesamt)}</strong>
+            <p>Vorherige ${zeitraum} Tage: ${zahl(wert.vergleich)}</p>
+            <div class="einst-insights__verlauf">
+              ${wert.tage.map((tag) => `<button class="einst-insights__tag" data-insights-tag="${esc(tag.datum)}" data-insights-wert="${tag.anzahl}"
+                aria-label="${esc(`${tag.datum} ${tag.anzahl} ${wert.titel}`)}"><span style="height:${tag.anzahl ? Math.max(4, Math.round(68 * tag.anteil)) : 2}px"></span></button>`).join('')}
+            </div>
+            <div class="einst-insights__achse"><span>${esc(wert.tage.at(0)?.datum || '')}</span><span>${esc(wert.tage.at(-1)?.datum || '')}</span></div>
+            <output class="einst-insights__detail"></output>
+            <p>${esc(wert.hinweis)}</p>
+          </section>`).join('')}
+        <section class="einst-insights__karte">
+          <h3>Übersicht</h3>
+          <p>Verschiedene Besucher · 30 Tage: ${zahl(daten.besucher30)}</p>
+          <p>Aktuelle Follower: ${zahl(daten.follower)}</p>
+          <p>Eigene Beiträge und Videos: ${zahl(daten.beitraege)}</p>
+          <p>Aufrufe deiner Inhalte insgesamt: ${zahl(daten.aufrufe)}</p>
+        </section>
+        <p>Tagesgrenzen in UTC. Der heutige Tag ist noch angebrochen.</p>`;
+    };
+
+    const laden = async () => {
+      body.textContent = 'Insights werden geladen …';
+      const antwort = await fetch('/api/inhalts-insights').then((r) => r.json()).catch(() => null);
+      if (!body.isConnected || window.Anmeldung?.nutzer?.()?.id !== konto) return;
+      if (!antwort?.ok || !Array.isArray(antwort.insights?.tage)) {
+        body.innerHTML = '<div role="alert">Die Insights konnten nicht geladen werden.</div><button class="prof__btn" data-insights-neu>Erneut versuchen</button>';
+        return;
+      }
+      daten = antwort.insights;
+      anzeigen();
+    };
+
+    body.addEventListener('click', (e) => {
+      const zeit = e.target.closest('[data-insights-zeit]');
+      const tag = e.target.closest('[data-insights-tag]');
+      if (zeit) {
+        zeitraum = Number(zeit.dataset.insightsZeit);
+        anzeigen();
+        body.querySelector(`[data-insights-zeit="${zeitraum}"]`)?.focus();
+      } else if (tag) {
+        const detail = tag.closest('section').querySelector('output');
+        detail.textContent = `${tag.dataset.insightsTag} · ${zahl(tag.dataset.insightsWert)}`;
+      } else if (e.target.closest('[data-insights-neu]')) {
+        void laden();
+      }
+    });
+    void laden();
+  }, { schliessen: true, hoch: true });
+}
+
 function einstellungsListe(art) {
   if (art === 'kontoanalysen') {
     if (state.kontoAnalyseFehler) return {leer:state.kontoAnalyseFehler,zeilen:[]};
@@ -11658,34 +11724,6 @@ function einstellungsListe(art) {
    * Aufgeteilt in drei Bloecke: eine Liste aus zwoelf gleich aussehenden
    * Zeilen liest niemand.
    */
-  if (art === 'insights') {
-    const st = state.statistik;
-    if (!st) return { leer: nachladenLeer('statistik'), zeilen: [] };
-    const z = (n) => Number(n || 0).toLocaleString('de-DE');
-    return {
-      leer: '',
-      zeilen: [
-        { text: 'Profil', kopf: true },
-        { text: 'Profilaufrufe (7 Tage)', neben: z(st.profilaufrufe7) },
-        { text: 'Profilaufrufe (30 Tage)', neben: z(st.profilaufrufe30) },
-        // Wie viele Menschen, nicht wie oft: zwanzig Aufrufe von einer
-        // Person sind etwas anderes als zwanzig von zwanzig.
-        { text: 'Verschiedene Besucher (30 Tage)', neben: z(st.besucher30) },
-        { text: 'Profilaufrufe gesamt', neben: z(st.profilaufrufe) },
-
-        { text: 'Follower', kopf: true },
-        { text: 'Neue Follower (7 Tage)', neben: z(st.follower7) },
-        { text: 'Neue Follower (30 Tage)', neben: z(st.follower30) },
-        { text: 'Follower gesamt', neben: z(st.follower) },
-
-        { text: 'Inhalte', kopf: true },
-        { text: 'Eigene Beiträge', neben: z(st.beitraege) },
-        // "gesamt" und nicht "(30 Tage)": posts.views ist ein Zaehlerstand
-        // ohne Verlauf.
-        { text: 'Aufrufe der Beiträge gesamt', neben: z(st.aufrufe) },
-      ],
-    };
-  }
   if (art === 'glocke') {
     return {
       leer: 'Wird geladen …',
@@ -12791,6 +12829,8 @@ function openEinstellung(punkt, nachher) {
     );
   }
 
+  if (punkt.liste === 'insights') return openInhaltsInsights(punkt.label);
+
   if (punkt.liste) {
     // Manche Aufrufer bringen ihre Zeilen selbst mit (Kontaktinfo).
     const { zeilen, leer, knopf, knopfText } = punkt._zeilen
@@ -13009,11 +13049,11 @@ function listeNochmal(name, sheet) {
   const body = sheet.querySelector('[data-liste]');
   if (body) body.innerHTML = '<div class="sheet__hint">Wird geladen …</div>';
   sheet.querySelector('#listeNochmal')?.closest('.sheet__footer')?.remove();
-  const pfade = { statistik: ['/api/statistik', (d) => d?.statistik || null], gelikt: ['/api/gelikt', (d) => (Array.isArray(d) ? d : null)], kommentiert: ['/api/kommentiert', (d) => (Array.isArray(d) ? d : null)] };
+  const pfade = { gelikt: ['/api/gelikt', (d) => (Array.isArray(d) ? d : null)], kommentiert: ['/api/kommentiert', (d) => (Array.isArray(d) ? d : null)] };
   einstellungNachladen(name, ...pfade[name]);
 }
 // Welche Liste in den Einstellungen an welchem Nachladen hängt.
-const NACHLADE_LISTE = { statistik: 'insights', gelikt: 'gelikt', kommentiert: 'kommentiert' };
+const NACHLADE_LISTE = { gelikt: 'gelikt', kommentiert: 'kommentiert' };
 /** Leertext einer nachgeladenen Liste: noch unterwegs oder gescheitert. */
 function nachladenLeer(name) {
   return einstellungNachgeladen[name] && einstellungNachgeladen[name] !== 'laeuft'
@@ -13078,7 +13118,6 @@ function renderSettings() {
    * einen Neuaufbau ausloest — die Zahlen waeren da und trotzdem unsichtbar.
    * Wie oft gefragt wird, regelt einstellungNachladen() (Rechtsprüfung S6).
    */
-  einstellungNachladen('statistik', '/api/statistik', (d) => d?.statistik || null);
   einstellungNachladen('gelikt', '/api/gelikt', (d) => (Array.isArray(d) ? d : null));
   einstellungNachladen('kommentiert', '/api/kommentiert', (d) => (Array.isArray(d) ? d : null));
 

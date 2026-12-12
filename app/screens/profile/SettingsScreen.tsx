@@ -31,6 +31,7 @@ import { useDaten } from '../../contexts/DatenContext';
 import { useFarbthema, colors, radius, sizes, spacing, themenStyles, typography, verlaufAus } from '../../constants/design';
 import { SichtbarkeitSheet } from '../../components/SichtbarkeitSheet';
 import { FeedLenkenSheet } from '../../components/FeedLenkenSheet';
+import { InhaltsInsightsSheet } from '../../components/InhaltsInsightsSheet';
 import { SchriftgroesseSheet } from '../../components/SchriftgroesseSheet';
 import { FarbfilterSheet } from '../../components/FarbfilterSheet';
 import { RechtstextSheet } from '../../components/RechtstextSheet';
@@ -38,7 +39,7 @@ import { useFarbfilter } from '../../components/Farbfilter';
 import { useAktionen } from '../../lib/useAktionen';
 import { useSpendenweg } from '../../contexts/SpendenwegContext';
 import { useSupabase } from '../../contexts/SupabaseContext';
-import { ICH, ladeBanne, ladeFolgeListe, ladeStatistik, Statistik } from '../../lib/daten';
+import { ICH, ladeBanne, ladeFolgeListe } from '../../lib/daten';
 import { useEinstellungen } from '../../contexts/EinstellungenContext';
 import {
   EigenerKommentar,
@@ -699,34 +700,7 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
       if(!analyse || analyse.konto!==ichId)return {leer:'Wird geladen …',zeilen:[]};
       return {leer:'',zeilen:Analyse.zeilen(analyse.daten)};
     }
-    if (art === 'insights') {
-      if (!statistik) return ladeFehler.statistik ? { leer: 'Konnte gerade nicht geladen werden.', zeilen: [], fehler: true } : { leer: 'Wird geladen …', zeilen: [] };
-      const z = (n: number) => n.toLocaleString('de-DE');
-      return {
-        leer: '',
-        zeilen: [
-          { text: 'Profil', kopf: true },
-          { text: 'Profilaufrufe (7 Tage)', neben: z(statistik.profilaufrufe7) },
-          { text: 'Profilaufrufe (30 Tage)', neben: z(statistik.profilaufrufe30) },
-          // Wie viele Menschen, nicht wie oft: zwanzig Aufrufe von einer
-          // Person sind etwas anderes als zwanzig von zwanzig.
-          { text: 'Verschiedene Besucher (30 Tage)', neben: z(statistik.besucher30) },
-          { text: 'Profilaufrufe gesamt', neben: z(statistik.profilaufrufe) },
 
-          { text: 'Follower', kopf: true },
-          { text: 'Neue Follower (7 Tage)', neben: z(statistik.follower7) },
-          { text: 'Neue Follower (30 Tage)', neben: z(statistik.follower30) },
-          { text: 'Follower gesamt', neben: z(statistik.follower) },
-
-          { text: 'Inhalte', kopf: true },
-          { text: 'Eigene Beiträge', neben: z(statistik.beitraege) },
-          // "gesamt" und nicht "(30 Tage)": posts.views ist ein Zaehlerstand
-          // ohne Verlauf. Einen Zeitraum zu behaupten, den niemand misst,
-          // waere derselbe Fehler wie die erfundenen Zahlen davor.
-          { text: 'Aufrufe der Beiträge gesamt', neben: z(statistik.aufrufe) },
-        ],
-      };
-    }
     /*
      * Henrik: "In den Einstellungen muss man sehen koennen, wem man folgt."
      * Die Liste kommt aus demselben Zustand wie die Folgen-Knoepfe im Feed
@@ -875,6 +849,7 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
    * Weg, auf dem Anzeige und Wirklichkeit auseinanderlaufen.
    */
   const { sichtbarkeit, ichId, neuLaden } = useDaten();
+  const { supabase } = useSupabase();
   const [glockenAbruf, setGlockenAbruf] = useState(0);
   useEffect(() => {
     if (offen?.liste === 'gefolgt' && gefolgt.length) void personenNachladen(gefolgt);
@@ -894,7 +869,6 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
     return () => { aktiv = false; };
   }, [offen?.liste, supabase, ichId, personenNachladen, glockenAbruf]);
   const [privatSofort, setPrivatSofort] = useState<boolean | null>(null);
-  const { supabase } = useSupabase();
   const aktionen = useAktionen(onNotice);
   /*
    * Die Datenauskunft. Auf dem Telefon gibt es keinen "Download"-Ordner
@@ -1016,7 +990,6 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
     },()=>{if(aktiv)setAnalyseFehler('Analysen konnten nicht geladen werden.');});
     return ()=>{aktiv=false;};
   },[offen,supabase,ichId]);
-  const [statistik, setStatistik] = useState<Statistik | null>(null);
 
   /*
    * `null` heisst „noch nicht geladen" und ist von „geladen, nichts drin"
@@ -1075,15 +1048,14 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
    * das Blatt zeigte für immer „Wird geladen …“. Jetzt merkt sich jede Liste
    * ihren Fehler; das Blatt sagt es und bietet „Erneut versuchen“.
    */
-  const [ladeFehler, setLadeFehler] = useState<{ statistik?: boolean; gelikt?: boolean; kommentiert?: boolean }>({});
+  const [ladeFehler, setLadeFehler] = useState<{ gelikt?: boolean; kommentiert?: boolean }>({});
   const listenLaden = useCallback(() => {
     if (!supabase || !ichId) return;
     setLadeFehler({});
-    const fehler = (name: 'statistik' | 'gelikt' | 'kommentiert') => (e: any) => {
+    const fehler = (name: 'gelikt' | 'kommentiert') => (e: any) => {
       console.error(`${name} laden fehlgeschlagen:`, e?.message ?? e);
       setLadeFehler((f) => ({ ...f, [name]: true }));
     };
-    ladeStatistik(supabase, ichId).then(setStatistik).catch(fehler('statistik'));
     gelikteVon(supabase, ichId).then(setGelikt).catch(fehler('gelikt'));
     kommentierteVon(supabase, ichId).then(setKommentiert).catch(fehler('kommentiert'));
   }, [supabase, ichId]);
@@ -1669,7 +1641,9 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
         <StummlisteSheet titel={offen.label} art={offen.stummliste} onClose={() => setOffen(null)} onNotice={onNotice} />
       )}
 
-      {offen && !offen.stummliste && offen.aktion !== "engefreunde" && !offen.eingabe && offen.liste !== 'blockiert' && (
+      {offen?.liste === 'insights' && <InhaltsInsightsSheet key={ichId} onClose={() => setOffen(null)} />}
+
+      {offen && offen.liste !== 'insights' && !offen.stummliste && offen.aktion !== "engefreunde" && !offen.eingabe && offen.liste !== 'blockiert' && (
         <EinstellungSheet
           titel={offen.liste === 'archiv' && archivAuswahl ? 'Chat archivieren' : offen.label}
           wahl={offen.wahl}
@@ -1692,10 +1666,9 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
               onNotice(`${offen.label}: ${w}`);
             })();
           }}
-          fehler={wahlFehler}
           zeilen={offen.liste ? listeVon(offen.liste).zeilen : undefined}
           leer={offen.liste ? listeVon(offen.liste).leer : undefined}
-          fehler={offen.liste === 'gefolgt' || (offen.liste === 'glocke' && glocken) ? profilMeldung : undefined}
+          fehler={offen.liste === 'gefolgt' || (offen.liste === 'glocke' && glocken) ? profilMeldung : wahlFehler}
           knopf={offen.liste === 'glocke' && !glocken && profilMeldung ? 'Erneut versuchen' :
             offen.liste === 'glocke' && onProfileSuchen ? 'Weitere Profile finden' :
             offen.liste === 'gefolgt' && onProfileSuchen ? 'Neue Personen folgen' : offen.liste === 'archiv' ? (archivAuswahl ? 'Zurück zum Archiv' : 'Chat archivieren') :
