@@ -62,7 +62,7 @@ async function start() {
       });
       assert.ok(versatz <= 1, `Versatz ${versatz}`);
       await schalter.scrollIntoViewIfNeeded();
-      await page.screenshot({ path: join(bilder, 'lesebestaetigung.png') });
+      await page.screenshot({ animations: 'disabled', path: join(bilder, 'lesebestaetigung.png') });
     });
     await pruefe('Einstellung für Enter entfernt', async () => {
       assert.equal(await page.getByText('Mit Enter senden', { exact: true }).count(), 0);
@@ -75,7 +75,7 @@ async function start() {
       await page.locator('[data-area="messenger"]').first().click();
       await page.locator(`[data-chat="${chat}"]`).click();
       await page.locator('#messages[data-hintergrund="Farbverlauf"]').waitFor();
-      await page.screenshot({ path: join(bilder, 'farbverlauf.png') });
+      await page.screenshot({ animations: 'disabled', path: join(bilder, 'farbverlauf.png') });
     });
     await pruefe('Enter sendet tatsächlich im Chat', async () => {
       const eingabe = page.locator('#msgInput');
@@ -95,7 +95,7 @@ async function start() {
       await page.locator('.chat-hintergrund-vorschau[data-hintergrund="Foto"]').waitFor();
       await page.locator('[data-chat-zuschnitt]').selectOption('contain');
       await page.locator('[data-chat-abdunkeln]').selectOption('0.5');
-      await page.screenshot({ path: join(bilder, 'foto-vorschau.png') });
+      await page.screenshot({ animations: 'disabled', path: join(bilder, 'foto-vorschau.png') });
       await page.locator('[data-chat-hintergrund-speichern]').click();
       await page.locator('.chat-hintergrund-form').waitFor({ state: 'detached' });
       await page.reload();
@@ -113,7 +113,7 @@ async function start() {
       await page.locator('[data-archiv-auswahl]').click();
       await page.locator(`[data-archiv-chat="${chat}"]`).click();
       await page.locator(`[data-archiv-zurueck="${chat}"]`).waitFor();
-      await page.screenshot({ path: join(bilder, 'archiv.png') });
+      await page.screenshot({ animations: 'disabled', path: join(bilder, 'archiv.png') });
       await page.reload();
       await page.waitForFunction((id) => state.archiviert?.some((c) => c.id === id), chat);
       await nachEinstellungen();
@@ -143,7 +143,7 @@ async function start() {
       await page.getByRole('radio', { name: 'Nach 24 Stunden' }).click();
       await page.getByRole('dialog').waitFor({ state: 'detached' });
       await page.locator('[data-gi="frist"]').getByText('Nach 24 Stunden').waitFor();
-      await page.screenshot({ path: join(bilder, 'frist.png') });
+      await page.screenshot({ animations: 'disabled', path: join(bilder, 'frist.png') });
       await page.evaluate((id) => openChat(id), chat);
       await page.locator('#msgInput').fill('E16-9 befristet');
       await page.locator('#msgInput').press('Enter');
@@ -178,7 +178,7 @@ async function start() {
       await page.getByRole('button', { name: 'Verlauf wiederherstellen' }).click();
       await page.getByRole('dialog').getByText(prueftext, { exact: true }).waitFor();
       assert.equal(await page.getByRole('dialog').getByText('E16-9 befristet', { exact: true }).count(), 0);
-      await page.screenshot({ path: join(bilder, 'wiederhergestellt.png') });
+      await page.screenshot({ animations: 'disabled', path: join(bilder, 'wiederhergestellt.png') });
     });
     console.log(`${anzahl}/9 E16-9 Website`);
   } finally {
