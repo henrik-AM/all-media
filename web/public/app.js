@@ -11989,7 +11989,7 @@ function chatHintergrundZeichnen(feld, wert) {
   const { motiv, foto, zuschnitt, abdunkeln } = window.ChatHintergrund.normalisieren(wert);
   feld.dataset.hintergrund = motiv;
   feld.style.backgroundImage = foto
-    ? `linear-gradient(rgba(0,0,0,${abdunkeln}), rgba(0,0,0,${abdunkeln})), url("${foto}")`
+    ? `linear-gradient(rgba(0,0,0,${abdunkeln}), rgba(0,0,0,${abdunkeln})), ${bildUrl(foto)}`
     : '';
   feld.style.backgroundSize = foto ? `100% 100%, ${zuschnitt}` : '';
 }

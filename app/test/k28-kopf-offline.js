@@ -134,10 +134,11 @@ async function webChecks() {
     const neuesUnterthema=()=>{}; const kanalNachricht=()=>''; const markierungsEingabe=()=>{};
     const openAnhang=()=>{}; const schalterAn=()=>false; const toast=()=>{};
     // Paket 5: main nutzt seit Kasten 7/9/15 geteiltBinden und den Baustein Beitritt (echter Code).
-    const geteiltBinden=()=>{}; const blasenBildBinden=()=>{}; let kanalAntwort=null;
+    const geteiltBinden=()=>{}; const blasenBildBinden=()=>{}; let kanalAntwort=null; let kanalAblaufStoppen=()=>{};
     // Homeseite-Zurück ruft in main render() (Liste neu zeichnen) statt renderCommunities direkt.
     const render=()=>renderCommunities();
     ${read('gemeinsam/beitritt.js')}
+    ${read('gemeinsam/nachrichtenfrist.js')}
     const openCommunityEinstellungen=()=>{window.k11Settings=(window.k11Settings||0)+1;};
     const renderCommunities=()=>{main.innerHTML='<div id="communityListe">Communityliste</div>';};
     ${functions}
