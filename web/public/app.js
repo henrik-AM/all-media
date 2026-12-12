@@ -10051,7 +10051,7 @@ const SETTINGS = [
       { label: 'Gelikte Beiträge', icon: 'heart', liste: 'gelikt' },
       // Die vierte Gattung aus Henriks Meldung vom 18.09.2026 — dieselbe
       // Stelle wie in der App.
-      { label: 'Meine Kommentare', icon: 'comment', liste: 'kommentiert' },
+      { label: 'Meine Kommentare', icon: 'chat', liste: 'kommentiert' },
       // E16-10 (Q65): Erlaubnis für andere, getrennt vom eigenen automatischen Download.
       { label: 'Herunterladen durch andere', icon: 'image', sichtbar: 'download', erklaerung: window.Medienwahl?.DOWNLOAD_ERLAUBNIS_INFO },
       // E16-6 (Q66): ohne „(Videos)“.
@@ -11653,7 +11653,7 @@ function openInhaltsInsights(titel) {
           <p>Eigene Beiträge und Videos: ${zahl(daten.beitraege)}</p>
           <p>Aufrufe deiner Inhalte insgesamt: ${zahl(daten.aufrufe)}</p>
         </section>
-        <p>Tagesgrenzen in UTC. Der heutige Tag ist noch angebrochen.</p>`;
+        <p>Tagesgrenzen in UTC. Der aktuelle Tag läuft.</p>`;
     };
 
     const laden = async () => {

@@ -51,6 +51,13 @@ let GERAET = null;
 // Bereich/Unterpunkt, Name des Bildes. Dieselbe Liste wie test/_ansehen.js
 // fuer die Website, damit sich beide Seiten nebeneinander vergleichen lassen.
 const SEITEN = [
+  ['settings#liste:insights', 'e16-11-insights'],
+  ['settings#liste:gefolgt', 'e16-11-gefolgte'],
+  ['settings#liste:glocke', 'e16-11-profilglocken'],
+  ['settings#liste:lenkung', 'e16-11-feed'],
+  ['settings#liste:verlauf', 'e16-11-verlauf'],
+  ['settings#liste:gelikt', 'e16-11-gelikte'],
+  ['settings#liste:kommentiert', 'e16-11-kommentare'],
   // Einstellungsfeedback 11.26, Kasten 8 (E16-8): Bildschirmzeit neu gegliedert.
   ['settings#liste:bz-uebersicht', 'e16-8-analyse'],
   ['settings#liste:bz-limits', 'e16-8-limits'],

@@ -78,7 +78,7 @@ export const InhaltsInsightsSheet = ({ onClose }: { onClose: () => void }) => {
             <Text style={styles.zusatz}>Eigene Beiträge und Videos: {daten.beitraege.toLocaleString('de-DE')}</Text>
             <Text style={styles.zusatz}>Aufrufe deiner Inhalte insgesamt: {daten.aufrufe.toLocaleString('de-DE')}</Text>
           </View>
-          <Text style={styles.zusatz}>Tagesgrenzen in UTC. Der heutige Tag ist noch angebrochen.</Text>
+          <Text style={styles.zusatz}>Tagesgrenzen in UTC. Der aktuelle Tag läuft.</Text>
         </> : fehler ? (
           <View style={styles.karte}>
             <Text style={styles.zusatz} accessibilityRole="alert">Die Insights konnten nicht geladen werden.</Text>
