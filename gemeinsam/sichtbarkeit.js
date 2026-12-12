@@ -162,7 +162,7 @@
     likes: { titel: 'Likes-Sichtbarkeit', info: 'Wer sieht, welche Beiträge dir gefallen. Wer den Beitrag erstellt hat, sieht dein Like immer.' },
     kommentare: { titel: 'Wer darf kommentieren', info: 'Wer unter deinen Beiträgen kommentieren darf. Die Datenbank lehnt Kommentare anderer ab.' },
     markierung: { titel: 'Wer darf mich markieren', info: 'Wer dich in Beiträgen und Storys markieren darf.' },
-    download: { titel: 'Downloads erlauben für', info: 'Wer deine Beiträge herunterladen darf.' },
+    download: { titel: 'Herunterladen durch andere', info: 'Wer deine Beiträge und Storys über „Herunterladen“ speichern darf. Gilt für andere Personen, nicht für deinen eigenen automatischen Download (Speicher). Bildschirmfotos kann keine App verhindern.' },
     dm: { titel: 'Nachrichten erlaubt von', info: 'Wer dir in Communitys eine Direktnachricht schreiben darf.' },
     ptt: {
       titel: 'Push-to-Talk-Benachrichtigungen',

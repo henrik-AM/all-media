@@ -710,7 +710,7 @@ app.post('/api/medien/unterschreiben',route(async req=>require('./medien').unter
 app.post('/api/medien/loeschen',route(async req=>require('./medien').loeschen(req.db,req.nutzerId,req.body?.pfad)));
 // E16-10 (Kasten 10): Größen angezeigter Medien, Speicher verwalten, eigene Medien endgültig löschen.
 app.post('/api/medien/groessen',route(async req=>require('./speicher').groessen(req.db,req.body?.adressen)));
-app.get('/api/speicher',route(async req=>require('./speicher').uebersicht(req.db,req.nutzerId)));
+app.post('/api/speicher',route(async req=>require('./speicher').uebersicht(req.db,req.nutzerId)));
 app.post('/api/speicher/endgueltig',route(async req=>require('./speicher').endgueltig(req.db,req.nutzerId,req.body?.nachrichtId)));
 
 app.post('/api/reset', route(async (req) => {

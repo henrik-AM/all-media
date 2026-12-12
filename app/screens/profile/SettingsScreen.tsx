@@ -1,3 +1,7 @@
+import * as Medienwahl from '../../../gemeinsam/medienwahl';
+import { AutoDownloadSheet } from '../../components/AutoDownloadSheet';
+import { MedienqualitaetSheet } from '../../components/MedienqualitaetSheet';
+import { SpeicherSheet } from '../../components/SpeicherSheet';
 import * as TeilenLinks from '../../../gemeinsam/teilen-links';
 import {EngeFreundeSheet} from '../../components/InstantsBereich';
 import * as Analyse from '../../../gemeinsam/analyse';
@@ -131,7 +135,7 @@ interface Item {
   sichtbar?: SichtbarkeitBereich;
   info?: string;
   bestaetigen?: string;
-  aktion?: 'profilseite' | 'chatHintergrund' | 'nachrichtenfrist' | 'sicherung' | 'einladen' | 'alter' | 'datenauskunft' | 'passwort' | 'telefon' | 'spendencode' | 'zahlungsmethoden' | 'lenkung' | 'farbfilter' | 'schriftgroesse' | 'entsperrcode' | 'problem' | 'meinemeldungen' | 'kontostatus' | 'kontoLoeschen' | 'engefreunde' | 'zweifaktor' | 'geraete' | 'folgeanfragen';
+  aktion?: 'profilseite' | 'chatHintergrund' | 'nachrichtenfrist' | 'sicherung' | 'einladen' | 'alter' | 'datenauskunft' | 'passwort' | 'telefon' | 'spendencode' | 'zahlungsmethoden' | 'lenkung' | 'farbfilter' | 'schriftgroesse' | 'entsperrcode' | 'problem' | 'meinemeldungen' | 'kontostatus' | 'kontoLoeschen' | 'engefreunde' | 'zweifaktor' | 'geraete' | 'folgeanfragen' | 'autodownload' | 'speicher' | 'medienqualitaet';
   /**
    * Einstellungen 16.11., Q29/Q30 (Kasten 4.7): kleines „i“ im Kreis neben
    * der Beschriftung, das kurz erklärt, was der Punkt tut.
@@ -442,7 +446,8 @@ const SECTIONS: Section[] = [
       // Die beiden ueblichen Wege, auf denen Fremde an einem vorbeikommen.
       { label: 'Wer darf kommentieren', icon: 'chatbubble-ellipses-outline', sichtbar: 'kommentare' },
       { label: 'Wer darf mich markieren', icon: 'pricetag-outline', sichtbar: 'markierung' },
-      { label: 'Downloadeinstellungen', icon: 'image-outline', sichtbar: 'download' },
+      // E16-10 (Q65): klar als Erlaubnis für andere benannt, getrennt vom eigenen automatischen Download.
+      { label: 'Herunterladen durch andere', icon: 'image-outline', sichtbar: 'download', erklaerung: Medienwahl.DOWNLOAD_ERLAUBNIS_INFO },
       // E16-6 (Q66): ohne „(Videos)“ — wir sind schon im Abschnitt Videos.
       { label: 'Story-Sichtbarkeit', icon: 'eye-outline', sichtbar: 'story' },
       { label: 'Nutzerstatus', icon: 'person-outline', wahlKey: 'nutzerstatus', wahl: STATUS, standard: 'Aktiv' },
@@ -491,10 +496,11 @@ const SECTIONS: Section[] = [
     id: 'speicher',
     title: 'Speicher',
     items: [
-      { label: 'Automatischer Download', icon: 'download-outline', wahlKey: 'autoDownload', wahl: ['Nie', 'Nur im WLAN', 'Immer'], standard: 'Nur im WLAN' },
-      { label: 'Speicher verwalten', icon: 'pie-chart-outline', liste: 'speicher' },
-      { label: 'Datensparmodus', icon: 'cellular-outline', toggle: 'datensparen' },
-      { label: 'Medienqualität', icon: 'options-outline', wahlKey: 'medienqualitaet', wahl: ['Standard', 'Hoch'], standard: 'Standard' },
+      // E16-10 (Q50–Q53): eigene Blätter mit Wirkung (gemeinsam/medienwahl.js).
+      { label: 'Automatischer Download', icon: 'download-outline', aktion: 'autodownload', erklaerung: Medienwahl.AUTO_INFO },
+      { label: 'Speicher verwalten', icon: 'pie-chart-outline', aktion: 'speicher', erklaerung: Medienwahl.SPEICHER_INFO },
+      { label: 'Datensparmodus', icon: 'cellular-outline', toggle: 'datensparen', erklaerung: Medienwahl.DATENSPAREN_INFO },
+      { label: 'Medienqualität', icon: 'options-outline', aktion: 'medienqualitaet', erklaerung: Medienwahl.QUALI_INFO },
     ],
   },
   {
@@ -587,6 +593,8 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
     useProfil();
   // Kasten 6.7 (E16-6): Blatt „Folgeanfragen".
   const [folgeanfragenOffen, setFolgeanfragenOffen] = useState(false);
+  // E16-10: Blätter „Automatischer Download“, „Speicher verwalten“, „Medienqualität“.
+  const [medienBlatt, setMedienBlatt] = useState<'autodownload' | 'speicher' | 'medienqualitaet' | null>(null);
   const insets = useSafeAreaInsets();
   const scroll = useRef<ScrollViewInstance>(null);
   const [offen, setOffen] = useState<Item | null>(null);
@@ -635,16 +643,6 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
             onPress: () => onArchiv(c),
           },
         })),
-      };
-    }
-    if (art === 'speicher') {
-      return {
-        leer: '',
-        zeilen: [
-          { text: 'Chats', neben: `${alleChats.length} Unterhaltungen` },
-          { text: 'Fotos und Videos', neben: `${raster.filter((r) => r.eigen).length} eigene Aufnahmen` },
-          { text: 'Zwischenspeicher', neben: 'wird beim Beenden geleert' },
-        ],
       };
     }
     /*
@@ -809,6 +807,7 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
     if (item.aktion === 'zweifaktor') return setZweiFaktorOffen(true);
     if (item.aktion === 'geraete') return setGeraeteOffen(true);
     if (item.aktion === 'folgeanfragen') return setFolgeanfragenOffen(true);
+    if (item.aktion === 'autodownload' || item.aktion === 'speicher' || item.aktion === 'medienqualitaet') return setMedienBlatt(item.aktion);
     if (item.aktion === 'zahlungsmethoden') return spendenweg.verwalten('methoden', thema);
     if (item.aktion === 'farbfilter') return setFarbfilterOffen(true);
     if (item.aktion === 'schriftgroesse') return setSchriftgroesseOffen(true);
@@ -1289,6 +1288,10 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
                   ? bzText(item.bz)
                   : item.aktion === 'folgeanfragen'
                   ? (folgeanfragen.length > 0 ? String(folgeanfragen.length) : '')
+                  : item.aktion === 'medienqualitaet'
+                  ? Medienwahl.stufe(einstellungen)
+                  : item.aktion === 'autodownload'
+                  ? `Fotos: ${Medienwahl.wahl(einstellungen, 'foto') === Medienwahl.IMMER ? 'immer' : Medienwahl.wahl(einstellungen, 'foto') === Medienwahl.WLAN ? 'WLAN' : 'nie'} · Videos: ${Medienwahl.wahl(einstellungen, 'video') === Medienwahl.IMMER ? 'immer' : Medienwahl.wahl(einstellungen, 'video') === Medienwahl.WLAN ? 'WLAN' : 'nie'}`
                   : '';
                 const schalterAn = item.toggle
                   ? item.toggle === 'theme'
@@ -1521,6 +1524,9 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
       {zweiFaktorOffen && <ZweiFaktorSheet onClose={() => setZweiFaktorOffen(false)} />}
       {geraeteOffen && <GeraeteSheet onClose={() => setGeraeteOffen(false)} />}
       {folgeanfragenOffen && <FolgeanfragenSheet onClose={() => setFolgeanfragenOffen(false)} />}
+      {medienBlatt === 'autodownload' && <AutoDownloadSheet onClose={() => setMedienBlatt(null)} />}
+      {medienBlatt === 'medienqualitaet' && <MedienqualitaetSheet onClose={() => setMedienBlatt(null)} />}
+      {medienBlatt === 'speicher' && <SpeicherSheet onClose={() => setMedienBlatt(null)} onNotice={onNotice} />}
       {erklaerung && (
         <EinstellungSheet titel={erklaerung.titel} info={erklaerung.text} onClose={() => setErklaerung(null)} />
       )}
