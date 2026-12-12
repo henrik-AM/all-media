@@ -1290,8 +1290,6 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
                   ? (folgeanfragen.length > 0 ? String(folgeanfragen.length) : '')
                   : item.aktion === 'medienqualitaet'
                   ? Medienwahl.stufe(einstellungen)
-                  : item.aktion === 'autodownload'
-                  ? `Fotos: ${Medienwahl.wahl(einstellungen, 'foto') === Medienwahl.IMMER ? 'immer' : Medienwahl.wahl(einstellungen, 'foto') === Medienwahl.WLAN ? 'WLAN' : 'nie'} · Videos: ${Medienwahl.wahl(einstellungen, 'video') === Medienwahl.IMMER ? 'immer' : Medienwahl.wahl(einstellungen, 'video') === Medienwahl.WLAN ? 'WLAN' : 'nie'}`
                   : '';
                 const schalterAn = item.toggle
                   ? item.toggle === 'theme'

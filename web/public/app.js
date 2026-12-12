@@ -11285,22 +11285,27 @@ function medienWahlBinden(sheet, effektiv, nachher) {
     });
     gruppe.addEventListener('click', async (e) => {
       const zeile = e.target.closest('[data-wert]');
-      if (!zeile || gruppe.getAttribute('aria-busy') === 'true') return;
+      if (!zeile) return;
+      // Kein Sperren während des Speicherns: einstellungSetzen reiht ein, die letzte Wahl gewinnt.
       markieren(zeile.dataset.wert);
       gruppe.setAttribute('aria-busy', 'true');
-      await einstellungSetzen({ wahlKey: schluessel, label: schluessel }, zeile.dataset.wert);
+      const ok = await einstellungSetzen({ wahlKey: schluessel, label: schluessel }, zeile.dataset.wert);
       gruppe.removeAttribute('aria-busy');
       markieren(effektiv(schluessel));
+      // Fehler gehören ins Blatt, nicht in einen Toast dahinter.
+      let f = gruppe.nextElementSibling?.classList.contains('einst-fehler') ? gruppe.nextElementSibling : null;
+      if (!ok) {
+        if (!f) {
+          f = document.createElement('p');
+          f.className = 'einst-fehler';
+          f.setAttribute('role', 'alert');
+          gruppe.after(f);
+        }
+        f.textContent = 'Das ließ sich gerade nicht speichern. Bitte versuch es noch einmal.';
+      } else f?.remove();
       nachher?.();
     });
   });
-}
-
-function autoDownloadText() {
-  const M = window.Medienwahl;
-  const kurz = (w) => (w === M.IMMER ? 'immer' : w === M.WLAN ? 'WLAN' : 'nie');
-  const werte = einstellungenLaden();
-  return `Fotos: ${kurz(M.wahl(werte, 'foto'))} · Videos: ${kurz(M.wahl(werte, 'video'))}`;
 }
 
 function openAutoDownload() {
@@ -11331,7 +11336,6 @@ function openAutoDownload() {
       </div>
       <p class="sheet__hint">${esc(M.NETZ_HINWEIS_WEB)} Mehr automatisch heißt mehr Datenvolumen. Roaming meldet kein Gerät zuverlässig — im Ausland gilt Mobilfunk; gegen Roamingkosten „Nur im WLAN“ wählen.</p>
     </div>`, (sheet) => medienWahlBinden(sheet, effektiv, () => {
-      darstellungswertAnzeigen('Automatischer Download', autoDownloadText());
       // Offene Chats sofort nach der neuen Regel zeichnen.
       document.dispatchEvent(new CustomEvent('am-medienwahl'));
     }), { schliessen: true, hoch: true });
@@ -12967,8 +12971,6 @@ function renderSettings() {
       ? ((state.folgeanfragen || []).length ? String(state.folgeanfragen.length) : '')
       : it.aktion === 'medienqualitaet' && window.Medienwahl
       ? window.Medienwahl.stufe(einstellungenLaden())
-      : it.aktion === 'autodownload' && window.Medienwahl
-      ? autoDownloadText()
       : '';
     return `<button class="item einst-zeile ${it.gefahr ? 'item--danger' : ''}" data-setting="${esc(it.label)}" data-abschnitt="${esc(sektionId)}">
       <span class="item__icon">${ICONS[it.icon]}</span>

@@ -2,7 +2,7 @@
  * Einstellungsfeedback 16.11., Kasten 10 (E16-10): Speicher, automatische
  * Downloads und Medienqualität — Website mit zwei echten Konten (Kontenpool).
  *
- *   ZIEL=http://localhost:3310/ SUPABASE_TOKEN=… [BILDER=<ordner>] node test/e16-10-speicher.js
+ *   SUPABASE_TOKEN=… [BILDER=<ordner>] node test/e16-10-speicher.js
  *
  * Prüft Verhalten, nicht Quelltext:
  *   10.1  Wahl je Medienart wird gespeichert (user_settings) und wirkt: fremdes
@@ -32,7 +32,7 @@ const M = require('../../gemeinsam/medienwahl');
 process.loadEnvFile(path.join(__dirname, '../.env.local'));
 const URL_SB = process.env.EXPO_PUBLIC_SUPABASE_URL;
 const KEY = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
-const ZIEL = (process.env.ZIEL || 'http://localhost:3310/').replace(/\/?$/, '/');
+const ZIEL = (process.env.ZIEL || 'http://localhost:3000/').replace(/\/?$/, '/');
 const BILDER = process.env.BILDER || '';
 if (BILDER) fs.mkdirSync(BILDER, { recursive: true });
 const SCHLUESSEL = ['autoDownloadFotos', 'autoDownloadVideos', 'autoDownloadGrenze', 'medienqualitaet', 'datensparen', 'autoDownload'];
@@ -213,8 +213,18 @@ async function chatOeffnen(page, chatId) {
     await wahl(page, 'autodownload-foto', M.NIE);
     pruefe('S: Fotos „Nie“ in user_settings', (await dbWert(p.id, 'autoDownloadFotos')) === M.NIE);
     await bild(page, 'web-10-autodownload');
+    // Serverfehler: Meldung im Blatt, die Wahl springt auf den gespeicherten Wert zurück.
+    await page.route('**/api/einstellungen/autoDownloadVideos', (r) => r.fulfill({ json: { ok: false, error: 'kaputt' } }));
+    await page.locator(`[data-testid="autodownload-video"] [data-wert="${M.NIE}"]`).click();
+    await page.waitForSelector('.sheet .einst-fehler', { timeout: 8000 }).catch(() => {});
+    const abgelehnt = await page.evaluate(() => ({
+      fehler: document.querySelector('.sheet .einst-fehler')?.textContent || '',
+      gewaehlt: document.querySelector('[data-testid="autodownload-video"] [aria-checked="true"]')?.dataset.wert,
+    }));
+    pruefe('Serverfehler: Meldung im Blatt, Videos bleiben „Nur im WLAN“', /nicht speichern/.test(abgelehnt.fehler) && abgelehnt.gewaehlt === M.WLAN, JSON.stringify(abgelehnt));
+    await page.unroute('**/api/einstellungen/autoDownloadVideos');
+    pruefe('DB: Videos-Wert nicht geschrieben', (await dbWert(p.id, 'autoDownloadVideos')) === null);
     await blattZu(page);
-    pruefe('Zeile zeigt den Stand', /Fotos: nie/.test(await page.locator('[data-setting="Automatischer Download"] .item__value').innerText()));
     await page.reload({ waitUntil: 'load' });
     await page.waitForFunction(() => window.Medienwahl && state.einstellungen, null, { timeout: 30000 });
     await oeffne(page, 'Automatischer Download');

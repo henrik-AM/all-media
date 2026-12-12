@@ -149,6 +149,7 @@
     "test:bildschirmzeit-einheit": "node test/_bildschirmzeit_einheit.js",
     "test:ruhezeiten-einheit": "node test/_ruhezeiten_einheit.js",
     "test:medienwahl-einheit": "node test/_medienwahl_einheit.js",
+    "test:e16-10": "node test/e16-10-speicher.js",
     "test:medienadresse-einheit": "node test/_medienadresse_einheit.js",
     "test:paket8-einheit": "node test/_paket8_einheit.js",
     "test:owasp-server": "node test/_owasp_server_einheit.js",

@@ -196,11 +196,13 @@ const ZIEL = process.env.ZIEL || 'http://localhost:3000/';
     if (stand !== 'spenden') throw new Error('eigene_art: ' + stand);
   });
 
-  await pruefe('Ein Listenpunkt zeigt echte Einträge', async () => {
+  // Seit E16-10 ist „Speicher verwalten“ ein eigenes Blatt mit echten Bytes
+  // aus /api/speicher (vorher feste Zeilen). Volle Prüfung: test:e16-10.
+  await pruefe('„Speicher verwalten“ zeigt echte Werte', async () => {
     await page.click('[data-setting="Speicher verwalten"]');
-    await page.waitForTimeout(600);
-    const zeilen = await page.$$eval('.sheet .item__label', (els) => els.map((e) => e.textContent));
-    if (!zeilen.includes('Chats')) throw new Error(zeilen.join(' | '));
+    await page.waitForSelector('.sheet [data-testid="speicher-eigene"]', { timeout: 30000 });
+    const gesamt = await page.$eval('.sheet [data-testid="speicher-eigene"]', (e) => e.textContent.trim());
+    if (!/\d+ Dateien/.test(gesamt)) throw new Error(gesamt);
     await blattZu();
   });
 

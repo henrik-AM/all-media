@@ -140,11 +140,13 @@ async function oeffnen(browser, { breite = 400, dunkel = false, schrift = 1 } = 
     }
 
     // 1.4 + 1.5 Wahlblatt
-    await seite.click('[data-setting="Medienqualität"]');
-    await seite.waitForSelector('.sheet [data-wahl]');
+    // Seit E16-10 hat „Medienqualität“ ein eigenes Blatt (data-wert statt data-wahl), dasselbe Kreis-Muster,
+    // und ein Info-i mitten in der Zeile — darum links (Symbol) klicken.
+    await seite.click('[data-setting="Medienqualität"]', { position: { x: 24, y: 24 } });
+    await seite.waitForSelector('.sheet [data-wert]');
     const wahl = await seite.evaluate(() => ({
       ober: document.querySelector('.sheet [data-testid="blatt-oberthema"]')?.textContent.trim(),
-      radios: [...document.querySelectorAll('.sheet [data-wahl]')].map((b) => b.getAttribute('role') + ':' + b.getAttribute('aria-checked')),
+      radios: [...document.querySelectorAll('.sheet [data-wert]')].map((b) => b.getAttribute('role') + ':' + b.getAttribute('aria-checked')),
       muster: !!document.querySelector('.sheet .einst-wahl .einst-wahl__kreis'),
     }));
     pruefe('1.4 Blatt „Medienqualität“ zeigt Oberthema „Speicher“', wahl.ober === 'Speicher', String(wahl.ober));
@@ -175,7 +177,7 @@ async function oeffnen(browser, { breite = 400, dunkel = false, schrift = 1 } = 
     // Gegenprüfung R1/R2: verspätete Antwort öffnet nichts über einem inzwischen gewählten Punkt.
     await seite.route('**/api/version', async (r) => { await new Promise((ok) => setTimeout(ok, 700)); r.fulfill({ json: { version: '1.0.0', commit: 'abc1234' } }); });
     await seite.click('[data-setting="Über All Media"]');
-    await seite.click('[data-setting="Medienqualität"]');
+    await seite.click('[data-setting="Medienqualität"]', { position: { x: 24, y: 24 } });
     await seite.waitForTimeout(1200);
     const spaet = await seite.evaluate(() => ({
       ueber: !!document.querySelector('[data-testid="ueber-stand"]'),
@@ -193,14 +195,14 @@ async function oeffnen(browser, { breite = 400, dunkel = false, schrift = 1 } = 
 
     // Gegenprüfung R1: abgelehnte Auswahl bleibt nicht als gewählt stehen.
     await seite.route('**/api/einstellungen/medienqualitaet', (r) => r.fulfill({ json: { ok: false, error: 'kaputt' } }));
-    await seite.click('[data-setting="Medienqualität"]');
-    await seite.waitForSelector('.sheet [data-wahl="Hoch"]');
-    await seite.click('.sheet [data-wahl="Hoch"]');
+    await seite.click('[data-setting="Medienqualität"]', { position: { x: 24, y: 24 } });
+    await seite.waitForSelector('.sheet [data-wert="Hoch"]');
+    await seite.click('.sheet [data-wert="Hoch"]');
     await seite.waitForSelector('.sheet .einst-fehler', { timeout: 5000 }).catch(() => {});
     const abgelehnt = await seite.evaluate(() => ({
-      offen: !!document.querySelector('.sheet [data-wahl]'),
+      offen: !!document.querySelector('.sheet [data-wert]'),
       fehler: document.querySelector('.sheet .einst-fehler')?.textContent || '',
-      gewaehlt: [...document.querySelectorAll('.sheet [data-wahl][aria-checked="true"]')].map((b) => b.dataset.wahl),
+      gewaehlt: [...document.querySelectorAll('.sheet [data-wert][aria-checked="true"]')].map((b) => b.dataset.wert),
     }));
     pruefe('1.6 Serverfehler: Blatt bleibt offen, nennt den Fehler, „Standard“ bleibt gewählt', abgelehnt.offen && /nicht speichern/.test(abgelehnt.fehler) && abgelehnt.gewaehlt.join() === 'Standard', JSON.stringify(abgelehnt));
     await seite.keyboard.press('Escape');
@@ -273,25 +275,26 @@ async function oeffnen(browser, { breite = 400, dunkel = false, schrift = 1 } = 
       // Schreibreihenfolge: ältere Antwort kommt zuletzt.
       const posts = [];
       let ersteFrei;
-      await s2.route('**/api/einstellungen/autoDownload', async (anfrage) => {
+      // Seit E16-10: Schlüssel je Medienart (autoDownloadFotos), Blatt mit data-wert.
+      await s2.route('**/api/einstellungen/autoDownloadFotos', async (anfrage) => {
         const wert = JSON.parse(anfrage.request().postData() || '{}').wert;
         posts.push(wert);
         if (posts.length === 1) await new Promise((ok) => (ersteFrei = ok));
         anfrage.fulfill({ json: { ok: true } });
       });
-      await s2.click('[data-setting="Automatischer Download"]');
-      await s2.click('.sheet [data-wahl="Nie"]');
+      await s2.click('[data-setting="Automatischer Download"]', { position: { x: 24, y: 24 } });
+      await s2.click('.sheet [data-testid="autodownload-foto"] [data-wert="Nie"]');
       await s2.waitForTimeout(150);
       await s2.keyboard.press('Escape');
-      await s2.click('[data-setting="Automatischer Download"]');
-      await s2.click('.sheet [data-wahl="Immer"]');
+      await s2.click('[data-setting="Automatischer Download"]', { position: { x: 24, y: 24 } });
+      await s2.click('.sheet [data-testid="autodownload-foto"] [data-wert="WLAN und Mobilfunk"]');
       await s2.waitForTimeout(300);
       const zwischen = posts.length;
       while (!ersteFrei) await s2.waitForTimeout(50);
       ersteFrei();
       await s2.waitForTimeout(800);
-      const stand = await s2.evaluate(() => state.einstellungen.autoDownload);
-      pruefe('1.6 zweite Wahl wartet auf die erste, die letzte gewinnt (Server + Anzeige)', zwischen === 1 && posts.join() === 'Nie,Immer' && stand === 'Immer', JSON.stringify({ zwischen, posts, stand }));
+      const stand = await s2.evaluate(() => state.einstellungen.autoDownloadFotos);
+      pruefe('1.6 zweite Wahl wartet auf die erste, die letzte gewinnt (Server + Anzeige)', zwischen === 1 && posts.join() === 'Nie,WLAN und Mobilfunk' && stand === 'WLAN und Mobilfunk', JSON.stringify({ zwischen, posts, stand }));
 
       // Navigation: verspätetes Blatt nach Wechsel Messenger → Einstellungen.
       await s2.keyboard.press('Escape');

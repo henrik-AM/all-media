@@ -271,6 +271,8 @@ const LAEUFE = [
   ['bildschirmzeit-e16-8', '_bildschirmzeit_e16_8.js'],
   ['ruhezeiten-einheit', '_ruhezeiten_einheit.js'],
   ['medienwahl-einheit', '_medienwahl_einheit.js'],
+  // E16-10 (12.12.2026): Automatischer Download, Speicher verwalten, Medienqualität — zwei Konten.
+  ['e16-10-speicher', 'e16-10-speicher.js'],
   ['vorschlaege', '_vorschlaege.js'],
   ['lenkung-einheit', '_lenkung_einheit.js'],
   ['af3-negativ', 'af3-negativ.js'],
