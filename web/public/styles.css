@@ -4614,13 +4614,17 @@ body.ist-abgemeldet .ptr-indicator {
 /* --------------------------------------- Feed steuern (Kasten 24) --- */
 /* Gegenstück: FeedLenkenSheet in der App. Zwei kleine Pillen je Zeile statt
    eines Menüs — „Mehr davon“/„Weniger davon“ sind die ganze Entscheidung. */
-.lenk__arten { padding-top: 4px; }
-.lenk__zeile { gap: 8px; cursor: default; }
-.lenk__zeile:hover { background: transparent; }
-.lenk__zeile .item__label { display: flex; flex-direction: column; gap: 2px; }
+.lenk__arten { padding-top: 8px; }
+.lenk__arten .pill { min-height: 44px; }
+.lenk__einfuehrung { padding: 14px; border-radius: 16px; background: var(--surface-2); }
+.lenk__einfuehrung h3 { margin: 0 0 6px; font-size: 1rem; }
+.lenk__einfuehrung p { margin: 0; color: var(--text-2); }
+.lenk__zeile { gap: 8px; cursor: default; flex-wrap: wrap; border-radius: 12px; margin-bottom: 4px; background: var(--surface-2); }
+.lenk__zeile:hover { background: var(--surface-2); }
+.lenk__zeile .item__label { flex-basis: 135px; display: flex; flex-direction: column; gap: 2px; }
 .lenk__zeile .item__label b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lenk__zeile .item__label small { font-size: max(10px, 0.71875rem); color: var(--text-3); font-weight: 400; }
-.lenk__zeile .pille { flex: 0 0 auto; padding: 6px 11px; font-size: 0.78125rem; }
+.lenk__zeile .pille { min-height: 44px; flex: 0 0 auto; padding: 6px 11px; font-size: 0.78125rem; }
 .lenk__zeile small.lenk__mehr { color: var(--brand); font-weight: 600; }
 .lenk__zeile small.lenk__weniger { color: var(--danger); font-weight: 600; }
 .lenk__meldung { color: var(--danger); min-height: 0; }

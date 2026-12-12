@@ -148,7 +148,10 @@ export const FeedLenkenSheet = ({ visible, onClose }: Props) => {
   return (
     <SheetRahmen visible={visible} title={Lenkung.TITEL} onClose={onClose} hoch>
       <ScrollView contentContainerStyle={styles.inhalt} keyboardShouldPersistTaps="handled">
-        <Text style={styles.hinweis}>{Lenkung.HINWEIS}</Text>
+        <View style={styles.einfuehrung}>
+          <Text style={styles.abschnittTitel} accessibilityRole="header">Empfehlungen anpassen</Text>
+          <Text style={styles.hinweis}>{Lenkung.HINWEIS}</Text>
+        </View>
 
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.arten}>
           {Lenkung.ARTEN.map((a) => {
@@ -208,11 +211,16 @@ export const FeedLenkenSheet = ({ visible, onClose }: Props) => {
           </Text>
         )}
 
-        <Text style={styles.kopf}>
+        <Text accessibilityRole="header" style={styles.kopf}>
           Deine Einträge{eintraege.length ? `  ·  ${eintraege.length}` : ''}
         </Text>
         {ladeFehler ? (
-          <Text style={styles.leer}>{ladeFehler}</Text>
+          <View style={styles.einfuehrung}>
+            <Text style={styles.leer} accessibilityRole="alert">{ladeFehler}</Text>
+            <Druck style={styles.pille} onPress={() => void laden()} accessibilityRole="button">
+              <Text style={styles.pilleText}>Erneut versuchen</Text>
+            </Druck>
+          </View>
         ) : !stand ? (
           <Text style={styles.leer}>Wird geladen …</Text>
         ) : eintraege.length === 0 ? (
@@ -244,7 +252,7 @@ export const FeedLenkenSheet = ({ visible, onClose }: Props) => {
           })
         )}
 
-        <Text style={styles.kopf}>
+        <Text accessibilityRole="header" style={styles.kopf}>
           {Lenkung.KEIN_INTERESSE_TITEL}{keinListe.length ? `  ·  ${keinListe.length}` : ''}
         </Text>
         {stand && keinListe.length === 0 && <Text style={styles.leer}>{Lenkung.KEIN_INTERESSE_LEER}</Text>}
@@ -271,7 +279,7 @@ export const FeedLenkenSheet = ({ visible, onClose }: Props) => {
           </View>
         ))}
 
-        <Text style={styles.kopf}>{Lenkung.RESET_TITEL}</Text>
+        <Text accessibilityRole="header" style={styles.kopf}>{Lenkung.RESET_TITEL}</Text>
         <Text style={styles.hinweis}>{Lenkung.RESET_TEXT}</Text>
         <Druck style={styles.reset} onPress={zuruecksetzen} accessibilityRole="button">
           <Text style={styles.resetText}>{Lenkung.RESET_TITEL}</Text>
@@ -283,11 +291,14 @@ export const FeedLenkenSheet = ({ visible, onClose }: Props) => {
 
 const styles = themenStyles((colors) => ({
   inhalt: { paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.xl },
+  einfuehrung: { gap: spacing.xs, padding: spacing.md, borderRadius: radius.lg, backgroundColor: colors.surface2 },
+  abschnittTitel: { ...typography.name, color: colors.text },
   hinweis: { ...typography.small, color: colors.text2, lineHeight: 19, paddingBottom: spacing.sm },
   arten: { gap: spacing.sm, paddingVertical: spacing.xs },
   art: {
     paddingHorizontal: 14,
-    paddingVertical: 7,
+    minHeight: 44,
+    justifyContent: 'center',
     borderRadius: radius.pill,
     borderWidth: 1,
     borderColor: colors.border,
@@ -301,18 +312,21 @@ const styles = themenStyles((colors) => ({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
-    paddingVertical: 9,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
+    flexWrap: 'wrap',
+    padding: spacing.md,
+    borderRadius: radius.lg,
+    backgroundColor: colors.surface2,
+    marginBottom: spacing.xs,
   },
-  zeileText: { flex: 1, minWidth: 0 },
+  zeileText: { flexGrow: 1, flexBasis: 140, minWidth: 0 },
   zeileTitel: { ...typography.name, color: colors.text },
   zeileUnter: { ...typography.tiny, color: colors.text3 },
   mehr: { color: colors.brand, fontWeight: '600' },
   weniger: { color: colors.danger, fontWeight: '600' },
   pille: {
     paddingHorizontal: 10,
-    paddingVertical: 6,
+    minHeight: 44,
+    justifyContent: 'center',
     borderRadius: radius.pill,
     backgroundColor: colors.surface3,
   },
@@ -322,7 +336,7 @@ const styles = themenStyles((colors) => ({
   leer: { ...typography.small, color: colors.text3, paddingVertical: spacing.xs },
   meldung: { ...typography.small, color: colors.danger, paddingTop: spacing.sm },
   meldungGut: { color: colors.brand },
-  kopf: { ...typography.small, color: colors.text2, marginTop: spacing.lg, marginBottom: spacing.xs },
+  kopf: { ...typography.name, color: colors.text2, marginTop: spacing.lg, marginBottom: spacing.xs },
   reset: {
     marginTop: spacing.sm,
     paddingVertical: 11,

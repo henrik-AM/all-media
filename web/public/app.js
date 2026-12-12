@@ -10654,7 +10654,7 @@ function openLenkung() {
       L.KEIN_INTERESSE_TITEL + (keinListe.length ? `  ·  ${keinListe.length}` : '');
 
     liste.innerHTML = ladeFehler
-      ? `<div class="sheet__hint">${esc(ladeFehler)}</div>`
+      ? `<div class="sheet__hint" role="alert">${esc(ladeFehler)}</div><button class="prof__btn" data-lenk-neu>Erneut versuchen</button>`
       : !stand
         ? '<div class="sheet__hint">Wird geladen …</div>'
         : eintraege.length === 0
@@ -10681,6 +10681,7 @@ function openLenkung() {
               </div>`)
             .join('');
 
+    liste.querySelector('[data-lenk-neu]')?.addEventListener('click', () => void laden());
     liste.querySelectorAll('[data-lenk-umstellen]').forEach((knopf) =>
       knopf.addEventListener('click', () => {
         const e = eintraege.find((x) => x.id === knopf.dataset.lenkUmstellen);
@@ -10708,9 +10709,11 @@ function openLenkung() {
   };
 
   const zeichneArten = () => {
-    blatt.querySelectorAll('[data-lenkart]').forEach((b) =>
-      b.classList.toggle('is-active', b.dataset.lenkart === art)
-    );
+    blatt.querySelectorAll('[data-lenkart]').forEach((b) => {
+      const an = b.dataset.lenkart === art;
+      b.classList.toggle('is-active', an);
+      b.setAttribute('aria-selected', String(an));
+    });
     const feld = blatt.querySelector('#lenkEingabe');
     feld.placeholder = (L.ARTEN.find((a) => a.key === art) || {}).platzhalter || '';
   };
@@ -10718,7 +10721,9 @@ function openLenkung() {
   openSheet(
     L.TITEL,
     `<div class="sheet__body lenk">
-       <div class="sheet__hint">${esc(L.HINWEIS)}</div>
+       <div class="lenk__einfuehrung">
+         <h3>Empfehlungen anpassen</h3><p>${esc(L.HINWEIS)}</p>
+       </div>
        <div class="pills lenk__arten" role="tablist">${L.ARTEN.map(
          (a) => `<button class="pill" role="tab" data-lenkart="${a.key}">${esc(a.label)}</button>`
        ).join('')}</div>
