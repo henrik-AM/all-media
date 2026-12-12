@@ -173,7 +173,7 @@ const handleUpdateProfile = handler('Profil ändern', async (client, nutzerId, a
  * Datenbank zurückgelesen. `zustand`: 'folgen' | 'angefragt' | 'gefolgt';
  * `folgt` nur bei angenommen. Gleicher Weg in app/lib/aktionen.ts (folgen).
  */
-const handleFollowUser = handler('Folgen', async (client, nutzerId, zielId) => {
+const handleFollowUser = handler('Folgen', async (client, nutzerId, zielId, nurEntfolgen = false) => {
   if (zielId === nutzerId) return { ok: false, fehler: 'Sich selbst folgen geht nicht' };
   const zeileLesen = () =>
     client.from('follows').select('angenommen').eq('follower_id', nutzerId).eq('followee_id', zielId).maybeSingle();
@@ -181,6 +181,7 @@ const handleFollowUser = handler('Folgen', async (client, nutzerId, zielId) => {
   const { data: vorhanden, error: fehlerLesen } = await zeileLesen();
   if (fehlerLesen) throw fehlerLesen;
   const vorher = Folgen.ausZeile(vorhanden);
+  if (nurEntfolgen && !vorhanden?.angenommen) return { ok: true, folgt: false, zustand: vorher, vorher };
 
   if (vorhanden) {
     // Entfolgen oder Anfrage zurückziehen — mit Zählung, ein verbotenes

@@ -156,7 +156,8 @@ export function beitragshinweis(client: SupabaseClient, ichId: string, beitragId
 export async function folgen(
   client: SupabaseClient,
   ichId: string,
-  zielId: string
+  zielId: string,
+  nurEntfolgen = false
 ): Promise<import('../../gemeinsam/folgen').FolgeZustand> {
   // Sich selbst zu folgen wäre eine Zeile, die niemand je sehen will — und
   // die Datenbank ließe sie durch.
@@ -166,6 +167,7 @@ export async function folgen(
 
   const { data: vorhanden, error: fehlerLesen } = await zeileLesen();
   if (fehlerLesen) throw fehlerLesen;
+  if (nurEntfolgen && !vorhanden?.angenommen) return FolgeRegel.ausZeile(vorhanden as any);
 
   if (vorhanden) {
     // Entfolgen oder Anfrage zurückziehen. count: ein verbotenes DELETE

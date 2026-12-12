@@ -1653,7 +1653,7 @@ app.get('/api/blockieren-suche', route(async (req) => {
 }));
 
 const folgen = route(async (req) => {
-  const e = await syncHandlers.handleFollowUser(req.db, req.nutzerId, req.params.userId);
+  const e = await syncHandlers.handleFollowUser(req.db, req.nutzerId, req.params.userId, req.body?.entfolgen === true);
   if (!e || e.ok === false) return antwort(e);
 
   const { data: zahlen } = await req.db

@@ -319,7 +319,7 @@ interface ProfilWert {
    * steht der echte Stand da und `melden` bekommt den passenden Satz
    * („Folgeanfrage gesendet“, „Du folgst …“ …) — oder den Fehler.
    */
-  folgenUmschalten: (userId: string, melden?: (text: string) => void) => FolgeZustand;
+  folgenUmschalten: (userId: string, melden?: (text: string) => void, nurEntfolgen?: boolean) => FolgeZustand;
   /** Offene Folgeanfragen an mich (X → ich), neueste zuerst. */
   folgeanfragen: string[];
   /** Annehmen (RPC) oder ablehnen (Zeile löschen). null bei Erfolg, sonst der Grund. */
@@ -586,8 +586,9 @@ export const ProfilProvider = ({ children }: { children: React.ReactNode }) => {
   }, []);
 
   const folgenUmschalten = useCallback(
-    (userId: string, melden?: (text: string) => void): FolgeZustand => {
+    (userId: string, melden?: (text: string) => void, nurEntfolgen = false): FolgeZustand => {
       const vorher = folgeZustand(userId);
+      if (nurEntfolgen && vorher !== 'gefolgt') return vorher;
       const vermutlich: FolgeZustand =
         vorher !== 'folgen' ? 'folgen' : daten.users[userId]?.privat ? 'angefragt' : 'gefolgt';
       folgeSetzen(userId, vermutlich);
@@ -600,7 +601,7 @@ export const ProfilProvider = ({ children }: { children: React.ReactNode }) => {
         melden?.('Dafür musst du angemeldet sein');
         return vorher;
       }
-      Aktion.folgen(supabase, daten.ichId, userId)
+      Aktion.folgen(supabase, daten.ichId, userId, nurEntfolgen)
         .then((echt) => {
           folgeSetzen(userId, echt);
           melden?.(FolgeRegel.meldung(vorher, echt, name));

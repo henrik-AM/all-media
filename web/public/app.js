@@ -3254,9 +3254,12 @@ function folgeMerken(id, zustand) {
  * zurück (`zustand`), die Meldung aus gemeinsam/folgen.js — bei einem
  * privaten Profil „Folgeanfrage gesendet". Gibt die Antwort oder null.
  */
-async function folgenSenden(id, pfad) {
+async function folgenSenden(id, pfad, nurEntfolgen = false) {
   const vorher = folgeZustandVon(id);
-  const r = await fetch(pfad || `/api/profile/${id}/follow`, { method: 'POST' })
+  const optionen = nurEntfolgen
+    ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ entfolgen: true }) }
+    : { method: 'POST' };
+  const r = await fetch(pfad || `/api/profile/${id}/follow`, optionen)
     .then((x) => x.json())
     .catch(() => null);
   if (!r?.ok) {
@@ -11897,7 +11900,7 @@ function listenZeilenBinden(sheet, close) {
           }
           await profilglockenListeLaden(liste, close);
         } else {
-          if (folgeZustandVon(id) === 'gefolgt') await folgenSenden(id);
+          if (folgeZustandVon(id) === 'gefolgt') await folgenSenden(id, undefined, true);
           if (!liste.isConnected) return;
           const { zeilen, leer } = einstellungsListe('gefolgt');
           liste.innerHTML = listenZeilenHtml(zeilen, leer);
@@ -16006,6 +16009,7 @@ function mitteilungOeffnen(ziel, text = '') {
       setTimeout(() => openComments(ort.beitragId, null, ziel.id), 120);
     })();
   }
+  if (ziel.art === 'clip') return beitragOeffnen('clip', ziel.id);
   if (ziel.art === 'post') {
     state.area = 'videos';
     state.sub.videos = 'home';
@@ -16105,7 +16109,9 @@ async function openMitteilungen(bereich) {
           await fetch(`/api/mitteilungen/${b.dataset.mitt}/gelesen`, { method: 'POST' });
           close();
           await mitteilungenZaehlen();
-          mitteilungOeffnen({ art: b.dataset.zielArt, id: b.dataset.zielId }, b.querySelector('.mitt__text')?.textContent || '');
+          const art = b.dataset.zielArt;
+          if (art === 'post' || art === 'video' || art === 'clip') void beitragOeffnen(art, b.dataset.zielId);
+          else mitteilungOeffnen({ art, id: b.dataset.zielId }, b.querySelector('.mitt__text')?.textContent || '');
         })
       );
 

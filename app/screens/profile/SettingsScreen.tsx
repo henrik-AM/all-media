@@ -755,7 +755,7 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
         leer: 'Du folgst noch niemandem.',
         zeilen: gefolgt.map((id) => profilZeile(id, 'Entfolgen', () => {
           setProfilMeldung('');
-          folgenUmschalten(id, setProfilMeldung);
+          folgenUmschalten(id, onNotice, true);
         })),
       };
     }

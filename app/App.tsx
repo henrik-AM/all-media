@@ -1690,6 +1690,9 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
         setStartKommentar({ beitrag: ort.beitragId, kommentar: ziel.id });
       });
     }
+    if (ziel.art === 'clip' || ziel.art === 'post' || ziel.art === 'video') {
+      return void kachelOeffnen({ kind: ziel.art === 'video' ? 'reel' : ziel.art, id: ziel.id });
+    }
     setArea('videos');
     setSubs((prev) => ({ ...prev, videos: ziel.art === 'post' || ziel.art === 'comment' ? 'home' : 'portrait' }));
   };
