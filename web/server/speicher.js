@@ -191,7 +191,16 @@ async function uebersicht(client, nutzerId) {
     chats.set(z.ort, c);
   }
   dateien.sort((a, b) => b.bytes - a.bytes);
-  const liste = dateien.slice(0, 200);
+  // Gegenprüfung R2: nicht global kappen und dann je Chat filtern (dann fehlten
+  // kleine Dateien eines Chats). Je Chat die 60 größten, dazu alle großen Dateien.
+  const jeOrt = new Map();
+  const auswahl = new Set();
+  for (const d of dateien) {
+    const n = jeOrt.get(d.chatId) || 0;
+    if (n < 60) { auswahl.add(d); jeOrt.set(d.chatId, n + 1); }
+    if (d.bytes >= Medienwahl.GROSS_AB) auswahl.add(d);
+  }
+  const liste = dateien.filter((d) => auswahl.has(d)).slice(0, 2000);
 
   // 3. Eigene Chat-Uploads, die nirgends mehr stecken (z. B. nach einem
   //    abgebrochenen endgültigen Löschen) — zum erneuten Löschen anbieten.

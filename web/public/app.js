@@ -11469,6 +11469,7 @@ async function openSpeicher() {
         <div class="einst-karte">
           ${liste.length ? liste.map(dateiZeile).join('') : `<p class="sheet__hint">${filterChat ? 'Keine passenden Dateien in diesem Chat.' : 'Keine Datei ist so groß.'}</p>`}
         </div>
+        ${(() => { const c = filterChat && d.chats.find((y) => y.chatId === filterChat); return c && c.anzahl > liste.length && filterArt === 'alle' ? `<p class="sheet__hint">Gezeigt: die ${liste.length} größten von ${c.anzahl} Dateien.</p>` : ''; })()}
         <p class="sheet__hint">Endgültig löschen nimmt die Nachricht für alle im Chat zurück und entfernt die Datei, wenn sie nirgends sonst steckt. Videos zeigen ein Symbol statt eines Standbilds — ein Standbild müsste erst Videodaten laden.</p>
         ${d.unbenutzt?.length ? `<div class="listhead">Nicht mehr verwendet</div>
         <div class="einst-karte">

@@ -248,7 +248,8 @@ async function chatOeffnen(page, chatId) {
     pruefe('W: kein Netzabruf der Bilddatei', !abgerufen(fremdFoto.pfad));
     pruefe('Video (WLAN, Voreinstellung) lädt automatisch', (await page.locator(`video.msg__bild[src*="${fremdVideo.pfad.split('/').pop()}"]`).count()) === 1);
     pruefe('Eigenes Foto lädt immer', (await page.locator(`img.msg__bild[src*="${eigenGross.pfad.split('/').pop()}"]`).count()) === 1);
-    await page.locator(`[data-anhangladen="${fremdFoto.id}"]`).scrollIntoViewIfNeeded();
+    // Der Chat kann sich neu zeichnen (Echtzeit/Abgleich): bei „nicht mehr im DOM“ erneut versuchen.
+    for (let i = 0; i < 3; i++) { if (await page.locator(`[data-anhangladen="${fremdFoto.id}"]`).scrollIntoViewIfNeeded({ timeout: 5000 }).then(() => true).catch(() => false)) break; await page.waitForTimeout(500); }
     await bild(page, 'web-10-chat-platzhalter');
     await platz.click();
     await page.waitForTimeout(2500);

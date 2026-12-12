@@ -298,6 +298,10 @@ export const SpeicherSheet = ({ onClose, onNotice }: { onClose: () => void; onNo
                       </View>
                     ))}
                   </Karte>
+                  {(() => {
+                    const c = filterChat ? daten.chats.find((y) => y.chatId === filterChat) : null;
+                    return c && filterArt === 'alle' && c.anzahl > liste.length ? <Hinweis>{`Gezeigt: die ${liste.length} größten von ${c.anzahl} Dateien.`}</Hinweis> : null;
+                  })()}
                 </>
               );
             })()}
