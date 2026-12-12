@@ -1641,7 +1641,7 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
         <StummlisteSheet titel={offen.label} art={offen.stummliste} onClose={() => setOffen(null)} onNotice={onNotice} />
       )}
 
-      {offen?.liste === 'insights' && <InhaltsInsightsSheet key={ichId} onClose={() => setOffen(null)} />}
+      {offen?.liste === 'insights' && <InhaltsInsightsSheet key={`insights-${ichId}`} onClose={() => setOffen(null)} />}
 
       {offen && offen.liste !== 'insights' && !offen.stummliste && offen.aktion !== "engefreunde" && !offen.eingabe && offen.liste !== 'blockiert' && (
         <EinstellungSheet
