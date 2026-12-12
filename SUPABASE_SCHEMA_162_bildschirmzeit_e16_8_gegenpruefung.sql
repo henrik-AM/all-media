@@ -154,6 +154,8 @@ begin
    where f.user_id = ich and f.ziel = p_ziel and f.art = 'mehr'
    order by f.created_at desc limit 1;
   if letzte.id is not null
+     -- nur eine Freigabe aus demselben Zeitraum (Tag bzw. laufende Auszeit) zählt als Doppelklick (R2/5)
+     and (case when p_ziel = 'auszeit' then letzte.created_at >= beginn else letzte.tag = heute end)
      and (letzte.created_at > now() - interval '10 seconds'
           or (p_ziel = 'auszeit' and letzte.created_at >= beginn
               and letzte.created_at + make_interval(mins => coalesce(letzte.minuten, 0)) > now())) then

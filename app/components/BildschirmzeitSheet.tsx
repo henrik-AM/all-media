@@ -90,7 +90,9 @@ export const BildschirmzeitSheet = ({ ansicht, onClose }: Props) => {
   const widerrufLaeuft = useRef(false);
   // Analyse
   const [zeitraum, setZeitraum] = useState<'heute' | 'woche' | 'monat'>('woche');
-  const [verlauf, setVerlauf] = useState<{ tag: string; zeilen: { tag: string; bereich: string; sekunden: number }[] } | null>(null);
+  const [verlaufRoh, setVerlauf] = useState<{ fuer: string | null; tag: string; zeilen: { tag: string; bereich: string; sekunden: number }[] } | null>(null);
+  // Nur der Verlauf des gerade gezeigten Kontos zählt — schon beim ersten Zeichnen (R2/1).
+  const verlauf = verlaufRoh && verlaufRoh.fuer === (kind?.id ?? null) ? verlaufRoh : null;
   const [verlaufFehler, setVerlaufFehler] = useState(false);
   // Entwürfe der Drehwalzen (gespeichert erst mit „Speichern“)
   const [entwurf, setEntwurf] = useState<Record<string, number | string | null>>({});
@@ -103,9 +105,14 @@ export const BildschirmzeitSheet = ({ ansicht, onClose }: Props) => {
   const nutzung = kind ? kindStand?.nutzung ?? {} : bz.nutzungJetzt();
   const ruhezeiten = Mitteilung.ruhezeitenLesen(einst.einstellungen?.[Mitteilung.RUHE_SCHLUESSEL]);
 
+  // Eine späte Antwort für ein anderes Kind darf den Stand nicht überschreiben (R2/1).
+  const aktivesKind = useRef<string | null>(null);
+  aktivesKind.current = kind?.id ?? null;
   const kindLaden = useCallback(async () => {
     if (!supabase || !kind) return;
-    setKindStand(await bzStandLaden(supabase, kind.id));
+    const fuer = kind.id;
+    const st = await bzStandLaden(supabase, fuer);
+    if (aktivesKind.current === fuer) setKindStand(st);
   }, [supabase, kind]);
   useEffect(() => {
     void kindLaden();
@@ -125,7 +132,7 @@ export const BildschirmzeitSheet = ({ ansicht, onClose }: Props) => {
     setVerlaufFehler(false);
     void bzVerlaufLaden(supabase, kind?.id ?? null).then((v) => {
       if (!gilt) return;
-      setVerlauf(v);
+      setVerlauf(v ? { ...v, fuer: kind?.id ?? null } : null);
       setVerlaufFehler(!v);
     });
     return () => {
@@ -406,7 +413,7 @@ export const BildschirmzeitSheet = ({ ansicht, onClose }: Props) => {
           {tage > 1 && kachel('Ø pro Tag', Bildschirmzeit.dauerText(a.schnitt))}
           {kachel(
             tage === 1 ? 'Gestern' : 'Zeitraum davor',
-            Bildschirmzeit.dauerText(tage === 1 ? a.vorherGesamt : a.vorherSchnitt) + (tage === 1 ? '' : ' Ø'),
+            ver == null ? '—' : Bildschirmzeit.dauerText(tage === 1 ? a.vorherGesamt : a.vorherSchnitt) + (tage === 1 ? '' : ' Ø'),
             ver == null ? 'kein Vergleich' : ver === 0 ? 'gleich' : `${ver > 0 ? '+' : '−'}${Math.abs(ver)} %`,
             ver == null || ver === 0 ? undefined : ver < 0 ? colors.success : colors.danger,
           )}

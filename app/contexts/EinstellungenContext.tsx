@@ -161,10 +161,16 @@ export const EinstellungenProvider = ({ children }: { children: React.ReactNode 
     const horcher = AppState.addEventListener('change', (zustand) => {
       if (zustand === 'active') void holen();
     });
+    // E16-8 (R2/6): bleibt die App dauernd vorn, alle 5 Minuten nachholen —
+    // sonst verpasst sie z. B. eine auf einem anderen Gerät angelegte Ruhezeit.
+    const takt = setInterval(() => {
+      if (AppState.currentState === 'active') void holen();
+    }, 5 * 60 * 1000);
 
     return () => {
       gilt = false;
       horcher.remove();
+      clearInterval(takt);
     };
   }, [supabase, user?.id, darstellungWache]);
 

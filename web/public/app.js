@@ -9224,9 +9224,11 @@ function openBildschirmzeit(ansicht) {
 
   const kindLaden = async () => {
     if (!kind) return;
-    const r = await fetch('/api/bildschirmzeit?kind=' + encodeURIComponent(kind.id));
+    const fuer = kind.id;
+    const r = await fetch('/api/bildschirmzeit?kind=' + encodeURIComponent(fuer));
     const d = r.ok ? await r.json() : null;
-    kindStand = d?.ok ? d : null;
+    // Eine späte Antwort für ein anderes Kind darf den Stand nicht überschreiben (R2/1).
+    if (kind?.id === fuer) kindStand = d?.ok ? d : null;
   };
   const verlaufLaden = async () => {
     const fuer = kind?.id || null;
@@ -9408,7 +9410,7 @@ function openBildschirmzeit(ansicht) {
       `<div class="bzkacheln">` +
       kachel(tage === 1 ? 'Heute' : 'Gesamt', BZ.dauerText(a.gesamt)) +
       (tage > 1 ? kachel('Ø pro Tag', BZ.dauerText(a.schnitt)) : '') +
-      kachel(tage === 1 ? 'Gestern' : 'Zeitraum davor', BZ.dauerText(tage === 1 ? a.vorherGesamt : a.vorherSchnitt) + (tage === 1 ? '' : ' Ø'),
+      kachel(tage === 1 ? 'Gestern' : 'Zeitraum davor', ver == null ? '—' : BZ.dauerText(tage === 1 ? a.vorherGesamt : a.vorherSchnitt) + (tage === 1 ? '' : ' Ø'),
         ver == null ? 'kein Vergleich' : ver === 0 ? 'gleich' : `${ver > 0 ? '+' : '−'}${Math.abs(ver)} %`,
         ver == null || ver === 0 ? '' : ver < 0 ? 'is-gut' : 'is-mehr') +
       `</div>` +
@@ -10308,6 +10310,15 @@ function einstellungenLaden() {
  *
  * Gleiche Regel in app/contexts/EinstellungenContext.tsx (AppState).
  */
+/*
+ * E16-8 (Gegenprüfung R2/6): Ein Tab, der dauernd offen bleibt, holt die
+ * Einstellungen alle 5 Minuten nach — sonst verpasst er z. B. eine auf dem
+ * Handy angelegte Ruhezeit ganz. Gleich in EinstellungenContext.tsx.
+ */
+setInterval(() => {
+  if (document.visibilityState === 'visible' && state.einstellungen) void einstellungenHolen();
+}, 5 * 60 * 1000);
+
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'visible') return;
   if (!state.einstellungen) return; /* noch nie geladen — dann macht es der Start */

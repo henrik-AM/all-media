@@ -1007,7 +1007,7 @@
           ? `Am Wochenende bist du im Schnitt ${dauerText(diff)} länger hier als werktags.`
           : `Werktags bist du im Schnitt ${dauerText(diff)} länger hier als am Wochenende.`);
       }
-      if (imLimit && imLimit.von) saetze.push(`Dein Tageslimit hast du an ${imLimit.gehalten} von ${imLimit.von} Tagen eingehalten.`);
+      if (imLimit && imLimit.von) saetze.push(`Unter deinem heutigen Tageslimit warst du an ${imLimit.gehalten} von ${imLimit.von} Tagen.`);
     }
 
     return {
