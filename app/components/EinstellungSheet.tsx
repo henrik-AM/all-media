@@ -26,7 +26,7 @@ export interface ListenZeile {
    * Protokoll, kein Verlauf. Zeilen ohne onPress bleiben, wie sie waren.
    */
   onPress?: () => void;
-  onLongPress?: () => void;
+  aktion?: { label: string; vorlesen: string; onPress: () => void };
   loeschen?: () => void;
   loescht?: boolean;
   /** Eindeutiger Schlüssel, wenn `text` sich wiederholen kann. */
@@ -133,24 +133,26 @@ export const EinstellungSheet = ({
                 );
               }
               const ecken = [erste && styles.oben, letzte && styles.unten];
-              if (z.loeschen) {
+              if (z.loeschen || z.aktion) {
                 const Inhalt = z.onPress ? Druck : View;
                 return (
                   <View key={z.schluessel} style={[styles.zeile, ...ecken]}>
                     <View style={[styles.kommentar, !letzte && styles.trenner]}>
-                      <Inhalt style={[styles.zeileInnen, styles.kommentarInhalt]} onPress={z.onPress}>
+                      <Inhalt style={[styles.zeileInnen, styles.kommentarInhalt]} onPress={z.onPress}
+                        accessibilityRole={z.onPress ? 'button' : undefined}>
                         <Text style={styles.label}>{z.text}</Text>
                         {!!z.neben && <Text style={styles.neben}>{z.neben}</Text>}
                         {z.onPress && <Ionicons name="chevron-forward" size={16} color={colors.text3} />}
                       </Inhalt>
                       <Druck
-                        style={styles.loeschen}
+                        style={z.aktion ? styles.aktionsKnopf : styles.loeschen}
                         disabled={z.loescht}
                         accessibilityRole="button"
-                        accessibilityLabel={`Kommentar löschen: ${z.text}`}
-                        onPress={z.loeschen}
+                        accessibilityLabel={z.aktion?.vorlesen ?? `Kommentar löschen: ${z.text}`}
+                        onPress={z.aktion?.onPress ?? z.loeschen}
                       >
-                        <Ionicons name="trash-outline" size={20} color={colors.danger} />
+                        {z.aktion ? <Text style={styles.aktionsText}>{z.aktion.label}</Text> :
+                          <Ionicons name="trash-outline" size={20} color={colors.danger} />}
                       </Druck>
                     </View>
                   </View>
@@ -161,8 +163,6 @@ export const EinstellungSheet = ({
                   key={`${i}-${z.schluessel ?? z.text}`}
                   style={({ pressed }) => [styles.zeile, ...ecken, pressed && styles.gedrueckt]}
                   onPress={z.onPress}
-                  onLongPress={z.onLongPress}
-                  accessibilityHint={z.onLongPress ? "Für Optionen gedrückt halten" : undefined}
                   accessibilityRole="button"
                   accessibilityLabel={z.neben ? `${z.text}, ${z.neben}` : z.text}
                 >
@@ -205,6 +205,8 @@ const styles = themenStyles((colors) => ({
   gedrueckt: { backgroundColor: colors.surface3 },
   kommentar: { flexDirection: 'row', alignItems: 'center' },
   kommentarInhalt: { flex: 1, paddingRight: 0 },
+  aktionsKnopf: { minHeight: 48, paddingHorizontal: spacing.md, justifyContent: 'center' },
+  aktionsText: { ...typography.preview, color: colors.brand },
   loeschen: { width: 48, minHeight: 48, justifyContent: 'center', alignItems: 'center' },
   label: { flex: 1, ...typography.body, color: colors.text },
   neben: { ...typography.preview, color: colors.text3, maxWidth: '50%', textAlign: 'right' },

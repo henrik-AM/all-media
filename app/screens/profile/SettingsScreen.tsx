@@ -544,7 +544,6 @@ interface Props {
   chats?: Chat[];
   onOpenChat?: (chat: Chat) => void;
   onArchiv?: (chat: Chat) => void;
-  onChatOptionen?: (chat: Chat) => void;
   /** Oeffnet die Kontoliste zum Umschalten. */
   onSwitchAccount: () => void;
   /**
@@ -575,7 +574,7 @@ interface Props {
   onOpenKachel?: (k: { id: string; kind: string }) => void;
 }
 
-export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, onSprungFertig, onProfilBearbeiten, onBack, pruefSicht, pruefListe, onOpenKachel, chats, onOpenChat, onArchiv, onChatOptionen }: Props) => {
+export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, onSprungFertig, onProfilBearbeiten, onBack, pruefSicht, pruefListe, onOpenKachel, chats, onOpenChat, onArchiv }: Props) => {
   const isDark = useFarbthema();
   const { chats: aktiveChats, archivierteChats, posts: alleBeitraege, users: alleNutzer } = useDaten();
   const alleChats = chats ?? [...aktiveChats, ...archivierteChats];
@@ -630,9 +629,10 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
               onOpenChat?.(c);
             }
           },
-          onLongPress: archivAuswahl || !onChatOptionen ? undefined : () => {
-            setOffen(null);
-            onChatOptionen(c);
+          aktion: archivAuswahl || !onArchiv ? undefined : {
+            label: 'Zurückholen',
+            vorlesen: `${c.name} aus dem Archiv holen`,
+            onPress: () => onArchiv(c),
           },
         })),
       };

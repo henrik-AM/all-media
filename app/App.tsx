@@ -2725,7 +2725,6 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
       <SettingsScreen
         chats={chats}
         onOpenChat={oeffneChat}
-        onChatOptionen={setChatOptionen}
         onArchiv={(chat) => chatUmlegen(chat, 'archiv')}
         onNotice={setNotice}
         onLogout={logout}

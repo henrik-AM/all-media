@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { Image, ScrollView, StyleSheet, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
+import { File } from 'expo-file-system';
+import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { LinearGradient } from 'expo-linear-gradient';
 import {
   MAX_FOTO, MOTIVE, SCHLUESSEL, normalisieren, type ChatHintergrund,
@@ -40,15 +42,26 @@ export function ChatHintergrundSheet({ onClose }: { onClose: () => void }) {
     setBeschaeftigt(true);
     try {
       const auswahl = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ['images'], allowsEditing: true, base64: true, quality: 0.3,
+        mediaTypes: ['images'], allowsEditing: true, quality: 0.9,
       });
       if (auswahl.canceled) return;
-      const bild = auswahl.assets[0]?.base64;
-      if (!bild || bild.length + 'data:image/jpeg;base64,'.length > MAX_FOTO) {
+      const foto = auswahl.assets[0];
+      const kontext = ImageManipulator.manipulate(foto.uri);
+      const faktor = Math.min(1, 720 / Math.max(foto.width, foto.height));
+      kontext.resize({
+        width: Math.max(1, Math.round(foto.width * faktor)),
+        height: Math.max(1, Math.round(foto.height * faktor)),
+      });
+      const bild = await kontext.renderAsync();
+      const komprimiert = await bild.saveAsync({ format: SaveFormat.JPEG, compress: 0.55, base64: true });
+      const datei = new File(komprimiert.uri);
+      if (datei.exists) datei.delete();
+      const uri = 'data:image/jpeg;base64,' + (komprimiert.base64 || '');
+      if (!komprimiert.base64 || uri.length > MAX_FOTO) {
         setFehler('Dieses Foto ist zu groß. Wähle einen kleineren Ausschnitt oder ein anderes Foto.');
         return;
       }
-      setEntwurf((alt) => ({ ...alt, motiv: 'Foto', foto: 'data:image/jpeg;base64,' + bild }));
+      setEntwurf((alt) => ({ ...alt, motiv: 'Foto', foto: uri }));
     } catch {
       setFehler('Das Foto konnte nicht geöffnet werden.');
     } finally {
