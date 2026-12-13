@@ -179,13 +179,19 @@ async function main() {
     });
     console.log(`${anzahl} von ${anzahl} Prüfungen bestanden.`);
   } finally {
-    await browser.close();
-    if (drittesKonto) await daten(verwaltung.auth.admin.deleteUser(drittesKonto));
-    if (folgeAngelegt) await daten(folgeFiltern(a.from('follows').delete()));
-    for (const [index, [tabelle, , feld, werte]] of bestand.entries()) {
-      await daten(a.from(tabelle).delete().eq('user_id', id).in(feld, werte));
-      if (vorher[index].length) await daten(a.from(tabelle).insert(vorher[index]));
+    const ergebnisse = await Promise.allSettled([
+      browser.close(),
+      folgeAngelegt && daten(folgeFiltern(a.from('follows').delete())),
+      ...bestand.map(async ([tabelle, , feld, werte], index) => {
+        await daten(a.from(tabelle).delete().eq('user_id', id).in(feld, werte));
+        if (vorher[index].length) await daten(a.from(tabelle).insert(vorher[index]));
+      }),
+    ]);
+    if (drittesKonto) {
+      ergebnisse.push(...await Promise.allSettled([daten(verwaltung.auth.admin.deleteUser(drittesKonto))]));
     }
+    const fehler = ergebnisse.filter((ergebnis) => ergebnis.status === 'rejected').map((ergebnis) => ergebnis.reason);
+    if (fehler.length) throw new AggregateError(fehler, 'Prüfbestand konnte nicht vollständig bereinigt werden');
   }
 }
 
