@@ -10814,7 +10814,7 @@ document.addEventListener(
     const sec = SETTINGS.find((x) => x.id === i.dataset.erklaerungAbschnitt);
     const punkt = (sec ? sec.items : SETTINGS.flatMap((x) => x.items)).find((it) => it.label === i.dataset.erklaerung && it.erklaerung);
     if (!punkt) return;
-    openSheet(punkt.label, `<div class="sheet__body"><div class="sheet__hint einst-erklaerung" data-testid="einst-erklaerung" data-erklaerung-text>${esc(punkt.erklaerung)}</div></div>`, () => {}, { schliessen: true });
+    openSheet(punkt.label, `<div class="sheet__body"><div class="sheet__hint einst-erklaerung" data-testid="einst-erklaerung" data-erklaerung-text>${esc(punkt.erklaerung)}</div></div>`, () => {}, { schliessen: true, oberthema: sec?.title });
   },
   true
 );
@@ -10917,7 +10917,7 @@ function openSichtbarkeit(punkt) {
              const gewaehlt = einstellung(punkt) === wahl;
              return `<button class="einst-wahl__zeile${gewaehlt ? ' is-active' : ''}" role="radio"
                aria-checked="${gewaehlt}" data-nutzerstatus="${esc(wahl)}">
-               <span class="einst-wahl__label">${esc(wahl)}</span>
+               <span class="einst-wahl__text"><span class="einst-wahl__label">${esc(wahl)}</span></span>
                <span class="einst-wahl__kreis" aria-hidden="true"></span>
              </button>`;
            }).join('')}</div>` : ''}
@@ -13183,7 +13183,7 @@ function renderSettings() {
       const gesperrt = it.toggle === 'theme' && themeSpeichert;
       return `<div class="item einst-zeile">
         <span class="item__icon">${ICONS[it.icon]}</span>
-        <span class="item__label">${esc(it.label)}${it.erklaerung ? `<button class="einst-info" data-erklaerung="${esc(it.label)}" aria-label="Was bedeutet ${esc(it.label)}?">${ICONS.info}</button>` : ''}</span>
+        <span class="item__label">${esc(it.label)}${it.erklaerung ? `<button class="einst-info" data-erklaerung="${esc(it.label)}" data-erklaerung-abschnitt="${esc(sektionId)}" aria-label="Was bedeutet ${esc(it.label)}?">${ICONS.info}</button>` : ''}</span>
         <button class="switch ${on ? 'is-on' : ''} ${it.toggle === 'bildschirmsperre' ? 'is-nurapp' : ''}" data-toggle="${it.toggle}" aria-label="${esc(it.label)}${it.toggle === 'bildschirmsperre' ? ' (nur in der App einstellbar)' : ''}" role="switch" aria-checked="${on}" ${it.toggle === 'bildschirmsperre' ? 'aria-disabled="true"' : ''} ${gesperrt ? 'disabled' : ''}><span class="switch__knob"></span></button>
       </div>`;
     }
