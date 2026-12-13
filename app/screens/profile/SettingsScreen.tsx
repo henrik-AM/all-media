@@ -1524,7 +1524,7 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
       {folgeanfragenOffen && <FolgeanfragenSheet onClose={() => setFolgeanfragenOffen(false)} />}
       {medienBlatt === 'autodownload' && <AutoDownloadSheet onClose={() => setMedienBlatt(null)} />}
       {medienBlatt === 'medienqualitaet' && <MedienqualitaetSheet onClose={() => setMedienBlatt(null)} />}
-      {medienBlatt === 'speicher' && <SpeicherSheet onClose={() => setMedienBlatt(null)} onNotice={onNotice} />}
+      {medienBlatt === 'speicher' && <SpeicherSheet onClose={() => setMedienBlatt(null)} />}
       {erklaerung && (
         <EinstellungSheet titel={erklaerung.titel} info={erklaerung.text} onClose={() => setErklaerung(null)} />
       )}

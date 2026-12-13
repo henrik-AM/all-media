@@ -79,8 +79,17 @@ function cacheLeeren(): number {
 
 const ARTEN_TEXT: Record<'foto' | 'video' | 'ton', string> = { foto: 'Fotos', video: 'Videos', ton: 'Sprachaufnahmen' };
 
-export const SpeicherSheet = ({ onClose, onNotice }: { onClose: () => void; onNotice: (text: string) => void }) => {
+export const SpeicherSheet = ({ onClose }: { onClose: () => void }) => {
   useFarbthema();
+  // Meldungen stehen im Blatt: SheetRahmen ist ein eigenes Modal, der Toast aus
+  // App.tsx läge darunter und bliebe unsichtbar (Simulator 13.12.2026).
+  const [meldung, setMeldung] = useState('');
+  const onNotice = setMeldung;
+  useEffect(() => {
+    if (!meldung) return;
+    const t = setTimeout(() => setMeldung(''), 4000);
+    return () => clearTimeout(t);
+  }, [meldung]);
   const { supabase } = useSupabase();
   const { chats, communityChats, users } = useDaten();
   const [daten, setDaten] = useState<Uebersicht | null>(null);
@@ -186,7 +195,13 @@ export const SpeicherSheet = ({ onClose, onNotice }: { onClose: () => void; onNo
   };
 
   return (
-    <SheetRahmen visible title="Speicher verwalten" onClose={onClose} hoch>
+    <SheetRahmen
+      visible
+      title="Speicher verwalten"
+      onClose={onClose}
+      hoch
+      fuss={meldung ? <Text style={styles.meldung} accessibilityLiveRegion="polite" testID="speicher-meldung">{meldung}</Text> : undefined}
+    >
       <ScrollView contentContainerStyle={styles.inhalt} testID="speicher-blatt">
         <Gruppentitel>Auf diesem Gerät</Gruppentitel>
         <Karte>
@@ -354,6 +369,7 @@ export const SpeicherSheet = ({ onClose, onNotice }: { onClose: () => void; onNo
 };
 
 const styles = themenStyles((farben) => ({
+  meldung: { ...typography.body, color: farben.text, textAlign: 'center' },
   inhalt: { paddingBottom: spacing.xl },
   zeile: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: 11, minHeight: 48 },
   text: { flex: 1, minWidth: 0 },
