@@ -151,6 +151,25 @@ create trigger folgen_annahme_vermerken after update of angenommen on public.fol
   for each row when (new.angenommen and not old.angenommen)
   execute function intern.folgen_annahme_vermerken();
 
+-- Follower-Daten erhalten bei regulären Schreibzugriffen die Serverzeit.
+create or replace function intern.folgen_zeit_fest()
+returns trigger language plpgsql set search_path = '' as $$
+begin
+  if current_user = 'authenticated' then
+    if tg_op = 'INSERT' then
+      new.created_at = now();
+    elsif new.created_at is distinct from old.created_at then
+      raise exception 'Das Startdatum der Folge ist fest.' using errcode = '42501';
+    end if;
+  end if;
+  return new;
+end $$;
+revoke execute on function intern.folgen_zeit_fest() from public, anon, authenticated;
+
+drop trigger if exists folgen_zeit_fest on public.follows;
+create trigger folgen_zeit_fest before insert or update of created_at on public.follows
+  for each row execute function intern.folgen_zeit_fest();
+
 create or replace function public.meine_inhalts_insights()
 returns jsonb language sql stable security definer set search_path = '' as $$
   with konto as (
@@ -184,6 +203,7 @@ returns jsonb language sql stable security definer set search_path = '' as $$
     where b.moderiert_am is null
   )
   select jsonb_build_object(
+    'messbeginn', (select (seit at time zone 'UTC')::date from public.konto_analysen_start where id),
     'tage', (
       select jsonb_agg(jsonb_build_object('tag', t.tag, 'aufrufe', coalesce(a.anzahl, 0),
         'follower', coalesce(f.anzahl, 0), 'sichtungen', coalesce(s.anzahl, 0)) order by t.tag)

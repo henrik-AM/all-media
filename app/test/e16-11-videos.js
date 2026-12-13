@@ -35,6 +35,14 @@ async function lesen(anfrage) {
   return data;
 }
 
+async function privatSetzen(db, id, privat) {
+  if (!privat) {
+    const anfragen = await lesen(db.from('follows').select('follower_id').eq('followee_id', id).eq('angenommen', false).limit(1));
+    assert.equal(anfragen.length, 0, 'Das Partnerkonto hat offene Folgeanfragen');
+  }
+  await lesen(db.from('profiles').update({ privat }).eq('id', id));
+}
+
 async function bild(page, name) {
   await page.screenshot({ path: path.join(ziel, name + '.png'), animations: 'disabled' });
 }
@@ -57,7 +65,7 @@ async function main() {
     A = await client(kontenpaar.pruef, PRUEFKONTO_PASS);
     B = await client(kontenpaar.partner, TESTKONTO_PASS);
     privatVorher = (await lesen(B.from('profiles').select('privat').eq('id', b).single())).privat;
-    await lesen(B.from('profiles').update({ privat: false }).eq('id', b));
+    await privatSetzen(B, b, false);
 
     const punkt = (label) => page.locator(`[data-setting="${label}"]`).first();
     const sheet = () => page.locator('.sheet').last();
@@ -87,7 +95,10 @@ async function main() {
     }, { pfad, body });
 
     await lesen(A.from('follows').delete().eq('follower_id', a).eq('followee_id', b));
-    await lesen(A.from('follows').insert({ follower_id: a, followee_id: b }));
+    const folge = await lesen(A.from('follows').insert({
+      follower_id: a, followee_id: b, created_at: '2000-01-01T00:00:00Z',
+    }).select('created_at').single());
+    assert.ok(Date.parse(folge.created_at) > Date.now() - 60000, 'Folgen verwendet die Serverzeit');
     await lesen(B.from('profile_views').insert({ profile_id: a, viewer_id: b }));
     eigenerBeitrag = (await lesen(A.from('posts').insert({ user_id: a, kind: 'post', description: 'E16-11 gemessener Inhalt' }).select('id').single())).id;
     await lesen(B.rpc('impression_vermerken', { beitrag: eigenerBeitrag, dauer: 2500, herkunft: 'feed' }));
@@ -104,6 +115,15 @@ async function main() {
       assert.equal(await inhalte.locator('strong').innerText(), '1');
       await sheet().getByRole('button', { name: '30 Tage', exact: true }).click();
       assert.equal(await messwert.locator('[data-insights-tag]').count(), 30);
+      const stand = (await api('/api/inhalts-insights')).insights;
+      if (stand.messbeginn > stand.tage[0].tag) {
+        await inhalte.getByText('Für den Vergleich fehlen Messdaten.').waitFor();
+        const fehlend = inhalte.locator('[data-insights-wert=""]').first();
+        if (await fehlend.count()) {
+          await fehlend.click();
+          assert.match(await inhalte.locator('output').innerText(), /Keine Messdaten/);
+        }
+      }
       await messwert.locator('[data-insights-tag]').last().click();
       assert.match(await messwert.locator('output').innerText(), /· [1-9]/);
       await bild(page, '01-insights');
@@ -164,11 +184,11 @@ async function main() {
       await feedGlocke.click();
       await page.locator(`#post-${mit} [data-paction="notify"].is-on`).waitFor();
       assert.equal((await api('/api/profilglocken')).ids.includes(b), true);
-      await lesen(B.from('profiles').update({ privat: true }).eq('id', b));
+      await privatSetzen(B, b, true);
       await page.locator('[data-area="settings"]').click();
       await punkt('Mit Glocke markierte Profile').click();
       await sheet().getByText('Pausiert, bis du dem privaten Profil folgst').waitFor();
-      await lesen(B.from('profiles').update({ privat: false }).eq('id', b));
+      await privatSetzen(B, b, false);
       await sheet().locator(`[data-profil-aktion="${b}"]`).click();
       await sheet().locator(`[data-profil-aktion="${b}"]`).waitFor({ state: 'detached' });
       await schliessen();
@@ -216,7 +236,10 @@ async function main() {
   } finally {
     if (A && eigenerBeitrag) await lesen(A.from('posts').delete().eq('user_id', a).eq('id', eigenerBeitrag));
     if (A) await lesen(A.from('user_settings').delete().eq('user_id', a).eq('schluessel', 'vg:' + b));
-    if (B && typeof privatVorher === 'boolean') await lesen(B.from('profiles').update({ privat: privatVorher }).eq('id', b));
+    if (B && typeof privatVorher === 'boolean') {
+      const aktuell = await lesen(B.from('profiles').select('privat').eq('id', b).single());
+      if (aktuell.privat !== privatVorher) await privatSetzen(B, b, privatVorher);
+    }
     if (B && posts.length) await lesen(B.from('posts').delete().eq('user_id', b).in('id', posts));
     await browser.close();
     console.log(`E16-11 Website: ${pruefungen}/8`);

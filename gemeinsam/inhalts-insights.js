@@ -15,15 +15,21 @@
     const akt = daten.tage.slice(-n);
     const davor = daten.tage.slice(-2 * n, -n);
     return messwerte.map(({ id, titel, hinweis }) => {
-      const gesamt = akt.reduce((summe, tag) => summe + tag[id], 0);
-      const vergleich = davor.reduce((summe, tag) => summe + tag[id], 0);
-      const spitze = Math.max(1, ...akt.map((tag) => tag[id]));
+      const beginnt = id === 'sichtungen' ? daten.messbeginn : null;
+      const anzahl = (tag) => id !== 'sichtungen' || (beginnt && tag.tag >= beginnt) ? tag[id] : null;
+      const summe = (werte) => werte.reduce((gesamt, wert) => gesamt + (wert ?? 0), 0);
+      const aktuell = akt.map(anzahl);
+      const vorher = davor.map(anzahl);
+      const gesamt = aktuell.some((wert) => wert !== null) ? summe(aktuell) : null;
+      const vergleich = vorher.length === n && vorher.every((wert) => wert !== null) ? summe(vorher) : null;
+      const spitze = Math.max(1, ...aktuell.filter((wert) => wert !== null));
       return {
         id, titel, hinweis, gesamt, vergleich,
-        tage: akt.map((tag) => ({
+        messbeginn: beginnt ? beginnt.split('-').reverse().join('.') : null,
+        tage: akt.map((tag, i) => ({
           datum: tag.tag.slice(8, 10) + '.' + tag.tag.slice(5, 7) + '.',
-          anzahl: tag[id],
-          anteil: tag[id] / spitze,
+          anzahl: aktuell[i],
+          anteil: (aktuell[i] ?? 0) / spitze,
         })),
       };
     });

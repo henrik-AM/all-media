@@ -522,7 +522,7 @@ export const VideoFeedScreen = ({
                 onPress={() => toggleNotify(item)}
                 hitSlop={6}
                 accessibilityRole="button"
-                accessibilityLabel={item.notify ? 'Benachrichtigungen aus' : 'Benachrichtigungen an'}
+                accessibilityLabel={item.notify ? 'Profilglocke deaktivieren' : 'Profilglocke aktivieren'}
               >
                 <Glocke an={!!item.notify} farbeAus={colors.white} />
               </Druck>

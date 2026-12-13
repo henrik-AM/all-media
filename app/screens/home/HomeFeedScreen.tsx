@@ -328,7 +328,7 @@ export const HomeFeedScreen = ({
                 onPress={() => toggleNotify(item)}
                 hitSlop={6}
                 accessibilityRole="button"
-                accessibilityLabel={item.notify ? 'Benachrichtigungen aus' : 'Benachrichtigungen an'}
+                accessibilityLabel={item.notify ? 'Profilglocke deaktivieren' : 'Profilglocke aktivieren'}
               >
                 <Glocke an={!!item.notify} grund={colors.surface} />
               </Druck>

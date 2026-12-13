@@ -6716,7 +6716,7 @@ function postCard(p) {
           istEigen(p.userId)
             ? ''
             : `<button class="post__bell ${p.notify ? 'is-on' : ''}" data-paction="notify" data-pid="${p.id}" aria-label="${
-                p.notify ? 'Benachrichtigungen aus' : 'Benachrichtigungen an'
+                p.notify ? 'Profilglocke deaktivieren' : 'Profilglocke aktivieren'
               }">
                 ${p.notify ? ICONS.bell : ICONS.bellOff}
               </button>`
@@ -7137,7 +7137,7 @@ function videoSlide(v) {
                   Folgen.knopfText(folgeReel)
                 }</button>
                 <button class="slide__bell ${v.notify ? 'is-on' : ''}" data-vaction="notify" data-vid="${v.id}" aria-label="${
-                  v.notify ? 'Benachrichtigungen aus' : 'Benachrichtigungen an'
+                  v.notify ? 'Profilglocke deaktivieren' : 'Profilglocke aktivieren'
                 }">${v.notify ? ICONS.bell : ICONS.bellOff}</button>`
           }
         </div>
@@ -11650,15 +11650,15 @@ function openInhaltsInsights(titel) {
         ${InhaltsInsights.auswerten(daten, zeitraum).map((wert) => `
           <section class="einst-insights__karte">
             <h3>${esc(wert.titel)}</h3>
-            <strong class="einst-insights__zahl">${zahl(wert.gesamt)}</strong>
-            <p>Vorherige ${zeitraum} Tage: ${zahl(wert.vergleich)}</p>
+            <strong class="einst-insights__zahl">${wert.gesamt === null ? '—' : zahl(wert.gesamt)}</strong>
+            <p>${wert.vergleich === null ? 'Für den Vergleich fehlen Messdaten.' : `Vorherige ${zeitraum} Tage: ${zahl(wert.vergleich)}`}</p>
             <div class="einst-insights__verlauf">
-              ${wert.tage.map((tag) => `<button class="einst-insights__tag" data-insights-tag="${esc(tag.datum)}" data-insights-wert="${tag.anzahl}"
-                aria-label="${esc(`${tag.datum} ${tag.anzahl} ${wert.titel}`)}"><span style="height:${tag.anzahl ? Math.max(4, Math.round(68 * tag.anteil)) : 2}px"></span></button>`).join('')}
+              ${wert.tage.map((tag) => `<button class="einst-insights__tag${tag.anzahl === null ? ' is-ungemessen' : ''}" data-insights-tag="${esc(tag.datum)}" data-insights-wert="${tag.anzahl ?? ''}"
+                aria-label="${esc(`${tag.datum} ${tag.anzahl === null ? 'Keine Messdaten' : `${tag.anzahl} ${wert.titel}`}`)}"><span style="height:${tag.anzahl ? Math.max(4, Math.round(68 * tag.anteil)) : 2}px"></span></button>`).join('')}
             </div>
             <div class="einst-insights__achse"><span>${esc(wert.tage.at(0)?.datum || '')}</span><span>${esc(wert.tage.at(-1)?.datum || '')}</span></div>
             <output class="einst-insights__detail"></output>
-            <p>${esc(wert.hinweis)}</p>
+            <p>${esc(wert.hinweis)}${wert.messbeginn ? ` Erfasst seit ${esc(wert.messbeginn)}.` : ''}</p>
           </section>`).join('')}
         <section class="einst-insights__karte">
           <h3>Übersicht</h3>
@@ -11691,7 +11691,7 @@ function openInhaltsInsights(titel) {
         body.querySelector(`[data-insights-zeit="${zeitraum}"]`)?.focus();
       } else if (tag) {
         const detail = tag.closest('section').querySelector('output');
-        detail.textContent = `${tag.dataset.insightsTag} · ${zahl(tag.dataset.insightsWert)}`;
+        detail.textContent = `${tag.dataset.insightsTag} · ${tag.dataset.insightsWert === '' ? 'Keine Messdaten' : zahl(tag.dataset.insightsWert)}`;
       } else if (e.target.closest('[data-insights-neu]')) {
         void laden();
       }

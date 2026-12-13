@@ -6037,6 +6037,7 @@ button.item.einst-zeile[data-speicher-chat] { width: 100%; text-align: left; }
 .einst-insights__verlauf { display: flex; gap: 2px; min-height: 72px; }
 .einst-insights__tag { flex: 1; min-width: 0; padding: 0; border: 0; background: transparent; display: flex; align-items: flex-end; }
 .einst-insights__tag span { width: 100%; background: var(--brand); border-radius: 2px; }
+.einst-insights__tag.is-ungemessen span { background: var(--border); }
 .einst-insights__tag:hover span, .einst-insights__tag:focus-visible span { opacity: .65; }
 .einst-insights__achse { display: flex; justify-content: space-between; }
 .einst-insights__detail:empty { display: none; }

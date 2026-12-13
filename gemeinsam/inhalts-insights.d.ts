@@ -1,4 +1,5 @@
 export interface InhaltsInsights {
+  messbeginn: string | null;
   tage: { tag: string; aufrufe: number; follower: number; sichtungen: number }[];
   besucher30: number;
   follower: number;
@@ -12,7 +13,8 @@ export function auswerten(daten: InhaltsInsights, zeitraum: InsightsZeitraum): A
   id: 'aufrufe' | 'follower' | 'sichtungen';
   titel: string;
   hinweis: string;
-  gesamt: number;
-  vergleich: number;
-  tage: { datum: string; anzahl: number; anteil: number }[];
+  gesamt: number | null;
+  vergleich: number | null;
+  messbeginn: string | null;
+  tage: { datum: string; anzahl: number | null; anteil: number }[];
 }>;
