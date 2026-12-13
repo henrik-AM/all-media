@@ -51,10 +51,13 @@ async function main() {
   const b = kontenpaar.partnerId;
   let A;
   let B;
+  let privatVorher;
   try {
     await vorbereiten(page, basis);
     A = await client(kontenpaar.pruef, PRUEFKONTO_PASS);
     B = await client(kontenpaar.partner, TESTKONTO_PASS);
+    privatVorher = (await lesen(B.from('profiles').select('privat').eq('id', b).single())).privat;
+    await lesen(B.from('profiles').update({ privat: false }).eq('id', b));
 
     const punkt = (label) => page.locator(`[data-setting="${label}"]`).first();
     const sheet = () => page.locator('.sheet').last();
@@ -161,8 +164,11 @@ async function main() {
       await feedGlocke.click();
       await page.locator(`#post-${mit} [data-paction="notify"].is-on`).waitFor();
       assert.equal((await api('/api/profilglocken')).ids.includes(b), true);
+      await lesen(B.from('profiles').update({ privat: true }).eq('id', b));
       await page.locator('[data-area="settings"]').click();
       await punkt('Mit Glocke markierte Profile').click();
+      await sheet().getByText('Pausiert, bis du dem privaten Profil folgst').waitFor();
+      await lesen(B.from('profiles').update({ privat: false }).eq('id', b));
       await sheet().locator(`[data-profil-aktion="${b}"]`).click();
       await sheet().locator(`[data-profil-aktion="${b}"]`).waitFor({ state: 'detached' });
       await schliessen();
@@ -210,6 +216,7 @@ async function main() {
   } finally {
     if (A && eigenerBeitrag) await lesen(A.from('posts').delete().eq('user_id', a).eq('id', eigenerBeitrag));
     if (A) await lesen(A.from('user_settings').delete().eq('user_id', a).eq('schluessel', 'vg:' + b));
+    if (B && typeof privatVorher === 'boolean') await lesen(B.from('profiles').update({ privat: privatVorher }).eq('id', b));
     if (B && posts.length) await lesen(B.from('posts').delete().eq('user_id', b).in('id', posts));
     await browser.close();
     console.log(`E16-11 Website: ${pruefungen}/8`);
