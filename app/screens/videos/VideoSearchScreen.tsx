@@ -104,7 +104,7 @@ export const VideoSearchScreen = ({ onOpenProfile, onOpenExplorer, onOpenEintrag
   // Eigene Aufnahmen sollen auch ueber die Suche zu finden sein.
   const { clips, eigeneBeitraege, eigeneVideos, folgtPerson } = useProfil();
   const { supabase } = useSupabase();
-  const { ichId } = useDaten();
+  const { ichId, neuLaden } = useDaten();
   const [glocken, setGlocken] = useState<string[] | null>(null);
   const [glockenFehler, setGlockenFehler] = useState('');
   const [glockenAbruf, setGlockenAbruf] = useState(0);
@@ -130,6 +130,7 @@ export const VideoSearchScreen = ({ onOpenProfile, onOpenExplorer, onOpenEintrag
     try {
       await Profilglocke.setzen(supabase, ichId, id, an);
       setGlocken((stand) => an ? [...(stand ?? []), id] : stand?.filter((ziel) => ziel !== id) ?? []);
+      void neuLaden();
     } catch {
       setGlockenFehler('Die Glocke konnte nicht geändert werden.');
     } finally {
@@ -292,7 +293,9 @@ export const VideoSearchScreen = ({ onOpenProfile, onOpenExplorer, onOpenEintrag
           {result.people.length > 0 && (
             <Section title="Profile" onTitlePress={profilZurueck ? undefined : () => onOpenExplorer({ art: 'profile', wert: '', suche: query })}>
               {result.people.map((u) => {
-                const label = glocken?.includes(u.id) ? 'Glocke deaktivieren' : 'Glocke aktivieren';
+                const an = glocken?.includes(u.id);
+                const label = an ? 'Glocke deaktivieren' : 'Glocke aktivieren';
+                const brauchtFolge = u.privat && !folgtPerson(u.id);
                 return (
                   <View key={u.id} style={styles.profilTreffer}>
                     <Druck style={styles.profilTrefferName} onPress={() => onOpenProfile(u.id)}>
@@ -302,7 +305,10 @@ export const VideoSearchScreen = ({ onOpenProfile, onOpenExplorer, onOpenEintrag
                         <Text style={styles.rowSub}>{u.handle}</Text>
                       </View>
                     </Druck>
-                    {profilglockenSuchen && glocken && (
+                    {profilglockenSuchen && glocken && brauchtFolge && !an && (
+                      <Text style={styles.rowSub}>Mitteilungen nach angenommener Folge</Text>
+                    )}
+                    {profilglockenSuchen && glocken && (!brauchtFolge || an) && (
                       <Druck style={styles.glocke} accessibilityRole="button"
                         accessibilityLabel={`${label}: ${u.name}`} onPress={() => void glockeUmschalten(u.id)}>
                         <Text style={styles.glockeText}>{label}</Text>

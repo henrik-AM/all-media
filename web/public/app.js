@@ -3240,6 +3240,14 @@ function folgeZustandVon(id, rueckfall) {
   return rueckfall || 'folgen';
 }
 
+function profilglockeMerken(id, an) {
+  for (const liste of [state.posts, state.videos, state.clips]) {
+    for (const beitrag of liste || []) {
+      if (beitrag.userId === id) beitrag.notify = an;
+    }
+  }
+}
+
 function folgeMerken(id, zustand) {
   state.gefolgt = { ...(state.gefolgt || {}), [id]: zustand === 'gefolgt' };
   state.angefragt = { ...(state.angefragt || {}) };
@@ -6617,7 +6625,10 @@ function renderHomeFeed() {
       if (paction === 'follow') {
         toast(Folgen.meldung(updated.folgeVorher || 'folgen', updated.folgeZustand || (updated.following ? 'gefolgt' : 'folgen'), user(updated.userId)?.name));
       }
-      if (paction === 'notify') toast(updated.notify ? 'Benachrichtigungen an' : 'Benachrichtigungen aus');
+      if (paction === 'notify') {
+        profilglockeMerken(updated.userId, updated.notify);
+        toast(updated.notify ? 'Profilglocke an' : 'Profilglocke aus');
+      }
 
       if (lauf !== renderLauf) return;
 
@@ -6929,7 +6940,10 @@ function renderVideoFeed() {
 
       if (vaction === 'repost') toast(updated.reposted ? 'Repostet' : 'Repost zurückgenommen');
       if (vaction === 'save') toast(updated.saved ? 'Gespeichert' : 'Nicht mehr gespeichert');
-      if (vaction === 'notify') toast(updated.notify ? 'Benachrichtigungen an' : 'Benachrichtigungen aus');
+      if (vaction === 'notify') {
+        profilglockeMerken(updated.userId, updated.notify);
+        toast(updated.notify ? 'Profilglocke an' : 'Profilglocke aus');
+      }
 
       if (lauf !== renderLauf) return;
 
@@ -11651,7 +11665,7 @@ function openInhaltsInsights(titel) {
           <p>Verschiedene Besucher · 30 Tage: ${zahl(daten.besucher30)}</p>
           <p>Aktuelle Follower: ${zahl(daten.follower)}</p>
           <p>Eigene Beiträge und Videos: ${zahl(daten.beitraege)}</p>
-          <p>Aufrufe deiner Inhalte insgesamt: ${zahl(daten.aufrufe)}</p>
+          <p>Aufrufe laut Inhaltszählern insgesamt: ${zahl(daten.aufrufe)}</p>
         </section>
         <p>Tagesgrenzen in UTC. Der aktuelle Tag läuft.</p>`;
     };
@@ -11874,7 +11888,8 @@ async function profilglockenListeLaden(liste, close) {
   }
   const zeilen = stand.ids.map((id) => ({
     text: stand.personen[id]?.name || 'Profil',
-    neben: stand.personen[id]?.handle,
+    neben: stand.personen[id]?.privat && folgeZustandVon(id) !== 'gefolgt'
+      ? 'Pausiert, bis du dem privaten Profil folgst' : stand.personen[id]?.handle,
     profilId: id,
     profilAktion: 'Glocke deaktivieren',
   }));
@@ -11898,6 +11913,7 @@ function listenZeilenBinden(sheet, close) {
             liste.querySelector('[data-glocke-fehler]').textContent = 'Die Glocke konnte nicht deaktiviert werden.';
             return;
           }
+          profilglockeMerken(id, false);
           await profilglockenListeLaden(liste, close);
         } else {
           if (folgeZustandVon(id) === 'gefolgt') await folgenSenden(id, undefined, true);
@@ -15524,6 +15540,9 @@ function renderHashtagExplorer(tag) {
  * die Beschraenkung auf den Suchbegriff.
  */
 function renderProfileExplorer() {
+  const eingabeVorher = main.querySelector('#einstProfilSuche');
+  const fokussiert = eingabeVorher && document.activeElement === eingabeVorher;
+  const auswahl = fokussiert ? [eingabeVorher.selectionStart, eingabeVorher.selectionEnd] : null;
   const suche = state.einstProfilSuche;
   const glocke = suche?.liste === 'glocke';
   if (glocke && !suche.glocken && !suche.laden && !suche.fehler) {
@@ -15553,7 +15572,8 @@ function renderProfileExplorer() {
             ${mitStoryRing(u.id, `<span class="avatar avatar--44" style="background:${farbe(u.color)}">${esc(u.initials)}</span>`)}
             <span class="exp__text"><strong>${esc(u.name)}</strong><small>${esc(u.handle)}</small></span>
           </button>
-          ${glocke && suche.glocken ? `<button class="prof__btn" data-suchglocke="${esc(u.id)}"
+          ${glocke && suche.glocken && u.privat && folgeZustandVon(u.id) !== 'gefolgt' && !suche.glocken.has(u.id) ? '<small>Mitteilungen nach angenommener Folge</small>' : ''}
+          ${glocke && suche.glocken && (!u.privat || folgeZustandVon(u.id) === 'gefolgt' || suche.glocken.has(u.id)) ? `<button class="prof__btn" data-suchglocke="${esc(u.id)}"
             aria-label="${suche.glocken.has(u.id) ? 'Glocke deaktivieren' : 'Glocke aktivieren'}: ${esc(u.name)}">
             ${suche.glocken.has(u.id) ? 'Glocke deaktivieren' : 'Glocke aktivieren'}
           </button>` : ''}
@@ -15562,11 +15582,15 @@ function renderProfileExplorer() {
         .join('')}</div>
       ${leute.length ? '' : '<div class="empty__text">Keine Profile gefunden.</div>'}
     </div>`;
-  main.querySelector('#einstProfilSuche')?.addEventListener('input', (e) => {
-    state.videoSearchQuery = e.target.value;
+  const eingabe = main.querySelector('#einstProfilSuche');
+  eingabe?.addEventListener('input', () => {
+    state.videoSearchQuery = eingabe.value;
     renderProfileExplorer();
-    main.querySelector('#einstProfilSuche')?.focus();
   });
+  if (eingabe && auswahl) {
+    eingabe.focus();
+    eingabe.setSelectionRange(...auswahl);
+  }
   main.querySelector('[data-glocke-suche-neu]')?.addEventListener('click', () => {
     suche.fehler = false;
     renderProfileExplorer();
@@ -15585,6 +15609,7 @@ function renderProfileExplorer() {
         main.querySelector('[data-glocke-suche-fehler]').textContent = 'Die Glocke konnte nicht geändert werden.';
         return;
       }
+      profilglockeMerken(id, an);
       if (an) suche.glocken.add(id);
       else suche.glocken.delete(id);
       renderProfileExplorer();

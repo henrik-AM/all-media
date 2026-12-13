@@ -6,7 +6,8 @@
 
   const messwerte = [
     { id: 'aufrufe', titel: 'Profilaufrufe', hinweis: 'Jeder erfasste Aufruf deines Profils, auch durch dieselbe Person.' },
-    { id: 'follower', titel: 'Neue Follower', hinweis: 'Bestehende angenommene Folgen nach dem Datum, an dem sie begonnen wurden.' },
+    { id: 'sichtungen', titel: 'Inhaltsaufrufe', hinweis: 'Ein erfasster Aufruf pro Konto, Inhalt und Tag, ab einer Sekunde Sichtzeit.' },
+    { id: 'follower', titel: 'Neue Follower', hinweis: 'Bestehende Folgen zählen ab dem Start beziehungsweise ab Annahme. Bei älteren Folgeanfragen gilt das Startdatum.' },
   ];
 
   function auswerten(daten, zeitraum) {

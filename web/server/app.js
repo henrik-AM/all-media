@@ -2640,7 +2640,7 @@ async function inhaltsAktion(req) {
     like: () => syncHandlers.handleLikeContent(req.db, req.nutzerId, id),
     save: () => syncHandlers.handleSaveContent(req.db, req.nutzerId, id),
     repost: () => syncHandlers.handleRepostContent(req.db, req.nutzerId, id),
-    notify: () => syncHandlers.handleNotifyPost(req.db, req.nutzerId, id),
+    notify: () => syncHandlers.handleNotifyPost(req.db, req.nutzerId, id, req.body?.an),
     share: () => syncHandlers.handleShareContent(req.db, req.nutzerId, id, req.body?.empfaenger || []),
     follow: async () => {
       const autor = vorher.userId === 'me' ? req.nutzerId : vorher.userId;

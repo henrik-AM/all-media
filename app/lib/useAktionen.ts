@@ -42,7 +42,7 @@ export interface Aktionen {
   dislike: (beitragId: string, zurueck: Rueckweg) => Promise<void>;
   speichern: (beitragId: string, zurueck: Rueckweg) => Promise<void>;
   repost: (beitragId: string, zurueck: Rueckweg) => Promise<void>;
-  hinweis: (beitragId: string, zurueck: Rueckweg) => Promise<void>;
+  hinweis: (beitragId: string, an: boolean) => Promise<boolean | null>;
   folgen: (userId: string, zurueck: Rueckweg) => Promise<void>;
   kommentarLike: (kommentarId: string, zurueck: Rueckweg) => Promise<void>;
   storyGesehen: (storyId: string, zurueck: Rueckweg) => Promise<void>;
@@ -430,8 +430,7 @@ export function useAktionen(melden?: (text: string) => void): Aktionen {
       like: (id, zurueck) => schreiben('Das Like', (c, i) => A.like(c, i, id), zurueck),
       speichern: (id, zurueck) => schreiben('Das Speichern', (c, i) => A.speichern(c, i, id), zurueck),
       repost: (id, zurueck) => schreiben('Der Repost', (c, i) => A.repost(c, i, id), zurueck),
-      hinweis: (id, zurueck) =>
-        schreiben('Der Beitragshinweis', (c, i) => A.beitragshinweis(c, i, id), zurueck),
+      hinweis: (id, an) => holen('Die Profilglocke', (c, i) => A.beitragshinweis(c, i, id, an)),
       folgen: (id, zurueck) => schreiben('Das Folgen', (c, i) => A.folgen(c, i, id), zurueck),
       kommentarLike: (id, zurueck) =>
         schreiben('Das Like', (c, i) => A.kommentarLike(c, i, id), zurueck),

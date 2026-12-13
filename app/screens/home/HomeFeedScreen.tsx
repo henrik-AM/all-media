@@ -74,7 +74,7 @@ export const HomeFeedScreen = ({
 }: Props) => {
   useFarbthema();
   const ziel = useZielOeffnen(onOpenExplorer, onNotice);
-  const { posts: alleBeitraege, users: alleNutzer, ichId, keinInteresse } = useDaten();
+  const { posts: alleBeitraege, users: alleNutzer, ichId, keinInteresse, neuLaden } = useDaten();
   const { istRepostet, umschalten } = useReposts();
   // Was hier passiert, geht in die Datenbank — siehe lib/useAktionen.ts.
   const aktion = useAktionen(onNotice);
@@ -266,10 +266,12 @@ export const HomeFeedScreen = ({
     });
   };
 
-  const toggleNotify = (post: Post) => {
-    update(post.id, (p) => ({ ...p, notify: !p.notify }));
-    onNotice(post.notify ? 'Benachrichtigungen aus' : 'Benachrichtigungen an');
-    aktion.hinweis(post.id, () => update(post.id, (p) => ({ ...p, notify: post.notify })));
+  const toggleNotify = async (post: Post) => {
+    const an = await aktion.hinweis(post.id, !post.notify);
+    if (an === null) return;
+    setPosts((prev) => prev.map((eintrag) => eintrag.userId === post.userId ? { ...eintrag, notify: an } : eintrag));
+    onNotice(an ? 'Profilglocke an' : 'Profilglocke aus');
+    void neuLaden();
   };
 
   const renderPost = ({ item }: { item: Post }) => {

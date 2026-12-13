@@ -762,7 +762,8 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
     if (!glocken) return { leer: profilMeldung || 'Wird geladen …', zeilen: [], fehler: !!profilMeldung };
     return {
       leer: 'Du hast bei keinem Profil die Glocke angeschaltet.',
-      zeilen: glocken.map((id) => profilZeile(id, 'Glocke deaktivieren', () => void glockeAusschalten(id))),
+      zeilen: glocken.map((id) => profilZeile(id, 'Glocke deaktivieren', () => void glockeAusschalten(id),
+        alleNutzer[id]?.privat && !gefolgt.includes(id))),
     };
   };
 
@@ -779,10 +780,10 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
         }
       : undefined;
 
-  const profilZeile = (id: string, label: string, onPress: () => void): ListenZeile => ({
+  const profilZeile = (id: string, label: string, onPress: () => void, pausiert = false): ListenZeile => ({
     schluessel: id,
     text: alleNutzer[id]?.name ?? 'Profil',
-    neben: alleNutzer[id]?.handle,
+    neben: pausiert ? 'Pausiert, bis du dem privaten Profil folgst' : alleNutzer[id]?.handle,
     profilAktionen: [
       { label, onPress },
       ...(onNachricht ? [{ label: 'Nachricht', onPress: () => {
@@ -799,6 +800,7 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
     try {
       await Profilglocke.setzen(supabase, ichId, id, false);
       setGlocken((stand) => stand?.filter((ziel) => ziel !== id) ?? null);
+      void neuLaden();
     } catch {
       setProfilMeldung('Die Glocke konnte nicht deaktiviert werden.');
     } finally {

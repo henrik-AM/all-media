@@ -1321,15 +1321,16 @@ export async function ladeBeitraege(
   const { data: negativ } = ids.length ? await client.from('post_dislikes').select('post_id').eq('user_id', ichId).in('post_id', ids) : { data: [] };
   const abgelehnt = new Set((negativ || []).map((z: any) => z.post_id));
 
+  const Profilglocke = require('../../gemeinsam/profilglocke') as typeof import('../../gemeinsam/profilglocke');
   const leer = { data: [] as any[] };
-  const [{ data: likes }, { data: gespeichert }, { data: geteilt }, { data: hinweise }, lenkung] =
+  const [{ data: likes }, { data: gespeichert }, { data: geteilt }, hinweise, lenkung] =
     ids.length === 0
-      ? [leer, leer, leer, leer, []]
+      ? [leer, leer, leer, [], []]
       : await Promise.all([
           client.from('post_likes').select('post_id').eq('user_id', ichId).in('post_id', ids),
           client.from('saves').select('post_id').eq('user_id', ichId).in('post_id', ids),
           client.from('reposts').select('post_id').eq('user_id', ichId).in('post_id', ids),
-          client.from('post_notify').select('post_id').eq('user_id', ichId).in('post_id', ids),
+          Profilglocke.laden(client, ichId),
           // Kasten 24: die eigenen „Feed steuern"-Einträge (Schema 82).
           ladeLenkung(client, ichId),
         ]);
@@ -1370,7 +1371,7 @@ export async function ladeBeitraege(
   const gemocht = new Set((likes ?? []).map((l: any) => l.post_id));
   const gemerkt = new Set((gespeichert ?? []).map((s: any) => s.post_id));
   const repostet = new Set((geteilt ?? []).map((r: any) => r.post_id));
-  const benachrichtigt = new Set((hinweise ?? []).map((h: any) => h.post_id));
+  const benachrichtigt = new Set(hinweise);
 
   const roh: RohBeitrag[] = zeilen.map((b) => ({
     id: b.id,
@@ -1401,7 +1402,7 @@ export async function ladeBeitraege(
     likedBy: likerNamen.get(b.id) ?? '',
     saved: gemerkt.has(b.id),
     reposted: repostet.has(b.id),
-    notify: benachrichtigt.has(b.id),
+    notify: benachrichtigt.has(b.user_id),
     medien: b.medien || [],
     mediaUri: b.media_url ?? undefined,
     standbild: b.thumbnail_url ?? undefined,

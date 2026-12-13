@@ -814,12 +814,10 @@ const handleContactEdit = handler('Kontakt bearbeiten', async (client, nutzerId,
 });
 
 /** „Benachrichtige mich über neue Beiträge dieser Person." */
-const handleNotifyPost = handler('Beitragshinweis', async (client, nutzerId, beitragId) => {
-  const gesetzt = await umschalten(client, 'post_notify', {
-    post_id: beitragId,
-    user_id: nutzerId,
-  });
-  return { ok: true, notify: gesetzt };
+const Profilglocke = require('../../gemeinsam/profilglocke');
+const handleNotifyPost = handler('Profilglocke', async (client, nutzerId, beitragId, an) => {
+  const notify = await Profilglocke.vomBeitrag(client, nutzerId, beitragId, an);
+  return { ok: true, notify };
 });
 
 /**

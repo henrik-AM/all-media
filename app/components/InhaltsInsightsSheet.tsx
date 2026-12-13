@@ -76,7 +76,7 @@ export const InhaltsInsightsSheet = ({ onClose }: { onClose: () => void }) => {
             <Text style={styles.zusatz}>Verschiedene Besucher · 30 Tage: {daten.besucher30.toLocaleString('de-DE')}</Text>
             <Text style={styles.zusatz}>Aktuelle Follower: {daten.follower.toLocaleString('de-DE')}</Text>
             <Text style={styles.zusatz}>Eigene Beiträge und Videos: {daten.beitraege.toLocaleString('de-DE')}</Text>
-            <Text style={styles.zusatz}>Aufrufe deiner Inhalte insgesamt: {daten.aufrufe.toLocaleString('de-DE')}</Text>
+            <Text style={styles.zusatz}>Aufrufe laut Inhaltszählern insgesamt: {daten.aufrufe.toLocaleString('de-DE')}</Text>
           </View>
           <Text style={styles.zusatz}>Tagesgrenzen in UTC. Der aktuelle Tag läuft.</Text>
         </> : fehler ? (

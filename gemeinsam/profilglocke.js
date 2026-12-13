@@ -23,12 +23,27 @@
   async function setzen(client, ich, id, an) {
     if (!idMuster.test(id) || id === ich) throw new Error('Wähle ein anderes Profil.');
     const schluessel = praefix + id;
-    const tabelle = client.from('user_settings');
-    const ergebnis = an
-      ? await tabelle.upsert({ user_id: ich, schluessel, wert: 'an' }, { onConflict: 'user_id,schluessel' })
-      : await tabelle.delete().eq('user_id', ich).eq('schluessel', schluessel);
+    const ergebnis = await client.from('user_settings').upsert({
+      user_id: ich, schluessel, wert: an ? 'an' : 'aus',
+    }, { onConflict: 'user_id,schluessel' });
     if (ergebnis.error) throw ergebnis.error;
   }
 
-  return { laden, setzen };
+  async function vomBeitrag(client, ich, beitragId, gewuenscht) {
+    const { data: beitrag, error } = await client.from('posts').select('user_id').eq('id', beitragId).maybeSingle();
+    if (error) throw error;
+    if (!beitrag) throw new Error('Diesen Beitrag gibt es nicht mehr.');
+    const id = beitrag.user_id;
+    let an = gewuenscht;
+    if (typeof an !== 'boolean') {
+      const { data, error: lesefehler } = await client.from('user_settings').select('wert')
+        .eq('user_id', ich).eq('schluessel', praefix + id).maybeSingle();
+      if (lesefehler) throw lesefehler;
+      an = data?.wert !== 'an';
+    }
+    await setzen(client, ich, id, an);
+    return an;
+  }
+
+  return { laden, setzen, vomBeitrag };
 });

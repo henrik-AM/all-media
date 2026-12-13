@@ -12,6 +12,7 @@ const ziel = path.resolve(__dirname, '../../pruefstand/e16-11/web');
 const kontenpaar = konten();
 const posts = [];
 let pruefungen = 0;
+let eigenerBeitrag;
 
 async function pruefe(name, fn) {
   await fn();
@@ -85,6 +86,8 @@ async function main() {
     await lesen(A.from('follows').delete().eq('follower_id', a).eq('followee_id', b));
     await lesen(A.from('follows').insert({ follower_id: a, followee_id: b }));
     await lesen(B.from('profile_views').insert({ profile_id: a, viewer_id: b }));
+    eigenerBeitrag = (await lesen(A.from('posts').insert({ user_id: a, kind: 'post', description: 'E16-11 gemessener Inhalt' }).select('id').single())).id;
+    await lesen(B.rpc('impression_vermerken', { beitrag: eigenerBeitrag, dauer: 2500, herkunft: 'feed' }));
     await page.reload();
     await page.locator('[data-area="settings"]').click();
 
@@ -94,6 +97,8 @@ async function main() {
       await messwert.waitFor();
       assert.ok(Number((await messwert.locator('strong').innerText()).replaceAll('.', '')) >= 1);
       assert.equal(await messwert.locator('[data-insights-tag]').count(), 7);
+      const inhalte = sheet().locator('.einst-insights__karte', { has: page.getByRole('heading', { name: 'Inhaltsaufrufe', exact: true }) });
+      assert.equal(await inhalte.locator('strong').innerText(), '1');
       await sheet().getByRole('button', { name: '30 Tage', exact: true }).click();
       assert.equal(await messwert.locator('[data-insights-tag]').count(), 30);
       await messwert.locator('[data-insights-tag]').last().click();
@@ -109,7 +114,9 @@ async function main() {
       await bild(page, '02-gefolgte');
       await nachrichtOeffnetChat('Wem ich folge');
       await sheet().getByRole('button', { name: 'Neue Personen folgen' }).click();
-      await page.getByRole('searchbox', { name: 'Profile suchen' }).fill(kontenpaar.partnerHandle);
+      const suche = page.getByRole('searchbox', { name: 'Profile suchen' });
+      await suche.pressSequentially(kontenpaar.partnerHandle);
+      assert.equal(await suche.inputValue(), kontenpaar.partnerHandle);
       await page.locator(`[data-profile="${b}"]`).waitFor();
       await page.getByRole('button', { name: 'Zurück zu den Einstellungen' }).click();
       await sheet().locator(`[data-profil-aktion="${b}"]`).click();
@@ -126,7 +133,9 @@ async function main() {
     await pruefe('Profilglocke bleibt gesetzt und reagiert nur bis zur Deaktivierung', async () => {
       await punkt('Mit Glocke markierte Profile').click();
       await sheet().getByRole('button', { name: 'Weitere Profile finden' }).click();
-      await page.getByRole('searchbox', { name: 'Profile suchen' }).fill(kontenpaar.partnerHandle);
+      const suche = page.getByRole('searchbox', { name: 'Profile suchen' });
+      await suche.pressSequentially(kontenpaar.partnerHandle);
+      assert.equal(await suche.inputValue(), kontenpaar.partnerHandle);
       const glocke = page.locator(`[data-suchglocke="${b}"]`);
       await glocke.click();
       await glocke.getByText('Glocke deaktivieren').waitFor();
@@ -146,6 +155,19 @@ async function main() {
       assert.equal(await hatMitteilung(ohne), 0);
       assert.equal((await api('/api/profilglocken')).ids.includes(b), false);
       await schliessen();
+      await page.reload();
+      await page.locator('[data-area="videos"]').click();
+      const feedGlocke = page.locator(`#post-${ohne} [data-paction="notify"]`);
+      await feedGlocke.click();
+      await page.locator(`#post-${mit} [data-paction="notify"].is-on`).waitFor();
+      assert.equal((await api('/api/profilglocken')).ids.includes(b), true);
+      await page.locator('[data-area="settings"]').click();
+      await punkt('Mit Glocke markierte Profile').click();
+      await sheet().locator(`[data-profil-aktion="${b}"]`).click();
+      await sheet().locator(`[data-profil-aktion="${b}"]`).waitFor({ state: 'detached' });
+      await schliessen();
+      await page.locator('[data-area="videos"]').click();
+      await page.locator(`#post-${mit} [data-paction="notify"]:not(.is-on)`).waitFor();
     });
 
     await pruefe('Feed steuern zeigt gespeicherte Auswahl nach erneutem Öffnen', async () => {
@@ -185,6 +207,7 @@ async function main() {
     }
     await pruefe('Keine JavaScript-Fehler im Browser', () => assert.deepEqual(fehler, []));
   } finally {
+    if (A && eigenerBeitrag) await lesen(A.from('posts').delete().eq('user_id', a).eq('id', eigenerBeitrag));
     if (A) await lesen(A.from('user_settings').delete().eq('user_id', a).eq('schluessel', 'vg:' + b));
     if (B && posts.length) await lesen(B.from('posts').delete().eq('user_id', b).in('id', posts));
     await browser.close();

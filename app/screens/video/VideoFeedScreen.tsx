@@ -254,11 +254,12 @@ export const VideoFeedScreen = ({
     aktion.speichern(video.id, zurueck);
   };
 
-  const toggleNotify = (video: Video) => {
-    haptic.light();
-    update(video.id, (v) => ({ ...v, notify: !v.notify }));
-    onNotice(video.notify ? 'Benachrichtigungen aus' : 'Benachrichtigungen an');
-    aktion.hinweis(video.id, () => update(video.id, (v) => ({ ...v, notify: video.notify })));
+  const toggleNotify = async (video: Video) => {
+    const an = await aktion.hinweis(video.id, !video.notify);
+    if (an === null) return;
+    setVideos((prev) => prev.map((eintrag) => eintrag.userId === video.userId ? { ...eintrag, notify: an } : eintrag));
+    onNotice(an ? 'Profilglocke an' : 'Profilglocke aus');
+    void neuLaden();
   };
 
   const toggleRepost = async (video: Video) => {

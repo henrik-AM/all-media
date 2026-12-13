@@ -1150,15 +1150,16 @@ async function ladeBeitraege(client, nutzerId, { arten = null, limit = 200, nurI
   const { data: negativ } = ids.length ? await client.from('post_dislikes').select('post_id').eq('user_id', nutzerId).in('post_id', ids) : { data: [] };
   const abgelehnt = new Set((negativ || []).map((z) => z.post_id));
 
+  const Profilglocke = require('../../gemeinsam/profilglocke');
   // Eigener Zustand je Beitrag: gefällt mir, gespeichert, geteilt, Glocke.
-  const [{ data: likes }, { data: gespeichert }, { data: geteilt }, { data: glocke }, lenkung] =
+  const [{ data: likes }, { data: gespeichert }, { data: geteilt }, glocke, lenkung] =
     ids.length === 0
-      ? [{ data: [] }, { data: [] }, { data: [] }, { data: [] }, []]
+      ? [{ data: [] }, { data: [] }, { data: [] }, [], []]
       : await Promise.all([
           client.from('post_likes').select('post_id').eq('user_id', nutzerId).in('post_id', ids),
           client.from('saves').select('post_id').eq('user_id', nutzerId).in('post_id', ids),
           client.from('reposts').select('post_id').eq('user_id', nutzerId).in('post_id', ids),
-          client.from('post_notify').select('post_id').eq('user_id', nutzerId).in('post_id', ids),
+          Profilglocke.laden(client, nutzerId),
           // Kasten 24: die eigenen „Feed steuern"-Einträge (Schema 82).
           ladeLenkung(client, nutzerId),
         ]);
@@ -1166,7 +1167,7 @@ async function ladeBeitraege(client, nutzerId, { arten = null, limit = 200, nurI
   const gemocht = new Set((likes || []).map((l) => l.post_id));
   const gemerkt = new Set((gespeichert || []).map((s) => s.post_id));
   const repostet = new Set((geteilt || []).map((r) => r.post_id));
-  const gemeldet = new Set((glocke || []).map((n) => n.post_id));
+  const gemeldet = new Set(glocke);
 
   /*
    * "Gefaellt Anna und 14 weiteren Personen" — der Name stand nie da. Die
@@ -1276,7 +1277,7 @@ async function ladeBeitraege(client, nutzerId, { arten = null, limit = 200, nurI
     saved: gemerkt.has(b.id),
     reposted: repostet.has(b.id),
     following: b.user_id !== nutzerId && folgen.has(b.user_id),
-    notify: gemeldet.has(b.id),
+    notify: gemeldet.has(b.user_id),
   }));
 }
 

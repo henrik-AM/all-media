@@ -138,8 +138,9 @@ export function repost(client: SupabaseClient, ichId: string, beitragId: string)
 }
 
 /** „Sag mir Bescheid, wenn diese Person etwas Neues postet." */
-export function beitragshinweis(client: SupabaseClient, ichId: string, beitragId: string) {
-  return umschalten(client, 'post_notify', { post_id: beitragId, user_id: ichId });
+const Profilglocke = require('../../gemeinsam/profilglocke') as typeof import('../../gemeinsam/profilglocke');
+export function beitragshinweis(client: SupabaseClient, ichId: string, beitragId: string, an?: boolean) {
+  return Profilglocke.vomBeitrag(client, ichId, beitragId, an);
 }
 
 /**
