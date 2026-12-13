@@ -1310,6 +1310,8 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
               {punkte.map((item, nr) => {
                 const rechts = item.aktion === 'nachrichtenfrist'
                   ? fristAnzeigen(einstellungen)
+                  : item.sichtbar === 'nutzerstatus'
+                  ? Sichtbarkeit.nutzerstatusZeile(wert(item), sicht(item.sichtbar).stufe, sicht(item.sichtbar).ausnahmen)
                   : item.wahl
                   ? wert(item)
                   : item.sichtbar

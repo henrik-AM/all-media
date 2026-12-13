@@ -285,7 +285,7 @@ export const ChatDetailScreen = ({
     let abgebrochen = false;
     Aktion.praesenzLesen(supabase, chat.userId)
       .then((stand) => {
-        if (!abgebrochen) setPraesenz(stand?.status || Aktion.praesenzText(stand?.zuletzt ?? null));
+        if (!abgebrochen) setPraesenz(Aktion.praesenzText(stand?.zuletzt ?? null, stand?.status));
       })
       .catch(() => {
         /* Kein Status ist besser als ein falscher. */

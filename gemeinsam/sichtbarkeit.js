@@ -211,6 +211,9 @@
   function zusammenfassung(stufe, anzahl, bereich) {
     const n = anzahl || 0;
     const personen = n === 1 ? '1 Person' : `${n} Personen`;
+    if (bereich === 'nutzerstatus' && (stufe === 'niemand' || (stufe === 'niemand_bis_auf' && !n))) {
+      return 'Der gewählte Status gilt für niemanden. Die Einstellung „Zuletzt online“ gilt weiter.';
+    }
     if (bereich === 'ptt') {
       if (stufe === 'niemand' || (stufe === 'niemand_bis_auf' && !n)) return 'Du erhältst keine Push-to-Talk-Mitteilungen.';
       if (stufe === 'niemand_bis_auf') return `Du erhältst Mitteilungen von ${personen} aus deiner Liste.`;
@@ -242,6 +245,26 @@
     return ausnahmenZahl && brauchtListe(stufe) ? `${name} (${ausnahmenZahl})` : name;
   }
 
+  function nutzerstatusZeile(status, stufe, ausnahmen) {
+    return `${status} · ${teiltMitJemandem(stufe, ausnahmen) ? stufeText(stufe, ausnahmen.length) : 'für niemanden'}`;
+  }
+
+  /** Manueller Status und tatsächliche Anwesenheit bleiben unterscheidbar. */
+  function praesenzText(iso, status, jetzt = Date.now()) {
+    if (!iso) return '';
+    const zeit = new Date(iso).getTime();
+    if (!Number.isFinite(zeit)) return '';
+    const min = Math.max(0, Math.floor((jetzt - zeit) / 60000));
+    if (min < 3) return status === 'Aktiv' || status === 'Beschäftigt' ? status : 'Online';
+    let zuletzt;
+    if (min < 60) zuletzt = `zuletzt online vor ${min} Min.`;
+    else if (min < 1440) zuletzt = `zuletzt online vor ${Math.floor(min / 60)} Std.`;
+    else if (min < 2880) zuletzt = 'zuletzt online gestern';
+    else if (min < 10080) zuletzt = `zuletzt online vor ${Math.floor(min / 1440)} Tagen`;
+    else zuletzt = 'zuletzt online vor längerer Zeit';
+    return status === 'Beschäftigt' ? `${status} · ${zuletzt}` : zuletzt;
+  }
+
   return {
     STUFEN,
     STUFEN_SCHLUESSEL,
@@ -251,6 +274,8 @@
     stufeName,
     brauchtListe,
     stufeText,
+    nutzerstatusZeile,
+    praesenzText,
     listeFuer,
     standardStufe,
     zusammenfassung,

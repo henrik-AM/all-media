@@ -1345,31 +1345,6 @@ function praesenzMelden() {
 }
 
 /*
- * "Online", "zuletzt online vor 12 Min.", oder gar nichts.
- *
- * Gar nichts ist der Fall, in dem der andere seinen Status verbirgt — dann
- * kommt vom Server `null`, genau wie bei jemandem, der noch nie da war. Ein
- * Wort wie "verborgen" waere selbst die Auskunft, die die Einstellung
- * verhindern soll.
- *
- * Dieselben Schwellen wie praesenzText() in app/lib/aktionen.ts. Wenn die
- * beiden Seiten hier auseinanderlaufen, zeigt dieselbe Person in App und
- * Browser einen anderen Zustand.
- */
-function praesenzText(iso) {
-  if (!iso) return '';
-  const min = Math.floor((Date.now() - new Date(iso).getTime()) / 60000);
-  if (min < 3) return 'Online';
-  if (min < 60) return `zuletzt online vor ${min} Min.`;
-  const std = Math.floor(min / 60);
-  if (std < 24) return `zuletzt online vor ${std} Std.`;
-  const tage = Math.floor(std / 24);
-  if (tage === 1) return 'zuletzt online gestern';
-  if (tage < 7) return `zuletzt online vor ${tage} Tagen`;
-  return 'zuletzt online vor längerer Zeit';
-}
-
-/*
  * Holt den Status nach und traegt ihn in ein bereits gezeichnetes Element
  * ein. Nachtraeglich, weil der Chatkopf sofort dastehen soll — auf eine
  * zweite Abfrage zu warten, bevor der Name erscheint, waere ein Rueckschritt
@@ -1381,7 +1356,7 @@ async function praesenzEintragen(userId, ziel) {
     const r = await fetch(`/api/praesenz/${encodeURIComponent(userId)}`);
     const d = await r.json();
     if (!ziel.isConnected) return;
-    ziel.textContent = d.status || praesenzText(d.zuletzt);
+    ziel.textContent = window.Sichtbarkeit.praesenzText(d.zuletzt, d.status);
   } catch {
     /* Kein Status ist besser als ein falscher. */
   }
@@ -10834,6 +10809,7 @@ function openSichtbarkeit(punkt) {
    */
   let folgeLeute = null;
   let blatt = null;
+  let schliesseBlatt;
   // E16-6: auch für Profilbild/Info des Profils (Videos/Communitys).
   const istNutzerstatus = bereich === 'nutzerstatus';
   const mitFolgeLeuten = ['likes', 'profilbild_profil', 'info_profil', 'nutzerstatus'].includes(bereich);
@@ -10978,7 +10954,7 @@ function openSichtbarkeit(punkt) {
   };
 
   const binde = (sheet) => {
-    sheet.querySelector('.sheet__x')?.addEventListener('click', () => sheet.remove());
+    sheet.querySelector('.sheet__x')?.addEventListener('click', istNutzerstatus ? schliesseBlatt : () => sheet.remove());
 
     /*
      * Das Feld behaelt den Schreibstand ueber das Neuzeichnen hinweg — sonst
@@ -11051,11 +11027,16 @@ function openSichtbarkeit(punkt) {
     );
   };
 
-  openSheet(punkt.label, '<div class="sheet__body"></div>', (sheet) => zeichne(sheet), {
+  openSheet(punkt.label, '<div class="sheet__body"></div>', (sheet, schliessen) => {
+    schliesseBlatt = schliessen;
+    zeichne(sheet);
+  }, {
     schliessen: true,
     hoch: true,
     // Wer nach dem Schliessen neu zeichnen muss (grüner Punkt, Kasten 12.6).
-    beimSchliessen: punkt.danach,
+    beimSchliessen: istNutzerstatus ? () => {
+      if (state.area === 'settings') renderSettings();
+    } : punkt.danach,
   });
 }
 
@@ -13191,6 +13172,8 @@ function renderSettings() {
     // jeden Punkt aufmachen, um den Stand zu sehen.
     const wert = it.aktion === 'nachrichtenfrist'
       ? window.Nachrichtenfrist.anzeigen(einstellungenLaden())
+      : it.sichtbar === 'nutzerstatus'
+      ? window.Sichtbarkeit.nutzerstatusZeile(einstellung(it), sicht(it.sichtbar).stufe, sicht(it.sichtbar).ausnahmen)
       : it.wahl
       ? einstellung(it)
       : it.sichtbar

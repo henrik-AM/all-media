@@ -4051,25 +4051,7 @@ export async function praesenzLesen(
   return data as { zuletzt: string | null; status: string | null } | null;
 }
 
-/**
- * „Online", „zuletzt online vor 12 Min." oder gar nichts.
- *
- * Dieselben Schwellen wie `praesenzText()` in web/public/app.js. Laufen die
- * beiden auseinander, zeigt dieselbe Person in App und Browser einen anderen
- * Zustand.
- */
-export function praesenzText(iso: string | null): string {
-  if (!iso) return '';
-  const min = Math.floor((Date.now() - new Date(iso).getTime()) / 60000);
-  if (min < 3) return 'Online';
-  if (min < 60) return `zuletzt online vor ${min} Min.`;
-  const std = Math.floor(min / 60);
-  if (std < 24) return `zuletzt online vor ${std} Std.`;
-  const tage = Math.floor(std / 24);
-  if (tage === 1) return 'zuletzt online gestern';
-  if (tage < 7) return `zuletzt online vor ${tage} Tagen`;
-  return 'zuletzt online vor längerer Zeit';
-}
+export { praesenzText } from '../../gemeinsam/sichtbarkeit';
 
 /**
  * Darf ich die Inhalte dieser Person auf mein Gerät holen?

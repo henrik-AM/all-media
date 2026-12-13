@@ -1,9 +1,11 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
+const { randomUUID } = require('node:crypto');
 const { chromium } = require('playwright-core');
 const { createClient } = require('@supabase/supabase-js');
 const { konten } = require('./_kontenpool');
+const { praesenzText } = require('../../gemeinsam/sichtbarkeit');
 const { seiteAnmelden, pruefAnmelden } = require('./_anmelden');
 const { TESTKONTO_PASS, PRUEFKONTO_PASS } = require('./_testpasswoerter');
 
@@ -14,7 +16,7 @@ let anzahl = 0;
 
 async function pruefe(name, ablauf) {
   await ablauf();
-  console.log(`PASS ${++anzahl}/8 ${name}`);
+  console.log(`PASS ${++anzahl} · ${name}`);
 }
 
 async function daten(anfrage) {
@@ -36,6 +38,17 @@ async function main() {
   const a = await client(paar.pruef, PRUEFKONTO_PASS);
   const b = await client(paar.partner, TESTKONTO_PASS);
   const id = paar.pruefId;
+  await pruefe('Aktiv und Beschäftigt lassen den tatsächlichen letzten Online-Zeitpunkt erkennbar', async () => {
+    const jetzt = Date.parse('2026-12-13T12:00:00Z');
+    const online = '2026-12-13T11:59:00Z';
+    const offline = '2026-12-13T11:40:00Z';
+    assert.equal(praesenzText(online, 'Aktiv', jetzt), 'Aktiv');
+    assert.equal(praesenzText(online, 'Beschäftigt', jetzt), 'Beschäftigt');
+    assert.equal(praesenzText(offline, 'Aktiv', jetzt), 'zuletzt online vor 20 Min.');
+    assert.equal(praesenzText(offline, 'Beschäftigt', jetzt), 'Beschäftigt · zuletzt online vor 20 Min.');
+    assert.equal(praesenzText(offline, null, jetzt), 'zuletzt online vor 20 Min.');
+    assert.equal(praesenzText(null, null, jetzt), '');
+  });
   const bestand = [
     ['user_settings', 'user_id,schluessel,wert', 'schluessel', ['nutzerstatus', 'profilbanner']],
     ['visibility_settings', 'user_id,bereich,stufe', 'bereich', ['nutzerstatus', 'onlinestatus']],
@@ -47,7 +60,17 @@ async function main() {
   const folge = { follower_id: id, followee_id: paar.partnerId };
   const folgeFiltern = (anfrage) => anfrage.eq('follower_id', id).eq('followee_id', paar.partnerId);
   let folgeAngelegt = false;
+  let drittesKonto;
+  const verwaltung = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY,
+    { auth: { autoRefreshToken: false, persistSession: false } });
   try {
+    const email = `e16-12-${randomUUID()}@example.test`;
+    const passwort = `${randomUUID()}A!b9`;
+    const { user } = await daten(verwaltung.auth.admin.createUser({
+      email, password: passwort, email_confirm: true, user_metadata: { geburtsdatum: '1990-01-01' },
+    }));
+    drittesKonto = user.id;
+    const c = await client(email, passwort);
     if (!await daten(folgeFiltern(a.from('follows').select('followee_id')).maybeSingle())) {
       await daten(a.from('follows').insert(folge));
       folgeAngelegt = true;
@@ -99,6 +122,7 @@ async function main() {
       const stand = await daten(b.rpc('praesenz_mit_status', { profil: id }).single());
       assert.equal(stand.status, null);
       assert.ok(stand.zuletzt);
+      assert.equal((await daten(c.rpc('praesenz_mit_status', { profil: id }).single())).status, 'Beschäftigt');
     });
     await pruefe('Niemand bis auf und Unsichtbar entziehen dem Partner den Status samt Zeitstempel', async () => {
       await speichern(blatt().locator('[data-stufe="niemand_bis_auf"]'), '/api/sichtbarkeit/nutzerstatus');
@@ -109,8 +133,13 @@ async function main() {
     });
     await pruefe('Niemand hebt den manuellen Status für das Partnerkonto wieder auf', async () => {
       await speichern(blatt().locator('[data-stufe="niemand"]'), '/api/sichtbarkeit/nutzerstatus');
-      assert.ok((await daten(b.rpc('praesenz_mit_status', { profil: id }).single())).zuletzt);
+      const stand = await daten(b.rpc('praesenz_mit_status', { profil: id }).single());
+      assert.ok(stand.zuletzt);
+      assert.equal(stand.status, null);
+      await blatt().getByText(/Der gewählte Status gilt für niemanden/).waitFor();
+      await bild('nutzerstatus-ohne-zielgruppe');
       await schliessen();
+      await punkt('Nutzerstatus', 'communitys').getByText('Unsichtbar · für niemanden').waitFor();
     });
     await pruefe('Info-i erklärt die Profilbanner-Optionen im Videos-Abschnitt', async () => {
       await punkt('Profilbanner').getByRole('button', { name: 'Was bedeutet Profilbanner?' }).click();
@@ -125,8 +154,33 @@ async function main() {
       await page.getByTestId('profilbanner').waitFor();
       await bild('profilbanner-farbverlauf');
     });
+    await pruefe('Fremde Profilbanner beachten Privatsphäre, Bilderfreigabe und Blockierungen', async () => {
+      const profil = drittesKonto;
+      const banner = () => daten(a.rpc('videos_profilbanner', { profil }));
+      const speichern = (wert) => daten(c.from('user_settings').upsert({ user_id: profil, schluessel: 'profilbanner', wert }));
+      const privat = (wert) => daten(c.from('profiles').update({ privat: wert }).eq('id', profil));
+      await speichern('Farbverlauf');
+      assert.equal(await banner(), 'Farbverlauf');
+      await privat(true);
+      assert.equal(await banner(), null);
+      await privat(false);
+      for (const [db, eigner, ziel] of [[a, id, profil], [c, profil, id]]) {
+        await daten(db.from('blocks').insert({ user_id: eigner, blocked_user_id: ziel, bereich: 'videos' }));
+        assert.equal(await banner(), null);
+        await daten(db.from('blocks').delete().eq('user_id', eigner).eq('blocked_user_id', ziel).eq('bereich', 'videos'));
+      }
+      await speichern('Eigenes Bild');
+      assert.equal(await banner(), 'Eigenes Bild');
+      await daten(c.from('visibility_settings').upsert({ user_id: profil, bereich: 'profilbild_profil', stufe: 'niemand' }));
+      assert.equal(await banner(), null);
+      await speichern('Farbverlauf');
+      await daten(verwaltung.from('konto_alter').update({ geburtsdatum: null, status: 'ohne_datum' }).eq('user_id', profil));
+      assert.equal(await banner(), null);
+    });
+    console.log(`${anzahl} von ${anzahl} Prüfungen bestanden.`);
   } finally {
     await browser.close();
+    if (drittesKonto) await daten(verwaltung.auth.admin.deleteUser(drittesKonto));
     if (folgeAngelegt) await daten(folgeFiltern(a.from('follows').delete()));
     for (const [index, [tabelle, , feld, werte]] of bestand.entries()) {
       await daten(a.from(tabelle).delete().eq('user_id', id).in(feld, werte));
