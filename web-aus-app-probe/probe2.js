@@ -56,6 +56,7 @@ const W = Number(process.env.BREITE || 390), H = Number(process.env.HOEHE || 844
   console.log('Zeit seit Login', Date.now() - tLogin);
   console.log('TEXT:', (await p.innerText('body')).replace(/\s+/g, ' ').slice(0, 700));
   if (process.env.TAB) { await p.getByText(process.env.TAB, { exact: true }).last().click(); await p.waitForTimeout(9000); await p.screenshot({ path: `${S}/bilder/05-${process.env.TAB}-${W}.png` }); console.log('TAB-TEXT:', (await p.innerText('body')).replace(/\s+/g, ' ').slice(0, 500)); }
+  if (process.env.CHAT) { await p.getByText('Messenger', { exact: true }).last().click(); await p.waitForTimeout(3000); await p.getByText(process.env.CHAT, { exact: true }).first().click(); await p.waitForTimeout(9000); await p.screenshot({ path: `${S}/bilder/06-chat-${W}.png` }); console.log('CHAT-TEXT:', (await p.innerText('body')).replace(/\s+/g, ' ').slice(0, 600)); }
   if (process.env.SCROLL) { await p.mouse.wheel(0, 1200); await p.waitForTimeout(3000); await p.screenshot({ path: `${S}/bilder/04-feed-gescrollt-${W}.png` }); }
   fs.writeFileSync(`${S}/netz-${MODUS}-${W}.txt`, api.join('\n'));
   console.log('NETZ (' + api.length + '):\n' + api.slice(0, 60).join('\n'));
