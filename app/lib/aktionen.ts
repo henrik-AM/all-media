@@ -29,6 +29,7 @@ import { signiereMedien, medienAnfrage, eigeneMedienadresse } from './medien';
 import { captchaHolen } from './captcha';
 // Kasten 1.3 (Nachtrag 10.10.2026): Texte der Seite „Profil bearbeiten“.
 const Profilfelder = require('../../gemeinsam/profilfelder') as typeof import('../../gemeinsam/profilfelder');
+const Sichtbarkeit = require('../../gemeinsam/sichtbarkeit') as typeof import('../../gemeinsam/sichtbarkeit');
 const Kontaktbild = require('../../gemeinsam/kontaktbild') as typeof import('../../gemeinsam/kontaktbild');
 // Kästen 28/9 und 15: Beitrittsanfragen, Mitgliederliste, Suche (Schema 97).
 const Beitritt = require('../../gemeinsam/beitritt') as typeof import('../../gemeinsam/beitritt');
@@ -4051,7 +4052,7 @@ export async function praesenzLesen(
   return data as { zuletzt: string | null; status: string | null } | null;
 }
 
-export { praesenzText } from '../../gemeinsam/sichtbarkeit';
+export const praesenzText = Sichtbarkeit.praesenzText;
 
 /**
  * Darf ich die Inhalte dieser Person auf mein Gerät holen?
