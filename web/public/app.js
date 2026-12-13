@@ -5688,6 +5688,18 @@ async function openChatSuche(chat) {
  * Vorher landete man aus einem Chat heraus immer im Beitragsprofil - aus dem
  * Messenger heraus will man aber Nummer, Medien und Stummschalten sehen.
  */
+function profilbannerHtml(profil) {
+  if (profil.profilbanner === 'Farbverlauf') {
+    const [von, bis] = window.Profilfelder.BANNER.farben;
+    return `<div class="profilbanner" data-testid="profilbanner" aria-hidden="true"
+      style="background:linear-gradient(135deg,${von},${bis})"></div>`;
+  }
+  if (profil.profilbanner === 'Eigenes Bild' && profil.avatar && profil.bildProfil !== false) {
+    return `<img class="profilbanner" data-testid="profilbanner" src="${esc(profil.avatar)}" alt="">`;
+  }
+  return '';
+}
+
 async function openProfile(userId, variante, bereichVorgabe) {
   // Aus dem Messenger heraus gehoert die Kontaktinfo dazu, sonst das
   // oeffentliche Profil. Frueher stand hier state.view - die Variable gibt
@@ -5776,6 +5788,7 @@ async function openProfile(userId, variante, bereichVorgabe) {
       </header>
 
       <div class="scroll">
+        ${profilBereich === 'videos' && !profile.blocked && inhaltSichtbar() ? profilbannerHtml(profile) : ''}
         <div class="prof__top">
           ${/*
               Punkt 12: "Story von fremdem Profil öffnet nicht."
@@ -10073,7 +10086,7 @@ const SETTINGS = [
       { label: 'Nutzerstatus', icon: 'person', wahlKey: 'nutzerstatus', wahl: ['Aktiv', 'Beschäftigt', 'Unsichtbar'], standard: 'Aktiv', sichtbar: 'nutzerstatus' },
       // E16-6 (Q24): „Immer offline für …“ entfällt — der Online-Status erscheint nur im Messenger.
       { label: 'Profilbann-Verlauf', icon: 'shield', liste: 'banne' },
-      { label: 'Profilbanner', icon: 'landscape', wahlKey: 'profilbanner', wahl: ['Ohne', 'Farbverlauf', 'Eigenes Bild'], standard: 'Ohne' },
+      { label: 'Profilbanner', icon: 'landscape', wahlKey: 'profilbanner', wahl: window.Profilfelder.BANNER.optionen, standard: 'Ohne', erklaerung: window.Profilfelder.BANNER.info },
     ],
   },
   {
@@ -22861,6 +22874,7 @@ async function renderVideoProfile() {
     ${switchBar('switchProfile')}
     <div class="scroll">
       ${ownProfileTop(me.handle, 'videos')}
+      ${profilbannerHtml(me)}
       <div class="oprof__top">
         <div class="onlinewrap">
           ${eigenerAvatarMitStory(me)}

@@ -1990,6 +1990,15 @@ body:has(.camera) .toast { bottom: 132px; }
   width: 7px; height: 7px; border-radius: 50%;
   background: var(--danger);
 }
+.profilbanner {
+  display: block;
+  width: calc(100% - 32px);
+  height: 94px;
+  margin: 8px 16px;
+  border-radius: 16px;
+  object-fit: cover;
+}
+
 .oprof__top { display: flex; align-items: center; gap: 16px; padding: 8px 16px 12px; }
 .oprof__top .prof__stats { flex: 1 1 auto; }
 .oprof__top .prof__stat { gap: 4px; }

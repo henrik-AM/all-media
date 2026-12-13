@@ -46,3 +46,27 @@ as $$
 $$;
 revoke execute on function public.praesenz_mit_status(uuid) from public, anon, authenticated;
 grant execute on function public.praesenz_mit_status(uuid) to authenticated;
+
+-- Nur diese Darstellungswahl ist im Videos-Profil sichtbar. Das Profilbild
+-- selbst wird weiterhin ausschließlich über die bestehende Medienfreigabe geladen.
+create or replace function public.videos_profilbanner(profil uuid)
+returns text language sql stable security definer set search_path = ''
+as $$
+  select s.wert
+    from public.user_settings s
+    join public.profiles p on p.id = s.user_id
+   where p.id = profil and s.schluessel = 'profilbanner'
+     and s.wert in ('Farbverlauf', 'Eigenes Bild')
+     and (select public.konto_freigegeben())
+     and (p.id = (select auth.uid()) or (
+       public.profil_freigegeben(p.id)
+       and not public.blockiert_in(p.id, (select auth.uid()), 'videos')
+       and (not p.privat or exists (
+         select 1 from public.follows f
+          where f.followee_id = p.id and f.follower_id = (select auth.uid()) and f.angenommen
+       ))
+     ))
+     and (s.wert <> 'Eigenes Bild' or public.sichtbar_fuer(p.id, 'profilbild_profil', (select auth.uid())));
+$$;
+revoke execute on function public.videos_profilbanner(uuid) from public, anon, authenticated;
+grant execute on function public.videos_profilbanner(uuid) to authenticated;

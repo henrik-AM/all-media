@@ -85,6 +85,12 @@
     nochNichtDa: 'Pronomen und mehrere Links gehen erst, wenn das Datenbank-Update eingespielt ist',
   };
 
+  const BANNER = {
+    info: 'Ein Profilbanner gestaltet den oberen Bereich deines Videos-Profils. Wähle einen Farbverlauf, verwende dein Profilbild als Banner oder lass den Bereich frei. Für das Profilbild gelten deine Sichtbarkeitseinstellungen.',
+    optionen: ['Ohne', 'Farbverlauf', 'Eigenes Bild'],
+    farben: ['#4137A0', '#A05081'],
+  };
+
   function text(wert) {
     return typeof wert === 'string' ? wert : wert == null ? '' : String(wert);
   }
@@ -224,6 +230,7 @@
 
   return {
     GRENZEN: GRENZEN,
+    BANNER: BANNER,
     TEXTE: TEXTE,
     namePruefen: namePruefen,
     pronomenPruefen: pronomenPruefen,

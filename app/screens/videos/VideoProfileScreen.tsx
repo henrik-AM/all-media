@@ -5,6 +5,8 @@ import { Druck } from '../../components/Druck';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Motiv } from '../../components/Motiv';
 import { EmptyState } from '../../components/EmptyState';
+import { Profilbanner } from '../../components/Profilbanner';
+import { useEinstellungen } from '../../contexts/EinstellungenContext';
 import { OwnProfileHead } from '../../components/OwnProfileHead';
 import { SwitchBar } from '../../components/SwitchBar';
 import { useFarbthema, colors, radius, spacing, themenStyles, typography } from '../../constants/design';
@@ -91,6 +93,7 @@ export const VideoProfileScreen = ({ onSwitchArea, tab: tabVonAussen, onTab, onS
   const { profile: alleProfile, users: alleNutzer, sichtbarkeit, neuLaden } = useDaten();
   const kachelHoehe = useKachelHoehe();
   const { reposts } = useReposts();
+  const { einstellungen } = useEinstellungen();
   const {
     ungelesen,
     highlights,
@@ -404,6 +407,7 @@ export const VideoProfileScreen = ({ onSwitchArea, tab: tabVonAussen, onTab, onS
       <SwitchBar onPress={() => (onSwitchAccount ? onSwitchAccount() : onSwitchArea('messenger'))} />
 
       <ScrollView contentContainerStyle={styles.content}>
+        <Profilbanner wahl={einstellungen?.profilbanner} bild={ich.avatar} />
         <OwnProfileHead
           storyBereich="videos"
           handle={ich.handle}

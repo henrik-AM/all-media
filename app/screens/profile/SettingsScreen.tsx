@@ -75,6 +75,7 @@ const Telefon = require('../../../gemeinsam/telefon') as typeof import('../../..
 import type { MitteilungsBereich as Einstellungsbereich } from '../../../gemeinsam/mitteilungseinstellungen';
 
 const MitteilungsOptionen = require('../../../gemeinsam/mitteilungseinstellungen') as typeof import('../../../gemeinsam/mitteilungseinstellungen');
+const { BANNER } = require('../../../gemeinsam/profilfelder') as typeof import('../../../gemeinsam/profilfelder');
 const Sichtbarkeit = require('../../../gemeinsam/sichtbarkeit') as typeof import('../../../gemeinsam/sichtbarkeit');
 const Farbfilter = require('../../../gemeinsam/farbfilter') as typeof import('../../../gemeinsam/farbfilter');
 const SicherheitTexte = require('../../../gemeinsam/sicherheit') as typeof import('../../../gemeinsam/sicherheit');
@@ -459,7 +460,7 @@ const SECTIONS: Section[] = [
        * Gegenstück beim Nutzerstatus, Kasten 12).
        */
       { label: 'Profilbann-Verlauf', icon: 'warning-outline', liste: 'banne' },
-      { label: 'Profilbanner', icon: 'tv-outline', wahlKey: 'profilbanner', wahl: ['Ohne', 'Farbverlauf', 'Eigenes Bild'], standard: 'Ohne' },
+      { label: 'Profilbanner', icon: 'tv-outline', wahlKey: 'profilbanner', wahl: BANNER.optionen, standard: 'Ohne', erklaerung: BANNER.info },
     ],
   },
   {

@@ -1512,7 +1512,7 @@ app.get('/api/profile/:userId', route(async (req, res) => {
   // Kasten 6.4 (E16-6): aus welchem Bereich das Profil geöffnet wurde (videos/communitys).
   const profilBereich = BlockRegel.istBereich(req.query.bereich) ? req.query.bereich : null;
 
-  const [{ data: zahlen }, { data: folgeZeile }, beitraege, { count: istStumm }, { data: sperren }] =
+  const [{ data: zahlen }, { data: folgeZeile }, beitraege, { count: istStumm }, { data: sperren }, { data: profilbanner }] =
     await Promise.all([
       req.db.from('profile_zahlen').select('*').eq('id', id).maybeSingle(),
       // Kasten 6.7 (E16-6): `angenommen` mitlesen — eine offene Anfrage ist kein „Gefolgt".
@@ -1541,6 +1541,9 @@ app.get('/api/profile/:userId', route(async (req, res) => {
         .select('bereich')
         .eq('user_id', req.nutzerId)
         .eq('blocked_user_id', id),
+      profilBereich === 'videos' || req.params.userId === 'me'
+        ? req.db.rpc('videos_profilbanner', { profil: id })
+        : { data: null },
     ]);
   const blockiertIn = BlockRegel.bereinigen((sperren || []).map((z) => z.bereich || 'messenger'));
 
@@ -1551,6 +1554,7 @@ app.get('/api/profile/:userId', route(async (req, res) => {
   res.json({
     ...profil,
     userId: id,
+    profilbanner: profilbanner ?? null,
     followers: Number(zahlen?.followers || 0),
     following: Number(zahlen?.following || 0),
     posts: Number(zahlen?.beitraege || 0),
