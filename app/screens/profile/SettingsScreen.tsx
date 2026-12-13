@@ -49,7 +49,6 @@ import {
   kommentarZeile,
   kommentierteVon,
   SichtbarkeitBereich,
-  SichtbarkeitStufe,
   VerlaufEintrag,
   verlaufVon,
   verlaufZeile,
@@ -452,7 +451,7 @@ const SECTIONS: Section[] = [
       { label: 'Herunterladen durch andere', icon: 'image-outline', sichtbar: 'download', erklaerung: Medienwahl.DOWNLOAD_ERLAUBNIS_INFO },
       // E16-6 (Q66): ohne „(Videos)“ — wir sind schon im Abschnitt Videos.
       { label: 'Story-Sichtbarkeit', icon: 'eye-outline', sichtbar: 'story' },
-      { label: 'Nutzerstatus', icon: 'person-outline', wahlKey: 'nutzerstatus', wahl: STATUS, standard: 'Aktiv' },
+      { label: 'Nutzerstatus', icon: 'person-outline', wahlKey: 'nutzerstatus', wahl: STATUS, standard: 'Aktiv', sichtbar: 'nutzerstatus' },
       /*
        * E16-6 (Q24): „Immer offline für …“ entfällt hier. Es war der Online-
        * Status (Bereich onlinestatus), und der erscheint nur im Messenger —
@@ -470,7 +469,7 @@ const SECTIONS: Section[] = [
       ...mitteilungsOptionen('communities'),
       { label: 'Mitteilungen stummschalten', icon: 'volume-mute-outline', stummliste: 'communities' },
       SPENDENCODE,
-      { label: 'Nutzerstatus', icon: 'person-outline', wahlKey: 'nutzerstatus', wahl: STATUS, standard: 'Aktiv' },
+      { label: 'Nutzerstatus', icon: 'person-outline', wahlKey: 'nutzerstatus', wahl: STATUS, standard: 'Aktiv', sichtbar: 'nutzerstatus' },
       { label: 'Privates Profil', icon: 'lock-closed-outline', toggle: 'commPrivate', erklaerung: FolgeRegel.ERKLAERUNG_PRIVAT },
       // Einstellungsfeedback 11.26, Kasten 6.7 (E16-6): dieselbe Liste wie unter Videos.
       { label: 'Folgeanfragen', icon: 'person-add-outline', aktion: 'folgeanfragen' },
@@ -1077,7 +1076,7 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
    */
   const [folgeLeute, setFolgeLeute] = useState<string[] | undefined>(undefined);
   // E16-6: Follower/Gefolgte auch für Profilbild/Info des Profils (Videos/Communitys).
-  const likesOffen = ['likes', 'profilbild_profil', 'info_profil'].includes(sichtOffen?.sichtbar ?? '');
+  const likesOffen = ['likes', 'profilbild_profil', 'info_profil', 'nutzerstatus'].includes(sichtOffen?.sichtbar ?? '');
   useEffect(() => {
     if (!likesOffen || !supabase || !ichId) return;
     Promise.all([
@@ -1090,7 +1089,7 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
 
   /** Stufe und Ausnahmen zu einem Bereich — ohne Eintrag gilt „alle". */
   const sicht = (bereich?: SichtbarkeitBereich) =>
-    (bereich && sichtbarkeit[bereich]) || { stufe: 'alle' as SichtbarkeitStufe, ausnahmen: [] as string[], erlaubt: [] as string[], gesperrt: [] as string[] };
+    (bereich && sichtbarkeit[bereich]) || { stufe: Sichtbarkeit.standardStufe(bereich ?? ''), ausnahmen: [] as string[], erlaubt: [] as string[], gesperrt: [] as string[] };
 
   /** Was rechts neben dem Punkt steht. */
   const sichtText = (bereich?: SichtbarkeitBereich) => {
@@ -1532,9 +1531,14 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
           // Follower/Gefolgte zusätzlich zu den Kontakten: bei Likes und beim Profil (Videos/Communitys).
           weitere={sichtOffen.sichtbar === 'ptt'
             ? Object.keys(alleNutzer).filter((id) => id !== 'me' && id !== ichId)
-            : ['likes', 'profilbild_profil', 'info_profil'].includes(sichtOffen.sichtbar)
+            : ['likes', 'profilbild_profil', 'info_profil', 'nutzerstatus'].includes(sichtOffen.sichtbar)
               ? folgeLeute ?? []
               : undefined}
+          status={sichtOffen.sichtbar === 'nutzerstatus' ? {
+            wert: wert(sichtOffen),
+            optionen: STATUS,
+            onWahl: async (wahl) => { await einstellungSetzen('nutzerstatus', wahl); },
+          } : undefined}
           onClose={() => setSichtOffen(null)}
         />
       )}

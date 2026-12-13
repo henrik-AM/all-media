@@ -2160,12 +2160,9 @@ app.get('/api/dm-erlaubt/:userId', route(async (req) => {
 }));
 
 app.get('/api/praesenz/:userId', route(async (req) => {
-  const { data } = await req.db
-    .from('presence')
-    .select('last_seen')
-    .eq('user_id', req.params.userId)
-    .maybeSingle();
-  return { ok: true, zuletzt: data?.last_seen || null };
+  const { data, error } = await req.db.rpc('praesenz_mit_status', { profil: req.params.userId }).maybeSingle();
+  if (error) throw error;
+  return { ok: true, zuletzt: data?.zuletzt ?? null, status: data?.status ?? null };
 }));
 
 app.get('/api/profile/:userId/folge/:art', route(async (req) => {

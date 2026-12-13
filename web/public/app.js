@@ -1381,7 +1381,7 @@ async function praesenzEintragen(userId, ziel) {
     const r = await fetch(`/api/praesenz/${encodeURIComponent(userId)}`);
     const d = await r.json();
     if (!ziel.isConnected) return;
-    ziel.textContent = praesenzText(d.zuletzt);
+    ziel.textContent = d.status || praesenzText(d.zuletzt);
   } catch {
     /* Kein Status ist besser als ein falscher. */
   }
@@ -10070,7 +10070,7 @@ const SETTINGS = [
       { label: 'Herunterladen durch andere', icon: 'image', sichtbar: 'download', erklaerung: window.Medienwahl?.DOWNLOAD_ERLAUBNIS_INFO },
       // E16-6 (Q66): ohne „(Videos)“.
       { label: 'Story-Sichtbarkeit', icon: 'eye', sichtbar: 'story' },
-      { label: 'Nutzerstatus', icon: 'person', wahlKey: 'nutzerstatus', wahl: ['Aktiv', 'Beschäftigt', 'Unsichtbar'], standard: 'Aktiv' },
+      { label: 'Nutzerstatus', icon: 'person', wahlKey: 'nutzerstatus', wahl: ['Aktiv', 'Beschäftigt', 'Unsichtbar'], standard: 'Aktiv', sichtbar: 'nutzerstatus' },
       // E16-6 (Q24): „Immer offline für …“ entfällt — der Online-Status erscheint nur im Messenger.
       { label: 'Profilbann-Verlauf', icon: 'shield', liste: 'banne' },
       { label: 'Profilbanner', icon: 'landscape', wahlKey: 'profilbanner', wahl: ['Ohne', 'Farbverlauf', 'Eigenes Bild'], standard: 'Ohne' },
@@ -10083,7 +10083,7 @@ const SETTINGS = [
       ...mitteilungsOptionen('communities'),
       { label: 'Mitteilungen stummschalten', icon: 'mute', stummliste: 'communities' },
       { label: 'Spenden-PIN', icon: 'bookmark', aktion: 'spendencode' },
-      { label: 'Nutzerstatus', icon: 'person', wahlKey: 'nutzerstatus', wahl: ['Aktiv', 'Beschäftigt', 'Unsichtbar'], standard: 'Aktiv' },
+      { label: 'Nutzerstatus', icon: 'person', wahlKey: 'nutzerstatus', wahl: ['Aktiv', 'Beschäftigt', 'Unsichtbar'], standard: 'Aktiv', sichtbar: 'nutzerstatus' },
       { label: 'Privates Profil', icon: 'lock', toggle: 'commPrivate', erklaerung: window.Folgen?.ERKLAERUNG_PRIVAT },
       // Einstellungsfeedback 11.26, Kasten 6.7 (E16-6): dieselbe Liste wie unter Videos.
       { label: 'Folgeanfragen', icon: 'person', aktion: 'folgeanfragen' },
@@ -10822,7 +10822,8 @@ function openSichtbarkeit(punkt) {
   let folgeLeute = null;
   let blatt = null;
   // E16-6: auch für Profilbild/Info des Profils (Videos/Communitys).
-  const mitFolgeLeuten = ['likes', 'profilbild_profil', 'info_profil'].includes(bereich);
+  const istNutzerstatus = bereich === 'nutzerstatus';
+  const mitFolgeLeuten = ['likes', 'profilbild_profil', 'info_profil', 'nutzerstatus'].includes(bereich);
   if (mitFolgeLeuten) {
     Promise.all(
       ['follower', 'gefolgt'].map((art) =>
@@ -10898,8 +10899,17 @@ function openSichtbarkeit(punkt) {
                ? `<div class="sheet__hint" data-testid="sicht-info">${esc(info)}</div>`
                : ''
          }
+         ${istNutzerstatus ? `<div class="listhead">Status</div>
+           <div class="einst-wahl" role="radiogroup" aria-label="Status">${punkt.wahl.map((wahl) => {
+             const gewaehlt = einstellung(punkt) === wahl;
+             return `<button class="einst-wahl__zeile${gewaehlt ? ' is-active' : ''}" role="radio"
+               aria-checked="${gewaehlt}" data-nutzerstatus="${esc(wahl)}">
+               <span class="einst-wahl__label">${esc(wahl)}</span>
+               <span class="einst-wahl__kreis" aria-hidden="true"></span>
+             </button>`;
+           }).join('')}</div>` : ''}
          <div class="sicht__zusammenfassung" data-testid="sicht-zusammenfassung">${esc(window.Sichtbarkeit.zusammenfassung(jetzt.stufe, jetzt.ausnahmen.length, bereich))}</div>
-         <div class="listhead">${bereich === 'ptt' ? 'Mitteilungen von' : 'Wer darf das?'}</div>
+         <div class="listhead">${istNutzerstatus ? 'Für wen gilt der Status?' : bereich === 'ptt' ? 'Mitteilungen von' : 'Wer darf das?'}</div>
          <div class="einst-wahl" role="radiogroup" aria-label="${esc(punkt.label)}">${window.Sichtbarkeit.stufenFuer(bereich).map(
            // Kasten E16-1.5: dasselbe Auswahlmuster wie jede „eine aus mehreren“-Einstellung.
            (st) => `<button class="einst-wahl__zeile sicht__stufe${st.key === jetzt.stufe ? ' is-active' : ''}" role="radio" aria-checked="${st.key === jetzt.stufe}" data-stufe="${st.key}">
@@ -10974,6 +10984,15 @@ function openSichtbarkeit(punkt) {
         }
       });
     }
+
+    sheet.querySelectorAll('[data-nutzerstatus]').forEach((button) => {
+      button.addEventListener('click', async () => {
+        const gespeichert = einstellungSetzen(punkt, button.dataset.nutzerstatus);
+        zeichne(sheet);
+        await gespeichert;
+        if (sheet.isConnected) zeichne(sheet);
+      });
+    });
 
     // Die Stufe steht sofort, das Speichern laeuft danach. Siehe sichtSofort().
     sheet.querySelectorAll('[data-stufe]').forEach((b) =>

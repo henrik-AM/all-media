@@ -3321,6 +3321,7 @@ export type SichtbarkeitBereich =
   | 'story'
   | 'repost'
   | 'onlinestatus'
+  | 'nutzerstatus'
   | 'ptt'
   | 'likes'
   | 'download'
@@ -4043,14 +4044,11 @@ export async function hierBinIch(client: SupabaseClient): Promise<void> {
 export async function praesenzLesen(
   client: SupabaseClient,
   profilId: string
-): Promise<string | null> {
+): Promise<{ zuletzt: string | null; status: string | null } | null> {
   if (!profilId) return null;
-  const { data } = await client
-    .from('presence')
-    .select('last_seen')
-    .eq('user_id', profilId)
-    .maybeSingle();
-  return (data as { last_seen?: string } | null)?.last_seen ?? null;
+  const { data, error } = await client.rpc('praesenz_mit_status', { profil: profilId }).maybeSingle();
+  if (error) throw error;
+  return data as { zuletzt: string | null; status: string | null } | null;
 }
 
 /**

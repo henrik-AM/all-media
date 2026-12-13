@@ -120,6 +120,7 @@
 
   /** Standardstufe ohne gespeicherten Eintrag (wie sichtbar_fuer in Schema 148). */
   function standardStufe(bereich) {
+    if (bereich === 'nutzerstatus') return 'niemand';
     return bereich === 'info_messenger' ? 'nur_kontakte' : 'alle';
   }
 
@@ -129,6 +130,10 @@
    * „Zuletzt online" überhaupt erscheint).
    */
   const BEREICH_INFO = {
+    nutzerstatus: {
+      titel: 'Nutzerstatus',
+      info: 'Deine Auswahl gilt in Einzelchats im Messenger und in Communitys. Aktiv und Beschäftigt erscheinen für die gewählten Personen, sofern sie deinen Online-Status sehen dürfen. Unsichtbar blendet für diese Personen auch „Zuletzt online“ aus.',
+    },
     onlinestatus: {
       titel: 'Zuletzt online',
       // Gegenprüfung R1-15: der Status steht auch im Kopf von Community-Einzelchats.

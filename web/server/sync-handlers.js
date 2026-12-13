@@ -3000,6 +3000,7 @@ const BEREICHE = [
   'story',
   'repost',
   'onlinestatus',
+  'nutzerstatus',
   'ptt',
   'likes',
   'download',

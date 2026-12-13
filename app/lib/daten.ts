@@ -2456,7 +2456,7 @@ export async function ladeSichtbarkeit(
     raus[b].ausnahmen = liste === 'erlaubt' ? raus[b].erlaubt : liste === 'gesperrt' ? raus[b].gesperrt : [];
   }
   // Bereiche ohne Zeile (z. B. info_messenger: Standard „Meine Kontakte“).
-  for (const b of ['story', 'profilbild_messenger', 'info_messenger', 'profilbild_profil', 'info_profil']) {
+  for (const b of ['story', 'profilbild_messenger', 'info_messenger', 'profilbild_profil', 'info_profil', 'nutzerstatus']) {
     if (!raus[b]) raus[b] = leer(b);
   }
 

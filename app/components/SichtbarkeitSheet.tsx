@@ -78,6 +78,7 @@ interface Props {
    * nicht ausnehmen.
    */
   weitere?: string[];
+  status?: { wert: string; optionen: string[]; onWahl: (wahl: string) => Promise<void> };
 }
 
 export const SichtbarkeitSheet = ({
@@ -91,6 +92,7 @@ export const SichtbarkeitSheet = ({
   onAusnahme,
   onClose,
   weitere,
+  status,
 }: Props) => {
   useFarbthema();
   const { contacts, users } = useDaten();
@@ -141,7 +143,7 @@ export const SichtbarkeitSheet = ({
     });
 
   return (
-    <SheetRahmen visible={visible} title={titel} onClose={onClose} hoch={brauchtListe}>
+    <SheetRahmen visible={visible} title={titel} onClose={onClose} hoch={brauchtListe || !!status}>
       <ScrollView contentContainerStyle={styles.inhalt} keyboardShouldPersistTaps="handled">
         {/*
           * Kasten 19.1 (Henrik, 01.10.2026): „Der Besitzer des Beitrages darf
@@ -154,12 +156,23 @@ export const SichtbarkeitSheet = ({
         {istLikes && (
           <Text style={styles.erstellerHinweis}>{Sichtbarkeit.LIKES_ERSTELLER_HINWEIS}</Text>
         )}
+        {status && (
+          <>
+            <Gruppentitel>Status</Gruppentitel>
+            <Karte>
+              {status.optionen.map((option, index) => (
+                <AuswahlZeile key={option} label={option} gewaehlt={option === status.wert}
+                  onPress={() => void status.onWahl(option)} letzte={index === status.optionen.length - 1} />
+              ))}
+            </Karte>
+          </>
+        )}
         {/* E16-6 (6.10): klare Zusammenfassung der aktuellen Wahl. */}
         <Text style={styles.zusammenfassung} testID="sicht-zusammenfassung">
           {Sichtbarkeit.zusammenfassung(stufe, ausnahmen.length, bereich)}
         </Text>
         {/* Kasten E16-1.5: dasselbe Auswahlmuster wie jede andere „eine aus mehreren“-Einstellung. */}
-        <Gruppentitel>{bereich === 'ptt' ? 'Mitteilungen von' : 'Wer darf das?'}</Gruppentitel>
+        <Gruppentitel>{status ? 'Für wen gilt der Status?' : bereich === 'ptt' ? 'Mitteilungen von' : 'Wer darf das?'}</Gruppentitel>
         <Karte>
           {stufen.map((st, nr) => (
             <AuswahlZeile

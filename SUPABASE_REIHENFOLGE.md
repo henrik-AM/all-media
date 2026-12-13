@@ -836,3 +836,4 @@ Livestream-Ende rechnet die Aufzeichnungsdauer aus `created_at`. Probe `node app
 Nach Schema 162 anwenden. Fügt die Ablaufzeit nur für neu versendete Nachrichten mit wirksamer Frist hinzu. Ein Minutenjob räumt abgelaufene Zeilen in Chats und Unterthemen auf.
 
 - **165:** E16-11. Profilglocken in privaten Einstellungen und eigene aggregierte Inhalts-Insights.
+- **166:** E16-12. Zielgruppe für den manuellen Nutzerstatus und Anwesenheit im Einzelchat. Aktualisiert die beiden Bereichs-Constraints aus Schema 148 und ergänzt die Anwesenheitsregeln aus Schema 20.
