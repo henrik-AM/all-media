@@ -168,6 +168,7 @@ async function main() {
       await schliessen();
       await page.locator('[data-area="videos"]').click();
       await page.locator(`#post-${mit} [data-paction="notify"]:not(.is-on)`).waitFor();
+      await page.locator('[data-area="settings"]').click();
     });
 
     await pruefe('Feed steuern zeigt gespeicherte Auswahl nach erneutem Öffnen', async () => {
