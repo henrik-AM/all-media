@@ -58,6 +58,14 @@ async function main() {
     const punkt = (label) => page.locator(`[data-setting="${label}"]`).first();
     const sheet = () => page.locator('.sheet').last();
     const schliessen = () => sheet().locator('[data-sheet-close]').click();
+    const nachrichtOeffnetChat = async (label) => {
+      await sheet().locator(`[data-profil-nachricht="${b}"]`).click();
+      await page.locator('#chatBack').waitFor();
+      assert.equal(await page.locator('#chatBack + * .chathead__name, .overlay .chathead__name').first().innerText(), kontenpaar.partnerName);
+      await page.locator('#chatBack').click();
+      await page.locator('[data-area="settings"]').click();
+      await punkt(label).click();
+    };
     const post = async (label) => {
       const row = await lesen(B.from('posts').insert({ user_id: b, kind: 'post', description: label }).select('id').single());
       posts.push(row.id);
@@ -99,6 +107,7 @@ async function main() {
       await sheet().locator(`[data-profil-aktion="${b}"]`).waitFor();
       await sheet().locator(`[data-profil-nachricht="${b}"]`).waitFor();
       await bild(page, '02-gefolgte');
+      await nachrichtOeffnetChat('Wem ich folge');
       await sheet().getByRole('button', { name: 'Neue Personen folgen' }).click();
       await page.getByRole('searchbox', { name: 'Profile suchen' }).fill(kontenpaar.partnerHandle);
       await page.locator(`[data-profile="${b}"]`).waitFor();
@@ -130,6 +139,7 @@ async function main() {
       await punkt('Mit Glocke markierte Profile').click();
       await sheet().locator(`[data-profil-aktion="${b}"]`).waitFor();
       await bild(page, '03-profilglocken');
+      await nachrichtOeffnetChat('Mit Glocke markierte Profile');
       await sheet().locator(`[data-profil-aktion="${b}"]`).click();
       await sheet().locator(`[data-profil-aktion="${b}"]`).waitFor({ state: 'detached' });
       const ohne = await post('E16-11 ohne Profilglocke');
