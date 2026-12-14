@@ -69,9 +69,13 @@
     return ausgabe;
   }
 
+  function nutzbareUrl(url) {
+    return typeof url === 'string' && /^(https:\/\/|http:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?\/)/i.test(url);
+  }
+
   function medienUrl(medien, adresse) {
     const url = Object.hasOwn(medien, adresse) ? medien[adresse] : null;
-    return typeof url === 'string' && /^https:\/\//i.test(url) ? url : null;
+    return nutzbareUrl(url) ? url : null;
   }
 
   function medienAdressen(daten) {
@@ -93,7 +97,7 @@
   function medienLinks(adressen, signiert) {
     return Object.fromEntries(adressen.flatMap((original, i) => {
       const url = signiert[i];
-      return url !== original && typeof url === 'string' && /^https:\/\//i.test(url) ? [[original, url]] : [];
+      return url !== original && nutzbareUrl(url) ? [[original, url]] : [];
     }));
   }
 

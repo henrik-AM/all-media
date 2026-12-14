@@ -1550,7 +1550,7 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
         onGeloescht={() => onNotice('Dein Konto ist gelöscht.')}
       />
       {datenexportKonto && datenexportKonto === user?.id && (
-        <DatenexportSheet key={datenexportKonto} onClose={() => setDatenexportKonto(null)} />
+        <DatenexportSheet key={`datenexport-${datenexportKonto}`} onClose={() => setDatenexportKonto(null)} />
       )}
       {kontostatus && <KontostatusSheet ansicht={kontostatus} onClose={() => setKontostatus(null)} />}
       {farbfilterOffen && (
