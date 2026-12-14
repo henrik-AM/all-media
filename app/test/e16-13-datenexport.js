@@ -43,12 +43,17 @@ async function avatarAnlegen(db, id) {
   });
   const neu = await antwort.json();
   assert.equal(neu.ok, true, neu.error);
-  const admin = createClient(url, process.env.SUPABASE_SERVICE_ROLE_KEY);
   const rueckbau = async () => {
     try {
       await daten(db.from('profiles').update(alt).eq('id', id).select('id').single());
     } finally {
-      await daten(admin.storage.from('media').remove([neu.pfad]));
+      const loeschen = await fetch(basis + '/api/medien/loeschen', {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + session.access_token, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pfad: neu.pfad }),
+      });
+      const antwort = await loeschen.json();
+      assert.equal(antwort.ok, true, antwort.error);
     }
   };
   try {
