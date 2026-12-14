@@ -6,7 +6,7 @@
 
   const UMFANG = 'Du erhältst Konto, Profil, Einstellungen, Aktivitäten und eigene Inhalte als lesbares HTML oder als JSON für Programme.';
   const GRENZEN = 'Nachrichten anderer Personen, gelöschte Inhalte und Sicherheitsgeheimnisse fehlen. Verschlüsselte Inhalte bleiben verschlüsselt. Der Export lässt sich nicht als Chat-Sicherung wiederherstellen.';
-  const MEDIEN = 'Der Export verlinkt abrufbare Medien. Die Links laufen ab, die Mediendateien liegen nicht im Export.';
+  const MEDIEN = 'In der Übersicht und der HTML-Datei kannst du verfügbare Medien über befristete Links öffnen. JSON enthält die gespeicherten Adressen.';
   const VERTRAULICH = 'Die Dateien und Medienlinks können private Daten enthalten. Bewahre sie sicher auf.';
 
   const TITEL = {
