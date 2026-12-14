@@ -63,6 +63,18 @@
       "expo-status-bar",
       "expo-font",
       "expo-asset"
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "cc3a78ec-5044-4801-b45b-0d3ed51fc28b"
+      }
+    },
+    "owner": "henrik.dikta",
+    "runtimeVersion": {
+      "policy": "sdkVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/cc3a78ec-5044-4801-b45b-0d3ed51fc28b"
+    }
   }
 }
