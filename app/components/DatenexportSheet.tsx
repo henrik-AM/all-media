@@ -37,18 +37,15 @@ export function DatenexportSheet({ onClose }: Props) {
   }, []);
 
   useEffect(() => {
-    let veraltet = false;
-    const schaetzen = async () => {
-      try {
-        if (!supabase || !konto) return null;
-        const { data, error } = await supabase.rpc('meine_daten_groesse');
-        return error ? null : data?.json_bytes ?? null;
-      } catch {
-        return null;
-      }
-    };
-    void schaetzen().then((bytes) => { if (!veraltet) setGroesse(bytes); });
-    return () => { veraltet = true; };
+    const abbruch = new AbortController();
+    void D.schaetzen(async (signal) => {
+      if (!supabase || !konto) return null;
+      const { data, error } = await supabase.rpc('meine_daten_groesse').abortSignal(signal);
+      return error ? null : data?.json_bytes ?? null;
+    }, abbruch.signal).then((bytes) => {
+      if (!abbruch.signal.aborted) setGroesse(bytes);
+    });
+    return () => abbruch.abort();
   }, [supabase, konto]);
 
   const starten = async () => {

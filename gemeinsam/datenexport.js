@@ -4,10 +4,10 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  const UMFANG = 'Der Export enthält deine Konto- und Profildaten, Einstellungen, Aktivitäten und eigene Inhalte. Du kannst eine lesbare HTML-Datei oder eine JSON-Datei für Programme speichern.';
+  const UMFANG = 'Du erhältst Konto, Profil, Einstellungen, Aktivitäten und eigene Inhalte als lesbares HTML oder als JSON für Programme.';
   const GRENZEN = 'Nachrichten anderer Personen, gelöschte Inhalte und Sicherheitsgeheimnisse fehlen. Verschlüsselte Inhalte bleiben verschlüsselt. Der Export lässt sich nicht als Chat-Sicherung wiederherstellen.';
-  const MEDIEN = 'Medien sind als zeitlich begrenzte Links verfügbar, solange du Zugriff hast. Die Dateien selbst sind nicht enthalten. Fehlt ein Link oder ist er abgelaufen, erstelle bei Bedarf einen neuen Export.';
-  const VERTRAULICH = 'Die Dateien und Medienlinks können private Daten enthalten. Speichere sie an einem sicheren Ort und teile sie nur mit Personen, denen du vertraust.';
+  const MEDIEN = 'Der Export verlinkt abrufbare Medien. Die Links laufen ab, die Mediendateien liegen nicht im Export.';
+  const VERTRAULICH = 'Die Dateien und Medienlinks können private Daten enthalten. Bewahre sie sicher auf.';
 
   const TITEL = {
     konto: 'Konto', profil: 'Profil', einstellungen: 'Einstellungen', eigene_nachrichten: 'Eigene Chatnachrichten',
@@ -36,6 +36,28 @@
     const formatiert = (wert) => String(gerundet(wert)).replace('.', ',');
     const betrag = bytes >= 1024 ** 2 ? formatiert(bytes / 1024 ** 2) + ' MB' : Math.ceil(bytes / 1024) + ' KB';
     return 'Geschätzte JSON-Größe: ca. ' + betrag + '. Die HTML-Datei benötigt je nach Inhalt mehr Platz.';
+  }
+
+  async function schaetzen(abruf, abbruch) {
+    const anfrage = new AbortController();
+    const stoppen = () => anfrage.abort();
+    abbruch?.addEventListener('abort', stoppen, { once: true });
+    let timer;
+    try {
+      if (abbruch?.aborted) return null;
+      const frist = new Promise((resolve) => {
+        timer = setTimeout(() => {
+          resolve(null);
+          stoppen();
+        }, 5000);
+      });
+      return await Promise.race([abruf(anfrage.signal), frist]);
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(timer);
+      abbruch?.removeEventListener('abort', stoppen);
+    }
   }
 
   function abschnitte(daten) {
@@ -128,5 +150,5 @@
     return 'all-media-daten-' + new Date().toISOString().slice(0, 10) + '.' + format;
   }
 
-  return { UMFANG, GRENZEN, MEDIEN, VERTRAULICH, groesse, abschnitte, felder, medienAdressen, medienLinks, zeilenHtml, html, dateiname };
+  return { UMFANG, GRENZEN, MEDIEN, VERTRAULICH, groesse, schaetzen, abschnitte, felder, medienAdressen, medienLinks, zeilenHtml, html, dateiname };
 });

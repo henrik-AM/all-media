@@ -7,6 +7,7 @@ export const GRENZEN: string;
 export const MEDIEN: string;
 export const VERTRAULICH: string;
 export function groesse(bytes: unknown): string;
+export function schaetzen(abruf: (signal: AbortSignal) => Promise<unknown>, abbruch?: AbortSignal): Promise<unknown>;
 export function abschnitte(daten: Daten): Abschnitt[];
 export function felder(zeile: unknown, medien: Links): { name: string; text: string; url?: string | null }[];
 export function medienAdressen(daten: Daten): string[];

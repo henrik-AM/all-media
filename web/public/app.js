@@ -16482,17 +16482,20 @@ function datenauskunftLaden() {
     const fehler = body.querySelector('[role="alert"]');
     const groesse = body.querySelector('[data-export-groesse]');
     const aktuell = () => !anfragen.signal.aborted && window.Anmeldung?.nutzer?.()?.id === konto;
-    const anfrage = async (pfad) => {
-      const antwort = await fetch(pfad, { cache: 'no-store', signal: anfragen.signal });
+    const anfrage = async (pfad, signal = anfragen.signal) => {
+      const antwort = await fetch(pfad, { cache: 'no-store', signal });
       if (!antwort.ok) throw new Error('Datenexport fehlgeschlagen');
       return antwort.json();
     };
     start.disabled = true;
-    anfrage('/api/meine-daten/groesse').then(({ json_bytes }) => {
-      groesse.textContent = D.groesse(json_bytes);
-    }).catch(() => {
-      groesse.textContent = D.groesse(null);
-    }).finally(() => { if (aktuell()) start.disabled = false; });
+    D.schaetzen(async (signal) => {
+      const { json_bytes } = await anfrage('/api/meine-daten/groesse', signal);
+      return json_bytes;
+    }, anfragen.signal).then((bytes) => {
+      if (!aktuell()) return;
+      groesse.textContent = D.groesse(bytes);
+      start.disabled = false;
+    });
     start.addEventListener('click', async () => {
       if (start.disabled || !aktuell()) return;
       start.disabled = true;

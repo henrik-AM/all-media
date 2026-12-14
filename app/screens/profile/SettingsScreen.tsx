@@ -626,7 +626,7 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
   const [kontostatus, setKontostatus] = useState<KontostatusAnsicht | null>(null);
   // Kasten RS 2: Konto löschen.
   const [kontoLoeschenOffen, setKontoLoeschenOffen] = useState(false);
-  const [datenexportKonto, setDatenexportKonto] = useState<string | null>(null);
+  const [datenexport, setDatenexport] = useState<{ konto: string; vonKontoLoeschen: boolean } | null>(null);
   // Kasten 4 (E16-4): Spenden-PIN/Entsperrcode/Passwort, Zwei-Faktor, Geräte.
   const [geheimnis, setGeheimnis] = useState<GeheimnisArt | null>(null);
   const [zweiFaktorOffen, setZweiFaktorOffen] = useState(false);
@@ -874,10 +874,10 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
   }, [offen?.liste, supabase, ichId, personenNachladen, glockenAbruf]);
   const [privatSofort, setPrivatSofort] = useState<boolean | null>(null);
   const aktionen = useAktionen(onNotice);
-  const datenauskunft = () => {
+  const datenauskunft = (vonKontoLoeschen = false) => {
     if (!user?.id) return;
     setKontoLoeschenOffen(false);
-    setDatenexportKonto(user.id);
+    setDatenexport({ konto: user.id, vonKontoLoeschen });
   };
 
   /*
@@ -1546,11 +1546,14 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
       <KontoLoeschenSheet
         visible={kontoLoeschenOffen}
         onClose={() => setKontoLoeschenOffen(false)}
-        onDatenauskunft={datenauskunft}
+        onDatenauskunft={() => datenauskunft(true)}
         onGeloescht={() => onNotice('Dein Konto ist gelöscht.')}
       />
-      {datenexportKonto && datenexportKonto === user?.id && (
-        <DatenexportSheet key={`datenexport-${datenexportKonto}`} onClose={() => setDatenexportKonto(null)} />
+      {datenexport && datenexport.konto === user?.id && (
+        <DatenexportSheet key={`datenexport-${datenexport.konto}`} onClose={() => {
+          setDatenexport(null);
+          if (datenexport.vonKontoLoeschen) setKontoLoeschenOffen(true);
+        }} />
       )}
       {kontostatus && <KontostatusSheet ansicht={kontostatus} onClose={() => setKontostatus(null)} />}
       {farbfilterOffen && (

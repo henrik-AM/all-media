@@ -116,6 +116,14 @@ async function main() {
       await page.keyboard.press('Escape');
       await page.keyboard.press('Escape');
     });
+    await pruefe('Hängende Schätzung gibt den Export nach der Frist frei', async () => {
+      await page.route('**/api/meine-daten/groesse', () => {}, { times: 1 });
+      await eintrag.click();
+      await blatt().getByText(/Speicherbedarf lässt sich gerade nicht schätzen/).waitFor({ timeout: 8000 });
+      assert.equal(await start().isEnabled(), true);
+      assert.equal(anfragen, 0);
+      await page.keyboard.press('Escape');
+    });
     await pruefe('Fehler im Blatt. Erneuter Versuch öffnet die lesbare Übersicht', async () => {
       const pfad = '**/api/meine-daten?ansicht=1';
       await page.route(pfad, (route) => route.fulfill({ status: 503, body: '{}' }), { times: 1 });
@@ -171,7 +179,7 @@ async function main() {
       await page.getByText('Verschlüsselt. Die Chiffre steht in der JSON-Datei.').waitFor();
       assert(!ausgabe.includes('CHIFFRE'));
     });
-    console.log(`${anzahl} von 8 Prüfungen bestanden`);
+    console.log(`${anzahl} von 9 Prüfungen bestanden`);
   } finally {
     try { await avatarRueckbau?.(); } finally { await browser.close(); }
   }
