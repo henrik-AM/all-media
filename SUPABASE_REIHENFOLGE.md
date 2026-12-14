@@ -837,3 +837,4 @@ Nach Schema 162 anwenden. Fügt die Ablaufzeit nur für neu versendete Nachricht
 
 - **165:** E16-11. Profilglocken in privaten Einstellungen und eigene aggregierte Inhalts-Insights.
 - **166:** E16-12. Zielgruppe für den manuellen Nutzerstatus und Anwesenheit im Einzelchat. Aktualisiert die beiden Bereichs-Constraints aus Schema 148 und ergänzt die Anwesenheitsregeln aus Schema 20.
+- **167:** E16-13. Kontogebundener Datenexport ohne stille Zeilengrenze und separate Größenprognose. Nach 166 anwenden. **103 neu eingespielt → 167 nachziehen.**
