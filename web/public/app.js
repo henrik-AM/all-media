@@ -12921,12 +12921,6 @@ function openEinstellung(punkt, nachher) {
   }
 
 
-  /*
-   * Die Datenauskunft. Ueber fetch und nicht als schlichter Link: die
-   * Anmeldung haengt am Zugangstoken, das der globale fetch-Aufsatz
-   * anhaengt (web/public/anmeldung.js). Ein <a href> ginge ohne Token los
-   * und bekaeme 401.
-   */
   if (punkt.aktion === 'profilseite') return openProfilSeite();
   if (punkt.aktion === 'farbfilter') return openFarbfilter();
   if (punkt.aktion === 'schriftgroesse') return openSchriftgroesse();
@@ -16467,29 +16461,106 @@ function openMeldenBlatt(ziel, danach) {
   );
 }
 
-/** Datenauskunft (Art. 15, 20 DSGVO) — aus den Einstellungen und vor dem Löschen (RS 2). */
+/** Datenauskunft aus den Einstellungen und vor dem Löschen. */
 function datenauskunftLaden() {
-  toast('Deine Daten werden zusammengestellt …');
-  void (async () => {
-    try {
-      const r = await fetch('/api/meine-daten');
-      if (!r.ok) return toast('Die Auskunft hat nicht geklappt');
-      const blob = await r.blob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `all-media-daten-${new Date().toISOString().slice(0, 10)}.json`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      // Erst freigeben, wenn der Browser den Download begonnen hat.
-      setTimeout(() => URL.revokeObjectURL(url), 30000);
-      toast('Auskunft heruntergeladen');
-    } catch (fehler) {
-      console.error('Datenauskunft fehlgeschlagen:', fehler);
-      toast('Die Auskunft hat nicht geklappt');
-    }
-  })();
+  const D = window.Datenexport;
+  const anfragen = new AbortController();
+  const konto = window.Anmeldung?.nutzer?.()?.id;
+  openSheet('Meine Daten herunterladen', `
+    <div class="sheet__body datenexport" data-datenexport>
+      <p>${esc(D.UMFANG)}</p>
+      <p data-export-groesse aria-live="polite">Speicherbedarf wird geschätzt …</p>
+      <p>${esc(D.MEDIEN)}</p><p>${esc(D.GRENZEN)}</p><p>${esc(D.VERTRAULICH)}</p>
+      <p data-export-status role="status"></p><p class="sheet__fehler" role="alert" hidden></p>
+    </div>
+    <div class="sheet__footer"><button class="prof__btn" data-export-start>Daten zusammenstellen</button></div>`,
+  (sheet) => {
+    const body = sheet.querySelector('[data-datenexport]');
+    const fuss = sheet.querySelector('.sheet__footer');
+    const start = fuss.querySelector('[data-export-start]');
+    const status = body.querySelector('[data-export-status]');
+    const fehler = body.querySelector('[role="alert"]');
+    const groesse = body.querySelector('[data-export-groesse]');
+    const aktuell = () => !anfragen.signal.aborted && window.Anmeldung?.nutzer?.()?.id === konto;
+    const anfrage = async (pfad) => {
+      const antwort = await fetch(pfad, { cache: 'no-store', signal: anfragen.signal });
+      if (!antwort.ok) throw new Error('Datenexport fehlgeschlagen');
+      return antwort.json();
+    };
+    start.disabled = true;
+    anfrage('/api/meine-daten/groesse').then(({ json_bytes }) => {
+      groesse.textContent = D.groesse(json_bytes);
+    }).catch(() => {
+      groesse.textContent = D.groesse(null);
+    }).finally(() => { if (aktuell()) start.disabled = false; });
+    start.addEventListener('click', async () => {
+      if (start.disabled || !aktuell()) return;
+      start.disabled = true;
+      fehler.hidden = true;
+      status.textContent = 'Deine Daten werden zusammengestellt …';
+      try {
+        const { daten, medien } = await anfrage('/api/meine-daten?ansicht=1');
+        if (!aktuell()) return;
+        const abschnitte = D.abschnitte(daten).filter(({ zeilen }) => zeilen.length > 0);
+        body.innerHTML = `<p role="status">Deine Übersicht ist bereit.</p>
+          <p>${esc(D.MEDIEN)}</p><p>${esc(D.VERTRAULICH)}</p>
+          <h3>Inhaltsverzeichnis</h3><div data-export-inhalt></div>`;
+        const inhalt = body.querySelector('[data-export-inhalt]');
+        for (const { titel, zeilen } of abschnitte) {
+          const abschnitt = document.createElement('details');
+          const kopf = document.createElement('summary');
+          kopf.textContent = `${titel} (${zeilen.length})`;
+          abschnitt.append(kopf);
+          abschnitt.addEventListener('toggle', () => {
+            if (!abschnitt.open || abschnitt.childElementCount > 1 || !aktuell()) return;
+            let position = 0;
+            const weiter = document.createElement('button');
+            weiter.type = 'button';
+            weiter.className = 'prof__btn';
+            weiter.textContent = 'Weitere Einträge anzeigen';
+            const zeige = () => {
+              if (!aktuell()) return;
+              weiter.insertAdjacentHTML('beforebegin', D.zeilenHtml(zeilen.slice(position, position + 25), medien));
+              position += 25;
+              weiter.hidden = position >= zeilen.length;
+            };
+            weiter.addEventListener('click', zeige);
+            abschnitt.append(weiter);
+            zeige();
+          });
+          inhalt.append(abschnitt);
+        }
+        fuss.innerHTML = '<button class="prof__btn" data-export-format="html">HTML speichern</button>' +
+          '<button class="prof__btn" data-export-format="json">JSON speichern</button>';
+        for (const knopf of fuss.querySelectorAll('[data-export-format]')) {
+          knopf.addEventListener('click', () => {
+            if (!aktuell()) return;
+            const format = knopf.dataset.exportFormat;
+            try {
+              const text = format === 'html' ? D.html(daten, medien) : JSON.stringify(daten);
+              const typ = format === 'html' ? 'text/html' : 'application/json';
+              const url = URL.createObjectURL(new Blob([text], { type: typ + ';charset=utf-8' }));
+              const link = document.createElement('a');
+              link.href = url;
+              link.download = D.dateiname(format);
+              document.body.append(link);
+              link.click();
+              link.remove();
+              setTimeout(() => URL.revokeObjectURL(url), 30000);
+            } catch {
+              body.querySelector('[role="status"]').textContent = 'Die Datei konnte nicht erstellt werden. Bitte versuche es erneut.';
+            }
+          });
+        }
+      } catch {
+        if (!aktuell()) return;
+        status.textContent = '';
+        fehler.textContent = 'Deine Daten konnten gerade nicht zusammengestellt werden. Bitte versuche es erneut.';
+        fehler.hidden = false;
+        start.disabled = false;
+      }
+    });
+  }, { schliessen: true, hoch: true, beimSchliessen: () => anfragen.abort() });
 }
 
 /*

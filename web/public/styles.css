@@ -6050,3 +6050,12 @@ button.item.einst-zeile[data-speicher-chat] { width: 100%; text-align: left; }
 .einst-insights__tag:hover span, .einst-insights__tag:focus-visible span { opacity: .65; }
 .einst-insights__achse { display: flex; justify-content: space-between; }
 .einst-insights__detail:empty { display: none; }
+
+.datenexport { padding: 12px 16px; overflow-wrap: anywhere; }
+.datenexport details { border-bottom: 1px solid var(--border); padding: 10px 0; }
+.datenexport summary { cursor: pointer; font-weight: 600; }
+.datenexport dt { font-weight: 600; }
+.datenexport dd { margin: 0 0 8px; white-space: pre-wrap; }
+.datenexport dl { border: 1px solid var(--border); border-radius: 12px; padding: 12px; }
+.datenexport + .sheet__footer { display: flex; flex-wrap: wrap; gap: 8px; }
+.datenexport + .sheet__footer .prof__btn { flex: 1 1 auto; }

@@ -1,0 +1,16 @@
+export type Daten = Record<string, unknown>;
+export type Links = Record<string, string>;
+export type Format = 'html' | 'json';
+export type Abschnitt = { key: string; titel: string; zeilen: unknown[] };
+export const UMFANG: string;
+export const GRENZEN: string;
+export const MEDIEN: string;
+export const VERTRAULICH: string;
+export function groesse(bytes: unknown): string;
+export function abschnitte(daten: Daten): Abschnitt[];
+export function felder(zeile: unknown, medien: Links): { name: string; text: string; url?: string | null }[];
+export function medienAdressen(daten: Daten): string[];
+export function medienLinks(adressen: string[], signiert: unknown[]): Links;
+export function zeilenHtml(zeilen: unknown[], medien: Links): string;
+export function html(daten: Daten, medien: Links): string;
+export function dateiname(format: Format): string;

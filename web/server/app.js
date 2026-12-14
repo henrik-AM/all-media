@@ -1807,9 +1807,24 @@ app.get('/api/statistik', route(async (req) => ({
  * Datenbank (`meine_daten()`), damit an einer Stelle steht, was „meine
  * Daten" sind — und nicht zweimal, hier und in der App.
  */
+app.get('/api/meine-daten/groesse', route(async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const { data, error } = await req.db.rpc('meine_daten_groesse');
+  if (error) throw error;
+  return data;
+}));
+
 app.get('/api/meine-daten', route(async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
   const { data, error } = await req.db.rpc('meine_daten');
   if (error) throw error;
+  if (req.query.ansicht === '1') {
+    const D = require('../../gemeinsam/datenexport');
+    const adressen = D.medienAdressen(data);
+    const medien = D.medienLinks(adressen, await signiereMedien(req.db, adressen));
+    // Nur Medienlinks signieren, maschinenlesbare Quelldaten unverändert lassen.
+    return res.type('json').send(JSON.stringify({ daten: data, medien }));
+  }
   // Als Anhang, nicht als Seite: der Browser soll sie sichern, nicht anzeigen.
   const name = `all-media-daten-${new Date().toISOString().slice(0, 10)}.json`;
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
