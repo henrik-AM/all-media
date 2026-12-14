@@ -213,7 +213,7 @@
     "test:highlight-fremd-web": "node test/_highlight_fremd_web.js",
     "test:spende-vorgemerkt": "node test/spende-vorgemerkt.js",
     "test:spende-vorgemerkt-bilder": "node test/spende-vorgemerkt-bilder.js",
-    "expo-go:veroeffentlichen": "npx eas-cli update --channel vorschau --platform all --message \"Expo-Go-Stand ohne Mac\""
+    "expo-go:veroeffentlichen": "npx eas-cli update --channel vorschau --platform all --environment preview --message \"Expo-Go-Stand ohne Mac\""
   },
   "private": true
 }
