@@ -52,12 +52,14 @@
 
   function felder(zeile, medien) {
     if (zeile == null || typeof zeile !== 'object') return [{ name: 'Wert', text: String(zeile) }];
-    const ausgabe = Object.entries(zeile).filter(([, wert]) => wert != null && wert !== '').map(([key, wert]) => {
+    const intern = new Set(zeile.chiffre ? ['chiffre', 'krypto', 'krypto_nonce', 'absender_schluessel'] : []);
+    const ausgabe = Object.entries(zeile).filter(([key, wert]) => !intern.has(key) && wert != null && wert !== '').map(([key, wert]) => {
       const url = typeof wert === 'string' ? medienUrl(medien, wert) : null;
       const text = url ? 'Medium öffnen' : typeof wert === 'object' ? JSON.stringify(wert, null, 2) :
         typeof wert === 'boolean' ? (wert ? 'Ja' : 'Nein') : String(wert);
       return { name: titel(key), text, url };
     });
+    if (zeile.chiffre) ausgabe.unshift({ name: 'Nachricht', text: 'Verschlüsselt. Die Chiffre steht in der JSON-Datei.', url: null });
     if (Array.isArray(zeile.medien)) {
       for (const medium of zeile.medien) {
         const url = medienUrl(medien, medium?.url);

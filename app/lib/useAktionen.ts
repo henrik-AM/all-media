@@ -26,13 +26,11 @@ import { beitragSpeichern } from './beitragSpeichern';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 
+
 // Kasten 15: Grenzen für Video-Storys — dieselbe Datei wie auf der Website.
 const StoryRegeln = require('../../gemeinsam/story') as typeof import('../../gemeinsam/story');
 // Nachtrag 4.3c: Meldung, wenn eine Live-Antwort ohne Bezug rausging.
 const Kommentar = require('../../gemeinsam/kommentar') as typeof import('../../gemeinsam/kommentar');
-
-/** JJJJ-MM-TT fuer den Dateinamen. */
-const heute = () => new Date().toISOString().slice(0, 10);
 
 /** Stellt die Anzeige wieder auf den Stand von vorher. */
 type Rueckweg = () => void;
@@ -314,15 +312,6 @@ export interface Aktionen {
   einstellung: (schluessel: string, wert: string) => Promise<string | null>;
   /** Einen fremden Profilaufruf vermerken. Meldet nichts. */
   profilAufruf: (profilId: string) => Promise<void>;
-  /**
-   * Die eigenen Daten als Datei — Artikel 15 DSGVO.
-   *
-   * Gibt zurueck, ob es geklappt hat. Auf dem Telefon gibt es keinen
-   * Download-Ordner wie im Browser; die Datei landet im Zwischenspeicher
-   * und geht von dort ueber das Systemblatt weiter.
-   */
-  datenauskunft: () => Promise<boolean>;
-
   /**
    * Ein Bild oder Video auf das Geraet holen — die Story eines anderen etwa.
    *
@@ -714,38 +703,6 @@ export function useAktionen(melden?: (text: string) => void): Aktionen {
         } catch (e: any) {
           console.error('Sichern fehlgeschlagen:', e?.message ?? e);
           melden?.(e?.message || 'Das Sichern hat nicht geklappt');
-          return false;
-        }
-      },
-
-      datenauskunft: async () => {
-        if (!supabase || !ichId) {
-          melden?.('Dafür musst du angemeldet sein');
-          return false;
-        }
-        try {
-          const daten = await A.meineDaten(supabase, ichId);
-          const text = JSON.stringify(daten, null, 2);
-
-          const datei = new File(Paths.cache, `all-media-daten-${heute()}.json`);
-          // Ein zweiter Aufruf am selben Tag soll die Datei ersetzen, nicht
-          // an einer bestehenden scheitern.
-          if (datei.exists) datei.delete();
-          datei.create();
-          datei.write(text);
-
-          if (!(await Sharing.isAvailableAsync())) {
-            melden?.('Auf diesem Gerät lässt sich die Datei nicht weitergeben');
-            return false;
-          }
-          await Sharing.shareAsync(datei.uri, {
-            mimeType: 'application/json',
-            dialogTitle: 'Deine All-Media-Daten',
-          });
-          return true;
-        } catch (e: any) {
-          console.error('Datenauskunft fehlgeschlagen:', e?.message ?? e);
-          melden?.(e?.message || 'Die Auskunft hat nicht geklappt');
           return false;
         }
       },

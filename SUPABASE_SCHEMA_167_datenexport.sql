@@ -110,6 +110,11 @@ begin
       ('sperren_gegen_mich',   'profile_bans',            'user_id',     '{}'),
       ('beschwerden',          'beschwerden',             'von',         '{entschieden_von}'),
       ('freundschaften',       'freundschaften',          'von',         '{}'),
+      ('unterthema_mitgliedschaften', 'unterthema_mitglieder', 'user_id', '{}'),
+      ('enge_freunde',         'enge_freunde',           'user_id',     '{}'),
+      ('video_gefaellt_nicht', 'post_dislikes',          'user_id',     '{}'),
+      ('instants_gesendet',    'instants',               'absender',    '{bild_pfad}'),
+      ('instant_oeffnungen',   'instant_empfaenger',     'empfaenger',  '{}'),
       ('einladungen',          'einladungen',             'erstellt_von','{}'),
       -- Schema 106: welcher Fassung zugestimmt (auch durch die Eltern).
       ('einwilligungen',       'einwilligungen',          'user_id',     '{}')

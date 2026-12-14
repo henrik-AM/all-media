@@ -27,6 +27,7 @@ import { sperreLokalSetzen, useSperreLokal } from '../../lib/sperre';
 import { MeldenSheet } from '../../components/MeldenSheet';
 import { KontostatusSheet, KontostatusAnsicht } from '../../components/KontostatusSheet';
 import { KontoLoeschenSheet } from '../../components/KontoLoeschenSheet';
+import { DatenexportSheet } from '../../components/DatenexportSheet';
 import { useDaten } from '../../contexts/DatenContext';
 import { useFarbthema, colors, radius, sizes, spacing, themenStyles, typography, verlaufAus } from '../../constants/design';
 import { SichtbarkeitSheet } from '../../components/SichtbarkeitSheet';
@@ -625,6 +626,7 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
   const [kontostatus, setKontostatus] = useState<KontostatusAnsicht | null>(null);
   // Kasten RS 2: Konto löschen.
   const [kontoLoeschenOffen, setKontoLoeschenOffen] = useState(false);
+  const [datenexportKonto, setDatenexportKonto] = useState<string | null>(null);
   // Kasten 4 (E16-4): Spenden-PIN/Entsperrcode/Passwort, Zwei-Faktor, Geräte.
   const [geheimnis, setGeheimnis] = useState<GeheimnisArt | null>(null);
   const [zweiFaktorOffen, setZweiFaktorOffen] = useState(false);
@@ -872,18 +874,10 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
   }, [offen?.liste, supabase, ichId, personenNachladen, glockenAbruf]);
   const [privatSofort, setPrivatSofort] = useState<boolean | null>(null);
   const aktionen = useAktionen(onNotice);
-  /*
-   * Die Datenauskunft. Auf dem Telefon gibt es keinen "Download"-Ordner
-   * wie im Browser — deshalb legt die App die Datei ab und teilt sie ueber
-   * das Systemblatt. Wer sie in die Cloud, in eine Mail oder in seine
-   * Dateien legen will, entscheidet dort. Auch vom Lösch-Blatt aus (RS 2).
-   */
   const datenauskunft = () => {
-    void (async () => {
-      onNotice('Deine Daten werden zusammengestellt …');
-      const datei = await aktionen.datenauskunft();
-      if (datei) onNotice('Auskunft fertig — bitte einen Ort zum Sichern wählen');
-    })();
+    if (!user?.id) return;
+    setKontoLoeschenOffen(false);
+    setDatenexportKonto(user.id);
   };
 
   /*
@@ -1555,6 +1549,9 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
         onDatenauskunft={datenauskunft}
         onGeloescht={() => onNotice('Dein Konto ist gelöscht.')}
       />
+      {datenexportKonto && datenexportKonto === user?.id && (
+        <DatenexportSheet key={datenexportKonto} onClose={() => setDatenexportKonto(null)} />
+      )}
       {kontostatus && <KontostatusSheet ansicht={kontostatus} onClose={() => setKontostatus(null)} />}
       {farbfilterOffen && (
         <FarbfilterSheet onClose={() => setFarbfilterOffen(false)} onNotice={onNotice} />
