@@ -23,8 +23,10 @@ import { useDaten } from '../contexts/DatenContext';
 import { SpendenwegContext } from '../contexts/SpendenwegContext';
 import { ladeHoch } from './supabaseStorage';
 import { beitragSpeichern } from './beitragSpeichern';
+import { Platform } from 'react-native';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
+import { dateiWeitergeben } from './dateiWeitergeben';
 
 
 // Kasten 15: Grenzen für Video-Storys — dieselbe Datei wie auf der Website.
@@ -683,6 +685,22 @@ export function useAktionen(melden?: (text: string) => void): Aktionen {
         if (!url) {
           melden?.('Dazu gibt es noch kein Bild');
           return false;
+        }
+        /*
+         * Browser (Paket B Teil 2): Blob statt Cache-Datei, dann Teilen oder
+         * Download. Laesst sich die Medienadresse nicht holen (CSP connect-src,
+         * Netz), oeffnet sie wie auf der alten Website einfach im neuen Tab.
+         */
+        if (Platform.OS === 'web') {
+          try {
+            const antwort = await fetch(url);
+            if (!antwort.ok) throw new Error('Der Server antwortet mit ' + antwort.status);
+            const blob = await antwort.blob();
+            await dateiWeitergeben(blob, name, blob.type || 'application/octet-stream');
+          } catch {
+            window.open(url, '_blank', 'noopener');
+          }
+          return true;
         }
         try {
           const antwort = await fetch(url);

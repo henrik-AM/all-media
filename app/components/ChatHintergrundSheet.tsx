@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Image, ScrollView, StyleSheet, View } from 'react-native';
+import { Image, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { File } from 'expo-file-system';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
@@ -54,8 +54,11 @@ export function ChatHintergrundSheet({ onClose }: { onClose: () => void }) {
       });
       const bild = await kontext.renderAsync();
       const komprimiert = await bild.saveAsync({ format: SaveFormat.JPEG, compress: 0.55, base64: true });
-      const datei = new File(komprimiert.uri);
-      if (datei.exists) datei.delete();
+      // Im Browser ist das Ergebnis eine blob:-Adresse ohne Datei dahinter (Paket B Teil 2).
+      if (Platform.OS !== 'web') {
+        const datei = new File(komprimiert.uri);
+        if (datei.exists) datei.delete();
+      }
       const uri = 'data:image/jpeg;base64,' + (komprimiert.base64 || '');
       if (!komprimiert.base64 || uri.length > MAX_FOTO) {
         setFehler('Dieses Foto ist zu groß. Wähle einen kleineren Ausschnitt oder ein anderes Foto.');

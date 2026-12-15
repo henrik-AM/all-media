@@ -1,7 +1,8 @@
 import React, { useContext, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, Linking, ScrollView, View } from 'react-native';
+import { ActivityIndicator, FlatList, Linking, Platform, ScrollView, View } from 'react-native';
 import { Directory, File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
+import { dateiWeitergeben } from '../lib/dateiWeitergeben';
 import { Text } from './AppText';
 import { Druck } from './Druck';
 import { SheetRahmen } from './SheetRahmen';
@@ -80,6 +81,16 @@ export function DatenexportSheet({ onClose }: Props) {
     setFehler('');
     let ordner: Directory | undefined;
     try {
+      // Browser: Datei direkt aus dem Speicher weitergeben (Paket B Teil 2).
+      if (Platform.OS === 'web') {
+        const html = format === 'html';
+        await dateiWeitergeben(
+          html ? D.html(exportDaten.daten, exportDaten.medien) : JSON.stringify(exportDaten.daten),
+          D.dateiname(format),
+          html ? 'text/html' : 'application/json'
+        );
+        return;
+      }
       if (!(await Sharing.isAvailableAsync())) {
         setFehler('Auf diesem Gerät ist das Teilen von Dateien gerade nicht verfügbar.');
         return;

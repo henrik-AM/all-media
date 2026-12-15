@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Image, ScrollView, View } from 'react-native';
+import { ActivityIndicator, Image, Platform, ScrollView, View } from 'react-native';
+import { Alert } from '../lib/rueckfrage'; // im Browser echte Rückfrage (Paket B Teil 2)
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Text } from './AppText';
 import { Druck } from './Druck';
@@ -108,7 +109,7 @@ export const SpeicherSheet = ({ onClose }: { onClose: () => void }) => {
 
   const laden = useCallback(async () => {
     setFehler('');
-    try { setGeraet(cacheMessen()); } catch { setGeraet(null); }
+    if (Platform.OS !== 'web') try { setGeraet(cacheMessen()); } catch { setGeraet(null); }
     if (!supabase) return;
     try {
       const r = await medienAnfrage(supabase, '/api/speicher', {});
@@ -203,6 +204,8 @@ export const SpeicherSheet = ({ onClose }: { onClose: () => void }) => {
       fuss={meldung ? <Text style={styles.meldung} accessibilityLiveRegion="polite" testID="speicher-meldung">{meldung}</Text> : undefined}
     >
       <ScrollView contentContainerStyle={styles.inhalt} testID="speicher-blatt">
+        {/* Browser: kein App-Zwischenspeicher, den man messen oder leeren könnte (Paket B Teil 2). */}
+        {Platform.OS !== 'web' && (<>
         <Gruppentitel>Auf diesem Gerät</Gruppentitel>
         <Karte>
           <View style={styles.zeile}>
@@ -225,6 +228,7 @@ export const SpeicherSheet = ({ onClose }: { onClose: () => void }) => {
           </Druck>
         </Karte>
         <Hinweis>Löscht nur Kopien auf diesem Gerät. Nichts verschwindet aus deinen Chats. Eigene Aufnahmen bleiben — sie gibt es nur hier.</Hinweis>
+        </>)}
 
         {!daten && !fehler && <ActivityIndicator style={styles.laden} color={colors.brand} />}
         {!!fehler && (

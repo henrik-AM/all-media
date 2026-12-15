@@ -25,7 +25,8 @@
  */
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Alert, ScrollView, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
+import { Alert } from '../lib/rueckfrage'; // im Browser echte Rückfrage (Paket B Teil 2)
 import { Text } from './AppText';
 import { Druck } from './Druck';
 import { SearchBar } from './SearchBar';

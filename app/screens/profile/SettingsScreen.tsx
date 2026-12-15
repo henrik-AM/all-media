@@ -6,7 +6,8 @@ import * as TeilenLinks from '../../../gemeinsam/teilen-links';
 import {EngeFreundeSheet} from '../../components/InstantsBereich';
 import * as Analyse from '../../../gemeinsam/analyse';
 import React, { useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { Alert, ScrollView, StyleSheet, View, type ScrollViewInstance } from 'react-native';
+import { ScrollView, StyleSheet, View, type ScrollViewInstance } from 'react-native';
+import { Alert } from '../../lib/rueckfrage'; // im Browser echte Rückfrage (Paket B Teil 2)
 import { Text } from '../../components/AppText';
 import { Schalter } from '../../components/Schalter';
 import { OberthemaKontext } from '../../components/Oberthema';

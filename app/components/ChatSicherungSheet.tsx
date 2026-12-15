@@ -1,9 +1,10 @@
 import React, { useContext, useEffect, useRef, useState } from 'react';
-import { ScrollView, TextInput, View } from 'react-native';
+import { Platform, ScrollView, TextInput, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import * as DocumentPicker from 'expo-document-picker';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
+import { dateiWeitergeben } from '../lib/dateiWeitergeben';
 import {
   MAX_DATEI, UMFANG, WIEDERHERSTELLUNG, erstellen, oeffnen, type ChatSicherung,
 } from '../../gemeinsam/chat-sicherung';
@@ -69,6 +70,13 @@ export function ChatSicherungSheet({ chats, onClose }: { chats: Chat[]; onClose:
   });
 
   const dateiTeilen = () => lade(async () => {
+    // Browser: kein Dateisystem, kein Datei-Teilen über expo-sharing (Paket B Teil 2).
+    if (Platform.OS === 'web') {
+      if (!paket || kontoRef.current !== ichId) return;
+      const weg = await dateiWeitergeben(paket.datei, `all-media-chat-${Date.now()}.amchat`);
+      if (weg !== 'abgebrochen') setMeldung(weg === 'geladen' ? 'Die Datei liegt in deinen Downloads.' : 'Prüfe, ob die Datei am gewünschten Ort liegt.');
+      return;
+    }
     if (!paket || !(await Sharing.isAvailableAsync())) throw new Error('Dateien lassen sich hier gerade nicht teilen.');
     if (kontoRef.current !== ichId) return;
     const ziel = new File(Paths.cache, `all-media-chat-${Date.now()}.amchat`);
@@ -85,6 +93,17 @@ export function ChatSicherungSheet({ chats, onClose }: { chats: Chat[]; onClose:
   const dateiWahlen = () => lade(async () => {
     const auswahl = await DocumentPicker.getDocumentAsync({ copyToCacheDirectory: true });
     if (auswahl.canceled) return;
+    // Browser: die Auswahl ist schon ein File-Objekt, ein Cache gibt es nicht.
+    if (Platform.OS === 'web') {
+      const webDatei = auswahl.assets[0].file;
+      if (!webDatei) throw new Error('Die Datei ließ sich nicht lesen.');
+      if (webDatei.size > MAX_DATEI) throw new Error('Die Sicherungsdatei ist zu groß.');
+      const inhalt = await webDatei.text();
+      if (kontoRef.current !== ichId) return;
+      setDatei({ name: auswahl.assets[0].name, inhalt });
+      setVerlauf(null);
+      return;
+    }
     const quellDatei = new File(auswahl.assets[0].uri);
     try {
       if (quellDatei.size > MAX_DATEI) throw new Error('Die Sicherungsdatei ist zu groß.');

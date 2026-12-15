@@ -14,7 +14,8 @@
  * Jetzt: fragen, wenn noch gefragt werden darf; sonst sagen, wo es sich
  * einschalten lässt, mit einem Knopf direkt in die Einstellungen des Geräts.
  */
-import { Alert, Linking } from 'react-native';
+import { Linking } from 'react-native';
+import { Alert } from './rueckfrage'; // im Browser echte Rückfrage (Paket B Teil 2)
 
 export type Zugriff = 'kamera' | 'mikrofon' | 'galerie';
 
