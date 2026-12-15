@@ -56,6 +56,12 @@ export const KAPITEL: Kapitel[] = [
         suchwoerter: 'Datei Foto Video Dokument GIF Sticker Antwort Weiterleiten Voicenote',
       },
       {
+        titel: 'Insight Time und Instants',
+        erklaerung: 'Die Insight Time zählt die Tage in Folge, an denen sich beide Seiten etwas aus der Messenger-Kamera geschickt haben.',
+        loesung: 'Prüfe in der Chatliste die Zahl am Kamerasymbol. Damit die Serie weiterläuft, müssen sich beide Seiten an diesem Tag einen Instant schicken. In einer Gruppe müssen alle mitmachen.',
+        suchwoerter: 'Insight Streak Snapchat Kamera Serie Tage',
+      },
+      {
         titel: 'Archiv, Verlaufskopie und Nachrichtenfristen',
         erklaerung: 'Archivieren räumt die Chatliste auf. Die verschlüsselte Verlaufskopie enthält bis zu 500 lesbare Textnachrichten.',
         loesung: 'Öffne „Archivierte Chats“, um einen archivierten Chat wiederzufinden. Anhänge, befristete und zurückgenommene Nachrichten fehlen in der Verlaufskopie. Prüfe die Nachrichtenfrist auch in der Kontaktinfo des betreffenden Chats.',
@@ -87,7 +93,7 @@ export const KAPITEL: Kapitel[] = [
       {
         titel: 'Suche, Folgen und Profilglocke',
         erklaerung: 'Die Videosuche hat Filter für unterschiedliche Treffer. Die Profilglocke steuert Mitteilungen zu ausgewählten Profilen.',
-        loesung: 'Wechsle auf „Profile“, wenn du einen Namen suchst. Prüfe unter „Wem ich folge“ offene Folgeanfragen und unter „Profilglocke“ deine Auswahl.',
+        loesung: 'Wechsle auf „Profile“, wenn du einen Namen suchst. Prüfe unter „Wem ich folge“ offene Folgeanfragen und unter „Mit Glocke markierte Profile“ deine Auswahl.',
         suchwoerter: 'Follower Feed Konto suchen Abonnieren',
       },
       {
@@ -97,10 +103,10 @@ export const KAPITEL: Kapitel[] = [
         suchwoerter: 'Algorithmus For You FYP Markierungen Reposts Suche Gelikte Beiträge',
       },
       {
-        titel: 'Insights und Insight Time',
-        erklaerung: 'Insights zeigen Kennzahlen eigener Inhalte. Insight Time zeigt deine Nutzungszeit.',
-        loesung: 'Prüfe bei fehlenden Kennzahlen, ob du das Profil mit dem Beitrag geöffnet hast. Nutzungszeit findest du unter „Bildschirmzeit“. Dort kannst du auch Ruhezeiten und Limits prüfen.',
-        suchwoerter: 'Analyse Statistik Tageslimit Auszeit Pausen-Erinnerung',
+        titel: 'Insights und Konto-Analysen',
+        erklaerung: 'Insights zeigen Kennzahlen zu deinen eigenen Beiträgen. Die Konto-Analysen fassen Kennzahlen für dein Profil zusammen.',
+        loesung: 'Prüfe bei fehlenden Kennzahlen, ob du im richtigen Konto bist. Wähle in den Videoeinstellungen „Insights“ für einzelne Beiträge und „Konto-Analysen“ für die Profilübersicht.',
+        suchwoerter: 'Analyse Statistik Aufrufe Reichweite Follower',
       },
     ],
   },
@@ -133,8 +139,14 @@ export const KAPITEL: Kapitel[] = [
       {
         titel: 'Mitteilungen, Töne und Ruhezeiten',
         erklaerung: 'Mitteilungen hängen vom Bereich, von Stummschaltungen und von der Erlaubnis des Geräts ab.',
-        loesung: 'Prüfe zuerst den betroffenen Chat oder die Community, dann die Einstellungen für Mitteilungen und Bildschirmzeit. Ton-Push bei geschlossener App ist derzeit nicht belegt.',
+        loesung: 'Prüfe zuerst den betroffenen Chat oder die Community, dann die Einstellungen für Mitteilungen und Bildschirmzeit. Bei geschlossener App kann der Ton ausbleiben.',
         suchwoerter: 'Benachrichtigung Vorschau Vibration Fokus nicht stören Glocke',
+      },
+      {
+        titel: 'Bildschirmzeit, Limits und Auszeit',
+        erklaerung: 'Die Bildschirmzeit zeigt deine Nutzungszeit. Limits können für die gesamte App und für einzelne Bereiche gelten.',
+        loesung: 'Prüfe bei einem gesperrten Bereich das Tageslimit und die eingestellte Auszeit. Wenn eine Elternvorgabe aktiv ist, kann nur der verknüpfte Elternteil sie ändern.',
+        suchwoerter: 'Statistik Tageslimit Begrenzung Pause Eltern Kontrolle',
       },
       {
         titel: 'Speicher, Datenverbrauch und Medienqualität',
