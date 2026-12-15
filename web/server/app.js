@@ -1512,7 +1512,7 @@ app.get('/api/profile/:userId', route(async (req, res) => {
   // Kasten 6.4 (E16-6): aus welchem Bereich das Profil geöffnet wurde (videos/communitys).
   const profilBereich = BlockRegel.istBereich(req.query.bereich) ? req.query.bereich : null;
 
-  const [{ data: zahlen }, { data: folgeZeile }, beitraege, { count: istStumm }, { data: sperren }] =
+  const [{ data: zahlen }, { data: folgeZeile }, beitraege, { count: istStumm }, { data: sperren }, { data: profilbanner }] =
     await Promise.all([
       req.db.from('profile_zahlen').select('*').eq('id', id).maybeSingle(),
       // Kasten 6.7 (E16-6): `angenommen` mitlesen — eine offene Anfrage ist kein „Gefolgt".
@@ -1541,6 +1541,9 @@ app.get('/api/profile/:userId', route(async (req, res) => {
         .select('bereich')
         .eq('user_id', req.nutzerId)
         .eq('blocked_user_id', id),
+      profilBereich === 'videos' || req.params.userId === 'me'
+        ? req.db.rpc('videos_profilbanner', { profil: id })
+        : { data: null },
     ]);
   const blockiertIn = BlockRegel.bereinigen((sperren || []).map((z) => z.bereich || 'messenger'));
 
@@ -1551,6 +1554,7 @@ app.get('/api/profile/:userId', route(async (req, res) => {
   res.json({
     ...profil,
     userId: id,
+    profilbanner: profilbanner ?? null,
     followers: Number(zahlen?.followers || 0),
     following: Number(zahlen?.following || 0),
     posts: Number(zahlen?.beitraege || 0),
@@ -1803,9 +1807,24 @@ app.get('/api/statistik', route(async (req) => ({
  * Datenbank (`meine_daten()`), damit an einer Stelle steht, was „meine
  * Daten" sind — und nicht zweimal, hier und in der App.
  */
+app.get('/api/meine-daten/groesse', route(async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const { data, error } = await req.db.rpc('meine_daten_groesse');
+  if (error) throw error;
+  return data;
+}));
+
 app.get('/api/meine-daten', route(async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
   const { data, error } = await req.db.rpc('meine_daten');
   if (error) throw error;
+  if (req.query.ansicht === '1') {
+    const D = require('../../gemeinsam/datenexport');
+    const adressen = D.medienAdressen(data);
+    const medien = D.medienLinks(adressen, await signiereMedien(req.db, adressen));
+    // Nur Medienlinks signieren, maschinenlesbare Quelldaten unverändert lassen.
+    return res.type('json').send(JSON.stringify({ daten: data, medien }));
+  }
   // Als Anhang, nicht als Seite: der Browser soll sie sichern, nicht anzeigen.
   const name = `all-media-daten-${new Date().toISOString().slice(0, 10)}.json`;
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
@@ -2160,12 +2179,9 @@ app.get('/api/dm-erlaubt/:userId', route(async (req) => {
 }));
 
 app.get('/api/praesenz/:userId', route(async (req) => {
-  const { data } = await req.db
-    .from('presence')
-    .select('last_seen')
-    .eq('user_id', req.params.userId)
-    .maybeSingle();
-  return { ok: true, zuletzt: data?.last_seen || null };
+  const { data, error } = await req.db.rpc('praesenz_mit_status', { profil: req.params.userId }).maybeSingle();
+  if (error) throw error;
+  return { ok: true, zuletzt: data?.zuletzt ?? null, status: data?.status ?? null };
 }));
 
 app.get('/api/profile/:userId/folge/:art', route(async (req) => {

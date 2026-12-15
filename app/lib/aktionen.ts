@@ -29,6 +29,7 @@ import { signiereMedien, medienAnfrage, eigeneMedienadresse } from './medien';
 import { captchaHolen } from './captcha';
 // Kasten 1.3 (Nachtrag 10.10.2026): Texte der Seite „Profil bearbeiten“.
 const Profilfelder = require('../../gemeinsam/profilfelder') as typeof import('../../gemeinsam/profilfelder');
+const Sichtbarkeit = require('../../gemeinsam/sichtbarkeit') as typeof import('../../gemeinsam/sichtbarkeit');
 const Kontaktbild = require('../../gemeinsam/kontaktbild') as typeof import('../../gemeinsam/kontaktbild');
 // Kästen 28/9 und 15: Beitrittsanfragen, Mitgliederliste, Suche (Schema 97).
 const Beitritt = require('../../gemeinsam/beitritt') as typeof import('../../gemeinsam/beitritt');
@@ -3321,6 +3322,7 @@ export type SichtbarkeitBereich =
   | 'story'
   | 'repost'
   | 'onlinestatus'
+  | 'nutzerstatus'
   | 'ptt'
   | 'likes'
   | 'download'
@@ -4043,35 +4045,14 @@ export async function hierBinIch(client: SupabaseClient): Promise<void> {
 export async function praesenzLesen(
   client: SupabaseClient,
   profilId: string
-): Promise<string | null> {
+): Promise<{ zuletzt: string | null; status: string | null } | null> {
   if (!profilId) return null;
-  const { data } = await client
-    .from('presence')
-    .select('last_seen')
-    .eq('user_id', profilId)
-    .maybeSingle();
-  return (data as { last_seen?: string } | null)?.last_seen ?? null;
+  const { data, error } = await client.rpc('praesenz_mit_status', { profil: profilId }).maybeSingle();
+  if (error) throw error;
+  return data as { zuletzt: string | null; status: string | null } | null;
 }
 
-/**
- * „Online", „zuletzt online vor 12 Min." oder gar nichts.
- *
- * Dieselben Schwellen wie `praesenzText()` in web/public/app.js. Laufen die
- * beiden auseinander, zeigt dieselbe Person in App und Browser einen anderen
- * Zustand.
- */
-export function praesenzText(iso: string | null): string {
-  if (!iso) return '';
-  const min = Math.floor((Date.now() - new Date(iso).getTime()) / 60000);
-  if (min < 3) return 'Online';
-  if (min < 60) return `zuletzt online vor ${min} Min.`;
-  const std = Math.floor(min / 60);
-  if (std < 24) return `zuletzt online vor ${std} Std.`;
-  const tage = Math.floor(std / 24);
-  if (tage === 1) return 'zuletzt online gestern';
-  if (tage < 7) return `zuletzt online vor ${tage} Tagen`;
-  return 'zuletzt online vor längerer Zeit';
-}
+export const praesenzText = Sichtbarkeit.praesenzText;
 
 /**
  * Darf ich die Inhalte dieser Person auf mein Gerät holen?

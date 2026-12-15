@@ -313,7 +313,7 @@ Die offenen Entwürfe 88–100 berühren beide Funktionen nicht (geprüft 22.10.
 
 | Objekt | Dateien (die letzte gewinnt) |
 |---|---|
-| Funktion public.meine_daten() | SUPABASE_SCHEMA_18_sichtbarkeit_daten.sql → SUPABASE_SCHEMA_103_konto_loeschen_auskunft.sql |
+| Funktion public.meine_daten() | SUPABASE_SCHEMA_18_sichtbarkeit_daten.sql → SUPABASE_SCHEMA_103_konto_loeschen_auskunft.sql → SUPABASE_SCHEMA_167_datenexport.sql |
 | Funktion public.nur_eigene_aktion() | SUPABASE_SCHEMA_66_verlauf_nur_eigenes.sql → SUPABASE_SCHEMA_102_melden_moderation.sql |
 
 **Gesamtreihenfolge der offenen Entwürfe:** 88 → 89 → 90 → 91 → 92 → 93 → 94 → 97 → 98 → 99 → 100 → 102 → 103.
@@ -836,3 +836,5 @@ Livestream-Ende rechnet die Aufzeichnungsdauer aus `created_at`. Probe `node app
 Nach Schema 162 anwenden. Fügt die Ablaufzeit nur für neu versendete Nachrichten mit wirksamer Frist hinzu. Ein Minutenjob räumt abgelaufene Zeilen in Chats und Unterthemen auf.
 
 - **165:** E16-11. Profilglocken in privaten Einstellungen und eigene aggregierte Inhalts-Insights.
+- **166:** E16-12. Zielgruppe für den manuellen Nutzerstatus und Anwesenheit im Einzelchat. Aktualisiert die beiden Bereichs-Constraints aus Schema 148 und ergänzt die Anwesenheitsregeln aus Schema 20.
+- **167:** E16-13. Kontogebundener Datenexport ohne stille Zeilengrenze und separate Größenprognose. Nach 166 anwenden. **103 neu eingespielt → 167 nachziehen.**

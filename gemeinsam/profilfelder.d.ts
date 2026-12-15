@@ -6,6 +6,11 @@ export interface ProfilLink {
   url: string;
   titel: string;
 }
+export const BANNER: {
+  info: string;
+  optionen: string[];
+  farben: [string, string];
+};
 export const GRENZEN: {
   name: number;
   pronomen: number;

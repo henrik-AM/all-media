@@ -27,6 +27,8 @@ export function brauchtListe(stufe: string): boolean;
 export function stufeText(stufe: string, ausnahmenZahl?: number): string;
 export type AusnahmeListe = 'erlaubt' | 'gesperrt';
 export function listeFuer(stufe: string): AusnahmeListe | null;
+export function nutzerstatusZeile(status: string, stufe: string, ausnahmen: string[]): string;
+export function praesenzText(iso: string | null, status?: string | null, jetzt?: number): string;
 export function standardStufe(bereich: string): SichtbarkeitStufe;
 export function zusammenfassung(stufe: string, anzahl?: number, bereich?: string): string;
 export function teiltMitJemandem(stufe: string, erlaubt?: string[]): boolean;

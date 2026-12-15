@@ -27,6 +27,7 @@
     "expo-secure-store": "~58.0.3",
     "expo-sharing": "~58.0.23",
     "expo-status-bar": "~58.0.5",
+    "expo-updates": "~58.0.23",
     "expo-video": "~58.0.14",
     "qrcode": "^1.5.4",
     "qrcode-terminal": "^0.12.0",
@@ -214,7 +215,8 @@
     "test:storyvideo-web": "node test/_storyvideo_web.js",
     "test:highlight-fremd-web": "node test/_highlight_fremd_web.js",
     "test:spende-vorgemerkt": "node test/spende-vorgemerkt.js",
-    "test:spende-vorgemerkt-bilder": "node test/spende-vorgemerkt-bilder.js"
+    "test:spende-vorgemerkt-bilder": "node test/spende-vorgemerkt-bilder.js",
+    "expo-go:veroeffentlichen": "npx eas-cli update --channel vorschau --platform all --environment preview --message \"Expo-Go-Stand ohne Mac\""
   },
   "private": true
 }

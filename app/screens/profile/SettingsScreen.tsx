@@ -27,6 +27,7 @@ import { sperreLokalSetzen, useSperreLokal } from '../../lib/sperre';
 import { MeldenSheet } from '../../components/MeldenSheet';
 import { KontostatusSheet, KontostatusAnsicht } from '../../components/KontostatusSheet';
 import { KontoLoeschenSheet } from '../../components/KontoLoeschenSheet';
+import { DatenexportSheet } from '../../components/DatenexportSheet';
 import { useDaten } from '../../contexts/DatenContext';
 import { useFarbthema, colors, radius, sizes, spacing, themenStyles, typography, verlaufAus } from '../../constants/design';
 import { SichtbarkeitSheet } from '../../components/SichtbarkeitSheet';
@@ -49,7 +50,6 @@ import {
   kommentarZeile,
   kommentierteVon,
   SichtbarkeitBereich,
-  SichtbarkeitStufe,
   VerlaufEintrag,
   verlaufVon,
   verlaufZeile,
@@ -76,6 +76,7 @@ const Telefon = require('../../../gemeinsam/telefon') as typeof import('../../..
 import type { MitteilungsBereich as Einstellungsbereich } from '../../../gemeinsam/mitteilungseinstellungen';
 
 const MitteilungsOptionen = require('../../../gemeinsam/mitteilungseinstellungen') as typeof import('../../../gemeinsam/mitteilungseinstellungen');
+const { BANNER } = require('../../../gemeinsam/profilfelder') as typeof import('../../../gemeinsam/profilfelder');
 const Sichtbarkeit = require('../../../gemeinsam/sichtbarkeit') as typeof import('../../../gemeinsam/sichtbarkeit');
 const Farbfilter = require('../../../gemeinsam/farbfilter') as typeof import('../../../gemeinsam/farbfilter');
 const SicherheitTexte = require('../../../gemeinsam/sicherheit') as typeof import('../../../gemeinsam/sicherheit');
@@ -452,7 +453,7 @@ const SECTIONS: Section[] = [
       { label: 'Herunterladen durch andere', icon: 'image-outline', sichtbar: 'download', erklaerung: Medienwahl.DOWNLOAD_ERLAUBNIS_INFO },
       // E16-6 (Q66): ohne „(Videos)“ — wir sind schon im Abschnitt Videos.
       { label: 'Story-Sichtbarkeit', icon: 'eye-outline', sichtbar: 'story' },
-      { label: 'Nutzerstatus', icon: 'person-outline', wahlKey: 'nutzerstatus', wahl: STATUS, standard: 'Aktiv' },
+      { label: 'Nutzerstatus', icon: 'person-outline', wahlKey: 'nutzerstatus', wahl: STATUS, standard: 'Aktiv', sichtbar: 'nutzerstatus' },
       /*
        * E16-6 (Q24): „Immer offline für …“ entfällt hier. Es war der Online-
        * Status (Bereich onlinestatus), und der erscheint nur im Messenger —
@@ -460,7 +461,7 @@ const SECTIONS: Section[] = [
        * Gegenstück beim Nutzerstatus, Kasten 12).
        */
       { label: 'Profilbann-Verlauf', icon: 'warning-outline', liste: 'banne' },
-      { label: 'Profilbanner', icon: 'tv-outline', wahlKey: 'profilbanner', wahl: ['Ohne', 'Farbverlauf', 'Eigenes Bild'], standard: 'Ohne' },
+      { label: 'Profilbanner', icon: 'tv-outline', wahlKey: 'profilbanner', wahl: BANNER.optionen, standard: 'Ohne', erklaerung: BANNER.info },
     ],
   },
   {
@@ -470,7 +471,7 @@ const SECTIONS: Section[] = [
       ...mitteilungsOptionen('communities'),
       { label: 'Mitteilungen stummschalten', icon: 'volume-mute-outline', stummliste: 'communities' },
       SPENDENCODE,
-      { label: 'Nutzerstatus', icon: 'person-outline', wahlKey: 'nutzerstatus', wahl: STATUS, standard: 'Aktiv' },
+      { label: 'Nutzerstatus', icon: 'person-outline', wahlKey: 'nutzerstatus', wahl: STATUS, standard: 'Aktiv', sichtbar: 'nutzerstatus' },
       { label: 'Privates Profil', icon: 'lock-closed-outline', toggle: 'commPrivate', erklaerung: FolgeRegel.ERKLAERUNG_PRIVAT },
       // Einstellungsfeedback 11.26, Kasten 6.7 (E16-6): dieselbe Liste wie unter Videos.
       { label: 'Folgeanfragen', icon: 'person-add-outline', aktion: 'folgeanfragen' },
@@ -625,6 +626,7 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
   const [kontostatus, setKontostatus] = useState<KontostatusAnsicht | null>(null);
   // Kasten RS 2: Konto löschen.
   const [kontoLoeschenOffen, setKontoLoeschenOffen] = useState(false);
+  const [datenexport, setDatenexport] = useState<{ konto: string; vonKontoLoeschen: boolean } | null>(null);
   // Kasten 4 (E16-4): Spenden-PIN/Entsperrcode/Passwort, Zwei-Faktor, Geräte.
   const [geheimnis, setGeheimnis] = useState<GeheimnisArt | null>(null);
   const [zweiFaktorOffen, setZweiFaktorOffen] = useState(false);
@@ -872,18 +874,10 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
   }, [offen?.liste, supabase, ichId, personenNachladen, glockenAbruf]);
   const [privatSofort, setPrivatSofort] = useState<boolean | null>(null);
   const aktionen = useAktionen(onNotice);
-  /*
-   * Die Datenauskunft. Auf dem Telefon gibt es keinen "Download"-Ordner
-   * wie im Browser — deshalb legt die App die Datei ab und teilt sie ueber
-   * das Systemblatt. Wer sie in die Cloud, in eine Mail oder in seine
-   * Dateien legen will, entscheidet dort. Auch vom Lösch-Blatt aus (RS 2).
-   */
-  const datenauskunft = () => {
-    void (async () => {
-      onNotice('Deine Daten werden zusammengestellt …');
-      const datei = await aktionen.datenauskunft();
-      if (datei) onNotice('Auskunft fertig — bitte einen Ort zum Sichern wählen');
-    })();
+  const datenauskunft = (vonKontoLoeschen = false) => {
+    if (!user?.id) return;
+    setKontoLoeschenOffen(false);
+    setDatenexport({ konto: user.id, vonKontoLoeschen });
   };
 
   /*
@@ -1077,7 +1071,7 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
    */
   const [folgeLeute, setFolgeLeute] = useState<string[] | undefined>(undefined);
   // E16-6: Follower/Gefolgte auch für Profilbild/Info des Profils (Videos/Communitys).
-  const likesOffen = ['likes', 'profilbild_profil', 'info_profil'].includes(sichtOffen?.sichtbar ?? '');
+  const likesOffen = ['likes', 'profilbild_profil', 'info_profil', 'nutzerstatus'].includes(sichtOffen?.sichtbar ?? '');
   useEffect(() => {
     if (!likesOffen || !supabase || !ichId) return;
     Promise.all([
@@ -1090,7 +1084,7 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
 
   /** Stufe und Ausnahmen zu einem Bereich — ohne Eintrag gilt „alle". */
   const sicht = (bereich?: SichtbarkeitBereich) =>
-    (bereich && sichtbarkeit[bereich]) || { stufe: 'alle' as SichtbarkeitStufe, ausnahmen: [] as string[], erlaubt: [] as string[], gesperrt: [] as string[] };
+    (bereich && sichtbarkeit[bereich]) || { stufe: Sichtbarkeit.standardStufe(bereich ?? ''), ausnahmen: [] as string[], erlaubt: [] as string[], gesperrt: [] as string[] };
 
   /** Was rechts neben dem Punkt steht. */
   const sichtText = (bereich?: SichtbarkeitBereich) => {
@@ -1310,6 +1304,8 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
               {punkte.map((item, nr) => {
                 const rechts = item.aktion === 'nachrichtenfrist'
                   ? fristAnzeigen(einstellungen)
+                  : item.sichtbar === 'nutzerstatus'
+                  ? Sichtbarkeit.nutzerstatusZeile(wert(item), sicht(item.sichtbar).stufe, sicht(item.sichtbar).ausnahmen)
                   : item.wahl
                   ? wert(item)
                   : item.sichtbar
@@ -1532,9 +1528,14 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
           // Follower/Gefolgte zusätzlich zu den Kontakten: bei Likes und beim Profil (Videos/Communitys).
           weitere={sichtOffen.sichtbar === 'ptt'
             ? Object.keys(alleNutzer).filter((id) => id !== 'me' && id !== ichId)
-            : ['likes', 'profilbild_profil', 'info_profil'].includes(sichtOffen.sichtbar)
+            : ['likes', 'profilbild_profil', 'info_profil', 'nutzerstatus'].includes(sichtOffen.sichtbar)
               ? folgeLeute ?? []
               : undefined}
+          status={sichtOffen.sichtbar === 'nutzerstatus' ? {
+            wert: wert(sichtOffen),
+            optionen: STATUS,
+            onWahl: async (wahl) => { await einstellungSetzen('nutzerstatus', wahl); },
+          } : undefined}
           onClose={() => setSichtOffen(null)}
         />
       )}
@@ -1545,9 +1546,15 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
       <KontoLoeschenSheet
         visible={kontoLoeschenOffen}
         onClose={() => setKontoLoeschenOffen(false)}
-        onDatenauskunft={datenauskunft}
+        onDatenauskunft={() => datenauskunft(true)}
         onGeloescht={() => onNotice('Dein Konto ist gelöscht.')}
       />
+      {datenexport && datenexport.konto === user?.id && (
+        <DatenexportSheet key={`datenexport-${datenexport.konto}`} onClose={() => {
+          setDatenexport(null);
+          if (datenexport.vonKontoLoeschen) setKontoLoeschenOffen(true);
+        }} />
+      )}
       {kontostatus && <KontostatusSheet ansicht={kontostatus} onClose={() => setKontostatus(null)} />}
       {farbfilterOffen && (
         <FarbfilterSheet onClose={() => setFarbfilterOffen(false)} onNotice={onNotice} />

@@ -1,3 +1,4 @@
+import { Profilbanner } from '../../components/Profilbanner';
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '../../components/AppText';
@@ -81,6 +82,15 @@ export const UserProfileScreen = ({ userId, onBack, onMessage, onAvatarPress, on
   const hierBlockiert = istBlockiert(userId, bereich) || nachrichtGesperrt;
   const [optionenOffen, setOptionenOffen] = useState(false);
   const { supabase } = useSupabase();
+  const [banner, setBanner] = useState<{ profil: string; betrachter: string; wahl: string } | null>(null);
+  useEffect(() => {
+    if (!supabase || !ichId || bereich !== 'videos' || hierBlockiert) return;
+    let aktiv = true;
+    supabase.rpc('videos_profilbanner', { profil: userId }).then(({ data, error }) => {
+      if (aktiv) setBanner(!error && typeof data === 'string' ? { profil: userId, betrachter: ichId, wahl: data } : null);
+    });
+    return () => { aktiv = false; };
+  }, [supabase, ichId, userId, bereich, hierBlockiert]);
 
   /*
    * Codex-Fund 05.11.2026: useDaten kennt nur die ersten 500 Profile
@@ -359,6 +369,9 @@ export const UserProfileScreen = ({ userId, onBack, onMessage, onAvatarPress, on
       </View>
 
       <ScrollView>
+        {bereich === 'videos' && !hierBlockiert && inhaltSichtbar && banner?.profil === userId && banner.betrachter === ichId && (
+          <Profilbanner wahl={banner.wahl} bild={person.bildProfil !== false ? person.avatar : null} />
+        )}
         <View style={styles.top}>
           {/* Kasten 11.1: vorher ein fester Markenring, der IMMER dastand —
               auch ohne Story. Jetzt der echte Ring; mit Story öffnet das Bild

@@ -1345,31 +1345,6 @@ function praesenzMelden() {
 }
 
 /*
- * "Online", "zuletzt online vor 12 Min.", oder gar nichts.
- *
- * Gar nichts ist der Fall, in dem der andere seinen Status verbirgt — dann
- * kommt vom Server `null`, genau wie bei jemandem, der noch nie da war. Ein
- * Wort wie "verborgen" waere selbst die Auskunft, die die Einstellung
- * verhindern soll.
- *
- * Dieselben Schwellen wie praesenzText() in app/lib/aktionen.ts. Wenn die
- * beiden Seiten hier auseinanderlaufen, zeigt dieselbe Person in App und
- * Browser einen anderen Zustand.
- */
-function praesenzText(iso) {
-  if (!iso) return '';
-  const min = Math.floor((Date.now() - new Date(iso).getTime()) / 60000);
-  if (min < 3) return 'Online';
-  if (min < 60) return `zuletzt online vor ${min} Min.`;
-  const std = Math.floor(min / 60);
-  if (std < 24) return `zuletzt online vor ${std} Std.`;
-  const tage = Math.floor(std / 24);
-  if (tage === 1) return 'zuletzt online gestern';
-  if (tage < 7) return `zuletzt online vor ${tage} Tagen`;
-  return 'zuletzt online vor längerer Zeit';
-}
-
-/*
  * Holt den Status nach und traegt ihn in ein bereits gezeichnetes Element
  * ein. Nachtraeglich, weil der Chatkopf sofort dastehen soll — auf eine
  * zweite Abfrage zu warten, bevor der Name erscheint, waere ein Rueckschritt
@@ -1381,7 +1356,7 @@ async function praesenzEintragen(userId, ziel) {
     const r = await fetch(`/api/praesenz/${encodeURIComponent(userId)}`);
     const d = await r.json();
     if (!ziel.isConnected) return;
-    ziel.textContent = praesenzText(d.zuletzt);
+    ziel.textContent = window.Sichtbarkeit.praesenzText(d.zuletzt, d.status);
   } catch {
     /* Kein Status ist besser als ein falscher. */
   }
@@ -5688,6 +5663,18 @@ async function openChatSuche(chat) {
  * Vorher landete man aus einem Chat heraus immer im Beitragsprofil - aus dem
  * Messenger heraus will man aber Nummer, Medien und Stummschalten sehen.
  */
+function profilbannerHtml(profil) {
+  if (profil.profilbanner === 'Farbverlauf') {
+    const [von, bis] = window.Profilfelder.BANNER.farben;
+    return `<div class="profilbanner" data-testid="profilbanner" aria-hidden="true"
+      style="background:linear-gradient(135deg,${von},${bis})"></div>`;
+  }
+  if (profil.profilbanner === 'Eigenes Bild' && profil.avatar && profil.bildProfil !== false) {
+    return `<img class="profilbanner" data-testid="profilbanner" src="${esc(profil.avatar)}" alt="">`;
+  }
+  return '';
+}
+
 async function openProfile(userId, variante, bereichVorgabe) {
   // Aus dem Messenger heraus gehoert die Kontaktinfo dazu, sonst das
   // oeffentliche Profil. Frueher stand hier state.view - die Variable gibt
@@ -5776,6 +5763,7 @@ async function openProfile(userId, variante, bereichVorgabe) {
       </header>
 
       <div class="scroll">
+        ${profilBereich === 'videos' && !profile.blocked && inhaltSichtbar() ? profilbannerHtml(profile) : ''}
         <div class="prof__top">
           ${/*
               Punkt 12: "Story von fremdem Profil öffnet nicht."
@@ -10070,10 +10058,10 @@ const SETTINGS = [
       { label: 'Herunterladen durch andere', icon: 'image', sichtbar: 'download', erklaerung: window.Medienwahl?.DOWNLOAD_ERLAUBNIS_INFO },
       // E16-6 (Q66): ohne „(Videos)“.
       { label: 'Story-Sichtbarkeit', icon: 'eye', sichtbar: 'story' },
-      { label: 'Nutzerstatus', icon: 'person', wahlKey: 'nutzerstatus', wahl: ['Aktiv', 'Beschäftigt', 'Unsichtbar'], standard: 'Aktiv' },
+      { label: 'Nutzerstatus', icon: 'person', wahlKey: 'nutzerstatus', wahl: ['Aktiv', 'Beschäftigt', 'Unsichtbar'], standard: 'Aktiv', sichtbar: 'nutzerstatus' },
       // E16-6 (Q24): „Immer offline für …“ entfällt — der Online-Status erscheint nur im Messenger.
       { label: 'Profilbann-Verlauf', icon: 'shield', liste: 'banne' },
-      { label: 'Profilbanner', icon: 'landscape', wahlKey: 'profilbanner', wahl: ['Ohne', 'Farbverlauf', 'Eigenes Bild'], standard: 'Ohne' },
+      { label: 'Profilbanner', icon: 'landscape', wahlKey: 'profilbanner', wahl: window.Profilfelder.BANNER.optionen, standard: 'Ohne', erklaerung: window.Profilfelder.BANNER.info },
     ],
   },
   {
@@ -10083,7 +10071,7 @@ const SETTINGS = [
       ...mitteilungsOptionen('communities'),
       { label: 'Mitteilungen stummschalten', icon: 'mute', stummliste: 'communities' },
       { label: 'Spenden-PIN', icon: 'bookmark', aktion: 'spendencode' },
-      { label: 'Nutzerstatus', icon: 'person', wahlKey: 'nutzerstatus', wahl: ['Aktiv', 'Beschäftigt', 'Unsichtbar'], standard: 'Aktiv' },
+      { label: 'Nutzerstatus', icon: 'person', wahlKey: 'nutzerstatus', wahl: ['Aktiv', 'Beschäftigt', 'Unsichtbar'], standard: 'Aktiv', sichtbar: 'nutzerstatus' },
       { label: 'Privates Profil', icon: 'lock', toggle: 'commPrivate', erklaerung: window.Folgen?.ERKLAERUNG_PRIVAT },
       // Einstellungsfeedback 11.26, Kasten 6.7 (E16-6): dieselbe Liste wie unter Videos.
       { label: 'Folgeanfragen', icon: 'person', aktion: 'folgeanfragen' },
@@ -10801,7 +10789,7 @@ document.addEventListener(
     const sec = SETTINGS.find((x) => x.id === i.dataset.erklaerungAbschnitt);
     const punkt = (sec ? sec.items : SETTINGS.flatMap((x) => x.items)).find((it) => it.label === i.dataset.erklaerung && it.erklaerung);
     if (!punkt) return;
-    openSheet(punkt.label, `<div class="sheet__body"><div class="sheet__hint einst-erklaerung" data-testid="einst-erklaerung" data-erklaerung-text>${esc(punkt.erklaerung)}</div></div>`, () => {}, { schliessen: true });
+    openSheet(punkt.label, `<div class="sheet__body"><div class="sheet__hint einst-erklaerung" data-testid="einst-erklaerung" data-erklaerung-text>${esc(punkt.erklaerung)}</div></div>`, () => {}, { schliessen: true, oberthema: sec?.title });
   },
   true
 );
@@ -10821,8 +10809,10 @@ function openSichtbarkeit(punkt) {
    */
   let folgeLeute = null;
   let blatt = null;
+  let schliesseBlatt;
   // E16-6: auch für Profilbild/Info des Profils (Videos/Communitys).
-  const mitFolgeLeuten = ['likes', 'profilbild_profil', 'info_profil'].includes(bereich);
+  const istNutzerstatus = bereich === 'nutzerstatus';
+  const mitFolgeLeuten = ['likes', 'profilbild_profil', 'info_profil', 'nutzerstatus'].includes(bereich);
   if (mitFolgeLeuten) {
     Promise.all(
       ['follower', 'gefolgt'].map((art) =>
@@ -10898,8 +10888,17 @@ function openSichtbarkeit(punkt) {
                ? `<div class="sheet__hint" data-testid="sicht-info">${esc(info)}</div>`
                : ''
          }
+         ${istNutzerstatus ? `<div class="listhead">Status</div>
+           <div class="einst-wahl" role="radiogroup" aria-label="Status">${punkt.wahl.map((wahl) => {
+             const gewaehlt = einstellung(punkt) === wahl;
+             return `<button class="einst-wahl__zeile${gewaehlt ? ' is-active' : ''}" role="radio"
+               aria-checked="${gewaehlt}" data-nutzerstatus="${esc(wahl)}">
+               <span class="einst-wahl__text"><span class="einst-wahl__label">${esc(wahl)}</span></span>
+               <span class="einst-wahl__kreis" aria-hidden="true"></span>
+             </button>`;
+           }).join('')}</div>` : ''}
          <div class="sicht__zusammenfassung" data-testid="sicht-zusammenfassung">${esc(window.Sichtbarkeit.zusammenfassung(jetzt.stufe, jetzt.ausnahmen.length, bereich))}</div>
-         <div class="listhead">${bereich === 'ptt' ? 'Mitteilungen von' : 'Wer darf das?'}</div>
+         <div class="listhead">${istNutzerstatus ? 'Für wen gilt der Status?' : bereich === 'ptt' ? 'Mitteilungen von' : 'Wer darf das?'}</div>
          <div class="einst-wahl" role="radiogroup" aria-label="${esc(punkt.label)}">${window.Sichtbarkeit.stufenFuer(bereich).map(
            // Kasten E16-1.5: dasselbe Auswahlmuster wie jede „eine aus mehreren“-Einstellung.
            (st) => `<button class="einst-wahl__zeile sicht__stufe${st.key === jetzt.stufe ? ' is-active' : ''}" role="radio" aria-checked="${st.key === jetzt.stufe}" data-stufe="${st.key}">
@@ -10955,7 +10954,7 @@ function openSichtbarkeit(punkt) {
   };
 
   const binde = (sheet) => {
-    sheet.querySelector('.sheet__x')?.addEventListener('click', () => sheet.remove());
+    sheet.querySelector('.sheet__x')?.addEventListener('click', istNutzerstatus ? schliesseBlatt : () => sheet.remove());
 
     /*
      * Das Feld behaelt den Schreibstand ueber das Neuzeichnen hinweg — sonst
@@ -10974,6 +10973,15 @@ function openSichtbarkeit(punkt) {
         }
       });
     }
+
+    sheet.querySelectorAll('[data-nutzerstatus]').forEach((button) => {
+      button.addEventListener('click', async () => {
+        const gespeichert = einstellungSetzen(punkt, button.dataset.nutzerstatus);
+        zeichne(sheet);
+        await gespeichert;
+        if (sheet.isConnected) zeichne(sheet);
+      });
+    });
 
     // Die Stufe steht sofort, das Speichern laeuft danach. Siehe sichtSofort().
     sheet.querySelectorAll('[data-stufe]').forEach((b) =>
@@ -11019,11 +11027,16 @@ function openSichtbarkeit(punkt) {
     );
   };
 
-  openSheet(punkt.label, '<div class="sheet__body"></div>', (sheet) => zeichne(sheet), {
+  openSheet(punkt.label, '<div class="sheet__body"></div>', (sheet, schliessen) => {
+    schliesseBlatt = schliessen;
+    zeichne(sheet);
+  }, {
     schliessen: true,
     hoch: true,
     // Wer nach dem Schliessen neu zeichnen muss (grüner Punkt, Kasten 12.6).
-    beimSchliessen: punkt.danach,
+    beimSchliessen: istNutzerstatus ? () => {
+      if (state.area === 'settings') renderSettings();
+    } : punkt.danach,
   });
 }
 
@@ -12908,12 +12921,6 @@ function openEinstellung(punkt, nachher) {
   }
 
 
-  /*
-   * Die Datenauskunft. Ueber fetch und nicht als schlichter Link: die
-   * Anmeldung haengt am Zugangstoken, das der globale fetch-Aufsatz
-   * anhaengt (web/public/anmeldung.js). Ein <a href> ginge ohne Token los
-   * und bekaeme 401.
-   */
   if (punkt.aktion === 'profilseite') return openProfilSeite();
   if (punkt.aktion === 'farbfilter') return openFarbfilter();
   if (punkt.aktion === 'schriftgroesse') return openSchriftgroesse();
@@ -13151,7 +13158,7 @@ function renderSettings() {
       const gesperrt = it.toggle === 'theme' && themeSpeichert;
       return `<div class="item einst-zeile">
         <span class="item__icon">${ICONS[it.icon]}</span>
-        <span class="item__label">${esc(it.label)}${it.erklaerung ? `<button class="einst-info" data-erklaerung="${esc(it.label)}" aria-label="Was bedeutet ${esc(it.label)}?">${ICONS.info}</button>` : ''}</span>
+        <span class="item__label">${esc(it.label)}${it.erklaerung ? `<button class="einst-info" data-erklaerung="${esc(it.label)}" data-erklaerung-abschnitt="${esc(sektionId)}" aria-label="Was bedeutet ${esc(it.label)}?">${ICONS.info}</button>` : ''}</span>
         <button class="switch ${on ? 'is-on' : ''} ${it.toggle === 'bildschirmsperre' ? 'is-nurapp' : ''}" data-toggle="${it.toggle}" aria-label="${esc(it.label)}${it.toggle === 'bildschirmsperre' ? ' (nur in der App einstellbar)' : ''}" role="switch" aria-checked="${on}" ${it.toggle === 'bildschirmsperre' ? 'aria-disabled="true"' : ''} ${gesperrt ? 'disabled' : ''}><span class="switch__knob"></span></button>
       </div>`;
     }
@@ -13159,6 +13166,8 @@ function renderSettings() {
     // jeden Punkt aufmachen, um den Stand zu sehen.
     const wert = it.aktion === 'nachrichtenfrist'
       ? window.Nachrichtenfrist.anzeigen(einstellungenLaden())
+      : it.sichtbar === 'nutzerstatus'
+      ? window.Sichtbarkeit.nutzerstatusZeile(einstellung(it), sicht(it.sichtbar).stufe, sicht(it.sichtbar).ausnahmen)
       : it.wahl
       ? einstellung(it)
       : it.sichtbar
@@ -16452,29 +16461,109 @@ function openMeldenBlatt(ziel, danach) {
   );
 }
 
-/** Datenauskunft (Art. 15, 20 DSGVO) — aus den Einstellungen und vor dem Löschen (RS 2). */
+/** Datenauskunft aus den Einstellungen und vor dem Löschen. */
 function datenauskunftLaden() {
-  toast('Deine Daten werden zusammengestellt …');
-  void (async () => {
-    try {
-      const r = await fetch('/api/meine-daten');
-      if (!r.ok) return toast('Die Auskunft hat nicht geklappt');
-      const blob = await r.blob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `all-media-daten-${new Date().toISOString().slice(0, 10)}.json`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      // Erst freigeben, wenn der Browser den Download begonnen hat.
-      setTimeout(() => URL.revokeObjectURL(url), 30000);
-      toast('Auskunft heruntergeladen');
-    } catch (fehler) {
-      console.error('Datenauskunft fehlgeschlagen:', fehler);
-      toast('Die Auskunft hat nicht geklappt');
-    }
-  })();
+  const D = window.Datenexport;
+  const anfragen = new AbortController();
+  const konto = window.Anmeldung?.nutzer?.()?.id;
+  openSheet('Meine Daten herunterladen', `
+    <div class="sheet__body datenexport" data-datenexport>
+      <p>${esc(D.UMFANG)}</p>
+      <p data-export-groesse aria-live="polite">Speicherbedarf wird geschätzt …</p>
+      <p>${esc(D.MEDIEN)}</p><p>${esc(D.GRENZEN)}</p><p>${esc(D.VERTRAULICH)}</p>
+      <p data-export-status role="status"></p><p class="sheet__fehler" role="alert" hidden></p>
+    </div>
+    <div class="sheet__footer"><button class="prof__btn" data-export-start>Daten zusammenstellen</button></div>`,
+  (sheet) => {
+    const body = sheet.querySelector('[data-datenexport]');
+    const fuss = sheet.querySelector('.sheet__footer');
+    const start = fuss.querySelector('[data-export-start]');
+    const status = body.querySelector('[data-export-status]');
+    const fehler = body.querySelector('[role="alert"]');
+    const groesse = body.querySelector('[data-export-groesse]');
+    const aktuell = () => !anfragen.signal.aborted && window.Anmeldung?.nutzer?.()?.id === konto;
+    const anfrage = async (pfad, signal = anfragen.signal) => {
+      const antwort = await fetch(pfad, { cache: 'no-store', signal });
+      if (!antwort.ok) throw new Error('Datenexport fehlgeschlagen');
+      return antwort.json();
+    };
+    start.disabled = true;
+    D.schaetzen(async (signal) => {
+      const { json_bytes } = await anfrage('/api/meine-daten/groesse', signal);
+      return json_bytes;
+    }, anfragen.signal).then((bytes) => {
+      if (!aktuell()) return;
+      groesse.textContent = D.groesse(bytes);
+      start.disabled = false;
+    });
+    start.addEventListener('click', async () => {
+      if (start.disabled || !aktuell()) return;
+      start.disabled = true;
+      fehler.hidden = true;
+      status.textContent = 'Deine Daten werden zusammengestellt …';
+      try {
+        const { daten, medien } = await anfrage('/api/meine-daten?ansicht=1');
+        if (!aktuell()) return;
+        const abschnitte = D.abschnitte(daten).filter(({ zeilen }) => zeilen.length > 0);
+        body.innerHTML = `<p role="status">Deine Übersicht ist bereit.</p>
+          <p>${esc(D.MEDIEN)}</p><p>${esc(D.VERTRAULICH)}</p>
+          <h3>Inhaltsverzeichnis</h3><div data-export-inhalt></div>`;
+        const inhalt = body.querySelector('[data-export-inhalt]');
+        for (const { titel, zeilen } of abschnitte) {
+          const abschnitt = document.createElement('details');
+          const kopf = document.createElement('summary');
+          kopf.textContent = `${titel} (${zeilen.length})`;
+          abschnitt.append(kopf);
+          abschnitt.addEventListener('toggle', () => {
+            if (!abschnitt.open || abschnitt.childElementCount > 1 || !aktuell()) return;
+            let position = 0;
+            const weiter = document.createElement('button');
+            weiter.type = 'button';
+            weiter.className = 'prof__btn';
+            weiter.textContent = 'Weitere Einträge anzeigen';
+            const zeige = () => {
+              if (!aktuell()) return;
+              weiter.insertAdjacentHTML('beforebegin', D.zeilenHtml(zeilen.slice(position, position + 25), medien));
+              position += 25;
+              weiter.hidden = position >= zeilen.length;
+            };
+            weiter.addEventListener('click', zeige);
+            abschnitt.append(weiter);
+            zeige();
+          });
+          inhalt.append(abschnitt);
+        }
+        fuss.innerHTML = '<button class="prof__btn" data-export-format="html">HTML speichern</button>' +
+          '<button class="prof__btn" data-export-format="json">JSON speichern</button>';
+        for (const knopf of fuss.querySelectorAll('[data-export-format]')) {
+          knopf.addEventListener('click', () => {
+            if (!aktuell()) return;
+            const format = knopf.dataset.exportFormat;
+            try {
+              const text = format === 'html' ? D.html(daten, medien) : JSON.stringify(daten);
+              const typ = format === 'html' ? 'text/html' : 'application/json';
+              const url = URL.createObjectURL(new Blob([text], { type: typ + ';charset=utf-8' }));
+              const link = document.createElement('a');
+              link.href = url;
+              link.download = D.dateiname(format);
+              document.body.append(link);
+              link.click();
+              link.remove();
+              setTimeout(() => URL.revokeObjectURL(url), 30000);
+            } catch {
+              body.querySelector('[role="status"]').textContent = 'Die Datei konnte nicht erstellt werden. Bitte versuche es erneut.';
+            }
+          });
+        }
+      } catch {
+        if (!aktuell()) return;
+        status.textContent = '';
+        fehler.textContent = 'Deine Daten konnten gerade nicht zusammengestellt werden. Bitte versuche es erneut.';
+        fehler.hidden = false;
+        start.disabled = false;
+      }
+    });
+  }, { schliessen: true, hoch: true, beimSchliessen: () => anfragen.abort() });
 }
 
 /*
@@ -22842,6 +22931,7 @@ async function renderVideoProfile() {
     ${switchBar('switchProfile')}
     <div class="scroll">
       ${ownProfileTop(me.handle, 'videos')}
+      ${profilbannerHtml(me)}
       <div class="oprof__top">
         <div class="onlinewrap">
           ${eigenerAvatarMitStory(me)}

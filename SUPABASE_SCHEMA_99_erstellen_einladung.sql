@@ -617,7 +617,8 @@ declare
   definition text;
   anker constant text := '(''einladungen'',';
 begin
-  definition := pg_get_functiondef('public.meine_daten()'::regprocedure);
+  definition := pg_get_functiondef(coalesce(
+    to_regprocedure('intern.datenauskunft(boolean)'), 'public.meine_daten()'::regprocedure));
   if position('unterthema_mitgliedschaften' in definition) = 0 then
     if position(anker in definition) = 0 then
       raise exception 'Datenauskunft unbekannt: Unterthema-Mitgliedschaften nicht sicher ergänzbar';

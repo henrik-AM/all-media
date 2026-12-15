@@ -153,6 +153,7 @@ const UMD_BAUSTEINE = [
   // 22.10.2026: `konto-loeschen.js` — echtes Konto löschen (Auftrag Recht/
   // Sicherheit, Kasten RS 2, Schema 103). Einstellungen in App und Website.
   ['konto-loeschen', 'KontoLoeschen'],
+  ['datenexport', 'Datenexport'],
   // 22.10.2026: `rechtstexte.js` — Nutzungsbedingungen, Datenschutz, Impressum
   // (Kasten RS 1). Liest global.Alter — muss nach `alter` stehen.
   ['rechtstexte', 'Rechtstexte'],
