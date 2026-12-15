@@ -14,3 +14,6 @@ Ablauf in einem Chrome-Profil (Chrome for Testing als normaler Prozess, Playwrig
 
 Nicht gegangen: von Playwright selbst gestartetes Chromium (headless und sichtbar) → Turnstile-Fehler 600010.
 Testpaar danach mit testpaarLoesen() zurückgesetzt.
+
+5. Nach Merge von main (15.12.): App im Prüfgerät „All-Media Test“ (iOS, Expo Go), Konto test@: Nachricht gesendet → DB krypto 2,
+   Text leer; nach App-Neustart lesbar (`nativ-nach-neustart.png`), keine Warnung „Gerätschlüssel nicht verfügbar“.
