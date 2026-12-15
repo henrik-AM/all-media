@@ -22,16 +22,28 @@ export class CaptchaAbbruch extends Error {
   }
 }
 
-type Anzeiger = (adresse: string) => Promise<string | undefined>;
+type Anzeiger = (adresse: string, sitekey: string) => Promise<string | undefined>;
 let anzeiger: Anzeiger | null = null;
 let schluessel: string | null = null; // null = noch nicht gefragt, '' = aus
+let eingebacken = '';
 
 /** CaptchaHost meldet sich hier an, solange er eingehängt ist. */
 export function captchaAnzeigerSetzen(fn: Anzeiger | null) {
   anzeiger = fn;
 }
 
+/*
+ * Website aus der App (Paket B, 15.12.2026): CaptchaHost.web.tsx gibt den beim
+ * Bauen eingebackenen Schlüssel (EXPO_PUBLIC_TURNSTILE_SITE_KEY) hierher. Dann
+ * fragt die Anmeldung nicht erst den Render-Server (/api/konfiguration), der
+ * nach 15 min Ruhe ~13 s zum Aufwachen braucht. Ohne Wert bleibt alles wie bisher.
+ */
+export function captchaSchluesselEinbacken(sk: string) {
+  eingebacken = String(sk || '').trim();
+}
+
 async function eingerichtet(): Promise<string> {
+  if (eingebacken) return eingebacken;
   if (schluessel !== null) return schluessel;
   try {
     const antwort = await fetch(`${medienServerBasis()}/api/konfiguration`);
@@ -50,13 +62,14 @@ async function eingerichtet(): Promise<string> {
 export function _captchaZuruecksetzen() {
   schluessel = null;
   anzeiger = null;
+  eingebacken = '';
 }
 
 export async function captchaHolen(): Promise<string | undefined> {
   const sk = await eingerichtet();
   if (!sk) return undefined;
   if (!anzeiger) throw new CaptchaAbbruch('Die Sicherheitsprüfung kann gerade nicht angezeigt werden.');
-  const token = await anzeiger(`${medienServerBasis()}/captcha`);
-  if (token === undefined) schluessel = ''; // Seite meldet „captcha-aus"
+  const token = await anzeiger(`${medienServerBasis()}/captcha`, sk);
+  if (token === undefined && !eingebacken) schluessel = ''; // Seite meldet „captcha-aus"
   return token;
 }

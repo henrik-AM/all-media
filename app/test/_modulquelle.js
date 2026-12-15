@@ -312,6 +312,10 @@ const SecureStore = {
   // Kontokennung und löscht es danach.
   deleteItemAsync: async (k) => localStorage.removeItem('prueflauf.' + k),
 };
+// lib/kryptofach.ts (seit 15.12.2026): krypto.ts liest nur noch darüber.
+const fachLesen = (k) => SecureStore.getItemAsync(k);
+const fachSchreiben = (k, v) => SecureStore.setItemAsync(k, v);
+const GERAETEART = 'app';
 const ExpoCrypto = {
   getRandomBytes: (n) => crypto.getRandomValues(new Uint8Array(n)),
   randomUUID: () => crypto.randomUUID(),
@@ -321,6 +325,7 @@ const ExpoCrypto = {
   const app = fs
     .readFileSync(datei, 'utf8')
     .replace(/^\s*import\s+\*\s+as\s+\w+\s+from\s+['"]expo-[\w-]+['"];?\s*$/gm, '')
+    .replace(/^\s*import\s+\{[^}]*\}\s+from\s+['"]\.\/kryptofach['"];?\s*$/gm, '')
     .replace(/require\(['"][^'"]*gemeinsam\/tweetnacl['"]\)/g, 'globalThis.nacl')
     .replace(/require\(['"][^'"]*gemeinsam\/krypto['"]\)/g, 'globalThis.Krypto')
     .replace(/const \{ schluesselHolen \} = require\([^;]+;/, '')

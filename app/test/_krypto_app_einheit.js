@@ -30,20 +30,22 @@ const ExpoCrypto = { getRandomBytes: (n) => nodeCrypto.randomBytes(n), randomUUI
 let gespeicherte = [];
 const kontenspeicher = { gespeicherteKonten: async () => gespeicherte };
 
-const quelle = fs.readFileSync(path.join(W, 'app/lib/krypto.ts'), 'utf8');
-const js = ts.transpileModule(quelle, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText;
-const m = new Module(path.join(W, 'app/lib/krypto.js'));
-m.filename = path.join(W, 'app/lib/krypto.js');
-m.paths = Module._nodeModulePaths(path.join(W, 'app/lib'));
-const echtesRequire = m.require.bind(m);
-m.require = (id) => {
-  if (id === 'expo-secure-store') return SecureStore;
-  if (id === 'expo-crypto') return ExpoCrypto;
-  if (id === './kontenspeicher') return kontenspeicher;
-  return echtesRequire(id);
-};
-m._compile(js, m.filename);
-const K = m.exports;
+// Eine .ts-Datei aus app/lib übersetzen und mit Attrappen laden.
+function ladeTs(datei, attrappen) {
+  const quelle = fs.readFileSync(path.join(W, 'app/lib', datei), 'utf8');
+  const js = ts.transpileModule(quelle, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText;
+  const ziel = path.join(W, 'app/lib', datei.replace(/\.ts$/, '.js'));
+  const m = new Module(ziel);
+  m.filename = ziel;
+  m.paths = Module._nodeModulePaths(path.join(W, 'app/lib'));
+  const echtesRequire = m.require.bind(m);
+  m.require = (id) => (id in attrappen ? attrappen[id] : echtesRequire(id));
+  m._compile(js, m.filename);
+  return m.exports;
+}
+// App: das echte kryptofach.ts über der Schlüsselketten-Attrappe.
+const fachApp = ladeTs('kryptofach.ts', { 'expo-secure-store': SecureStore });
+const K = ladeTs('krypto.ts', { './kryptofach': fachApp, 'expo-crypto': ExpoCrypto, './kontenspeicher': kontenspeicher });
 const Krypto = require(path.join(W, 'gemeinsam/krypto.js'));
 
 // --- Supabase-Attrappe: Tabellen im Speicher, Filter eq/gt/in, Fehler auf Wunsch ---
@@ -157,6 +159,37 @@ function client(db, stoerung = {}) {
   const z2 = [zeile(falsch, 'f1')];
   await K.aufschliessen(client(db, { krypto_schluessel: true }), z2, meiner, { absenderPruefen: true });
   pruefe('Schlüssel nicht ladbar: lesbar mit Warnung', z2[0].text === 'falsch' && z2[0].nichtPruefbar === true);
+
+  // ---- Website aus der App (Paket B, 15.12.2026): kryptofach.web.ts ----
+  // Der Browser hat localStorage, wie es die alte Website (web/public/krypto.js) befüllt hat.
+  const speicher = {};
+  global.window = { localStorage: {
+    getItem: (k) => (k in speicher ? speicher[k] : null),
+    setItem: (k, v) => { speicher[k] = String(v); },
+    removeItem: (k) => { delete speicher[k]; },
+  } };
+  const fachWeb = ladeTs('kryptofach.web.ts', {});
+  const KW = ladeTs('krypto.ts', { './kryptofach': fachWeb, 'expo-crypto': ExpoCrypto, './kontenspeicher': { gespeicherteKonten: async () => [] } });
+  const D = 'dddddddd-0000';
+  const webPaar = Krypto.schluesselpaarErzeugen();
+  speicher['allmedia.krypto.geheim.' + D] = webPaar.geheim;
+  speicher['allmedia.krypto.geraet.' + D] = 'web-geraet-1';
+  const dbW = { krypto_schluessel: [{ id: 'web-d', user_id: D, geraet: 'web-geraet-1', art: 'web', oeffentlich: webPaar.oeffentlich }] };
+  const mw = await KW.meinSchluessel(client(dbW), D);
+  pruefe('Web: Schlüssel der alten Website aus localStorage gelesen', mw && mw.geheim === webPaar.geheim && mw.geraet === 'web-geraet-1');
+  pruefe('Web: dieselbe Zeile (web-d), keine zweite angelegt', mw && mw.id === 'web-d' && dbW.krypto_schluessel.length === 1);
+  pruefe('Web: art bleibt "web"', dbW.krypto_schluessel[0].art === 'web');
+  const altKuvert = Krypto.verschluesseln('alter Webchat', du.geheim, [{ id: 'web-d', oeffentlich: webPaar.oeffentlich }]);
+  dbW.krypto_schluessel.push({ id: 'k-b', user_id: B, geraet: 'b1', oeffentlich: du.oeffentlich });
+  dbW.message_keys = [{ message_id: 'w1', schluessel_id: 'web-d', ...altKuvert.kuverts[0] }];
+  const zw = [{ id: 'w1', chat_id: 'zwei', sender_id: B, krypto: 1, chiffre: altKuvert.chiffre, krypto_nonce: altKuvert.nonce, absender_schluessel: altKuvert.absender }];
+  await KW.aufschliessen(client(dbW), zw, mw, {});
+  pruefe('Web: alte Website-Nachricht lesbar', zw[0].text === 'alter Webchat', zw[0].text);
+  const E = 'eeeeeeee-0000';
+  const me = await KW.meinSchluessel(client(dbW), E);
+  pruefe('Web: neues Konto legt Paar in localStorage an (Website-Fachnamen)', me && speicher['allmedia.krypto.geheim.' + E] === me.geheim && speicher['allmedia.krypto.geraet.' + E] === me.geraet);
+  pruefe('Web: neues Paar als art "web" angemeldet', dbW.krypto_schluessel.some((z) => z.user_id === E && z.art === 'web'));
+  pruefe('App: art "app"', db.krypto_schluessel.some((z) => z.user_id === C && z.art === 'app'));
 
   console.log(`\n${ok} von ${ok + fehl} Pruefungen bestanden.`);
   process.exit(fehl ? 1 : 0);

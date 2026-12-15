@@ -25,7 +25,7 @@
  * an der Nachricht („Auf diesem Gerät nicht lesbar") statt es zu verstecken.
  */
 
-import * as SecureStore from 'expo-secure-store';
+import { fachLesen, fachSchreiben, GERAETEART } from './kryptofach';
 import * as ExpoCrypto from 'expo-crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
@@ -62,7 +62,7 @@ Krypto.zufallsquelleSetzen((x: Uint8Array, n: number) => {
 const ALT_SCHLUESSEL_FACH = 'allmedia.krypto.geheim';
 const ALT_GERAET_FACH = 'allmedia.krypto.geraet';
 
-/** SecureStore erlaubt nur Buchstaben, Ziffern und `._-` im Namen. */
+/** SecureStore (App) erlaubt nur Buchstaben, Ziffern und `._-` im Namen. */
 function faecher(kontoId: string) {
   const id = String(kontoId);
   if (!/^[A-Za-z0-9._-]+$/.test(id)) throw new Error('Ungültige Kontokennung');
@@ -75,14 +75,14 @@ function faecher(kontoId: string) {
  */
 async function altbestandUebernehmen(client: SupabaseClient, kontoId: string): Promise<void> {
   const kandidaten: string[] = [];
-  const alt = await SecureStore.getItemAsync(ALT_SCHLUESSEL_FACH);
+  const alt = await fachLesen(ALT_SCHLUESSEL_FACH);
   if (alt) kandidaten.push(alt);
   // Frühere Fassungen löschten das Altfach. Ein noch gespeichertes Konto kann
   // die erhaltene Kopie liefern; die Serverzuordnung bleibt zwingend.
   if (!alt) {
     const { gespeicherteKonten } = require('./kontenspeicher') as typeof import('./kontenspeicher');
     for (const id of await gespeicherteKonten({ streng: true })) {
-      const geheim = await SecureStore.getItemAsync(faecher(id).geheim);
+      const geheim = await fachLesen(faecher(id).geheim);
       if (geheim && !kandidaten.includes(geheim)) kandidaten.push(geheim);
     }
   }
@@ -93,8 +93,8 @@ async function altbestandUebernehmen(client: SupabaseClient, kontoId: string): P
     if (error) throw error; // Ohne Nachweis weder übernehmen noch ein Ersatzpaar erzeugen.
     if (!data?.id || !data?.geraet) continue;
     const f = faecher(kontoId);
-    await SecureStore.setItemAsync(f.geheim, geheim);
-    await SecureStore.setItemAsync(f.geraet, data.geraet);
+    await fachSchreiben(f.geheim, geheim);
+    await fachSchreiben(f.geraet, data.geraet);
     return;
   }
 }
@@ -115,26 +115,26 @@ function lokalesPaar(client: SupabaseClient, kontoId: string): Promise<{ geheim:
 
   const weg = (async () => {
     const f = faecher(kontoId);
-    let geheim = await SecureStore.getItemAsync(f.geheim);
-    let geraet = await SecureStore.getItemAsync(f.geraet);
+    let geheim = await fachLesen(f.geheim);
+    let geraet = await fachLesen(f.geraet);
 
     if (!geheim || !geraet) {
       const uebernahme = uebernahmeLaeuft.then(() => altbestandUebernehmen(client, kontoId));
       uebernahmeLaeuft = uebernahme.catch(() => {});
       await uebernahme;
-      geheim = await SecureStore.getItemAsync(f.geheim);
-      geraet = await SecureStore.getItemAsync(f.geraet);
+      geheim = await fachLesen(f.geheim);
+      geraet = await fachLesen(f.geraet);
     }
 
     if (!geheim) {
       const paar = Krypto.schluesselpaarErzeugen();
       geheim = paar.geheim as string;
       geraet = ExpoCrypto.randomUUID();
-      await SecureStore.setItemAsync(f.geheim, geheim);
-      await SecureStore.setItemAsync(f.geraet, geraet);
+      await fachSchreiben(f.geheim, geheim);
+      await fachSchreiben(f.geraet, geraet);
     } else if (!geraet) {
       geraet = ExpoCrypto.randomUUID();
-      await SecureStore.setItemAsync(f.geraet, geraet);
+      await fachSchreiben(f.geraet, geraet);
     }
     return { geheim: geheim as string, geraet: geraet as string };
   })();
@@ -183,7 +183,7 @@ export async function meinSchluessel(
     const { data, error } = await client
       .from('krypto_schluessel')
       .upsert(
-        { user_id: ichId, geraet, art: 'app', oeffentlich },
+        { user_id: ichId, geraet, art: GERAETEART, oeffentlich },
         { onConflict: 'user_id,geraet' }
       )
       .select('id')
