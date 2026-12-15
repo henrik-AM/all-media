@@ -179,10 +179,11 @@ export const MeldenSheet = ({ ziel, onClose }: Props) => {
       ) : schritt === 'fertig' ? (
         <View style={styles.fertig} testID="melden-bestaetigung">
           <Ionicons name="checkmark-circle" size={48} color={colors.success} />
-          <Text style={styles.fertigText}>{Meldung.eingangText(art, alterWeg)}</Text>
-          {art === 'problem' && !alterWeg && (
-            <Text style={styles.fertigText}>Den Stand siehst du unter „Meine Meldungen“.</Text>
-          )}
+          <Text style={styles.fertigText}>
+            {art === 'problem' && !alterWeg
+              ? 'Deine Meldung wurde gespeichert. Den Stand siehst du unter „Meine Meldungen“.'
+              : Meldung.eingangText(art, alterWeg)}
+          </Text>
         </View>
       ) : (
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.inhalt}>
@@ -232,9 +233,9 @@ export const MeldenSheet = ({ ziel, onClose }: Props) => {
           )}
 
           {art === 'problem' && (
-            <Text style={styles.leise}>
-              Deine Meldung geht an die interne Bearbeitung in All Media. Unter „Meine Meldungen“ siehst du den Stand.
-              Eine Antwort erhältst du als Mitteilung in der App. Gib keine Passwörter oder Bestätigungscodes ein.
+            <Text style={styles.einleitung}>
+              Deine Meldung landet in der Warteschlange von All Media. Unter „Meine Meldungen“ siehst du den Stand.
+              Wenn eine Antwort vorliegt, erhältst du sie als Mitteilung. Gib keine Passwörter oder Bestätigungscodes ein.
             </Text>
           )}
 

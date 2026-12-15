@@ -69,6 +69,7 @@ export const HilfebereichSheet = ({ onClose }: { onClose: () => void }) => {
                       style={styles.zeile}
                       onPress={() => setOffen(ausgeklappt ? null : artikel.titel)}
                       accessibilityRole="button"
+                      accessibilityLabel={artikel.titel}
                       accessibilityState={{ expanded: ausgeklappt }}
                     >
                       <Text style={styles.artikeltitel}>{artikel.titel}</Text>

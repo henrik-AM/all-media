@@ -179,8 +179,8 @@ export const KAPITEL: Kapitel[] = [
     artikel: [
       {
         titel: 'Technische Probleme melden',
-        erklaerung: 'Über „Problem melden“ geht deine Meldung direkt an die interne Bearbeitung in All Media.',
-        loesung: 'Beschreibe, was passiert ist und wie es sich wiederholen lässt. Unter „Meine Meldungen“ findest du den Stand. Eine Antwort erscheint als Mitteilung in All Media. Lass Passwörter und Bestätigungscodes weg.',
+        erklaerung: 'Über „Problem melden“ landet deine Meldung in der Warteschlange von All Media.',
+        loesung: 'Beschreibe, was passiert ist und wie es sich wiederholen lässt. Unter „Meine Meldungen“ findest du den Stand. Wenn eine Antwort vorliegt, erscheint sie als Mitteilung in All Media. Lass Passwörter und Bestätigungscodes weg.',
         suchwoerter: 'Support Kontakt E-Mail Bug Fehler Absturz Antwort',
       },
       {
