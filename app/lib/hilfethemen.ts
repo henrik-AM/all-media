@@ -23,7 +23,7 @@ export const KAPITEL: Kapitel[] = [
       {
         titel: 'Konten wechseln oder abmelden',
         erklaerung: 'Auf einem Gerät können mehrere All-Media-Konten angemeldet sein.',
-        loesung: 'Öffne in den Einstellungen die Kontenübersicht. „Abmelden“ unter „Konto auf diesem Gerät“ beendet die Sitzung des gerade aktiven Kontos. Weitere Konten bleiben angemeldet.',
+        loesung: 'Tippe in den Einstellungen auf „Konto wechseln oder hinzufügen“. „Abmelden“ steht unten unter „Konto auf diesem Gerät“ und beendet die Sitzung des gerade aktiven Kontos. Weitere Konten bleiben angemeldet.',
         suchwoerter: 'Logout Konto hinzufügen Account',
       },
       {
@@ -57,8 +57,8 @@ export const KAPITEL: Kapitel[] = [
       },
       {
         titel: 'Insight Time und Instants',
-        erklaerung: 'Die Insight Time zählt die Tage in Folge, an denen sich beide Seiten etwas aus der Messenger-Kamera geschickt haben.',
-        loesung: 'Prüfe in der Chatliste die Zahl am Kamerasymbol. Damit die Serie weiterläuft, müssen sich beide Seiten an diesem Tag einen Instant schicken. In einer Gruppe müssen alle mitmachen.',
+        erklaerung: 'Die Insight Time zählt im Einzelchat die Tage in Folge, an denen sich beide Seiten etwas aus der Messenger-Kamera geschickt haben.',
+        loesung: 'Prüfe in der Chatliste die Zahl am Kamerasymbol. Damit die Serie weiterläuft, müssen sich beide Seiten an diesem Tag einen Instant schicken.',
         suchwoerter: 'Insight Streak Snapchat Kamera Serie Tage',
       },
       {
@@ -145,7 +145,7 @@ export const KAPITEL: Kapitel[] = [
       {
         titel: 'Bildschirmzeit, Limits und Auszeit',
         erklaerung: 'Die Bildschirmzeit zeigt deine Nutzungszeit. Limits können für die gesamte App und für einzelne Bereiche gelten.',
-        loesung: 'Prüfe bei einem gesperrten Bereich das Tageslimit und die eingestellte Auszeit. Wenn eine Elternvorgabe aktiv ist, kann nur der verknüpfte Elternteil sie ändern.',
+        loesung: 'Prüfe bei einem gesperrten Bereich das Tageslimit und die eingestellte Auszeit. Eine Elternvorgabe kannst du selbst strenger einstellen. Lockern kann sie nur der verknüpfte Elternteil.',
         suchwoerter: 'Statistik Tageslimit Begrenzung Pause Eltern Kontrolle',
       },
       {

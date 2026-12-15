@@ -127,7 +127,7 @@ export const MeldenSheet = ({ ziel, onClose }: Props) => {
       setSchritt('fertig');
     } catch (e: any) {
       console.error('Melden fehlgeschlagen:', e?.message ?? e);
-      setFehler(Meldung.grundText('netz'));
+      setFehler(Meldung.grundText(undefined));
     } finally {
       laeuft.current = false;
       setSendet(false);
