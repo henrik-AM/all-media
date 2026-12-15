@@ -25,7 +25,7 @@
  */
 
 import React, { useEffect, useRef, useState } from 'react';
-import { Linking, ScrollView, StyleSheet, View } from 'react-native';
+import { Keyboard, Linking, ScrollView, StyleSheet, View } from 'react-native';
 import { Text, TextInput } from './AppText';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Druck } from './Druck';
@@ -102,6 +102,7 @@ export const MeldenSheet = ({ ziel, onClose }: Props) => {
 
   const senden = async () => {
     if (laeuft.current) return;
+    Keyboard.dismiss();
     setFehler('');
     const eingabe = {
       art,
@@ -125,8 +126,7 @@ export const MeldenSheet = ({ ziel, onClose }: Props) => {
       }
       setAlterWeg(Boolean(r.alterWeg));
       setSchritt('fertig');
-    } catch (e: any) {
-      console.error('Melden fehlgeschlagen:', e?.message ?? e);
+    } catch {
       setFehler(Meldung.grundText(undefined));
     } finally {
       laeuft.current = false;
