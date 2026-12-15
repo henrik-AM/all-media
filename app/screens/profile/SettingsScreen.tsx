@@ -4,6 +4,7 @@ import { MedienqualitaetSheet } from '../../components/MedienqualitaetSheet';
 import { SpeicherSheet } from '../../components/SpeicherSheet';
 import * as TeilenLinks from '../../../gemeinsam/teilen-links';
 import { WEBSITE } from '../../../gemeinsam/erstellen';
+import { einladungImBrowser } from '../../lib/einladung';
 import {EngeFreundeSheet} from '../../components/InstantsBereich';
 import * as Analyse from '../../../gemeinsam/analyse';
 import React, { useCallback, useContext, useEffect, useRef, useState } from 'react';
@@ -838,10 +839,16 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
     if (item.aktion === 'chatHintergrund') return setChatHintergrundOffen(true);
     if (item.aktion === 'sicherung') return setSicherungOffen(true);
     if (item.aktion === 'einladen') {
-      void Share.share(Platform.OS === 'ios'
-        ? { url: WEBSITE }
-        : { message: TeilenLinks.einladungText(), title: 'Freunde einladen' }
-      ).catch(() => onNotice('Das Teilen-Menü konnte nicht geöffnet werden. Versuche es erneut.'));
+      if (Platform.OS === 'web') {
+        void einladungImBrowser().then((kopiert) => {
+          if (kopiert) onNotice('Einladungslink kopiert');
+        }).catch(() => setOffen({ ...item, info: TeilenLinks.einladungText() }));
+      } else {
+        void Share.share(Platform.OS === 'ios'
+          ? { url: WEBSITE }
+          : { message: TeilenLinks.einladungText(), title: 'Freunde einladen' }
+        ).catch(() => onNotice('Das Teilen-Menü konnte nicht geöffnet werden. Versuche es erneut.'));
+      }
       return;
     }
     if (item.aktion === 'datenauskunft') return datenauskunft();
