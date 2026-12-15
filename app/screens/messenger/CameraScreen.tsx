@@ -1,7 +1,8 @@
 import { videoQualitaet } from '../../lib/medienwahl';
 import * as Reel from '../../../gemeinsam/reel';
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Linking, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Linking, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { webVideoStarten, type WebAufnahme } from '../../lib/webVideoAufnahme';
 import { Text } from '../../components/AppText';
 import { Druck } from '../../components/Druck';
 import * as ImagePicker from 'expo-image-picker';
@@ -159,6 +160,9 @@ export const CameraScreen = ({
    * Simulators, kein Fehler der App.
    */
   const kamera = useRef<CameraView>(null);
+  // Browser: eigene Videoaufnahme, expo-camera kann dort nicht aufnehmen (Paket B Teil 2).
+  const webAufnahme = useRef<WebAufnahme | null>(null);
+  useEffect(() => () => webAufnahme.current?.stop(), []);
   const [erlaubnis, erlaubnisFragen] = useCameraPermissions();
   const [mikro, mikroFragen] = useMicrophonePermissions();
   const [kameraBereit, setKameraBereit] = useState(false);
@@ -274,6 +278,26 @@ export const CameraScreen = ({
     }
     if (!kamera.current || !(await aufBereitWarten()) || !kamera.current) {
       return onNotice('Die Kamera startet nicht. Schließe andere Apps, die sie nutzen, und versuche es noch einmal.');
+    }
+
+    if (mode === 'video' && Platform.OS === 'web') {
+      if (laeuft) {
+        webAufnahme.current?.stop();
+        return;
+      }
+      setLaeuft(true);
+      try {
+        const grenze = zielVideo ? Reel.MAX_SEKUNDEN : StoryRegeln.VIDEO_SEKUNDEN_HOECHSTENS;
+        webAufnahme.current = await webVideoStarten(grenze, StoryRegeln.VIDEO_BYTES_HOECHSTENS);
+        const video = await webAufnahme.current.ergebnis;
+        uebernehmen(video.uri, { typ: 'video', sekunden: Math.min(grenze, video.sekunden), bytes: video.bytes });
+      } catch {
+        onNotice('Die Aufnahme ist fehlgeschlagen');
+      } finally {
+        webAufnahme.current = null;
+        setLaeuft(false);
+      }
+      return;
     }
 
     if (mode === 'video') {

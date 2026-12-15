@@ -14,9 +14,25 @@ async function liveCsp() {
   CSP = r.headers.get('content-security-policy');
   return CSP;
 }
+// Headless: Sitzung per tokenHolen (Admin-Schlüssel bleibt in Node) in den localStorage legen – wie anmelden-headless.js.
+async function headlessAnmelden(p) {
+  const { tokenHolen } = require(WT + '/app/test/_anmelden');
+  const t = await tokenHolen('all.media.prueflauf@web.de', env.AM_PRUEFKONTO_PASS);
+  await p.goto('https://all-media.app/', { waitUntil: 'domcontentloaded', timeout: 90000 });
+  await p.evaluate(({ s, konto }) => {
+    localStorage.setItem('sb-ijztosbjfybdgotpdixw-auth-token', JSON.stringify(s));
+    localStorage.setItem('all-media.sitzung.v2', JSON.stringify({ konten: [konto], aktivId: konto.id }));
+  }, { s: { ...t, expires_at: Math.floor(Date.now() / 1000) + (t.expires_in || 3600) },
+       konto: { id: t.user.id, email: t.user.email, profile: { id: t.user.id, name: 'Henrik Prüfname', handle: 'prueflauf' } } });
+}
 async function mit(fn, { breite = 390, hoehe = 844 } = {}) {
-  const b = await chromium.connectOverCDP('http://127.0.0.1:9333', { timeout: 20000 });
-  const ctx = b.contexts()[0];
+  // HEADLESS=1: eigenes Headless-Chromium mit demselben Profil (Anmeldung liegt im localStorage).
+  // Nötig seit 15.12. nachmittags: das sichtbare Chrome lud keine Seite mehr (auch example.org nicht).
+  const HEADLESS = process.env.CDP ? '' : '1';
+  const PROFIL = process.env.PROFIL || __dirname + '/../../../paket-b2-profil';
+  const ctx = HEADLESS
+    ? await chromium.launchPersistentContext(PROFIL, { headless: true, viewport: { width: breite, height: hoehe }, permissions: ['camera', 'microphone'], args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] })
+    : (await chromium.connectOverCDP('http://127.0.0.1:9333', { timeout: 20000 })).contexts()[0];
   const csp = await liveCsp();
   await ctx.unroute(/^https:\/\/all-media\.app\//).catch(() => {});
   await ctx.route(/^https:\/\/all-media\.app\//, async (route) => {
@@ -34,7 +50,8 @@ async function mit(fn, { breite = 390, hoehe = 844 } = {}) {
   p.on('console', m => { if (['error', 'warning'].includes(m.type())) log.push(m.type() + ': ' + m.text().slice(0, 240)); });
   p.on('pageerror', e => log.push('PAGEERROR ' + e.message.slice(0, 240)));
   p.on('requestfailed', r => log.push('NETZFEHLER ' + r.failure()?.errorText + ' ' + r.url().slice(0, 120)));
-  try { await fn(p, ctx, log); console.log('--- Konsole/Netz ---\n' + log.filter(z => !/font-size|GL Driver|WOFF/.test(z)).slice(0, 40).join('\n')); process.exit(0); }
-  catch (e) { console.error('ABBRUCH', e.message.slice(0, 400)); console.log(log.slice(0, 40).join('\n')); process.exit(1); }
+  if (HEADLESS) await headlessAnmelden(p);
+  try { await fn(p, ctx, log); console.log('--- Konsole/Netz ---\n' + log.filter(z => !/font-size|GL Driver|WOFF/.test(z)).slice(0, 40).join('\n')); if (HEADLESS) await ctx.close(); process.exit(0); }
+  catch (e) { console.error('ABBRUCH', e.message.slice(0, 400)); console.log(log.slice(0, 40).join('\n')); if (HEADLESS) await ctx.close().catch(() => {}); process.exit(1); }
 }
 module.exports = { mit, env, WT, BILDER: __dirname + '/bilder' };

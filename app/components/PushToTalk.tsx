@@ -48,10 +48,30 @@ interface Props {
 /** Kürzer als das ist ein Verdrücker, keine Nachricht. */
 const MINDESTDAUER_MS = 800;
 
+
+/*
+ * Im Browser nimmt expo-audio sonst audio/webm auf. Der Medienspeicher (Bunny)
+ * nimmt fuer Push-to-Talk nur audio/mp4 an (web/server/bunny.js, Ordner ptt)
+ * — wie die alte Website (MediaRecorder mit audio/mp4). iOS und Android lesen
+ * den `web`-Teil nicht; dort bleibt HIGH_QUALITY unveraendert (Paket B Teil 2).
+ */
+const AUFNAHME = {
+  ...RecordingPresets.HIGH_QUALITY,
+  // AAC zuerst wie die alte Website: Chrome nimmt sonst Opus in MP4 auf, das iOS nicht sicher abspielt.
+  web: {
+    mimeType:
+      typeof MediaRecorder !== 'undefined' && typeof MediaRecorder.isTypeSupported === 'function'
+        && MediaRecorder.isTypeSupported('audio/mp4;codecs=mp4a.40.2')
+        ? 'audio/mp4;codecs=mp4a.40.2'
+        : 'audio/mp4',
+    bitsPerSecond: 128000,
+  },
+};
+
 export const PushToTalk = ({ communityId, kanalId, onNotice, onGesendet }: Props) => {
   useFarbthema();
   const aktionen = useAktionen(onNotice);
-  const aufnahme = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
+  const aufnahme = useAudioRecorder(AUFNAHME);
 
   const [laeuft, setLaeuft] = useState(false);
   const [sekunden, setSekunden] = useState(0);
