@@ -3,10 +3,12 @@ import { AutoDownloadSheet } from '../../components/AutoDownloadSheet';
 import { MedienqualitaetSheet } from '../../components/MedienqualitaetSheet';
 import { SpeicherSheet } from '../../components/SpeicherSheet';
 import * as TeilenLinks from '../../../gemeinsam/teilen-links';
+import { WEBSITE } from '../../../gemeinsam/erstellen';
+import { einladungImBrowser } from '../../lib/einladung';
 import {EngeFreundeSheet} from '../../components/InstantsBereich';
 import * as Analyse from '../../../gemeinsam/analyse';
 import React, { useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { Platform, ScrollView, StyleSheet, View, type ScrollViewInstance } from 'react-native';
+import { Platform, ScrollView, Share, StyleSheet, View, type ScrollViewInstance } from 'react-native';
 import { Alert } from '../../lib/rueckfrage'; // im Browser echte Rückfrage (Paket B Teil 2)
 import { Text } from '../../components/AppText';
 import { Schalter } from '../../components/Schalter';
@@ -37,6 +39,7 @@ import { InhaltsInsightsSheet } from '../../components/InhaltsInsightsSheet';
 import { SchriftgroesseSheet } from '../../components/SchriftgroesseSheet';
 import { FarbfilterSheet } from '../../components/FarbfilterSheet';
 import { RechtstextSheet } from '../../components/RechtstextSheet';
+import { HilfebereichSheet } from '../../components/HilfebereichSheet';
 import { useFarbfilter } from '../../components/Farbfilter';
 import { useAktionen } from '../../lib/useAktionen';
 import { useSpendenweg } from '../../contexts/SpendenwegContext';
@@ -139,7 +142,7 @@ interface Item {
   sichtbar?: SichtbarkeitBereich;
   info?: string;
   bestaetigen?: string;
-  aktion?: 'profilseite' | 'chatHintergrund' | 'nachrichtenfrist' | 'sicherung' | 'einladen' | 'alter' | 'datenauskunft' | 'passwort' | 'telefon' | 'spendencode' | 'zahlungsmethoden' | 'lenkung' | 'farbfilter' | 'schriftgroesse' | 'entsperrcode' | 'problem' | 'meinemeldungen' | 'kontostatus' | 'kontoLoeschen' | 'engefreunde' | 'zweifaktor' | 'geraete' | 'folgeanfragen' | 'autodownload' | 'speicher' | 'medienqualitaet';
+  aktion?: 'profilseite' | 'chatHintergrund' | 'nachrichtenfrist' | 'sicherung' | 'einladen' | 'alter' | 'datenauskunft' | 'passwort' | 'telefon' | 'spendencode' | 'zahlungsmethoden' | 'lenkung' | 'farbfilter' | 'schriftgroesse' | 'entsperrcode' | 'hilfe' | 'problem' | 'meinemeldungen' | 'kontostatus' | 'kontoLoeschen' | 'engefreunde' | 'zweifaktor' | 'geraete' | 'folgeanfragen' | 'autodownload' | 'speicher' | 'medienqualitaet';
   /**
    * Einstellungen 16.11., Q29/Q30 (Kasten 4.7): kleines „i“ im Kreis neben
    * der Beschriftung, das kurz erklärt, was der Punkt tut.
@@ -511,11 +514,7 @@ const SECTIONS: Section[] = [
     id: 'hilfe',
     title: 'Hilfe',
     items: [
-      {
-        label: 'Hilfebereich',
-        icon: 'help-circle-outline',
-        info: 'Fragen und Antworten zu All Media. Bei allem, was hier nicht steht: schreib uns über „Problem melden“ — wir antworten meist innerhalb eines Werktags.',
-      },
+      { label: 'Hilfebereich', icon: 'help-circle-outline', aktion: 'hilfe' },
       /*
        * Kasten RS 3: „Problem melden" meldete „angekommen" und speicherte
        * nichts. Jetzt inhalt_melden('problem', …) über das Melden-Blatt; die
@@ -623,6 +622,7 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
   // Kasten 24: das Blatt „Feed steuern".
   const [lenkenOffen, setLenkenOffen] = useState(false);
   // Kasten RS 3: Problem melden, Meine Meldungen, Kontostatus.
+  const [hilfeOffen, setHilfeOffen] = useState(false);
   const [problemOffen, setProblemOffen] = useState(false);
   const [kontostatus, setKontostatus] = useState<KontostatusAnsicht | null>(null);
   // Kasten RS 2: Konto löschen.
@@ -819,6 +819,7 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
       return onProfilBearbeiten ? onProfilBearbeiten() : onNotice('Profil bearbeiten ist hier nicht verfügbar');
     }
     if (item.aktion === 'lenkung') return setLenkenOffen(true);
+    if (item.aktion === 'hilfe') return setHilfeOffen(true);
     if (item.aktion === 'problem') return setProblemOffen(true);
     if (item.aktion === 'meinemeldungen') return setKontostatus('meine');
     if (item.aktion === 'kontostatus') return setKontostatus('kontostatus');
@@ -839,7 +840,17 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
     if (item.aktion === 'chatHintergrund') return setChatHintergrundOffen(true);
     if (item.aktion === 'sicherung') return setSicherungOffen(true);
     if (item.aktion === 'einladen') {
-      return onNotice(TeilenLinks.einladungText());
+      if (Platform.OS === 'web') {
+        void einladungImBrowser().then((kopiert) => {
+          if (kopiert) onNotice('Einladungslink kopiert');
+        }).catch(() => setOffen({ ...item, info: TeilenLinks.einladungText() }));
+      } else {
+        void Share.share(Platform.OS === 'ios'
+          ? { url: WEBSITE }
+          : { message: TeilenLinks.einladungText(), title: 'Freunde einladen' }
+        ).catch(() => onNotice('Das Teilen-Menü konnte nicht geöffnet werden. Versuche es erneut.'));
+      }
+      return;
     }
     if (item.aktion === 'datenauskunft') return datenauskunft();
     setOffen(item);
@@ -1545,6 +1556,7 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
 
       <FeedLenkenSheet visible={lenkenOffen} onClose={() => setLenkenOffen(false)} />
       {rechtstext && <RechtstextSheet id={rechtstext} onClose={() => setRechtstext(null)} />}
+      {hilfeOffen && <HilfebereichSheet onClose={() => setHilfeOffen(false)} />}
       <MeldenSheet ziel={problemOffen ? { art: 'problem' } : null} onClose={() => setProblemOffen(false)} />
       <KontoLoeschenSheet
         visible={kontoLoeschenOffen}

@@ -204,7 +204,7 @@ export const EinstellungSheet = ({
           </ScrollView>
         ))}
 
-      {info && (infoScroll ? <ScrollView><Text style={styles.text}>{info}</Text></ScrollView> : <Text style={styles.text}>{info}</Text>)}
+      {info && (infoScroll ? <ScrollView><Text selectable style={styles.text}>{info}</Text></ScrollView> : <Text selectable style={styles.text}>{info}</Text>)}
 
       {bestaetigen && (
         <Text style={styles.text}>

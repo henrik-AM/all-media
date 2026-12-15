@@ -24,14 +24,14 @@
  * Gegenstück auf der Website: openMeldenBlatt in web/public/app.js.
  */
 
-import React, { useEffect, useRef, useState } from 'react';
-import { Linking, ScrollView, StyleSheet, View } from 'react-native';
+import React, { useContext, useEffect, useRef, useState } from 'react';
+import { Keyboard, Linking, ScrollView, StyleSheet, View } from 'react-native';
 import { Text, TextInput } from './AppText';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Druck } from './Druck';
 import { SheetRahmen } from './SheetRahmen';
 import { useFarbthema, colors, radius, spacing, themenStyles, typography } from '../constants/design';
-import { useDaten } from '../contexts/DatenContext';
+import { AuthContext } from '../contexts/AuthContext';
 import { useSupabase } from '../contexts/SupabaseContext';
 import * as Aktion from '../lib/aktionen';
 
@@ -62,7 +62,8 @@ type Schritt = 'kategorie' | 'details' | 'fertig';
 export const MeldenSheet = ({ ziel, onClose }: Props) => {
   useFarbthema();
   const { supabase } = useSupabase();
-  const { ichId } = useDaten();
+  const { user } = useContext(AuthContext);
+  const ichId = user?.id;
   const art = ziel?.art ?? 'post';
   const [schritt, setSchritt] = useState<Schritt>(art === 'problem' ? 'details' : 'kategorie');
   const [kat, setKat] = useState<KategorieKey | null>(null);
@@ -102,6 +103,7 @@ export const MeldenSheet = ({ ziel, onClose }: Props) => {
 
   const senden = async () => {
     if (laeuft.current) return;
+    Keyboard.dismiss();
     setFehler('');
     const eingabe = {
       art,
@@ -125,9 +127,8 @@ export const MeldenSheet = ({ ziel, onClose }: Props) => {
       }
       setAlterWeg(Boolean(r.alterWeg));
       setSchritt('fertig');
-    } catch (e: any) {
-      console.error('Melden fehlgeschlagen:', e?.message ?? e);
-      setFehler(e?.message ? `Das Melden hat nicht geklappt: ${e.message}` : Meldung.grundText('netz'));
+    } catch {
+      setFehler(Meldung.grundText(undefined));
     } finally {
       laeuft.current = false;
       setSendet(false);
@@ -179,7 +180,11 @@ export const MeldenSheet = ({ ziel, onClose }: Props) => {
       ) : schritt === 'fertig' ? (
         <View style={styles.fertig} testID="melden-bestaetigung">
           <Ionicons name="checkmark-circle" size={48} color={colors.success} />
-          <Text style={styles.fertigText}>{Meldung.eingangText(art, alterWeg)}</Text>
+          <Text style={styles.fertigText}>
+            {art === 'problem' && !alterWeg
+              ? 'Deine Meldung wurde gespeichert. Den Stand siehst du unter „Meine Meldungen“.'
+              : Meldung.eingangText(art, alterWeg)}
+          </Text>
         </View>
       ) : (
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.inhalt}>
@@ -226,6 +231,13 @@ export const MeldenSheet = ({ ziel, onClose }: Props) => {
                 )}
               </View>
             </View>
+          )}
+
+          {art === 'problem' && (
+            <Text style={styles.einleitung}>
+              Deine Meldung landet in der Warteschlange von All Media. Unter „Meine Meldungen“ siehst du den Stand.
+              Wenn eine Antwort vorliegt, erhältst du sie als Mitteilung. Gib keine Passwörter oder Bestätigungscodes ein.
+            </Text>
           )}
 
           {istNachricht && <Text style={styles.leise}>{Meldung.NACHRICHT_HINWEIS}</Text>}
