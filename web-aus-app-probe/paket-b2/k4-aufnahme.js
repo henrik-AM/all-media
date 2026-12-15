@@ -10,6 +10,7 @@ mit(async (p, ctx) => {
   await ausloeser(); await p.waitForTimeout(4000);
   await p.screenshot({ path: BILDER + '/41-foto-danach.png' });
   console.log('Nach Foto:', (await p.innerText('body')).replace(/\s+/g, ' ').slice(0, 160));
+  console.log('Fotoformat:', JSON.stringify(await p.evaluate(() => [...document.querySelectorAll('img')].map(i => i.src).filter(s => s.startsWith('data:')).map(s => s.slice(0, 23)))));
   // zurück zur Kamera
   await p.goto('https://all-media.app/', { waitUntil: 'domcontentloaded' }); await p.waitForTimeout(6000);
   await p.mouse.click(219, 32); await p.waitForTimeout(5000);

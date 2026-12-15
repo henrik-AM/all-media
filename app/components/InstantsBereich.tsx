@@ -144,7 +144,7 @@ export function InstantsBereich({ sprung = 0, onSprungFertig }: { sprung?: numbe
     } setFoto(null); setGroesse(null); setKamera(true); };
     const knipsen = async () => { if (!cam.current || !groesse)
         return; setBusy(true); try {
-        const f = await cam.current.takePictureAsync({ quality: .7, skipProcessing: false });
+        const f = await cam.current.takePictureAsync({ quality: .7, skipProcessing: false, imageType: 'jpg' }); // imageType nur Web: Ordner instants nimmt nur image/jpeg
         if (!f || Math.max(f.width, f.height) > I.SEITE_MAX)
             throw new Error('Kameraauflösung nicht unterstützt.');
         setFoto(f.uri);

@@ -331,6 +331,8 @@ export const CameraScreen = ({
     try {
       const foto: CameraCapturedPicture | undefined = await kamera.current.takePictureAsync({
         quality: 0.8,
+        // Nur Web (expo-camera): sonst PNG – der Medienspeicher nimmt Fotos als JPEG.
+        imageType: 'jpg',
       });
       if (foto?.uri) uebernehmen(foto.uri, { typ: 'image' });
     } catch {
