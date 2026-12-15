@@ -243,7 +243,7 @@ export const MeldenSheet = ({ ziel, onClose }: Props) => {
           {istNachricht && (
             <Text style={styles.leise}>
               {art === 'message'
-                ? 'Mit deiner Meldung gibst du die ausgewählte Nachricht samt vorhandenen Anhängen zur Prüfung frei. Bei verschlüsseltem Text sendet dieses Gerät, wenn es ihn lesen kann, auch den Text und den Schlüssel dieser einzelnen Nachricht mit.'
+                ? 'Du gibst nur diese Nachricht samt vorhandenen Anhängen zur Prüfung frei. Kann dieses Gerät den Text lesen, sendet es ihn mit. Bei verschlüsseltem Text sendet es dann auch den Schlüssel dieser Nachricht mit.'
                 : Meldung.NACHRICHT_HINWEIS}
             </Text>
           )}
