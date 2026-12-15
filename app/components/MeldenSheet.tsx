@@ -24,14 +24,14 @@
  * Gegenstück auf der Website: openMeldenBlatt in web/public/app.js.
  */
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useContext, useEffect, useRef, useState } from 'react';
 import { Keyboard, Linking, ScrollView, StyleSheet, View } from 'react-native';
 import { Text, TextInput } from './AppText';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Druck } from './Druck';
 import { SheetRahmen } from './SheetRahmen';
 import { useFarbthema, colors, radius, spacing, themenStyles, typography } from '../constants/design';
-import { useDaten } from '../contexts/DatenContext';
+import { AuthContext } from '../contexts/AuthContext';
 import { useSupabase } from '../contexts/SupabaseContext';
 import * as Aktion from '../lib/aktionen';
 
@@ -62,7 +62,8 @@ type Schritt = 'kategorie' | 'details' | 'fertig';
 export const MeldenSheet = ({ ziel, onClose }: Props) => {
   useFarbthema();
   const { supabase } = useSupabase();
-  const { ichId } = useDaten();
+  const { user } = useContext(AuthContext);
+  const ichId = user?.id;
   const art = ziel?.art ?? 'post';
   const [schritt, setSchritt] = useState<Schritt>(art === 'problem' ? 'details' : 'kategorie');
   const [kat, setKat] = useState<KategorieKey | null>(null);
