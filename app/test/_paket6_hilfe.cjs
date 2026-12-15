@@ -67,6 +67,7 @@ function app(speicher = {}, konten = [A,B]) {
       if(id==='expo-crypto') return {getRandomBytes:crypto.randomBytes,randomUUID:crypto.randomUUID};
       if(id==='./kontenspeicher') return {gespeicherteKonten:async()=>konten};
       if(id==='./krypto') return laden('app/lib/krypto.ts');
+      if(id==='./kryptofach') return laden('app/lib/kryptofach.ts'); // seit 15.12.2026 (Web-Fassung: kryptofach.web.ts)
       if(id.endsWith('/gemeinsam/teilen-links')) return require(path.join(W,'gemeinsam/teilen-links'));
       if(id==='./medien') return {};
       if(id==='./captcha') return {captchaHolen:async()=>undefined}; // Prüfserver ohne Turnstile-Schlüssel
