@@ -93,3 +93,13 @@ do $p$ begin raise exception 'ERG:%', current_setting('probe.erg', true); end $p
   const erg = Object.fromEntries(treffer[1].trim().split(/\s+/).map((x) => x.split('=')));
   for (const [k, v] of Object.entries(erg)) console.log(`  ${k.padEnd(34)} ${v}`);
 })();
+
+/*
+ * F  (Runde 1, 15.12.2026) Löschsperre durch Bunny-Medien: separat gemessen mit
+ *    do $$ begin delete from auth.users where id = '<Prüfkonto>';
+ *       raise exception 'ERG:loeschen_ginge';
+ *    exception when foreign_key_violation then raise exception 'ERG:fk_blockiert %', sqlerrm; end $$;
+ *    Ergebnis: fk_blockiert … medien_objekte_owner_id_fkey (333 Bunny-Objekte des
+ *    Prüfkontos, confdeltype 'r'). Der DO-Block endet in jedem Zweig mit einer
+ *    Ausnahme, es wird nichts gelöscht.
+ */
