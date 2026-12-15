@@ -127,7 +127,7 @@ export const MeldenSheet = ({ ziel, onClose }: Props) => {
       setSchritt('fertig');
     } catch (e: any) {
       console.error('Melden fehlgeschlagen:', e?.message ?? e);
-      setFehler(e?.message ? `Das Melden hat nicht geklappt: ${e.message}` : Meldung.grundText('netz'));
+      setFehler(Meldung.grundText('netz'));
     } finally {
       laeuft.current = false;
       setSendet(false);
@@ -180,6 +180,9 @@ export const MeldenSheet = ({ ziel, onClose }: Props) => {
         <View style={styles.fertig} testID="melden-bestaetigung">
           <Ionicons name="checkmark-circle" size={48} color={colors.success} />
           <Text style={styles.fertigText}>{Meldung.eingangText(art, alterWeg)}</Text>
+          {art === 'problem' && !alterWeg && (
+            <Text style={styles.fertigText}>Den Stand siehst du unter „Meine Meldungen“.</Text>
+          )}
         </View>
       ) : (
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.inhalt}>
@@ -226,6 +229,13 @@ export const MeldenSheet = ({ ziel, onClose }: Props) => {
                 )}
               </View>
             </View>
+          )}
+
+          {art === 'problem' && (
+            <Text style={styles.leise}>
+              Deine Meldung geht an die interne Bearbeitung in All Media. Unter „Meine Meldungen“ siehst du den Stand.
+              Eine Antwort erhältst du als Mitteilung in der App. Gib keine Passwörter oder Bestätigungscodes ein.
+            </Text>
           )}
 
           {istNachricht && <Text style={styles.leise}>{Meldung.NACHRICHT_HINWEIS}</Text>}
