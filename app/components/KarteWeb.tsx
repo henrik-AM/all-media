@@ -6,6 +6,12 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { WebView as WebViewRoh } from 'react-native-webview';
 import type { WebViewProps } from 'react-native-webview';
 import { Druck } from './Druck';
+import { KARTEN_STILE, farbePruefen } from './karteGemeinsam';
+import type { KartenSteuerung, Pin } from './karteGemeinsam';
+
+// Weiter von hier erreichbar wie bisher (ExplorerScreen, FriendMapScreen).
+export { KARTEN_STILE } from './karteGemeinsam';
+export type { KartenSteuerung, Pin } from './karteGemeinsam';
 
 /*
  * react-native-webview 13.10 deklariert die Komponente noch fuer die alten
@@ -17,53 +23,6 @@ import { Druck } from './Druck';
 const WebView = WebViewRoh as unknown as React.ComponentClass<
   WebViewProps & { ref?: React.Ref<WebViewRoh> }
 >;
-
-export interface Pin {
-  id: string;
-  name: string;
-  lat: number;
-  lng: number;
-  /** Die Avatarfarbe des Kontakts - dieselbe wie in der Liste darunter. */
-  farbe?: string;
-}
-
-export interface KartenSteuerung {
-  zoomAuf: (pinId: string) => void;
-  zuruecksetzen: () => void;
-}
-
-/**
- * Die drei Kartenansichten hinter dem Ebenen-Knopf. Henrik: "Kartenansicht-
- * Umschalter (Satellit, etc.)".
- *
- * Alle drei Anbieter liefern ohne Schluessel und ohne Vertrag - es entstehen
- * keine Kosten. Dafuer gilt bei allen dreien eine Nutzungsgrenze fuer
- * automatisierte Zugriffe; fuer eine echte Veroeffentlichung braeuchte es
- * einen bezahlten Anbieter. Dieselbe Tabelle steht in `web/public/app.js`.
- */
-export const KARTEN_STILE = [
-  {
-    key: 'standard',
-    label: 'Standard',
-    url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
-    quelle: '© OpenStreetMap',
-    maxZoom: 19,
-  },
-  {
-    key: 'satellit',
-    label: 'Satellit',
-    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-    quelle: '© Esri',
-    maxZoom: 19,
-  },
-  {
-    key: 'gelaende',
-    label: 'Gelände',
-    url: 'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',
-    quelle: '© OpenTopoMap',
-    maxZoom: 17,
-  },
-] as const;
 
 interface Props {
   pins: Pin[];
@@ -105,22 +64,6 @@ interface Props {
   onKarteTippen?: () => void;
   /** Beschriftung der Vorschau fuer VoiceOver und `mac:tippen`. */
   vorschauLabel?: string;
-}
-
-/*
- * Eine Farbe aus den Daten, bevor sie in die Karte geht. Dieselbe Ueberlegung
- * wie in web/public/app.js: `profiles.color` darf jeder fuer sich selbst frei
- * setzen, also darf hier nur durch, was wirklich eine Farbe ist.
- */
-const FARBE_STANDARD = '#007AFF';
-function farbePruefen(wert?: string | null): string {
-  const text = String(wert ?? '').trim();
-  if (!text || text.length > 200) return FARBE_STANDARD;
-  if (/[<>"'`;\\]/.test(text)) return FARBE_STANDARD;
-  if (/^#[0-9a-f]{3,8}$/i.test(text)) return text;
-  if (/^rgba?\(\s*[0-9.\s%,/]+\)$/i.test(text)) return text;
-  if (/^(linear|radial)-gradient\(\s*[#0-9a-z.,()%\s-]+\)$/i.test(text)) return text;
-  return FARBE_STANDARD;
 }
 
 /*
