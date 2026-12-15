@@ -191,6 +191,28 @@ function client(db, stoerung = {}) {
   pruefe('Web: neues Paar als art "web" angemeldet', dbW.krypto_schluessel.some((z) => z.user_id === E && z.art === 'web'));
   pruefe('App: art "app"', db.krypto_schluessel.some((z) => z.user_id === C && z.art === 'app'));
 
+  // G15-1: Ein freiwilliger Meldebeleg gilt für die ausgewählte Nachricht.
+  for (const [plattform, krypto, daten, konto, empfaenger, nachricht, paket] of [
+    ['App', K, db, A, meiner, 'e1', echt],
+    ['Expo-Web', KW, dbW, D, mw, 'w1', altKuvert],
+  ]) {
+    const normal = 'Wir treffen uns morgen um drei.';
+    const andere = Krypto.verschluesseln(normal, du.geheim, [
+      { id: empfaenger.id, oeffentlich: empfaenger.oeffentlich },
+    ]);
+    daten.messages = [...(daten.messages || []), zeile(paket, nachricht), zeile(andere, 'normal')];
+    daten.message_keys.push({ message_id: 'normal', schluessel_id: empfaenger.id, ...andere.kuverts[0] });
+    const meldeClient = client(daten);
+    const beleg = await krypto.meldebelegHolen(meldeClient, konto, nachricht, 'Anzeigetext');
+    pruefe(plattform + ': Meldebeleg prüft gegen die gewählte Chiffre', Boolean(beleg &&
+      Krypto.belegPruefen(paket, beleg.sitzung, beleg.text) && beleg.sitzung !== empfaenger.geheim));
+    pruefe(plattform + ': Meldebeleg lässt die harmlose Nachbarnachricht verschlossen', Boolean(beleg &&
+      !Krypto.belegPruefen(andere, beleg.sitzung, normal)));
+    daten.message_keys = daten.message_keys.filter((zeile) => zeile.message_id !== 'normal');
+    pruefe(plattform + ': ohne Kuvert bleibt der Meldebeleg leer',
+      await krypto.meldebelegHolen(meldeClient, konto, 'normal', normal) === null);
+  }
+
   console.log(`\n${ok} von ${ok + fehl} Pruefungen bestanden.`);
   process.exit(fehl ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });
