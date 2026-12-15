@@ -6,7 +6,7 @@ import * as TeilenLinks from '../../../gemeinsam/teilen-links';
 import {EngeFreundeSheet} from '../../components/InstantsBereich';
 import * as Analyse from '../../../gemeinsam/analyse';
 import React, { useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, View, type ScrollViewInstance } from 'react-native';
+import { Platform, ScrollView, StyleSheet, View, type ScrollViewInstance } from 'react-native';
 import { Alert } from '../../lib/rueckfrage'; // im Browser echte Rückfrage (Paket B Teil 2)
 import { Text } from '../../components/AppText';
 import { Schalter } from '../../components/Schalter';
@@ -1362,6 +1362,8 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
                          * man sich mit einem Schalter aus, den man nicht testet.
                          */
                         if (item.toggle === 'bildschirmsperre') {
+                          // Browser: nur der Stand, Schalten geht in der App (Paket B Teil 2, wie alte Website).
+                          if (Platform.OS === 'web') return onNotice('Die Bildschirmsperre stellst du in der App ein — dort fragt sie Face ID oder deinen Gerätecode.');
                           /*
                            * R2 (Befunde 2, 3): gilt je Gerät. Ein- UND Ausschalten
                            * nur nach Gerätecode; auf dem Gerät gespeichert wird erst

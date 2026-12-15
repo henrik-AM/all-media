@@ -23,7 +23,7 @@
  */
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { Platform, ScrollView, View } from 'react-native';
 import { Text } from './AppText';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Druck } from './Druck';
@@ -139,7 +139,9 @@ export const PersonenVorschlaege = ({ bereich, onOpenProfile, onNotice }: Props)
   // Wem man inzwischen anderswo gefolgt ist (Knopf am Beitrag), der fällt
   // sofort heraus — nicht erst beim nächsten Laden.
   const sichtbar = liste.filter((v) => folgeZustand(v.id) === 'folgen');
-  const fragen = abgleich === '';
+  // Browser: keine Frage-Karte — er kann das Adressbuch nicht lesen, und ein
+  // „Erlauben" schriebe dort nur „aus" ins Konto (Paket B Teil 2, wie alte Website).
+  const fragen = abgleich === '' && Platform.OS !== 'web';
   if (!sichtbar.length && !fragen) return null;
 
   return (
