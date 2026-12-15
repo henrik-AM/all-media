@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { ScrollView, StyleSheet, View, type ScrollViewInstance } from 'react-native';
+import { Keyboard, ScrollView, StyleSheet, View, type ScrollViewInstance } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Text, TextInput } from './AppText';
 import { Druck } from './Druck';
@@ -67,7 +67,10 @@ export const HilfebereichSheet = ({ onClose }: { onClose: () => void }) => {
                   <View key={artikel.titel} style={index > 0 && styles.trennlinie}>
                     <Druck
                       style={styles.zeile}
-                      onPress={() => setOffen(ausgeklappt ? null : artikel.titel)}
+                      onPress={() => {
+                        Keyboard.dismiss();
+                        setOffen(ausgeklappt ? null : artikel.titel);
+                      }}
                       accessibilityRole="button"
                       accessibilityLabel={artikel.titel}
                       accessibilityState={{ expanded: ausgeklappt }}
