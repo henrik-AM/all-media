@@ -424,7 +424,10 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
         }
         // Nur Einträge außerhalb des überlappenden Abfragefensters vergessen.
         // Einträge im Fenster können beim nächsten Abruf erneut auftauchen.
-        if (liste[0]?.zeitpunkt) seit = new Date(Date.parse(liste[0].zeitpunkt) - 30000).toISOString();
+        if (liste[0]?.zeitpunkt) {
+          const fensterbeginn = new Date(Date.parse(liste[0].zeitpunkt) - 30000).toISOString();
+          if (!seit || fensterbeginn > seit) seit = fensterbeginn;
+        }
         for (const [id, zeitpunkt] of gesehen) {
           if (seit && zeitpunkt < seit) gesehen.delete(id);
         }
