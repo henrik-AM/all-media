@@ -1616,12 +1616,15 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
    * Wohin es geht, entscheidet `kind` aus der Datenbank, nicht der Reiter:
    * unter „Reposts" steht ebenso gut ein Querformat-Video wie ein Bild.
    */
-  const kachelOeffnen = async (kachel: { id: string; kind?: string;art?:string;eigen?:boolean }) => {
+  const kachelOeffnen = async (
+    kachel: { id: string; kind?: string; art?: string; eigen?: boolean },
+    erneutPruefen = false,
+  ) => {
     const lokal = kachel.eigen && /^[pvq]_\d+$/.test(kachel.id)
       && [...profil.eigeneBeitraege, ...profil.eigeneVideos, ...profil.clips].some((p) => p.id === kachel.id);
     try {
       // Ältere Mitteilungen speichern bei Clips und Reels teilweise dieselbe Zielart.
-      const kind = lokal ? kachel.art || kachel.kind || 'post' : await daten.beitragNachladen(kachel.id);
+      const kind = lokal ? kachel.art || kachel.kind || 'post' : await daten.beitragNachladen(kachel.id, erneutPruefen);
       if (aktuelleAnmeldung.current !== eigenId) return;
       if (!kind) return setNotice('Dieser Beitrag ist nicht verfügbar.');
       eintragOeffnen(kind === 'clip' ? 'clip' : kind === 'reel' ? 'reel' : 'beitrag', kachel.id);
@@ -1700,7 +1703,7 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
       });
     }
     if (ziel.art === 'clip' || ziel.art === 'post' || ziel.art === 'video') {
-      return void kachelOeffnen({ kind: ziel.art === 'video' ? 'reel' : ziel.art, id: ziel.id });
+      return void kachelOeffnen({ id: ziel.id }, true);
     }
     setNotice('Das Ziel dieser Mitteilung ist nicht verfügbar');
   };

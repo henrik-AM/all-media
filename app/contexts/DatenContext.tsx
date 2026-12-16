@@ -79,7 +79,7 @@ interface DatenWert extends AlleDaten {
    */
   fehler: string | null;
   neuLaden: () => Promise<void>;
-  beitragNachladen: (id: string) => Promise<Beitragsart | null>;
+  beitragNachladen: (id: string, erneutPruefen?: boolean) => Promise<Beitragsart | null>;
   /**
    * Nur die Chatlisten neu holen (Kasten 27) — nach dem Zurueckkehren aus
    * einem Chat und im Takt, wenn sich ihr Stand in der Datenbank geaendert
@@ -347,7 +347,7 @@ export const DatenProvider = ({ children }: { children: React.ReactNode }) => {
     [supabase, ichId]
   );
 
-  const beitragNachladen = useCallback(async (id: string): Promise<Beitragsart | null> => {
+  const beitragNachladen = useCallback(async (id: string, erneutPruefen = false): Promise<Beitragsart | null> => {
     const artIn = ({ posts, videos, clips }: Pick<AlleDaten, 'posts' | 'videos' | 'clips'>): Beitragsart | null => {
       if (posts.some((p) => p.id === id)) return 'post';
       if (videos.some((p) => p.id === id)) return 'reel';
@@ -356,7 +356,7 @@ export const DatenProvider = ({ children }: { children: React.ReactNode }) => {
     };
     if (daten.ichId !== ichId) return null;
     const imBestand = artIn(daten);
-    if (imBestand) return imBestand;
+    if (imBestand && !erneutPruefen) return imBestand;
     if (!supabase || !ichId || !/^[0-9a-f-]{36}$/i.test(id)) return null;
 
     const { data: vor } = await supabase.auth.getSession();
@@ -365,7 +365,7 @@ export const DatenProvider = ({ children }: { children: React.ReactNode }) => {
     const { data: nach } = await supabase.auth.getSession();
     if (kontoRef.current !== ichId || !token || nach.session?.access_token !== token) return null;
     const art = artIn(teil);
-    if (art) setDaten((d) => d.ichId !== ichId ? d : {
+    if (art && !imBestand) setDaten((d) => d.ichId !== ichId ? d : {
       ...d,
       posts: [...d.posts.filter((p) => p.id !== id), ...teil.posts.map((p) => ({ ...p, nurEinzeln: true }))],
       videos: [...d.videos.filter((p) => p.id !== id), ...teil.videos.map((p) => ({ ...p, nurEinzeln: true }))],

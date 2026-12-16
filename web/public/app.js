@@ -16073,24 +16073,29 @@ function mitteilungOeffnen(ziel, text = '') {
  * kachelOeffnen() in der App: Querformat-Video im Player, Reel im
  * Hochformat-Feed, alles andere im Beitrags-Feed.
  *
- * `kind` ist posts.kind (post, reel, clip). Die Profil-Routen liefern
- * stattdessen `art` (post, clip, video) — `video` heisst dort Reel.
+ * Alte Mitteilungen verwenden „video“ auch für Clips. Beim Öffnen aus
+ * einer Mitteilung wird die aktuelle Sichtbarkeit des Ziels geprüft.
  */
-async function beitragOeffnen(_kind, id, vorOeffnen) {
+async function beitragOeffnen(_kind, id, vorOeffnen, erneutPruefen = false) {
   if (!id) return;
-  if(![...(state.posts||[]),...(state.videos||[]),...(state.clips||[])].some(p=>p.id===id)){
-    const konto=window.Anmeldung?.nutzer?.()?.id;
-    const r=await fetch(`/api/beitraege/${encodeURIComponent(id)}`).then(r=>r.json()).catch(()=>null);
-    if(window.Anmeldung?.nutzer?.()?.id!==konto)return;
-    if(!r?.beitrag)return toast('Dieser Beitrag ist nicht verfügbar.');
-    const b=r.beitrag;const liste=b.kind==='clip'?'clips':b.kind==='reel'?'videos':'posts';state[liste]=[...(state[liste]||[]),{...b,nurEinzeln:true}];
+  const listen = [['clips', 'clip'], ['videos', 'reel'], ['posts', 'post']];
+  const imBestand = listen.find(([liste]) => (state[liste] || []).some((p) => p.id === id));
+  let kind = imBestand?.[1];
+  if (!kind || erneutPruefen) {
+    const konto = window.Anmeldung?.nutzer?.()?.id;
+    const r = await fetch(`/api/beitraege/${encodeURIComponent(id)}`).then((res) => res.json()).catch(() => null);
+    if (window.Anmeldung?.nutzer?.()?.id !== konto) return;
+    if (!r?.beitrag) return toast('Dieser Beitrag ist nicht verfügbar.');
+    kind = r.beitrag.kind;
+    if (!imBestand) {
+      const liste = kind === 'clip' ? 'clips' : kind === 'reel' ? 'videos' : 'posts';
+      state[liste] = [...(state[liste] || []), { ...r.beitrag, nurEinzeln: true }];
+    }
   }
   if (vorOeffnen && !vorOeffnen()) return;
   state.einzelBeitragZiel = id;
-  // Alte Mitteilungen verwenden „video“ auch für Clips und „post“ für Reels.
-  if ((state.clips || []).some((p) => p.id === id)) return openClip(id);
-  const art = (state.videos || []).some((p) => p.id === id) ? 'video' : 'post';
-  return mitteilungOeffnen({ art, id });
+  if (kind === 'clip') return openClip(id);
+  return mitteilungOeffnen({ art: kind === 'reel' ? 'video' : 'post', id });
 }
 
 /*
@@ -16154,7 +16159,7 @@ async function openMitteilungen(bereich) {
           close();
           await mitteilungenZaehlen();
           const art = b.dataset.zielArt;
-          if (art === 'post' || art === 'video' || art === 'clip') void beitragOeffnen(art, b.dataset.zielId);
+          if (art === 'post' || art === 'video' || art === 'clip') void beitragOeffnen(art, b.dataset.zielId, undefined, true);
           else mitteilungOeffnen({ art, id: b.dataset.zielId }, b.querySelector('.mitt__text')?.textContent || '');
         })
       );
