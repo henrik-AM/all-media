@@ -31,8 +31,8 @@ const mediaIcon = (media?: string) =>
   media === 'image' ? 'image-outline' : media === 'audio' ? 'mic-outline' : null;
 
 interface Props {
-  instantSprung?: number;
-  onInstantSprungFertig?: (sprung: number) => void;
+  instantSprung?: string | null;
+  onInstantSprungFertig?: (sprung: string) => void;
   allChats: Chat[];
   stories: Story[];
   onOpenChat: (chat: Chat) => void;

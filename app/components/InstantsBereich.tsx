@@ -67,12 +67,16 @@ export function EngeFreundeSheet({ visible, onClose }: {
   </ScrollView>
  </SheetRahmen>;
 }
-export function InstantsBereich({ sprung = 0, onSprungFertig }: { sprung?: number; onSprungFertig?: (sprung: number) => void }) {
+export function InstantsBereich({ sprung, onSprungFertig }: {
+    sprung?: string | null;
+    onSprungFertig?: (sprung: string) => void;
+}) {
   useFarbthema();
     const { supabase } = useSupabase();
     const { ichId } = useDaten();
     const [offen, setOffen] = useState(false), [freunde, setFreunde] = useState(false), [kamera, setKamera] = useState(false);
     const [postfachGeladen, setPostfachGeladen] = useState(false);
+    const [mitteilungsziel, setMitteilungsziel] = useState<string | null>(null);
     const [ungeoeffnet, setUngeoeffnet] = useState<number | null>(null);
     const [mehrPostfach, setMehrPostfach] = useState(false), [mehrEigene, setMehrEigene] = useState(false);
     const [postfach, setPostfach] = useState<Instant[]>([]), [eigene, setEigene] = useState<Instant[]>([]), [anzahl, setAnzahl] = useState<number | null>(null);
@@ -84,6 +88,7 @@ export function InstantsBereich({ sprung = 0, onSprungFertig }: { sprung?: numbe
         text: string;
     } | null>(null);
     const [permission, anfragen] = useCameraPermissions();
+    const bildAbruf = useRef<object | null>(null);
     const cam = useRef<CameraView>(null);
     const [groesse, setGroesse] = useState<string | null>(null);
     const laden = async () => { if (!supabase || !ichId)
@@ -111,14 +116,15 @@ export function InstantsBereich({ sprung = 0, onSprungFertig }: { sprung?: numbe
     useEffect(() => { void standLaden(); const t = setInterval(() => { if (AppState.currentState === 'active')
         void standLaden(); }, 30000); const a = AppState.addEventListener('change', s => { if (s === 'active')
         void standLaden(); }); return () => { clearInterval(t); a.remove(); }; }, [supabase, ichId]);
-    const sprungVerarbeitet = useRef(0);
+    const sprungVerarbeitet = useRef<string | null>(null);
     useEffect(() => {
-        if (!sprung) { sprungVerarbeitet.current = 0; return; }
+        if (!sprung) { sprungVerarbeitet.current = null; return; }
         if (sprungVerarbeitet.current === sprung) return;
         sprungVerarbeitet.current = sprung;
+        setMitteilungsziel(sprung);
+        setFehler('');
         setOffen(true);
         onSprungFertig?.(sprung);
-        void laden();
     }, [sprung, onSprungFertig]);
     const nachladen = async (art: 'postfach' | 'eigene') => {
         if (!supabase || busy) return;
@@ -134,7 +140,18 @@ export function InstantsBereich({ sprung = 0, onSprungFertig }: { sprung?: numbe
         } catch { setFehler('Weitere Instants konnten nicht geladen werden.'); }
         finally { setBusy(false); }
     };
-    const schliessen = () => { setKamera(false); setFoto(null); setBild(null); setOffen(false); void standLaden(); };
+    const schliessen = () => {
+        if (bildAbruf.current) {
+            bildAbruf.current = null;
+            setBusy(false);
+        }
+        setMitteilungsziel(null);
+        setKamera(false);
+        setFoto(null);
+        setBild(null);
+        setOffen(false);
+        void standLaden();
+    };
     const aufnehmen = async () => { if (!permission?.granted) {
         const p = await anfragen();
         if (!p.granted) {
@@ -169,17 +186,24 @@ export function InstantsBereich({ sprung = 0, onSprungFertig }: { sprung?: numbe
     finally {
         setBusy(false);
     } };
-    const ansehen = async (i: Instant) => { if (!supabase)
-        return; setBusy(true); try {
-        const b = await instantBild(supabase, i.id);
-        setBild({ id: i.id, ...b });
-    }
-    catch {
-        setFehler('Instant nicht mehr verfügbar.');
-    }
-    finally {
-        setBusy(false);
-    } };
+    const ansehen = async (id: string) => {
+        if (!supabase || busy) return;
+        const abruf = {};
+        bildAbruf.current = abruf;
+        setBusy(true);
+        setFehler('');
+        try {
+            const b = await instantBild(supabase, id);
+            if (bildAbruf.current === abruf) setBild({ id, ...b });
+        } catch {
+            if (bildAbruf.current === abruf) setFehler('Instant nicht mehr verfügbar.');
+        } finally {
+            if (bildAbruf.current === abruf) {
+                bildAbruf.current = null;
+                setBusy(false);
+            }
+        }
+    };
     const konsumiert = useRef(new Set<string>());
     const gesehen = async () => { if (!supabase || !bild || konsumiert.current.has(bild.id))
         return; konsumiert.current.add(bild.id); try {
@@ -197,12 +221,19 @@ export function InstantsBereich({ sprung = 0, onSprungFertig }: { sprung?: numbe
    <ScrollView contentContainerStyle={{ padding: 16 }} keyboardShouldPersistTaps="handled">
     <Text style={{ color: colors.text }}>{I.HINWEIS}</Text>
     {!!fehler && <Text accessibilityRole="alert" style={{ color: colors.danger }}>{fehler}</Text>}
-    {bild ? <><Image source={{ uri: bild.uri }} style={{ height: 420, width: '100%' }} resizeMode="contain" onLoad={() => void gesehen()} onError={() => { setBild(null); setFehler('Das Foto konnte nicht geladen werden.'); }}/><Text style={{ color: colors.text }}>{bild.text}</Text><Druck style={styles.knopf} onPress={() => setBild(null)}><Text style={{ color: colors.text }}>Bild schließen</Text></Druck></> : <>
+    {bild ? <><Image source={{ uri: bild.uri }} style={{ height: 420, width: '100%' }} resizeMode="contain" onLoad={() => void gesehen()} onError={() => { setBild(null); setFehler('Das Foto konnte nicht geladen werden.'); }}/><Text style={{ color: colors.text }}>{bild.text}</Text><Druck style={styles.knopf} onPress={() => { setBild(null); setMitteilungsziel(null); }}><Text style={{ color: colors.text }}>Bild schließen</Text></Druck></> : mitteilungsziel ? <>
+     <Druck style={styles.knopf} disabled={busy} onPress={() => void ansehen(mitteilungsziel)}>
+      <Text style={{ color: colors.text }}>Diesen Instant einmal ansehen</Text>
+     </Druck>
+     <Druck style={styles.knopf} disabled={busy} onPress={() => { setMitteilungsziel(null); void laden(); }}>
+      <Text style={{ color: colors.text }}>Alle Instants</Text>
+     </Druck>
+    </> : <>
      <Druck style={styles.knopf} onPress={() => setFreunde(true)}><Text style={{ color: colors.text }}>Enge Freunde bearbeiten · {anzahl === null ? (anzahlLaden ? 'Wird geladen …' : 'derzeit nicht verfügbar') : anzahl}</Text></Druck>
      <Text style={{ color: colors.text }}>An deine Liste · {anzahl === null ? (anzahlLaden ? 'Wird geladen …' : 'derzeit nicht verfügbar') : `${anzahl} ${anzahl === 1 ? 'Person' : 'Personen'}`}</Text>
      {kamera ? <><CameraView ref={cam} style={{ height: 320 }} pictureSize={groesse || undefined} onCameraReady={async () => { const g = I.kameragroesse(await cam.current?.getAvailablePictureSizesAsync() || []); setGroesse(g); if (!g)
             setFehler('Keine Kameraauflösung bis 1080 Pixel verfügbar.'); }}/><Druck disabled={busy || !groesse} style={styles.knopf} onPress={() => void knipsen()}><Text style={{ color: colors.text }}>Foto aufnehmen</Text></Druck></> : foto ? <><Image source={{ uri: foto }} style={{ height: 240, width: '100%' }} resizeMode="contain"/><TextInput style={styles.feld} value={text} onChangeText={setText} maxLength={I.TEXT_MAX} placeholder="Bildunterschrift (freiwillig)"/><Druck disabled={busy} style={styles.knopf} onPress={() => void senden()}><Text style={{ color: colors.text }}>Instant senden</Text></Druck><Druck style={styles.knopf} onPress={() => void aufnehmen()}><Text style={{ color: colors.text }}>Neu aufnehmen</Text></Druck></> : <Druck disabled={anzahl === null || anzahl < 1 || busy} style={styles.knopf} onPress={() => void aufnehmen()}><Text style={{ color: colors.text }}>Instant aufnehmen</Text></Druck>}
-     {postfach.map(i => <Druck key={i.id} disabled={busy} style={styles.knopf} onPress={() => void ansehen(i)}><Text style={{ color: colors.text }}>{i.name} · Einmal ansehen</Text></Druck>)}
+     {postfach.map(i => <Druck key={i.id} disabled={busy} style={styles.knopf} onPress={() => void ansehen(i.id)}><Text style={{ color: colors.text }}>{i.name} · Einmal ansehen</Text></Druck>)}
      {mehrPostfach && <Druck disabled={busy} style={styles.knopf} onPress={() => void nachladen('postfach')}><Text style={{ color: colors.text }}>Weitere empfangene Instants</Text></Druck>}
      {postfachGeladen && !postfach.length && <Text style={{ color: colors.text }}>Keine ungeöffneten Instants.</Text>}
      {eigene.map(i => <Druck key={i.id} disabled={busy} style={styles.knopf} onPress={async () => { if (supabase) {

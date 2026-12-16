@@ -1842,7 +1842,7 @@ function renderChats() {
             </div>`
       }
     </div>`;
-  document.getElementById('instantPostfach')?.addEventListener('click',openInstants);
+  document.getElementById('instantPostfach')?.addEventListener('click', () => openInstants());
   void instantBadgeLaden();
 
   const input = $('#chatSearch');
@@ -16005,7 +16005,7 @@ function renderVideoSearch() {
 
 /** Eine Mitteilung anklickbar machen: dorthin springen, wo sie herkommt. */
 function mitteilungOeffnen(ziel, text = '') {
-  if (ziel.art === 'instant') return openInstants();
+  if (ziel.art === 'instant') return openInstants(ziel.id);
   /*
    * Kasten RS 3: Rechtsmitteilung (Schema 102). Wer betroffen ist, bekommt
    * den Hinweis auf den Kontostatus, wer gemeldet hat, auf „Meine Meldungen" —
@@ -26690,7 +26690,7 @@ function openEngeFreunde(nachher) {
         void laden();
     }, { schliessen: true, hoch: true, beimSchliessen: () => { lauf++; clearTimeout(uhr); nachher?.(); } });
 }
-function openInstants() {
+function openInstants(zielId) {
     let stream = null, foto = null, freundeZahl = 0, aktiv = true, postfach = [], eigene = [];
     const stop = () => { stream?.getTracks().forEach(t => t.stop()); stream = null; };
     openSheet('Instants', `<div class="sheet__body" style="padding:16px"><p>${esc(Instants.HINWEIS)}</p><p role="alert" id="instantFehler"></p><div id="instantInhalt">Wird geladen …</div></div>`, (sheet, close) => {
@@ -26807,7 +26807,19 @@ function openInstants() {
                 fehler.textContent = 'Instant nicht mehr verfügbar.';
             }
         };
-        void laden();
+        if (zielId) {
+            feld.innerHTML = '<button class="item" id="instantMitteilungsziel">Diesen Instant einmal ansehen</button><button class="item" id="instantAlle">Alle Instants</button>';
+            feld.querySelector('#instantMitteilungsziel').addEventListener('click', async (e) => {
+                const knopf = e.currentTarget;
+                knopf.disabled = true;
+                fehler.textContent = '';
+                await ansehen(zielId);
+                if (knopf.isConnected) knopf.disabled = false;
+            });
+            feld.querySelector('#instantAlle').addEventListener('click', () => laden());
+        } else {
+            void laden();
+        }
     }, { schliessen: true, hoch: true, beimSchliessen: () => { aktiv = false; foto = null; stop(); void instantBadgeLaden(); } });
 }
 
