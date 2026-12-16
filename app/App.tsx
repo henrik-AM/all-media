@@ -1635,7 +1635,7 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
       setSettingsVonBereich(area);
       return setArea('settings');
     }
-    if (ziel.art === 'profile') return openPublicProfile(ziel.id);
+    if (ziel.art === 'profile' || ziel.art === 'user') return openPublicProfile(ziel.id);
     // Chat-Anfrage und Messenger-Anfrage führen in den Chat, um den es geht.
     if (ziel.art === 'chat') {
       const chat = [...chats, ...daten.communityChats].find((c) => c.id === ziel.id);
@@ -1684,6 +1684,7 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
      */
     if (ziel.art === 'comment' && sbClient) {
       return void kommentarOrt(sbClient, ziel.id).then((ort) => {
+        if (aktuelleAnmeldung.current !== eigenId) return;
         if (!ort) return setNotice('Diesen Kommentar gibt es nicht mehr');
         if (ort.kind === 'clip') return setOverlay({ kind: 'clip', clipId: ort.beitragId, kommentar: ziel.id });
         eintragOeffnen(ort.kind === 'reel' ? 'reel' : 'beitrag', ort.beitragId);
@@ -1693,8 +1694,7 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
     if (ziel.art === 'clip' || ziel.art === 'post' || ziel.art === 'video') {
       return void kachelOeffnen({ kind: ziel.art === 'video' ? 'reel' : ziel.art, id: ziel.id });
     }
-    setArea('videos');
-    setSubs((prev) => ({ ...prev, videos: ziel.art === 'post' || ziel.art === 'comment' ? 'home' : 'portrait' }));
+    setNotice('Das Ziel dieser Mitteilung ist nicht verfügbar');
   };
 
   /**

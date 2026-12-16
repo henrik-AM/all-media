@@ -16013,7 +16013,7 @@ function mitteilungOeffnen(ziel, text = '') {
    */
   // E16-1.4: auch der Direktweg aus der Mitteilung zeigt „Hilfe“ als Oberthema.
   if (ziel.art === 'meldung') return openKontostatus(/Kontostatus/.test(text) ? 'kontostatus' : 'meine', 'Hilfe');
-  if (ziel.art === 'profile') return openProfile(ziel.id);
+  if (ziel.art === 'profile' || ziel.art === 'user') return openProfile(ziel.id, 'oeffentlich');
   if (ziel.art === 'community') return openChat(ziel.id);
   // Kasten 8.3: „Push to Talk beitreten?" führt ins Unterthema — dort sitzt
   // der Knopf (8.2). Wie in der App (mitteilungOeffnen, 'channel').

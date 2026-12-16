@@ -628,7 +628,7 @@ export interface MitteilungsZiel {
   /** 'comment': Herz an einem Kommentar (Schema 49), @ im Kommentar (Kasten 25). */
   /** 'meldung': eine Rechtsmitteilung zu einer Meldung (Kasten RS 3, Schema 102). */
   /** 'channel': ein Unterthema (Kasten 8.3, Schema 90). */
-  art: 'instant' | 'post' | 'video' | 'clip' | 'profile' | 'community' | 'chat' | 'story' | 'comment' | 'meldung' | 'channel';
+  art: 'instant' | 'post' | 'video' | 'clip' | 'profile' | 'user' | 'community' | 'chat' | 'story' | 'comment' | 'meldung' | 'channel';
   id: string;
 }
 
