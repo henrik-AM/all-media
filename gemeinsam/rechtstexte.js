@@ -10,7 +10,8 @@
  * bedingungen sagten „ab 13" (für Deutschland gilt 16, siehe alter.js) und
  * die Anmeldung behauptete „werden nicht mit Dritten geteilt" — falsch:
  * Supabase, Render, Bunny.net, Kartendienste und die Passwortprüfung bekommen Daten
- * (seit 26.11.2026 auch Cloudflare Turnstile bei Registrierung/Anmeldung).
+ * (seit 26.11.2026 auch Cloudflare Turnstile bei Registrierung/Anmeldung,
+ * seit 16.12.2026 Brevo als E-Mail-Versand).
  *
  * Die Texte stehen NUR hier. App und Website zeigen sie über dieselbe
  * Funktion an, `test:recht` vergleicht sie mit alter.js, den Schemas und
@@ -228,7 +229,8 @@
     datenschutz: {
       titel: 'Datenschutzerklärung',
       // Fassung 2 (26.11.2026): Cloudflare Turnstile ergänzt, Schema 140.
-      version: 2,
+      // Fassung 3 (16.12.2026): Brevo (E-Mail-Versand seit 10.12.) ergänzt, Schema 169.
+      version: 3,
       abschnitte: [
         { titel: 'Wer verantwortlich ist', text: [
           'Verantwortlich für deine Daten ist ' + BETREIBER.name + ', ' + BETREIBER.anschrift + ', ' + BETREIBER.email + '.',
@@ -253,6 +255,9 @@
           'Bunny.net (Fotos und Videos speichern und ausliefern): BunnyWay d.o.o. in Slowenien (EU); die Auslieferung läuft über Server in vielen Ländern, die dabei technisch deine IP-Adresse sehen. Grundlage ist ein Auftragsverarbeitungsvertrag (Art. 28 DSGVO). ' + P('Firmierung, AVV und Unterauftragnehmer von Bunny.net prüfen') + '.',
           // Captcha (Fahrplan C5/C6, 26.11.2026): Widget nur auf der eigenen Seite /captcha, nie auf der Hauptseite.
           'Sicherheitsprüfung bei Registrierung und Anmeldung (Cloudflare Turnstile): Nur wenn du dich registrierst, anmeldest oder ein Passwort zurücksetzt, öffnet sich eine kurze Prüfung von Cloudflare, Inc. (USA), die automatisierte Massenanmeldungen verhindert. Dabei sieht Cloudflare deine IP-Adresse und technische Merkmale deines Browsers bzw. Geräts; es werden keine Werbe-Cookies gesetzt. Grundlage ist unser berechtigtes Interesse am Schutz vor Missbrauch (Art. 6 Abs. 1 f DSGVO); Übermittlungen in die USA stützen sich auf das EU-US Data Privacy Framework. ' + P('Zertifizierung von Cloudflare im Data Privacy Framework und Turnstile-Datenschutzzusatz prüfen') + '.',
+          // Seit 10.12.2026 (Welle 3): Supabase verschickt Konto-Mails über Brevo-SMTP.
+          // Brevo schreibt Links in Mails auf eigene Weiterleitungsadressen um; abschalten nur auf Anfrage.
+          'E-Mail-Versand (Brevo): Bestätigungsmails, Links zum Zurücksetzen des Passworts und andere Mails zu deinem Konto verschicken wir über Brevo SAS (Frankreich, EU). Brevo bekommt dafür deine E-Mail-Adresse und den Inhalt der Mail. Links in diesen Mails führen zuerst über eine Weiterleitungsadresse von Brevo; dabei sieht Brevo, ob und wann du einen Link öffnest, deine IP-Adresse und deinen Browser. Wir nutzen das nicht für Werbung oder Auswertungen über dich. Grundlage ist ein Auftragsverarbeitungsvertrag (Art. 28 DSGVO); der Versand ist nötig, um dein Konto zu führen (Art. 6 Abs. 1 b DSGVO). ' + P('Firmierung, Serverstandort, AVV und Unterauftragnehmer von Brevo prüfen; Abschalten der Linkverfolgung bei Brevo anfragen') + '.',
           'Passwortprüfung (Have I Been Pwned): Beim Festlegen eines Passworts schicken wir nur die ersten fünf Zeichen eines Hashwerts — nie das Passwort selbst — um zu prüfen, ob es schon in Datenlecks aufgetaucht ist.',
           'Karten und Ortssuche (OpenStreetMap Foundation, OpenTopoMap, Esri ArcGIS): Wenn du eine Karte öffnest oder einen Ort suchst, lädt dein Gerät Kartenbilder bzw. Suchergebnisse direkt von dort. Dabei sehen diese Dienste deine IP-Adresse und den Kartenausschnitt bzw. Suchbegriff.',
           'Schriften und Kartenbibliothek liefern wir selbst aus — es gehen dafür keine Daten an Google oder andere.',
@@ -472,7 +477,7 @@
     kurz_erklaert: '8bbbd3a159c055f7',
     nutzungsbedingungen: '093abb7871ad3802',
     community_richtlinien: '78549dde77a7bbe0',
-    datenschutz: 'a7db2a57546301dc',
+    datenschutz: '910bec7e0ab55a11',
     eltern_info: 'b14f4267ef4df3fe',
     impressum: 'de376c5e63a63a01',
     kinderschutz: '8d5531d4ef88510d',
