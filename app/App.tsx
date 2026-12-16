@@ -1614,13 +1614,17 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
    * unter „Reposts" steht ebenso gut ein Querformat-Video wie ein Bild.
    */
   const kachelOeffnen = async (kachel: { id: string; kind?: string;art?:string;eigen?:boolean }) => {
-    const lokal=kachel.eigen && /^[pvq]_\d+$/.test(kachel.id) && [...profil.eigeneBeitraege,...profil.eigeneVideos,...profil.clips].some(p=>p.id===kachel.id);
-    try{if(!lokal && !(await daten.beitragNachladen(kachel.id))){setNotice('Dieser Beitrag ist nicht verfügbar.');return;}}
-    catch{setNotice('Dieser Beitrag konnte nicht geladen werden.');return;}
-    // `posts.kind` kennt genau drei Werte (Schema: post, reel, clip).
-    const kind=kachel.art||kachel.kind;
-    const art = kind === 'clip' ? 'clip' : kind === 'reel' ? 'reel' : 'beitrag';
-    eintragOeffnen(art, kachel.id);
+    const lokal = kachel.eigen && /^[pvq]_\d+$/.test(kachel.id)
+      && [...profil.eigeneBeitraege, ...profil.eigeneVideos, ...profil.clips].some((p) => p.id === kachel.id);
+    try {
+      // Ältere Mitteilungen speichern bei Clips und Reels teilweise dieselbe Zielart.
+      const kind = lokal ? kachel.art || kachel.kind || 'post' : await daten.beitragNachladen(kachel.id);
+      if (aktuelleAnmeldung.current !== eigenId) return;
+      if (!kind) return setNotice('Dieser Beitrag ist nicht verfügbar.');
+      eintragOeffnen(kind === 'post' ? 'beitrag' : kind === 'clip' ? 'clip' : 'reel', kachel.id);
+    } catch {
+      if (aktuelleAnmeldung.current === eigenId) setNotice('Dieser Beitrag konnte nicht geladen werden.');
+    }
   };
 
   /** Eine Mitteilung fuehrt dorthin, wo sie herkommt. */

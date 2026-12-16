@@ -67,6 +67,8 @@ const LEER: AlleDaten = {
   geladen: '',
 };
 
+type Beitragsart = 'post' | 'reel' | 'clip';
+
 interface DatenWert extends AlleDaten {
   /** Läuft gerade ein Ladevorgang? Beim ersten Mal steht der Bildschirm noch leer. */
   laedt: boolean;
@@ -77,7 +79,7 @@ interface DatenWert extends AlleDaten {
    */
   fehler: string | null;
   neuLaden: () => Promise<void>;
-  beitragNachladen:(id:string)=>Promise<boolean>;
+  beitragNachladen: (id: string) => Promise<Beitragsart | null>;
   /**
    * Nur die Chatlisten neu holen (Kasten 27) — nach dem Zurueckkehren aus
    * einem Chat und im Takt, wenn sich ihr Stand in der Datenbank geaendert
@@ -345,20 +347,32 @@ export const DatenProvider = ({ children }: { children: React.ReactNode }) => {
     [supabase, ichId]
   );
 
-  const beitragNachladen=useCallback(async(id:string)=>{
-    if([...daten.posts,...daten.videos,...daten.clips].some(p=>p.id===id))return true;
-    if(!supabase||!ichId||!/^[0-9a-f-]{36}$/i.test(id))return false;
-    const {data:vor}=await supabase.auth.getSession();const token=vor.session?.access_token;
-    const teil=await ladeBeitraege(supabase,ichId,id);
-    const {data:nach}=await supabase.auth.getSession();
-    if(kontoRef.current!==ichId||!token||nach.session?.access_token!==token)return false;
-    const gefunden=[...teil.posts,...teil.videos,...teil.clips].some(p=>p.id===id);
-    if(gefunden)setDaten(d=>d.ichId!==ichId?d:{...d,
-      posts:[...d.posts.filter(p=>p.id!==id),...teil.posts.map(p=>({...p,nurEinzeln:true}))],
-      videos:[...d.videos.filter(p=>p.id!==id),...teil.videos.map(p=>({...p,nurEinzeln:true}))],
-      clips:[...d.clips.filter(p=>p.id!==id),...teil.clips.map(p=>({...p,nurEinzeln:true}))]});
-    return gefunden;
-  },[supabase,ichId,daten.posts,daten.videos,daten.clips]);
+  const beitragNachladen = useCallback(async (id: string): Promise<Beitragsart | null> => {
+    const artIn = ({ posts, videos, clips }: Pick<AlleDaten, 'posts' | 'videos' | 'clips'>): Beitragsart | null => {
+      if (posts.some((p) => p.id === id)) return 'post';
+      if (videos.some((p) => p.id === id)) return 'reel';
+      if (clips.some((p) => p.id === id)) return 'clip';
+      return null;
+    };
+    if (daten.ichId !== ichId) return null;
+    const imBestand = artIn(daten);
+    if (imBestand) return imBestand;
+    if (!supabase || !ichId || !/^[0-9a-f-]{36}$/i.test(id)) return null;
+
+    const { data: vor } = await supabase.auth.getSession();
+    const token = vor.session?.access_token;
+    const teil = await ladeBeitraege(supabase, ichId, id);
+    const { data: nach } = await supabase.auth.getSession();
+    if (kontoRef.current !== ichId || !token || nach.session?.access_token !== token) return null;
+    const art = artIn(teil);
+    if (art) setDaten((d) => d.ichId !== ichId ? d : {
+      ...d,
+      posts: [...d.posts.filter((p) => p.id !== id), ...teil.posts.map((p) => ({ ...p, nurEinzeln: true }))],
+      videos: [...d.videos.filter((p) => p.id !== id), ...teil.videos.map((p) => ({ ...p, nurEinzeln: true }))],
+      clips: [...d.clips.filter((p) => p.id !== id), ...teil.clips.map((p) => ({ ...p, nurEinzeln: true }))],
+    });
+    return art;
+  }, [supabase, ichId, daten.ichId, daten.posts, daten.videos, daten.clips]);
 
 
   const wert = useMemo<DatenWert>(

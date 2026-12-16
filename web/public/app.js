@@ -16076,7 +16076,7 @@ function mitteilungOeffnen(ziel, text = '') {
  * `kind` ist posts.kind (post, reel, clip). Die Profil-Routen liefern
  * stattdessen `art` (post, clip, video) — `video` heisst dort Reel.
  */
-async function beitragOeffnen(kind, id, vorOeffnen) {
+async function beitragOeffnen(_kind, id, vorOeffnen) {
   if (!id) return;
   if(![...(state.posts||[]),...(state.videos||[]),...(state.clips||[])].some(p=>p.id===id)){
     const konto=window.Anmeldung?.nutzer?.()?.id;
@@ -16087,9 +16087,10 @@ async function beitragOeffnen(kind, id, vorOeffnen) {
   }
   if (vorOeffnen && !vorOeffnen()) return;
   state.einzelBeitragZiel = id;
-  if (kind === 'clip') return openClip(id);
-  if (kind === 'reel' || kind === 'video') return mitteilungOeffnen({ art: 'video', id });
-  return mitteilungOeffnen({ art: 'post', id });
+  // Alte Mitteilungen verwenden „video“ auch für Clips und „post“ für Reels.
+  if ((state.clips || []).some((p) => p.id === id)) return openClip(id);
+  const art = (state.videos || []).some((p) => p.id === id) ? 'video' : 'post';
+  return mitteilungOeffnen({ art, id });
 }
 
 /*
