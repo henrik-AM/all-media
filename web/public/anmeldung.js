@@ -787,6 +787,18 @@
       : 'Der Link aus deiner E-Mail hat nicht funktioniert. Melde dich an oder fordere einen neuen an.')
     : null;
 
+  /*
+   * Passwort-Link, der auf der Startseite landet (z. B. Rückfall auf site_url):
+   * Er gehört nach /reset-password. Hier eingelöst würde er nur still als
+   * normales Konto angemeldet, ohne Passwortformular (Codex R1, 16.12.2026).
+   * Vor aufbauen(), damit der Token nicht hier verbraucht wird.
+   */
+  if (linkDaten.get('type') === 'recovery' && linkAnmeldung && location.pathname !== '/reset-password') {
+    location.replace('/reset-password' + location.hash);
+    window.Anmeldung.bereit = new Promise(() => {});
+    return;
+  }
+
   const fertig = aufbauen()
     .then(() => {
       if (sitzung) melden();
@@ -797,5 +809,18 @@
       return null;
     });
 
-  window.Anmeldung.bereit = (sitzungGespeichert() || linkAnmeldung) ? fertig : Promise.resolve(null);
+  /*
+   * Beim E-Mail-Link höchstens 12 s warten: hängt das Laden der Konfiguration
+   * oder der Supabase-Bibliothek, soll die Seite trotzdem starten (Codex R1).
+   * Löst aufbauen() den Token später noch ein, ist die Sitzung gespeichert;
+   * angezeigt wird sie erst nach dem nächsten Laden (app.js hört nicht auf
+   * beiAenderung). Lieber das als eine Seite, die nie startet.
+   */
+  const mitGrenze = (versprechen, ms) => Promise.race([
+    versprechen, new Promise((fertigNach) => setTimeout(() => fertigNach(null), ms)),
+  ]);
+
+  window.Anmeldung.bereit = sitzungGespeichert() ? fertig
+    : linkAnmeldung ? mitGrenze(fertig, 12000)
+    : Promise.resolve(null);
 })();

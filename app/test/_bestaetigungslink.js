@@ -36,15 +36,15 @@ const fest = PLAETZE[paar.platz];
 let browser, gesamt = 0;
 function ok(bedingung, text) { assert.ok(bedingung, text); gesamt++; console.log('PASS ' + text); }
 
-async function linkHash() {
+async function linkHash(typ = 'magiclink') {
   const res = await fetch(url + '/auth/v1/admin/generate_link', {
     method: 'POST', headers: { apikey: admin, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ type: 'magiclink', email: fest.pruef, redirect_to: 'https://all-media.app' }),
+    body: JSON.stringify({ type: typ, email: fest.pruef, redirect_to: 'https://all-media.app' }),
     signal: AbortSignal.timeout(20000),
   });
   assert.ok(res.ok, 'generate_link fehlgeschlagen (keine Zugangsdaten ausgegeben)');
   const erzeugt = await res.json();
-  ok(erzeugt.id === fest.pruefId && !!erzeugt.action_link, 'Anmeldelink für eigenes Prüfkonto erzeugt');
+  ok(erzeugt.id === fest.pruefId && !!erzeugt.action_link, typ + '-Link für eigenes Prüfkonto erzeugt');
   const weiter = await fetch(erzeugt.action_link, { redirect: 'manual', signal: AbortSignal.timeout(20000) });
   const ziel = new URL(weiter.headers.get('location') || 'https://ungueltig.invalid');
   const daten = new URLSearchParams(ziel.hash.slice(1));
@@ -54,8 +54,9 @@ async function linkHash() {
 }
 
 // Frische Seite: leerer Speicher, dann echter Seitenaufruf (nicht nur Hash-Sprung).
-async function oeffnen(context, adresse) {
+async function oeffnen(context, adresse, { konfigHaengt = false } = {}) {
   const page = await context.newPage();
+  if (konfigHaengt) await page.route('**/api/konfiguration', () => {}); // nie beantworten
   await page.goto(origin + '/');
   await page.evaluate(() => localStorage.clear());
   await page.goto('about:blank');
@@ -73,6 +74,8 @@ async function oeffnen(context, adresse) {
     angemeldet: Boolean(window.Anmeldung?.angemeldet?.()),
     hashMitToken: /access_token|refresh_token/.test(location.hash),
     hashMitFehler: /error/.test(location.hash),
+    pfad: location.pathname,
+    startseiteSichtbar: Boolean(document.querySelector('#main')?.children.length),
   }));
   await page.close();
   return { ...stand, bootstrap };
@@ -99,6 +102,15 @@ async function oeffnen(context, adresse) {
     ok(abgelaufen.gast && !abgelaufen.angemeldet, 'Abgelaufener Link: Gastbildschirm');
     ok(/abgelaufen/.test(abgelaufen.linkFehler), 'Abgelaufener Link: Hinweis steht da');
     ok(!abgelaufen.hashMitFehler, 'Abgelaufener Link: Fehlerangabe aus der Adresse entfernt');
+
+    // Codex R1: Passwort-Link auf der Startseite gehört nach /reset-password.
+    const recovery = await oeffnen(context, origin + '/' + await linkHash('recovery'));
+    ok(recovery.pfad === '/reset-password', 'Passwort-Link auf / landet auf /reset-password');
+    ok(recovery.bootstrap.length === 0, 'Passwort-Link: kein Bootstrap auf der Startseite');
+
+    // Codex R1: hängt das Laden, startet die Seite trotzdem (Zeitgrenze 12 s).
+    const haengt = await oeffnen(context, origin + '/#access_token=x&refresh_token=y&type=magiclink', { konfigHaengt: true });
+    ok(haengt.bootstrap.length > 0, 'Hängende Konfiguration: Seite startet trotzdem');
 
     const gast = await oeffnen(context, origin + '/');
     ok(gast.gast && !gast.linkFehler, 'Ohne Link: Gastbildschirm ohne Hinweis');
