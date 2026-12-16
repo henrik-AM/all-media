@@ -10,7 +10,7 @@ let ok=0,fehl=0;
   try{
    const store={};let defekt=true,konto='a';const fach='all-media.web.konten.v1';
    let roh=art==='JSON kaputt'?'{kaputt':art==='Array statt Objekt'?'[]':art==='Ungültiger Eintrag'?' {"a":{"id":"a","refresh_token":"x"},"b":42}':JSON.stringify({a:{id:'a',refresh_token:'x'},b:{id:'b',refresh_token:'y'}});
-   const c={console,Uint8Array,Promise,Date,JSON,Math,Error,Set,Map,Object,Array,String,Number,Boolean,location:{host:'offline.invalid'},crypto:{randomUUID:()=>crypto.randomUUID(),getRandomValues:a=>crypto.randomFillSync(a)},localStorage:{getItem:k=>{if(k===fach){if(defekt&&art==='Speicherfehler')throw Error('Speicherfehler');return roh}return store[k]??null},setItem:(k,v)=>{store[k]=v},removeItem:k=>{delete store[k]}}};
+   const c={console,URLSearchParams,Uint8Array,Promise,Date,JSON,Math,Error,Set,Map,Object,Array,String,Number,Boolean,location:{host:'offline.invalid'},crypto:{randomUUID:()=>crypto.randomUUID(),getRandomValues:a=>crypto.randomFillSync(a)},localStorage:{getItem:k=>{if(k===fach){if(defekt&&art==='Speicherfehler')throw Error('Speicherfehler');return roh}return store[k]??null},setItem:(k,v)=>{store[k]=v},removeItem:k=>{delete store[k]}}};
    c.window=c;c.self=c;c.globalThis=c;
    c.fetch=async(url,opt)=>{if(url==='/api/konfiguration')return {json:async()=>({konfiguriert:false})};if(url.startsWith('/api/krypto/altbestand?')){const passt=decodeURIComponent(url.split('=')[1])===alt.oeffentlich&&['a','b'].includes(konto);return {ok:true,json:async()=>({kontoId:konto,id:passt?konto+'|old-device':null,geraet:passt?'old-device':null})};}assert.equal(url,'/api/krypto/schluessel');return {ok:true,json:async()=>({id:konto+'|'+JSON.parse(opt.body).geraet})}};
    vm.createContext(c);

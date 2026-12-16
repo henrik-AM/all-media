@@ -1383,6 +1383,14 @@ function zeigeAnmeldung() {
   document.body.classList.add('ist-abgemeldet');
   const ziel = $('#main');
   if (!ziel) return;
+  // Abgelaufener oder schon benutzter E-Mail-Link (anmeldung.js, 16.12.2026):
+  // einmal sagen, warum man nicht angemeldet ist, dann die Fehlerangabe aus
+  // der Adresse nehmen, damit Neuladen sie nicht wiederholt.
+  const linkFehler = window.Anmeldung?.linkFehler || null;
+  if (linkFehler) {
+    window.Anmeldung.linkFehler = null;
+    history.replaceState(null, '', location.pathname + location.search);
+  }
   ziel.innerHTML = `
     <div class="startfehler">
       <div class="startfehler__symbol">${ICONS.person}</div>
@@ -1392,6 +1400,7 @@ function zeigeAnmeldung() {
         Noch kein Konto? Du kannst dir hier eines anlegen — den Benutzernamen
         wählst du selbst.
       </div>
+      ${linkFehler ? `<div class="startfehler__grund" id="startLinkFehler">${esc(linkFehler)}</div>` : ''}
       <button class="btn btn--primary" id="startAnmelden">Anmelden oder Konto anlegen</button>
       <!-- Kasten RS 1: ohne Anmeldung erreichbar (§ 5 DDG), Seiten aus web/server/app.js. -->
       <div class="startfehler__recht">

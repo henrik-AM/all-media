@@ -768,6 +768,25 @@
     }
   }
 
+  /*
+   * Bestätigungs- und Anmeldelinks aus E-Mails (16.12.2026): Supabase leitet
+   * nach dem Klick auf https://all-media.app/#access_token=…&type=signup um.
+   * Im localStorage steht dann noch nichts — die Sitzung entsteht erst, wenn
+   * aufbauen() den Token aus der Adresse einlöst. Ohne dieses Warten fragte
+   * app.js /api/bootstrap ohne Token, bekam „nicht angemeldet“ und zeigte den
+   * Gastbildschirm, obwohl die Sitzung Sekundenbruchteile später da war.
+   * Erst ein Neuladen half. Gemessen mit generate_link am Prüfkonto.
+   */
+  const linkDaten = new URLSearchParams(String(location.hash || '').replace(/^#/, ''));
+  const linkAnmeldung = linkDaten.has('access_token') && linkDaten.has('refresh_token');
+  // Abgelaufener oder schon benutzter Link: Supabase hängt error_code an.
+  const linkFehler = linkDaten.get('error_code') || (linkDaten.has('error') ? linkDaten.get('error') : null);
+  window.Anmeldung.linkFehler = linkFehler
+    ? (linkFehler === 'otp_expired'
+      ? 'Der Link aus deiner E-Mail ist abgelaufen oder wurde schon benutzt. Melde dich an oder fordere unter „Passwort vergessen“ einen neuen an.'
+      : 'Der Link aus deiner E-Mail hat nicht funktioniert. Melde dich an oder fordere einen neuen an.')
+    : null;
+
   const fertig = aufbauen()
     .then(() => {
       if (sitzung) melden();
@@ -778,5 +797,5 @@
       return null;
     });
 
-  window.Anmeldung.bereit = sitzungGespeichert() ? fertig : Promise.resolve(null);
+  window.Anmeldung.bereit = (sitzungGespeichert() || linkAnmeldung) ? fertig : Promise.resolve(null);
 })();
