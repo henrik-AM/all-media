@@ -1624,7 +1624,7 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
       const kind = lokal ? kachel.art || kachel.kind || 'post' : await daten.beitragNachladen(kachel.id);
       if (aktuelleAnmeldung.current !== eigenId) return;
       if (!kind) return setNotice('Dieser Beitrag ist nicht verfügbar.');
-      eintragOeffnen(kind === 'post' ? 'beitrag' : kind === 'clip' ? 'clip' : 'reel', kachel.id);
+      eintragOeffnen(kind === 'clip' ? 'clip' : kind === 'reel' ? 'reel' : 'beitrag', kachel.id);
     } catch {
       if (aktuelleAnmeldung.current === eigenId) setNotice('Dieser Beitrag konnte nicht geladen werden.');
     }

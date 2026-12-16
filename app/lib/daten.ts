@@ -1931,9 +1931,7 @@ export async function ladeMitteilungen(
     .select('id, actor_id, art, bereich, target_type, target_id, text, read_at, created_at')
     .eq('user_id', ichId)
     .in('bereich', ['videos', 'communities', 'system']);
-  if (neu) {
-    if (neu.seit) abfrage.gte('created_at', neu.seit);
-  }
+  if (neu?.seit) abfrage.gte('created_at', neu.seit);
   const { data, error } = await abfrage
     .order('created_at', { ascending: false })
     .limit(neu ? 50 : 100);
