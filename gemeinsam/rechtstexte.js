@@ -230,7 +230,8 @@
       titel: 'Datenschutzerklärung',
       // Fassung 2 (26.11.2026): Cloudflare Turnstile ergänzt, Schema 140.
       // Fassung 3 (16.12.2026): Brevo (E-Mail-Versand seit 10.12.) ergänzt, Schema 169.
-      version: 3,
+      // Fassung 4 (16.12.2026): Brevo-Platzhalter aufgelöst (Firmierung, Server, Unterauftragnehmer), Schema 170.
+      version: 4,
       abschnitte: [
         { titel: 'Wer verantwortlich ist', text: [
           'Verantwortlich für deine Daten ist ' + BETREIBER.name + ', ' + BETREIBER.anschrift + ', ' + BETREIBER.email + '.',
@@ -256,8 +257,11 @@
           // Captcha (Fahrplan C5/C6, 26.11.2026): Widget nur auf der eigenen Seite /captcha, nie auf der Hauptseite.
           'Sicherheitsprüfung bei Registrierung und Anmeldung (Cloudflare Turnstile): Nur wenn du dich registrierst, anmeldest oder ein Passwort zurücksetzt, öffnet sich eine kurze Prüfung von Cloudflare, Inc. (USA), die automatisierte Massenanmeldungen verhindert. Dabei sieht Cloudflare deine IP-Adresse und technische Merkmale deines Browsers bzw. Geräts; es werden keine Werbe-Cookies gesetzt. Grundlage ist unser berechtigtes Interesse am Schutz vor Missbrauch (Art. 6 Abs. 1 f DSGVO); Übermittlungen in die USA stützen sich auf das EU-US Data Privacy Framework. ' + P('Zertifizierung von Cloudflare im Data Privacy Framework und Turnstile-Datenschutzzusatz prüfen') + '.',
           // Seit 10.12.2026 (Welle 3): Supabase verschickt Konto-Mails über Brevo-SMTP.
-          // Brevo schreibt Links in Mails auf eigene Weiterleitungsadressen um; abschalten nur auf Anfrage.
-          'E-Mail-Versand (Brevo): Bestätigungsmails, Links zum Zurücksetzen des Passworts und andere Mails zu deinem Konto verschicken wir über Brevo SAS (Frankreich, EU). Brevo bekommt dafür deine E-Mail-Adresse und den Inhalt der Mail. Links in diesen Mails führen zuerst über eine Weiterleitungsadresse von Brevo; dabei sieht Brevo, ob und wann du einen Link öffnest, deine IP-Adresse und deinen Browser. Wir nutzen das nicht für Werbung oder Auswertungen über dich. Grundlage ist ein Auftragsverarbeitungsvertrag (Art. 28 DSGVO); der Versand ist nötig, um dein Konto zu führen (Art. 6 Abs. 1 b DSGVO). ' + P('Firmierung, Serverstandort, AVV und Unterauftragnehmer von Brevo prüfen; Abschalten der Linkverfolgung bei Brevo anfragen') + '.',
+          // Fassung 4 (16.12.2026): Angaben aus Brevos Nutzungsbedingungen (DE), Anhang 2 (DACH:
+          // Vertragspartner Brevo GmbH, HRB 133191 B), Anhang 3 (DSV = AVV, Anlage 1 Daten, Anlage 2
+          // Unterauftragsverarbeiter: OVH FR/DE, Google Cloud BE; Cloudflare/Zendesk/Omni EU/USA, DPF/SCC).
+          // Konto-Land laut Brevo-API: Germany. Linkverfolgung: laut DSV Bestandteil des Dienstes.
+          'E-Mail-Versand (Brevo): Bestätigungsmails, Links zum Zurücksetzen des Passworts und andere Mails zu deinem Konto verschicken wir über die Brevo GmbH, Köpenicker Str. 126, 10179 Berlin. Brevo bekommt dafür deine E-Mail-Adresse und den Inhalt der Mail und speichert zu jeder Mail Empfänger, Betreff, Versandzeit und technische Protokolle. Links in diesen Mails führen zuerst über eine Weiterleitungsadresse von Brevo; dabei sieht Brevo, ob und wann du eine Mail oder einen Link öffnest, deine IP-Adresse und deinen Browser. Wir nutzen das nicht für Werbung oder Auswertungen über dich; Brevo nutzt diese Daten laut Vertrag außerdem, um seinen Dienst abzusichern und Nutzungsstatistiken zu erstellen. Brevo speichert die Daten auf Servern in Frankreich, Deutschland und Belgien. Einzelne Dienstleister von Brevo (etwa Cloudflare zum Schutz der Server und Werkzeuge für den Kundendienst) sitzen auch in den USA; Übermittlungen dorthin stützen sich auf das EU-US Data Privacy Framework oder auf Standardvertragsklauseln (Art. 45 und 46 DSGVO). Grundlage ist der Auftragsverarbeitungsvertrag, der Teil der Nutzungsbedingungen von Brevo ist (Art. 28 DSGVO); der Versand ist nötig, um dein Konto zu führen (Art. 6 Abs. 1 b DSGVO).',
           'Passwortprüfung (Have I Been Pwned): Beim Festlegen eines Passworts schicken wir nur die ersten fünf Zeichen eines Hashwerts — nie das Passwort selbst — um zu prüfen, ob es schon in Datenlecks aufgetaucht ist.',
           'Karten und Ortssuche (OpenStreetMap Foundation, OpenTopoMap, Esri ArcGIS): Wenn du eine Karte öffnest oder einen Ort suchst, lädt dein Gerät Kartenbilder bzw. Suchergebnisse direkt von dort. Dabei sehen diese Dienste deine IP-Adresse und den Kartenausschnitt bzw. Suchbegriff.',
           'Schriften und Kartenbibliothek liefern wir selbst aus — es gehen dafür keine Daten an Google oder andere.',
@@ -477,7 +481,7 @@
     kurz_erklaert: '8bbbd3a159c055f7',
     nutzungsbedingungen: '093abb7871ad3802',
     community_richtlinien: '78549dde77a7bbe0',
-    datenschutz: '910bec7e0ab55a11',
+    datenschutz: 'efd6e8d2eef0c5e3',
     eltern_info: 'b14f4267ef4df3fe',
     impressum: 'de376c5e63a63a01',
     kinderschutz: '8d5531d4ef88510d',
