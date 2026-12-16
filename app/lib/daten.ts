@@ -1929,9 +1929,9 @@ export async function ladeMitteilungen(
   const abfrage = client
     .from('notifications')
     .select('id, actor_id, art, bereich, target_type, target_id, text, read_at, created_at')
-    .eq('user_id', ichId);
+    .eq('user_id', ichId)
+    .in('bereich', ['videos', 'communities', 'system']);
   if (neu) {
-    abfrage.in('bereich', ['videos', 'communities']);
     if (neu.seit) abfrage.gte('created_at', neu.seit);
   }
   const { data, error } = await abfrage

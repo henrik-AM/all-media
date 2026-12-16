@@ -398,7 +398,7 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
     let seit: string | undefined;
     let anfangsstandGelesen = false;
     let zuletzt = 0;
-    const gesehen = new Set<string>();
+    const gesehen = new Map<string, string>();
     const kanalIds = new Set<string>();
     const laden = async () => {
       if (laeuft || AppState.currentState !== 'active') return;
@@ -420,7 +420,19 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
               }
             }
           }
-          gesehen.add(id);
+          if (zeitpunkt) gesehen.set(id, new Date(zeitpunkt).toISOString());
+        }
+        // Nur Einträge außerhalb des überlappenden Abfragefensters vergessen.
+        // Einträge im Fenster können beim nächsten Abruf erneut auftauchen.
+        if (liste[0]?.zeitpunkt) seit = new Date(Date.parse(liste[0].zeitpunkt) - 30000).toISOString();
+        for (const [id, zeitpunkt] of gesehen) {
+          if (seit && zeitpunkt < seit) gesehen.delete(id);
+        }
+        anfangsstandGelesen = true;
+        pttMitteilungenErgaenzen(liste);
+        bereiche.forEach(mitteilungHinweisen);
+
+        for (const { ziel } of liste) {
           if (ziel.art !== 'channel' || kanalIds.has(ziel.id)) continue;
           const imBestand = profilCommunities.current.some((c) => (c.unterthemen ?? []).some((u) => u.id === ziel.id));
           const community = imBestand ? null : await ladeCommunityZuUnterthema(sbClient, eigenId, ziel.id);
@@ -431,17 +443,6 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
             communityMerken(community, true);
           }
         }
-        // Kurze Überlappung für gleichzeitig abgeschlossene Schreibvorgänge.
-        if (liste[0]?.zeitpunkt) seit = new Date(Date.parse(liste[0].zeitpunkt) - 30000).toISOString();
-        if (gesehen.size > 200) {
-          for (const id of gesehen) {
-            if (gesehen.size <= 150) break;
-            gesehen.delete(id);
-          }
-        }
-        anfangsstandGelesen = true;
-        pttMitteilungenErgaenzen(liste);
-        bereiche.forEach(mitteilungHinweisen);
       } catch (e: any) {
         if (aktiv) console.warn('Mitteilungen nachladen fehlgeschlagen:', e?.message ?? e);
       } finally {
