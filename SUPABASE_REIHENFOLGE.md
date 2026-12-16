@@ -845,4 +845,4 @@ Nach Schema 162 anwenden. Fügt die Ablaufzeit nur für neu versendete Nachricht
 
 ## Nachtrag 16.12.2026: Schema 170 (Datenschutz Fassung 4, Brevo-Angaben)
 
-- `SUPABASE_SCHEMA_170_datenschutz_fassung_4.sql` — nur eine neue Zeile in `rechtstext_fassungen` (`datenschutz`, Fassung 4, Prüfsumme `efd6e8d2eef0c5e3`): Brevo-Platzhalter aufgelöst (Brevo GmbH Berlin, Server FR/DE/BE, USA-Dienstleister mit DPF/SCC). Prüfkonten bekommen die Kenntnisnahme nachgetragen. Keine neuen Objekte, keine Doppelung. Nach 169. Einspielen erst zusammen mit dem Ausliefern des Texts.
+- `SUPABASE_SCHEMA_170_datenschutz_fassung_4.sql` — nur eine neue Zeile in `rechtstext_fassungen` (`datenschutz`, Fassung 4, Prüfsumme `dc1031ded3df8ec8`): Brevo-Platzhalter aufgelöst (Brevo GmbH Berlin, Server FR/DE/BE, Dienstleister in USA und Indien mit DPF/SCC). Prüfkonten bekommen die Kenntnisnahme nachgetragen. Keine neuen Objekte, keine Doppelung. Nach 169. Einspielen erst zusammen mit dem Ausliefern des Texts.
