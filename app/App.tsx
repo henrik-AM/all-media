@@ -1694,12 +1694,17 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
      * der Website (mitteilungOeffnen, 'comment').
      */
     if (ziel.art === 'comment' && sbClient) {
-      return void kommentarOrt(sbClient, ziel.id).then((ort) => {
+      return void kommentarOrt(sbClient, ziel.id).then(async (ort) => {
         if (aktuelleAnmeldung.current !== eigenId) return;
         if (!ort) return setNotice('Diesen Kommentar gibt es nicht mehr');
-        if (ort.kind === 'clip') return setOverlay({ kind: 'clip', clipId: ort.beitragId, kommentar: ziel.id });
-        eintragOeffnen(ort.kind === 'reel' ? 'reel' : 'beitrag', ort.beitragId);
+        const kind = await daten.beitragNachladen(ort.beitragId, true);
+        if (aktuelleAnmeldung.current !== eigenId) return;
+        if (!kind) return setNotice('Dieser Beitrag ist nicht verfügbar.');
+        if (kind === 'clip') return setOverlay({ kind: 'clip', clipId: ort.beitragId, kommentar: ziel.id });
+        eintragOeffnen(kind === 'reel' ? 'reel' : 'beitrag', ort.beitragId);
         setStartKommentar({ beitrag: ort.beitragId, kommentar: ziel.id });
+      }).catch(() => {
+        if (aktuelleAnmeldung.current === eigenId) setNotice('Dieser Beitrag konnte nicht geladen werden.');
       });
     }
     if (ziel.art === 'clip' || ziel.art === 'post' || ziel.art === 'video') {

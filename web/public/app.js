@@ -16048,8 +16048,9 @@ function mitteilungOeffnen(ziel, text = '') {
         .then((r) => r.json())
         .catch(() => null);
       if (!ort || !ort.ok) return toast(ort?.error || 'Diesen Kommentar gibt es nicht mehr');
-      beitragOeffnen(ort.kind, ort.beitragId);
-      setTimeout(() => openComments(ort.beitragId, null, ziel.id), 120);
+      if (await beitragOeffnen(ort.kind, ort.beitragId, undefined, true)) {
+        setTimeout(() => openComments(ort.beitragId, null, ziel.id), 120);
+      }
     })();
   }
   if (ziel.art === 'clip') return beitragOeffnen('clip', ziel.id);
@@ -16085,7 +16086,10 @@ async function beitragOeffnen(_kind, id, vorOeffnen, erneutPruefen = false) {
     const konto = window.Anmeldung?.nutzer?.()?.id;
     const r = await fetch(`/api/beitraege/${encodeURIComponent(id)}`).then((res) => res.json()).catch(() => null);
     if (window.Anmeldung?.nutzer?.()?.id !== konto) return;
-    if (!r?.beitrag) return toast('Dieser Beitrag ist nicht verfügbar.');
+    if (!r?.beitrag) {
+      toast('Dieser Beitrag ist nicht verfügbar.');
+      return false;
+    }
     kind = r.beitrag.kind;
     if (!imBestand) {
       const liste = kind === 'clip' ? 'clips' : kind === 'reel' ? 'videos' : 'posts';
@@ -16094,8 +16098,9 @@ async function beitragOeffnen(_kind, id, vorOeffnen, erneutPruefen = false) {
   }
   if (vorOeffnen && !vorOeffnen()) return;
   state.einzelBeitragZiel = id;
-  if (kind === 'clip') return openClip(id);
-  return mitteilungOeffnen({ art: kind === 'reel' ? 'video' : 'post', id });
+  if (kind === 'clip') openClip(id);
+  else mitteilungOeffnen({ art: kind === 'reel' ? 'video' : 'post', id });
+  return true;
 }
 
 /*
