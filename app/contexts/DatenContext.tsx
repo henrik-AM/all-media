@@ -128,6 +128,7 @@ export const DatenProvider = ({ children }: { children: React.ReactNode }) => {
   const [daten, setDaten] = useState<AlleDaten>(LEER);
   const [laedt, setLaedt] = useState(false);
   const [fehler, setFehler] = useState<string | null>(null);
+  const ladeVorgang = useRef<{ konto: string; antwort: Promise<AlleDaten> } | null>(null);
 
   /*
    * Nachgeladene Personen (außerhalb der ersten 500 aus ladeNutzer). Eigener
@@ -147,19 +148,28 @@ export const DatenProvider = ({ children }: { children: React.ReactNode }) => {
 
   const laden = useCallback(async () => {
     if (!supabase || !ichId) {
+      ladeVorgang.current = null;
       setDaten(LEER);
+      setLaedt(false);
       return;
     }
     setLaedt(true);
     setFehler(null);
+    const vorgang = { konto: ichId, antwort: ladeAlles(supabase, ichId) };
+    ladeVorgang.current = vorgang;
     try {
-      setDaten(await ladeAlles(supabase, ichId));
+      const inhalt = await vorgang.antwort;
+      if (ladeVorgang.current === vorgang && kontoRef.current === ichId) setDaten(inhalt);
     } catch (e: any) {
-      // Sichtbar machen, nicht verschlucken.
-      console.error('Inhalte laden fehlgeschlagen:', e?.message ?? e);
-      setFehler(e?.message ?? 'Die Inhalte ließen sich nicht laden');
+      if (ladeVorgang.current === vorgang && kontoRef.current === ichId) {
+        console.error('Inhalte laden fehlgeschlagen:', e?.message ?? e);
+        setFehler(e?.message ?? 'Die Inhalte ließen sich nicht laden');
+      }
     } finally {
-      setLaedt(false);
+      if (ladeVorgang.current === vorgang) {
+        ladeVorgang.current = null;
+        setLaedt(false);
+      }
     }
   }, [supabase, ichId]);
 
@@ -354,11 +364,15 @@ export const DatenProvider = ({ children }: { children: React.ReactNode }) => {
       if (clips.some((p) => p.id === id)) return 'clip';
       return null;
     };
-    if (daten.ichId !== ichId) return null;
-    const imBestand = artIn(daten);
+    const imBestand = daten.ichId === ichId ? artIn(daten) : null;
     if (imBestand && !erneutPruefen) return imBestand;
     if (!supabase || !ichId || !/^[0-9a-f-]{36}$/i.test(id)) return null;
 
+    // Nach der Anmeldung kann eine Mitteilung vor dem Datenbestand eintreffen.
+    // Warte auf die passenden Startdaten, bevor der einzelne Beitrag dazukommt.
+    const start = ladeVorgang.current;
+    if (daten.ichId !== ichId && start?.konto === ichId) await start.antwort;
+    if (kontoRef.current !== ichId) return null;
     const { data: vor } = await supabase.auth.getSession();
     const token = vor.session?.access_token;
     const teil = await ladeBeitraege(supabase, ichId, id);
