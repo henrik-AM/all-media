@@ -568,7 +568,7 @@ export const CameraScreen = ({
       </View>
 
       <View style={styles.bottom}>
-        <Druck style={styles.side} onPress={ausGalerie} disabled={busy || laeuft}>
+        <Druck style={styles.side} onPress={ausGalerie} disabled={busy || laeuft} accessibilityLabel="Aus der Galerie wählen">
           <Ionicons name="image-outline" size={22} color={colors.white} />
         </Druck>
 

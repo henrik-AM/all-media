@@ -77,7 +77,7 @@ export const OwnProfileHead = ({ handle, stats, name, bio, pronomen, links, onNo
             <Ionicons name={ungelesen > 0 ? "notifications" : "notifications-off-outline"} size={21} color={ungelesen > 0 ? colors.text : colors.text3} />
             {ungelesen > 0 && <View style={styles.dot} />}
           </Druck>
-          <Druck onPress={() => onAction('create')} hitSlop={8}>
+          <Druck onPress={() => onAction('create')} hitSlop={8} accessibilityLabel="Erstellen">
             <Ionicons name="add-circle-outline" size={21} color={colors.text} />
           </Druck>
           <Druck onPress={() => onAction('menu')} hitSlop={8}>

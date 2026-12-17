@@ -846,3 +846,7 @@ Nach Schema 162 anwenden. Fügt die Ablaufzeit nur für neu versendete Nachricht
 ## Nachtrag 16.12.2026: Schema 170 (Datenschutz Fassung 4, Brevo-Angaben)
 
 - `SUPABASE_SCHEMA_170_datenschutz_fassung_4.sql` — nur eine neue Zeile in `rechtstext_fassungen` (`datenschutz`, Fassung 4, Prüfsumme `dc1031ded3df8ec8`): Brevo-Platzhalter aufgelöst (Brevo GmbH Berlin, Server FR/DE/BE, Dienstleister in USA und Indien mit DPF/SCC). Prüfkonten bekommen die Kenntnisnahme nachgetragen. Keine neuen Objekte, keine Doppelung. Nach 169. Einspielen erst zusammen mit dem Ausliefern des Texts.
+
+## Nachtrag 17.12.2026: Schema 171 (G15-5 KI-Kennzeichnung)
+
+- `SUPABASE_SCHEMA_171_ki_kennzeichnung.sql` — `posts.ki_generiert` (boolean, Standard false) und `posts.ki_von` (`autor`|`moderation`, CHECK), Teilindex `posts_ki_konto_idx`, Auslöser `ki_kennzeichnung_schuetzen` (Client setzt nur `ki_generiert`, `ki_von` leitet die DB ab; Moderationslabel lässt sich nicht selbst entfernen), RPCs `ki_kennzeichnung_setzen` (eigene Beiträge), `ki_kennzeichnung_moderieren` (nur `ist_moderator()`), `ki_konten(uuid[])` (Kontolabel ab 3 veröffentlichten, nicht ausgeblendeten KI-Beiträgen in 30 Tagen, Henrik 17.12.). Alle neuen Funktionen nur `authenticated`. Keine neue Tabelle, keine Doppelung. Nach 170. Einspielen **vor** dem Ausliefern von App-Code, der `ki_generiert` in `BEITRAG_SPALTEN` liest (sonst 42703). Probe `app/test/_probe171.js`.
