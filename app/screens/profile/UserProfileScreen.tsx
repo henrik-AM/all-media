@@ -7,6 +7,7 @@ import { Druck } from '../../components/Druck';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Motiv } from '../../components/Motiv';
 import { Avatar } from '../../components/Avatar';
+import { KiLabel } from '../../components/KiLabel';
 import { StoryAvatar } from '../../components/StoryAvatar';
 import { EmptyState } from '../../components/EmptyState';
 import { useFarbthema, colors, radius, sizes, spacing, themenStyles, typography } from '../../constants/design';
@@ -18,6 +19,7 @@ import { ProfilOptionenSheet } from '../../components/ProfilOptionenSheet';
 import { useKachelHoehe } from '../../lib/raster';
 import { compactNumber } from '../../lib/zahlen';
 import { useSupabase } from '../../contexts/SupabaseContext';
+import { useKiKonto } from '../../lib/kiKonto';
 import * as Aktion from '../../lib/aktionen';
 import { ladePerson } from '../../lib/daten';
 import { SpendeKarte } from '../../components/SpendeKarte';
@@ -135,6 +137,7 @@ export const UserProfileScreen = ({ userId, onBack, onMessage, onAvatarPress, on
   const person = alleNutzer[userId] ?? eigenGeladen?.eintrag?.user;
   const bestandProfil = alleProfile[userId] ?? eigenGeladen?.eintrag?.profile;
   const [profile, setProfile] = useState(bestandProfil);
+  const kiKonto = useKiKonto(userId, profile?.posts);
   const [tab, setTab] = useState<Tab>('grid');
 
   // Nachziehen, sobald das Profil aus der Datenbank da ist — und beim
@@ -404,6 +407,8 @@ export const UserProfileScreen = ({ userId, onBack, onMessage, onAvatarPress, on
         <View style={styles.about}>
           {/* Kasten 1.3h: Pronomen und Links wie im eigenen Profil. */}
           <NameMitPronomen name={person.name} pronomen={profile.pronomen} style={styles.name} />
+          {/* G15-5: Kontolabel ab 3 KI-Beiträgen in 30 Tagen (ki_konten, Schema 171). */}
+          {kiKonto && <KiLabel art="konto" style={{ marginTop: 4, marginBottom: 2 }} />}
           <Text style={styles.bio}>{profile.bio}</Text>
           {/*
             Henrik: "Links in Profilbeschreibungen muessen anklickbar sein."
@@ -549,6 +554,7 @@ export const UserProfileScreen = ({ userId, onBack, onMessage, onAvatarPress, on
                   style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }}
                 />
                 {!!eintrag.medienAnzahl&&eintrag.medienAnzahl>1&&<Text style={{position:'absolute',top:6,right:6,color:'white',backgroundColor:'#0009',borderRadius:8,padding:5}}>1/{eintrag.medienAnzahl}</Text>}
+                {eintrag.kiGeneriert && <KiLabel art="kachel" />}
                 {eintrag.kind !== 'post' && (
                   <View style={styles.gridBadge}>
                     <Ionicons name="play" size={13} color={colors.white} />

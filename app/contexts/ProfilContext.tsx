@@ -174,6 +174,8 @@ interface NeuesVideo {
   music?: string;
   /** Kasten 7.5: ab welcher Sekunde der Sound läuft. */
   soundAb?: number;
+  /** G15-5: Pflichtangabe beim Veröffentlichen. */
+  kiGeneriert?: boolean;
 }
 
 interface ProfilWert {
@@ -202,7 +204,7 @@ interface ProfilWert {
   spende: Spende | null;
   raster: RasterEintrag[];
 
-  beitragAnlegen: (werte: { beschreibung: string; ort: string; mediaUri?: string; medien?: import('../../gemeinsam/karussell').Medium[]; music?: string; soundAb?: number }) => Promise<void>;
+  beitragAnlegen: (werte: { beschreibung: string; ort: string; mediaUri?: string; medien?: import('../../gemeinsam/karussell').Medium[]; music?: string; soundAb?: number; kiGeneriert?: boolean }) => Promise<void>;
   videoAnlegen: (werte: NeuesVideo) => Promise<void>;
   highlightAnlegen: (name: string) => string | null;
   playlistAnlegen: (name: string) => string | null;
@@ -513,6 +515,7 @@ export const ProfilProvider = ({ children }: { children: React.ReactNode }) => {
           medienAnzahl: (e as {medien?:unknown[]}).medien?.length,
           mediaUri: (e as { mediaUri?: string }).mediaUri,
           standbild: (e as { standbild?: string }).standbild,
+          kiGeneriert: e.kiGeneriert === true,
         }))
     );
     setEigeneBeitraege([]);
@@ -711,8 +714,8 @@ export const ProfilProvider = ({ children }: { children: React.ReactNode }) => {
     return beitragSpeichern(supabase, daten.ichId, felder);
   }, [supabase, daten.ichId]);
 
-  const beitragAnlegen: ProfilWert['beitragAnlegen'] = useCallback(async ({ beschreibung, ort, mediaUri, medien, music, soundAb }) => {
-    const gespeichert = await inDatenbank({ art: 'post', beschreibung, ort: ort || '', musik: music || 'Originalton', soundAb, mediaUrl: mediaUri, medien });
+  const beitragAnlegen: ProfilWert['beitragAnlegen'] = useCallback(async ({ beschreibung, ort, mediaUri, medien, music, soundAb, kiGeneriert }) => {
+    const gespeichert = await inDatenbank({ art: 'post', beschreibung, ort: ort || '', musik: music || 'Originalton', soundAb, mediaUrl: mediaUri, medien, kiGeneriert });
     const id = gespeichert.id;
     mediaUri = gespeichert.mediaUri;
     setEigeneBeitraege((prev) => [
@@ -732,21 +735,23 @@ export const ProfilProvider = ({ children }: { children: React.ReactNode }) => {
         reposts: 0,
         reposted: false,
         mediaUri, medien,
+        kiGeneriert: kiGeneriert === true, kiVon: kiGeneriert ? 'autor' : null,
       },
       ...prev,
     ]);
-    setRaster((prev) => [{ id, kind: 'image',art:'post', eigen: true, mediaUri,medienAnzahl:medien?.length }, ...prev]);
+    setRaster((prev) => [{ id, kind: 'image',art:'post', eigen: true, mediaUri,medienAnzahl:medien?.length, kiGeneriert: kiGeneriert === true }, ...prev]);
 
   }, [inDatenbank]);
 
-  const videoAnlegen: ProfilWert['videoAnlegen'] = useCallback(async ({ beschreibung, ort, quer, mediaUri, music, soundAb, sekunden }) => {
-    const gespeichert = await inDatenbank({ art: quer ? 'clip' : 'reel', titel: quer ? beschreibung : '', beschreibung, ort: ort || '', musik: music || 'Originalton', soundAb, mediaUrl: mediaUri, sekunden, dauer: Reel.zeit(sekunden || 0) });
+  const videoAnlegen: ProfilWert['videoAnlegen'] = useCallback(async ({ beschreibung, ort, quer, mediaUri, music, soundAb, sekunden, kiGeneriert }) => {
+    const gespeichert = await inDatenbank({ art: quer ? 'clip' : 'reel', titel: quer ? beschreibung : '', beschreibung, ort: ort || '', musik: music || 'Originalton', soundAb, mediaUrl: mediaUri, sekunden, dauer: Reel.zeit(sekunden || 0), kiGeneriert });
+    const ki = { kiGeneriert: kiGeneriert === true, kiVon: kiGeneriert ? ('autor' as const) : null };
     const id = gespeichert.id;
     mediaUri = gespeichert.mediaUri;
 
     if (quer) {
       setClips((prev) => [
-        { id, userId: 'me', title: beschreibung, duration: Reel.zeit(sekunden || 0), views: 0, age: 'gerade eben', art: 'standard', mediaUri },
+        { id, userId: 'me', title: beschreibung, duration: Reel.zeit(sekunden || 0), views: 0, age: 'gerade eben', art: 'standard', mediaUri, ...ki },
         ...prev,
       ]);
     } else {
@@ -765,11 +770,12 @@ export const ProfilProvider = ({ children }: { children: React.ReactNode }) => {
           reposted: false,
           notify: true,
           mediaUri,
+          ...ki,
         },
         ...prev,
       ]);
     }
-    setRaster((prev) => [{ id, kind: 'video', art:quer?'clip':'reel',eigen: true, mediaUri }, ...prev]);
+    setRaster((prev) => [{ id, kind: 'video', art:quer?'clip':'reel',eigen: true, mediaUri, kiGeneriert: ki.kiGeneriert }, ...prev]);
 
   }, [inDatenbank]);
 

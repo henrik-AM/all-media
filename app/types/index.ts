@@ -297,6 +297,9 @@ export interface Comment {
 }
 
 export interface Post {
+  /** G15-5 (Schema 171): Beitrag ist als KI-generiert gekennzeichnet; kiVon = wer es gesetzt hat. */
+  kiGeneriert?: boolean;
+  kiVon?: 'autor' | 'moderation' | null;
   /** Nur bei gezielter Profilöffnung anzeigen, nicht im normalen Feed. */
   nurEinzeln?: boolean;
   medien?: import('../../gemeinsam/karussell').Medium[];
@@ -329,6 +332,9 @@ export interface Post {
 }
 
 export interface Video {
+  /** G15-5 (Schema 171): Beitrag ist als KI-generiert gekennzeichnet; kiVon = wer es gesetzt hat. */
+  kiGeneriert?: boolean;
+  kiVon?: 'autor' | 'moderation' | null;
   /** Nur bei gezielter Profilöffnung anzeigen, nicht im normalen Feed. */
   nurEinzeln?: boolean;
   id: string;
@@ -463,6 +469,9 @@ export type StoryText = import('../../gemeinsam/story').StoryText;
 export type ClipArt = 'standard' | '360' | 'live';
 
 export interface Clip {
+  /** G15-5 (Schema 171): Beitrag ist als KI-generiert gekennzeichnet; kiVon = wer es gesetzt hat. */
+  kiGeneriert?: boolean;
+  kiVon?: 'autor' | 'moderation' | null;
   /** Nur bei gezielter Profilöffnung anzeigen, nicht im normalen Feed. */
   nurEinzeln?: boolean;
   id: string;
@@ -683,4 +692,6 @@ export interface RasterEintrag {
   mediaUri?: string;
   /** Bei einem Video: das Standbild, denn mediaUri ist dann eine .mp4. */
   standbild?: string;
+  /** G15-5: KI-Label in der Rasterkachel. */
+  kiGeneriert?: boolean;
 }

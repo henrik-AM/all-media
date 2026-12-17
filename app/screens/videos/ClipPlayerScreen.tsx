@@ -7,6 +7,7 @@ import { Motiv } from '../../components/Motiv';
 import { istVideo, Videoflaeche, VideoSteuerung } from '../../components/Videoflaeche';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar } from '../../components/Avatar';
+import { KiLabel } from '../../components/KiLabel';
 import { StoryAvatar } from '../../components/StoryAvatar';
 import { useFarbthema, colors, radius, sizes, spacing, themenStyles, typography } from '../../constants/design';
 import { useDaten } from '../../contexts/DatenContext';
@@ -494,6 +495,8 @@ export const ClipPlayerScreen = ({ clipId, kommentar, onBack, onOpenProfile, onO
 
         <View style={styles.kopf}>
           <Text style={styles.titel}>{clip.title}</Text>
+          {/* G15-5: KI-Label in der Vollansicht des Querformat-Videos. */}
+          {clip.kiGeneriert && <KiLabel art="zeile" style={{ marginBottom: 4 }} />}
           <Text style={styles.sub}>
             {/* Bei Live zaehlt, wer gerade zusieht — Aufrufe sammelt erst das fertige Video. */}
             {istLive

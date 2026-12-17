@@ -140,7 +140,7 @@
     {
       key: 'falschinfo',
       name: 'Falsche Informationen',
-      erklaerung: 'Absichtlich verbreitete Lügen, die anderen schaden können.',
+      erklaerung: 'Absichtlich verbreitete Lügen, die anderen schaden können, oder KI-generierte Inhalte ohne KI-Kennzeichnung.',
       grundlage: 'regeln',
     },
     {

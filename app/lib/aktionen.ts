@@ -1009,6 +1009,49 @@ export interface NeuerBeitrag {
   geplantAb?: string | null;
   /** Querformat-Art: 'live' nur fuer den laufenden Stream (posts.format). */
   format?: 'standard' | '360' | 'live';
+  /** G15-5 (Schema 171): Autorin/Autor kennzeichnet den Beitrag als KI-generiert. */
+  kiGeneriert?: boolean;
+}
+
+/**
+ * G15-5 (Schema 171): KI-Kennzeichnung eines eigenen Beitrags lesen.
+ * `von` = 'moderation', wenn die Moderation das Label gesetzt hat; dann lässt
+ * es sich nicht selbst entfernen.
+ */
+export async function kiKennzeichnungLesen(
+  client: SupabaseClient,
+  beitragId: string
+): Promise<{ an: boolean; von: 'autor' | 'moderation' | null }> {
+  const { data, error } = await client.from('posts').select('ki_generiert, ki_von').eq('id', beitragId).single();
+  if (error) throw error;
+  return { an: data?.ki_generiert === true, von: (data?.ki_von as 'autor' | 'moderation' | null) ?? null };
+}
+
+/**
+ * G15-5: eigene Kennzeichnung berichtigen. Die Datenbank lehnt fremde
+ * Beiträge und das Entfernen eines Moderationslabels mit Fehler ab (kein
+ * stilles „0 Zeilen“).
+ */
+export async function kiKennzeichnungSetzen(
+  client: SupabaseClient,
+  beitragId: string,
+  ki: boolean
+): Promise<boolean> {
+  const { data, error } = await client.rpc('ki_kennzeichnung_setzen', { p_beitrag: beitragId, p_ki: ki });
+  if (error) throw new Error(error.message);
+  return data === true;
+}
+
+/**
+ * Welche Konten tragen das KI-Konto-Label (ab 3 KI-Beiträgen in 30 Tagen,
+ * entscheidet ki_konten() in Schema 171)?
+ */
+export async function kiKonten(client: SupabaseClient, ids: string[]): Promise<Set<string>> {
+  const echte = ids.filter((id) => /^[0-9a-f-]{36}$/i.test(id));
+  if (!echte.length) return new Set();
+  const { data, error } = await client.rpc('ki_konten', { p_ids: echte });
+  if (error) throw error;
+  return new Set(((data ?? []) as unknown[]).map((z: any) => (typeof z === 'string' ? z : z?.ki_konten)).filter(Boolean));
 }
 
 /**
@@ -1047,6 +1090,7 @@ export async function beitragAnlegen(
       duration: felder.sekunden ? require('../../gemeinsam/reel').zeit(felder.sekunden) : felder.dauer || null,
       publish_at: felder.geplantAb || null,
       format: felder.format || 'standard',
+      ki_generiert: felder.kiGeneriert === true,
     },'id');
   if (error) throw error;
   return data.id as string;
@@ -4249,6 +4293,8 @@ export interface Rasterkachel {
   kind: string;
   mediaUrl: string | null;
   thumbnail: string | null;
+  /** G15-5: KI-Label auch in der Vorschau. */
+  kiGeneriert?: boolean;
 }
 
 /** Aus einer `posts`-Zeile eine Kachel machen. */
@@ -4259,6 +4305,7 @@ function kachel(b: any): Rasterkachel {
     medienAnzahl: b.medien?.length,
     mediaUrl: b.media_url ?? null,
     thumbnail: b.thumbnail_url ?? null,
+    kiGeneriert: b.ki_generiert === true,
   };
 }
 
@@ -4280,7 +4327,7 @@ export async function beitraegeVon(
   const { data, error } = await Beitragschema.lesen((mitMedien:boolean)=>{
     return client
     .from('posts')
-    .select(Beitragschema.spalten('id, kind, media_url, thumbnail_url, created_at',mitMedien))
+    .select(Beitragschema.spalten('id, kind, media_url, thumbnail_url, created_at, ki_generiert',mitMedien))
     .eq('user_id', profilId)
     .or(`publish_at.is.null,publish_at.lte.${new Date().toISOString()}`)
     .order('created_at', { ascending: false })
@@ -4305,7 +4352,7 @@ export async function repostsVon(
 ): Promise<Rasterkachel[]> {
   const { data, error } = await client
     .from('reposts')
-    .select('post_id, created_at, posts!post_id(id, kind, media_url, thumbnail_url)')
+    .select('post_id, created_at, posts!post_id(id, kind, media_url, thumbnail_url, ki_generiert)')
     .eq('user_id', profilId)
     .order('created_at', { ascending: false });
   if (error) throw error;
@@ -4327,7 +4374,7 @@ export async function markierteBeitraege(
 ): Promise<Rasterkachel[]> {
   const { data, error } = await client
     .from('post_tags')
-    .select('post_id, created_at, posts!post_id(id, kind, media_url, thumbnail_url)')
+    .select('post_id, created_at, posts!post_id(id, kind, media_url, thumbnail_url, ki_generiert)')
     .eq('user_id', profilId)
     .order('created_at', { ascending: false });
   if (error) throw error;
@@ -4371,7 +4418,7 @@ export async function gespeicherteVon(
 ): Promise<Rasterkachel[]> {
   const { data, error } = await client
     .from('saves')
-    .select('post_id, created_at, posts!post_id(id, kind, media_url, thumbnail_url)')
+    .select('post_id, created_at, posts!post_id(id, kind, media_url, thumbnail_url, ki_generiert)')
     .eq('user_id', profilId)
     .order('created_at', { ascending: false });
   if (error) throw error;
@@ -4698,7 +4745,7 @@ export async function sammlungInhalt(
     .from('sammlung_inhalte')
     .select(
       `position, created_at,
-       posts!post_id (id, kind, media_url, thumbnail_url),
+       posts!post_id (id, kind, media_url, thumbnail_url, ki_generiert),
        stories!story_id (id, media_url)`
     )
     .eq('sammlung_id', sammlungId)

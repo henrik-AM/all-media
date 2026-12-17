@@ -6,6 +6,9 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Avatar } from './Avatar';
 import { StoryAvatar } from './StoryAvatar';
 import { NameMitPronomen, ProfilLinks } from './ProfilAngaben';
+import { KiLabel } from './KiLabel';
+import { useKiKonto } from '../lib/kiKonto';
+import { useDaten } from '../contexts/DatenContext';
 import { useFarbthema, colors, sizes, spacing, themenStyles, typography } from '../constants/design';
 
 interface Stat {
@@ -51,6 +54,8 @@ interface Props {
  */
 export const OwnProfileHead = ({ handle, stats, name, bio, pronomen, links, onNotice, onAction, onStat, onBearbeiten, onAvatarPress, storyBereich, onOnlinePunkt, onlineSichtbar = true, ungelesen = 0 }: Props) => {
   useFarbthema();
+  const { ichId } = useDaten();
+  const kiKonto = useKiKonto(ichId, stats?.[0]?.value);
   return (
     <View>
       {/*
@@ -135,6 +140,8 @@ export const OwnProfileHead = ({ handle, stats, name, bio, pronomen, links, onNo
 
       <View style={styles.about}>
         <NameMitPronomen name={name} pronomen={pronomen} style={styles.name} />
+        {/* G15-5: eigenes Kontolabel, damit man sieht, was andere sehen. */}
+        {kiKonto && <KiLabel art="konto" style={{ marginTop: 4, marginBottom: 2 }} />}
         {!!bio && <Text style={styles.bio}>{bio}</Text>}
         <ProfilLinks links={links} onNotice={onNotice} />
       </View>

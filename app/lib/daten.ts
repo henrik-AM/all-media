@@ -1283,6 +1283,8 @@ interface RohBeitrag {
   notify: boolean;
   mediaUri?: string;
   standbild?: string;
+  kiGeneriert: boolean;
+  kiVon: 'autor' | 'moderation' | null;
 }
 
 /**
@@ -1406,6 +1408,9 @@ export async function ladeBeitraege(
     medien: b.medien || [],
     mediaUri: b.media_url ?? undefined,
     standbild: b.thumbnail_url ?? undefined,
+    // G15-5 (Schema 171)
+    kiGeneriert: b.ki_generiert === true,
+    kiVon: b.ki_von ?? null,
   }));
 
   /*
@@ -1478,6 +1483,8 @@ export async function ladeBeitraege(
         medien: b.medien,
         mediaUri: b.mediaUri,
         standbild: b.standbild,
+        kiGeneriert: b.kiGeneriert,
+        kiVon: b.kiVon,
         tags: b.tags,
       })),
     videos: geordnet
@@ -1499,6 +1506,8 @@ export async function ladeBeitraege(
         notify: b.notify,
         mediaUri: b.mediaUri,
         standbild: b.standbild,
+        kiGeneriert: b.kiGeneriert,
+        kiVon: b.kiVon,
         tags: b.tags,
       })),
     clips: geordnet
@@ -1528,6 +1537,8 @@ export async function ladeBeitraege(
         reposted: b.reposted,
         mediaUri: b.mediaUri,
         standbild: b.standbild,
+        kiGeneriert: b.kiGeneriert,
+        kiVon: b.kiVon,
       })),
   });
 }
@@ -1723,7 +1734,7 @@ export async function ladeKanalNachrichten(
     ' place_id, places!place_id(id, name, adresse, koordinaten, x, y),' +
     ' contact_user_id, profiles!contact_user_id(id, name, handle),' +
     // Der geteilte Beitrag (Schema 59) — dieselbe Einbettung wie NACHRICHT_SPALTEN.
-    ' shared_post_id, posts!shared_post_id(id, user_id, kind, title, description, media_url, thumbnail_url,' +
+    ' shared_post_id, posts!shared_post_id(id, user_id, kind, title, description, media_url, thumbnail_url, ki_generiert,' +
     ' profiles!posts_user_id_fkey(name, handle))';
   /*
    * Spalten aus spaeteren Schemas: Bezug (91), Anrufeintrag (89),

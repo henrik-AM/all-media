@@ -10,6 +10,8 @@ import { useSupabase } from '../contexts/SupabaseContext';
 import { useAktionen } from '../lib/useAktionen';
 import * as Aktion from '../lib/aktionen';
 
+const KiKennzeichnung = require('../../gemeinsam/kikennzeichnung') as typeof import('../../gemeinsam/kikennzeichnung');
+
 /** Was das Menue ueber den Beitrag wissen muss. */
 export interface OptionenBeitrag {
   id: string;
@@ -48,7 +50,7 @@ export const beitragLink = (id: string) => TeilenLinks.beitragLink(id);
  * Gegenstueck auf der Website: openBeitragOptionen in web/public/app.js.
  */
 export const BeitragOptionenSheet = ({ beitrag, onClose, onNotice }: Props) => {
-  const { ichId, keinInteresseMerken } = useDaten();
+  const { ichId, keinInteresseMerken, neuLaden } = useDaten();
   const { supabase } = useSupabase();
   const aktion = useAktionen(onNotice);
   /*
@@ -61,6 +63,11 @@ export const BeitragOptionenSheet = ({ beitrag, onClose, onNotice }: Props) => {
   // Kasten 17.3: zweiter Schritt „Zu Playlist hinzufügen".
   const [playlistSchritt, setPlaylistSchritt] = useState(false);
   const [darfSichern, setDarfSichern] = useState(false);
+  /*
+   * G15-5: Stand der KI-Kennzeichnung am eigenen Beitrag, frisch aus der
+   * Datenbank — die Listen der Aufrufer kennen ki_von nicht überall.
+   */
+  const [ki, setKi] = useState<{ an: boolean; von: 'autor' | 'moderation' | null } | null>(null);
 
   const eigener = beitrag?.userId === 'me' || beitrag?.userId === ichId;
 
@@ -72,8 +79,19 @@ export const BeitragOptionenSheet = ({ beitrag, onClose, onNotice }: Props) => {
   useEffect(() => {
     setMelden(false);
     setPlaylistSchritt(false);
+    setKi(null);
     if (!beitrag) return;
-    if (eigener) return setDarfSichern(true);
+    if (eigener) {
+      setDarfSichern(true);
+      if (!supabase) return;
+      let weg = false;
+      Aktion.kiKennzeichnungLesen(supabase, beitrag.id)
+        .then((stand) => !weg && setKi(stand))
+        .catch(() => !weg && setKi(null));
+      return () => {
+        weg = true;
+      };
+    }
     setDarfSichern(false);
     if (!supabase || !ichId) return;
     let abgebrochen = false;
@@ -106,6 +124,13 @@ export const BeitragOptionenSheet = ({ beitrag, onClose, onNotice }: Props) => {
         ...(eigener && !beitrag.live
           ? [{ key: 'playlist', label: 'Zu Playlist hinzufügen', icon: 'albums-outline' } as ActionSheetItem]
           : []),
+        /*
+         * G15-5: Herkunft berichtigen. Nur am eigenen Beitrag; ein Label der
+         * Moderation lässt sich nicht selbst entfernen (Schema 171).
+         */
+        ...(eigener && !beitrag.live && ki
+          ? [{ key: 'ki', label: KiKennzeichnung.optionText(ki.an), icon: 'sparkles-outline' } as ActionSheetItem]
+          : []),
         ...(eigener
           ? []
           : ([
@@ -118,6 +143,18 @@ export const BeitragOptionenSheet = ({ beitrag, onClose, onNotice }: Props) => {
     if (key === 'melden') return setMelden(true);
     if (key === 'playlist') return setPlaylistSchritt(true);
     onClose();
+
+    if (key === 'ki' && ki) {
+      if (ki.an && ki.von === 'moderation') return onNotice(KiKennzeichnung.VON_MODERATION);
+      if (!supabase) return onNotice('Bitte erneut anmelden.');
+      try {
+        const neu = await Aktion.kiKennzeichnungSetzen(supabase, beitrag.id, !ki.an);
+        await neuLaden();
+        return onNotice(neu ? 'Als KI-generiert gekennzeichnet' : 'KI-Kennzeichnung entfernt');
+      } catch (e: any) {
+        return onNotice(e?.message || 'Die Kennzeichnung ließ sich nicht ändern');
+      }
+    }
 
     if (key === 'link') {
       await Clipboard.setStringAsync(beitragLink(beitrag.id));

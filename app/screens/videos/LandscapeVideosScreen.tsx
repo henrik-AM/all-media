@@ -5,6 +5,7 @@ import { Druck } from '../../components/Druck';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Motiv } from '../../components/Motiv';
 import { Avatar } from '../../components/Avatar';
+import { KiLabel } from '../../components/KiLabel';
 import { StoryAvatar } from '../../components/StoryAvatar';
 import { EmptyState } from '../../components/EmptyState';
 import { FilterPillen } from '../../components/FilterPillen';
@@ -101,6 +102,7 @@ export const LandscapeVideosScreen = ({ onOpenClip, onNotice }: Props) => {
                       saehen alle gleich aus. */}
                   {art === 'live' && <Text style={[styles.art, styles.artLive]}>LIVE</Text>}
                   {art === '360' && <Text style={[styles.art, styles.art360]}>360°</Text>}
+                  {item.kiGeneriert && <KiLabel art="kachel" style={{ left: undefined, right: 8, top: 8 }} />}
                   {/*
                     Unten rechts steht die Laufzeit. Bei einem Livestream
                     gibt es keine — dort stand bis zum 03.09.2026 ebenfalls

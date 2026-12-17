@@ -16,6 +16,7 @@ import { Druck } from '../../components/Druck';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Avatar } from '../../components/Avatar';
+import { KiLabel } from '../../components/KiLabel';
 import { Motiv } from '../../components/Motiv';
 // Henrik 7.9.: Medien im Chat als Vorschau in echter Groesse, antippen fuehrt
 // ins Vollformat. Videoflaeche entscheidet an der Adresse selbst, ob ein
@@ -1239,6 +1240,8 @@ export const ChatDetailScreen = ({
                   fuellen="cover"
                   style={styles.geteiltBild}
                 />
+                {/* G15-5: KI-Label am geteilten Beitrag. */}
+                {item.geteilt.ki ? <KiLabel art="kachel" /> : null}
                 {item.geteilt.art === 'video' ? (
                   <View style={styles.geteiltVideoZeichen}>
                     <Ionicons

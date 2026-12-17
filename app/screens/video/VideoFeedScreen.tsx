@@ -23,6 +23,7 @@ import { Glocke } from '../../components/Glocke';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useReposts } from '../../contexts/RepostContext';
 import { Avatar } from '../../components/Avatar';
+import { KiLabel } from '../../components/KiLabel';
 import { StoryAvatar } from '../../components/StoryAvatar';
 import { CommentSheet } from '../../components/CommentSheet';
 import { BeitragOptionenSheet, OptionenBeitrag } from '../../components/BeitragOptionenSheet';
@@ -495,6 +496,8 @@ export const VideoFeedScreen = ({
               <Druck onPress={() => onOpenProfile(item.userId)}>
                 <Text style={styles.authorName}>{author?.name}</Text>
               </Druck>
+              {/* G15-5: KI-Label im Kurzformat. */}
+              {item.kiGeneriert && <KiLabel art="video" />}
             </View>
             {/* Am eigenen Video weder "Folgen" noch die Glocke - wie in Home
                 (Punkt 62). Im Kurzformat stand beides bis zum 24.09.2026 noch

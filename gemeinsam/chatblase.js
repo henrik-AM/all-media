@@ -220,6 +220,8 @@
       titel: titel,
       beschreibung: beschreibung,
       bild: post.thumbnail_url || post.media_url || undefined,
+      // G15-5 (Schema 171): KI-Label auch am geteilten Beitrag.
+      ki: post.ki_generiert === true,
     };
   }
 
@@ -244,6 +246,7 @@
     var was = g.kind === 'post' ? 'Geteilter Beitrag' : 'Geteiltes Video';
     var teile = [was];
     if (g.autor) teile.push('von ' + g.autor);
+    if (g.ki) teile.push('KI-generiert');
     if (g.titel) teile.push(g.titel);
     else if (g.beschreibung) teile.push(g.beschreibung);
     return teile.join(', ');

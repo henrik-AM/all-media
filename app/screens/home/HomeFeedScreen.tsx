@@ -5,6 +5,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Animated, FlatList, Image, Pressable, StyleSheet, View } from 'react-native';
 import { Text } from '../../components/AppText';
 import { Druck } from '../../components/Druck';
+import { KiLabel } from '../../components/KiLabel';
 import { Glocke } from '../../components/Glocke';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Avatar } from '../../components/Avatar';
@@ -308,6 +309,8 @@ export const HomeFeedScreen = ({
                 </Druck>
               )}
             </View>
+            {/* G15-5: KI-Label in der Vollansicht des Beitrags. */}
+            {item.kiGeneriert && <KiLabel art="zeile" style={{ marginTop: 3 }} />}
           </Druck>
           {/* Am eigenen Beitrag stehen weder "Folgen" noch die Glocke. Vorher
               konnte man sich selbst folgen und sich selbst benachrichtigen

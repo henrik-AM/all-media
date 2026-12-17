@@ -88,6 +88,7 @@ import { useDaten } from './contexts/DatenContext';
 import { Chat, Community, Contact, Message, MitteilungsBereich, MitteilungsZiel, Post, Story, Unterthema, Video } from './types';
 // UMD wie in ExplorerScreen: die Prüfläufe laden App-Code als blob:-Modul.
 const SoundStellen = require('../gemeinsam/soundstellen') as typeof import('../gemeinsam/soundstellen');
+const KiKennzeichnung = require('../gemeinsam/kikennzeichnung') as typeof import('../gemeinsam/kikennzeichnung');
 const StoryRegeln = require('../gemeinsam/story') as typeof import('../gemeinsam/story');
 const Spende = require('../gemeinsam/spende') as typeof import('../gemeinsam/spende');
 // Kasten 27: Chatliste mit dem frischen Stand zusammenlegen — gemeinsam mit der Website.
@@ -1926,10 +1927,23 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
           typ: 'auswahl',
           auswahl: ['Sofort', 'In einer Stunde', 'Heute Abend', 'Morgen früh'],
         },
+        /*
+         * G15-5 (Schema 171): Herkunft angeben. Wer KI-generierte oder mit KI
+         * veränderte Bilder/Videos veröffentlicht, kennzeichnet sie hier; das
+         * Label sehen alle in Vorschau, Vollansicht und geteiltem Beitrag.
+         * Berichtigen: Beitragsoptionen „KI-Kennzeichnung …“.
+         */
+        {
+          key: 'ki',
+          label: KiKennzeichnung.FRAGE,
+          typ: 'auswahl',
+          auswahl: [...KiKennzeichnung.AUSWAHL],
+        },
       ],
-      absenden: async ({ beschreibung, ort, music, soundAb: abText, zeitpunkt }) => {
+      absenden: async ({ beschreibung, ort, music, soundAb: abText, zeitpunkt, ki }) => {
         const spaeter = geplantAb(zeitpunkt);
         const soundAb = SoundStellen.abAus(abText, music);
+        const kiGeneriert = KiKennzeichnung.ausAuswahl(ki);
 
         if (spaeter) {
           /*
@@ -1947,14 +1961,15 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
             sekunden,
             art: istBild ? 'post' : quer ? 'clip' : 'reel',
             geplantAb: spaeter,
+            kiGeneriert,
           });
           if (!id) return 'Die Aufnahme ließ sich nicht speichern';
           setNotice(`Geplant für ${zeitpunktText(zeitpunkt)}`);
           return null;
         }
 
-        if (istBild) await profil.beitragAnlegen({ beschreibung, ort, mediaUri: uri, medien, music, soundAb });
-        else await profil.videoAnlegen({ beschreibung, ort, quer, mediaUri: uri, music, soundAb, sekunden });
+        if (istBild) await profil.beitragAnlegen({ beschreibung, ort, mediaUri: uri, medien, music, soundAb, kiGeneriert });
+        else await profil.videoAnlegen({ beschreibung, ort, quer, mediaUri: uri, music, soundAb, sekunden, kiGeneriert });
 
         // Gleich dorthin, wo das Neue jetzt steht.
         setArea('videos');

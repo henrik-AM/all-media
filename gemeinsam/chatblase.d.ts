@@ -51,6 +51,8 @@ export interface GeteilteKarte {
   titel?: string;
   beschreibung?: string;
   bild?: string;
+  /** G15-5: Beitrag ist als KI-generiert gekennzeichnet. */
+  ki?: boolean;
 }
 export interface GeteiltKonto {
   name: string;

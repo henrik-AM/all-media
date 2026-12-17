@@ -6,6 +6,7 @@ import { Druck } from '../../components/Druck';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Motiv } from '../../components/Motiv';
 import { EmptyState } from '../../components/EmptyState';
+import { KiLabel } from '../../components/KiLabel';
 import { Profilbanner } from '../../components/Profilbanner';
 import { useEinstellungen } from '../../contexts/EinstellungenContext';
 import { OwnProfileHead } from '../../components/OwnProfileHead';
@@ -515,6 +516,7 @@ export const VideoProfileScreen = ({ onSwitchArea, tab: tabVonAussen, onTab, onS
                   style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }}
                 />
                 {!!eintrag.medienAnzahl&&eintrag.medienAnzahl>1&&<Text style={{position:'absolute',top:6,right:6,color:'white',backgroundColor:'#0009',borderRadius:8,padding:5}}>1/{eintrag.medienAnzahl}</Text>}
+                {eintrag.kiGeneriert && <KiLabel art="kachel" />}
               </Druck>
             ))}
           </View>

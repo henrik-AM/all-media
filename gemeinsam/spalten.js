@@ -54,6 +54,8 @@ const BEITRAG_SPALTEN =
   // sound_id (Schema 67): „Feed steuern" lenkt auch nach Sound (Kasten 24,
   // gemeinsam/lenkung.js) — der Liedname in `music` allein ist nicht eindeutig.
   ' sound_id,' +
+  // G15-5 (Schema 171): KI-Label je Beitrag und wer es gesetzt hat.
+  ' ki_generiert, ki_von,' +
   ' post_likes(count), comments(count), shares(count)';
 
 /**
@@ -109,7 +111,7 @@ const NACHRICHT_SPALTEN =
   // oeffnen sein, nicht als graues Kaestchen mit Titel.
   // Nachtrag 11.10. (7.7): `user_id` — damit die Karte das echte Profilbild
   // des Kontos zeigt (vorher nur Initialen).
-  ' shared_post_id, posts(id, user_id, kind, title, description, media_url, thumbnail_url,' +
+  ' shared_post_id, posts(id, user_id, kind, title, description, media_url, thumbnail_url, ki_generiert,' +
   // Kasten 7 (28.09.): der Nutzername klein über der Karte.
   ' profiles!posts_user_id_fkey(name, handle)),' +
   ' place_id, places(id, name, adresse, koordinaten, x, y),' +

@@ -10,6 +10,7 @@ import { useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import { aktiveWiedergabe, wiedergabeModusSetzen } from '../../lib/tonModus';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar } from '../../components/Avatar';
+import { KiLabel } from '../../components/KiLabel';
 import { StoryAvatar } from '../../components/StoryAvatar';
 import { EmptyState } from '../../components/EmptyState';
 import { useFarbthema, colors, radius, sizes, spacing, themenStyles, typography } from '../../constants/design';
@@ -289,6 +290,7 @@ const ExplorerSeite = ({
                         onPress={() => onOpenEintrag('reel', v.id)}
                       >
                         <Motiv id={v.id} bild={v.standbild ?? v.mediaUri} icon="play-outline" iconSize={26} style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }} />
+                        {v.kiGeneriert && <KiLabel art="kachel" />}
                         <Text style={styles.reelText} numberOfLines={1}>
                           {alleNutzer[v.userId]?.name ?? ''}
                         </Text>
@@ -305,6 +307,7 @@ const ExplorerSeite = ({
                           .mp4 stand — dann kam ein leeres Bild statt eines
                           Standbilds. */}
                       <Motiv id={v.id} bild={v.standbild ?? v.mediaUri} icon="play-outline" iconSize={26} style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }} />
+                      {v.kiGeneriert && <KiLabel art="kachel" />}
                       <Text style={styles.reelText} numberOfLines={2}>
                         {v.description}
                       </Text>
@@ -322,6 +325,7 @@ const ExplorerSeite = ({
                   <Druck key={c.id} style={styles.clip} onPress={() => onOpenClip(c.id)}>
                     <View style={styles.clipBild}>
                       <Motiv id={c.id} bild={c.standbild ?? c.mediaUri} icon="tv-outline" iconSize={26} style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }} />
+                      {c.kiGeneriert && <KiLabel art="kachel" />}
                       <View style={styles.clipZeit}>
                         <Text style={styles.clipZeitText}>{c.duration}</Text>
                       </View>
