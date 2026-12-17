@@ -26809,14 +26809,19 @@ function openInstants(zielId) {
         };
         if (zielId) {
             feld.innerHTML = '<button class="item" id="instantMitteilungsziel">Diesen Instant einmal ansehen</button><button class="item" id="instantAlle">Alle Instants</button>';
-            feld.querySelector('#instantMitteilungsziel').addEventListener('click', async (e) => {
-                const knopf = e.currentTarget;
-                knopf.disabled = true;
+            const zielKnopf = feld.querySelector('#instantMitteilungsziel');
+            const alleKnopf = feld.querySelector('#instantAlle');
+            zielKnopf.addEventListener('click', async () => {
+                zielKnopf.disabled = true;
+                alleKnopf.disabled = true;
                 fehler.textContent = '';
                 await ansehen(zielId);
-                if (knopf.isConnected) knopf.disabled = false;
+                if (zielKnopf.isConnected) {
+                    zielKnopf.disabled = false;
+                    alleKnopf.disabled = false;
+                }
             });
-            feld.querySelector('#instantAlle').addEventListener('click', () => laden());
+            alleKnopf.addEventListener('click', () => laden());
         } else {
             void laden();
         }
