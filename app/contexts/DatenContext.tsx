@@ -371,9 +371,14 @@ export const DatenProvider = ({ children }: { children: React.ReactNode }) => {
     // Nach der Anmeldung kann eine Mitteilung vor dem Datenbestand eintreffen.
     // Warte auf die passenden Startdaten, bevor der einzelne Beitrag dazukommt.
     if (daten.ichId !== ichId) {
-      const start = ladeVorgang.current;
+      let start = ladeVorgang.current;
       if (start?.konto !== ichId) return null;
-      await start.antwort;
+      while (start?.konto === ichId) {
+        await start.antwort;
+        const naechster = ladeVorgang.current;
+        if (naechster === start) break;
+        start = naechster;
+      }
     }
     if (kontoRef.current !== ichId) return null;
     const { data: vor } = await supabase.auth.getSession();

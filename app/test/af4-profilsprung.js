@@ -31,6 +31,30 @@ function wert(datei,name,env,hook=false){const ast=ts.createSourceFile(datei,fs.
    assert.equal(daten.clips[0].id,id);
    assert.equal(Boolean(daten.clips[0].nurEinzeln),!vorhanden);
  });
+ await test('Mitteilung wartet auch auf eine zweite laufende Startladung',async()=>{
+   let ersteBereit,zweiteBereit,abrufe=0;
+   let daten={ichId:'Alt',posts:[],videos:[],clips:[]};
+   const erste=new Promise(r=>ersteBereit=r);
+   const zweite=new Promise(r=>zweiteBereit=r);
+   const ladeVorgang={current:{konto:'A',antwort:erste}};
+   const fn=wert('contexts/DatenContext.tsx','beitragNachladen',{
+     daten,ichId:'A',kontoRef:{current:'A'},ladeVorgang,
+     supabase:{auth:{getSession:async()=>({data:{session:{access_token:'tokenA'}}})}},
+     ladeBeitraege:async()=>{abrufe++;return {posts:[],videos:[],clips:[{id}]};},
+     setDaten:f=>daten=f(daten),
+   },true);
+   const p=fn(id);
+   ladeVorgang.current={konto:'A',antwort:zweite};
+   ersteBereit(daten);
+   await new Promise(setImmediate);
+   assert.equal(abrufe,0);
+   daten={ichId:'A',posts:[],videos:[],clips:[]};
+   ladeVorgang.current=null;
+   zweiteBereit(daten);
+   assert.equal(await p,'clip');
+   assert.equal(abrufe,1);
+   assert.equal(daten.clips[0].id,id);
+ });
  await test('Fehlgeschlagener Kontostart öffnet keinen leeren Beitrag',async()=>{
    const fn=wert('contexts/DatenContext.tsx','beitragNachladen',{
      daten:{ichId:'Alt',posts:[],videos:[],clips:[]},ichId:'A',

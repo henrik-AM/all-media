@@ -92,7 +92,13 @@ export function InstantsBereich({ sprung, onSprungFertig }: {
     const cam = useRef<CameraView>(null);
     const [groesse, setGroesse] = useState<string | null>(null);
     const laden = async () => { if (!supabase || !ichId)
-        return; setAnzahl(null); setAnzahlLaden(true); try {
+        return;
+        setPostfach([]);
+        setPostfachGeladen(false);
+        setMehrPostfach(false);
+        setAnzahl(null);
+        setAnzahlLaden(true);
+        try {
         const [p, e, z] = await Promise.all([D.postfach(supabase), D.eigene(supabase, ichId), D.empfaengerzahl(supabase)]);
         if (!Number.isInteger(z) || z < 0) throw new Error('Listengröße nicht verfügbar.');
         setPostfach(p || []);
