@@ -8,6 +8,25 @@ function web(api){const tree=ts.createSourceFile('app.js',quelle('web/public/app
 (async()=>{
  await test('App Instants zeigt vor Antwort keine erfundene Null',async()=>{const x=instants();const t=texte(x.h.render(()=>x.ex.InstantsBereich({})));assert.ok(!t.includes('bearbeiten · 0'));assert.ok(!t.includes('Liste · 0'));assert.ok(t.includes('Wird geladen'));x.h.stop();});
  await test('App Instants zeigt nach Fehler unbekannt und sperrt die Kamera',async()=>{const x=instants({empfaengerzahl:async()=>{throw Error('Offline');}});let tree=x.h.render(()=>x.ex.InstantsBereich({}));finde(tree,t=>t.props.accessibilityLabel==='Instants öffnen').props.onPress();await tick();tree=x.h.render(()=>x.ex.InstantsBereich({}));assert.match(texte(tree),/An deine Liste · derzeit nicht verfügbar/);assert.equal(finde(tree,t=>t.type==='Druck'&&texte(t)==='Instant aufnehmen').props.disabled,true);x.h.stop();});
+ await test('App zeigt beim erneuten Laden und nach Fehler keine alte Instant-Zeile',async()=>{
+   let versuch=0,fehler;
+   const x=instants({postfach:async()=>{
+     if(++versuch===1)return [{id:'alt',name:'Alter Absender'}];
+     return new Promise((_r,j)=>fehler=j);
+   }});
+   const render=()=>x.h.render(()=>x.ex.InstantsBereich({}));
+   const oeffnen=()=>finde(render(),t=>t.props.accessibilityLabel==='Instants öffnen').props.onPress();
+   oeffnen();
+   await tick();
+   assert.match(texte(render()),/Alter Absender/);
+   oeffnen();
+   assert.ok(!texte(render()).includes('Alter Absender'));
+   fehler(Error('Offline'));
+   await tick();
+   assert.match(texte(render()),/Instants konnten nicht geladen werden/);
+   assert.ok(!texte(render()).includes('Alter Absender'));
+   x.h.stop();
+ });
  await test('App Enge Freunde vor Laden und nach Fehler ohne feste Null',async()=>{const x=instants({freunde:async()=>{throw Error('Offline');}});const render=()=>x.h.render(()=>x.ex.EngeFreundeSheet({visible:true,onClose(){}}));assert.ok(!texte(render()).includes('0 Personen'));await x.h.flush();await warten();assert.match(texte(render()),/privat · derzeit nicht verfügbar/);x.h.stop();});
  await test('App Enge Freunde zeigt bestätigte leere Liste als echte Null',async()=>{const x=instants({freunde:async()=>({freunde:[],vorschlaege:[]})});const render=()=>x.h.render(()=>x.ex.EngeFreundeSheet({visible:true,onClose(){}}));render();await x.h.flush();await warten();assert.match(texte(render()),/0 Personen/);x.h.stop();});
  await test('Website Enge Freunde zeigt während Antwort Laden und nach Fehler unbekannt',async()=>{let fehler;const f=web(()=>new Promise((_r,j)=>fehler=j));assert.match(f['#efZahl'].textContent,/Wird geladen/);fehler(Error('Offline'));await tick();assert.equal(f['#efZahl'].textContent,'derzeit nicht verfügbar');});
