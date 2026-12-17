@@ -370,8 +370,11 @@ export const DatenProvider = ({ children }: { children: React.ReactNode }) => {
 
     // Nach der Anmeldung kann eine Mitteilung vor dem Datenbestand eintreffen.
     // Warte auf die passenden Startdaten, bevor der einzelne Beitrag dazukommt.
-    const start = ladeVorgang.current;
-    if (daten.ichId !== ichId && start?.konto === ichId) await start.antwort;
+    if (daten.ichId !== ichId) {
+      const start = ladeVorgang.current;
+      if (start?.konto !== ichId) return null;
+      await start.antwort;
+    }
     if (kontoRef.current !== ichId) return null;
     const { data: vor } = await supabase.auth.getSession();
     const token = vor.session?.access_token;
@@ -379,7 +382,7 @@ export const DatenProvider = ({ children }: { children: React.ReactNode }) => {
     const { data: nach } = await supabase.auth.getSession();
     if (kontoRef.current !== ichId || !token || nach.session?.access_token !== token) return null;
     const art = artIn(teil);
-    if (art && !imBestand) setDaten((d) => d.ichId !== ichId ? d : {
+    if (art && !imBestand) setDaten((d) => d.ichId !== ichId || artIn(d) ? d : {
       ...d,
       posts: [...d.posts.filter((p) => p.id !== id), ...teil.posts.map((p) => ({ ...p, nurEinzeln: true }))],
       videos: [...d.videos.filter((p) => p.id !== id), ...teil.videos.map((p) => ({ ...p, nurEinzeln: true }))],

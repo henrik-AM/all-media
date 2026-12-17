@@ -209,19 +209,26 @@ export function InstantsBereich({ sprung, onSprungFertig }: {
         return; konsumiert.current.add(bild.id); try {
         if (!await D.oeffnen(supabase, bild.id))
             throw new Error();
-        await laden();
+        if (mitteilungsziel) await standLaden();
+        else await laden();
     }
     catch {
         setBild(null);
         setFehler('Instant konnte nicht als geöffnet bestätigt werden.');
     } };
+    const bildSchliessen = () => {
+        setBild(null);
+        if (!mitteilungsziel) return;
+        setMitteilungsziel(null);
+        void laden();
+    };
     return <View style={{ paddingHorizontal: 16, paddingVertical: 6 }}>
   <Druck style={styles.knopf} onPress={() => { setOffen(true); void laden(); }} accessibilityLabel="Instants öffnen"><Text style={{ color: colors.text }}>Instants · {ungeoeffnet === null ? 'derzeit nicht verfügbar' : `${ungeoeffnet} ungeöffnet`}</Text></Druck>
   <SheetRahmen visible={offen} title="Instants" onClose={schliessen} hoch>
    <ScrollView contentContainerStyle={{ padding: 16 }} keyboardShouldPersistTaps="handled">
     <Text style={{ color: colors.text }}>{I.HINWEIS}</Text>
     {!!fehler && <Text accessibilityRole="alert" style={{ color: colors.danger }}>{fehler}</Text>}
-    {bild ? <><Image source={{ uri: bild.uri }} style={{ height: 420, width: '100%' }} resizeMode="contain" onLoad={() => void gesehen()} onError={() => { setBild(null); setFehler('Das Foto konnte nicht geladen werden.'); }}/><Text style={{ color: colors.text }}>{bild.text}</Text><Druck style={styles.knopf} onPress={() => { setBild(null); setMitteilungsziel(null); }}><Text style={{ color: colors.text }}>Bild schließen</Text></Druck></> : mitteilungsziel ? <>
+    {bild ? <><Image source={{ uri: bild.uri }} style={{ height: 420, width: '100%' }} resizeMode="contain" onLoad={() => void gesehen()} onError={() => { setBild(null); setFehler('Das Foto konnte nicht geladen werden.'); }}/><Text style={{ color: colors.text }}>{bild.text}</Text><Druck style={styles.knopf} onPress={bildSchliessen}><Text style={{ color: colors.text }}>Bild schließen</Text></Druck></> : mitteilungsziel ? <>
      <Druck style={styles.knopf} disabled={busy} onPress={() => void ansehen(mitteilungsziel)}>
       <Text style={{ color: colors.text }}>Diesen Instant einmal ansehen</Text>
      </Druck>

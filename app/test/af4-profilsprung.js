@@ -9,7 +9,9 @@ function wert(datei,name,env,hook=false){const ast=ts.createSourceFile(datei,fs.
  await test('Unsichtbarer/gelöschter Beitrag öffnet kein leeres Ziel',async()=>{let meldung;const fn=wert('App.tsx','kachelOeffnen',{daten:{beitragNachladen:async()=>null},setNotice:t=>meldung=t,eintragOeffnen(){throw Error('Darf nicht öffnen');}});await fn({id});assert.match(meldung,/nicht verfügbar/);});
  await test('Nachladefehler steht sichtbar im Hinweis',async()=>{let meldung;const fn=wert('App.tsx','kachelOeffnen',{daten:{beitragNachladen:async()=>{throw Error('Netz');}},setNotice:t=>meldung=t,eintragOeffnen(){throw Error('Darf nicht öffnen');}});await fn({id});assert.match(meldung,/nicht geladen/);});
  for(const wechsel of [false,true])await test(`Nachladeantwort ${wechsel?'nach Kontowechsel verworfen':'einmal in richtigen Feed übernommen'}`,async()=>{let ende,geladen=0;const ref={current:'A'};let daten={ichId:'A',posts:[{id:'alt'}],videos:[],clips:[]};const fn=wert('contexts/DatenContext.tsx','beitragNachladen',{daten,ichId:'A',kontoRef:ref,supabase:{auth:{getSession:async()=>({data:{session:{access_token:ref.current}}})}},ladeBeitraege:async(_c,_u,filter)=>{geladen++;assert.equal(filter,id);return new Promise(r=>ende=r);},setDaten:f=>daten=f(daten)},true);const p=fn(id);await new Promise(setImmediate);if(wechsel)ref.current='B';ende({posts:[{id}],videos:[],clips:[]});assert.equal(await p,wechsel?null:'post');assert.equal(geladen,1);assert.equal(daten.posts.length,wechsel?1:2);});
- await test('Mitteilung während der Initialisierung wartet auf die eigenen Daten',async()=>{
+ for (const vorhanden of [false,true]) await test(vorhanden
+ ? 'Mitteilung beim Kontostart behält einen regulären Beitrag im Feed'
+ : 'Mitteilung während der Initialisierung wartet auf die eigenen Daten',async()=>{
    let bereit,abrufe=0;
    let daten={ichId:'Alt',posts:[{id}],videos:[],clips:[]};
    const antwort=new Promise(r=>bereit=r);
@@ -22,11 +24,19 @@ function wert(datei,name,env,hook=false){const ast=ts.createSourceFile(datei,fs.
    const p=fn(id);
    await new Promise(setImmediate);
    assert.equal(abrufe,0);
-   daten={ichId:'A',posts:[],videos:[],clips:[]};
+   daten={ichId:'A',posts:[],videos:[],clips:vorhanden?[{id}]:[]};
    bereit(daten);
    assert.equal(await p,'clip');
    assert.equal(abrufe,1);
    assert.equal(daten.clips[0].id,id);
+   assert.equal(Boolean(daten.clips[0].nurEinzeln),!vorhanden);
+ });
+ await test('Fehlgeschlagener Kontostart öffnet keinen leeren Beitrag',async()=>{
+   const fn=wert('contexts/DatenContext.tsx','beitragNachladen',{
+     daten:{ichId:'Alt',posts:[],videos:[],clips:[]},ichId:'A',
+     kontoRef:{current:'A'},ladeVorgang:{current:null},supabase:{},
+   },true);
+   assert.equal(await fn(id),null);
  });
  await test('Einzelnachladen filtert ID vor DB-Abruf und begrenzt auf eine Zeile',async()=>{const code=ts.transpileModule(fs.readFileSync(path.join(__dirname,'../lib/daten.ts'),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText;const ex={};vm.runInNewContext(code,{exports:ex,module:{exports:ex},require:name=>name.includes('gemeinsam/')?require(name):name==='./medien'?{signiereMedien:async(_c,d)=>d}:{},console});const schritte=[];const q={select(){return this;},or(){return this;},order(){return this;},limit(n){schritte.push(['limit',n]);return this;},eq(k,v){schritte.push([k,v]);return this;},then(ok,bad){schritte.push(['abruf']);return Promise.resolve({data:[]}).then(ok,bad);}};const r=await ex.ladeBeitraege({from:()=>q},'A',id);assert.equal(r.posts.length,0);assert.equal(JSON.stringify(schritte),JSON.stringify([['limit',1],['id',id],['abruf']]));});
  console.log(`${n}/${n} Prüfungen bestanden`);
