@@ -1,0 +1,186 @@
+-- =====================================================================
+-- SUPABASE_SCHEMA_171_ki_kennzeichnung.sql — 17.12.2026
+--
+-- Kasten G15-5 (Generelles Feedback 15.12., Ideen ID-1312-11/12):
+--   „AI-Inhalte müssen klar gekennzeichnet werden.“
+--   „Konten, auf denen regelmäßig KI-generierter Inhalt gepostet wird,
+--    müssen mit einem KI-Label gekennzeichnet sein.“
+-- Vault: 02 Projekte/All Media/Feedback/G15-5 – KI-Kennzeichnung.md
+--
+-- 1. Beitragslabel
+--    posts.ki_generiert  — der Beitrag ist ganz oder teilweise KI-generiert
+--    posts.ki_von        — wer das Label gesetzt hat: 'autor' | 'moderation'
+--    Herkunft: Die Autorin/der Autor gibt es beim Veröffentlichen an
+--    (Pflichtauswahl Ja/Nein) und kann es danach in den Beitragsoptionen
+--    selbst berichtigen. Ein falsch fehlendes Label melden andere über
+--    „Falsche Informationen“; die Moderation setzt es dann über
+--    ki_kennzeichnung_moderieren(). Ein von der Moderation gesetztes Label
+--    kann die Autorin/der Autor NICHT selbst entfernen (Auslöser unten).
+--    ki_von setzt nie der Client: der Auslöser leitet es ab.
+--
+-- 2. Kontolabel (Henrik, 17.12.2026, Handy-Antwort „ja“)
+--    Ein Konto trägt das Label „KI-Konto“, solange es in den letzten
+--    30 Tagen mindestens 3 veröffentlichte, nicht ausgeblendete Beiträge mit
+--    KI-Label hat. Fällt die Zahl unter 3 (Beitrag älter als 30 Tage,
+--    gelöscht, Label berichtigt, von der Moderation entfernt), fällt das
+--    Kontolabel weg. Nichts davon wird gespeichert, es wird jedes Mal neu
+--    gezählt: ki_konten(ids) liefert die IDs mit Label.
+--    Geplante, noch nicht veröffentlichte Beiträge zählen erst ab
+--    publish_at.
+--
+-- Rechte: neue Funktionen nur für authenticated (EXECUTE geht sonst an
+-- PUBLIC). Keine neue Tabelle → kein nur_freigegebene. Die neuen Spalten
+-- liegen in posts; dort gibt es keine Spalten-Grants (Schema 95: Schutz per
+-- Auslöser), deshalb schützt ki_kennzeichnung_schuetzen() ki_von.
+-- Nach 170 einspielen (kein Bezug).
+-- =====================================================================
+
+alter table public.posts add column if not exists ki_generiert boolean not null default false;
+alter table public.posts add column if not exists ki_von text;
+
+alter table public.posts drop constraint if exists posts_ki_von_check;
+alter table public.posts add constraint posts_ki_von_check
+  check ((ki_generiert and ki_von in ('autor', 'moderation')) or (not ki_generiert and ki_von is null));
+
+-- Teilindex für die Kontozählung: nur gekennzeichnete Beiträge.
+create index if not exists posts_ki_konto_idx
+  on public.posts (user_id, created_at) where ki_generiert;
+
+
+-- ---------------------------------------------------------------------
+-- Auslöser: Client setzt nur ki_generiert, ki_von leitet die DB ab.
+-- Ein Moderationslabel bleibt gegen die Autorin/den Autor bestehen.
+-- ---------------------------------------------------------------------
+
+create or replace function public.ki_kennzeichnung_schuetzen()
+returns trigger
+language plpgsql
+set search_path = public
+as $$
+begin
+  -- Definer-Funktionen (Moderation, Zurücksetzen) laufen nicht als
+  -- authenticated und setzen ki_von selbst.
+  if current_user <> 'authenticated' then
+    return new;
+  end if;
+  new.ki_generiert := coalesce(new.ki_generiert, false);
+  if tg_op = 'INSERT' then
+    new.ki_von := case when new.ki_generiert then 'autor' end;
+    return new;
+  end if;
+  if new.ki_generiert is not distinct from old.ki_generiert then
+    new.ki_von := old.ki_von;
+    return new;
+  end if;
+  if old.ki_von = 'moderation' then
+    raise exception 'Die KI-Kennzeichnung hat die Moderation gesetzt. Du kannst sie nicht selbst entfernen.'
+      using errcode = '42501';
+  end if;
+  new.ki_von := case when new.ki_generiert then 'autor' end;
+  return new;
+end;
+$$;
+revoke execute on function public.ki_kennzeichnung_schuetzen() from public, anon;
+grant execute on function public.ki_kennzeichnung_schuetzen() to authenticated;
+
+drop trigger if exists ki_kennzeichnung_schuetzen on public.posts;
+create trigger ki_kennzeichnung_schuetzen
+  before insert or update of ki_generiert, ki_von on public.posts
+  for each row execute function public.ki_kennzeichnung_schuetzen();
+
+
+-- ---------------------------------------------------------------------
+-- Berichtigen durch die Autorin/den Autor. Eigene Funktion statt freiem
+-- UPDATE, damit App und Website dieselbe Antwort bekommen (abgelehntes
+-- UPDATE meldet sonst still 0 Zeilen).
+-- ---------------------------------------------------------------------
+
+create or replace function public.ki_kennzeichnung_setzen(p_beitrag uuid, p_ki boolean)
+returns boolean
+language plpgsql
+security invoker
+set search_path = public
+as $$
+declare
+  n int;
+begin
+  if auth.uid() is null then
+    raise exception 'Nicht angemeldet' using errcode = '42501';
+  end if;
+  update public.posts
+     set ki_generiert = coalesce(p_ki, false)
+   where id = p_beitrag and user_id = auth.uid();
+  get diagnostics n = row_count;
+  if n = 0 then
+    raise exception 'Nur eigene Beiträge lassen sich kennzeichnen' using errcode = '42501';
+  end if;
+  return coalesce(p_ki, false);
+end;
+$$;
+revoke execute on function public.ki_kennzeichnung_setzen(uuid, boolean) from public, anon;
+grant execute on function public.ki_kennzeichnung_setzen(uuid, boolean) to authenticated;
+
+
+-- ---------------------------------------------------------------------
+-- Berichtigen durch die Moderation (Meldung „Falsche Informationen“ oder
+-- Widerspruch der Autorin/des Autors). Setzt oder entfernt das Label für
+-- fremde Beiträge; ein gesetztes Label kann die Autorin/der Autor danach
+-- nicht entfernen. Entfernen setzt ki_von zurück, dann darf die
+-- Autorin/der Autor wieder selbst entscheiden.
+-- ---------------------------------------------------------------------
+
+create or replace function public.ki_kennzeichnung_moderieren(p_beitrag uuid, p_ki boolean)
+returns boolean
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  n int;
+begin
+  if not public.ist_moderator() then
+    raise exception 'Nur für die Moderation' using errcode = '42501';
+  end if;
+  update public.posts
+     set ki_generiert = coalesce(p_ki, false),
+         ki_von = case when coalesce(p_ki, false) then 'moderation' end
+   where id = p_beitrag;
+  get diagnostics n = row_count;
+  if n = 0 then
+    raise exception 'Beitrag nicht gefunden' using errcode = 'P0002';
+  end if;
+  return coalesce(p_ki, false);
+end;
+$$;
+revoke execute on function public.ki_kennzeichnung_moderieren(uuid, boolean) from public, anon;
+grant execute on function public.ki_kennzeichnung_moderieren(uuid, boolean) to authenticated;
+
+
+-- ---------------------------------------------------------------------
+-- Kontolabel: welche der übergebenen Konten haben in den letzten 30 Tagen
+-- mindestens 3 veröffentlichte, nicht ausgeblendete KI-Beiträge?
+-- security definer, weil private Profile ihre Beiträge vor Fremden
+-- verbergen — das Label selbst ist aber öffentlich wie der Profilkopf.
+-- Gibt nur IDs zurück, keine Zahl und keinen Beitrag. Höchstens 500 IDs.
+-- ---------------------------------------------------------------------
+
+create or replace function public.ki_konten(p_ids uuid[])
+returns setof uuid
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select p.user_id
+    from public.posts p
+   where auth.uid() is not null
+     and p.user_id = any (p_ids[1:500])
+     and p.ki_generiert
+     and p.moderiert_am is null
+     and coalesce(p.publish_at, p.created_at) <= now()
+     and coalesce(p.publish_at, p.created_at) > now() - interval '30 days'
+   group by p.user_id
+  having count(*) >= 3;
+$$;
+revoke execute on function public.ki_konten(uuid[]) from public, anon;
+grant execute on function public.ki_konten(uuid[]) to authenticated;
