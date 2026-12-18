@@ -2180,8 +2180,13 @@ export async function storyAnlegen(
     overlays?: any;
     /** Kasten 11.6: markierte Personen (Kennungen). */
     markiert?: string[];
-    /** G15-5: Story aus einem KI-gekennzeichneten Beitrag übernimmt das Label. */
+    /** G15-5: eigene Angabe (nur ohne Ursprungsbeitrag). */
     kiGeneriert?: boolean;
+    /**
+     * G15-5 (Gegenprüfung R2/2): Ursprungsbeitrag. Die Datenbank leitet das
+     * KI-Label daraus ab und zieht spätere Berichtigungen nach (Schema 171).
+     */
+    kiBeitrag?: string;
   } = {}
 ): Promise<string> {
   const inVideos = Boolean(felder.inVideos);
@@ -2198,6 +2203,7 @@ export async function storyAnlegen(
     overlays: overlays && StoryRegeln.hatOverlays(overlays) ? overlays : null,
   };
   if (felder.kiGeneriert) zeile.ki_generiert = true;
+  if (felder.kiBeitrag) zeile.ki_beitrag = felder.kiBeitrag;
 
   let { data, error } = await client.from('stories').insert(zeile).select('id').single();
   if (error && schemaFehlt(error)) {
@@ -2259,8 +2265,9 @@ export async function beitragInStory(client: SupabaseClient, ichId: string, beit
     mediaUrl: beitrag.media_url,
     mediaTyp: video ? 'video' : 'image',
     inVideos: true,
-    // G15-5 (Gegenprüfung R1/8): das KI-Label geht mit in die Story.
-    kiGeneriert: beitrag.ki_generiert === true,
+    // G15-5 (R1/8, R2/2): die Story verweist auf den Beitrag; das KI-Label
+    // leitet die Datenbank daraus ab und hält es aktuell.
+    kiBeitrag: beitragId,
   });
 }
 

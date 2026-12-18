@@ -181,10 +181,12 @@ grant execute on function public.ki_kennzeichnung_moderieren(uuid, boolean) to a
 -- Leseregeln verbergen; wer die Beiträge nicht sehen darf, sieht auch das
 -- Kontolabel nicht.
 --
--- Zeitfenster (R1/3): publish_at ist vom Autor änderbar. Gezählt wird der
--- spätere von created_at (fest, Schema 95) und publish_at — ein Beitrag
--- lässt sich so nicht durch ein zurückdatiertes publish_at aus dem Fenster
--- schieben.
+-- Zeitfenster (R1/3, R2/3): gezählt wird nach created_at — die Spalte ist
+-- fest (Schema 95) und vom Autor nicht änderbar. publish_at entscheidet nur,
+-- OB ein Beitrag schon veröffentlicht ist, nicht WANN er aus dem Fenster
+-- fällt; so lässt sich das Fenster weder zurück- noch vordatieren. Ein
+-- geplanter Beitrag fällt damit ab seiner Anlage gerechnet heraus (höchstens
+-- wenige Tage früher) — bewusst zugunsten der Festigkeit.
 -- Gibt nur IDs zurück. Höchstens 500 IDs.
 -- ---------------------------------------------------------------------
 
@@ -202,7 +204,7 @@ as $$
      and p.ki_generiert
      and p.moderiert_am is null
      and coalesce(p.publish_at, p.created_at) <= now()
-     and greatest(p.created_at, coalesce(p.publish_at, p.created_at)) > now() - interval '30 days'
+     and p.created_at > now() - interval '30 days'
    group by p.user_id
   having count(*) >= 3;
 $$;
@@ -211,9 +213,71 @@ grant execute on function public.ki_konten(uuid[]) to authenticated;
 
 
 -- ---------------------------------------------------------------------
--- Story aus einem Beitrag (Gegenprüfung R1/8): „Zu Story hinzufügen“
--- übernimmt das KI-Label des Beitrags. stories.ki_generiert setzt der
--- Client beim Anlegen; der Betrachter zeigt es.
+-- Story aus einem Beitrag (Gegenprüfung R1/8, R2/1, R2/2): „Zu Story
+-- hinzufügen“ trägt das KI-Label des Beitrags. Die Story merkt sich den
+-- Ursprungsbeitrag (ki_beitrag); das Label wird IMMER aus ihm abgeleitet —
+-- beim Anlegen, bei jeder Änderung der Story und wenn sich das Label des
+-- Beitrags ändert (Berichtigung, Moderation). Die Eigentümerin/der Eigentümer
+-- kann es an einer solchen Story nicht selbst setzen oder entfernen.
+-- Ohne Ursprungsbeitrag (eigene Aufnahme) bleibt der eigene Wert.
+-- NULL (z. B. Wiederherstellung aus einer Sicherung vor Schema 171, Schema
+-- 102 jsonb_populate_record) wird false.
 -- ---------------------------------------------------------------------
 
 alter table public.stories add column if not exists ki_generiert boolean not null default false;
+-- Bewusst ohne Fremdschlüssel: 23503 würde die Existenz fremder
+-- Beitrags-IDs verraten (Schema 124). Der Auslöser prüft die Lesbarkeit.
+alter table public.stories add column if not exists ki_beitrag uuid;
+create index if not exists stories_ki_beitrag_idx on public.stories (ki_beitrag) where ki_beitrag is not null;
+
+create or replace function public.story_ki_ableiten()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  -- Nur einen Beitrag, den die Person lesen darf (sonst wäre die Story ein
+  -- Orakel für das KI-Label fremder, unsichtbarer Beiträge). Geprüft beim
+  -- Anlegen und wenn sich der Bezug ändert — nicht beim Nachziehen.
+  if new.ki_beitrag is not null
+     and (tg_op = 'INSERT' or new.ki_beitrag is distinct from old.ki_beitrag)
+     and not public.beitrag_lesbar(new.ki_beitrag) then
+    new.ki_beitrag := null;
+  end if;
+  if new.ki_beitrag is not null then
+    new.ki_generiert := coalesce((select p.ki_generiert from public.posts p where p.id = new.ki_beitrag), false);
+  else
+    new.ki_generiert := coalesce(new.ki_generiert, false);
+  end if;
+  return new;
+end;
+$$;
+revoke execute on function public.story_ki_ableiten() from public, anon, authenticated;
+
+drop trigger if exists story_ki_ableiten on public.stories;
+create trigger story_ki_ableiten
+  before insert or update on public.stories
+  for each row execute function public.story_ki_ableiten();
+
+create or replace function public.story_ki_nachziehen()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  update public.stories s
+     set ki_generiert = new.ki_generiert
+   where s.ki_beitrag = new.id
+     and s.ki_generiert is distinct from new.ki_generiert;
+  return null;
+end;
+$$;
+revoke execute on function public.story_ki_nachziehen() from public, anon, authenticated;
+
+drop trigger if exists story_ki_nachziehen on public.posts;
+create trigger story_ki_nachziehen
+  after update of ki_generiert on public.posts
+  for each row when (old.ki_generiert is distinct from new.ki_generiert)
+  execute function public.story_ki_nachziehen();

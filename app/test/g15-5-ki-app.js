@@ -35,7 +35,7 @@ const T_VGL = `G15-5 Vergleich ${stempel}`;
 const angelegt = [];
 const nachrichten = [];
 let pruefungen = 0;
-const gesamt = 29;
+const gesamt = 33;
 
 async function pruefe(name, fn) {
   await fn();
@@ -104,6 +104,12 @@ function sql(befehl) {
   const { execFileSync } = require('node:child_process');
   const dbName = execFileSync('docker', ['ps', '--format', '{{.Names}}']).toString().split('\n').find((n) => n.startsWith('supabase_db_'));
   execFileSync('docker', ['exec', dbName, 'psql', '-U', 'postgres', '-v', 'ON_ERROR_STOP=1', '-qc', befehl]);
+}
+
+function sqlWert(befehl) {
+  const { execFileSync } = require('node:child_process');
+  const dbName = execFileSync('docker', ['ps', '--format', '{{.Names}}']).toString().split('\n').find((n) => n.startsWith('supabase_db_'));
+  return execFileSync('docker', ['exec', dbName, 'psql', '-U', 'postgres', '-tAqc', befehl]).toString().trim();
 }
 
 async function storyAnsehen(p) {
@@ -379,7 +385,10 @@ async function main() {
     // 5.1 Moderationslabel: lokal als Moderation gesetzt (Definer-Weg in der
     // Probe 171 geprüft); A sieht den Hinweis statt Entfernen.
     // R1/5: B wird LOKAL Moderator und setzt das Label über die Oberfläche.
+    // R2/6: Ausgangszustand merken und genau ihn wiederherstellen.
+    globalThis.__vorher = sqlWert(`select (exists(select 1 from public.moderatoren where user_id='${k.partnerId}'))::text||'|'||coalesce((select geburtsdatum::text from public.profiles where id='${k.partnerId}'),'')`);
     sql(`insert into public.moderatoren(user_id) values('${k.partnerId}') on conflict do nothing;` +
+
       // ist_moderator() verlangt ein bekanntes Alter ab 18; lokal ist keins hinterlegt.
       `update public.profiles set geburtsdatum='1990-01-01' where id='${k.partnerId}' and geburtsdatum is null;`);
     globalThis.__modAn = true;
@@ -438,6 +447,53 @@ async function main() {
       assert.ok((await sichtbar(pa.getByTestId('ki-label'))) >= 1));
     await pa.keyboard.press('Escape').catch(() => {});
 
+    // R2/2: Berichtigung am Beitrag zieht in die Story nach.
+    await A.rpc('ki_kennzeichnung_setzen', { p_beitrag: ki.id, p_ki: false });
+    const [stNach] = await lesen(A.from('stories').select('ki_generiert').eq('id', storys[0].id));
+    await pruefe('5.1 Berichtigung am Beitrag gilt auch für die Story', () => assert.equal(stNach.ki_generiert, false));
+
+    // R2/4: Moderation bestätigt ein Autorenlabel; danach kann A es nicht entfernen.
+    await A.rpc('ki_kennzeichnung_setzen', { p_beitrag: ki.id, p_ki: true });
+    await fremdesProfil(pb);
+    await pb.getByTestId('ki-label-kachel').first().locator('..').click();
+    await pb.getByText(T_KI, { exact: false }).first().waitFor();
+    await pb.getByText(T_KI, { exact: false }).first().scrollIntoViewIfNeeded();
+    await (await knopfAn(pb, T_KI, 'Mehr')).click();
+    await pb.getByText('Moderation: KI-Label bestätigen', { exact: true }).click();
+    await pb.getByText('KI-Label gesetzt (Moderation)', { exact: true }).waitFor();
+    const [best] = await lesen(A.from('posts').select('ki_generiert, ki_von').eq('id', ki.id));
+    const wegA = await A.rpc('ki_kennzeichnung_setzen', { p_beitrag: ki.id, p_ki: false });
+    await pruefe('5.1 Moderation bestätigt Autorenlabel; Autor kann es danach nicht entfernen', () => {
+      assert.deepEqual([best.ki_generiert, best.ki_von], [true, 'moderation']);
+      assert.match(wegA.error?.message || '', /Moderation/);
+    });
+
+    // R2/5: Ortsfoto fragt sichtbar nach der Herkunft; Schließen veröffentlicht nichts.
+    const ortsfoto = async (wahl) => {
+      await pa.reload({ waitUntil: 'load' });
+      await pa.getByText('Videos', { exact: true }).waitFor({ timeout: 60000 });
+      await pa.getByText('Videos', { exact: true }).click();
+      await pa.getByLabel('Suche', { exact: true }).click();
+      await pa.getByPlaceholder('Suche nach Videos, Musik, Profilen, #Hashtags').fill('Zugspitze');
+      await pa.getByText('Zugspitze', { exact: true }).first().click();
+      await pa.waitForTimeout(1500);
+      await pa.getByText('Zugspitze', { exact: true }).first().click();
+      await pa.getByLabel('Foto hinzufügen', { exact: true }).click();
+      const [fc] = await Promise.all([pa.waitForEvent('filechooser'), pa.getByLabel('Aus der Galerie wählen', { exact: true }).click()]);
+      await fc.setFiles(BILD);
+      await pa.getByText('Mit KI erstellt oder verändert?', { exact: true }).waitFor();
+      await bild(pa, `12-a-ortsfoto-frage-${wahl}`);
+      if (wahl === 'abbrechen') await pa.keyboard.press('Escape');
+      else await pa.getByText(wahl === 'ja' ? 'Ja, als KI-generiert kennzeichnen' : 'Nein', { exact: true }).click();
+      await pa.waitForTimeout(6000);
+      return lesen(A.from('posts').select('id, ki_generiert').eq('user_id', a).eq('description', 'Aufnahme an diesem Ort').gte('created_at', new Date(Date.now() - 60000).toISOString()));
+    };
+    const oAb = await ortsfoto('abbrechen');
+    await pruefe('5.1 Ortsfoto: Schließen ohne Wahl veröffentlicht nichts', () => assert.equal(oAb.length, 0));
+    const oJa = await ortsfoto('ja');
+    for (const o of oJa) angelegt.push(o.id);
+    await pruefe('5.1 Ortsfoto: „Ja“ speichert mit KI-Label', () => assert.ok(oJa.length === 1 && oJa[0].ki_generiert === true, JSON.stringify(oJa)));
+
     // Melden: Kategorie nennt nicht gekennzeichnete KI-Inhalte.
     await pruefe('5.1 Meldegrund „Falsche Informationen“ nennt KI ohne Kennzeichnung', () => {
       const M = require('../../gemeinsam/meldung');
@@ -456,9 +512,10 @@ async function main() {
   } finally {
     if (nachrichten.length) await A.from('community_channel_messages').delete().in('id', nachrichten);
     if (globalThis.__storys?.length) await A.from('stories').delete().in('id', globalThis.__storys);
-    if (globalThis.__modAn) {
-      sql(`delete from public.moderatoren where user_id='${k.partnerId}';` +
-        `update public.profiles set geburtsdatum=null where id='${k.partnerId}' and geburtsdatum='1990-01-01';`);
+    if (globalThis.__modAn && globalThis.__vorher) {
+      const [warMod, geb] = globalThis.__vorher.split('|');
+      if (warMod !== 'true') sql(`delete from public.moderatoren where user_id='${k.partnerId}'`);
+      if (!geb) sql(`update public.profiles set geburtsdatum=null where id='${k.partnerId}'`);
     }
     if (angelegt.length) {
       const { execFileSync } = require('node:child_process');

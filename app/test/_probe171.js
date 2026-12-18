@@ -126,7 +126,7 @@ function sql() {
   s += als(B, check('In Videos blockiert: kein Kontolabel', `not ${kiKonto(A)}`));
   s += admin(`delete from public.blocks where user_id='${A}' and blocked_user_id='${B}';`);
   s += als(B, check('Nach Entblocken wieder Kontolabel', kiKonto(A)));
-  // R1/3: publish_at zurückdatieren schiebt nichts aus dem Fenster.
+  // R1/3: publish_at zurückdatieren schiebt nichts aus dem Fenster (Zählung nach created_at).
   s += als(A, `update public.posts set publish_at=now()-interval '60 days' where id in ('${P1}','${P3}','${id(107)}');`);
   s += als(B, check('Zurückdatiertes publish_at: Kontolabel bleibt', kiKonto(A)));
   // R1/6 + R1/12: Wiederherstellen mit NULL, CHECK ohne NULL-Lücke.
@@ -139,6 +139,25 @@ function sql() {
   // R1/8: Story aus KI-Beitrag trägt das Label.
   s += als(A, `insert into public.stories(id,user_id,media_type,caption,in_videos,in_messenger,ki_generiert) values('${id(110)}','${A}','image','s',true,true,true);` +
     check('Story mit KI-Label gespeichert', `(select ki_generiert from public.stories where id='${id(110)}')`));
+  // R2/3: Fenster nach created_at — ein alter Beitrag zählt auch mit neuem publish_at nicht wieder.
+  s += als(M, `insert into public.posts(id,user_id,kind,description,ki_generiert) values('${id(111)}','${M}','post','m1',true),('${id(112)}','${M}','post','m2',true),('${id(113)}','${M}','post','m3',true);`);
+  s += als(B, check('Fenster: 3 frische KI-Beiträge → Kontolabel', kiKonto(M)));
+  s += admin(`update public.posts set created_at=now()-interval '31 days' where id='${id(111)}';`);
+  s += als(B, check('Fenster: einer älter als 30 Tage → kein Kontolabel', `not ${kiKonto(M)}`));
+  s += als(M, `update public.posts set publish_at=now()-interval '1 day' where id='${id(111)}';`);
+  s += als(B, check('Fenster: neues publish_at holt alten Beitrag nicht zurück', `not ${kiKonto(M)}`));
+  // R2/2: Story aus Beitrag leitet das Label ab und zieht Berichtigungen nach.
+  s += als(A, `insert into public.stories(id,user_id,media_type,caption,in_videos,in_messenger,ki_generiert,ki_beitrag) values('${id(114)}','${A}','image','s',true,true,false,'${P3}');` +
+    check('Story aus KI-Beitrag: Label abgeleitet (eigene Angabe false übergangen)', `(select ki_generiert from public.stories where id='${id(114)}')`) +
+    `x:=public.ki_kennzeichnung_setzen('${P3}',false);` +
+    check('Berichtigung am Beitrag zieht in die Story nach', `(select not ki_generiert from public.stories where id='${id(114)}')`) +
+    `x:=public.ki_kennzeichnung_setzen('${P3}',true);` +
+    check('Erneutes Label zieht nach', `(select ki_generiert from public.stories where id='${id(114)}')`));
+  s += als(B, `insert into public.stories(id,user_id,media_type,caption,in_videos,in_messenger,ki_beitrag) values('${id(115)}','${B}','image','s',true,true,'${P6}');` +
+    check('Story-Bezug auf unlesbaren (geplanten) Beitrag wird verworfen', `(select ki_beitrag is null and not ki_generiert from public.stories where id='${id(115)}')`));
+  // R2/1: Wiederherstellung einer Story ohne KI-Feld.
+  s += admin(`insert into public.stories select * from jsonb_populate_record(null::public.stories, (select to_jsonb(t) - 'ki_generiert' - 'ki_beitrag' from public.stories t where id='${id(110)}') || jsonb_build_object('id','${id(116)}'));` +
+    check('Story-Wiederherstellung ohne KI-Feld: false', `(select not ki_generiert from public.stories where id='${id(116)}')`));
 
   // Rechte
   s += `reset role;set local role anon;do $probe$ declare n bigint;begin ` +

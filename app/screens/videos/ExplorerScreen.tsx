@@ -25,7 +25,7 @@ import { nachInteresse, VORSCHAU } from '../../lib/interesse';
 import { ortFinden, soundFinden } from '../../lib/ziele';
 import { OrtSoundZeile } from '../../components/OrtSoundZeile';
 import { FarbfilterSchicht } from '../../components/Farbfilter';
-import { Alert } from '../../lib/rueckfrage';
+import { ActionSheet } from '../../components/ActionSheet';
 const KiKennzeichnung = require('../../../gemeinsam/kikennzeichnung') as typeof import('../../../gemeinsam/kikennzeichnung');
 // Gemeinsam mit der Website: welche Liedzeile gerade dran ist, und welche Orte nah liegen.
 const Liedtext = require('../../../gemeinsam/liedtext') as typeof import('../../../gemeinsam/liedtext');
@@ -496,22 +496,25 @@ const OrtFotos = ({
    */
   const [kameraAuf, setKameraAuf] = useState(false);
 
+  /*
+   * G15-5 (Gegenprüfung R1/4, R2/5): auch das Ortsfoto fragt nach der
+   * Herkunft — ein Foto aus der Galerie kann KI-generiert sein. Sichtbare
+   * Auswahl wie im Beitragsformular (kein Browser-Dialog); Schließen ohne
+   * Wahl veröffentlicht nichts.
+   */
+  const [kiFrage, setKiFrage] = useState<string | null>(null);
   const uebernehmen = (uri: string) => {
     setKameraAuf(false);
-    /*
-     * G15-5 (Gegenprüfung R1/4): auch das Ortsfoto fragt nach der Herkunft —
-     * ein Foto aus der Galerie kann KI-generiert sein. Ohne Antwort
-     * (Abbrechen) wird nichts veröffentlicht.
-     */
-    const veroeffentlichen = (kiGeneriert: boolean) => {
-      beitragAnlegen({ beschreibung: 'Aufnahme an diesem Ort', ort: platz.name, mediaUri: uri, kiGeneriert });
-      onNotice('Foto hinzugefügt');
-    };
-    Alert.alert(KiKennzeichnung.FRAGE, undefined, [
-      { text: 'Abbrechen', style: 'cancel' },
-      { text: KiKennzeichnung.AUSWAHL[0], onPress: () => veroeffentlichen(false) },
-      { text: KiKennzeichnung.AUSWAHL[1], onPress: () => veroeffentlichen(true) },
-    ]);
+    // Erst nach dem Schließen der Kamera öffnen: zwei RN-Modals zugleich
+    // zeigt iOS nicht übereinander.
+    setTimeout(() => setKiFrage(uri), 450);
+  };
+  const veroeffentlichen = (kiGeneriert: boolean) => {
+    const uri = kiFrage;
+    setKiFrage(null);
+    if (!uri) return;
+    beitragAnlegen({ beschreibung: 'Aufnahme an diesem Ort', ort: platz.name, mediaUri: uri, kiGeneriert });
+    onNotice('Foto hinzugefügt');
   };
 
   return (
@@ -591,6 +594,18 @@ const OrtFotos = ({
         {/* Kasten 21: Vollbild-Fenster — Farbfilter-Fläche als letztes Kind. */}
         <FarbfilterSchicht />
       </Modal>
+
+      <ActionSheet
+        visible={!!kiFrage}
+        title={KiKennzeichnung.FRAGE}
+        vorschauUri={kiFrage ?? undefined}
+        items={[
+          { key: 'nein', label: KiKennzeichnung.AUSWAHL[0], icon: 'checkmark-circle-outline' },
+          { key: 'ja', label: KiKennzeichnung.AUSWAHL[1], icon: 'sparkles-outline' },
+        ]}
+        onSelect={(key) => veroeffentlichen(key === 'ja')}
+        onClose={() => setKiFrage(null)}
+      />
     </View>
   );
 };

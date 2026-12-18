@@ -145,8 +145,16 @@ export const BeitragOptionenSheet = ({ beitrag, onClose, onNotice }: Props) => {
         ...(eigener && !beitrag.live && ki
           ? [{ key: 'ki', label: KiKennzeichnung.optionText(ki.an), icon: 'sparkles-outline' } as ActionSheetItem]
           : []),
+        /*
+         * Gegenprüfung R2/4: Ein Label der Autorin/des Autors kann die
+         * Moderation bestätigen — danach lässt es sich nicht mehr selbst
+         * entfernen.
+         */
+        ...(!eigener && kiModeration && ki && ki.an && ki.von === 'autor'
+          ? [{ key: 'kimod_ja', label: KiKennzeichnung.MODERATION_BESTAETIGEN, icon: 'shield-checkmark-outline' } as ActionSheetItem]
+          : []),
         ...(!eigener && kiModeration && ki
-          ? [{ key: 'kimod', label: KiKennzeichnung.moderationText(ki.an), icon: 'shield-checkmark-outline' } as ActionSheetItem]
+          ? [{ key: 'kimod', label: KiKennzeichnung.moderationText(ki.an), icon: 'shield-outline' } as ActionSheetItem]
           : []),
         ...(eigener
           ? []
@@ -173,10 +181,10 @@ export const BeitragOptionenSheet = ({ beitrag, onClose, onNotice }: Props) => {
       }
     }
 
-    if (key === 'kimod' && ki) {
+    if ((key === 'kimod' || key === 'kimod_ja') && ki) {
       if (!supabase) return onNotice('Bitte erneut anmelden.');
       try {
-        const neu = await Aktion.kiKennzeichnungModerieren(supabase, beitrag.id, !ki.an);
+        const neu = await Aktion.kiKennzeichnungModerieren(supabase, beitrag.id, key === 'kimod_ja' ? true : !ki.an);
         await neuLaden();
         return onNotice(neu ? 'KI-Label gesetzt (Moderation)' : 'KI-Label entfernt (Moderation)');
       } catch (e: any) {

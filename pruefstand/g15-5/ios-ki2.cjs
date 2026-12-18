@@ -19,6 +19,7 @@ let n = 0;
 const GESAMT = 7;
 const ok = (t) => console.log(`OK ${++n} · ${t}`);
 const posts = [], msgs = [], storys = [];
+let vorher = null; // R2/6: Ausgangszustand Moderator/Geburtsdatum
 const sql = (b) => {
   const db = execFileSync('docker', ['ps', '--format', '{{.Names}}']).toString().split('\n').find((x) => x.startsWith('supabase_db_'));
   return execFileSync('docker', ['exec', db, 'psql', '-U', 'postgres', '-v', 'ON_ERROR_STOP=1', '-tAqc', b]).toString();
@@ -70,6 +71,7 @@ async function neuStarten() {
     assert.ok(vK.length >= 1 && vK.every((e) => !e.text.includes('KI-generiert'))); ok('Geteilte Vergleichskarte ohne Label');
 
     // 2) Moderation (B lokal Moderator) am Vergleichsbeitrag
+    vorher = sql(`select (exists(select 1 from public.moderatoren where user_id='${k.partnerId}'))::text||'|'||coalesce((select geburtsdatum::text from public.profiles where id='${k.partnerId}'),'')`).trim();
     sql(`insert into public.moderatoren(user_id) values('${k.partnerId}') on conflict do nothing;update public.profiles set geburtsdatum='1990-01-01' where id='${k.partnerId}' and geburtsdatum is null;`);
     assert.equal((await B.rpc('ist_moderator')).data, true); ok('B lokal Moderator');
     // Karte öffnen → Einzelansicht des Vergleichsbeitrags
@@ -102,7 +104,11 @@ async function neuStarten() {
     await u.warte(800);
     ok('Ablauf vollständig');
   } finally {
-    try { sql(`delete from public.moderatoren where user_id='${k.partnerId}';update public.profiles set geburtsdatum=null where id='${k.partnerId}' and geburtsdatum='1990-01-01';`); } catch {}
+    if (vorher) {
+      const [warMod, geb] = vorher.split('|');
+      if (warMod !== 'true') sql(`delete from public.moderatoren where user_id='${k.partnerId}'`);
+      if (!geb) sql(`update public.profiles set geburtsdatum=null where id='${k.partnerId}'`);
+    }
     if (storys.length) await B.from('stories').delete().in('id', storys);
     // Als postgres: die eigene Löschregel der Kanalnachrichten greift hier nicht zuverlässig.
     if (msgs.length) sql(`delete from public.community_channel_messages where id in (${msgs.map((x) => `'${x}'`).join(',')})`);

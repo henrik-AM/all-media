@@ -46,6 +46,8 @@
     return kiGeneriert ? 'Moderation: KI-Label entfernen' : 'Moderation: als KI-generiert kennzeichnen';
   }
 
+  var MODERATION_BESTAETIGEN = 'Moderation: KI-Label bestätigen';
+
   var VON_MODERATION =
     'Die Moderation hat diesen Beitrag als KI-generiert gekennzeichnet. Wenn das falsch ist, wende dich über den „Hilfebereich“ in den Einstellungen an uns.';
 
@@ -63,6 +65,7 @@
     kontoErklaerung: kontoErklaerung,
     optionText: optionText,
     moderationText: moderationText,
+    MODERATION_BESTAETIGEN: MODERATION_BESTAETIGEN,
     VON_MODERATION: VON_MODERATION,
   };
 });

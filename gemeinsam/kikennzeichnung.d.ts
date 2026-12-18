@@ -12,4 +12,5 @@ export const BEITRAG_ERKLAERUNG: string;
 export function kontoErklaerung(): string;
 export function optionText(kiGeneriert: boolean): string;
 export function moderationText(kiGeneriert: boolean): string;
+export const MODERATION_BESTAETIGEN: string;
 export const VON_MODERATION: string;
