@@ -28,6 +28,9 @@
 --    Geplante, noch nicht veröffentlichte Beiträge zählen erst ab
 --    publish_at.
 --
+-- Seit Gegenprüfung R1: ki_konten zählt mit den Leseregeln der fragenden
+-- Person (invoker), stories.ki_generiert für Storys aus KI-Beiträgen.
+--
 -- Rechte: neue Funktionen nur für authenticated (EXECUTE geht sonst an
 -- PUBLIC). Keine neue Tabelle → kein nur_freigegebene. Die neuen Spalten
 -- liegen in posts; dort gibt es keine Spalten-Grants (Schema 95: Schutz per
@@ -38,9 +41,11 @@
 alter table public.posts add column if not exists ki_generiert boolean not null default false;
 alter table public.posts add column if not exists ki_von text;
 
+-- Gegenprüfung R1/12: `in (…)` mit NULL wäre „unbekannt“ und damit erlaubt.
 alter table public.posts drop constraint if exists posts_ki_von_check;
 alter table public.posts add constraint posts_ki_von_check
-  check ((ki_generiert and ki_von in ('autor', 'moderation')) or (not ki_generiert and ki_von is null));
+  check ((ki_generiert and ki_von is not null and ki_von in ('autor', 'moderation'))
+      or (not ki_generiert and ki_von is null));
 
 -- Teilindex für die Kontozählung: nur gekennzeichnete Beiträge.
 create index if not exists posts_ki_konto_idx
@@ -58,12 +63,20 @@ language plpgsql
 set search_path = public
 as $$
 begin
+  -- Für jeden Schreibweg, auch Definer-Funktionen: Wiederherstellen aus einer
+  -- Sicherung vor Schema 171 (Schema 102, jsonb_populate_record) liefert NULL
+  -- (Gegenprüfung R1/6). Fehlender Wert heißt „nicht gekennzeichnet“.
+  new.ki_generiert := coalesce(new.ki_generiert, false);
+  if not new.ki_generiert then
+    new.ki_von := null;
+  elsif new.ki_von is null then
+    new.ki_von := 'autor';
+  end if;
   -- Definer-Funktionen (Moderation, Zurücksetzen) laufen nicht als
   -- authenticated und setzen ki_von selbst.
   if current_user <> 'authenticated' then
     return new;
   end if;
-  new.ki_generiert := coalesce(new.ki_generiert, false);
   if tg_op = 'INSERT' then
     new.ki_von := case when new.ki_generiert then 'autor' end;
     return new;
@@ -159,16 +172,27 @@ grant execute on function public.ki_kennzeichnung_moderieren(uuid, boolean) to a
 -- ---------------------------------------------------------------------
 -- Kontolabel: welche der übergebenen Konten haben in den letzten 30 Tagen
 -- mindestens 3 veröffentlichte, nicht ausgeblendete KI-Beiträge?
--- security definer, weil private Profile ihre Beiträge vor Fremden
--- verbergen — das Label selbst ist aber öffentlich wie der Profilkopf.
--- Gibt nur IDs zurück, keine Zahl und keinen Beitrag. Höchstens 500 IDs.
+--
+-- security INVOKER (Gegenprüfung R1/2): gezählt wird nur, was die fragende
+-- Person nach den Leseregeln von posts selbst sehen darf — Blockieren je
+-- Bereich (Schema 149/153), private Profile ohne Folgefreigabe (Schema 150),
+-- nicht freigegebene Konten (Schema 52), ausgeblendete (Schema 102) und
+-- geplante Beiträge (Schema 95). Damit verrät die Funktion nichts, was die
+-- Leseregeln verbergen; wer die Beiträge nicht sehen darf, sieht auch das
+-- Kontolabel nicht.
+--
+-- Zeitfenster (R1/3): publish_at ist vom Autor änderbar. Gezählt wird der
+-- spätere von created_at (fest, Schema 95) und publish_at — ein Beitrag
+-- lässt sich so nicht durch ein zurückdatiertes publish_at aus dem Fenster
+-- schieben.
+-- Gibt nur IDs zurück. Höchstens 500 IDs.
 -- ---------------------------------------------------------------------
 
 create or replace function public.ki_konten(p_ids uuid[])
 returns setof uuid
 language sql
 stable
-security definer
+security invoker
 set search_path = public
 as $$
   select p.user_id
@@ -178,9 +202,18 @@ as $$
      and p.ki_generiert
      and p.moderiert_am is null
      and coalesce(p.publish_at, p.created_at) <= now()
-     and coalesce(p.publish_at, p.created_at) > now() - interval '30 days'
+     and greatest(p.created_at, coalesce(p.publish_at, p.created_at)) > now() - interval '30 days'
    group by p.user_id
   having count(*) >= 3;
 $$;
 revoke execute on function public.ki_konten(uuid[]) from public, anon;
 grant execute on function public.ki_konten(uuid[]) to authenticated;
+
+
+-- ---------------------------------------------------------------------
+-- Story aus einem Beitrag (Gegenprüfung R1/8): „Zu Story hinzufügen“
+-- übernimmt das KI-Label des Beitrags. stories.ki_generiert setzt der
+-- Client beim Anlegen; der Betrachter zeigt es.
+-- ---------------------------------------------------------------------
+
+alter table public.stories add column if not exists ki_generiert boolean not null default false;

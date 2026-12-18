@@ -22,7 +22,7 @@ const checks = [];
 const check = (n, e) => { checks.push(n); return `perform pg_temp.pruefe('${n}',(${e}));`; };
 const deny = (n, s) => {
   checks.push(n);
-  return `begin ${s};perform pg_temp.pruefe('${n}',false);exception when insufficient_privilege or raise_exception then if sqlerrm like 'PRUEFFEHLER:%' then raise;end if;perform pg_temp.pruefe('${n}',true);end;`;
+  return `begin ${s};perform pg_temp.pruefe('${n}',false);exception when insufficient_privilege or raise_exception or check_violation then if sqlerrm like 'PRUEFFEHLER:%' then raise;end if;perform pg_temp.pruefe('${n}',true);end;`;
 };
 const als = (u, s, rolle = 'authenticated') =>
   `reset role;select set_config('request.jwt.claims','{"sub":"${u}","role":"${rolle}"}',true),set_config('request.jwt.claim.sub','${u}',true);set local role ${rolle};do $probe$ declare n bigint;x boolean;t text;begin ${s} end $probe$;reset role;select set_config('request.jwt.claims','{}',true),set_config('request.jwt.claim.sub','',true);`;
@@ -110,6 +110,30 @@ function sql() {
   s += als(B, check('Wegfall: gelöschter KI-Beitrag, Nicht-KI-Beitrag zählt nicht', `not ${kiKonto(A)}`));
   s += als(A, check('Eigenes Konto fragt eigenen Stand ab', `not ${kiKonto(A)}`));
 
+  // R1/2: Kontolabel folgt den Leseregeln der fragenden Person.
+  s += als(A, `x:=public.ki_kennzeichnung_setzen('${P1}',true);insert into public.posts(id,user_id,kind,description,ki_generiert) values('${id(107)}','${A}','post','ki 4',true);`);
+  s += als(B, check('Wieder 3: Kontolabel für B', kiKonto(A)));
+  s += admin(`update public.profiles set privat=true where id='${A}';`);
+  s += als(B, check('Privates Profil ohne Folgefreigabe: kein Kontolabel (keine Lesbarkeit)', `not ${kiKonto(A)}`));
+  s += als(A, check('Privates Profil: Konto selbst sieht eigenes Label', kiKonto(A)));
+  s += admin(`update public.profiles set privat=false where id='${A}';insert into public.blocks(user_id,blocked_user_id,bereich) values('${A}','${B}','videos');`);
+  s += als(B, check('In Videos blockiert: kein Kontolabel', `not ${kiKonto(A)}`));
+  s += admin(`delete from public.blocks where user_id='${A}' and blocked_user_id='${B}';`);
+  s += als(B, check('Nach Entblocken wieder Kontolabel', kiKonto(A)));
+  // R1/3: publish_at zurückdatieren schiebt nichts aus dem Fenster.
+  s += als(A, `update public.posts set publish_at=now()-interval '60 days' where id in ('${P1}','${P3}','${id(107)}');`);
+  s += als(B, check('Zurückdatiertes publish_at: Kontolabel bleibt', kiKonto(A)));
+  // R1/6 + R1/12: Wiederherstellen mit NULL, CHECK ohne NULL-Lücke.
+  s += admin(`insert into public.posts select * from jsonb_populate_record(null::public.posts, (select to_jsonb(p) - 'ki_generiert' - 'ki_von' from public.posts p where id='${P5}') || jsonb_build_object('id','${id(108)}'));` +
+    check('Wiederherstellung ohne KI-Felder: false/null', `(select not ki_generiert and ki_von is null from public.posts where id='${id(108)}')`));
+  s += admin(`begin insert into public.posts(id,user_id,kind,description,ki_generiert,ki_von) values('${id(109)}','${A}','post','x',true,null);` +
+    `perform pg_temp.pruefe('Definer: true ohne Herkunft wird autor',(select ki_von='autor' from public.posts where id='${id(109)}'));end;`);
+  checks.push('Definer: true ohne Herkunft wird autor');
+  s += admin(deny('CHECK: ki_von ohne Label abgelehnt', `alter table public.posts disable trigger ki_kennzeichnung_schuetzen;update public.posts set ki_von='autor' where id='${P5}'`) + `alter table public.posts enable trigger ki_kennzeichnung_schuetzen;`);
+  // R1/8: Story aus KI-Beitrag trägt das Label.
+  s += als(A, `insert into public.stories(id,user_id,media_type,caption,in_videos,in_messenger,ki_generiert) values('${id(110)}','${A}','image','s',true,true,true);` +
+    check('Story mit KI-Label gespeichert', `(select ki_generiert from public.stories where id='${id(110)}')`));
+
   // Rechte
   s += `reset role;set local role anon;do $probe$ declare n bigint;begin ` +
     deny('anon darf ki_konten nicht', `perform public.ki_konten(array['${A}'::uuid])`) +
@@ -144,7 +168,7 @@ async function main() {
   for (const c of checks) console.log(`${ok.has(c) ? 'OK  ' : 'FEHL'} ${c}`);
   if (!treffer) console.error(ergebnis.slice(0, 2000));
   console.log(`${checks.filter((c) => ok.has(c)).length}/${checks.length} Prüfungen, verworfen`);
-  const nach = await query(`select (select count(*) from auth.users where id::text like '${PRAEFIX}%') as konten, (select count(*) from public.posts where id::text like '${PRAEFIX}%') as beitraege`);
+  const nach = await query(`select (select count(*) from auth.users where id::text like '${PRAEFIX}%') as konten, (select count(*) from public.posts where id::text like '${PRAEFIX}%')+(select count(*) from public.stories where id::text like '${PRAEFIX}%') as beitraege`);
   const sauber = Array.isArray(nach) && Number(nach[0]?.konten) === 0 && Number(nach[0]?.beitraege) === 0;
   console.log(`Rollback-Kontrolle ${sauber ? '1/1' : '0/1'}`);
   if (!sauber || checks.some((c) => !ok.has(c))) process.exitCode = 1;
