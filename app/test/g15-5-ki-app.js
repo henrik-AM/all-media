@@ -35,7 +35,7 @@ const T_VGL = `G15-5 Vergleich ${stempel}`;
 const angelegt = [];
 const nachrichten = [];
 let pruefungen = 0;
-const gesamt = 27;
+const gesamt = 29;
 
 async function pruefe(name, fn) {
   await fn();
@@ -284,6 +284,22 @@ async function main() {
       await pb.waitForTimeout(800);
       assert.equal(await labelAnKarte(pb, T_VGL), false);
     });
+
+    // R1/7: Suche — Treffer-Kachel des KI-Beitrags trägt das Zeichen, die des Vergleichs nicht.
+    await pb.reload({ waitUntil: 'load' });
+    await pb.getByText('Videos', { exact: true }).waitFor({ timeout: 60000 });
+    await pb.getByText('Videos', { exact: true }).click();
+    await pb.getByLabel('Suche', { exact: true }).click();
+    await pb.getByPlaceholder('Suche nach Videos, Musik, Profilen, #Hashtags').click();
+    await pb.keyboard.type(`G15-5 KI ${stempel}`);
+    await pb.waitForTimeout(3000);
+    await bild(pb, '03b-b-suche-ki');
+    await pruefe('5.2 Suche: KI-Treffer zeigt KI-Zeichen', async () =>
+      assert.equal(await sichtbar(pb.getByTestId('ki-label-kachel')), 1));
+    await pb.getByPlaceholder('Suche nach Videos, Musik, Profilen, #Hashtags').fill(`G15-5 Vergleich ${stempel}`);
+    await pb.waitForTimeout(3000);
+    await pruefe('5.2 Suche: Vergleichstreffer ohne KI-Zeichen', async () =>
+      assert.equal(await sichtbar(pb.getByTestId('ki-label-kachel')), 0));
 
     // ---------- 5.2 geteilter Beitrag (Community-Chat) ----------
     // R1/11: A teilt beide Beiträge über die Oberfläche (Feed → „Beitrag senden“ → Community).
