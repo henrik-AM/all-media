@@ -35,7 +35,7 @@ const T_VGL = `G15-5 Vergleich ${stempel}`;
 const angelegt = [];
 const nachrichten = [];
 let pruefungen = 0;
-const gesamt = 20;
+const gesamt = 27;
 
 async function pruefe(name, fn) {
   await fn();
@@ -100,6 +100,22 @@ async function seite(browser, email, pass, fehler) {
   return p;
 }
 
+function sql(befehl) {
+  const { execFileSync } = require('node:child_process');
+  const dbName = execFileSync('docker', ['ps', '--format', '{{.Names}}']).toString().split('\n').find((n) => n.startsWith('supabase_db_'));
+  execFileSync('docker', ['exec', dbName, 'psql', '-U', 'postgres', '-v', 'ON_ERROR_STOP=1', '-qc', befehl]);
+}
+
+async function storyAnsehen(p) {
+  await p.reload({ waitUntil: 'load' });
+  await p.getByText('Videos', { exact: true }).waitFor({ timeout: 60000 });
+  await p.getByText('Videos', { exact: true }).click();
+  await p.getByLabel('Home', { exact: true }).first().click();
+  // Die eigene Kachel (Name „Deine Story“) öffnet die vorhandenen Storys.
+  await p.getByText('Deine Story', { exact: true }).first().click();
+  await p.waitForTimeout(1500);
+}
+
 const bild = (p, name) => p.screenshot({ path: path.join(ziel, name + '.png') });
 const sichtbar = (loc) => loc.evaluateAll((l) => l.filter((e) => e.offsetParent !== null || e.getClientRects().length > 0).length);
 
@@ -109,7 +125,7 @@ async function eigenesProfil(p) {
   await p.getByLabel('Erstellen', { exact: true }).waitFor();
 }
 
-async function veroeffentlichen(p, text, ki) {
+async function veroeffentlichen(p, text, ki, ohneWahlProbieren = false) {
   await eigenesProfil(p);
   await p.getByLabel('Erstellen', { exact: true }).click();
   await p.getByText('Beitrag', { exact: true }).first().click();
@@ -121,7 +137,15 @@ async function veroeffentlichen(p, text, ki) {
   await p.getByText('Weiter zur Beschreibung', { exact: true }).click();
   await p.getByText('Mit KI erstellt oder verändert?', { exact: true }).waitFor();
   await p.locator('textarea').first().fill(text);
-  if (ki) await p.getByLabel('Ja, als KI-generiert kennzeichnen', { exact: true }).click();
+  if (ohneWahlProbieren) {
+    // R1/4: ohne aktive Wahl kein Veröffentlichen, kein stilles „Nein“.
+    await p.getByText('Veröffentlichen', { exact: true }).last().click();
+    await p.getByText('Bitte wählen: Mit KI erstellt oder verändert?', { exact: true }).waitFor({ timeout: 8000 });
+    await bild(p, '00-a-ohne-wahl-gesperrt');
+    const [z0] = await lesen(globalThis.__A.from('posts').select('id').eq('description', text));
+    assert.equal(z0, undefined, 'ohne Wahl gespeichert');
+  }
+  await p.getByLabel(ki ? 'Ja, als KI-generiert kennzeichnen' : 'Nein', { exact: true }).click();
   const vorher = await p.getByText('Beitrag veröffentlicht', { exact: true }).count();
   await p.getByText('Veröffentlichen', { exact: true }).last().click();
   await p.getByText('Neuer Beitrag', { exact: true }).waitFor({ state: 'detached', timeout: 60000 });
@@ -130,6 +154,19 @@ async function veroeffentlichen(p, text, ki) {
 }
 
 /** Index des „Mehr“-Knopfs, der zu genau der Karte mit `text` gehört. */
+/** Zur Karte mit `text` (kleinster Vorfahr mit genau einem „Mehr“): trägt sie ein Zeilenlabel? */
+function labelAnKarte(p, text) {
+  return p.evaluate((t) => {
+    const mehr = [...document.querySelectorAll('[aria-label="Mehr"]')];
+    for (const m of mehr) {
+      let e = m;
+      while (e && !(e.innerText || '').includes(t)) e = e.parentElement;
+      if (e && e.querySelectorAll('[aria-label="Mehr"]').length === 1) return !!e.querySelector('[data-testid="ki-label"]');
+    }
+    return null;
+  }, text);
+}
+
 function mehrAm(p, text) {
   return p.evaluate((t) => {
     const mehr = [...document.querySelectorAll('[aria-label="Mehr"]')];
@@ -139,6 +176,37 @@ function mehrAm(p, text) {
       return !!e && e.querySelectorAll('[aria-label="Mehr"]').length === 1;
     });
   }, text);
+}
+
+async function feedKarte(p, text) {
+  await p.reload({ waitUntil: 'load' });
+  await p.getByText('Videos', { exact: true }).waitFor({ timeout: 60000 });
+  await p.getByText('Videos', { exact: true }).click();
+  await p.getByLabel('Home', { exact: true }).first().click();
+  await p.getByText(text, { exact: false }).first().waitFor({ timeout: 30000 });
+}
+
+/** Knopf mit `label` in genau der Karte mit `text`. */
+async function knopfAn(p, text, label) {
+  const i = await p.evaluate(({ t, l }) => {
+    const alle = [...document.querySelectorAll(`[aria-label="${l}"]`)];
+    return alle.findIndex((m) => {
+      let e = m;
+      while (e && !(e.innerText || '').includes(t)) e = e.parentElement;
+      return !!e && e.querySelectorAll(`[aria-label="${l}"]`).length === 1;
+    });
+  }, { t: text, l: label });
+  assert.ok(i >= 0, `${label} an „${text}“ nicht gefunden`);
+  return p.locator(`[aria-label="${label}"]`).nth(i);
+}
+
+async function teilenInCommunity(p, text) {
+  await feedKarte(p, text);
+  await (await knopfAn(p, text, 'Beitrag senden')).click();
+  await p.getByLabel('Community Design Systeme', { exact: true }).click();
+  await p.getByLabel('Unterthema Allgemein', { exact: true }).click().catch(() => {});
+  await p.getByLabel('Senden', { exact: true }).last().click();
+  await p.waitForTimeout(2500);
 }
 
 async function fremdesProfil(p) {
@@ -171,7 +239,8 @@ async function main() {
 
     // ---------- 5.1 / 5.2: Veröffentlichen als A über die Oberfläche ----------
     const pa = await seite(browser, k.pruef, PRUEFKONTO_PASS, fehler);
-    await veroeffentlichen(pa, T_VGL, false);
+    await veroeffentlichen(pa, T_VGL, false, true);
+    await pruefe('5.1 Ohne aktive Herkunftswahl wird nicht veröffentlicht (Hinweis, nichts gespeichert)', () => undefined);
     await veroeffentlichen(pa, T_KI, true);
     const [ki] = await lesen(A.from('posts').select('id, ki_generiert, ki_von').eq('user_id', a).eq('description', T_KI));
     const [vgl] = await lesen(A.from('posts').select('id, ki_generiert, ki_von').eq('user_id', a).eq('description', T_VGL));
@@ -207,32 +276,21 @@ async function main() {
     await pb.waitForTimeout(1500);
     await bild(pb, '03-b-vollansicht-ki');
     await pruefe('5.2 Zweitkonto: Vollansicht KI-Beitrag zeigt „KI-generiert“', async () => {
-      const karte = pb.locator('div').filter({ hasText: T_KI }).filter({ has: pb.getByTestId('ki-label') });
-      assert.ok((await karte.count()) > 0);
+      // R1/11: genau die Karte dieses Beitrags (eigener „Mehr“-Knopf) trägt das Label.
+      assert.equal(await labelAnKarte(pb, T_KI), true);
     });
     await pruefe('5.2 Zweitkonto: Vergleichsbeitrag in der Vollansicht ohne Label', async () => {
-      const zeilen = await pb.evaluate(({ tKi, tVgl }) => {
-        const labels = [...document.querySelectorAll('[data-testid="ki-label"]')];
-        // Zu jedem Label den nächsten Vorfahren mit einem der Texte finden.
-        const zu = labels.map((l) => {
-          let e = l;
-          while (e && !(e.innerText || '').includes(tKi) && !(e.innerText || '').includes(tVgl)) e = e.parentElement;
-          if (!e) return 'keiner';
-          const t = e.innerText;
-          return t.includes(tKi) && t.includes(tVgl) ? 'beide' : t.includes(tKi) ? 'ki' : 'vergleich';
-        });
-        return zu;
-      }, { tKi: T_KI, tVgl: T_VGL });
-      assert.ok(!zeilen.includes('vergleich'), 'Label am Vergleichsbeitrag: ' + JSON.stringify(zeilen));
+      await pb.getByText(T_VGL, { exact: false }).first().scrollIntoViewIfNeeded();
+      await pb.waitForTimeout(800);
+      assert.equal(await labelAnKarte(pb, T_VGL), false);
     });
 
     // ---------- 5.2 geteilter Beitrag (Community-Chat) ----------
-    for (const id of [ki.id, vgl.id]) {
-      const m = await lesen(A.from('community_channel_messages')
-        .insert({ channel_id: KANAL, sender_id: a, text: id === ki.id ? 'geteilt ki' : 'geteilt vergleich', shared_post_id: id })
-        .select('id').single());
-      nachrichten.push(m.id);
-    }
+    // R1/11: A teilt beide Beiträge über die Oberfläche (Feed → „Beitrag senden“ → Community).
+    for (const t of [T_KI, T_VGL]) await teilenInCommunity(pa, t);
+    const geteilt = await lesen(A.from('community_channel_messages').select('id, shared_post_id').eq('channel_id', KANAL).eq('sender_id', a).in('shared_post_id', [ki.id, vgl.id]));
+    for (const m of geteilt) nachrichten.push(m.id);
+    await pruefe('5.2 Teilen über die Oberfläche: beide Beiträge in der Community', () => assert.equal(geteilt.length, 2));
     await pb.getByText('Communitys', { exact: true }).click();
     await pb.getByText('Design Systeme', { exact: true }).first().click();
     await pb.getByText('# Allgemein', { exact: true }).first().click();
@@ -244,10 +302,11 @@ async function main() {
     await pruefe('5.2 Zweitkonto: geteilter KI-Beitrag trägt Label, geteilter Vergleich nicht', async () => {
       const karten = await pb.getByTestId('geteilt-karte').evaluateAll((l) =>
         l.map((e) => ({ label: e.getAttribute('aria-label') || '', ki: !!e.querySelector('[data-testid="ki-label-kachel"]') })));
-      const kiKarte = karten.filter((x) => x.label.includes('KI-generiert'));
-      const ohne = karten.filter((x) => !x.label.includes('KI-generiert'));
-      assert.ok(kiKarte.length >= 1 && kiKarte.every((x) => x.ki), JSON.stringify(karten));
-      assert.ok(ohne.length >= 1 && ohne.every((x) => !x.ki), JSON.stringify(karten));
+      // R1/11: Zuordnung über die Beschreibung, nicht über das Label selbst.
+      const kiKarte = karten.filter((x) => x.label.includes(T_KI));
+      const ohne = karten.filter((x) => x.label.includes(T_VGL));
+      assert.ok(kiKarte.length === 1 && kiKarte[0].ki && kiKarte[0].label.includes('KI-generiert'), JSON.stringify(karten));
+      assert.ok(ohne.length === 1 && !ohne[0].ki && !ohne[0].label.includes('KI-generiert'), JSON.stringify(karten));
     });
 
     // ---------- 5.4 Kontolabel ----------
@@ -303,10 +362,30 @@ async function main() {
 
     // 5.1 Moderationslabel: lokal als Moderation gesetzt (Definer-Weg in der
     // Probe 171 geprüft); A sieht den Hinweis statt Entfernen.
-    const { execFileSync } = require('node:child_process');
-    const dbName = execFileSync('docker', ['ps', '--format', '{{.Names}}']).toString().split('\n').find((n) => n.startsWith('supabase_db_'));
-    execFileSync('docker', ['exec', dbName, 'psql', '-U', 'postgres', '-qc',
-      `update public.posts set ki_generiert=true, ki_von='moderation' where id='${zweiter}'`]);
+    // R1/5: B wird LOKAL Moderator und setzt das Label über die Oberfläche.
+    sql(`insert into public.moderatoren(user_id) values('${k.partnerId}') on conflict do nothing;` +
+      // ist_moderator() verlangt ein bekanntes Alter ab 18; lokal ist keins hinterlegt.
+      `update public.profiles set geburtsdatum='1990-01-01' where id='${k.partnerId}' and geburtsdatum is null;`);
+    globalThis.__modAn = true;
+    await pruefe('5.1 B ist (lokal) Moderator', async () => assert.equal((await B.rpc('ist_moderator')).data, true));
+    await sql(`update public.posts set ki_generiert=false, ki_von=null where id='${zweiter}'`);
+    await fremdesProfil(pb);
+    // Vollansicht über die (verbliebene) KI-Kachel öffnen; dort steht auch „KI zwei“.
+    await pb.getByTestId('ki-label-kachel').first().locator('..').click();
+    await pb.getByText(`G15-5 KI zwei ${stempel}`, { exact: false }).first().waitFor();
+    await pb.getByText(`G15-5 KI zwei ${stempel}`, { exact: false }).first().scrollIntoViewIfNeeded();
+    await (await knopfAn(pb, `G15-5 KI zwei ${stempel}`, 'Mehr')).click();
+    await pb.getByText('Moderation: als KI-generiert kennzeichnen', { exact: true }).waitFor();
+    await pb.waitForTimeout(800);
+    await bild(pb, '09-b-moderation-option');
+    await pb.getByText('Moderation: als KI-generiert kennzeichnen', { exact: true }).click();
+    await pb.getByText('KI-Label gesetzt (Moderation)', { exact: true }).waitFor();
+    const [modB] = await lesen(A.from('posts').select('ki_generiert, ki_von').eq('id', zweiter));
+    await pruefe('5.1 Moderation setzt Label über die Oberfläche (ki_von=moderation)', () =>
+      assert.deepEqual([modB.ki_generiert, modB.ki_von], [true, 'moderation']));
+    await pb.waitForTimeout(1500);
+    await pruefe('5.2 Nach Moderation: Karte zeigt das Label', async () =>
+      assert.equal(await labelAnKarte(pb, `G15-5 KI zwei ${stempel}`), true));
     const { error: modFehler } = await A.rpc('ki_kennzeichnung_setzen', { p_beitrag: zweiter, p_ki: false });
     await pruefe('5.1 Moderationslabel: Autor kann es nicht entfernen (Fehlermeldung)', () =>
       assert.match(modFehler?.message || '', /Moderation/));
@@ -320,10 +399,28 @@ async function main() {
     await pa.locator('[aria-label="Mehr"]').nth(mi).click();
     await pa.getByText('KI-Kennzeichnung entfernen', { exact: true }).click();
     await pa.getByText(/Die Moderation hat diesen Beitrag/).first().waitFor();
-    await bild(pa, '09-a-moderationslabel-hinweis');
+    await bild(pa, '10-a-moderationslabel-hinweis');
     const [mod] = await lesen(A.from('posts').select('ki_generiert, ki_von').eq('id', zweiter));
     await pruefe('5.1 Oberfläche: Hinweis statt Entfernen, Label bleibt (moderation)', () =>
       assert.deepEqual([mod.ki_generiert, mod.ki_von], [true, 'moderation']));
+
+    // R1/8: „Zu Story hinzufügen“ übernimmt das KI-Label.
+    // Nur der über die Oberfläche angelegte Beitrag hat ein Bild; A kennzeichnet ihn wieder.
+    const wieder = await A.rpc('ki_kennzeichnung_setzen', { p_beitrag: ki.id, p_ki: true });
+    if (wieder.error) throw wieder.error;
+    await feedKarte(pa, T_KI);
+    await (await knopfAn(pa, T_KI, 'Mehr')).click();
+    await pa.getByText('Zu Story hinzufügen', { exact: true }).click();
+    await pa.getByText('Zu deiner Story hinzugefügt', { exact: true }).waitFor();
+    const storys = await lesen(A.from('stories').select('id, ki_generiert').eq('user_id', a).gte('created_at', new Date(Date.now() - 120000).toISOString()));
+    for (const st of storys) globalThis.__storys = [...(globalThis.__storys || []), st.id];
+    await pruefe('5.2 Story aus KI-Beitrag gespeichert mit KI-Label', () =>
+      assert.ok(storys.length === 1 && storys[0].ki_generiert === true, JSON.stringify(storys)));
+    await storyAnsehen(pa);
+    await bild(pa, '11-a-story-ki-label');
+    await pruefe('5.2 Story-Betrachter zeigt „KI-generiert“', async () =>
+      assert.ok((await sichtbar(pa.getByTestId('ki-label'))) >= 1));
+    await pa.keyboard.press('Escape').catch(() => {});
 
     // Melden: Kategorie nennt nicht gekennzeichnete KI-Inhalte.
     await pruefe('5.1 Meldegrund „Falsche Informationen“ nennt KI ohne Kennzeichnung', () => {
@@ -342,6 +439,11 @@ async function main() {
     throw e;
   } finally {
     if (nachrichten.length) await A.from('community_channel_messages').delete().in('id', nachrichten);
+    if (globalThis.__storys?.length) await A.from('stories').delete().in('id', globalThis.__storys);
+    if (globalThis.__modAn) {
+      sql(`delete from public.moderatoren where user_id='${k.partnerId}';` +
+        `update public.profiles set geburtsdatum=null where id='${k.partnerId}' and geburtsdatum='1990-01-01';`);
+    }
     if (angelegt.length) {
       const { execFileSync } = require('node:child_process');
       const dbName = execFileSync('docker', ['ps', '--format', '{{.Names}}']).toString().split('\n').find((n) => n.startsWith('supabase_db_'));

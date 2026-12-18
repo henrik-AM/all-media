@@ -153,7 +153,10 @@ export const FormularSheet = ({ visible, title, felder, knopf = 'Fertig', vorbel
                       key={w}
                       label={w}
                       gewaehlt={(werte[f.key] ?? (f.ohneVorwahl ? undefined : f.auswahl?.[0])) === w}
-                      onPress={() => setWerte((prev) => ({ ...prev, [f.key]: w }))}
+                      onPress={() => {
+                        setFehler(null);
+                        setWerte((prev) => ({ ...prev, [f.key]: w }));
+                      }}
                       letzte={nr === (f.auswahl?.length ?? 0) - 1}
                     />
                   ))}
@@ -170,7 +173,10 @@ export const FormularSheet = ({ visible, title, felder, knopf = 'Fertig', vorbel
                     <Druck
                       key={w}
                       style={[styles.wahl, an && styles.wahlAn]}
-                      onPress={() => setWerte((prev) => ({ ...prev, [f.key]: w }))}
+                      onPress={() => {
+                        setFehler(null);
+                        setWerte((prev) => ({ ...prev, [f.key]: w }));
+                      }}
                     >
                       <Text style={[styles.wahlText, an && styles.wahlTextAn]}>{w}</Text>
                     </Druck>
