@@ -513,8 +513,10 @@ const OrtFotos = ({
     const uri = kiFrage;
     setKiFrage(null);
     if (!uri) return;
-    beitragAnlegen({ beschreibung: 'Aufnahme an diesem Ort', ort: platz.name, mediaUri: uri, kiGeneriert });
-    onNotice('Foto hinzugefügt');
+    // R3/5: erst nach dem Speichern melden; ein Fehler kommt als Fehler an.
+    beitragAnlegen({ beschreibung: 'Aufnahme an diesem Ort', ort: platz.name, mediaUri: uri, kiGeneriert })
+      .then(() => onNotice('Foto hinzugefügt'))
+      .catch((e: any) => onNotice(e?.message || 'Das Foto ließ sich nicht hinzufügen'));
   };
 
   return (

@@ -181,14 +181,50 @@ grant execute on function public.ki_kennzeichnung_moderieren(uuid, boolean) to a
 -- Leseregeln verbergen; wer die Beiträge nicht sehen darf, sieht auch das
 -- Kontolabel nicht.
 --
--- Zeitfenster (R1/3, R2/3): gezählt wird nach created_at — die Spalte ist
--- fest (Schema 95) und vom Autor nicht änderbar. publish_at entscheidet nur,
--- OB ein Beitrag schon veröffentlicht ist, nicht WANN er aus dem Fenster
--- fällt; so lässt sich das Fenster weder zurück- noch vordatieren. Ein
--- geplanter Beitrag fällt damit ab seiner Anlage gerechnet heraus (höchstens
--- wenige Tage früher) — bewusst zugunsten der Festigkeit.
+-- Zeitfenster (R1/3, R2/3, R3/4): gezählt wird ab dem Veröffentlichungs-
+-- zeitpunkt coalesce(publish_at, created_at). Der ist fest:
+-- ki_veroeffentlichung_fest() (unten) lässt Clients publish_at nur in der
+-- Zukunft setzen und nach der Veröffentlichung nicht mehr ändern; created_at
+-- schützt Schema 95. So lässt sich das Fenster weder vor- noch zurückdatieren,
+-- und ein lange im Voraus geplanter Beitrag zählt ab seiner Veröffentlichung.
 -- Gibt nur IDs zurück. Höchstens 500 IDs.
 -- ---------------------------------------------------------------------
+
+create or replace function public.ki_veroeffentlichung_fest()
+returns trigger
+language plpgsql
+set search_path = public
+as $$
+begin
+  if current_user <> 'authenticated' then
+    return new;
+  end if;
+  if tg_op = 'INSERT' then
+    -- Ein Zeitpunkt in der Vergangenheit heißt „sofort“: dann gilt created_at.
+    if new.publish_at is not null and new.publish_at <= now() then
+      new.publish_at := null;
+    end if;
+    return new;
+  end if;
+  if new.publish_at is distinct from old.publish_at then
+    if coalesce(old.publish_at, old.created_at) <= now() then
+      raise exception 'Der Veröffentlichungszeitpunkt eines veröffentlichten Beitrags lässt sich nicht ändern.'
+        using errcode = '42501';
+    end if;
+    -- Geplanter Beitrag: neuer Termin nicht in der Vergangenheit.
+    if new.publish_at is not null and new.publish_at < now() then
+      new.publish_at := now();
+    end if;
+  end if;
+  return new;
+end;
+$$;
+revoke execute on function public.ki_veroeffentlichung_fest() from public, anon, authenticated;
+
+drop trigger if exists ki_veroeffentlichung_fest on public.posts;
+create trigger ki_veroeffentlichung_fest
+  before insert or update of publish_at on public.posts
+  for each row execute function public.ki_veroeffentlichung_fest();
 
 create or replace function public.ki_konten(p_ids uuid[])
 returns setof uuid
@@ -204,7 +240,7 @@ as $$
      and p.ki_generiert
      and p.moderiert_am is null
      and coalesce(p.publish_at, p.created_at) <= now()
-     and p.created_at > now() - interval '30 days'
+     and coalesce(p.publish_at, p.created_at) > now() - interval '30 days'
    group by p.user_id
   having count(*) >= 3;
 $$;
@@ -240,13 +276,20 @@ begin
   -- Nur einen Beitrag, den die Person lesen darf (sonst wäre die Story ein
   -- Orakel für das KI-Label fremder, unsichtbarer Beiträge). Geprüft beim
   -- Anlegen und wenn sich der Bezug ändert — nicht beim Nachziehen.
+  -- Nicht bei der Wiederherstellung durch die Moderation (Schema 102 setzt
+  -- allmedia.wiederherstellen): dort zählt der Bezug der Sicherung, nicht der
+  -- Lesezugriff der Moderatorin/des Moderators (R3/2).
   if new.ki_beitrag is not null
      and (tg_op = 'INSERT' or new.ki_beitrag is distinct from old.ki_beitrag)
+     and coalesce(current_setting('allmedia.wiederherstellen', true), '') <> 'an'
      and not public.beitrag_lesbar(new.ki_beitrag) then
     new.ki_beitrag := null;
   end if;
   if new.ki_beitrag is not null then
-    new.ki_generiert := coalesce((select p.ki_generiert from public.posts p where p.id = new.ki_beitrag), false);
+    -- FOR SHARE (R3/3): eine gleichzeitige Berichtigung am Beitrag wartet auf
+    -- diese Story bzw. diese Story auf die Berichtigung — so sieht entweder
+    -- das Nachziehen die Story oder die Story den neuen Wert.
+    new.ki_generiert := coalesce((select p.ki_generiert from public.posts p where p.id = new.ki_beitrag for share), false);
   else
     new.ki_generiert := coalesce(new.ki_generiert, false);
   end if;

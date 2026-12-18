@@ -127,8 +127,8 @@ function sql() {
   s += admin(`delete from public.blocks where user_id='${A}' and blocked_user_id='${B}';`);
   s += als(B, check('Nach Entblocken wieder Kontolabel', kiKonto(A)));
   // R1/3: publish_at zurückdatieren schiebt nichts aus dem Fenster (Zählung nach created_at).
-  s += als(A, `update public.posts set publish_at=now()-interval '60 days' where id in ('${P1}','${P3}','${id(107)}');`);
-  s += als(B, check('Zurückdatiertes publish_at: Kontolabel bleibt', kiKonto(A)));
+  s += als(A, deny('Veröffentlichter Beitrag: publish_at nicht änderbar (zurückdatieren)', `update public.posts set publish_at=now()-interval '60 days' where id='${P1}'`));
+  s += als(B, check('Zurückdatieren abgelehnt: Kontolabel bleibt', kiKonto(A)));
   // R1/6 + R1/12: Wiederherstellen mit NULL, CHECK ohne NULL-Lücke.
   s += admin(`insert into public.posts select * from jsonb_populate_record(null::public.posts, (select to_jsonb(p) - 'ki_generiert' - 'ki_von' from public.posts p where id='${P5}') || jsonb_build_object('id','${id(108)}'));` +
     check('Wiederherstellung ohne KI-Felder: false/null', `(select not ki_generiert and ki_von is null from public.posts where id='${id(108)}')`));
@@ -144,8 +144,13 @@ function sql() {
   s += als(B, check('Fenster: 3 frische KI-Beiträge → Kontolabel', kiKonto(M)));
   s += admin(`update public.posts set created_at=now()-interval '31 days' where id='${id(111)}';`);
   s += als(B, check('Fenster: einer älter als 30 Tage → kein Kontolabel', `not ${kiKonto(M)}`));
-  s += als(M, `update public.posts set publish_at=now()-interval '1 day' where id='${id(111)}';`);
-  s += als(B, check('Fenster: neues publish_at holt alten Beitrag nicht zurück', `not ${kiKonto(M)}`));
+  s += als(M, deny('Fenster: altes publish_at nicht neu setzbar', `update public.posts set publish_at=now()-interval '1 day' where id='${id(111)}'`));
+  s += als(B, check('Fenster: alter Beitrag bleibt draußen', `not ${kiKonto(M)}`));
+  // R3/4: Vergangenheit beim Anlegen heißt „sofort“; lange geplanter Beitrag zählt ab Veröffentlichung.
+  s += als(M, `insert into public.posts(id,user_id,kind,description,ki_generiert,publish_at) values('${id(117)}','${M}','post','alt',true,now()-interval '60 days');` +
+    check('Anlegen mit vergangenem publish_at: gilt als sofort (null)', `(select publish_at is null from public.posts where id='${id(117)}')`));
+  s += admin(`delete from public.posts where id='${id(117)}';insert into public.posts(id,user_id,kind,description,ki_generiert,publish_at,created_at) values('${id(118)}','${M}','post','lange geplant',true,now()-interval '1 day',now()-interval '40 days');`);
+  s += als(B, check('Vor 40 Tagen angelegt, gestern veröffentlicht: zählt (wieder 3)', kiKonto(M)));
   // R2/2: Story aus Beitrag leitet das Label ab und zieht Berichtigungen nach.
   s += als(A, `insert into public.stories(id,user_id,media_type,caption,in_videos,in_messenger,ki_generiert,ki_beitrag) values('${id(114)}','${A}','image','s',true,true,false,'${P3}');` +
     check('Story aus KI-Beitrag: Label abgeleitet (eigene Angabe false übergangen)', `(select ki_generiert from public.stories where id='${id(114)}')`) +
@@ -155,6 +160,9 @@ function sql() {
     check('Erneutes Label zieht nach', `(select ki_generiert from public.stories where id='${id(114)}')`));
   s += als(B, `insert into public.stories(id,user_id,media_type,caption,in_videos,in_messenger,ki_beitrag) values('${id(115)}','${B}','image','s',true,true,'${P6}');` +
     check('Story-Bezug auf unlesbaren (geplanten) Beitrag wird verworfen', `(select ki_beitrag is null and not ki_generiert from public.stories where id='${id(115)}')`));
+  // R3/2: Wiederherstellung durch die Moderation behält den Bezug, auch ohne Lesezugriff.
+  s += admin(`perform set_config('allmedia.wiederherstellen','an',true);insert into public.stories(id,user_id,media_type,caption,in_videos,in_messenger,ki_beitrag) values('${id(119)}','${B}','image','s',true,true,'${P6}');perform set_config('allmedia.wiederherstellen','',true);` +
+    check('Wiederherstellung: Bezug bleibt, Label aus dem Beitrag', `(select ki_beitrag='${P6}' and ki_generiert from public.stories where id='${id(119)}')`));
   // R2/1: Wiederherstellung einer Story ohne KI-Feld.
   s += admin(`insert into public.stories select * from jsonb_populate_record(null::public.stories, (select to_jsonb(t) - 'ki_generiert' - 'ki_beitrag' from public.stories t where id='${id(110)}') || jsonb_build_object('id','${id(116)}'));` +
     check('Story-Wiederherstellung ohne KI-Feld: false', `(select not ki_generiert from public.stories where id='${id(116)}')`));

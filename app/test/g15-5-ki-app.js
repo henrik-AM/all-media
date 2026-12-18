@@ -484,11 +484,16 @@ async function main() {
       await pa.getByText('Mit KI erstellt oder verändert?', { exact: true }).waitFor();
       await bild(pa, `12-a-ortsfoto-frage-${wahl}`);
       if (wahl === 'abbrechen') await pa.keyboard.press('Escape');
-      else await pa.getByText(wahl === 'ja' ? 'Ja, als KI-generiert kennzeichnen' : 'Nein', { exact: true }).click();
+      else if (wahl === 'ja') {
+        await pa.getByText('Ja, als KI-generiert kennzeichnen', { exact: true }).click();
+        // R3/5: Meldung erst nach dem Speichern.
+        await pa.getByText('Foto hinzugefügt', { exact: true }).first().waitFor({ timeout: 30000 });
+      }
       await pa.waitForTimeout(6000);
       return lesen(A.from('posts').select('id, ki_generiert').eq('user_id', a).eq('description', 'Aufnahme an diesem Ort').gte('created_at', new Date(Date.now() - 60000).toISOString()));
     };
     const oAb = await ortsfoto('abbrechen');
+    for (const o of oAb) angelegt.push(o.id); // R3/6: vor der Prüfung zum Aufräumen vormerken
     await pruefe('5.1 Ortsfoto: Schließen ohne Wahl veröffentlicht nichts', () => assert.equal(oAb.length, 0));
     const oJa = await ortsfoto('ja');
     for (const o of oJa) angelegt.push(o.id);
