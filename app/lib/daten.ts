@@ -1188,7 +1188,7 @@ const Kontaktbild = require('../../gemeinsam/kontaktbild') as typeof import('../
 
 /** Spalten mit und ohne die Felder aus dem Story-Schema (Kasten 11). */
 const STORY_SPALTEN_NEU =
-  'id, user_id, media_url, media_type, caption, created_at, expires_at, in_videos, in_messenger, overlays, profiles!stories_user_id_fkey(name)';
+  'id, user_id, media_url, media_type, caption, created_at, expires_at, in_videos, in_messenger, overlays, ki_generiert, profiles!stories_user_id_fkey(name)';
 const STORY_SPALTEN_ALT =
   'id, user_id, media_url, media_type, caption, created_at, expires_at, in_videos, profiles!stories_user_id_fkey(name)';
 

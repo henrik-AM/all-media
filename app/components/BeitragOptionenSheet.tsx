@@ -68,6 +68,8 @@ export const BeitragOptionenSheet = ({ beitrag, onClose, onNotice }: Props) => {
    * Datenbank — die Listen der Aufrufer kennen ki_von nicht überall.
    */
   const [ki, setKi] = useState<{ an: boolean; von: 'autor' | 'moderation' | null } | null>(null);
+  // Gegenprüfung R1/5: Moderatoren berichtigen das Label an fremden Beiträgen.
+  const [kiModeration, setKiModeration] = useState(false);
 
   const eigener = beitrag?.userId === 'me' || beitrag?.userId === ichId;
 
@@ -80,6 +82,7 @@ export const BeitragOptionenSheet = ({ beitrag, onClose, onNotice }: Props) => {
     setMelden(false);
     setPlaylistSchritt(false);
     setKi(null);
+    setKiModeration(false);
     if (!beitrag) return;
     if (eigener) {
       setDarfSichern(true);
@@ -98,6 +101,17 @@ export const BeitragOptionenSheet = ({ beitrag, onClose, onNotice }: Props) => {
     Aktion.darfHerunterladen(supabase, beitrag.userId, ichId)
       .then((ja) => !abgebrochen && setDarfSichern(ja))
       .catch(() => !abgebrochen && setDarfSichern(false));
+    if (!beitrag.live) {
+      Aktion.binModerator(supabase)
+        .then(async (mod) => {
+          if (!mod || abgebrochen) return;
+          const stand = await Aktion.kiKennzeichnungLesen(supabase, beitrag.id);
+          if (abgebrochen) return;
+          setKi(stand);
+          setKiModeration(true);
+        })
+        .catch(() => undefined);
+    }
     return () => {
       abgebrochen = true;
     };
@@ -131,6 +145,9 @@ export const BeitragOptionenSheet = ({ beitrag, onClose, onNotice }: Props) => {
         ...(eigener && !beitrag.live && ki
           ? [{ key: 'ki', label: KiKennzeichnung.optionText(ki.an), icon: 'sparkles-outline' } as ActionSheetItem]
           : []),
+        ...(!eigener && kiModeration && ki
+          ? [{ key: 'kimod', label: KiKennzeichnung.moderationText(ki.an), icon: 'shield-checkmark-outline' } as ActionSheetItem]
+          : []),
         ...(eigener
           ? []
           : ([
@@ -151,6 +168,17 @@ export const BeitragOptionenSheet = ({ beitrag, onClose, onNotice }: Props) => {
         const neu = await Aktion.kiKennzeichnungSetzen(supabase, beitrag.id, !ki.an);
         await neuLaden();
         return onNotice(neu ? 'Als KI-generiert gekennzeichnet' : 'KI-Kennzeichnung entfernt');
+      } catch (e: any) {
+        return onNotice(e?.message || 'Die Kennzeichnung ließ sich nicht ändern');
+      }
+    }
+
+    if (key === 'kimod' && ki) {
+      if (!supabase) return onNotice('Bitte erneut anmelden.');
+      try {
+        const neu = await Aktion.kiKennzeichnungModerieren(supabase, beitrag.id, !ki.an);
+        await neuLaden();
+        return onNotice(neu ? 'KI-Label gesetzt (Moderation)' : 'KI-Label entfernt (Moderation)');
       } catch (e: any) {
         return onNotice(e?.message || 'Die Kennzeichnung ließ sich nicht ändern');
       }

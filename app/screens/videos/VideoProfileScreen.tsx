@@ -534,6 +534,7 @@ export const VideoProfileScreen = ({ onSwitchArea, tab: tabVonAussen, onTab, onS
                   iconSize={20}
                   style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }}
                 />
+                {r.kiGeneriert ? <KiLabel art="kachel" /> : null}
                 <View style={styles.repostMarke}>
                   <Ionicons name="repeat" size={12} color={colors.white} />
                 </View>
@@ -555,6 +556,7 @@ export const VideoProfileScreen = ({ onSwitchArea, tab: tabVonAussen, onTab, onS
                   iconSize={20}
                   style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }}
                 />
+                {m.kiGeneriert ? <KiLabel art="kachel" /> : null}
                 <View style={styles.repostMarke}>
                   <Ionicons name="person" size={12} color={colors.white} />
                 </View>
@@ -583,6 +585,7 @@ export const VideoProfileScreen = ({ onSwitchArea, tab: tabVonAussen, onTab, onS
                   iconSize={20}
                   style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }}
                 />
+                {g.kiGeneriert ? <KiLabel art="kachel" /> : null}
               </Druck>
             ))}
           </View>

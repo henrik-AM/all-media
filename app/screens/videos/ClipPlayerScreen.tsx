@@ -779,6 +779,7 @@ export const ClipPlayerScreen = ({ clipId, kommentar, onBack, onOpenProfile, onO
           <Druck key={c.id} style={styles.clip} onPress={() => wechseln(c.id)}>
             <View style={styles.clipBild}>
               <Motiv id={c.id} bild={c.standbild ?? c.mediaUri} icon="tv-outline" iconSize={26} style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }} />
+              {c.kiGeneriert ? <KiLabel art="kachel" /> : null}
               <View style={styles.clipZeit}>
                 <Text style={styles.clipZeitText}>{c.duration}</Text>
               </View>

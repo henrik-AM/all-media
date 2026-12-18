@@ -189,6 +189,8 @@
       mediaType: z.media_type === 'video' ? 'video' : 'image',
       aufgenommen: z.created_at || undefined,
       overlays: z.overlays || null,
+      // G15-5: Story aus einem KI-gekennzeichneten Beitrag.
+      kiGeneriert: z.ki_generiert === true,
     };
   }
 

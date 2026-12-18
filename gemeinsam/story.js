@@ -288,6 +288,8 @@
         inVideos,
         inMessenger,
         overlays: s.overlays ? overlaysPruefen(s.overlays) : null,
+        // G15-5 (Schema 171): Story aus einem KI-gekennzeichneten Beitrag.
+        kiGeneriert: s.ki_generiert === true,
         markiert: (markierte && markierte.get && markierte.get(s.id)) || [],
         _urheber: s.user_id,
       };
@@ -346,6 +348,7 @@
       inVideos: false,
       inMessenger: false,
       overlays: null,
+      kiGeneriert: false,
       markiert: [],
     };
   }

@@ -1938,6 +1938,9 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
           label: KiKennzeichnung.FRAGE,
           typ: 'auswahl',
           auswahl: [...KiKennzeichnung.AUSWAHL],
+          // Gegenprüfung R1/4: aktiv wählen, kein stilles „Nein“.
+          pflicht: true,
+          ohneVorwahl: true,
         },
       ],
       absenden: async ({ beschreibung, ort, music, soundAb: abText, zeitpunkt, ki }) => {

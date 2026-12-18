@@ -22,7 +22,13 @@ const checks = [];
 const check = (n, e) => { checks.push(n); return `perform pg_temp.pruefe('${n}',(${e}));`; };
 const deny = (n, s) => {
   checks.push(n);
-  return `begin ${s};perform pg_temp.pruefe('${n}',false);exception when insufficient_privilege or raise_exception or check_violation then if sqlerrm like 'PRUEFFEHLER:%' then raise;end if;perform pg_temp.pruefe('${n}',true);end;`;
+  return `begin ${s};perform pg_temp.pruefe('${n}',false);exception when insufficient_privilege or raise_exception then if sqlerrm like 'PRUEFFEHLER:%' then raise;end if;perform pg_temp.pruefe('${n}',true);end;`;
+};
+// Eigener Fehlerfall für den CHECK (23514) — die übrigen deny-Prüfungen
+// dürfen nicht an einem CHECK-Fehler grün werden.
+const denyCheck = (n, s) => {
+  checks.push(n);
+  return `begin ${s};perform pg_temp.pruefe('${n}',false);exception when check_violation then perform pg_temp.pruefe('${n}',true);end;`;
 };
 const als = (u, s, rolle = 'authenticated') =>
   `reset role;select set_config('request.jwt.claims','{"sub":"${u}","role":"${rolle}"}',true),set_config('request.jwt.claim.sub','${u}',true);set local role ${rolle};do $probe$ declare n bigint;x boolean;t text;begin ${s} end $probe$;reset role;select set_config('request.jwt.claims','{}',true),set_config('request.jwt.claim.sub','',true);`;
@@ -129,7 +135,7 @@ function sql() {
   s += admin(`begin insert into public.posts(id,user_id,kind,description,ki_generiert,ki_von) values('${id(109)}','${A}','post','x',true,null);` +
     `perform pg_temp.pruefe('Definer: true ohne Herkunft wird autor',(select ki_von='autor' from public.posts where id='${id(109)}'));end;`);
   checks.push('Definer: true ohne Herkunft wird autor');
-  s += admin(deny('CHECK: ki_von ohne Label abgelehnt', `alter table public.posts disable trigger ki_kennzeichnung_schuetzen;update public.posts set ki_von='autor' where id='${P5}'`) + `alter table public.posts enable trigger ki_kennzeichnung_schuetzen;`);
+  s += admin(denyCheck('CHECK: ki_von ohne Label abgelehnt', `alter table public.posts disable trigger ki_kennzeichnung_schuetzen;update public.posts set ki_von='autor' where id='${P5}'`) + `alter table public.posts enable trigger ki_kennzeichnung_schuetzen;`);
   // R1/8: Story aus KI-Beitrag trägt das Label.
   s += als(A, `insert into public.stories(id,user_id,media_type,caption,in_videos,in_messenger,ki_generiert) values('${id(110)}','${A}','image','s',true,true,true);` +
     check('Story mit KI-Label gespeichert', `(select ki_generiert from public.stories where id='${id(110)}')`));

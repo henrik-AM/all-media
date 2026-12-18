@@ -455,6 +455,8 @@ export interface Story {
   overlays?: StoryOverlays | null;
   /** Kasten 11.6: markierte Personen. */
   markiert?: { userId: string; name: string }[];
+  /** G15-5: Story aus einem KI-gekennzeichneten Beitrag. */
+  kiGeneriert?: boolean;
 }
 
 export type StoryOverlays = import('../../gemeinsam/story').StoryOverlays;

@@ -15,6 +15,7 @@ import { Contact, Story } from '../../types';
 import { useAktionen } from '../../lib/useAktionen';
 import { Videoflaeche, istVideo as istVideoAdresse } from '../../components/Videoflaeche';
 import { StoryOverlaySchicht } from '../../components/StoryOverlaySchicht';
+import { KiLabel } from '../../components/KiLabel';
 import { ActionSheet } from '../../components/ActionSheet';
 
 const StoryRegeln = require('../../../gemeinsam/story') as typeof import('../../../gemeinsam/story');
@@ -355,6 +356,8 @@ export const StoryViewerScreen = ({
           <Text style={styles.time} numberOfLines={1} testID={highlight ? 'highlight-kopf' : undefined}>
             {highlight ? `${highlight.name} · ${alter()}` : alter()}
           </Text>
+          {/* G15-5 (Gegenprüfung R1/8): Story aus einem KI-Beitrag. */}
+          {current.kiGeneriert ? <KiLabel art="zeile" /> : null}
         </Druck>
         <Druck
           onPress={() => {

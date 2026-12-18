@@ -41,6 +41,11 @@
     return kiGeneriert ? 'KI-Kennzeichnung entfernen' : 'Als KI-generiert kennzeichnen';
   }
 
+  /** Moderation (fremder Beitrag): Label setzen oder entfernen. */
+  function moderationText(kiGeneriert) {
+    return kiGeneriert ? 'Moderation: KI-Label entfernen' : 'Moderation: als KI-generiert kennzeichnen';
+  }
+
   var VON_MODERATION =
     'Die Moderation hat diesen Beitrag als KI-generiert gekennzeichnet. Wenn das falsch ist, wende dich über den „Hilfebereich“ in den Einstellungen an uns.';
 
@@ -57,6 +62,7 @@
     BEITRAG_ERKLAERUNG: BEITRAG_ERKLAERUNG,
     kontoErklaerung: kontoErklaerung,
     optionText: optionText,
+    moderationText: moderationText,
     VON_MODERATION: VON_MODERATION,
   };
 });

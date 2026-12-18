@@ -27,6 +27,11 @@ export interface FormularFeld {
   auswahl?: string[];
   /** Kasten 25.1: beim Tippen von @ Personen vorschlagen (Beschreibung). */
   markierbar?: boolean;
+  /**
+   * G15-5: Auswahl ohne Vorbelegung — man muss aktiv wählen (mit pflicht:
+   * ohne Wahl kein Absenden). Sonst steht eine Auswahl auf dem ersten Wert.
+   */
+  ohneVorwahl?: boolean;
 }
 
 interface Props {
@@ -88,12 +93,16 @@ export const FormularSheet = ({ visible, title, felder, knopf = 'Fertig', vorbel
     for (const f of felder) {
       // Eine Auswahl steht schon auf dem ersten Wert, auch ohne Antippen —
       // sonst käme sie leer an, obwohl sichtbar etwas ausgewählt ist.
-      const stand = werte[f.key] ?? (f.typ === 'auswahl' ? f.auswahl?.[0] ?? '' : '');
+      const stand = werte[f.key] ?? (f.typ === 'auswahl' && !f.ohneVorwahl ? f.auswahl?.[0] ?? '' : '');
       gefuellt[f.key] = stand.trim();
     }
 
     const fehlt = felder.find((f) => f.pflicht && !gefuellt[f.key]);
-    if (fehlt) return setFehler(`Bitte ${fehlt.label.toLowerCase()} ausfüllen`);
+    if (fehlt) {
+      return setFehler(
+        fehlt.typ === 'auswahl' ? `Bitte wählen: ${fehlt.label}` : `Bitte ${fehlt.label.toLowerCase()} ausfüllen`
+      );
+    }
 
     Keyboard.dismiss();
     sperre.current = true;
@@ -143,7 +152,7 @@ export const FormularSheet = ({ visible, title, felder, knopf = 'Fertig', vorbel
                     <AuswahlZeile
                       key={w}
                       label={w}
-                      gewaehlt={(werte[f.key] ?? f.auswahl?.[0]) === w}
+                      gewaehlt={(werte[f.key] ?? (f.ohneVorwahl ? undefined : f.auswahl?.[0])) === w}
                       onPress={() => setWerte((prev) => ({ ...prev, [f.key]: w }))}
                       letzte={nr === (f.auswahl?.length ?? 0) - 1}
                     />
@@ -156,7 +165,7 @@ export const FormularSheet = ({ visible, title, felder, knopf = 'Fertig', vorbel
               // alles, was zur Wahl steht.
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.wahlReihe}>
                 {(f.auswahl ?? []).map((w) => {
-                  const an = (werte[f.key] ?? f.auswahl?.[0]) === w;
+                  const an = (werte[f.key] ?? (f.ohneVorwahl ? undefined : f.auswahl?.[0])) === w;
                   return (
                     <Druck
                       key={w}

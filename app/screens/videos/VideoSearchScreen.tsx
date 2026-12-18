@@ -4,6 +4,7 @@ import { Text } from '../../components/AppText';
 import { Druck } from '../../components/Druck';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Motiv } from '../../components/Motiv';
+import { KiLabel } from '../../components/KiLabel';
 import { Avatar } from '../../components/Avatar';
 import { StoryAvatar } from '../../components/StoryAvatar';
 import { EmptyState } from '../../components/EmptyState';
@@ -63,6 +64,7 @@ const Row = ({
   title,
   sub,
   onPress,
+  ki,
 }: {
   /*
    * Ohne id ist die Zeile eine Kategorie (Ort, Musik) und keine Aufnahme —
@@ -74,6 +76,8 @@ const Row = ({
   title: string;
   sub: string;
   onPress: () => void;
+  /** G15-5: KI-gekennzeichnete Aufnahme. */
+  ki?: boolean;
 }) => {
   useFarbthema();
   return (
@@ -88,6 +92,7 @@ const Row = ({
       <View style={styles.rowText}>
         <Text style={styles.rowTitle}>{title}</Text>
         <Text style={styles.rowSub}>{sub}</Text>
+        {ki ? <KiLabel art="zeile" /> : null}
       </View>
     </Druck>
   );
@@ -243,6 +248,7 @@ export const VideoSearchScreen = ({ onOpenProfile, onOpenExplorer, onOpenEintrag
                 {result.reels.map((v) => (
                   <Druck key={v.id} style={styles.reel} onPress={() => onOpenEintrag('reel', v.id)}>
                     <Motiv id={v.id} bild={v.standbild ?? v.mediaUri} icon="phone-portrait-outline" iconSize={26} style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }} />
+                    {v.kiGeneriert ? <KiLabel art="kachel" /> : null}
                     {/*
                       Der Name gehoert unten auf eine dunkle Leiste, nicht
                       mittig aufs Bild. Graue Schrift auf einem hellen Foto
@@ -267,6 +273,7 @@ export const VideoSearchScreen = ({ onOpenProfile, onOpenExplorer, onOpenEintrag
                   id={c.id}
                   icon="tv-outline"
                   title={c.title}
+                  ki={c.kiGeneriert}
                   // Ohne Laufzeit kein Trennpunkt. Bei einem Livestream stand
                   // dort "Test Nutzer ·" und dahinter nichts.
                   sub={[alleNutzer[c.userId]?.name, c.art === 'live' ? 'LIVE' : c.duration]
@@ -284,6 +291,7 @@ export const VideoSearchScreen = ({ onOpenProfile, onOpenExplorer, onOpenEintrag
                 {result.posts.map((p) => (
                   <Druck key={p.id} style={[styles.gridItem, { height: kachelHoehe }]} onPress={() => onOpenEintrag('beitrag', p.id)}>
                     <Motiv id={p.id} bild={p.standbild ?? p.mediaUri} icon="image-outline" iconSize={20} style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }} />
+                    {p.kiGeneriert ? <KiLabel art="kachel" /> : null}
                   </Druck>
                 ))}
               </View>

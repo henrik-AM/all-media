@@ -55,6 +55,8 @@ export interface StoryEintrag {
   aufgenommen?: string;
   inVideos?: boolean;
   inMessenger?: boolean;
+  /** G15-5: Story aus einem KI-gekennzeichneten Beitrag. */
+  kiGeneriert?: boolean;
   overlays?: StoryOverlays | null;
   markiert?: { userId: string; name: string }[];
 }

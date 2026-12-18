@@ -1042,6 +1042,29 @@ export async function kiKennzeichnungSetzen(
   return data === true;
 }
 
+/** G15-5 (Gegenprüfung R1/5): darf dieses Konto moderieren (Schema 102)? */
+export async function binModerator(client: SupabaseClient): Promise<boolean> {
+  const { data, error } = await client.rpc('ist_moderator');
+  if (error) return false;
+  return data === true;
+}
+
+/**
+ * G15-5 (Gegenprüfung R1/5): Moderation setzt oder entfernt das KI-Label an
+ * einem fremden Beitrag — etwa nach einer Meldung „KI-Inhalt ohne
+ * Kennzeichnung“. Ein so gesetztes Label kann die Autorin/der Autor nicht
+ * selbst entfernen. Die Datenbank prüft ist_moderator().
+ */
+export async function kiKennzeichnungModerieren(
+  client: SupabaseClient,
+  beitragId: string,
+  ki: boolean
+): Promise<boolean> {
+  const { data, error } = await client.rpc('ki_kennzeichnung_moderieren', { p_beitrag: beitragId, p_ki: ki });
+  if (error) throw new Error(error.message);
+  return data === true;
+}
+
 /**
  * Welche Konten tragen das KI-Konto-Label (ab 3 KI-Beiträgen in 30 Tagen,
  * entscheidet ki_konten() in Schema 171)?
@@ -2157,6 +2180,8 @@ export async function storyAnlegen(
     overlays?: any;
     /** Kasten 11.6: markierte Personen (Kennungen). */
     markiert?: string[];
+    /** G15-5: Story aus einem KI-gekennzeichneten Beitrag übernimmt das Label. */
+    kiGeneriert?: boolean;
   } = {}
 ): Promise<string> {
   const inVideos = Boolean(felder.inVideos);
@@ -2172,6 +2197,7 @@ export async function storyAnlegen(
     in_messenger: inMessenger,
     overlays: overlays && StoryRegeln.hatOverlays(overlays) ? overlays : null,
   };
+  if (felder.kiGeneriert) zeile.ki_generiert = true;
 
   let { data, error } = await client.from('stories').insert(zeile).select('id').single();
   if (error && schemaFehlt(error)) {
@@ -2223,7 +2249,7 @@ export async function storyMarkierbar(
 export async function beitragInStory(client: SupabaseClient, ichId: string, beitragId: string) {
   const { data: beitrag, error } = await client
     .from('posts')
-    .select('media_url, kind, description')
+    .select('media_url, kind, description, ki_generiert')
     .eq('id', beitragId)
     .maybeSingle();
   if (error) throw error;
@@ -2233,6 +2259,8 @@ export async function beitragInStory(client: SupabaseClient, ichId: string, beit
     mediaUrl: beitrag.media_url,
     mediaTyp: video ? 'video' : 'image',
     inVideos: true,
+    // G15-5 (Gegenprüfung R1/8): das KI-Label geht mit in die Story.
+    kiGeneriert: beitrag.ki_generiert === true,
   });
 }
 
@@ -4802,7 +4830,8 @@ export async function highlightStorys(
       .order('created_at', { ascending: true });
 
   const basis = 'id, user_id, media_url, media_type, caption, created_at, profiles!stories_user_id_fkey(name)';
-  let { data, error } = await abfrage(`${basis}, overlays`);
+  // G15-5: ki_generiert (Schema 171) für das KI-Label im Betrachter.
+  let { data, error } = await abfrage(`${basis}, overlays, ki_generiert`);
   // Ohne das Story-Schema (Kasten 11) fehlt `overlays` — dann ohne.
   if (error && (error.code === '42703' || error.code === 'PGRST204' || /overlays/.test(error.message ?? ''))) {
     ({ data, error } = await abfrage(basis));

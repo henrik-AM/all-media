@@ -25,6 +25,8 @@ import { nachInteresse, VORSCHAU } from '../../lib/interesse';
 import { ortFinden, soundFinden } from '../../lib/ziele';
 import { OrtSoundZeile } from '../../components/OrtSoundZeile';
 import { FarbfilterSchicht } from '../../components/Farbfilter';
+import { Alert } from '../../lib/rueckfrage';
+const KiKennzeichnung = require('../../../gemeinsam/kikennzeichnung') as typeof import('../../../gemeinsam/kikennzeichnung');
 // Gemeinsam mit der Website: welche Liedzeile gerade dran ist, und welche Orte nah liegen.
 const Liedtext = require('../../../gemeinsam/liedtext') as typeof import('../../../gemeinsam/liedtext');
 const Naehe = require('../../../gemeinsam/naehe') as typeof import('../../../gemeinsam/naehe');
@@ -354,6 +356,7 @@ const ExplorerSeite = ({
                   {zeigen('beitraege').map((p: Post) => (
                     <Druck key={p.id} style={[styles.rasterFeld, { height: kachelHoehe }]} onPress={() => onOpenEintrag('beitrag', p.id)}>
                       <Motiv id={p.id} bild={p.standbild ?? p.mediaUri} icon="image-outline" iconSize={20} style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }} />
+                      {p.kiGeneriert ? <KiLabel art="kachel" /> : null}
                     </Druck>
                   ))}
                 </View>
@@ -495,8 +498,20 @@ const OrtFotos = ({
 
   const uebernehmen = (uri: string) => {
     setKameraAuf(false);
-    beitragAnlegen({ beschreibung: 'Aufnahme an diesem Ort', ort: platz.name, mediaUri: uri });
-    onNotice('Foto hinzugefügt');
+    /*
+     * G15-5 (Gegenprüfung R1/4): auch das Ortsfoto fragt nach der Herkunft —
+     * ein Foto aus der Galerie kann KI-generiert sein. Ohne Antwort
+     * (Abbrechen) wird nichts veröffentlicht.
+     */
+    const veroeffentlichen = (kiGeneriert: boolean) => {
+      beitragAnlegen({ beschreibung: 'Aufnahme an diesem Ort', ort: platz.name, mediaUri: uri, kiGeneriert });
+      onNotice('Foto hinzugefügt');
+    };
+    Alert.alert(KiKennzeichnung.FRAGE, undefined, [
+      { text: 'Abbrechen', style: 'cancel' },
+      { text: KiKennzeichnung.AUSWAHL[0], onPress: () => veroeffentlichen(false) },
+      { text: KiKennzeichnung.AUSWAHL[1], onPress: () => veroeffentlichen(true) },
+    ]);
   };
 
   return (
@@ -540,6 +555,7 @@ const OrtFotos = ({
                       style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }}
                     />
                   )}
+                  {p.kiGeneriert ? <KiLabel art="kachel" /> : null}
                 </View>
                 <View style={styles.ortfotoZeile}>
                   <StoryAvatar id={p.userId} name={person.name} size={40} bereich="videos" tippbar={false} />

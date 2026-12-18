@@ -26,6 +26,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Druck } from './Druck';
 import { Motiv } from './Motiv';
+import { KiLabel } from './KiLabel';
 import { EmptyState } from './EmptyState';
 import { useFarbthema, colors, spacing, themenStyles, typography } from '../constants/design';
 import { useKachelHoehe } from '../lib/raster';
@@ -114,6 +115,7 @@ export const SammlungOrdner = ({
                     iconSize={20}
                     style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }}
                   />
+                  {k.kiGeneriert ? <KiLabel art="kachel" /> : null}
                 </Druck>
               ))}
             </View>
