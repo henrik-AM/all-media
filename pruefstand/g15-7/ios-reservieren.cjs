@@ -1,0 +1,150 @@
+/**
+ * G15-7 iOS-Nachweis (eigenes Gerät „All-Media Claude G15-7“, Expo Go 58,
+ * Metro 8097, LOKALE Supabase). Aus app/ starten:
+ *   SERVER_PORT=3250 WEICHE_PORT=54397 scripts/lokale-supabase/pruefen-lokal.sh -- node ../pruefstand/g15-7/ios-reservieren.cjs
+ * Bilder: pruefstand/g15-7/ios/*.png
+ */
+const { execFileSync } = require('node:child_process');
+const { createClient } = require('../../app/node_modules/@supabase/supabase-js');
+const u = require('./ios-ui.cjs');
+const anmelden = require('./ios-anmelden.cjs');
+const { konten } = require('../../app/test/_kontenpool');
+const T = require('../../app/test/_testpasswoerter');
+
+const k = konten();
+const st = Date.now().toString(36).slice(-5);
+const W1 = `g157i${st}`;
+const W2 = `g157j${st}`;
+let n = 0;
+const gesamt = 9;
+const ok = (name) => { n++; console.log('PASS  ' + name); };
+
+async function db(mail, pass) {
+  const c = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_ANON_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
+  const { error } = await c.auth.signInWithPassword({ email: mail, password: pass });
+  if (error) throw error;
+  return c;
+}
+const rpc = async (c, f, a) => { const { data, error } = await c.rpc(f, a); if (error) throw error; return data; };
+
+const { tippen, loeschen } = require('./ios-tippen.cjs');
+async function einfuegen(wert) {
+  // Nach „Fertig“ ist die Tastatur zu: erst ins Feld tippen.
+  if (!u.elemente().some((e) => e.typ === 'Button' && e.text === 'delete')) await feld();
+  // Lokale Bremse (30 handle_frei je Stunde) gilt für alle Läufe dieser Stunde: leeren.
+  execFileSync('docker', ['exec', 'supabase_db_lokale-supabase', 'psql', '-U', 'postgres', '-qc', "delete from public.anon_takt where art='handle_frei'"]);
+  await loeschen(30);
+  await tippen(wert);
+  await u.warte(1800); // Entprellung + Antwort
+}
+
+async function benutzernameOeffnen() {
+  // Reiter „Einstellungen“; Tippen wiederholen, bis die Überschrift da ist.
+  for (let i = 0; i < 4; i++) {
+    await u.tipp('Einstellungen', (e) => e.text.endsWith('Einstellungen') && e.f.y > 760);
+    await u.warte(1200);
+    if (u.elemente().some((e) => e.typ === 'Heading' && e.text === 'Einstellungen')) break;
+  }
+  try {
+    await u.tipp('Profil bearbeiten', (e) => e.text.includes('Profil bearbeiten'), 6);
+  } catch {
+    await u.tipp('Konto', (e) => e.typ === 'Button' && e.text === 'Konto');
+    await u.tipp('Profil bearbeiten', (e) => e.text.includes('Profil bearbeiten'));
+  }
+  await u.tipp('Benutzername bearbeiten', (e) => e.text.includes('Benutzername bearbeiten'));
+  await u.finde('Wunschnamen reservieren', (e) => e.text.includes('Wunschnamen reservieren'), 30);
+}
+
+async function feld() {
+  await u.tipp('Benutzername eingeben', (e) => e.text.includes('Benutzername eingeben') || (e.typ === 'TextField' && e.f.y < 200));
+}
+
+(async () => {
+  const P = await db(k.pruef, T.PRUEFKONTO_PASS);
+  const Tc = await db(k.partner, T.TESTKONTO_PASS);
+  await rpc(P, 'handle_reservierung_freigeben');
+  await rpc(Tc, 'handle_reservierung_freigeben');
+  execFileSync('docker', ['exec', 'supabase_db_lokale-supabase', 'psql', '-U', 'postgres', '-qc', "delete from public.anon_takt where art='handle_frei'"]);
+  try {
+    try { u.xcrun('terminate', 'host.exp.Exponent'); } catch {}
+    await u.warte(1500);
+    await u.starten();
+    await u.warte(8000);
+    if (u.elemente().some((e) => e.text.includes('Wie möchtest du dich anmelden') || e.text === 'Anmelden')) await anmelden('pruef');
+    await u.finde('Videos', (e) => e.text.includes('Videos'), 90);
+
+    await benutzernameOeffnen();
+    u.bild('01-ohne-reservierung');
+    ok('iOS: Benutzername-Seite mit Block „Wunschnamen reservieren“');
+
+    await feld();
+    await einfuegen(W1);
+    await u.finde('ist frei', (e) => e.text.includes(`@${W1} ist frei`), 20);
+    await u.tipp('reservieren', (e) => e.text === `@${W1} reservieren`);
+    await u.finde('reserviert bis', (e) => e.text.startsWith('Für dich reserviert bis'), 20);
+    await u.finde('für dich reserviert (oben)', (e) => e.text === `@${W1} ist für dich reserviert`, 10);
+    u.bild('02-reserviert');
+    const m = await rpc(P, 'meine_handle_reservierung');
+    if (m?.handle !== '@' + W1) throw Error('DB: ' + JSON.stringify(m));
+    ok('iOS: freier Name reserviert, „Für dich reserviert bis …“, DB bestätigt');
+
+    // App neu starten: Reservierung kommt aus der Datenbank wieder.
+    u.xcrun('terminate', 'host.exp.Exponent');
+    await u.warte(1500);
+    await u.starten();
+    await u.finde('Videos', (e) => e.text.includes('Videos'), 90);
+    await benutzernameOeffnen();
+    await u.finde('Name', (e) => e.text === '@' + W1, 20);
+    await u.finde('reserviert bis', (e) => e.text.startsWith('Für dich reserviert bis'), 20);
+    u.bild('03-nach-neustart');
+    ok('iOS: nach App-Neustart weiter sichtbar');
+
+    await u.tipp('Reservierung freigeben', (e) => e.text.includes('Reservierung freigeben'));
+    await u.finde('freigegeben', (e) => e.text === 'Reservierung freigegeben', 20);
+    u.bild('04-freigegeben');
+    if ((await rpc(P, 'meine_handle_reservierung')) !== null) throw Error('nicht freigegeben');
+    ok('iOS: Freigeben → in der DB weg');
+
+    // Zweitkonto reserviert W2 → P sieht „reserviert“ und kann nicht speichern.
+    if (!(await rpc(Tc, 'handle_reservieren', { eingabe: W2 })).ok) throw Error('T reserviert nicht');
+    await feld();
+    await einfuegen(W2);
+    await u.finde('reserviert', (e) => e.text === 'Dieser Benutzername ist reserviert.', 20);
+    await u.finde('Knopf aus', (e) => e.text === 'Reservieren' || e.text.includes('Oben einen freien Namen eingeben'), 10);
+    u.bild('05-fremd-reserviert');
+    ok('iOS: fremd reservierter Name → „reserviert“, Reservieren aus');
+
+    await u.tipp('Fertig', (e) => e.text === 'Fertig' && e.typ !== 'StaticText');
+    await u.warte(1500);
+    const { data: h1 } = await P.from('profiles').select('handle').eq('id', k.pruefId).single();
+    if (h1.handle !== k.pruefHandle) throw Error('Handle geändert: ' + h1.handle);
+    u.bild('06-fertig-abgelehnt');
+    ok('iOS: Fertig mit fremd reserviertem Namen → abgelehnt, Name bleibt');
+
+    // Nach Freigabe durch T: P reserviert und übernimmt.
+    await rpc(Tc, 'handle_reservierung_freigeben');
+    await einfuegen(W2 + 'x');
+    await einfuegen(W2);
+    await u.finde('ist frei', (e) => e.text.includes(`@${W2} ist frei`), 20);
+    ok('iOS: nach Freigabe des anderen Kontos frei');
+    await u.tipp('reservieren', (e) => e.text === `@${W2} reservieren`);
+    await u.finde('reserviert bis', (e) => e.text.startsWith('Für dich reserviert bis'), 20);
+    await u.tipp('übernehmen', (e) => e.text.includes('jetzt übernehmen'));
+    await u.finde('Profil bearbeiten', (e) => e.typ === 'Heading' && e.text === 'Profil bearbeiten', 30);
+    await u.warte(2500); // Zeilenwert liegt in der Bedienhilfe nur im Knopf; Nachweis per Bild + DB
+    u.bild('07-uebernommen');
+    const { data: h2 } = await P.from('profiles').select('handle').eq('id', k.pruefId).single();
+    if (h2.handle !== '@' + W2) throw Error('Übernahme: ' + h2.handle);
+    if ((await rpc(P, 'meine_handle_reservierung')) !== null) throw Error('Reservierung blieb');
+    ok('iOS: Jetzt übernehmen → Benutzername gewechselt, Reservierung beendet');
+    const r = await rpc(P, 'handle_aendern', { eingabe: k.pruefHandle });
+    if (!r.ok) throw Error('Zurücksetzen');
+    ok('Aufräumen: Benutzername zurück');
+  } finally {
+    await rpc(P, 'handle_reservierung_freigeben').catch(() => {});
+    await rpc(Tc, 'handle_reservierung_freigeben').catch(() => {});
+    const { data } = await P.from('profiles').select('handle').eq('id', k.pruefId).single();
+    if (data?.handle !== k.pruefHandle) await rpc(P, 'handle_aendern', { eingabe: k.pruefHandle }).catch(() => {});
+    console.log(`\n${n}/${gesamt} iOS-Prüfungen bestanden`);
+  }
+})().catch((e) => { console.error('FEHL ', e.message.slice(0, 3000)); process.exitCode = 1; });

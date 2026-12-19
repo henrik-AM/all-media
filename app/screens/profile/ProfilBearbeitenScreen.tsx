@@ -490,6 +490,11 @@ const NamensReservierungBlock = ({
     void laden();
   }, [laden]);
 
+  // Neue Eingabe oben: alte Meldung („freigegeben“, Fehler) gilt nicht mehr.
+  useEffect(() => {
+    setMeldung(null);
+  }, [wunsch]);
+
   const aktuell = stand.art === 'da' ? stand.reservierung?.handle ?? null : null;
   useEffect(() => {
     onReservierung(aktuell);
