@@ -21,6 +21,7 @@ export type KategorieKey =
   | 'selbstverletzung'
   | 'betrug_spam'
   | 'urheberrecht'
+  | 'eigenes_gesicht'
   | 'privatsphaere'
   | 'jugendgefaehrdend'
   | 'falschinfo'
@@ -66,6 +67,12 @@ export const ALTE_ARTEN: MeldeArt[];
 export const ART_NAME: Record<MeldeArt, string>;
 export const KATEGORIEN: Kategorie[];
 export const KATEGORIE_KEYS: KategorieKey[];
+/** Kategorien nur für Bilder und Videos (G15-6). */
+export const NUR_MEDIEN: KategorieKey[];
+/** Arten mit Bildern oder Videos. */
+export const MEDIEN_ARTEN: MeldeArt[];
+/** Die Kategorien, die das Melden-Blatt für eine Art anbietet. */
+export function kategorienFuer(art: MeldeArt | string | null | undefined): Kategorie[];
 export const MIN_BEGRUENDUNG: number;
 export const MIN_ENTSCHEIDUNG: number;
 export const MAX_BEGRUENDUNG: number;

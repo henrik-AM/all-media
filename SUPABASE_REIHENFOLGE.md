@@ -39,6 +39,9 @@ Die Spalte „gilt" nennt die Datei, die zuletzt läuft und damit gewinnt.
 | Objekt | definiert in (Reihenfolge) | gilt |
 |---|---|---|
 | Funktion public.medium_sichtbar() | SUPABASE_SCHEMA_95_sicherheit.sql → SUPABASE_SCHEMA_128_private_kontaktbilder.sql → SUPABASE_SCHEMA_133_karussell.sql | **SUPABASE_SCHEMA_133_karussell.sql** (Fassung 128 + Medienliste `posts.medien`; 128 neu eingespielt → 133 nachziehen) |
+| Funktion public.inhalt_melden() | SUPABASE_SCHEMA_102_melden_moderation.sql → SUPABASE_SCHEMA_172_gesicht_melden.sql | **SUPABASE_SCHEMA_172_gesicht_melden.sql** (Kategorie `eigenes_gesicht`; 102 neu eingespielt → 172 nachziehen) |
+| Funktion public.meldung_vorbelegen() | SUPABASE_SCHEMA_102_melden_moderation.sql → SUPABASE_SCHEMA_172_gesicht_melden.sql | **SUPABASE_SCHEMA_172_gesicht_melden.sql** (Kategorie `eigenes_gesicht`) |
+| Constraint reports_kategorie_check | SUPABASE_SCHEMA_102_melden_moderation.sql → SUPABASE_SCHEMA_172_gesicht_melden.sql | **SUPABASE_SCHEMA_172_gesicht_melden.sql** |
 | Funktion public.bunny_objekt_vorgaben() | SUPABASE_SCHEMA_115_bunny_medienvertrag.sql → SUPABASE_SCHEMA_116_bunny_altmedien.sql | **SUPABASE_SCHEMA_116_bunny_altmedien.sql** |
 | Funktion public.bunny_ursprung_frei() | SUPABASE_SCHEMA_115_bunny_medienvertrag.sql → SUPABASE_SCHEMA_116_bunny_altmedien.sql | **SUPABASE_SCHEMA_116_bunny_altmedien.sql** |
 | Funktion public.darf_markieren() | SUPABASE_SCHEMA_20_sichtbarkeit_rest.sql → SUPABASE_SCHEMA_86_markierungen.sql | **SUPABASE_SCHEMA_86_markierungen.sql** |
@@ -850,3 +853,7 @@ Nach Schema 162 anwenden. Fügt die Ablaufzeit nur für neu versendete Nachricht
 ## Nachtrag 17.12.2026: Schema 171 (G15-5 KI-Kennzeichnung)
 
 - `SUPABASE_SCHEMA_171_ki_kennzeichnung.sql` — `posts.ki_generiert` (boolean, Standard false) und `posts.ki_von` (`autor`|`moderation`, CHECK), Teilindex `posts_ki_konto_idx`, Auslöser `ki_kennzeichnung_schuetzen` (Client setzt nur `ki_generiert`, `ki_von` leitet die DB ab; Moderationslabel lässt sich nicht selbst entfernen), RPCs `ki_kennzeichnung_setzen` (eigene Beiträge), `ki_kennzeichnung_moderieren` (nur `ist_moderator()`), `ki_konten(uuid[])` (Kontolabel ab 3 veröffentlichten, nicht ausgeblendeten KI-Beiträgen in 30 Tagen, Henrik 17.12.). Alle neuen Funktionen nur `authenticated`. Keine neue Tabelle, keine Doppelung. Nach 170. Einspielen **vor** dem Ausliefern von App-Code, der `ki_generiert` in `BEITRAG_SPALTEN` liest (sonst 42703). Probe `app/test/_probe171.js`.
+
+## Nachtrag 19.12.2026: Schema 172 (G15-6 Gesicht melden)
+
+- `SUPABASE_SCHEMA_172_gesicht_melden.sql` — neue Meldekategorie `eigenes_gesicht` (eigenes Gesicht ohne Erlaubnis, auch Deepfake) in `reports_kategorie_check`, `meldung_vorbelegen()` und `inhalt_melden()`; Ausgangspunkt die Live-Fassungen (gleich 102), nur die Liste erweitert. Keine neue Tabelle, keine neuen Rechte. Nach 171. **102 neu eingespielt → 172 nachziehen.** Einspielen **vor** dem Ausliefern von `gemeinsam/meldung.js` mit der Kategorie (sonst antwortet die Datenbank `kategorie`). Probe `app/test/_probe172.js`.

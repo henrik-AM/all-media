@@ -157,7 +157,7 @@ export const MeldenSheet = ({ ziel, onClose }: Props) => {
       {schritt === 'kategorie' ? (
         <ScrollView>
           <Text style={styles.einleitung}>Worum geht es? Wähle, was am besten passt.</Text>
-          {Meldung.KATEGORIEN.map((k) => (
+          {Meldung.kategorienFuer(art).map((k) => (
             <Druck
               key={k.key}
               style={({ pressed }) => [styles.zeile, pressed && styles.gedrueckt]}

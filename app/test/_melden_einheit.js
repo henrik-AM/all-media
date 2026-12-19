@@ -36,8 +36,21 @@ function pruefe(name, ok, info) {
 }
 
 const sql = fs.readFileSync(path.join(__dirname, '..', '..', 'SUPABASE_SCHEMA_102_melden_moderation.sql'), 'utf8');
+/*
+ * G15-6: Schema 172 erweitert die Kategorienliste. Gültig ist die LETZTE
+ * Fassung eines Constraints über 102 und alle späteren Dateien, die ihn
+ * neu setzen (Reihenfolge nach Nummer).
+ */
+const WURZEL_SQL = path.join(__dirname, '..', '..');
+const spaeter = fs
+  .readdirSync(WURZEL_SQL)
+  .filter((f) => /^SUPABASE_SCHEMA_(\d+)_/.test(f) && Number(f.match(/^SUPABASE_SCHEMA_(\d+)_/)[1]) > 102)
+  .sort((a, b) => Number(a.match(/\d+/)[0]) - Number(b.match(/\d+/)[0]))
+  .map((f) => fs.readFileSync(path.join(WURZEL_SQL, f), 'utf8'));
+const sqlAlle = [sql, ...spaeter].join('\n');
 const ausCheck = (name) => {
-  const m = sql.match(new RegExp(`add constraint ${name}\\s+check \\(([\\s\\S]*?)\\);`));
+  const alle = [...sqlAlle.matchAll(new RegExp(`add constraint ${name}\\s+check \\(([\\s\\S]*?)\\);`, 'g'))];
+  const m = alle[alle.length - 1];
   return m ? [...m[1].matchAll(/'([a-z_]+)'/g)].map((x) => x[1]) : [];
 };
 
@@ -50,6 +63,22 @@ const sqlMassnahmen = ausCheck('reports_massnahme_check');
 pruefe('Maßnahmen = reports_massnahme_check', JSON.stringify(Meldung.MASSNAHMEN.map((m) => m.key).sort()) === JSON.stringify([...sqlMassnahmen].sort()), sqlMassnahmen.join(','));
 pruefe('jede Kategorie: Name, Erklärung, Grundlage gesetz|regeln', Meldung.KATEGORIEN.every((k) => k.name && k.erklaerung && ['gesetz', 'regeln'].includes(k.grundlage)));
 pruefe('jede Kategorie hat eine Vorlage für Moderatoren', Meldung.KATEGORIEN.every((k) => Meldung.VORLAGEN[k.key]));
+// G15-6: „Mein Gesicht ohne Erlaubnis“ — in beiden SQL-Listen (172) und nur bei Bildern/Videos im Blatt.
+const s172 = spaeter.find((t) => /Schema 172/.test(t)) || '';
+const listeIn = (block) => (block ? [...block.matchAll(/'([a-z_]+)'/g)].map((x) => x[1]) : []);
+const imListe = listeIn((s172.match(/p_kategorie not in \(([\s\S]*?)\) then/) || [])[1]);
+const vbListe = listeIn((s172.match(/k in \(([\s\S]*?)\) then k/) || [])[1]);
+pruefe('172: inhalt_melden nimmt genau die Kategorien an', s172.length > 0 && JSON.stringify([...imListe].sort()) === JSON.stringify([...Meldung.KATEGORIE_KEYS].sort()), imListe.join(','));
+pruefe('172: meldung_vorbelegen kennt genau die Kategorien', s172.length > 0 && JSON.stringify([...vbListe].sort()) === JSON.stringify([...Meldung.KATEGORIE_KEYS].sort()), vbListe.join(','));
+const gesicht = Meldung.kategorie('eigenes_gesicht');
+pruefe('G15-6: Kategorie eigenes_gesicht mit Name, Deepfake in der Erklärung, Grundlage Gesetz', !!gesicht && /Gesicht/.test(gesicht.name) && /Deepfake/.test(gesicht.erklaerung) && gesicht.grundlage === 'gesetz');
+const zeigt = (art) => Meldung.kategorienFuer(art).some((k) => k.key === 'eigenes_gesicht');
+pruefe('G15-6: im Blatt bei Beitrag, Story, Nachricht, Community-Nachricht', ['post', 'story', 'message', 'kanal_nachricht'].every(zeigt));
+pruefe('G15-6: nicht bei Kommentar, Profil, Community, Problem', !['comment', 'user', 'community', 'problem'].some(zeigt));
+pruefe('G15-6: alle übrigen Kategorien bleiben überall', ['comment', 'post', 'user'].every((a) => Meldung.kategorienFuer(a).length >= Meldung.KATEGORIEN.length - 1));
+pruefe('G15-6: Eingabe mit eigenes_gesicht geht durch', Meldung.pruefen({ art: 'post', ziel: 'x', kategorie: 'eigenes_gesicht', begruendung: 'Das bin ich, ohne Erlaubnis.', gutglaeubig: true }) === null);
+pruefe('G15-6: Klausel 9 „Rechte anderer“, Vorschlag § 22 KUG', Meldung.klauselFuer('eigenes_gesicht')?.nr === 9 && Meldung.NORM_VORSCHLAG.eigenes_gesicht === '§ 22 KUG');
+pruefe('G15-6: alter Weg trägt den Schlüssel vorne', Meldung.alterGrund({ art: 'story', kategorie: 'eigenes_gesicht', begruendung: 'Mein Gesicht' }).startsWith('[eigenes_gesicht]'));
 pruefe('Alte Arten = Schema 2 (post, comment, story, user, message)', Meldung.ALTE_ARTEN.join(',') === 'post,comment,story,user,message');
 
 // Jeder grund, den die SQL-Funktionen zurückgeben, hat einen Satz.

@@ -119,10 +119,23 @@
       erklaerung: 'Zum Beispiel Drogen, gefährliche Mutproben oder Glücksspiel.',
       grundlage: 'gesetz',
     },
+    /*
+     * G15-6 (Idee ID-1312-19, Henrik: „unter Melden Punkt wie ‚Mein Gesicht‘“):
+     * das EIGENE Gesicht in einem fremden Bild oder Video, echt oder mit KI
+     * gefälscht. Im Blatt nur bei Arten mit Bildern und Videos
+     * (kategorienFuer); die Datenbank nimmt den Schlüssel bei jeder Art an,
+     * weil die alte Website die Liste ungefiltert zeigt (Schema 172).
+     */
+    {
+      key: 'eigenes_gesicht',
+      name: 'Mein Gesicht ohne Erlaubnis',
+      erklaerung: 'Ein Bild oder Video zeigt dein Gesicht, ohne dass du zugestimmt hast – auch wenn es mit KI gefälscht ist (Deepfake).',
+      grundlage: 'gesetz',
+    },
     {
       key: 'privatsphaere',
       name: 'Private Daten oder Fotos',
-      erklaerung: 'Jemand zeigt Adressen, Nummern oder Fotos von anderen ohne Erlaubnis.',
+      erklaerung: 'Jemand zeigt Adressen, Nummern oder private Fotos anderer Personen ohne Erlaubnis.',
       grundlage: 'gesetz',
     },
     {
@@ -165,6 +178,23 @@
   function kategorie(key) {
     for (var i = 0; i < KATEGORIEN.length; i++) if (KATEGORIEN[i].key === key) return KATEGORIEN[i];
     return null;
+  }
+
+  /*
+   * Kategorien, die nur zu Bildern und Videos passen, und die Arten, die
+   * Bilder oder Videos tragen (Beitrag, Story, Chat- und Community-Nachricht).
+   * Profil und Kommentar bleiben ohne: Der Beleg eines Profils enthält kein
+   * Bild, ein Kommentar ist Text.
+   */
+  var NUR_MEDIEN = ['eigenes_gesicht'];
+  var MEDIEN_ARTEN = ['post', 'story', 'message', 'kanal_nachricht'];
+
+  /** Die Kategorien, die das Blatt für eine Art anbietet. */
+  function kategorienFuer(art) {
+    var medien = MEDIEN_ARTEN.indexOf(art) >= 0;
+    return KATEGORIEN.filter(function (k) {
+      return medien || NUR_MEDIEN.indexOf(k.key) < 0;
+    });
   }
 
   /** Der Name einer Kategorie — auch für 'problem' und unbekannte. */
@@ -602,6 +632,7 @@
     mobbing: 'Der Inhalt beleidigt oder stellt eine Person bloß; das verstößt gegen die Community-Richtlinien. Konkret: ',
     sexuell: 'Der Inhalt zeigt Nacktheit oder sexuelle Handlungen; das erlauben die Community-Richtlinien nicht. Konkret: ',
     jugendgefaehrdend: 'Der Inhalt kann Kinder und Jugendliche gefährden (Jugendschutz). Konkret: ',
+    eigenes_gesicht: 'Der Inhalt zeigt das Gesicht einer Person ohne ihre Einwilligung, auch als mit KI erzeugte Fälschung (Recht am eigenen Bild, § 22 KUG). Konkret: ',
     privatsphaere: 'Der Inhalt zeigt private Daten oder Bilder einer Person ohne ihre Einwilligung. Konkret: ',
     betrug_spam: 'Der Inhalt dient dem Betrug bzw. ist massenhafte Werbung. Konkret: ',
     urheberrecht: 'Der Inhalt verwendet fremdes, geschütztes Material ohne Erlaubnis (UrhG). Konkret: ',
@@ -672,6 +703,7 @@
     sexuell: 6,
     selbstverletzung: 7,
     betrug_spam: 8,
+    eigenes_gesicht: 9,
     privatsphaere: 9,
     urheberrecht: 9,
     jugendgefaehrdend: 10,
@@ -700,6 +732,7 @@
     gewalt_drohung: '§ 241 StGB',
     hass: '§ 130 StGB',
     jugendgefaehrdend: '§ 4 JMStV',
+    eigenes_gesicht: '§ 22 KUG',
     privatsphaere: '§ 201a StGB',
     betrug_spam: '§ 263 StGB',
     urheberrecht: '§ 97 UrhG',
@@ -837,6 +870,9 @@
     ART_NAME: ART_NAME,
     KATEGORIEN: KATEGORIEN,
     KATEGORIE_KEYS: KATEGORIE_KEYS,
+    NUR_MEDIEN: NUR_MEDIEN,
+    MEDIEN_ARTEN: MEDIEN_ARTEN,
+    kategorienFuer: kategorienFuer,
     MIN_BEGRUENDUNG: MIN_BEGRUENDUNG,
     MIN_ENTSCHEIDUNG: MIN_ENTSCHEIDUNG,
     MAX_BEGRUENDUNG: MAX_BEGRUENDUNG,
