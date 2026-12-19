@@ -1,0 +1,392 @@
+/**
+ * G15-7 Nutzernamen reservieren — Verhaltensprüfung (Schema 173).
+ *
+ * App-Webfassung (`npx expo start --web --port 8097`, eigener Metro) gegen die
+ * LOKALE Supabase, zwei Konten aus dem Kontenpool (Prüfkonto P, Partner T):
+ *
+ *   SERVER_PORT=3250 WEICHE_PORT=54397 APP_WEB=http://localhost:8097 \
+ *     scripts/lokale-supabase/pruefen-lokal.sh -- node test/g15-7-reservieren.js
+ *
+ * Gegen Live (nur Teil A, ohne Oberfläche): G157_NUR_DB=1 node test/g15-7-reservieren.js
+ *
+ * Prüft je Kastenzeile:
+ *   7.2 Zwei gleichzeitige Anfragen (echte Parallelaufrufe, 10 Runden): genau
+ *       ein Konto bekommt den Namen. Belegte Namen sind geschützt. Die
+ *       Reservierung bleibt nach erneuter Anmeldung (neue Sitzung) sichtbar.
+ *   7.3 Nur das berechtigte Konto übernimmt; das andere sieht „reserviert“
+ *       beim Tippen und beim Speichern. Nach Freigabe und nach Ablauf lässt
+ *       sich der Name erneut reservieren.
+ *   Registrierung: „Neues Konto“ meldet einen reservierten Wunschnamen.
+ * Bilder: pruefstand/g15-7/web/*.png
+ */
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const { createClient } = require('@supabase/supabase-js');
+const { konten } = require('./_kontenpool');
+const { TESTKONTO_PASS, PRUEFKONTO_PASS } = require('./_testpasswoerter');
+
+const NUR_DB = !!process.env.G157_NUR_DB;
+const APP = process.env.APP_WEB || 'http://localhost:8097';
+const ziel = path.resolve(__dirname, '../../pruefstand/g15-7/web');
+const k = konten();
+const stempel = Date.now().toString(36).slice(-5);
+const W1 = `g157w${stempel}`; // Wunschname für die Oberfläche
+const RUNDEN = 10;
+let pruefungen = 0;
+const gesamt = NUR_DB ? 9 : 23;
+
+async function pruefe(name, fn) {
+  await fn();
+  pruefungen++;
+  console.log('PASS  ' + name);
+}
+
+async function db(email, password) {
+  const c = createClient(process.env.SUPABASE_URL || process.env.EXPO_PUBLIC_SUPABASE_URL, process.env.SUPABASE_ANON_KEY || process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY, {
+    auth: { autoRefreshToken: false, persistSession: false },
+  });
+  const { error } = await c.auth.signInWithPassword({ email, password });
+  if (error) throw error;
+  return c;
+}
+
+async function rpc(c, f, args) {
+  const { data, error } = await c.rpc(f, args);
+  if (error) throw error;
+  return data;
+}
+
+async function handleSetzen(c, handle) {
+  const r = await rpc(c, 'handle_aendern', { eingabe: handle });
+  assert.ok(r.ok, `Handle zurücksetzen ${handle}: ${JSON.stringify(r)}`);
+}
+
+/* ---------------------------------------------------------------- Teil A */
+async function teilA(P, T) {
+  await rpc(P, 'handle_reservierung_freigeben');
+  await rpc(T, 'handle_reservierung_freigeben');
+
+  await pruefe(`7.2 Gleichzeitig: ${RUNDEN} Runden, je genau ein Gewinner`, async () => {
+    const gewinner = { P: 0, T: 0 };
+    for (let i = 0; i < RUNDEN; i++) {
+      const name = `g157p${stempel}${i}`;
+      const [a, b] = await Promise.all([
+        rpc(P, 'handle_reservieren', { eingabe: name }),
+        rpc(T, 'handle_reservieren', { eingabe: name }),
+      ]);
+      const oks = [a, b].filter((x) => x.ok).length;
+      assert.equal(oks, 1, `Runde ${i}: ${JSON.stringify([a, b])}`);
+      const verlierer = a.ok ? b : a;
+      assert.equal(verlierer.grund, 'reserviert', `Runde ${i}: Verlierer-Grund ${verlierer.grund}`);
+      gewinner[a.ok ? 'P' : 'T']++;
+      await rpc(a.ok ? P : T, 'handle_reservierung_freigeben');
+    }
+    console.log(`      Gewinner P=${gewinner.P} T=${gewinner.T}`);
+  });
+
+  await pruefe('7.2 Gleichzeitig: Reservieren gegen Umbenennen, 10 Runden, nie beide', async () => {
+    for (let i = 0; i < RUNDEN; i++) {
+      const name = `g157u${stempel}${i}`;
+      const [a, b] = await Promise.all([
+        rpc(P, 'handle_reservieren', { eingabe: name }),
+        rpc(T, 'handle_aendern', { eingabe: name }),
+      ]);
+      assert.equal([a.ok, b.ok].filter(Boolean).length, 1, `Runde ${i}: ${JSON.stringify([a, b])}`);
+      if (a.ok) await rpc(P, 'handle_reservierung_freigeben');
+      else await handleSetzen(T, k.partnerHandle);
+    }
+    const { data } = await T.from('profiles').select('handle').eq('id', k.partnerId).single();
+    assert.equal(data.handle, k.partnerHandle);
+  });
+
+  const N = `g157n${stempel}`;
+  await pruefe('7.2 Belegter Name nicht reservierbar', async () => {
+    const r = await rpc(P, 'handle_reservieren', { eingabe: k.partnerHandle });
+    assert.equal(r.grund, 'vergeben');
+  });
+
+  await pruefe('7.2 Reservierung bleibt nach erneuter Anmeldung sichtbar', async () => {
+    const r = await rpc(P, 'handle_reservieren', { eingabe: N });
+    assert.ok(r.ok);
+    const P2 = await db(k.pruef, PRUEFKONTO_PASS); // neue Sitzung, kein Reset
+    const m = await rpc(P2, 'meine_handle_reservierung');
+    assert.equal(m?.handle, '@' + N);
+    assert.ok(new Date(m.gilt_bis) > new Date(Date.now() + 29 * 864e5));
+    // Kein signOut: global würde auch die Sitzung von P beenden (sitzung_gueltig).
+  });
+
+  await pruefe('7.3 Fremdes Konto: handle_frei/handle_aendern/direktes UPDATE abgelehnt', async () => {
+    const f = await rpc(T, 'handle_frei', { eingabe: N });
+    assert.equal(f.grund, 'reserviert');
+    const a = await rpc(T, 'handle_aendern', { eingabe: N });
+    assert.equal(a.ok, false);
+    const { error } = await T.from('profiles').update({ handle: '@' + N }).eq('id', k.partnerId);
+    assert.ok(error && /reserviert/.test(error.message), `UPDATE: ${error?.message}`);
+  });
+
+  await pruefe('7.3 Fremdes Konto sieht die Zeile nicht und kann nicht schreiben', async () => {
+    const { data } = await T.from('handle_reservierungen').select('*');
+    assert.equal(data.length, 0);
+    const { error } = await T.from('handle_reservierungen').insert({ name: `g157x${stempel}`, user_id: k.partnerId, gilt_bis: '2099-01-01' });
+    assert.ok(error, 'INSERT muss scheitern');
+    await T.from('handle_reservierungen').delete().eq('name', N);
+    const m = await rpc(P, 'meine_handle_reservierung');
+    assert.equal(m?.handle, '@' + N, 'DELETE des Fremden darf nichts löschen');
+  });
+
+  await pruefe('7.3 Nach Freigabe erneut reservierbar (anderes Konto)', async () => {
+    await rpc(P, 'handle_reservierung_freigeben');
+    const r = await rpc(T, 'handle_reservieren', { eingabe: N });
+    assert.ok(r.ok);
+  });
+
+  await pruefe('7.3 Nur der Berechtigte übernimmt, danach Reservierung weg', async () => {
+    const r = await rpc(T, 'handle_reservierung_uebernehmen');
+    assert.ok(r.ok && r.handle === '@' + N, JSON.stringify(r));
+    assert.equal(await rpc(T, 'meine_handle_reservierung'), null);
+    await handleSetzen(T, k.partnerHandle);
+  });
+
+  await pruefe('Übernehmen ohne Reservierung abgelehnt', async () => {
+    const r = await rpc(P, 'handle_reservierung_uebernehmen');
+    assert.equal(r.grund, 'keine');
+  });
+}
+
+/* ---------------------------------------------------------------- Teil B */
+const bild = (p, name) => p.screenshot({ path: path.join(ziel, name + '.png') });
+
+async function seite(browser, email, pass, fehler) {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const p = await ctx.newPage();
+  p.setDefaultTimeout(20000);
+  p.on('pageerror', (e) => fehler.push(e.message));
+  // Prüfgerüst wie G15-5: lokaler Website-Server auf anderem Port, CORS durchreichen.
+  const medien = process.env.EXPO_PUBLIC_WEB_URL || 'http://localhost:3250';
+  const herkunft = new URL(APP).origin;
+  await ctx.route(medien + '/**', async (route) => {
+    const cors = {
+      'access-control-allow-origin': herkunft,
+      'access-control-allow-headers': 'authorization, content-type, x-client-info, apikey',
+      'access-control-allow-methods': 'GET, POST, OPTIONS',
+    };
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+    try {
+      const antwort = await route.fetch();
+      return await route.fulfill({ response: antwort, headers: { ...antwort.headers(), ...cors } });
+    } catch {
+      return route.abort().catch(() => {});
+    }
+  });
+  await p.goto(APP, { waitUntil: 'load', timeout: 180000 });
+  if (email) {
+    await p.getByText('E-Mail', { exact: true }).click();
+    await p.locator('input[type=email]').fill(email);
+    await p.locator('input[type=password]').fill(pass);
+    await p.getByText('Anmelden', { exact: true }).click();
+    await p.getByText('Videos', { exact: true }).waitFor({ timeout: 60000 });
+  }
+  return p;
+}
+
+async function benutzernameOeffnen(p) {
+  await p.getByText('Einstellungen', { exact: true }).last().click();
+  const pb = p.getByText('Profil bearbeiten', { exact: true });
+  if (!(await pb.first().isVisible().catch(() => false))) await p.getByText('Konto', { exact: true }).first().click();
+  await pb.first().click();
+  await p.getByTestId('profilseite').waitFor();
+  await p.getByTestId('profilseite-benutzername').click();
+  await p.getByTestId('profilseite-feld-benutzername').waitFor();
+  await p.getByTestId('reservierung-block').waitFor();
+}
+
+async function tippen(p, name) {
+  const e = p.getByTestId('profilseite-eingabe');
+  await e.fill(name);
+  await p.waitForTimeout(1300); // 500 ms Entprellung + Antwort
+}
+
+async function teilB(browser, P, T) {
+  await fs.mkdir(ziel, { recursive: true });
+  // Lokale Bremse (30 handle_frei je Stunde und Anschluss) für wiederholte Läufe leeren.
+  lokalSql("delete from public.anon_takt where art='handle_frei'");
+  await rpc(P, 'handle_reservierung_freigeben');
+  await rpc(T, 'handle_reservierung_freigeben');
+  const fehler = [];
+  const pP = await seite(browser, k.pruef, PRUEFKONTO_PASS, fehler);
+  const pT = await seite(browser, k.partner, TESTKONTO_PASS, fehler);
+
+  await pruefe('UI P: Block ohne Reservierung, Knopf aus bei eigenem Namen', async () => {
+    await benutzernameOeffnen(pP);
+    const t = await pP.getByTestId('reservierung-reservieren').innerText();
+    assert.match(t, /freien Namen eingeben/);
+    await bild(pP, '01-p-ohne-reservierung');
+  });
+
+  await pruefe('UI P: freier Name → reservieren → „reserviert bis“ (30 Tage)', async () => {
+    await tippen(pP, W1);
+    assert.match(await pP.getByTestId('profilseite-namensstand').innerText(), /ist frei/);
+    await pP.getByTestId('reservierung-reservieren').click();
+    await pP.getByTestId('reservierung-aktuell').waitFor();
+    assert.equal(await pP.getByTestId('reservierung-name').innerText(), '@' + W1);
+    // Oben steht danach nicht mehr „ist frei“.
+    assert.match(await pP.getByTestId('profilseite-namensstand').innerText(), /für dich reserviert/);
+    const bis = new Date(Date.now() + 30 * 864e5);
+    const z = (n) => String(n).padStart(2, '0');
+    assert.match(await pP.getByTestId('reservierung-bis').innerText(), new RegExp(`${z(bis.getDate())}\\.${z(bis.getMonth() + 1)}\\.${bis.getFullYear()}`));
+    await bild(pP, '02-p-reserviert');
+  });
+
+  await pruefe('UI P: eigener reservierter Name zeigt „für dich reserviert“', async () => {
+    await tippen(pP, W1 + 'x');
+    await tippen(pP, W1);
+    assert.match(await pP.getByTestId('profilseite-namensstand').innerText(), /für dich reserviert/);
+  });
+
+  await pruefe('UI P: nach erneuter Anmeldung (neue Sitzung) noch sichtbar', async () => {
+    const neu = await seite(browser, k.pruef, PRUEFKONTO_PASS, fehler);
+    await benutzernameOeffnen(neu);
+    await neu.getByTestId('reservierung-aktuell').waitFor();
+    assert.equal(await neu.getByTestId('reservierung-name').innerText(), '@' + W1);
+    await bild(neu, '03-p-neue-sitzung');
+    await neu.context().close();
+  });
+
+  await pruefe('UI T: reservierter Name → „reserviert“, Reservieren aus', async () => {
+    await benutzernameOeffnen(pT);
+    await tippen(pT, W1);
+    assert.match(await pT.getByTestId('profilseite-namensstand').innerText(), /reserviert/);
+    assert.match(await pT.getByTestId('reservierung-reservieren').innerText(), /freien Namen eingeben/);
+    await bild(pT, '04-t-sieht-reserviert');
+  });
+
+  await pruefe('UI T: Fertig mit reserviertem Namen → Fehler auf der Seite, Name bleibt', async () => {
+    await pT.getByTestId('profilseite-fertig').click();
+    await pT.getByTestId('profilseite-fehler').waitFor();
+    assert.match(await pT.getByTestId('profilseite-fehler').innerText(), /reserviert/);
+    assert.equal(await pT.getByText('Dieser Benutzername ist reserviert.', { exact: true }).count(), 1, 'Meldung nur einmal');
+    const { data } = await T.from('profiles').select('handle').eq('id', k.partnerId).single();
+    assert.equal(data.handle, k.partnerHandle);
+    await bild(pT, '05-t-fertig-abgelehnt');
+  });
+
+  await pruefe('UI P: Freigeben → Name sofort frei', async () => {
+    await pP.getByTestId('reservierung-freigeben').click();
+    await pP.getByTestId('reservierung-meldung').waitFor();
+    assert.match(await pP.getByTestId('reservierung-meldung').innerText(), /freigegeben/);
+    assert.equal(await rpc(P, 'meine_handle_reservierung'), null);
+    await bild(pP, '06-p-freigegeben');
+  });
+
+  await pruefe('UI T: nach Freigabe frei → T reserviert selbst', async () => {
+    await tippen(pT, W1 + 'x');
+    await tippen(pT, W1);
+    assert.match(await pT.getByTestId('profilseite-namensstand').innerText(), /ist frei/);
+    await pT.getByTestId('reservierung-reservieren').click();
+    await pT.getByTestId('reservierung-aktuell').waitFor();
+    await bild(pT, '07-t-reserviert');
+  });
+
+  await pruefe('UI P: jetzt fremd reserviert → Reservieren-Versuch zeigt Meldung', async () => {
+    await tippen(pP, W1 + 'x');
+    await tippen(pP, W1);
+    assert.match(await pP.getByTestId('profilseite-namensstand').innerText(), /reserviert/);
+  });
+
+  await pruefe('UI T: Jetzt übernehmen → Benutzername gewechselt, Reservierung weg', async () => {
+    await pT.getByTestId('reservierung-uebernehmen').click();
+    await pT.getByTestId('profilseite').waitFor();
+    await pT.waitForTimeout(1500);
+    const { data } = await T.from('profiles').select('handle').eq('id', k.partnerId).single();
+    assert.equal(data.handle, '@' + W1);
+    assert.equal(await rpc(T, 'meine_handle_reservierung'), null);
+    assert.match(await pT.getByTestId('profilseite-benutzername').innerText(), new RegExp(W1));
+    await bild(pT, '08-t-uebernommen');
+    await handleSetzen(T, k.partnerHandle);
+  });
+
+  await pruefe('7.3 Ablauf: nach Ablauf erneut reservierbar (UI P)', async () => {
+    const W2 = W1 + 'b';
+    const r = await rpc(T, 'handle_reservieren', { eingabe: W2 });
+    assert.ok(r.ok);
+    lokalSql(`update public.handle_reservierungen set gilt_bis=now()-interval '1 second' where name='${W2}'`);
+    await tippen(pP, W2 + 'x');
+    await tippen(pP, W2);
+    assert.match(await pP.getByTestId('profilseite-namensstand').innerText(), /ist frei/);
+    await pP.getByTestId('reservierung-reservieren').click();
+    await pP.getByTestId('reservierung-aktuell').waitFor();
+    assert.equal(await pP.getByTestId('reservierung-name').innerText(), '@' + W2);
+    assert.equal(await rpc(T, 'meine_handle_reservierung'), null);
+    await bild(pP, '09-p-nach-ablauf-reserviert');
+  });
+
+  await pruefe('UI P: Jetzt übernehmen (eigener Wechsel), dann zurück', async () => {
+    await pP.getByTestId('reservierung-uebernehmen').click();
+    await pP.getByTestId('profilseite').waitFor();
+    await pP.waitForTimeout(1500);
+    const { data } = await P.from('profiles').select('handle').eq('id', k.pruefId).single();
+    assert.equal(data.handle, '@' + W1 + 'b');
+    await handleSetzen(P, k.pruefHandle);
+  });
+
+  await pruefe('Registrierung: reservierter Wunschname wird gemeldet', async () => {
+    const W3 = W1 + 'r';
+    assert.ok((await rpc(P, 'handle_reservieren', { eingabe: W3 })).ok);
+    const reg = await seite(browser, null, null, fehler);
+    await reg.getByText('Noch kein Konto? Registrieren').click().catch(async () => {
+      await reg.getByText('E-Mail', { exact: true }).click();
+      await reg.getByText('Noch kein Konto? Registrieren').click();
+    });
+    const feld = reg.locator('input[placeholder*="enutzername"]').first();
+    await feld.waitFor();
+    await feld.fill(W3);
+    await reg.getByText('Dieser Benutzername ist reserviert.').waitFor({ timeout: 10000 });
+    await bild(reg, '10-registrierung-reserviert');
+    await reg.context().close();
+    await rpc(P, 'handle_reservierung_freigeben');
+  });
+
+  await pruefe('Keine Seitenfehler', async () => {
+    assert.deepEqual(fehler, []);
+  });
+}
+
+function lokalSql(befehl) {
+  const { execFileSync } = require('node:child_process');
+  const name = execFileSync('docker', ['ps', '--format', '{{.Names}}']).toString().split('\n').find((n) => n.startsWith('supabase_db_'));
+  execFileSync('docker', ['exec', name, 'psql', '-U', 'postgres', '-v', 'ON_ERROR_STOP=1', '-qc', befehl]);
+}
+
+async function main() {
+  const url = process.env.SUPABASE_URL || process.env.EXPO_PUBLIC_SUPABASE_URL || '';
+  if (!NUR_DB && !/127\.0\.0\.1|localhost/.test(url)) throw Error('Oberflächenteil nur gegen lokale Supabase (pruefen-lokal.sh)');
+  const P = await db(k.pruef, PRUEFKONTO_PASS);
+  const T = await db(k.partner, TESTKONTO_PASS);
+  let browser;
+  try {
+    await teilA(P, T);
+    if (!NUR_DB) {
+      const { chromium } = require('playwright-core');
+      browser = await chromium.launch();
+      await teilB(browser, P, T);
+    }
+  } finally {
+    // Aufräumen: Reservierungen frei, Namen zurück.
+    await rpc(P, 'handle_reservierung_freigeben').catch(() => {});
+    await rpc(T, 'handle_reservierung_freigeben').catch(() => {});
+    for (const [c, id, h] of [[P, k.pruefId, k.pruefHandle], [T, k.partnerId, k.partnerHandle]]) {
+      const { data } = await c.from('profiles').select('handle').eq('id', id).single();
+      if (data?.handle !== h) await handleSetzen(c, h).catch((e) => console.error('Aufräumen', e.message));
+    }
+    if (browser) await browser.close();
+  }
+  console.log(`\n${pruefungen}/${gesamt} Prüfungen bestanden`);
+  if (pruefungen !== gesamt) process.exitCode = 1;
+}
+
+main().catch((e) => {
+  console.error('FEHL ', e.message);
+  console.log(`\n${pruefungen}/${gesamt} Prüfungen bestanden`);
+  process.exitCode = 1;
+});

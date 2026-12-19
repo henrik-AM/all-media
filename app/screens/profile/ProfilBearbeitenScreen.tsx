@@ -223,7 +223,14 @@ const FeldSeite = ({
   // Benutzername: live wie bei der Registrierung — nur fragen, wenn er sich geändert hat.
   const eigenerName = feld === 'benutzername' && Benutzername.normal(wert) === Benutzername.normal(handle);
   const namensStand = useNamensStand(supabase, feld === 'benutzername' && !eigenerName ? wert : '');
-  const namensHinweis = eigenerName ? { text: T.eigenerName, gut: true } : namensZeile(namensStand);
+  // Eigene Reservierung (aus dem Block unten): nach dem Reservieren gilt der
+  // Name nicht mehr als „frei“, sondern als „für dich reserviert“.
+  const [reserviertFuerMich, setReserviertFuerMich] = useState<string | null>(null);
+  const namensHinweis = eigenerName
+    ? { text: T.eigenerName, gut: true }
+    : reserviertFuerMich && reserviertFuerMich === '@' + Benutzername.normal(wert) && namensStand.stand === 'frei'
+    ? { text: `${reserviertFuerMich} ist für dich reserviert`, gut: true }
+    : namensZeile(namensStand);
 
   const titel: Record<Feld, string> = {
     name: T.name,
@@ -334,7 +341,7 @@ const FeldSeite = ({
                 {Profilfelder.zaehler(wert, grenze)}
               </Text>
             )}
-            {feld === 'benutzername' && !!namensHinweis.text && (
+            {feld === 'benutzername' && !!namensHinweis.text && namensHinweis.text !== fehler && (
               <Text
                 style={[styles.hinweis, namensHinweis.gut ? styles.hinweisGut : styles.hinweisFehler]}
                 testID="profilseite-namensstand"
@@ -417,6 +424,7 @@ const FeldSeite = ({
           <NamensReservierungBlock
             wunsch={Benutzername.normal(wert)}
             kannReservieren={!eigenerName && namensStand.stand === 'frei' && !namensStand.eigeneReservierung}
+            onReservierung={setReserviertFuerMich}
             onUebernommen={() => {
               void daten.neuLaden();
               onFertig(T.gespeichert);
@@ -454,12 +462,15 @@ type ReservierungsStand =
 const NamensReservierungBlock = ({
   wunsch,
   kannReservieren,
+  onReservierung,
   onUebernommen,
 }: {
   /** Der oben eingegebene Name, normalisiert, ohne @. */
   wunsch: string;
   /** Oben steht ein freier, fremder Name (nicht der eigene). */
   kannReservieren: boolean;
+  /** Meldet die aktuelle eigene Reservierung (`@name` oder null) nach oben. */
+  onReservierung: (handle: string | null) => void;
   onUebernommen: () => void;
 }) => {
   useFarbthema();
@@ -478,6 +489,11 @@ const NamensReservierungBlock = ({
   useEffect(() => {
     void laden();
   }, [laden]);
+
+  const aktuell = stand.art === 'da' ? stand.reservierung?.handle ?? null : null;
+  useEffect(() => {
+    onReservierung(aktuell);
+  }, [aktuell, onReservierung]);
 
   const reservieren = async () => {
     if (!supabase || !kannReservieren) return;
