@@ -102,8 +102,10 @@ Die Spalte „gilt" nennt die Datei, die zuletzt läuft und damit gewinnt.
 | Funktion public.fuehrt_als_kontakt() | SUPABASE_SCHEMA_21_chatanfrage.sql → SUPABASE_SCHEMA_95_sicherheit.sql | **SUPABASE_SCHEMA_95_sicherheit.sql** (live seit 17.10.) |
 | Funktion public.darf_herunterladen() | SUPABASE_SCHEMA_20_sichtbarkeit_rest.sql → SUPABASE_SCHEMA_27_sichtbarkeitspruefer.sql | **SUPABASE_SCHEMA_27_sichtbarkeitspruefer.sql** |
 | Funktion public.finde_per_nummer() | SUPABASE_SCHEMA_23_audit.sql → SUPABASE_SCHEMA_24_telefon.sql → SUPABASE_SCHEMA_38_nummer_bremse.sql → SUPABASE_SCHEMA_57_messenger_nur_mit_zustimmung.sql | **SUPABASE_SCHEMA_57_messenger_nur_mit_zustimmung.sql** |
-| Funktion public.handle_frei() | SUPABASE_SCHEMA_4.sql → SUPABASE_SCHEMA_39_anonyme_bremse.sql | **SUPABASE_SCHEMA_39_anonyme_bremse.sql** |
-| Funktion public.handle_new_user() | SUPABASE_SCHEMA.sql → SUPABASE_SCHEMA_3.sql → SUPABASE_SCHEMA_4.sql → SUPABASE_SCHEMA_34_telefon_pflicht.sql | **SUPABASE_SCHEMA_34_telefon_pflicht.sql** |
+| Funktion public.handle_frei() | SUPABASE_SCHEMA_4.sql → SUPABASE_SCHEMA_39_anonyme_bremse.sql → SUPABASE_SCHEMA_173_nutzernamen_reservieren.sql | **SUPABASE_SCHEMA_173_nutzernamen_reservieren.sql** (Bremse aus 39 + „reserviert“) |
+| Funktion public.handle_aendern() | SUPABASE_SCHEMA_4.sql → SUPABASE_SCHEMA_173_nutzernamen_reservieren.sql | **SUPABASE_SCHEMA_173_nutzernamen_reservieren.sql** |
+| Funktion public.freier_handle() | SUPABASE_SCHEMA_3.sql → SUPABASE_SCHEMA_173_nutzernamen_reservieren.sql | **SUPABASE_SCHEMA_173_nutzernamen_reservieren.sql** |
+| Funktion public.handle_new_user() | SUPABASE_SCHEMA.sql → SUPABASE_SCHEMA_3.sql → SUPABASE_SCHEMA_4.sql → SUPABASE_SCHEMA_34_telefon_pflicht.sql → SUPABASE_SCHEMA_173_nutzernamen_reservieren.sql | **SUPABASE_SCHEMA_173_nutzernamen_reservieren.sql** (Telefonlogik aus 34 unverändert) |
 | Funktion public.kommentar_bezug_fest() | SUPABASE_SCHEMA_92_kommentar_antworten.sql → SUPABASE_SCHEMA_158_kommentarantworten_erhalten.sql | **SUPABASE_SCHEMA_158_kommentarantworten_erhalten.sql** |
 | Funktion public.liker_namen() | SUPABASE_SCHEMA_20_sichtbarkeit_rest.sql → SUPABASE_SCHEMA_23_audit.sql → SUPABASE_SCHEMA_65_likes_sichtbarkeit.sql | **SUPABASE_SCHEMA_65_likes_sichtbarkeit.sql** (nur noch Gefolgte, Besitzer sieht alle) |
 | Funktion public.mitteilung_weg_bei_kommentar_antwort() | SUPABASE_SCHEMA_92_kommentar_antworten.sql → SUPABASE_SCHEMA_159_kommentarantwort_mitteilung.sql | **SUPABASE_SCHEMA_159_kommentarantwort_mitteilung.sql** |
@@ -857,3 +859,7 @@ Nach Schema 162 anwenden. Fügt die Ablaufzeit nur für neu versendete Nachricht
 ## Nachtrag 19.12.2026: Schema 172 (G15-6 Gesicht melden)
 
 - `SUPABASE_SCHEMA_172_gesicht_melden.sql` — neue Meldekategorie `eigenes_gesicht` (eigenes Gesicht ohne Erlaubnis, auch Deepfake) in `reports_kategorie_check`, `meldung_vorbelegen()` und `inhalt_melden()`; Ausgangspunkt die Live-Fassungen (gleich 102), nur die Liste erweitert. Keine neue Tabelle, keine neuen Rechte. Nach 171. **102 neu eingespielt → 172 nachziehen.** Einspielen **vor** dem Ausliefern von `gemeinsam/meldung.js` mit der Kategorie (sonst antwortet die Datenbank `kategorie`). Probe `app/test/_probe172.js`.
+
+## Nachtrag 19.12.2026: Schema 173 (G15-7 Nutzernamen reservieren)
+
+- `SUPABASE_SCHEMA_173_nutzernamen_reservieren.sql` — Tabelle `handle_reservierungen` (name PK, user_id eindeutig → 1 je Konto, `gilt_bis`, RLS: nur eigene lesen, kein Schreibrecht für Clients, `nur_freigegebene`), Auslöser `handle_reservierung_pruefen` auf `profiles` (INSERT/UPDATE OF handle, jede Rolle), RPCs `handle_reservieren`, `meine_handle_reservierung`, `handle_reservierung_freigeben`, `handle_reservierung_uebernehmen` (nur `authenticated`), Hilfen in `intern`. Ersetzt `handle_frei`, `handle_aendern`, `freier_handle`, `handle_new_user` (Tabelle oben). `intern.datenauskunft` am Anker um `benutzername_reservierung` ergänzt (keine Vollfassung). Dauer 30 Tage in `intern.handle_reservierung_dauer()`. Wer 4, 3, 34 oder 39 neu einspielt, muss 173 nachziehen. Probe `app/test/_probe173.js`.
