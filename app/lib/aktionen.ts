@@ -1178,6 +1178,58 @@ export async function benutzernameAendern(
   return { ok: true, handle: data.handle };
 }
 
+/* ------------------------------------------------------------------------ */
+/* Benutzernamen reservieren (Kasten G15-7, Schema 173)                      */
+/* ------------------------------------------------------------------------ */
+
+/** Eigene gültige Reservierung: `@name` und Ablauf (ISO). */
+export interface NamensReservierung {
+  handle: string;
+  giltBis: string;
+}
+
+type ReservierungErgebnis = { ok: true; reservierung: NamensReservierung } | { ok: false; meldung: string };
+
+/**
+ * Die eigene, noch gültige Reservierung — oder null. Liegt in der Datenbank,
+ * bleibt also nach erneuter Anmeldung und auf jedem Gerät sichtbar.
+ * Fehler werden nicht als „keine Reservierung“ ausgegeben (Lehre
+ * „Fehlerwert gleich Ladewert“): `{ fehler }` statt null.
+ */
+export async function meineNamensReservierung(
+  client: SupabaseClient
+): Promise<{ reservierung: NamensReservierung | null } | { fehler: string }> {
+  const { data, error } = await client.rpc('meine_handle_reservierung');
+  if (error) return { fehler: 'Die Reservierung lässt sich gerade nicht laden.' };
+  if (!data?.handle) return { reservierung: null };
+  return { reservierung: { handle: data.handle, giltBis: data.gilt_bis } };
+}
+
+/** Einen Wunschnamen 30 Tage für das eigene Konto festhalten. */
+export async function benutzernameReservieren(client: SupabaseClient, eingabe: string): Promise<ReservierungErgebnis> {
+  const { data, error } = await client.rpc('handle_reservieren', { eingabe });
+  if (error) return { ok: false, meldung: 'Die Reservierung ist gerade nicht möglich.' };
+  if (!data?.ok) return { ok: false, meldung: data?.meldung || 'Dieser Benutzername ist reserviert.' };
+  return { ok: true, reservierung: { handle: data.handle, giltBis: data.gilt_bis } };
+}
+
+/** Eigene Reservierung aufgeben; der Name ist sofort wieder frei. */
+export async function namensReservierungFreigeben(client: SupabaseClient): Promise<{ ok: boolean; meldung?: string }> {
+  const { data, error } = await client.rpc('handle_reservierung_freigeben');
+  if (error || !data?.ok) return { ok: false, meldung: 'Die Freigabe ist gerade nicht möglich.' };
+  return { ok: true };
+}
+
+/** Den reservierten Namen jetzt als Benutzernamen übernehmen. */
+export async function namensReservierungUebernehmen(
+  client: SupabaseClient
+): Promise<{ ok: true; handle: string } | { ok: false; meldung: string }> {
+  const { data, error } = await client.rpc('handle_reservierung_uebernehmen');
+  if (error) return { ok: false, meldung: 'Die Übernahme ist gerade nicht möglich.' };
+  if (!data?.ok) return { ok: false, meldung: data?.meldung || 'Die Übernahme ist gerade nicht möglich.' };
+  return { ok: true, handle: data.handle };
+}
+
 /**
  * Eine Person ueber ihre Telefonnummer suchen.
  *

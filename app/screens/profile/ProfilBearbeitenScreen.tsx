@@ -1,4 +1,4 @@
-import React, { useContext, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
 import { Text, TextInput } from '../../components/AppText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -412,12 +412,188 @@ const FeldSeite = ({
           </Text>
         )}
         <Text style={styles.erklaerung}>{erklaerung}</Text>
+
+        {feld === 'benutzername' && (
+          <NamensReservierungBlock
+            wunsch={Benutzername.normal(wert)}
+            kannReservieren={!eigenerName && namensStand.stand === 'frei' && !namensStand.eigeneReservierung}
+            onUebernommen={() => {
+              void daten.neuLaden();
+              onFertig(T.gespeichert);
+            }}
+          />
+        )}
       </ScrollView>
     </KeyboardAvoidingView>
   );
 };
 
+/* ------------------------------------------------------------------------ */
+/* Wunschnamen reservieren (Kasten G15-7, Schema 173)                        */
+/* ------------------------------------------------------------------------ */
+
+/** 2027-01-18T… → 18.01.2027, ohne Intl-Abhängigkeit (Hermes). */
+function datum(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const z = (n: number) => String(n).padStart(2, '0');
+  return `${z(d.getDate())}.${z(d.getMonth() + 1)}.${d.getFullYear()}`;
+}
+
+type ReservierungsStand =
+  | { art: 'laedt' }
+  | { art: 'fehler'; meldung: string }
+  | { art: 'da'; reservierung: Aktion.NamensReservierung | null };
+
+/**
+ * Henrik 15.12.2026 (WhatsApp-Vorbild): einen Wunschnamen festhalten, bevor
+ * man ihn nimmt. Jedes Konto darf einen Namen 30 Tage reservieren; nur es
+ * kann ihn übernehmen, Freigabe jederzeit, danach ist er für alle wieder frei.
+ * Die Regel steht in der Datenbank (Schema 173) — App und Website lesen nur.
+ */
+const NamensReservierungBlock = ({
+  wunsch,
+  kannReservieren,
+  onUebernommen,
+}: {
+  /** Der oben eingegebene Name, normalisiert, ohne @. */
+  wunsch: string;
+  /** Oben steht ein freier, fremder Name (nicht der eigene). */
+  kannReservieren: boolean;
+  onUebernommen: () => void;
+}) => {
+  useFarbthema();
+  const { supabase } = useSupabase();
+  const [stand, setStand] = useState<ReservierungsStand>({ art: 'laedt' });
+  const [meldung, setMeldung] = useState<{ text: string; gut: boolean } | null>(null);
+  const [arbeitet, setArbeitet] = useState(false);
+
+  const laden = useCallback(async () => {
+    if (!supabase) return setStand({ art: 'fehler', meldung: 'Dafür musst du angemeldet sein' });
+    setStand({ art: 'laedt' });
+    const r = await Aktion.meineNamensReservierung(supabase);
+    setStand('fehler' in r ? { art: 'fehler', meldung: r.fehler } : { art: 'da', reservierung: r.reservierung });
+  }, [supabase]);
+
+  useEffect(() => {
+    void laden();
+  }, [laden]);
+
+  const reservieren = async () => {
+    if (!supabase || !kannReservieren) return;
+    setMeldung(null);
+    setArbeitet(true);
+    const r = await Aktion.benutzernameReservieren(supabase, wunsch);
+    setArbeitet(false);
+    if (!r.ok) return setMeldung({ text: r.meldung, gut: false });
+    setStand({ art: 'da', reservierung: r.reservierung });
+    setMeldung({ text: `${r.reservierung.handle} ist jetzt für dich reserviert`, gut: true });
+  };
+
+  const freigeben = async () => {
+    if (!supabase) return;
+    setMeldung(null);
+    setArbeitet(true);
+    const r = await Aktion.namensReservierungFreigeben(supabase);
+    setArbeitet(false);
+    if (!r.ok) return setMeldung({ text: r.meldung || 'Die Freigabe ist gerade nicht möglich.', gut: false });
+    setStand({ art: 'da', reservierung: null });
+    setMeldung({ text: 'Reservierung freigegeben', gut: true });
+  };
+
+  const uebernehmen = async () => {
+    if (!supabase) return;
+    setMeldung(null);
+    setArbeitet(true);
+    const r = await Aktion.namensReservierungUebernehmen(supabase);
+    setArbeitet(false);
+    if (!r.ok) {
+      setMeldung({ text: r.meldung, gut: false });
+      return void laden();
+    }
+    onUebernommen();
+  };
+
+  return (
+    <View style={styles.reservierung} testID="reservierung-block">
+      <Text style={styles.reservierungTitel}>Wunschnamen reservieren</Text>
+      {stand.art === 'laedt' && <ActivityIndicator color={colors.brand} />}
+      {stand.art === 'fehler' && (
+        <>
+          <Text style={[styles.hinweis, styles.hinweisFehler]} testID="reservierung-ladefehler">{stand.meldung}</Text>
+          <Druck onPress={() => void laden()} accessibilityRole="button" testID="reservierung-neu-laden">
+            <Text style={styles.linkNeuText}>Erneut laden</Text>
+          </Druck>
+        </>
+      )}
+      {stand.art === 'da' && stand.reservierung && (
+        <View style={styles.linkKarte} testID="reservierung-aktuell">
+          <Text style={styles.kontotitel} testID="reservierung-name">{stand.reservierung.handle}</Text>
+          <Text style={styles.kontountertitel} testID="reservierung-bis">
+            Für dich reserviert bis {datum(stand.reservierung.giltBis)}
+          </Text>
+          <View style={styles.reservierungKnoepfe}>
+            <Druck
+              onPress={() => void uebernehmen()}
+              disabled={arbeitet}
+              accessibilityRole="button"
+              accessibilityLabel={`${stand.reservierung.handle} jetzt übernehmen`}
+              testID="reservierung-uebernehmen"
+            >
+              <Text style={styles.linkNeuText}>Jetzt übernehmen</Text>
+            </Druck>
+            <Druck
+              onPress={() => void freigeben()}
+              disabled={arbeitet}
+              accessibilityRole="button"
+              accessibilityLabel="Reservierung freigeben"
+              testID="reservierung-freigeben"
+            >
+              <Text style={[styles.linkNeuText, styles.reservierungGefahr]}>Freigeben</Text>
+            </Druck>
+          </View>
+        </View>
+      )}
+      {stand.art === 'da' && !stand.reservierung && (
+        <>
+          <Text style={styles.erklaerung}>
+            Halte einen freien Namen 30 Tage lang für dich fest. In dieser Zeit kann nur dein Konto ihn übernehmen.
+            Danach oder nach einer Freigabe ist er wieder für alle frei. Ein Name pro Konto.
+          </Text>
+          <Druck
+            style={[styles.linkNeu, !kannReservieren && styles.reservierungAus]}
+            onPress={() => void reservieren()}
+            disabled={!kannReservieren || arbeitet}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: !kannReservieren || arbeitet }}
+            accessibilityLabel={kannReservieren ? `@${wunsch} reservieren` : 'Reservieren'}
+            testID="reservierung-reservieren"
+          >
+            <Ionicons name="bookmark-outline" size={19} color={colors.brand} />
+            <Text style={styles.linkNeuText}>{kannReservieren ? `@${wunsch} reservieren` : 'Oben einen freien Namen eingeben'}</Text>
+          </Druck>
+        </>
+      )}
+      {arbeitet && <ActivityIndicator color={colors.brand} />}
+      {!!meldung && (
+        <Text
+          style={[styles.hinweis, meldung.gut ? styles.hinweisGut : styles.hinweisFehler]}
+          testID="reservierung-meldung"
+          accessibilityLiveRegion="polite"
+        >
+          {meldung.text}
+        </Text>
+      )}
+    </View>
+  );
+};
+
 const styles = themenStyles((colors) => ({
+  reservierung: { marginTop: spacing.xl, paddingTop: spacing.lg, borderTopWidth: 1, borderTopColor: colors.border, gap: spacing.sm },
+  reservierungTitel: { ...typography.body, color: colors.text, fontWeight: '700' },
+  reservierungKnoepfe: { flexDirection: 'row', gap: spacing.xl, marginTop: spacing.sm },
+  reservierungGefahr: { color: colors.danger },
+  reservierungAus: { opacity: 0.5 },
   kopfMitte: { alignItems: 'center' },
   kopfOber: { fontSize: 11.5, fontWeight: '700', letterSpacing: 0.8, textTransform: 'uppercase', color: colors.brand },
   seite: { flex: 1, backgroundColor: colors.surface },

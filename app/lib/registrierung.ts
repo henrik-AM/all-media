@@ -37,7 +37,7 @@ export interface NeuesKonto {
 
 export type NamensStand =
   | { stand: 'leer' | 'pruefe' }
-  | { stand: 'frei'; handle: string }
+  | { stand: 'frei'; handle: string; eigeneReservierung?: boolean }
   | { stand: 'form' | 'vergeben' | 'fehler'; meldung: string };
 
 /**
@@ -67,9 +67,10 @@ export function useNamensStand(supabase: SupabaseClient | null, eingabe: string)
       // Inzwischen weitergetippt: diese Antwort gehört zu einem alten Namen.
       if (zuletzt.current !== name) return;
       if (error) return setStand({ stand: 'fehler', meldung: 'Der Name lässt sich gerade nicht prüfen.' });
-      if (data?.frei) return setStand({ stand: 'frei', handle: data.handle });
+      if (data?.frei) return setStand({ stand: 'frei', handle: data.handle, eigeneReservierung: !!data.eigene_reservierung });
       setStand({
-        stand: data?.grund === 'vergeben' ? 'vergeben' : 'fehler',
+        // Fremd reserviert (Schema 173) gilt wie vergeben.
+        stand: data?.grund === 'vergeben' || data?.grund === 'reserviert' ? 'vergeben' : 'fehler',
         meldung: data?.meldung || 'Dieser Benutzername ist schon vergeben.',
       });
     }, 500);
@@ -85,7 +86,7 @@ export function namensZeile(stand: NamensStand): { text: string; gut: boolean } 
     case 'pruefe':
       return { text: 'Wird geprüft …', gut: true };
     case 'frei':
-      return { text: `${stand.handle} ist frei`, gut: true };
+      return { text: stand.eigeneReservierung ? `${stand.handle} ist für dich reserviert` : `${stand.handle} ist frei`, gut: true };
     case 'form':
     case 'vergeben':
     case 'fehler':
