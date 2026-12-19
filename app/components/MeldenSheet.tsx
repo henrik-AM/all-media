@@ -50,6 +50,11 @@ export interface MeldeZiel {
    * (lib/krypto.ts, meldebelegHolen).
    */
   beleg?: () => Promise<{ text: string; sitzung?: string } | null>;
+  /**
+   * G15-6 R1/B4: false = das Ziel trägt sicher kein Bild/Video (reine
+   * Textnachricht). Dann fehlt „Mein Gesicht ohne Erlaubnis“.
+   */
+  medien?: boolean;
 }
 
 interface Props {
@@ -157,7 +162,7 @@ export const MeldenSheet = ({ ziel, onClose }: Props) => {
       {schritt === 'kategorie' ? (
         <ScrollView>
           <Text style={styles.einleitung}>Worum geht es? Wähle, was am besten passt.</Text>
-          {Meldung.kategorienFuer(art).map((k) => (
+          {Meldung.kategorienFuer(art, ziel.medien).map((k) => (
             <Druck
               key={k.key}
               style={({ pressed }) => [styles.zeile, pressed && styles.gedrueckt]}

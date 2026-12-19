@@ -26,7 +26,7 @@ const root = path.resolve(__dirname, '../..');
 const PRAEFIX = 'cf172172-0000-4000-8000-';
 const id = (n) => PRAEFIX + String(n).padStart(12, '0');
 const A = id(1), B = id(2), C = id(3), M = id(4);
-const P1 = id(101), P2 = id(102), S1 = id(201), K1 = id(301);
+const P1 = id(101), P2 = id(102), P3 = id(103), S1 = id(201), K1 = id(301);
 const checks = [];
 
 const check = (n, e) => { checks.push(n); return `perform pg_temp.pruefe('${n}',(${e}));`; };
@@ -66,7 +66,8 @@ function sql() {
     `insert into public.posts(id,user_id,kind,media_url,description) values('${P1}','${A}','post','${urlP}','probe172 gesicht');` +
     `insert into public.posts(id,user_id,kind,description) values('${P2}','${A}','post','probe172 alter weg');` +
     `insert into public.stories(id,user_id,media_type,media_url,caption,in_videos,in_messenger) values('${S1}','${A}','image','${urlS}','s',true,false);` +
-    `insert into public.comments(id,post_id,user_id,text) values('${K1}','${P1}','${A}','probe172 kommentar');`);
+    `insert into public.comments(id,post_id,user_id,text) values('${K1}','${P1}','${A}','probe172 kommentar');` +
+    `insert into public.posts(id,user_id,kind,media_url,description,publish_at) values('${P3}','${A}','post','${urlP}','probe172 geplant',now()+interval '2 days');`);
 
   // 6.1 Meldeweg: B meldet Beitrag und Story mit dem neuen Grund.
   s += als(B,
@@ -78,6 +79,8 @@ function sql() {
     melden('story', S1, 'eigenes_gesicht') +
     check('6.1 Story mit eigenes_gesicht gemeldet', `(r->>'ok')::boolean`) +
     `perform set_config('probe.story',r->>'id',true);` +
+    melden('post', P3, 'eigenes_gesicht') +
+    check('R1/B1 geplanter (unlesbarer) Beitrag: ziel, keine Meldung', `r->>'grund'='ziel'`) +
     melden('post', P1, 'gesicht') +
     check('6.1 unbekannte Kategorie abgelehnt (kategorie)', `r->>'grund'='kategorie'`) +
     melden('comment', K1, 'eigenes_gesicht') +
@@ -113,7 +116,8 @@ function sql() {
 
   s += admin(
     check('6.2 nach Entscheidung: Beitrag ausgeblendet, Meldung entschieden', `exists(select 1 from public.reports where id::text=current_setting('probe.meldung',true) and status='entschieden' and massnahme='entfernen') and exists(select 1 from public.posts where id='${P1}' and moderiert_am is not null)`) +
-    check('6.2 Entscheidung geht an B (Meldende) und A (Betroffene)', `(select count(distinct user_id) from public.notifications where user_id in ('${A}','${B}') and art='system' and target_id::text=current_setting('probe.meldung',true))=2`));
+    check('6.2 Entscheidung: B hat jetzt 2 Mitteilungen (Eingang + Entscheidung)', `(select count(*) from public.notifications where user_id='${B}' and art='system' and target_id::text=current_setting('probe.meldung',true))=2`) +
+    check('6.2 Entscheidung: A (Betroffene) bekommt genau 1 Mitteilung', `(select count(*) from public.notifications where user_id='${A}' and art='system' and target_id::text=current_setting('probe.meldung',true))=1`));
 
   // Rechte
   s += `reset role;set local role anon;do $probe$ declare r jsonb;begin ` +

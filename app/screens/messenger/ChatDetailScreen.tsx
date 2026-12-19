@@ -697,10 +697,13 @@ export const ChatDetailScreen = ({
 
     if (was === 'melden') {
       if (m.senderId === CURRENT_USER_ID || m.senderId === ichId) return;
-      if (istKanal) return setMeldeZiel({ art: 'kanal_nachricht', id: m.id });
+      // G15-6 R1/B4: „Mein Gesicht“ nur bei Nachrichten mit Bild oder Video.
+      const medien = Boolean(m.mediaUrl || m.bildUri || m.story?.mediaUri) && (!m.media || m.media === 'image' || m.media === 'video' || m.media === 'gif');
+      if (istKanal) return setMeldeZiel({ art: 'kanal_nachricht', id: m.id, medien });
       return setMeldeZiel({
         art: 'message',
         id: m.id,
+        medien,
         beleg: () =>
           supabase && ichId ? meldebelegHolen(supabase, ichId, m.id, m.text ?? '') : Promise.resolve(null),
       });

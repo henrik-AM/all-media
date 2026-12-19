@@ -72,7 +72,7 @@ export const NUR_MEDIEN: KategorieKey[];
 /** Arten mit Bildern oder Videos. */
 export const MEDIEN_ARTEN: MeldeArt[];
 /** Die Kategorien, die das Melden-Blatt für eine Art anbietet. */
-export function kategorienFuer(art: MeldeArt | string | null | undefined): Kategorie[];
+export function kategorienFuer(art: MeldeArt | string | null | undefined, hatMedien?: boolean): Kategorie[];
 export const MIN_BEGRUENDUNG: number;
 export const MIN_ENTSCHEIDUNG: number;
 export const MAX_BEGRUENDUNG: number;

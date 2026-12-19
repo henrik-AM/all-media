@@ -189,9 +189,13 @@
   var NUR_MEDIEN = ['eigenes_gesicht'];
   var MEDIEN_ARTEN = ['post', 'story', 'message', 'kanal_nachricht'];
 
-  /** Die Kategorien, die das Blatt für eine Art anbietet. */
-  function kategorienFuer(art) {
-    var medien = MEDIEN_ARTEN.indexOf(art) >= 0;
+  /**
+   * Die Kategorien, die das Blatt für eine Art anbietet. `hatMedien` === false
+   * heißt: dieses Ziel trägt sicher kein Bild/Video (z. B. reine
+   * Textnachricht, Gegenprüfung R1/B4); undefined = nach Art entscheiden.
+   */
+  function kategorienFuer(art, hatMedien) {
+    var medien = MEDIEN_ARTEN.indexOf(art) >= 0 && hatMedien !== false;
     return KATEGORIEN.filter(function (k) {
       return medien || NUR_MEDIEN.indexOf(k.key) < 0;
     });

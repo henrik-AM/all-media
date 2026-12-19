@@ -75,6 +75,7 @@ pruefe('G15-6: Kategorie eigenes_gesicht mit Name, Deepfake in der Erklärung, G
 const zeigt = (art) => Meldung.kategorienFuer(art).some((k) => k.key === 'eigenes_gesicht');
 pruefe('G15-6: im Blatt bei Beitrag, Story, Nachricht, Community-Nachricht', ['post', 'story', 'message', 'kanal_nachricht'].every(zeigt));
 pruefe('G15-6: nicht bei Kommentar, Profil, Community, Problem', !['comment', 'user', 'community', 'problem'].some(zeigt));
+pruefe('G15-6 R1/B4: Nachricht ohne Bild/Video → kein Gesicht-Grund, mit → da', !Meldung.kategorienFuer('message', false).some((k) => k.key === 'eigenes_gesicht') && Meldung.kategorienFuer('message', true).some((k) => k.key === 'eigenes_gesicht') && Meldung.kategorienFuer('kanal_nachricht', false).length === Meldung.KATEGORIEN.length - 1);
 pruefe('G15-6: alle übrigen Kategorien bleiben überall', ['comment', 'post', 'user'].every((a) => Meldung.kategorienFuer(a).length >= Meldung.KATEGORIEN.length - 1));
 pruefe('G15-6: Eingabe mit eigenes_gesicht geht durch', Meldung.pruefen({ art: 'post', ziel: 'x', kategorie: 'eigenes_gesicht', begruendung: 'Das bin ich, ohne Erlaubnis.', gutglaeubig: true }) === null);
 pruefe('G15-6: Klausel 9 „Rechte anderer“, Vorschlag § 22 KUG', Meldung.klauselFuer('eigenes_gesicht')?.nr === 9 && Meldung.NORM_VORSCHLAG.eigenes_gesicht === '§ 22 KUG');

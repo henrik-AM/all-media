@@ -11,7 +11,9 @@
 --   2. meldung_vorbelegen()      (Schema 102, alter Weg mit „[schluessel]“)
 --   3. inhalt_melden()           (Schema 102)
 -- Ausgangspunkt sind die LIVE-Fassungen vom 19.12.2026 (gleich Schema 102),
--- nur die Liste ist erweitert. Gleiche Signaturen → Rechte bleiben; sie
+-- die Liste ist erweitert. Gegenprüfung R1/B1: Beitrag und Kommentar nur,
+-- wenn der Beitrag nach beitrag_lesbar() (Schema 119/153) lesbar ist —
+-- sonst verriet die Meldung, dass es einen verborgenen Beitrag gibt. Gleiche Signaturen → Rechte bleiben; sie
 -- werden unten trotzdem wie in Schema 102 gesetzt.
 --
 -- Die Datenbank nimmt die Kategorie bei JEDER Art an. Die App bietet sie
@@ -151,11 +153,13 @@ begin
   if p_art = 'post' then
     select user_id, jsonb_build_object('beschreibung', description, 'titel', title, 'medien', media_url,
                                        'art', kind, 'erstellt', created_at)
-      into eigner, beleg from public.posts where id = p_ziel and public.beitrag_sichtbar(user_id, demo);
+      into eigner, beleg from public.posts where id = p_ziel and public.beitrag_sichtbar(user_id, demo)
+       -- G15-6 R1/B1: dieselbe Leseregel wie posts (privates Profil, Blockieren, geplant, ausgeblendet).
+       and public.beitrag_lesbar(id);
   elsif p_art = 'comment' then
     select c.user_id, jsonb_build_object('text', c.text, 'beitrag', c.post_id, 'erstellt', c.created_at)
       into eigner, beleg from public.comments c join public.posts p on p.id = c.post_id
-     where c.id = p_ziel and public.beitrag_sichtbar(p.user_id, p.demo);
+     where c.id = p_ziel and public.beitrag_sichtbar(p.user_id, p.demo) and public.beitrag_lesbar(p.id);
   elsif p_art = 'story' then
     -- Dieselbe Bedingung wie die Leseregel „Aktuelle Storys lesen" (Schema 68), Gate 2, Fund 15.
     select user_id, jsonb_build_object('medien', media_url, 'text', caption, 'erstellt', created_at)
