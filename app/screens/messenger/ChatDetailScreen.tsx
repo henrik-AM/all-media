@@ -1080,7 +1080,16 @@ export const ChatDetailScreen = ({
            * saehe die eigene Nachricht nach dem Neuladen anders aus als
            * beim Senden.
            */
-          <Druck onPress={() => setVollbild({ id: item.id, uri: anhang })}>
+          <Druck
+            onPress={() => setVollbild({ id: item.id, uri: anhang })}
+            // G15-6: Langes Drücken auf das Bild öffnet das Menü (Melden) —
+            // vorher schluckte das Bild den Druck und öffnete das Vollbild.
+            onLongPress={() => {
+              haptic.medium();
+              setGewaehlt(item);
+            }}
+            delayLongPress={450}
+          >
             <Videoflaeche
               id={item.id}
               quelle={anhang}

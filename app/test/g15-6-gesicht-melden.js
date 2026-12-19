@@ -45,7 +45,7 @@ const T_POST = `G15-6 Gesicht ${stempel}`;
 const GRUND = 'Mein Gesicht ohne Erlaubnis';
 const BEGR = 'Das bin ich auf dem Bild, ich habe nicht zugestimmt.';
 let pruefungen = 0;
-const gesamt = 16;
+const gesamt = 19;
 const aufraeumen = [];
 
 async function pruefe(name, fn) {
@@ -239,6 +239,61 @@ async function main() {
     await bild(pb, '05-b-profil-melden-ohne-gesicht');
     await pruefe('6.1 Profil melden: Grund nicht angeboten (nur Bilder/Videos), übrige Gründe da', async () =>
       assert.equal(await pb.getByTestId('melden-kategorie-eigenes_gesicht').count(), 0));
+
+    // ---------- R1/B4: Nachrichten — Grund nur bei Bild/Video ----------
+    const chat = sqlWert(`insert into public.chats(is_group,created_by) values(false,'${a}') returning id`).split('\n')[0];
+    aufraeumen.push(`delete from public.chats where id='${chat}'`);
+    sql(`insert into public.chat_members(chat_id,user_id) values('${chat}','${a}'),('${chat}','${b}') on conflict do nothing`);
+    const T_TXT = `G15-6 Text ${stempel}`;
+    const T_BILD = `G15-6 Bildnachricht ${stempel}`;
+    sql(`insert into public.messages(chat_id,sender_id,text) values('${chat}','${a}','${T_TXT}')`);
+    sql(`insert into public.messages(chat_id,sender_id,text,media_url,media_type) values('${chat}','${a}','${T_BILD}','${post.media_url}','image')`);
+    const nachrichtMelden = async (text, darunter = 0) => {
+      const blase = pb.getByText(text, { exact: false }).last();
+      await blase.waitFor({ timeout: 20000 });
+      const b0 = await blase.boundingBox();
+      // Bildnachricht ohne Bildtext: die Blase direkt unter der Textnachricht.
+      const box = { ...b0, y: b0.y + darunter };
+      await pb.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await pb.mouse.down();
+      await pb.waitForTimeout(900);
+      await pb.mouse.up();
+      await pb.getByText('Melden', { exact: true }).last().click();
+      await pb.getByText('Nachricht melden', { exact: true }).last().waitFor();
+      await pb.getByTestId('melden-kategorie-privatsphaere').scrollIntoViewIfNeeded();
+      await pb.waitForTimeout(800);
+    };
+    await pb.reload({ waitUntil: 'load' });
+    await pb.getByText('Messenger', { exact: true }).waitFor({ timeout: 60000 });
+    await pb.getByText('Messenger', { exact: true }).last().click();
+    await pb.waitForTimeout(2000);
+    await pb.getByText(T_BILD, { exact: false }).first().click().catch(async () => pb.getByText(name, { exact: false }).first().click());
+    await pb.waitForTimeout(2000);
+    await nachrichtMelden(T_TXT);
+    await bild(pb, '05b-b-textnachricht-melden');
+    await pruefe('R1/B4 Textnachricht melden: Gesicht-Grund fehlt, übrige da', async () =>
+      assert.equal(await pb.getByTestId('melden-kategorie-eigenes_gesicht').count(), 0));
+    const chatOeffnen = async () => {
+      await pb.reload({ waitUntil: 'load' });
+      await pb.getByText('Messenger', { exact: true }).last().waitFor({ timeout: 60000 });
+      await pb.getByText('Messenger', { exact: true }).last().click();
+      await pb.waitForTimeout(2000);
+      await pb.getByText(name, { exact: false }).first().click();
+      await pb.waitForTimeout(2500);
+    };
+    await chatOeffnen();
+    await bild(pb, '05c0-b-chat');
+    await nachrichtMelden(T_TXT, 120);
+    await pb.getByTestId('melden-kategorie-eigenes_gesicht').scrollIntoViewIfNeeded();
+    await bild(pb, '05c-b-bildnachricht-melden');
+    await pruefe('R1/B4 Bildnachricht melden: Gesicht-Grund angeboten', async () => assert.ok(await zeigtGrund(pb)));
+    await meldenAbsenden(pb, '05d-b-bildnachricht');
+    const mZeile = sqlWert(`select r.kategorie||'|'||r.target_type||'|'||r.ziel_profil||'|'||coalesce(r.beleg->>'medien','') from public.reports r join public.messages m on m.id=r.target_id where r.reported_by='${b}' and m.chat_id='${chat}'`);
+    aufraeumen.unshift(`delete from public.notifications where target_id in (select r.id from public.reports r join public.messages m on m.id=r.target_id where m.chat_id='${chat}')`);
+    aufraeumen.splice(1, 0, `delete from public.reports where target_id in (select id from public.messages where chat_id='${chat}')`);
+    await pruefe('R1/B4 Bildnachricht gespeichert: Grund, Art message, Konto A, Bild als Beleg', async () =>
+      assert.equal(mZeile, `eigenes_gesicht|message|${a}|${post.media_url}`));
+    await pb.getByTestId('melden-fertig').click();
 
     // ---------- 6.2 Bestätigung für B: Meine Meldungen + Glocke ----------
     await pb.reload({ waitUntil: 'load' });
