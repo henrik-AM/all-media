@@ -97,14 +97,15 @@ as $$ select hashtextextended('handle:' || public.handle_normal(p_name), 173) $$
 create or replace function intern.handle_reserviert_fremd(p_name text, p_konto uuid)
 returns boolean
 language sql
-stable
+volatile
 security definer
 set search_path = public
 as $$
+  -- clock_timestamp(): nach einem Sperrwartepunkt zählt die echte Uhrzeit (R1/3).
   select exists (
     select 1 from public.handle_reservierungen r
      where r.name = public.handle_normal(p_name)
-       and r.gilt_bis > now()
+       and r.gilt_bis > clock_timestamp()
        and (p_konto is null or r.user_id <> p_konto)
   )
 $$;
@@ -142,16 +143,30 @@ begin
   if intern.handle_reserviert_fremd(v_name, new.id) then
     raise exception 'Dieser Benutzername ist reserviert.' using errcode = 'P0001';
   end if;
+  -- R1/4: Ein nicht (mehr) freigegebenes Konto übernimmt seine Reservierung nicht.
+  if auth.uid() = new.id and not (select public.konto_freigegeben())
+     and exists (select 1 from public.handle_reservierungen
+                  where name = v_name and user_id = new.id and gilt_bis > clock_timestamp()) then
+    raise exception 'Dein Konto ist noch nicht freigegeben.' using errcode = 'P0001';
+  end if;
   -- Eigene Reservierung ist mit der Übernahme verbraucht; abgelaufene
   -- fremde Zeilen für diesen Namen gleich mit wegräumen.
   delete from public.handle_reservierungen
    where name = v_name
-     and (user_id = new.id or gilt_bis <= now());
+     and (user_id = new.id or gilt_bis <= clock_timestamp());
   return new;
 end;
 $$;
 
 revoke execute on function intern.handle_reservierung_pruefen() from public, anon;
+
+-- R1/5: Jeder Benutzername steht in kanonischer Form (klein, mit @, ohne
+-- Leerraum). Dann ist der exakte Vergleich `handle = '@' || handle_normal(x)`
+-- überall gleichbedeutend mit dem normalisierten. Bestand 20.12.2026: 0 Abweichungen.
+alter table public.profiles drop constraint if exists profiles_handle_kanonisch;
+alter table public.profiles add constraint profiles_handle_kanonisch check (
+  handle is null or handle = '@' || public.handle_normal(handle)
+);
 
 drop trigger if exists handle_reservierung_pruefen on public.profiles;
 create trigger handle_reservierung_pruefen
@@ -246,6 +261,9 @@ begin
     );
   end if;
 
+  -- R1/2: Sperrreihenfolge wie beim direkten UPDATE (Auslöser): erst die
+  -- eigene Profilzeile, dann der Name. Sonst können sich beide Wege verklemmen.
+  perform 1 from public.profiles where id = wer for no key update;
   perform pg_advisory_xact_lock(intern.handle_sperrschluessel(v_name));
 
   if exists (select 1 from public.profiles where handle = '@' || v_name and id <> wer) then
@@ -304,7 +322,7 @@ begin
 end;
 $$;
 
-revoke execute on function public.freier_handle(text) from public, anon;
+revoke execute on function public.freier_handle(text) from public, anon, authenticated;
 
 
 -- ---------------------------------------------------------------------------
@@ -323,6 +341,7 @@ declare
   anzeige text;
   final   text;
   nummer  text := nullif(trim(new.raw_user_meta_data ->> 'phone'), '');
+  versuch int;
 begin
   anzeige := coalesce(
     nullif(trim(new.raw_user_meta_data ->> 'name'), ''),
@@ -340,9 +359,18 @@ begin
      and not intern.handle_reserviert_fremd(wunsch, null) then
     final := '@' || wunsch;
   else
-    final := public.freier_handle(
-      coalesce(nullif(wunsch, ''), split_part(coalesce(new.email, ''), '@', 1))
-    );
+    -- R1/1: Den Ersatznamen ebenfalls sperren und danach erneut prüfen; eine
+    -- gleichzeitige Vergabe oder Reservierung führt zum nächsten Kandidaten,
+    -- nicht zu einem Konto ohne Profil.
+    for versuch in 1..20 loop
+      final := public.freier_handle(
+        coalesce(nullif(wunsch, ''), split_part(coalesce(new.email, ''), '@', 1))
+        || case when versuch > 1 then substr(md5(random()::text), 1, 4) else '' end
+      );
+      perform pg_advisory_xact_lock(intern.handle_sperrschluessel(final));
+      exit when not exists (select 1 from public.profiles where handle = final)
+            and not intern.handle_reserviert_fremd(final, null);
+    end loop;
   end if;
 
   /*
@@ -374,7 +402,7 @@ begin
 end;
 $$;
 
-revoke execute on function public.handle_new_user() from public, anon;
+revoke execute on function public.handle_new_user() from public, anon, authenticated;
 
 
 -- ---------------------------------------------------------------------------
@@ -413,7 +441,7 @@ begin
 
   -- Abgelaufenes wegräumen: diesen Namen (gleich von wem) und das eigene Konto.
   delete from public.handle_reservierungen
-   where gilt_bis <= now() and (name = v_name or user_id = wer);
+   where gilt_bis <= clock_timestamp() and (name = v_name or user_id = wer);
 
   if intern.handle_reserviert_fremd(v_name, wer) then
     return jsonb_build_object('ok', false, 'grund', 'reserviert', 'meldung', 'Dieser Benutzername ist reserviert.');
@@ -428,7 +456,7 @@ begin
       'meldung', 'Du hast schon @' || eigen.name || ' reserviert. Gib ihn zuerst frei.');
   end if;
 
-  bis := now() + intern.handle_reservierung_dauer();
+  bis := clock_timestamp() + intern.handle_reservierung_dauer();
   begin
     insert into public.handle_reservierungen (name, user_id, gilt_bis) values (v_name, wer, bis);
   exception when unique_violation then
@@ -441,48 +469,74 @@ $$;
 create or replace function public.meine_handle_reservierung()
 returns jsonb
 language sql
-stable
+volatile
 security definer set search_path = public
 as $$
   select jsonb_build_object('handle', '@' || r.name, 'gilt_bis', r.gilt_bis)
     from public.handle_reservierungen r
-   where r.user_id = auth.uid() and r.gilt_bis > now()
+   where r.user_id = auth.uid() and r.gilt_bis > clock_timestamp()
+     and (select public.konto_freigegeben())
 $$;
 
-create or replace function public.handle_reservierung_freigeben()
-returns jsonb
-language plpgsql
-security definer set search_path = public
-as $$
-declare
-  wer uuid := auth.uid();
-  n   int;
-begin
-  if wer is null then
-    return jsonb_build_object('ok', false, 'meldung', 'Nicht angemeldet.');
-  end if;
-  delete from public.handle_reservierungen where user_id = wer;
-  get diagnostics n = row_count;
-  return jsonb_build_object('ok', true, 'freigegeben', n > 0);
-end;
-$$;
+-- R1/3: Freigeben und Übernehmen nennen den Namen, den die Oberfläche zeigt.
+-- Unter der Namenssperre wird geprüft, dass genau diese Reservierung noch
+-- gilt; sonst „geändert“ und die Oberfläche lädt neu.
+drop function if exists public.handle_reservierung_freigeben();
+drop function if exists public.handle_reservierung_uebernehmen();
 
-create or replace function public.handle_reservierung_uebernehmen()
+create or replace function public.handle_reservierung_freigeben(erwartet text)
 returns jsonb
 language plpgsql
 security definer set search_path = public
 as $$
 declare
   wer    uuid := auth.uid();
-  v_name text;
+  v_name text := public.handle_normal(erwartet);
+  n      int;
 begin
   if wer is null then
     return jsonb_build_object('ok', false, 'meldung', 'Nicht angemeldet.');
   end if;
-  select name into v_name from public.handle_reservierungen
-   where user_id = wer and gilt_bis > now();
-  if v_name is null then
+  if not public.handle_gueltig(v_name) then
+    return jsonb_build_object('ok', false, 'grund', 'ungueltig', 'meldung', 'Unbekannte Reservierung.');
+  end if;
+  -- Freigeben ist Aufräumen: auch für nicht (mehr) freigegebene Konten erlaubt.
+  perform pg_advisory_xact_lock(intern.handle_sperrschluessel(v_name));
+  delete from public.handle_reservierungen where user_id = wer and name = v_name;
+  get diagnostics n = row_count;
+  if n = 0 then
+    return jsonb_build_object('ok', false, 'grund', 'geaendert',
+      'meldung', 'Diese Reservierung gibt es nicht mehr. Die Anzeige wurde aktualisiert.');
+  end if;
+  return jsonb_build_object('ok', true, 'freigegeben', true);
+end;
+$$;
+
+create or replace function public.handle_reservierung_uebernehmen(erwartet text)
+returns jsonb
+language plpgsql
+security definer set search_path = public
+as $$
+declare
+  wer    uuid := auth.uid();
+  v_name text := public.handle_normal(erwartet);
+begin
+  if wer is null then
+    return jsonb_build_object('ok', false, 'meldung', 'Nicht angemeldet.');
+  end if;
+  if not (select public.konto_freigegeben()) then
+    return jsonb_build_object('ok', false, 'grund', 'nicht_freigegeben', 'meldung', 'Dein Konto ist noch nicht freigegeben.');
+  end if;
+  if not public.handle_gueltig(v_name) then
     return jsonb_build_object('ok', false, 'grund', 'keine', 'meldung', 'Du hast keine gültige Reservierung.');
+  end if;
+  -- Gleiche Reihenfolge wie handle_aendern: Profilzeile, dann Name.
+  perform 1 from public.profiles where id = wer for no key update;
+  perform pg_advisory_xact_lock(intern.handle_sperrschluessel(v_name));
+  if not exists (select 1 from public.handle_reservierungen
+                  where user_id = wer and name = v_name and gilt_bis > clock_timestamp()) then
+    return jsonb_build_object('ok', false, 'grund', 'keine',
+      'meldung', 'Diese Reservierung gibt es nicht mehr. Die Anzeige wurde aktualisiert.');
   end if;
   return public.handle_aendern(v_name);
 end;
@@ -490,12 +544,12 @@ $$;
 
 revoke execute on function public.handle_reservieren(text) from public, anon;
 revoke execute on function public.meine_handle_reservierung() from public, anon;
-revoke execute on function public.handle_reservierung_freigeben() from public, anon;
-revoke execute on function public.handle_reservierung_uebernehmen() from public, anon;
+revoke execute on function public.handle_reservierung_freigeben(text) from public, anon;
+revoke execute on function public.handle_reservierung_uebernehmen(text) from public, anon;
 grant execute on function public.handle_reservieren(text) to authenticated;
 grant execute on function public.meine_handle_reservierung() to authenticated;
-grant execute on function public.handle_reservierung_freigeben() to authenticated;
-grant execute on function public.handle_reservierung_uebernehmen() to authenticated;
+grant execute on function public.handle_reservierung_freigeben(text) to authenticated;
+grant execute on function public.handle_reservierung_uebernehmen(text) to authenticated;
 
 
 -- ---------------------------------------------------------------------------

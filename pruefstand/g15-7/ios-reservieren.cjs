@@ -26,6 +26,7 @@ async function db(mail, pass) {
   return c;
 }
 const rpc = async (c, f, a) => { const { data, error } = await c.rpc(f, a); if (error) throw error; return data; };
+const alleFreigeben = async (c) => { const m = await rpc(c, 'meine_handle_reservierung'); if (m?.handle) await rpc(c, 'handle_reservierung_freigeben', { erwartet: m.handle }); };
 
 const { tippen, loeschen } = require('./ios-tippen.cjs');
 async function einfuegen(wert) {
@@ -33,8 +34,14 @@ async function einfuegen(wert) {
   if (!u.elemente().some((e) => e.typ === 'Button' && e.text === 'delete')) await feld();
   // Lokale Bremse (30 handle_frei je Stunde) gilt für alle Läufe dieser Stunde: leeren.
   execFileSync('docker', ['exec', 'supabase_db_lokale-supabase', 'psql', '-U', 'postgres', '-qc', "delete from public.anon_takt where art='handle_frei'"]);
-  await loeschen(30);
-  await tippen(wert);
+  for (let versuch = 0; versuch < 3; versuch++) {
+    await loeschen(30);
+    await tippen(wert);
+    // axe type verschluckt gelegentlich ein Zeichen: Feldinhalt nachlesen.
+    const f = u.elemente().find((e) => e.typ === 'TextField' && e.text.includes('Benutzername eingeben'));
+    if (f && f.text.endsWith('| ' + wert)) break;
+    console.log('      Eingabe wiederholt: ' + (f ? f.text : '?'));
+  }
   await u.warte(1800); // Entprellung + Antwort
 }
 
@@ -62,8 +69,8 @@ async function feld() {
 (async () => {
   const P = await db(k.pruef, T.PRUEFKONTO_PASS);
   const Tc = await db(k.partner, T.TESTKONTO_PASS);
-  await rpc(P, 'handle_reservierung_freigeben');
-  await rpc(Tc, 'handle_reservierung_freigeben');
+  await alleFreigeben(P);
+  await alleFreigeben(Tc);
   execFileSync('docker', ['exec', 'supabase_db_lokale-supabase', 'psql', '-U', 'postgres', '-qc', "delete from public.anon_takt where art='handle_frei'"]);
   try {
     try { u.xcrun('terminate', 'host.exp.Exponent'); } catch {}
@@ -122,7 +129,7 @@ async function feld() {
     ok('iOS: Fertig mit fremd reserviertem Namen → abgelehnt, Name bleibt');
 
     // Nach Freigabe durch T: P reserviert und übernimmt.
-    await rpc(Tc, 'handle_reservierung_freigeben');
+    await rpc(Tc, 'handle_reservierung_freigeben', { erwartet: W2 });
     await einfuegen(W2 + 'x');
     await einfuegen(W2);
     await u.finde('ist frei', (e) => e.text.includes(`@${W2} ist frei`), 20);
@@ -141,8 +148,8 @@ async function feld() {
     if (!r.ok) throw Error('Zurücksetzen');
     ok('Aufräumen: Benutzername zurück');
   } finally {
-    await rpc(P, 'handle_reservierung_freigeben').catch(() => {});
-    await rpc(Tc, 'handle_reservierung_freigeben').catch(() => {});
+    await alleFreigeben(P).catch(() => {});
+    await alleFreigeben(Tc).catch(() => {});
     const { data } = await P.from('profiles').select('handle').eq('id', k.pruefId).single();
     if (data?.handle !== k.pruefHandle) await rpc(P, 'handle_aendern', { eingabe: k.pruefHandle }).catch(() => {});
     console.log(`\n${n}/${gesamt} iOS-Prüfungen bestanden`);

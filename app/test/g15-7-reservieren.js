@@ -34,7 +34,7 @@ const stempel = Date.now().toString(36).slice(-5);
 const W1 = `g157w${stempel}`; // Wunschname für die Oberfläche
 const RUNDEN = 10;
 let pruefungen = 0;
-const gesamt = NUR_DB ? 9 : 23;
+const gesamt = NUR_DB ? 10 : 25;
 
 async function pruefe(name, fn) {
   await fn();
@@ -64,13 +64,14 @@ async function handleSetzen(c, handle) {
 
 /* ---------------------------------------------------------------- Teil A */
 async function teilA(P, T) {
-  await rpc(P, 'handle_reservierung_freigeben');
-  await rpc(T, 'handle_reservierung_freigeben');
+  await alleFreigeben(P);
+  await alleFreigeben(T);
 
   await pruefe(`7.2 Gleichzeitig: ${RUNDEN} Runden, je genau ein Gewinner`, async () => {
     const gewinner = { P: 0, T: 0 };
     for (let i = 0; i < RUNDEN; i++) {
       const name = `g157p${stempel}${i}`;
+      lokalSql("delete from public.anon_takt where art='handle_frei'");
       const [a, b] = await Promise.all([
         rpc(P, 'handle_reservieren', { eingabe: name }),
         rpc(T, 'handle_reservieren', { eingabe: name }),
@@ -80,7 +81,7 @@ async function teilA(P, T) {
       const verlierer = a.ok ? b : a;
       assert.equal(verlierer.grund, 'reserviert', `Runde ${i}: Verlierer-Grund ${verlierer.grund}`);
       gewinner[a.ok ? 'P' : 'T']++;
-      await rpc(a.ok ? P : T, 'handle_reservierung_freigeben');
+      await rpc(a.ok ? P : T, 'handle_reservierung_freigeben', { erwartet: name });
     }
     console.log(`      Gewinner P=${gewinner.P} T=${gewinner.T}`);
   });
@@ -93,7 +94,7 @@ async function teilA(P, T) {
         rpc(T, 'handle_aendern', { eingabe: name }),
       ]);
       assert.equal([a.ok, b.ok].filter(Boolean).length, 1, `Runde ${i}: ${JSON.stringify([a, b])}`);
-      if (a.ok) await rpc(P, 'handle_reservierung_freigeben');
+      if (a.ok) await rpc(P, 'handle_reservierung_freigeben', { erwartet: name });
       else await handleSetzen(T, k.partnerHandle);
     }
     const { data } = await T.from('profiles').select('handle').eq('id', k.partnerId).single();
@@ -135,22 +136,51 @@ async function teilA(P, T) {
     assert.equal(m?.handle, '@' + N, 'DELETE des Fremden darf nichts löschen');
   });
 
+  await pruefe('7.3 Freigabe mit veraltetem Namen trifft nichts', async () => {
+    const r = await rpc(P, 'handle_reservierung_freigeben', { erwartet: 'g157anders' + stempel });
+    assert.equal(r.grund, 'geaendert');
+    assert.equal((await rpc(P, 'meine_handle_reservierung'))?.handle, '@' + N);
+  });
+
   await pruefe('7.3 Nach Freigabe erneut reservierbar (anderes Konto)', async () => {
-    await rpc(P, 'handle_reservierung_freigeben');
+    await rpc(P, 'handle_reservierung_freigeben', { erwartet: N });
     const r = await rpc(T, 'handle_reservieren', { eingabe: N });
     assert.ok(r.ok);
   });
 
   await pruefe('7.3 Nur der Berechtigte übernimmt, danach Reservierung weg', async () => {
-    const r = await rpc(T, 'handle_reservierung_uebernehmen');
+    const r = await rpc(T, 'handle_reservierung_uebernehmen', { erwartet: N });
     assert.ok(r.ok && r.handle === '@' + N, JSON.stringify(r));
     assert.equal(await rpc(T, 'meine_handle_reservierung'), null);
     await handleSetzen(T, k.partnerHandle);
   });
 
   await pruefe('Übernehmen ohne Reservierung abgelehnt', async () => {
-    const r = await rpc(P, 'handle_reservierung_uebernehmen');
+    const r = await rpc(P, 'handle_reservierung_uebernehmen', { erwartet: N });
     assert.equal(r.grund, 'keine');
+  });
+
+  if (!NUR_DB) await pruefe('R1/1 Registrierung parallel zur Reservierung: immer mit Profil, Name nie doppelt', async () => {
+    const admin = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
+    for (let i = 0; i < 6; i++) {
+      const name = `g157r${stempel}${i}`;
+      const mail = `g157-${stempel}-${i}@example.invalid`;
+      const [res, neu] = await Promise.all([
+        rpc(P, 'handle_reservieren', { eingabe: name }),
+        admin.auth.admin.createUser({ email: mail, password: 'G157-Test-' + stempel + 'x', email_confirm: true, user_metadata: { handle: '@' + name, name: 'G157 Probe', geburtsdatum: '1990-01-01', land: 'DE' } }),
+      ]);
+      if (neu.error) throw neu.error;
+      const id = neu.data.user.id;
+      const profil = lokalWert(`select coalesce((select handle from public.profiles where id='${id}'),'-')`);
+      try {
+        assert.ok(profil && profil !== '-', `Runde ${i}: Konto ohne Profil`);
+        if (res.ok) assert.notEqual(profil, '@' + name, `Runde ${i}: reserviert UND vergeben`);
+        else assert.equal(profil, '@' + name, `Runde ${i}: Reservierung abgelehnt, also Name vergeben`);
+      } finally {
+        await admin.auth.admin.deleteUser(id);
+        if (res.ok) await rpc(P, 'handle_reservierung_freigeben', { erwartet: name });
+      }
+    }
   });
 }
 
@@ -211,8 +241,8 @@ async function teilB(browser, P, T) {
   await fs.mkdir(ziel, { recursive: true });
   // Lokale Bremse (30 handle_frei je Stunde und Anschluss) für wiederholte Läufe leeren.
   lokalSql("delete from public.anon_takt where art='handle_frei'");
-  await rpc(P, 'handle_reservierung_freigeben');
-  await rpc(T, 'handle_reservierung_freigeben');
+  await alleFreigeben(P);
+  await alleFreigeben(T);
   const fehler = [];
   const pP = await seite(browser, k.pruef, PRUEFKONTO_PASS, fehler);
   const pT = await seite(browser, k.partner, TESTKONTO_PASS, fehler);
@@ -276,6 +306,8 @@ async function teilB(browser, P, T) {
     await pP.getByTestId('reservierung-meldung').waitFor();
     assert.match(await pP.getByTestId('reservierung-meldung').innerText(), /freigegeben/);
     assert.equal(await rpc(P, 'meine_handle_reservierung'), null);
+    assert.match(await pP.getByTestId('profilseite-namensstand').innerText(), /ist frei/, 'nach Freigabe nicht mehr „für dich reserviert“');
+    assert.match(await pP.getByTestId('reservierung-reservieren').innerText(), /reservieren$/, 'nach Freigabe wieder reservierbar');
     await bild(pP, '06-p-freigegeben');
   });
 
@@ -344,12 +376,23 @@ async function teilB(browser, P, T) {
     await reg.getByText('Dieser Benutzername ist reserviert.').waitFor({ timeout: 10000 });
     await bild(reg, '10-registrierung-reserviert');
     await reg.context().close();
-    await rpc(P, 'handle_reservierung_freigeben');
+    await rpc(P, 'handle_reservierung_freigeben', { erwartet: W3 });
   });
 
   await pruefe('Keine Seitenfehler', async () => {
     assert.deepEqual(fehler, []);
   });
+}
+
+async function alleFreigeben(c) {
+  const m = await rpc(c, 'meine_handle_reservierung');
+  if (m?.handle) await rpc(c, 'handle_reservierung_freigeben', { erwartet: m.handle });
+}
+
+function lokalWert(befehl) {
+  const { execFileSync } = require('node:child_process');
+  const name = execFileSync('docker', ['ps', '--format', '{{.Names}}']).toString().split('\n').find((n) => n.startsWith('supabase_db_'));
+  return execFileSync('docker', ['exec', name, 'psql', '-U', 'postgres', '-tAqc', befehl]).toString().trim();
 }
 
 function lokalSql(befehl) {
@@ -373,8 +416,8 @@ async function main() {
     }
   } finally {
     // Aufräumen: Reservierungen frei, Namen zurück.
-    await rpc(P, 'handle_reservierung_freigeben').catch(() => {});
-    await rpc(T, 'handle_reservierung_freigeben').catch(() => {});
+    await alleFreigeben(P).catch(() => {});
+    await alleFreigeben(T).catch(() => {});
     for (const [c, id, h] of [[P, k.pruefId, k.pruefHandle], [T, k.partnerId, k.partnerHandle]]) {
       const { data } = await c.from('profiles').select('handle').eq('id', id).single();
       if (data?.handle !== h) await handleSetzen(c, h).catch((e) => console.error('Aufräumen', e.message));

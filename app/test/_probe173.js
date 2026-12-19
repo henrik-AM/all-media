@@ -82,10 +82,10 @@ function sql() {
     deny('B: direktes INSERT in handle_reservierungen verboten', `insert into public.handle_reservierungen(name,user_id,gilt_bis) values('${Z}','${B}',now()+interval '1 year')`) +
     deny('B: UPDATE fremder Reservierung verboten', `update public.handle_reservierungen set gilt_bis=now()-interval '1 day' where user_id='${A}'`) +
     deny('B: DELETE fremder Reservierung verboten', `delete from public.handle_reservierungen where user_id='${A}'`) +
-    `j:=public.handle_reservierung_freigeben();` +
-    check('B: Freigeben trifft nur eigene (nichts)', `not (j->>'freigegeben')::boolean`) +
-    `j:=public.handle_reservierung_uebernehmen();` +
-    check('B: Übernehmen ohne eigene Reservierung abgelehnt', `j->>'grund'='keine'`));
+    `j:=public.handle_reservierung_freigeben('${X}');` +
+    check('B: Freigeben des fremden Namens trifft nichts', `j->>'grund'='geaendert'`) +
+    `j:=public.handle_reservierung_uebernehmen('${X}');` +
+    check('B: Übernehmen fremder Reservierung abgelehnt', `j->>'grund'='keine'`));
   s += admin(check('A-Reservierung unverändert nach B-Angriffen', `(select gilt_bis > now() + interval '29 days' from public.handle_reservierungen where user_id='${A}' and name='${X}')`) +
     check('B-Handle unverändert', `${handle(B)}='@p173b'`));
 
@@ -103,18 +103,22 @@ function sql() {
   s += 'reset role;' + konto(C, 'c', X);
   s += admin(check('Registrierung mit reserviertem Wunsch: Profil angelegt, anderer Name', `${handle(C)} is not null and ${handle(C)} <> '@${X}'`) +
     check('Reservierung von A bleibt nach fremder Registrierung', `exists(select 1 from public.handle_reservierungen where user_id='${A}' and name='${X}')`));
-  s += admin(`begin update public.profiles set handle='@${X}' where id='${C}';perform pg_temp.pruefe('Definer/Service-Weg: Auslöser sperrt auch dort',false);exception when raise_exception then perform pg_temp.pruefe('Definer/Service-Weg: Auslöser sperrt auch dort',true);end;`);
+  s += admin(`begin update public.profiles set handle='@${X}' where id='${C}';perform pg_temp.pruefe('Definer/Service-Weg: Auslöser sperrt auch dort',false);exception when raise_exception then if sqlerrm like 'PRUEFFEHLER:%' then raise;end if;perform pg_temp.pruefe('Definer/Service-Weg: Auslöser sperrt auch dort',sqlerrm like '%reserviert%' and (select handle from public.profiles where id='${C}')<>'@${X}');end;`);
   checks.push('Definer/Service-Weg: Auslöser sperrt auch dort');
 
   // 7.3 Übernahme durch A
   s += als(A,
-    `j:=public.handle_reservierung_uebernehmen();` +
+    `j:=public.handle_reservierung_uebernehmen('${Y}');` +
+    check('Übernahme mit falschem (veraltetem) Namen abgelehnt', `j->>'grund'='keine' and ${handle(A)}='@p173a'`) +
+    `j:=public.handle_reservierung_freigeben('${Y}');` +
+    check('Freigabe mit falschem Namen lässt echte Reservierung stehen', `j->>'grund'='geaendert' and (select count(*) from public.handle_reservierungen)=1`) +
+    `j:=public.handle_reservierung_uebernehmen('${X}');` +
     check('A übernimmt reservierten Namen', `(j->>'ok')::boolean and ${handle(A)}='@${X}'`) +
     check('Reservierung nach Übernahme beendet', `(select count(*) from public.handle_reservierungen)=0`));
   s += als(B,
     `j:=public.handle_reservieren('p173a');` +
     check('Alter Name von A ist wieder frei und reservierbar', `(j->>'ok')::boolean`) +
-    `j:=public.handle_reservierung_freigeben();` +
+    `j:=public.handle_reservierung_freigeben('p173a');` +
     check('B gibt frei', `(j->>'freigegeben')::boolean`) +
     `j:=public.handle_frei('p173a');` +
     check('Nach Freigabe sofort frei', `(j->>'frei')::boolean`));
@@ -127,7 +131,7 @@ function sql() {
   s += als(A, `j:=public.handle_reservieren('${Z}');` + check('A reserviert dritten Namen', `(j->>'ok')::boolean`));
   s += admin(`update public.handle_reservierungen set gilt_bis=now()-interval '1 second' where user_id='${A}';`);
   s += als(A, `j:=public.meine_handle_reservierung();` + check('Nach Ablauf: A sieht keine Reservierung', `j is null`) +
-    `j:=public.handle_reservierung_uebernehmen();` + check('Nach Ablauf: Übernahme abgelehnt', `j->>'grund'='keine'`));
+    `j:=public.handle_reservierung_uebernehmen('${Z}');` + check('Nach Ablauf: Übernahme abgelehnt', `j->>'grund'='keine'`));
   s += als(B,
     `j:=public.handle_frei('${Z}');` + check('Nach Ablauf: für B frei', `(j->>'frei')::boolean`) +
     `j:=public.handle_reservieren('${Z}');` + check('Nach Ablauf: B kann reservieren', `(j->>'ok')::boolean`));
@@ -147,12 +151,26 @@ function sql() {
     check('Datenauskunft enthält die Reservierung', `jsonb_array_length(j->'benutzername_reservierung')=1`));
   s += 'reset role;' + konto(E, 'e');
   s += als(E, `j:=public.handle_reservieren('p173loesch');` + check('E reserviert', `(j->>'ok')::boolean`));
-  s += admin(`delete from auth.users where id='${E}';` +
+  s += admin(`perform public.konto_loeschen_ausfuehren('${E}');` +
     check('Konto gelöscht: Reservierung weg', `not exists(select 1 from public.handle_reservierungen where name='p173loesch')`));
+
+  // R1/4: Widerruf der Freigabe nach erfolgreicher Reservierung
+  s += als(B, `j:=public.handle_reservierung_freigeben('p173export');j:=public.handle_reservieren('p173kind2');` + check('B reserviert vor Widerruf', `(j->>'ok')::boolean`));
+  s += admin(`update public.konto_alter set status='wartet',geburtsdatum=(current_date - interval '10 years')::date where user_id='${B}';`);
+  s += als(B, `j:=public.meine_handle_reservierung();` + check('Widerruf: Reservierung nicht mehr lesbar', `j is null`) +
+    `j:=public.handle_reservierung_uebernehmen('p173kind2');` + check('Widerruf: Übernahme abgelehnt', `j->>'grund'='nicht_freigegeben'`) +
+    deny('Widerruf: direktes UPDATE auf eigene Reservierung abgelehnt', `update public.profiles set handle='@p173kind2' where id='${B}'`) +
+    `j:=public.handle_reservierung_freigeben('p173kind2');` + check('Widerruf: Freigeben (Aufräumen) erlaubt', `(j->>'ok')::boolean`));
+  s += admin(check('Widerruf: Handle unverändert, Reservierung weg', `${handle(B)}='@p173b' and not exists(select 1 from public.handle_reservierungen where user_id='${B}')`) +
+    `update public.konto_alter set status='frei',geburtsdatum='1990-01-01' where user_id='${B}';`);
+  // R1/5: kanonische Form auch für privilegierte Wege
+  s += admin(`begin update public.profiles set handle='@P173Gross' where id='${C}';perform pg_temp.pruefe('Kanonische Form: Großschreibung abgelehnt (auch Service)',false);exception when check_violation then perform pg_temp.pruefe('Kanonische Form: Großschreibung abgelehnt (auch Service)',true);end;`);
+  checks.push('Kanonische Form: Großschreibung abgelehnt (auch Service)');
 
   // Rechte
   s += admin(check('Rechte: neue Funktionen nicht an PUBLIC/anon', `not exists(select 1 from information_schema.routine_privileges where routine_schema in ('public','intern') and (routine_name like 'handle\\_reserv%' or routine_name='meine_handle_reservierung' or routine_name like 'handle\\_sperr%') and grantee in ('PUBLIC','anon'))`) +
     check('Rechte: authenticated ohne INSERT/UPDATE/DELETE auf Tabelle', `not has_table_privilege('authenticated','public.handle_reservierungen','INSERT') and not has_table_privilege('authenticated','public.handle_reservierungen','UPDATE') and not has_table_privilege('authenticated','public.handle_reservierungen','DELETE')`) +
+    check('freier_handle/handle_new_user nicht für authenticated', `not has_function_privilege('authenticated','public.freier_handle(text)','EXECUTE') and not has_function_privilege('authenticated','public.handle_new_user()','EXECUTE')`) +
     check('nur_freigegebene auf der Tabelle', `exists(select 1 from pg_policies where tablename='handle_reservierungen' and policyname='nur_freigegebene' and permissive='RESTRICTIVE')`));
 
   s += `reset role;do $$begin raise exception 'PROBE173_ROLLBACK:%',current_setting('probe.erg',true);end $$;rollback;`;

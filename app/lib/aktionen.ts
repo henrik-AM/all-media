@@ -1213,18 +1213,27 @@ export async function benutzernameReservieren(client: SupabaseClient, eingabe: s
   return { ok: true, reservierung: { handle: data.handle, giltBis: data.gilt_bis } };
 }
 
-/** Eigene Reservierung aufgeben; der Name ist sofort wieder frei. */
-export async function namensReservierungFreigeben(client: SupabaseClient): Promise<{ ok: boolean; meldung?: string }> {
-  const { data, error } = await client.rpc('handle_reservierung_freigeben');
-  if (error || !data?.ok) return { ok: false, meldung: 'Die Freigabe ist gerade nicht möglich.' };
+/**
+ * Eigene Reservierung aufgeben; der Name ist sofort wieder frei.
+ * `erwartet` ist der angezeigte Name: Hat ein anderes Gerät die Reservierung
+ * inzwischen geändert, trifft die Freigabe nichts (`geaendert`).
+ */
+export async function namensReservierungFreigeben(
+  client: SupabaseClient,
+  erwartet: string
+): Promise<{ ok: true } | { ok: false; meldung: string; geaendert?: boolean }> {
+  const { data, error } = await client.rpc('handle_reservierung_freigeben', { erwartet });
+  if (error) return { ok: false, meldung: 'Die Freigabe ist gerade nicht möglich.' };
+  if (!data?.ok) return { ok: false, meldung: data?.meldung || 'Die Freigabe ist gerade nicht möglich.', geaendert: data?.grund === 'geaendert' };
   return { ok: true };
 }
 
 /** Den reservierten Namen jetzt als Benutzernamen übernehmen. */
 export async function namensReservierungUebernehmen(
-  client: SupabaseClient
+  client: SupabaseClient,
+  erwartet: string
 ): Promise<{ ok: true; handle: string } | { ok: false; meldung: string }> {
-  const { data, error } = await client.rpc('handle_reservierung_uebernehmen');
+  const { data, error } = await client.rpc('handle_reservierung_uebernehmen', { erwartet });
   if (error) return { ok: false, meldung: 'Die Übernahme ist gerade nicht möglich.' };
   if (!data?.ok) return { ok: false, meldung: data?.meldung || 'Die Übernahme ist gerade nicht möglich.' };
   return { ok: true, handle: data.handle };

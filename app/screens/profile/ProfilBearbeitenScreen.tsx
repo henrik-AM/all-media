@@ -1,5 +1,5 @@
 import React, { useCallback, useContext, useEffect, useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
+import { ActivityIndicator, AppState, KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
 import { Text, TextInput } from '../../components/AppText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -230,6 +230,9 @@ const FeldSeite = ({
     ? { text: T.eigenerName, gut: true }
     : reserviertFuerMich && reserviertFuerMich === '@' + Benutzername.normal(wert) && namensStand.stand === 'frei'
     ? { text: `${reserviertFuerMich} ist für dich reserviert`, gut: true }
+    : namensStand.stand === 'frei' && namensStand.eigeneReservierung
+    ? // Die Prüfung stammt von vor der eigenen Freigabe/dem Ablauf (R1/7).
+      { text: `${namensStand.handle} ist frei`, gut: true }
     : namensZeile(namensStand);
 
   const titel: Record<Feld, string> = {
@@ -423,7 +426,12 @@ const FeldSeite = ({
         {feld === 'benutzername' && (
           <NamensReservierungBlock
             wunsch={Benutzername.normal(wert)}
-            kannReservieren={!eigenerName && namensStand.stand === 'frei' && !namensStand.eigeneReservierung}
+            kannReservieren={
+              !eigenerName &&
+              namensStand.stand === 'frei' &&
+              // Eigene Reservierung nur, solange sie wirklich noch besteht (nach Freigabe wieder reservierbar).
+              !(namensStand.eigeneReservierung && reserviertFuerMich === namensStand.handle)
+            }
             onReservierung={setReserviertFuerMich}
             onUebernommen={() => {
               void daten.neuLaden();
@@ -440,12 +448,12 @@ const FeldSeite = ({
 /* Wunschnamen reservieren (Kasten G15-7, Schema 173)                        */
 /* ------------------------------------------------------------------------ */
 
-/** 2027-01-18T… → 18.01.2027, ohne Intl-Abhängigkeit (Hermes). */
+/** 2027-01-18T… → „18.01.2027, 14:05 Uhr“, ohne Intl-Abhängigkeit (Hermes). */
 function datum(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '';
   const z = (n: number) => String(n).padStart(2, '0');
-  return `${z(d.getDate())}.${z(d.getMonth() + 1)}.${d.getFullYear()}`;
+  return `${z(d.getDate())}.${z(d.getMonth() + 1)}.${d.getFullYear()}, ${z(d.getHours())}:${z(d.getMinutes())} Uhr`;
 }
 
 type ReservierungsStand =
@@ -490,6 +498,24 @@ const NamensReservierungBlock = ({
     void laden();
   }, [laden]);
 
+  // R1/7: Stand nachziehen, wenn die App zurückkommt (anderes Gerät, Ablauf).
+  useEffect(() => {
+    const abo = AppState.addEventListener('change', (z) => {
+      if (z === 'active') void laden();
+    });
+    return () => abo.remove();
+  }, [laden]);
+
+  // … und genau beim Ablauf der angezeigten Reservierung.
+  const giltBis = stand.art === 'da' ? stand.reservierung?.giltBis : undefined;
+  useEffect(() => {
+    if (!giltBis) return;
+    const rest = new Date(giltBis).getTime() - Date.now();
+    if (!(rest > 0) || rest > 2 ** 31 - 1) return;
+    const uhr = setTimeout(() => void laden(), rest + 1000);
+    return () => clearTimeout(uhr);
+  }, [giltBis, laden]);
+
   // Neue Eingabe oben: alte Meldung („freigegeben“, Fehler) gilt nicht mehr.
   useEffect(() => {
     setMeldung(null);
@@ -512,21 +538,25 @@ const NamensReservierungBlock = ({
   };
 
   const freigeben = async () => {
-    if (!supabase) return;
+    if (!supabase || stand.art !== 'da' || !stand.reservierung) return;
     setMeldung(null);
     setArbeitet(true);
-    const r = await Aktion.namensReservierungFreigeben(supabase);
+    const r = await Aktion.namensReservierungFreigeben(supabase, stand.reservierung.handle);
     setArbeitet(false);
-    if (!r.ok) return setMeldung({ text: r.meldung || 'Die Freigabe ist gerade nicht möglich.', gut: false });
+    if (!r.ok) {
+      setMeldung({ text: r.meldung, gut: false });
+      if (r.geaendert) void laden();
+      return;
+    }
     setStand({ art: 'da', reservierung: null });
     setMeldung({ text: 'Reservierung freigegeben', gut: true });
   };
 
   const uebernehmen = async () => {
-    if (!supabase) return;
+    if (!supabase || stand.art !== 'da' || !stand.reservierung) return;
     setMeldung(null);
     setArbeitet(true);
-    const r = await Aktion.namensReservierungUebernehmen(supabase);
+    const r = await Aktion.namensReservierungUebernehmen(supabase, stand.reservierung.handle);
     setArbeitet(false);
     if (!r.ok) {
       setMeldung({ text: r.meldung, gut: false });
