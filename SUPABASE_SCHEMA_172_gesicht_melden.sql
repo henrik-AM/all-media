@@ -58,9 +58,14 @@ begin
   new.gutglaeubig := false;
   new.beleg := jsonb_build_object('weg', 'alt');
   k := substring(coalesce(new.reason, '') from '^\[([a-z_]+)\]');
+  -- G15-6 R3: Der neue Grund nur über inhalt_melden() (Leseprüfung,
+  -- Medienbeleg, Eingangsbestätigung). Beide Clients nutzen ihn längst.
+  if k = 'eigenes_gesicht' then
+    raise exception 'Diese Meldung geht nur über inhalt_melden()' using errcode = '22023';
+  end if;
   new.kategorie := case when k in ('kindesmissbrauch', 'gewalt_drohung', 'hass', 'mobbing', 'sexuell',
       'selbstverletzung', 'betrug_spam', 'urheberrecht', 'privatsphaere', 'jugendgefaehrdend',
-      'falschinfo', 'sonstiges_recht', 'regelverstoss', 'eigenes_gesicht') then k else 'regelverstoss' end;
+      'falschinfo', 'sonstiges_recht', 'regelverstoss') then k else 'regelverstoss' end;
   new.ziel_profil := case new.target_type
     when 'post' then (select user_id from public.posts where id = new.target_id)
     when 'comment' then (select user_id from public.comments where id = new.target_id)
@@ -167,10 +172,18 @@ begin
     -- Dieselbe Bedingung wie die Leseregel „Aktuelle Storys lesen" (Schema 68), Gate 2, Fund 15.
     select user_id, jsonb_build_object('medien', media_url, 'text', caption, 'erstellt', created_at)
       into eigner, beleg from public.stories s
-     where s.id = p_ziel and s.expires_at > now()
-       and public.sichtbar_fuer(s.user_id, 'story', ich)
-       and (s.in_videos or (s.in_messenger and public.ist_messenger_kontakt(s.user_id, ich))
-            or public.ist_story_markiert(s.id, ich))
+     where s.id = p_ziel
+       and ((s.expires_at > now()
+             and public.sichtbar_fuer(s.user_id, 'story', ich)
+             and (s.in_videos or (s.in_messenger and public.ist_messenger_kontakt(s.user_id, ich))
+                  or public.ist_story_markiert(s.id, ich)))
+            -- G15-6 R3: wie die Regel stories_im_highlight — abgelaufene
+            -- Story, die im Highlight ihres Kontos weiter sichtbar ist.
+            or (public.sichtbar_fuer(s.user_id, 'story', ich)
+                and (s.in_videos or (s.in_messenger and public.ist_messenger_kontakt(s.user_id, ich)))
+                and exists (select 1 from public.sammlung_inhalte si
+                              join public.sammlungen sa on sa.id = si.sammlung_id
+                             where si.story_id = s.id and sa.art = 'highlight' and sa.user_id = s.user_id)))
        -- G15-6 R2/B2: wie die Regel privat_nur_follower auf stories.
        and (intern.profil_inhalt_sichtbar(s.user_id)
             or (s.in_messenger and intern.ist_messenger_kontakt(s.user_id, ich))

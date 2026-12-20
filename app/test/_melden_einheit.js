@@ -69,7 +69,7 @@ const listeIn = (block) => (block ? [...block.matchAll(/'([a-z_]+)'/g)].map((x) 
 const imListe = listeIn((s172.match(/p_kategorie not in \(([\s\S]*?)\) then/) || [])[1]);
 const vbListe = listeIn((s172.match(/k in \(([\s\S]*?)\) then k/) || [])[1]);
 pruefe('172: inhalt_melden nimmt genau die Kategorien an', s172.length > 0 && JSON.stringify([...imListe].sort()) === JSON.stringify([...Meldung.KATEGORIE_KEYS].sort()), imListe.join(','));
-pruefe('172: meldung_vorbelegen kennt genau die Kategorien', s172.length > 0 && JSON.stringify([...vbListe].sort()) === JSON.stringify([...Meldung.KATEGORIE_KEYS].sort()), vbListe.join(','));
+pruefe('172 R3: meldung_vorbelegen kennt alle Kategorien außer eigenes_gesicht und lehnt diese ab', s172.length > 0 && JSON.stringify([...vbListe].sort()) === JSON.stringify(Meldung.KATEGORIE_KEYS.filter((k) => k !== 'eigenes_gesicht').sort()) && /if k = 'eigenes_gesicht' then\s+raise exception/.test(s172), vbListe.join(','));
 const gesicht = Meldung.kategorie('eigenes_gesicht');
 pruefe('G15-6: Kategorie eigenes_gesicht mit Name, Deepfake in der Erklärung, Grundlage Gesetz', !!gesicht && /Gesicht/.test(gesicht.name) && /Deepfake/.test(gesicht.erklaerung) && gesicht.grundlage === 'gesetz');
 const zeigt = (art) => Meldung.kategorienFuer(art).some((k) => k.key === 'eigenes_gesicht');

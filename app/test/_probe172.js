@@ -26,9 +26,10 @@ const root = path.resolve(__dirname, '../..');
 const PRAEFIX = 'cf172172-0000-4000-8000-';
 const id = (n) => PRAEFIX + String(n).padStart(12, '0');
 const A = id(1), B = id(2), C = id(3), M = id(4);
+const S3 = id(203), S4 = id(204), HL = id(601);
 const S2 = id(202), K2 = id(302), CH = id(401), N1 = id(501), N2 = id(502);
 const P1 = id(101), P2 = id(102), P3 = id(103), S1 = id(201), K1 = id(301);
-const checks = [];
+const checks = ['R3 alter Weg lehnt eigenes_gesicht ab'];
 
 const check = (n, e) => { checks.push(n); return `perform pg_temp.pruefe('${n}',(${e}));`; };
 const deny = (n, s) => {
@@ -88,7 +89,7 @@ function sql() {
     melden('comment', K1, 'eigenes_gesicht') +
     check('6.1 Datenbank nimmt den Grund auch bei Kommentar an (alte Website)', `(r->>'ok')::boolean`) +
     // Alter Weg ohne inhalt_melden: Schlüssel aus dem Präfix.
-    `insert into public.reports(target_type,target_id,reason) values('post','${P2}','[eigenes_gesicht] Mein Gesicht ohne Erlaubnis');` +
+    `begin insert into public.reports(target_type,target_id,reason) values('post','${P2}','[eigenes_gesicht] Mein Gesicht ohne Erlaubnis'); perform pg_temp.pruefe('R3 alter Weg lehnt eigenes_gesicht ab',false); exception when invalid_parameter_value then perform pg_temp.pruefe('R3 alter Weg lehnt eigenes_gesicht ab',true); end;` +
     // Eingangsbestätigung und eigene Liste.
     check('6.2 B sieht die Meldung in meine_meldungen mit Grund und Art', `exists(select 1 from public.meine_meldungen() m where m.id::text=current_setting('probe.meldung',true) and m.kategorie='eigenes_gesicht' and m.art='post' and m.status='eingegangen')`) +
     check('6.2 B sieht auch die Story-Meldung', `exists(select 1 from public.meine_meldungen() m where m.id::text=current_setting('probe.story',true) and m.kategorie='eigenes_gesicht' and m.art='story')`) +
@@ -97,7 +98,7 @@ function sql() {
   s += admin(
     check('6.2 Zeile: Kategorie, Art, Ziel, betroffenes Konto, Medienbeleg (Beitrag)', `exists(select 1 from public.reports r where r.id::text=current_setting('probe.meldung',true) and r.kategorie='eigenes_gesicht' and r.target_type='post' and r.target_id='${P1}' and r.ziel_profil='${A}' and r.reported_by='${B}' and r.beleg->>'medien'='${urlP}' and r.gutglaeubig)`) +
     check('6.2 Zeile Story: Medienbeleg der Story', `exists(select 1 from public.reports r where r.id::text=current_setting('probe.story',true) and r.target_id='${S1}' and r.ziel_profil='${A}' and r.beleg->>'medien'='${urlS}')`) +
-    check('6.1 alter Weg: Kategorie aus dem Präfix', `exists(select 1 from public.reports r where r.target_id='${P2}' and r.kategorie='eigenes_gesicht' and r.reported_by='${B}')`) +
+    check('R3 alter Weg: keine Zeile angelegt', `not exists(select 1 from public.reports r where r.target_id='${P2}' and r.reported_by='${B}')`) +
     check('6.2 Eingangsbestätigung an B (Rechtsmitteilung)', `exists(select 1 from public.notifications n where n.user_id='${B}' and n.art='system' and n.target_id::text=current_setting('probe.meldung',true))`) +
     check('6.2 keine Mitteilung an A oder C zur Meldung', `not exists(select 1 from public.notifications n where n.user_id in ('${A}','${C}') and n.target_id::text in (current_setting('probe.meldung',true),current_setting('probe.story',true)))`));
 
@@ -146,6 +147,19 @@ function sql() {
     check('R2/B3 abgelaufene Nachricht: ziel', `r->>'grund'='ziel'`) +
     melden('message', N1, 'eigenes_gesicht') +
     check('R2 Gegenprobe: laufende Bildnachricht meldbar', `(r->>'ok')::boolean`));
+  // R3: abgelaufene Story im Highlight meldbar, ohne Highlight nicht.
+  s += admin(
+    `insert into public.stories(id,user_id,media_type,media_url,caption,in_videos,in_messenger) values('${S3}','${A}','image','${urlS}','s3',true,false),('${S4}','${A}','image','${urlS}','s4',true,false);` +
+    `insert into public.sammlungen(id,user_id,art,name) values('${HL}','${A}','highlight','Probe 172');` +
+    `insert into public.sammlung_inhalte(sammlung_id,story_id) values('${HL}','${S3}');`);
+  s += `reset role;set local session_replication_role=replica;update public.stories set expires_at=now()-interval '1 hour' where id in ('${S3}','${S4}');set local session_replication_role=origin;`;
+  s += admin(check('R3 Aufbau: beide Storys abgelaufen, S3 im Highlight', `(select count(*) from public.stories where id in ('${S3}','${S4}') and expires_at<now())=2 and exists(select 1 from public.sammlung_inhalte where story_id='${S3}')`));
+  s += als(C,
+    check('R3 Gegenprobe: C sieht S3 über das Highlight', `exists(select 1 from public.stories where id='${S3}') and not exists(select 1 from public.stories where id='${S4}')`) +
+    melden('story', S3, 'eigenes_gesicht') +
+    check('R3 abgelaufene Story im Highlight meldbar', `(r->>'ok')::boolean`) +
+    melden('story', S4, 'eigenes_gesicht') +
+    check('R3 abgelaufene Story ohne Highlight: ziel', `r->>'grund'='ziel'`));
   s += admin(`update public.profiles set privat=true where id='${A}';` +
     check('R2 Aufbau: A privat', `(select privat from public.profiles where id='${A}')`));
   s += als(C,
