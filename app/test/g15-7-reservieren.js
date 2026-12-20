@@ -267,12 +267,12 @@ async function teilB(browser, P, T) {
 
   await pruefe('UI P: freier Name → reservieren → „reserviert bis“ (30 Tage)', async () => {
     await tippen(pP, W1);
-    assert.match(await pP.getByTestId('profilseite-namensstand').innerText(), /ist frei/);
+    await pP.getByTestId('profilseite-namensstand').filter({ hasText: /ist frei/ }).waitFor({ timeout: 8000 });
     await pP.getByTestId('reservierung-reservieren').click();
     await pP.getByTestId('reservierung-aktuell').waitFor();
     assert.equal(await pP.getByTestId('reservierung-name').innerText(), '@' + W1);
     // Oben steht danach nicht mehr „ist frei“.
-    assert.match(await pP.getByTestId('profilseite-namensstand').innerText(), /für dich reserviert/);
+    await pP.getByTestId('profilseite-namensstand').filter({ hasText: /für dich reserviert/ }).waitFor({ timeout: 8000 });
     const bis = new Date(Date.now() + 30 * 864e5);
     const z = (n) => String(n).padStart(2, '0');
     assert.match(await pP.getByTestId('reservierung-bis').innerText(), new RegExp(`${z(bis.getDate())}\\.${z(bis.getMonth() + 1)}\\.${bis.getFullYear()}`));
@@ -282,7 +282,7 @@ async function teilB(browser, P, T) {
   await pruefe('UI P: eigener reservierter Name zeigt „für dich reserviert“', async () => {
     await tippen(pP, W1 + 'x');
     await tippen(pP, W1);
-    assert.match(await pP.getByTestId('profilseite-namensstand').innerText(), /für dich reserviert/);
+    await pP.getByTestId('profilseite-namensstand').filter({ hasText: /für dich reserviert/ }).waitFor({ timeout: 8000 });
   });
 
   await pruefe('UI P: nach erneuter Anmeldung (neue Sitzung) noch sichtbar', async () => {
@@ -297,7 +297,7 @@ async function teilB(browser, P, T) {
   await pruefe('UI T: reservierter Name → „reserviert“, Reservieren aus', async () => {
     await benutzernameOeffnen(pT);
     await tippen(pT, W1);
-    assert.match(await pT.getByTestId('profilseite-namensstand').innerText(), /reserviert/);
+    await pT.getByTestId('profilseite-namensstand').filter({ hasText: /reserviert/ }).waitFor({ timeout: 8000 });
     assert.match(await pT.getByTestId('reservierung-reservieren').innerText(), /freien Namen eingeben/);
     await bild(pT, '04-t-sieht-reserviert');
   });
@@ -317,7 +317,7 @@ async function teilB(browser, P, T) {
     await pP.getByTestId('reservierung-meldung').waitFor();
     assert.match(await pP.getByTestId('reservierung-meldung').innerText(), /freigegeben/);
     assert.equal(await rpc(P, 'meine_handle_reservierung'), null);
-    assert.match(await pP.getByTestId('profilseite-namensstand').innerText(), /ist frei/, 'nach Freigabe nicht mehr „für dich reserviert“');
+    await pP.getByTestId('profilseite-namensstand').filter({ hasText: /ist frei/ }).waitFor({ timeout: 8000 });
     assert.match(await pP.getByTestId('reservierung-reservieren').innerText(), /reservieren$/, 'nach Freigabe wieder reservierbar');
     await bild(pP, '06-p-freigegeben');
   });
@@ -325,7 +325,7 @@ async function teilB(browser, P, T) {
   await pruefe('UI T: nach Freigabe frei → T reserviert selbst', async () => {
     await tippen(pT, W1 + 'x');
     await tippen(pT, W1);
-    assert.match(await pT.getByTestId('profilseite-namensstand').innerText(), /ist frei/);
+    await pT.getByTestId('profilseite-namensstand').filter({ hasText: /ist frei/ }).waitFor({ timeout: 8000 });
     await pT.getByTestId('reservierung-reservieren').click();
     await pT.getByTestId('reservierung-aktuell').waitFor();
     await bild(pT, '07-t-reserviert');
@@ -334,7 +334,7 @@ async function teilB(browser, P, T) {
   await pruefe('UI P: jetzt fremd reserviert → Reservieren-Versuch zeigt Meldung', async () => {
     await tippen(pP, W1 + 'x');
     await tippen(pP, W1);
-    assert.match(await pP.getByTestId('profilseite-namensstand').innerText(), /reserviert/);
+    await pP.getByTestId('profilseite-namensstand').filter({ hasText: /reserviert/ }).waitFor({ timeout: 8000 });
   });
 
   await pruefe('UI T: Jetzt übernehmen → Benutzername gewechselt, Reservierung weg', async () => {
@@ -356,7 +356,7 @@ async function teilB(browser, P, T) {
     lokalSql(`update public.handle_reservierungen set gilt_bis=now()-interval '1 second' where name='${W2}'`);
     await tippen(pP, W2 + 'x');
     await tippen(pP, W2);
-    assert.match(await pP.getByTestId('profilseite-namensstand').innerText(), /ist frei/);
+    await pP.getByTestId('profilseite-namensstand').filter({ hasText: /ist frei/ }).waitFor({ timeout: 8000 });
     await pP.getByTestId('reservierung-reservieren').click();
     await pP.getByTestId('reservierung-aktuell').waitFor();
     assert.equal(await pP.getByTestId('reservierung-name').innerText(), '@' + W2);
