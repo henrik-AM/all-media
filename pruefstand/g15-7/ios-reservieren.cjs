@@ -121,8 +121,19 @@ async function feld() {
     u.bild('05-fremd-reserviert');
     ok('iOS: fremd reservierter Name → „reserviert“, Reservieren aus');
 
+    // Der schwebende Expo-Go-Zahnradknopf liegt über „Fertig“ (Bild 05): erst wegziehen,
+    // sonst öffnet der Tipp das Entwicklermenü und die Prüfung ist grün aus falschem Grund.
+    const { f: fertig } = await u.finde('Fertig', (e) => e.text === 'Fertig' && e.typ !== 'StaticText');
+    const fx = Math.round(fertig.x + fertig.width / 2), fy = Math.round(fertig.y + fertig.height / 2);
+    u.axe('swipe', '--start-x', String(fx), '--start-y', String(fy), '--end-x', '40', '--end-y', '620', '--duration', '1.2');
+    await u.warte(1200);
+    if (u.elemente().some((e) => /SDK version|Go home/.test(e.text || ''))) throw Error('Entwicklermenü offen statt Zahnrad verschoben');
     await u.tipp('Fertig', (e) => e.text === 'Fertig' && e.typ !== 'StaticText');
     await u.warte(1500);
+    if (u.elemente().some((e) => /SDK version|Go home/.test(e.text || ''))) throw Error('Tipp auf „Fertig“ traf das Entwicklermenü');
+    // Abgelehnt heißt: Seite bleibt offen und nennt den Grund.
+    await u.finde('Meldung nach Fertig', (e) => (e.text || '').includes('reserviert'), 10);
+    await u.finde('Seite offen', (e) => e.text === 'Wunschnamen reservieren', 5);
     const { data: h1 } = await P.from('profiles').select('handle').eq('id', k.pruefId).single();
     if (h1.handle !== k.pruefHandle) throw Error('Handle geändert: ' + h1.handle);
     u.bild('06-fertig-abgelehnt');

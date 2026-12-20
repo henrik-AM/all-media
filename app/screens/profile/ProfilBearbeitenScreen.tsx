@@ -224,6 +224,15 @@ const FeldSeite = ({
   const eigenerName = feld === 'benutzername' && Benutzername.normal(wert) === Benutzername.normal(handle);
   // Ändert sich die eigene Reservierung (laden, Ablauf, anderes Gerät), den Namen neu prüfen (R2/4).
   const [namensRunde, setNamensRunde] = useState(0);
+  // R3/2: Bei Rückkehr in die App auch den eingegebenen Namen neu prüfen
+  // (der Block lädt die eigene Reservierung selbst nach).
+  useEffect(() => {
+    if (feld !== 'benutzername') return;
+    const abo = AppState.addEventListener('change', (z) => {
+      if (z === 'active') setNamensRunde((n) => n + 1);
+    });
+    return () => abo.remove();
+  }, [feld]);
   const namensStand = useNamensStand(supabase, feld === 'benutzername' && !eigenerName ? wert : '', namensRunde);
   // Eigene Reservierung (aus dem Block unten): nach dem Reservieren gilt der
   // Name nicht mehr als „frei“, sondern als „für dich reserviert“.

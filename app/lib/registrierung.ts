@@ -51,21 +51,29 @@ export type NamensStand =
 export function useNamensStand(supabase: SupabaseClient | null, eingabe: string, neuPruefen = 0): NamensStand {
   const [stand, setStand] = useState<NamensStand>({ stand: 'leer' });
   const zuletzt = useRef('');
+  // R3/2: Jede Prüfung bekommt eine Nummer; nur die neueste Antwort zählt
+  // (auch bei erneuter Prüfung desselben Namens).
+  const runde = useRef(0);
+  const angezeigt = useRef('');
 
   useEffect(() => {
     const name = Benutzername.normal(eingabe);
     zuletzt.current = name;
-    if (!name) return setStand({ stand: 'leer' });
+    if (!name) { angezeigt.current = ''; return setStand({ stand: 'leer' }); }
 
     const form = Benutzername.pruefe(name);
+    if (form) angezeigt.current = '';
     if (form) return setStand({ stand: 'form', meldung: form });
     if (!supabase) return setStand({ stand: 'frei', handle: '@' + name });
 
-    setStand({ stand: 'pruefe' });
+    // Erneute Prüfung desselben Namens: alte Anzeige stehen lassen statt „Wird geprüft …“ aufblitzen.
+    if (angezeigt.current !== name) setStand({ stand: 'pruefe' });
+    angezeigt.current = name;
+    const meine = ++runde.current;
     const uhr = setTimeout(async () => {
       const { data, error } = await supabase.rpc('handle_frei', { eingabe: name });
       // Inzwischen weitergetippt: diese Antwort gehört zu einem alten Namen.
-      if (zuletzt.current !== name) return;
+      if (zuletzt.current !== name || runde.current !== meine) return;
       if (error) return setStand({ stand: 'fehler', meldung: 'Der Name lässt sich gerade nicht prüfen.' });
       if (data?.frei) return setStand({ stand: 'frei', handle: data.handle, eigeneReservierung: !!data.eigene_reservierung });
       setStand({

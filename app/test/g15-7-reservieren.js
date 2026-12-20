@@ -34,7 +34,7 @@ const stempel = Date.now().toString(36).slice(-5);
 const W1 = `g157w${stempel}`; // Wunschname für die Oberfläche
 const RUNDEN = 10;
 let pruefungen = 0;
-const gesamt = NUR_DB ? 11 : 26;
+const gesamt = NUR_DB ? 11 : 27;
 
 async function pruefe(name, fn) {
   await fn();
@@ -193,6 +193,25 @@ async function teilA(P, T) {
       }
     }
   });
+
+  if (!NUR_DB) await pruefe('R3/1 Acht Registrierungen gleichzeitig, zwei gekreuzte Wunschnamen: kein Deadlock, alle mit Profil, alle verschieden', async () => {
+    const admin = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
+    const w = [`g157k${stempel}a`, `g157k${stempel}b`];
+    const res = await Promise.all(Array.from({ length: 8 }, (_, i) => admin.auth.admin.createUser({
+      email: `g157k-${stempel}-${i}@example.invalid`, password: 'G157-Test-' + stempel + 'x', email_confirm: true,
+      user_metadata: { handle: '@' + w[i % 2], name: 'G157 Probe', geburtsdatum: '1990-01-01', land: 'DE' },
+    })));
+    const ids = res.filter((r) => !r.error).map((r) => r.data.user.id);
+    try {
+      assert.equal(ids.length, 8, 'Registrierung fehlgeschlagen: ' + res.filter((r) => r.error).map((r) => r.error.message).join('; '));
+      const handles = ids.map((id) => lokalWert(`select coalesce((select handle from public.profiles where id='${id}'),'-')`));
+      assert.ok(handles.every((h) => h && h !== '-'), 'Konto ohne Profil: ' + handles.join(','));
+      assert.equal(new Set(handles).size, 8, 'doppelt: ' + handles.join(','));
+      assert.ok(handles.includes('@' + w[0]) && handles.includes('@' + w[1]), 'Wunschnamen nicht vergeben');
+    } finally {
+      for (const id of ids) await admin.auth.admin.deleteUser(id);
+    }
+  });
 }
 
 /* ---------------------------------------------------------------- Teil B */
@@ -349,18 +368,21 @@ async function teilB(browser, P, T) {
     await handleSetzen(T, k.partnerHandle);
   });
 
-  await pruefe('7.3 Ablauf: nach Ablauf erneut reservierbar (UI P)', async () => {
+  await pruefe('7.3 Ablauf: nach Ablauf erneut reservierbar, Anzeige ohne Neueingabe (UI P)', async () => {
     const W2 = W1 + 'b';
     const r = await rpc(T, 'handle_reservieren', { eingabe: W2 });
     assert.ok(r.ok);
-    lokalSql(`update public.handle_reservierungen set gilt_bis=now()-interval '1 second' where name='${W2}'`);
-    await tippen(pP, W2 + 'x');
     await tippen(pP, W2);
+    await pP.getByTestId('profilseite-namensstand').filter({ hasText: /reserviert/ }).waitFor({ timeout: 8000 });
+    lokalSql(`update public.handle_reservierungen set gilt_bis=now()-interval '1 second' where name='${W2}'`);
+    // R3/2: ohne Neueingabe — Rückkehr in die App (AppState) prüft den Namen neu.
+    await appWechsel(pP);
     await pP.getByTestId('profilseite-namensstand').filter({ hasText: /ist frei/ }).waitFor({ timeout: 8000 });
     await pP.getByTestId('reservierung-reservieren').click();
     await pP.getByTestId('reservierung-aktuell').waitFor();
     assert.equal(await pP.getByTestId('reservierung-name').innerText(), '@' + W2);
     assert.equal(await rpc(T, 'meine_handle_reservierung'), null);
+    await pP.getByTestId('profilseite-namensstand').filter({ hasText: /für dich reserviert/ }).waitFor({ timeout: 8000 });
     await bild(pP, '09-p-nach-ablauf-reserviert');
   });
 
@@ -393,6 +415,18 @@ async function teilB(browser, P, T) {
   await pruefe('Keine Seitenfehler', async () => {
     assert.deepEqual(fehler, []);
   });
+}
+
+// App verlassen und zurückkehren (react-native-web: AppState folgt visibilitychange).
+async function appWechsel(page) {
+  for (const zustand of ['hidden', 'visible']) {
+    await page.evaluate((z) => {
+      Object.defineProperty(document, 'visibilityState', { value: z, configurable: true });
+      Object.defineProperty(document, 'hidden', { value: z === 'hidden', configurable: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+    }, zustand);
+    await page.waitForTimeout(300);
+  }
 }
 
 async function alleFreigeben(c) {

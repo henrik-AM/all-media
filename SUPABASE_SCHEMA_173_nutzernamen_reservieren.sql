@@ -366,7 +366,15 @@ begin
                      when runde < 50 and versuch <= 1 then basis || runde::text
                      else basis || substr(md5(random()::text || clock_timestamp()::text), 1, 6) end;
     continue when not public.handle_gueltig(kandidat);
-    perform pg_advisory_xact_lock(intern.handle_sperrschluessel(kandidat));
+    -- R3/1: Ersatznamen nur per try-Sperre. Hält eine andere Registrierung die
+    -- Sperre, nächster Kandidat — so wartet jede Registrierung höchstens auf
+    -- eine einzige Sperre (den Wunschnamen) und es entsteht kein Zyklus.
+    if not pg_try_advisory_xact_lock(intern.handle_sperrschluessel(kandidat)) then
+      if runde > 200 then
+        raise exception 'Kein freier Ersatzname gefunden';
+      end if;
+      continue;
+    end if;
     exit when not exists (select 1 from public.profiles where handle = '@' || kandidat)
           and not intern.handle_reserviert_fremd(kandidat, null);
     if runde > 200 then
