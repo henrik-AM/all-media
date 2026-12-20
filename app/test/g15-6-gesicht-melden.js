@@ -32,7 +32,8 @@ const k = konten();
 // Moderator: Prüfkonto eines anderen Platzes (Passwort der Plätze 2–4: AM_POOL_PASS).
 const k2 = PLAETZE[k.platz === 3 ? 4 : 3];
 const MOD_PASS = (require('node:fs').readFileSync(path.join(__dirname, '..', '.env.local'), 'utf8').match(/^AM_POOL_PASS=(.*)$/m) || [])[1] || process.env.AM_POOL_PASS;
-process.env.AM_TEST_MAIL = k2.pruef;
+const { nurTestkonto } = require('./_nur_testkonten');
+process.env.AM_TEST_MAIL = nurTestkonto(k2.pruef);
 process.env.AM_TEST_PASS = MOD_PASS;
 const { anmelden: webAnmelden } = require('./_konto');
 
