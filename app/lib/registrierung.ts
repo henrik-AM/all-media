@@ -48,7 +48,7 @@ export type NamensStand =
  * dem letzten Tastendruck: `handle_frei` zählt je Anschluss höchstens dreißig
  * Fragen in der Stunde (Schema 39).
  */
-export function useNamensStand(supabase: SupabaseClient | null, eingabe: string): NamensStand {
+export function useNamensStand(supabase: SupabaseClient | null, eingabe: string, neuPruefen = 0): NamensStand {
   const [stand, setStand] = useState<NamensStand>({ stand: 'leer' });
   const zuletzt = useRef('');
 
@@ -75,7 +75,8 @@ export function useNamensStand(supabase: SupabaseClient | null, eingabe: string)
       });
     }, 500);
     return () => clearTimeout(uhr);
-  }, [supabase, eingabe]);
+  // neuPruefen: Zähler, mit dem eine Seite dieselbe Eingabe erneut prüfen lässt (G15-7).
+  }, [supabase, eingabe, neuPruefen]);
 
   return stand;
 }

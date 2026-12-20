@@ -34,7 +34,7 @@ const stempel = Date.now().toString(36).slice(-5);
 const W1 = `g157w${stempel}`; // Wunschname für die Oberfläche
 const RUNDEN = 10;
 let pruefungen = 0;
-const gesamt = NUR_DB ? 10 : 25;
+const gesamt = NUR_DB ? 11 : 26;
 
 async function pruefe(name, fn) {
   await fn();
@@ -81,7 +81,7 @@ async function teilA(P, T) {
       const verlierer = a.ok ? b : a;
       assert.equal(verlierer.grund, 'reserviert', `Runde ${i}: Verlierer-Grund ${verlierer.grund}`);
       gewinner[a.ok ? 'P' : 'T']++;
-      await rpc(a.ok ? P : T, 'handle_reservierung_freigeben', { erwartet: name });
+      { const w = a.ok ? P : T; await rpc(w, 'handle_reservierung_freigeben', { erwartet: name, reservierung: (await rpc(w, 'meine_handle_reservierung'))?.id ?? null }); }
     }
     console.log(`      Gewinner P=${gewinner.P} T=${gewinner.T}`);
   });
@@ -94,7 +94,7 @@ async function teilA(P, T) {
         rpc(T, 'handle_aendern', { eingabe: name }),
       ]);
       assert.equal([a.ok, b.ok].filter(Boolean).length, 1, `Runde ${i}: ${JSON.stringify([a, b])}`);
-      if (a.ok) await rpc(P, 'handle_reservierung_freigeben', { erwartet: name });
+      if (a.ok) await rpc(P, 'handle_reservierung_freigeben', { erwartet: name, reservierung: (await rpc(P, 'meine_handle_reservierung'))?.id ?? null });
       else await handleSetzen(T, k.partnerHandle);
     }
     const { data } = await T.from('profiles').select('handle').eq('id', k.partnerId).single();
@@ -137,26 +137,37 @@ async function teilA(P, T) {
   });
 
   await pruefe('7.3 Freigabe mit veraltetem Namen trifft nichts', async () => {
-    const r = await rpc(P, 'handle_reservierung_freigeben', { erwartet: 'g157anders' + stempel });
+    const r = await rpc(P, 'handle_reservierung_freigeben', { erwartet: 'g157anders' + stempel, reservierung: (await rpc(P, 'meine_handle_reservierung'))?.id ?? null });
     assert.equal(r.grund, 'geaendert');
     assert.equal((await rpc(P, 'meine_handle_reservierung'))?.handle, '@' + N);
   });
 
+  await pruefe('R2/3 Alte Anzeige (alte ID) trifft neue Reservierung desselben Namens nicht', async () => {
+    const alt = await rpc(P, 'meine_handle_reservierung');
+    await rpc(P, 'handle_reservierung_freigeben', { erwartet: N, reservierung: alt.id });
+    assert.ok((await rpc(P, 'handle_reservieren', { eingabe: N })).ok);
+    const r = await rpc(P, 'handle_reservierung_freigeben', { erwartet: N, reservierung: alt.id });
+    assert.equal(r.grund, 'geaendert');
+    const u = await rpc(P, 'handle_reservierung_uebernehmen', { erwartet: N, reservierung: alt.id });
+    assert.equal(u.grund, 'keine');
+    assert.equal((await rpc(P, 'meine_handle_reservierung'))?.handle, '@' + N);
+  });
+
   await pruefe('7.3 Nach Freigabe erneut reservierbar (anderes Konto)', async () => {
-    await rpc(P, 'handle_reservierung_freigeben', { erwartet: N });
+    await rpc(P, 'handle_reservierung_freigeben', { erwartet: N, reservierung: (await rpc(P, 'meine_handle_reservierung'))?.id ?? null });
     const r = await rpc(T, 'handle_reservieren', { eingabe: N });
     assert.ok(r.ok);
   });
 
   await pruefe('7.3 Nur der Berechtigte übernimmt, danach Reservierung weg', async () => {
-    const r = await rpc(T, 'handle_reservierung_uebernehmen', { erwartet: N });
+    const r = await rpc(T, 'handle_reservierung_uebernehmen', { erwartet: N, reservierung: (await rpc(T, 'meine_handle_reservierung'))?.id ?? null });
     assert.ok(r.ok && r.handle === '@' + N, JSON.stringify(r));
     assert.equal(await rpc(T, 'meine_handle_reservierung'), null);
     await handleSetzen(T, k.partnerHandle);
   });
 
   await pruefe('Übernehmen ohne Reservierung abgelehnt', async () => {
-    const r = await rpc(P, 'handle_reservierung_uebernehmen', { erwartet: N });
+    const r = await rpc(P, 'handle_reservierung_uebernehmen', { erwartet: N, reservierung: (await rpc(P, 'meine_handle_reservierung'))?.id ?? null });
     assert.equal(r.grund, 'keine');
   });
 
@@ -178,7 +189,7 @@ async function teilA(P, T) {
         else assert.equal(profil, '@' + name, `Runde ${i}: Reservierung abgelehnt, also Name vergeben`);
       } finally {
         await admin.auth.admin.deleteUser(id);
-        if (res.ok) await rpc(P, 'handle_reservierung_freigeben', { erwartet: name });
+        if (res.ok) await rpc(P, 'handle_reservierung_freigeben', { erwartet: name, reservierung: (await rpc(P, 'meine_handle_reservierung'))?.id ?? null });
       }
     }
   });
@@ -376,7 +387,7 @@ async function teilB(browser, P, T) {
     await reg.getByText('Dieser Benutzername ist reserviert.').waitFor({ timeout: 10000 });
     await bild(reg, '10-registrierung-reserviert');
     await reg.context().close();
-    await rpc(P, 'handle_reservierung_freigeben', { erwartet: W3 });
+    await rpc(P, 'handle_reservierung_freigeben', { erwartet: W3, reservierung: (await rpc(P, 'meine_handle_reservierung'))?.id ?? null });
   });
 
   await pruefe('Keine Seitenfehler', async () => {
@@ -386,7 +397,7 @@ async function teilB(browser, P, T) {
 
 async function alleFreigeben(c) {
   const m = await rpc(c, 'meine_handle_reservierung');
-  if (m?.handle) await rpc(c, 'handle_reservierung_freigeben', { erwartet: m.handle });
+  if (m?.handle) await rpc(c, 'handle_reservierung_freigeben', { erwartet: m.handle, reservierung: m.id });
 }
 
 function lokalWert(befehl) {

@@ -26,7 +26,7 @@ async function db(mail, pass) {
   return c;
 }
 const rpc = async (c, f, a) => { const { data, error } = await c.rpc(f, a); if (error) throw error; return data; };
-const alleFreigeben = async (c) => { const m = await rpc(c, 'meine_handle_reservierung'); if (m?.handle) await rpc(c, 'handle_reservierung_freigeben', { erwartet: m.handle }); };
+const alleFreigeben = async (c) => { const m = await rpc(c, 'meine_handle_reservierung'); if (m?.handle) await rpc(c, 'handle_reservierung_freigeben', { erwartet: m.handle, reservierung: m.id }); };
 
 const { tippen, loeschen } = require('./ios-tippen.cjs');
 async function einfuegen(wert) {
@@ -129,7 +129,7 @@ async function feld() {
     ok('iOS: Fertig mit fremd reserviertem Namen → abgelehnt, Name bleibt');
 
     // Nach Freigabe durch T: P reserviert und übernimmt.
-    await rpc(Tc, 'handle_reservierung_freigeben', { erwartet: W2 });
+    await rpc(Tc, 'handle_reservierung_freigeben', { erwartet: W2, reservierung: (await rpc(Tc, 'meine_handle_reservierung'))?.id ?? null });
     await einfuegen(W2 + 'x');
     await einfuegen(W2);
     await u.finde('ist frei', (e) => e.text.includes(`@${W2} ist frei`), 20);

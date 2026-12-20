@@ -222,10 +222,20 @@ const FeldSeite = ({
 
   // Benutzername: live wie bei der Registrierung — nur fragen, wenn er sich geändert hat.
   const eigenerName = feld === 'benutzername' && Benutzername.normal(wert) === Benutzername.normal(handle);
-  const namensStand = useNamensStand(supabase, feld === 'benutzername' && !eigenerName ? wert : '');
+  // Ändert sich die eigene Reservierung (laden, Ablauf, anderes Gerät), den Namen neu prüfen (R2/4).
+  const [namensRunde, setNamensRunde] = useState(0);
+  const namensStand = useNamensStand(supabase, feld === 'benutzername' && !eigenerName ? wert : '', namensRunde);
   // Eigene Reservierung (aus dem Block unten): nach dem Reservieren gilt der
   // Name nicht mehr als „frei“, sondern als „für dich reserviert“.
   const [reserviertFuerMich, setReserviertFuerMich] = useState<string | null>(null);
+  const ersteReservierung = React.useRef(true);
+  useEffect(() => {
+    if (ersteReservierung.current) {
+      ersteReservierung.current = false;
+      return;
+    }
+    setNamensRunde((n) => n + 1);
+  }, [reserviertFuerMich]);
   const namensHinweis = eigenerName
     ? { text: T.eigenerName, gut: true }
     : reserviertFuerMich && reserviertFuerMich === '@' + Benutzername.normal(wert) && namensStand.stand === 'frei'
@@ -486,6 +496,7 @@ const NamensReservierungBlock = ({
   const [stand, setStand] = useState<ReservierungsStand>({ art: 'laedt' });
   const [meldung, setMeldung] = useState<{ text: string; gut: boolean } | null>(null);
   const [arbeitet, setArbeitet] = useState(false);
+  const [etappe, setEtappe] = useState(0);
 
   const laden = useCallback(async () => {
     if (!supabase) return setStand({ art: 'fehler', meldung: 'Dafür musst du angemeldet sein' });
@@ -511,10 +522,12 @@ const NamensReservierungBlock = ({
   useEffect(() => {
     if (!giltBis) return;
     const rest = new Date(giltBis).getTime() - Date.now();
-    if (!(rest > 0) || rest > 2 ** 31 - 1) return;
-    const uhr = setTimeout(() => void laden(), rest + 1000);
+    if (!(rest > 0)) return;
+    // Timer tragen höchstens ~24,8 Tage (R2/4): in Etappen von höchstens einem Tag.
+    const TAG = 24 * 60 * 60 * 1000;
+    const uhr = setTimeout(() => (rest > TAG ? setEtappe((n) => n + 1) : void laden()), Math.min(rest + 1000, TAG));
     return () => clearTimeout(uhr);
-  }, [giltBis, laden]);
+  }, [giltBis, laden, etappe]);
 
   // Neue Eingabe oben: alte Meldung („freigegeben“, Fehler) gilt nicht mehr.
   useEffect(() => {
@@ -541,7 +554,7 @@ const NamensReservierungBlock = ({
     if (!supabase || stand.art !== 'da' || !stand.reservierung) return;
     setMeldung(null);
     setArbeitet(true);
-    const r = await Aktion.namensReservierungFreigeben(supabase, stand.reservierung.handle);
+    const r = await Aktion.namensReservierungFreigeben(supabase, stand.reservierung);
     setArbeitet(false);
     if (!r.ok) {
       setMeldung({ text: r.meldung, gut: false });
@@ -556,7 +569,7 @@ const NamensReservierungBlock = ({
     if (!supabase || stand.art !== 'da' || !stand.reservierung) return;
     setMeldung(null);
     setArbeitet(true);
-    const r = await Aktion.namensReservierungUebernehmen(supabase, stand.reservierung.handle);
+    const r = await Aktion.namensReservierungUebernehmen(supabase, stand.reservierung);
     setArbeitet(false);
     if (!r.ok) {
       setMeldung({ text: r.meldung, gut: false });

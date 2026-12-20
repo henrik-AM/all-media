@@ -49,6 +49,7 @@
 -- ---------------------------------------------------------------------------
 create table if not exists public.handle_reservierungen (
   name        text primary key,                 -- ohne @, Form wie handle_normal()
+  id          uuid not null default gen_random_uuid(),  -- R2/3: je Reservierung neu
   user_id     uuid not null references public.profiles(id) on delete cascade,
   erstellt_am timestamptz not null default now(),
   gilt_bis    timestamptz not null,
@@ -57,6 +58,8 @@ create table if not exists public.handle_reservierungen (
 
 -- Höchstens eine Reservierung je Konto (auch eine abgelaufene Zeile zählt,
 -- bis sie weggeräumt ist — das erledigt handle_reservieren selbst).
+alter table public.handle_reservierungen add column if not exists id uuid not null default gen_random_uuid();
+
 create unique index if not exists handle_reservierungen_ein_name_je_konto
   on public.handle_reservierungen (user_id);
 
@@ -212,6 +215,11 @@ begin
 
   -- Schema 173: fremd reserviert gilt wie vergeben; die eigene Reservierung
   -- ist für das eigene Konto frei (und wird so angezeigt).
+  -- R2/5: Ohne Kontofreigabe zählt auch die eigene Reservierung als „reserviert“.
+  if wer is not null and not (select public.konto_freigegeben()) then
+    wer := null;
+  end if;
+
   if intern.handle_reserviert_fremd(v_name, wer) then
     return jsonb_build_object(
       'frei', false,
@@ -222,7 +230,7 @@ begin
 
   if wer is not null and exists (
     select 1 from public.handle_reservierungen
-     where name = v_name and user_id = wer and gilt_bis > now()
+     where name = v_name and user_id = wer and gilt_bis > clock_timestamp()
   ) then
     return jsonb_build_object('frei', true, 'handle', '@' || v_name, 'eigene_reservierung', true);
   end if;
@@ -330,6 +338,47 @@ revoke execute on function public.freier_handle(text) from public, anon, authent
 -- ---------------------------------------------------------------------------
 -- Nur der Namensteil ändert sich. Ohne diese Prüfung fiele der Insert in den
 -- exception-Block und das Konto stünde ohne Profil da.
+-- R2/1: Ein gültiger, freier, gesperrter Ersatzname. `versuch` > 1 hängt einen
+-- Zufallsteil an. Die Basis wird so gekürzt, dass jeder Kandidat die Regel
+-- handle_gueltig (3–24 Zeichen, Anfang/Ende alphanumerisch) erfüllt.
+create or replace function intern.handle_ersatz(wunsch text, email text, versuch int)
+returns text
+language plpgsql
+volatile
+security definer
+set search_path = public
+as $$
+declare
+  basis    text;
+  kandidat text;
+  runde    int := 0;
+begin
+  basis := lower(regexp_replace(coalesce(nullif(wunsch, ''), split_part(coalesce(email, ''), '@', 1)), '[^a-zA-Z0-9._]', '', 'g'));
+  basis := regexp_replace(basis, '\.{2,}', '.', 'g');
+  basis := left(basis, 16);
+  basis := regexp_replace(basis, '^[._]+|[._]+$', '', 'g');
+  if char_length(basis) < 3 then
+    basis := 'nutzer';
+  end if;
+  loop
+    runde := runde + 1;
+    kandidat := case when versuch <= 1 and runde = 1 then basis
+                     when runde < 50 and versuch <= 1 then basis || runde::text
+                     else basis || substr(md5(random()::text || clock_timestamp()::text), 1, 6) end;
+    continue when not public.handle_gueltig(kandidat);
+    perform pg_advisory_xact_lock(intern.handle_sperrschluessel(kandidat));
+    exit when not exists (select 1 from public.profiles where handle = '@' || kandidat)
+          and not intern.handle_reserviert_fremd(kandidat, null);
+    if runde > 200 then
+      raise exception 'Kein freier Ersatzname gefunden';
+    end if;
+  end loop;
+  return '@' || kandidat;
+end;
+$$;
+
+revoke execute on function intern.handle_ersatz(text, text, int) from public, anon, authenticated;
+
 create or replace function public.handle_new_user()
 returns trigger
 language plpgsql
@@ -342,6 +391,7 @@ declare
   final   text;
   nummer  text := nullif(trim(new.raw_user_meta_data ->> 'phone'), '');
   versuch int;
+  fehler_constraint text;
 begin
   anzeige := coalesce(
     nullif(trim(new.raw_user_meta_data ->> 'name'), ''),
@@ -359,18 +409,7 @@ begin
      and not intern.handle_reserviert_fremd(wunsch, null) then
     final := '@' || wunsch;
   else
-    -- R1/1: Den Ersatznamen ebenfalls sperren und danach erneut prüfen; eine
-    -- gleichzeitige Vergabe oder Reservierung führt zum nächsten Kandidaten,
-    -- nicht zu einem Konto ohne Profil.
-    for versuch in 1..20 loop
-      final := public.freier_handle(
-        coalesce(nullif(wunsch, ''), split_part(coalesce(new.email, ''), '@', 1))
-        || case when versuch > 1 then substr(md5(random()::text), 1, 4) else '' end
-      );
-      perform pg_advisory_xact_lock(intern.handle_sperrschluessel(final));
-      exit when not exists (select 1 from public.profiles where handle = final)
-            and not intern.handle_reserviert_fremd(final, null);
-    end loop;
+    final := intern.handle_ersatz(wunsch, new.email, 1);
   end if;
 
   /*
@@ -390,15 +429,33 @@ begin
     nummer := null;
   end if;
 
-  begin
-    insert into public.profiles (id, handle, name, phone)
-    values (new.id, final, anzeige, nummer)
-    on conflict (id) do nothing;
-  exception when others then
-    raise warning 'Profil für % konnte nicht angelegt werden: %', new.id, sqlerrm;
-  end;
-
-  return new;
+  /*
+   * R2/1: Gleichzeitige Vergabe desselben Namens oder derselben Nummer führt
+   * zu einem neuen Versuch (anderer Name bzw. ohne Nummer), nicht mehr zu
+   * einem stillen Konto ohne Profil. Ein Fehler, der auch nach fünf Versuchen
+   * bleibt, bricht die Registrierung ab (Auth-Zeile wird mit zurückgerollt).
+   */
+  for versuch in 1..5 loop
+    begin
+      insert into public.profiles (id, handle, name, phone)
+      values (new.id, final, anzeige, nummer)
+      on conflict (id) do nothing;
+      return new;
+    exception
+      when unique_violation then
+        get stacked diagnostics fehler_constraint = constraint_name;
+        if fehler_constraint like 'profiles_phone%' then
+          raise warning 'Telefonnummer für % gleichzeitig vergeben, ohne Nummer angelegt', new.id;
+          nummer := null;
+        else
+          final := intern.handle_ersatz(wunsch, new.email, versuch + 1);
+        end if;
+      when raise_exception then
+        -- Auslöser handle_reservierung_pruefen: inzwischen reserviert.
+        final := intern.handle_ersatz(wunsch, new.email, versuch + 1);
+    end;
+  end loop;
+  raise exception 'Profil für % konnte nicht angelegt werden', new.id;
 end;
 $$;
 
@@ -430,6 +487,8 @@ begin
       'meldung', 'Drei bis vierundzwanzig Zeichen: Buchstaben, Ziffern, Punkt und Unterstrich.');
   end if;
 
+  -- R2/2: gleiche Sperrreihenfolge wie Umbenennen: Profilzeile, dann Name.
+  perform 1 from public.profiles where id = wer for no key update;
   perform pg_advisory_xact_lock(intern.handle_sperrschluessel(v_name));
 
   if exists (select 1 from public.profiles where handle = '@' || v_name and id = wer) then
@@ -450,7 +509,7 @@ begin
   select * into eigen from public.handle_reservierungen where user_id = wer;
   if found then
     if eigen.name = v_name then
-      return jsonb_build_object('ok', true, 'handle', '@' || eigen.name, 'gilt_bis', eigen.gilt_bis);
+      return jsonb_build_object('ok', true, 'handle', '@' || eigen.name, 'gilt_bis', eigen.gilt_bis, 'id', eigen.id);
     end if;
     return jsonb_build_object('ok', false, 'grund', 'schon_reserviert',
       'meldung', 'Du hast schon @' || eigen.name || ' reserviert. Gib ihn zuerst frei.');
@@ -458,11 +517,12 @@ begin
 
   bis := clock_timestamp() + intern.handle_reservierung_dauer();
   begin
-    insert into public.handle_reservierungen (name, user_id, gilt_bis) values (v_name, wer, bis);
+    insert into public.handle_reservierungen (name, user_id, gilt_bis) values (v_name, wer, bis)
+    returning * into eigen;
   exception when unique_violation then
     return jsonb_build_object('ok', false, 'grund', 'reserviert', 'meldung', 'Dieser Benutzername ist reserviert.');
   end;
-  return jsonb_build_object('ok', true, 'handle', '@' || v_name, 'gilt_bis', bis);
+  return jsonb_build_object('ok', true, 'handle', '@' || v_name, 'gilt_bis', bis, 'id', eigen.id);
 end;
 $$;
 
@@ -472,7 +532,7 @@ language sql
 volatile
 security definer set search_path = public
 as $$
-  select jsonb_build_object('handle', '@' || r.name, 'gilt_bis', r.gilt_bis)
+  select jsonb_build_object('handle', '@' || r.name, 'gilt_bis', r.gilt_bis, 'id', r.id)
     from public.handle_reservierungen r
    where r.user_id = auth.uid() and r.gilt_bis > clock_timestamp()
      and (select public.konto_freigegeben())
@@ -483,8 +543,12 @@ $$;
 -- gilt; sonst „geändert“ und die Oberfläche lädt neu.
 drop function if exists public.handle_reservierung_freigeben();
 drop function if exists public.handle_reservierung_uebernehmen();
+drop function if exists public.handle_reservierung_freigeben(text);
+drop function if exists public.handle_reservierung_uebernehmen(text);
 
-create or replace function public.handle_reservierung_freigeben(erwartet text)
+-- R2/3: zusätzlich die Reservierungs-ID, damit eine alte Anzeige nach
+-- Freigabe und erneuter Reservierung desselben Namens nichts trifft.
+create or replace function public.handle_reservierung_freigeben(erwartet text, reservierung uuid)
 returns jsonb
 language plpgsql
 security definer set search_path = public
@@ -502,7 +566,7 @@ begin
   end if;
   -- Freigeben ist Aufräumen: auch für nicht (mehr) freigegebene Konten erlaubt.
   perform pg_advisory_xact_lock(intern.handle_sperrschluessel(v_name));
-  delete from public.handle_reservierungen where user_id = wer and name = v_name;
+  delete from public.handle_reservierungen where user_id = wer and name = v_name and id = reservierung;
   get diagnostics n = row_count;
   if n = 0 then
     return jsonb_build_object('ok', false, 'grund', 'geaendert',
@@ -512,7 +576,7 @@ begin
 end;
 $$;
 
-create or replace function public.handle_reservierung_uebernehmen(erwartet text)
+create or replace function public.handle_reservierung_uebernehmen(erwartet text, reservierung uuid)
 returns jsonb
 language plpgsql
 security definer set search_path = public
@@ -534,7 +598,7 @@ begin
   perform 1 from public.profiles where id = wer for no key update;
   perform pg_advisory_xact_lock(intern.handle_sperrschluessel(v_name));
   if not exists (select 1 from public.handle_reservierungen
-                  where user_id = wer and name = v_name and gilt_bis > clock_timestamp()) then
+                  where user_id = wer and name = v_name and id = reservierung and gilt_bis > clock_timestamp()) then
     return jsonb_build_object('ok', false, 'grund', 'keine',
       'meldung', 'Diese Reservierung gibt es nicht mehr. Die Anzeige wurde aktualisiert.');
   end if;
@@ -544,12 +608,12 @@ $$;
 
 revoke execute on function public.handle_reservieren(text) from public, anon;
 revoke execute on function public.meine_handle_reservierung() from public, anon;
-revoke execute on function public.handle_reservierung_freigeben(text) from public, anon;
-revoke execute on function public.handle_reservierung_uebernehmen(text) from public, anon;
+revoke execute on function public.handle_reservierung_freigeben(text, uuid) from public, anon;
+revoke execute on function public.handle_reservierung_uebernehmen(text, uuid) from public, anon;
 grant execute on function public.handle_reservieren(text) to authenticated;
 grant execute on function public.meine_handle_reservierung() to authenticated;
-grant execute on function public.handle_reservierung_freigeben(text) to authenticated;
-grant execute on function public.handle_reservierung_uebernehmen(text) to authenticated;
+grant execute on function public.handle_reservierung_freigeben(text, uuid) to authenticated;
+grant execute on function public.handle_reservierung_uebernehmen(text, uuid) to authenticated;
 
 
 -- ---------------------------------------------------------------------------
