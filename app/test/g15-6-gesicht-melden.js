@@ -45,7 +45,7 @@ const T_POST = `G15-6 Gesicht ${stempel}`;
 const GRUND = 'Mein Gesicht ohne Erlaubnis';
 const BEGR = 'Das bin ich auf dem Bild, ich habe nicht zugestimmt.';
 let pruefungen = 0;
-const gesamt = 19;
+const gesamt = 21;
 const aufraeumen = [];
 
 async function pruefe(name, fn) {
@@ -363,6 +363,24 @@ async function main() {
     const detail = await pw.textContent('.sheet:last-of-type, [data-moderation]');
     await pruefe('6.2 Website-Moderation: Detail nennt Grund und Begründung, „Inhalt anzeigen“ öffnet genau die gemeldete Datei', async () =>
       assert.ok(geladen && detail.includes(GRUND) && detail.includes(BEGR.slice(0, 20)), `bild=${geladen}`));
+    // R1/B3 + B6: Vorlage folgt der Maßnahme; Entscheidung „Nichts tun“ absenden.
+    await pw.check('[name="modMassnahme"][value="entfernen"]');
+    const vEnt = await pw.inputValue('#modBegruendung');
+    await pw.check('[name="modMassnahme"][value="keine"]');
+    const vKeine = await pw.inputValue('#modBegruendung');
+    await pw.$eval('#modBegruendung', (e) => e.scrollIntoView({ block: 'center' }));
+    await bild(pw, '09-m-vorlage-keine');
+    await pruefe('R1/B3 Website-Moderation: Vorlage bei „Nichts tun“ neutral, bei Entfernen mit Verstoß', async () =>
+      assert.ok(vEnt.startsWith('Der Inhalt zeigt') && vKeine.includes('bleibt') && !vKeine.startsWith('Der Inhalt zeigt'), `${vEnt} || ${vKeine}`));
+    await pw.fill('#modBegruendung', vKeine + 'die Person ist laut Prüfung nicht erkennbar (Probe G15-6).');
+    await pw.click('#modEntscheiden');
+    await pw.waitForTimeout(3000);
+    const nachEnt = sqlWert(`select r.status||'|'||(select count(*) from public.notifications n where n.user_id='${b}' and n.art='system' and n.target_id=r.id)||'|'||(select count(*) from public.notifications n where n.user_id='${a}' and n.art='system' and n.target_id=r.id) from public.reports r where r.id='${eintrag.id}'`);
+    await bild(pw, '10-m-nach-entscheidung');
+    await pruefe('R1/B6 Entscheidung abgesendet: Meldung erledigt, B 2 Mitteilungen (Eingang + Entscheidung), A bei „Nichts tun“ keine (Schema 102)', async () => {
+      const [st, nb, na] = nachEnt.split('|');
+      assert.ok(st !== 'offen' && st !== 'in_pruefung' && nb === '2' && na === '0', nachEnt);
+    });
     await pruefe('Keine Seitenfehler', async () => assert.deepEqual(fehler, []));
   } finally {
     for (const s of aufraeumen.reverse()) {

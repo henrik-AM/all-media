@@ -13,7 +13,7 @@ const st = Date.now().toString(36);
 const T_POST = `iOS G15-6 ${st}`;
 const GRUND = 'Mein Gesicht ohne Erlaubnis';
 let n = 0;
-const GESAMT = 7;
+const GESAMT = 10;
 const ok = (t) => console.log(`OK ${++n} · ${t}`);
 const sql = (b) => {
   const db = execFileSync('docker', ['ps', '--format', '{{.Names}}']).toString().split('\n').find((x) => x.startsWith('supabase_db_'));
@@ -54,7 +54,7 @@ async function meldenAbsenden(name) {
   await u.tipp('Häkchen', (e) => e.text.includes('nach bestem Wissen'));
   await u.warte(400);
   u.bild(name + '-details');
-  await u.tipp('Senden', (e) => e.text === 'Senden');
+  await u.tipp('Senden', (e) => e.text === 'Senden' && e.typ === 'Button');
   await u.finde('Bestätigung', (e) => e.text.includes('deine Meldung ist angekommen'), 40);
   u.bild(name + '-bestaetigung');
   await u.tipp('Fertig', (e) => e.text === 'Fertig');
@@ -116,6 +116,50 @@ async function meldenAbsenden(name) {
     assert.equal(zs, 'eigenes_gesicht|story');
     ok('Story: gespeichert mit eigenes_gesicht');
 
+    // R1/B4 + Bildanhang: Nachrichten im Chat A↔B (lokal angelegt).
+    const chat = sql(`insert into public.chats(is_group,created_by) values(false,'${a}') returning id`).split('\n')[0];
+    aufraeumen.push(`delete from public.chats where id='${chat}'`);
+    aufraeumen.unshift(`delete from public.reports where target_id in (select id from public.messages where chat_id='${chat}')`);
+    aufraeumen.unshift(`delete from public.notifications where target_id in (select r.id from public.reports r join public.messages m on m.id=r.target_id where m.chat_id='${chat}')`);
+    sql(`insert into public.chat_members(chat_id,user_id) values('${chat}','${a}'),('${chat}','${b}') on conflict do nothing`);
+    const T_TXT = `iOS Text ${st}`;
+    sql(`insert into public.messages(chat_id,sender_id,text) values('${chat}','${a}','${T_TXT}')`);
+    sql(`insert into public.messages(chat_id,sender_id,text,media_url,media_type) values('${chat}','${a}','','${media}','image')`);
+    const lang = (e, dy = 0) => u.axe('touch', '-x', String(Math.round(e.f.x + e.f.width / 2)), '-y', String(Math.round(e.f.y + e.f.height / 2 + dy)), '--down', '--up', '--delay', '0.9');
+    const chatOeffnen = async () => {
+      try { u.xcrun('terminate', 'host.exp.Exponent'); } catch {}
+      u.xcrun('openurl', 'exp://127.0.0.1:8098');
+      await u.finde('Leiste', (e) => e.text.endsWith(', Messenger'), 150);
+      await u.warte(2500);
+      await u.tipp('Messenger', (e) => e.text.endsWith(', Messenger') && e.f.y > 700);
+      await u.warte(2000);
+      await u.tipp('Chat', (e) => e.text.includes(T_TXT) || (e.text.includes('Henrik Prüfname') && e.f.y > 380), 30);
+      await u.warte(2500);
+    };
+    await chatOeffnen();
+    let txt = await u.finde('Textnachricht', (e) => e.text.includes(T_TXT) && e.f.y > 100, 30);
+    lang(txt);
+    await u.warte(1200);
+    await u.tipp('Melden', (e) => /(^|, )Melden\b/.test(e.text) && !e.text.includes('melden') && e.f.y > 580, 30);
+    await u.finde('Nachricht melden', (e) => e.text === 'Nachricht melden', 20);
+    for (let i = 0; i < 3; i++) { u.scroll(200, 650, 200, 350); await u.warte(600); }
+    u.bild('04-textnachricht-melden');
+    assert.ok(!u.elemente().some((e) => e.text && e.text.includes('Mein Gesicht ohne')), 'Textnachricht bietet Gesicht-Grund');
+    assert.ok(u.elemente().some((e) => e.text && e.text.includes('Private Daten oder Fotos')), 'übrige Gründe fehlen');
+    ok('Textnachricht: Gesicht-Grund fehlt, übrige Gründe da');
+    await chatOeffnen();
+    txt = await u.finde('Textnachricht', (e) => e.text.includes(T_TXT) && e.f.y > 100, 30);
+    lang(txt, 110);
+    await u.warte(1200);
+    u.bild('05-bild-langdruck');
+    await u.tipp('Melden', (e) => /(^|, )Melden\b/.test(e.text) && !e.text.includes('melden') && e.f.y > 580, 30);
+    await u.finde('Nachricht melden', (e) => e.text === 'Nachricht melden', 20);
+    ok('Langes Drücken auf den Bildanhang öffnet das Menü mit Melden');
+    await meldenAbsenden('06-bildnachricht');
+    const zm = sql(`select r.kategorie||'|'||r.target_type||'|'||r.ziel_profil from public.reports r join public.messages m on m.id=r.target_id where r.reported_by='${b}' and m.chat_id='${chat}'`);
+    assert.equal(zm, `eigenes_gesicht|message|${a}`);
+    ok('Bildnachricht gemeldet mit eigenes_gesicht');
+
     // Meine Meldungen
     try { u.xcrun('terminate', 'host.exp.Exponent'); } catch {}
     await neuStarten();
@@ -132,9 +176,9 @@ async function meldenAbsenden(name) {
     u.bild('03-meine-meldungen');
     assert.ok(u.elemente().some((e) => e.text.includes(`Story · ${GRUND}`)), 'Story-Eintrag fehlt');
     ok('Meine Meldungen nach Neustart: Beitrag · und Story · Mein Gesicht ohne Erlaubnis');
-    const glocke = sql(`select count(*) from public.notifications where user_id='${b}' and art='system' and target_id in (select id from public.reports where target_id in ('${post}','${story}'))`);
-    assert.equal(glocke, '2');
-    ok('Eingangsbestätigung je Meldung als Mitteilung (2)');
+    const glocke = sql(`select count(*) from public.notifications where user_id='${b}' and art='system' and target_id in (select id from public.reports where reported_by='${b}' and (target_id in ('${post}','${story}') or target_id in (select id from public.messages where chat_id='${chat}')))`);
+    assert.equal(glocke, '3');
+    ok('Eingangsbestätigung je Meldung als Mitteilung (3)');
   } finally {
     for (const s of aufraeumen) {
       try { sql(s); } catch (e) { console.error('Aufräumen', s, e.message); }

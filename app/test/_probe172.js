@@ -150,6 +150,18 @@ async function main() {
     });
     return r.json();
   };
+  // R1/B8: Katalog VOR der Probe nur lesen — die Probe spielt die Funktionen
+  // selbst neu ein und könnte sonst einen fehlenden Live-Stand verdecken.
+  const kat = await query(`select
+     (select bool_and(pg_get_constraintdef(c.oid) like '%eigenes_gesicht%') from pg_constraint c where c.conname='reports_kategorie_check') as check_ok,
+     (select prosrc like '%eigenes_gesicht%' and prosrc like '%beitrag_lesbar(id)%' and prosrc like '%beitrag_lesbar(p.id)%' from pg_proc where proname='inhalt_melden' and pronamespace='public'::regnamespace) as melden_ok,
+     (select prosrc like '%eigenes_gesicht%' from pg_proc where proname='meldung_vorbelegen' and pronamespace='public'::regnamespace) as vorbelegen_ok,
+     (select not has_function_privilege('anon', p.oid, 'execute') and has_function_privilege('authenticated', p.oid, 'execute') from pg_proc p where proname='inhalt_melden' and pronamespace='public'::regnamespace) as rechte_ok,
+     (select not has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute') from pg_proc p where proname='meldung_vorbelegen' and pronamespace='public'::regnamespace) as vorbelegen_rechte_ok`);
+  const k = Array.isArray(kat) ? kat[0] : {};
+  const katOk = ['check_ok', 'melden_ok', 'vorbelegen_ok', 'rechte_ok', 'vorbelegen_rechte_ok'].filter((x) => k[x] === true);
+  console.log(`${katOk.length === 5 ? 'OK  ' : 'FEHL'} Katalog vor der Probe (nur lesen): ${katOk.length}/5 ${JSON.stringify(k)}`);
+  if (katOk.length !== 5) process.exitCode = 1;
   const ergebnis = JSON.stringify(await query(text));
   const treffer = ergebnis.match(/PROBE172_ROLLBACK:([^"\\]*)/);
   const ok = new Set(treffer?.[1].split('|') || []);

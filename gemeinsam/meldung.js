@@ -664,8 +664,12 @@
    * gibt es sie nur, wenn der Inhalt entfernt wird — sonst behauptete sie
    * eine Entfernung, die nicht stattfindet (Gate 2, Fund 17).
    */
+  var VORLAGE_GESICHT_OHNE_MASSNAHME =
+    'Gemeldet wurde, dass der Inhalt das Gesicht einer Person ohne ihre Einwilligung zeigt (§ 22 KUG). Nach Prüfung bleibt der Inhalt, weil: ';
   function vorlageFuer(kat, massnahme) {
     if (kat === 'kindesmissbrauch') return entfernt(massnahme) ? VORLAGEN.kindesmissbrauch : '';
+    // G15-6 R1/B3: Ohne Maßnahme stellt die Begründung keinen Verstoß fest.
+    if (kat === 'eigenes_gesicht' && massnahme === 'keine') return VORLAGE_GESICHT_OHNE_MASSNAHME;
     return vorlage(kat);
   }
 
