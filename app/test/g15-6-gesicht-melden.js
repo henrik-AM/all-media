@@ -45,7 +45,7 @@ const T_POST = `G15-6 Gesicht ${stempel}`;
 const GRUND = 'Mein Gesicht ohne Erlaubnis';
 const BEGR = 'Das bin ich auf dem Bild, ich habe nicht zugestimmt.';
 let pruefungen = 0;
-const gesamt = 21;
+const gesamt = 22;
 const aufraeumen = [];
 
 async function pruefe(name, fn) {
@@ -247,7 +247,10 @@ async function main() {
     const T_TXT = `G15-6 Text ${stempel}`;
     const T_BILD = `G15-6 Bildnachricht ${stempel}`;
     sql(`insert into public.messages(chat_id,sender_id,text) values('${chat}','${a}','${T_TXT}')`);
-    sql(`insert into public.messages(chat_id,sender_id,text,media_url,media_type) values('${chat}','${a}','${T_BILD}','${post.media_url}','image')`);
+    const T_STORY = `G15-6 Story-Antwort ${stempel}`;
+    sql(`insert into public.messages(chat_id,sender_id,text,media_url,media_type) values('${chat}','${a}','','${post.media_url}','image')`);
+    // R2/B1: Antwort auf eine Story — Vorschau zeigt die Story, gemeldet würde die Antwort.
+    sql(`insert into public.messages(chat_id,sender_id,text,reply_to_story) values('${chat}','${a}','${T_STORY}','${storyId}')`);
     const nachrichtMelden = async (text, darunter = 0) => {
       const blase = pb.getByText(text, { exact: false }).last();
       await blase.waitFor({ timeout: 20000 });
@@ -283,6 +286,11 @@ async function main() {
     };
     await chatOeffnen();
     await bild(pb, '05c0-b-chat');
+    await nachrichtMelden(T_STORY);
+    await bild(pb, '05b2-b-storyantwort-melden');
+    await pruefe('R2/B1 Antwort auf eine Story melden: Gesicht-Grund fehlt (gemeldet wird die Antwort)', async () =>
+      assert.equal(await pb.getByTestId('melden-kategorie-eigenes_gesicht').count(), 0));
+    await chatOeffnen();
     await nachrichtMelden(T_TXT, 120);
     await pb.getByTestId('melden-kategorie-eigenes_gesicht').scrollIntoViewIfNeeded();
     await bild(pb, '05c-b-bildnachricht-melden');
@@ -375,11 +383,11 @@ async function main() {
     await pw.fill('#modBegruendung', vKeine + 'die Person ist laut Prüfung nicht erkennbar (Probe G15-6).');
     await pw.click('#modEntscheiden');
     await pw.waitForTimeout(3000);
-    const nachEnt = sqlWert(`select r.status||'|'||(select count(*) from public.notifications n where n.user_id='${b}' and n.art='system' and n.target_id=r.id)||'|'||(select count(*) from public.notifications n where n.user_id='${a}' and n.art='system' and n.target_id=r.id) from public.reports r where r.id='${eintrag.id}'`);
+    const nachEnt = sqlWert(`select r.status||':'||coalesce(r.massnahme,'-')||'|'||(select count(*) from public.notifications n where n.user_id='${b}' and n.art='system' and n.target_id=r.id)||'|'||(select count(*) from public.notifications n where n.user_id='${a}' and n.art='system' and n.target_id=r.id) from public.reports r where r.id='${eintrag.id}'`);
     await bild(pw, '10-m-nach-entscheidung');
     await pruefe('R1/B6 Entscheidung abgesendet: Meldung erledigt, B 2 Mitteilungen (Eingang + Entscheidung), A bei „Nichts tun“ keine (Schema 102)', async () => {
       const [st, nb, na] = nachEnt.split('|');
-      assert.ok(st !== 'offen' && st !== 'in_pruefung' && nb === '2' && na === '0', nachEnt);
+      assert.ok(st === 'entschieden:keine' && nb === '2' && na === '0', nachEnt);
     });
     await pruefe('Keine Seitenfehler', async () => assert.deepEqual(fehler, []));
   } finally {

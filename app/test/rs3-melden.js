@@ -85,7 +85,7 @@ function teilA() {
     ['Story mit Story-ID (StoryOptionenSheet)', 'app/components/StoryOptionenSheet.tsx', /<MeldenSheet ziel=\{\{ art: 'story', id: story\.id \}\}/],
     ['Kommentar (CommentSheet)', 'app/components/CommentSheet.tsx', /art: 'comment', id: meldeKommentar/],
     ['Nachricht mit Beleg (ChatDetailScreen)', 'app/screens/messenger/ChatDetailScreen.tsx', /art: 'message',[\s\S]{0,80}beleg: \(\) =>[\s\S]{0,80}meldebelegHolen\(supabase, ichId, m\.id/],
-    ['Nachricht im Unterthema (ChatDetailScreen)', 'app/screens/messenger/ChatDetailScreen.tsx', /if \(istKanal\) return setMeldeZiel\(\{ art: 'kanal_nachricht', id: m\.id \}\)/],
+    ['Nachricht im Unterthema (ChatDetailScreen)', 'app/screens/messenger/ChatDetailScreen.tsx', /if \(istKanal\) return setMeldeZiel\(\{ art: 'kanal_nachricht', id: m\.id(, medien)? \}\)/],
     ['Community (CommunityDetailScreen)', 'app/screens/communities/CommunityDetailScreen.tsx', /art: 'community', id: community\.id/],
     ['Problem melden (SettingsScreen)', 'app/screens/profile/SettingsScreen.tsx', /<MeldenSheet ziel=\{problemOffen \? \{ art: 'problem' \} : null\}/],
   ];
@@ -445,7 +445,7 @@ async function teilB() {
     const { seite, aufrufe } = await neueSeite(true, antworten);
     // index.html gehört dem Hauptagenten: fehlt dort noch das Skript, legt der Lauf es bei (X prüft den Eintrag).
     if (!(await seite.evaluate(() => !!window.Meldung))) await seite.addScriptTag({ url: '/gemeinsam/meldung.js' });
-    pruefe('window.Meldung ist da', await seite.evaluate(() => !!window.Meldung && window.Meldung.KATEGORIEN.length === 13));
+    pruefe('window.Meldung ist da', await seite.evaluate(() => !!window.Meldung && window.Meldung.KATEGORIEN.length === 14 && window.Meldung.KATEGORIEN.some((k) => k.key === 'eigenes_gesicht')));
 
     /* 1 Beitrag: Kategorie → Pflichtfelder → Häkchen → Senden → Bestätigung */
     await seite.click('[data-area="videos"]');
@@ -454,7 +454,7 @@ async function teilB() {
     await seite.click(`[data-paction="mehr"][data-pid="${ID.post}"]`);
     await seite.click('[data-beitragopt="melden"]');
     await seite.waitForSelector('[data-mkat]', { timeout: 5000 });
-    pruefe('Beitrag: 13 Kategorien mit Erklärung', (await seite.$$('[data-mkat] small')).length === 13);
+    pruefe('Beitrag: 14 Kategorien mit Erklärung (G15-6: + eigenes_gesicht)', (await seite.$$('[data-mkat] small')).length === 14);
     await bild(seite, 'rs3-1-kategorien');
     await seite.click('[data-mkat="hass"]');
     pruefe('Häkchen nicht vorausgefüllt', (await seite.$eval('#meldenHaken', (e) => e.checked)) === false);

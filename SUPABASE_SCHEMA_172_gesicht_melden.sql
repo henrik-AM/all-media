@@ -159,7 +159,10 @@ begin
   elsif p_art = 'comment' then
     select c.user_id, jsonb_build_object('text', c.text, 'beitrag', c.post_id, 'erstellt', c.created_at)
       into eigner, beleg from public.comments c join public.posts p on p.id = c.post_id
-     where c.id = p_ziel and public.beitrag_sichtbar(p.user_id, p.demo) and public.beitrag_lesbar(p.id);
+     where c.id = p_ziel and public.beitrag_sichtbar(p.user_id, p.demo) and public.beitrag_lesbar(p.id)
+       -- G15-6 R2/B3: wie die Regel nicht_ausgeblendet auf comments.
+       and c.moderiert_am is null
+       and (c.reply_to is null or not intern.kommentar_ausgeblendet(c.reply_to));
   elsif p_art = 'story' then
     -- Dieselbe Bedingung wie die Leseregel „Aktuelle Storys lesen" (Schema 68), Gate 2, Fund 15.
     select user_id, jsonb_build_object('medien', media_url, 'text', caption, 'erstellt', created_at)
@@ -167,7 +170,11 @@ begin
      where s.id = p_ziel and s.expires_at > now()
        and public.sichtbar_fuer(s.user_id, 'story', ich)
        and (s.in_videos or (s.in_messenger and public.ist_messenger_kontakt(s.user_id, ich))
-            or public.ist_story_markiert(s.id, ich));
+            or public.ist_story_markiert(s.id, ich))
+       -- G15-6 R2/B2: wie die Regel privat_nur_follower auf stories.
+       and (intern.profil_inhalt_sichtbar(s.user_id)
+            or (s.in_messenger and intern.ist_messenger_kontakt(s.user_id, ich))
+            or intern.ist_story_markiert(s.id, ich));
   elsif p_art = 'user' then
     -- Wartende Kinderkonten sind für niemanden da (Schema 52/101).
     select id, jsonb_build_object('name', name, 'handle', handle, 'info', about)
@@ -179,7 +186,10 @@ begin
     select sender_id, jsonb_build_object('text', text, 'medien', media_url, 'datei', file_name,
                                          'kanal', channel_id, 'erstellt', created_at)
       into eigner, beleg from public.community_channel_messages
-     where id = p_ziel and public.kanal_sichtbar(channel_id);
+     where id = p_ziel and public.kanal_sichtbar(channel_id)
+       -- G15-6 R2/B3: wie nachrichtenfrist_lesen und nicht_ausgeblendet.
+       and (selbstloeschung_am is null or selbstloeschung_am > now())
+       and not intern.kanal_ausgeblendet(channel_id);
   elsif p_art = 'message' then
     -- Nur Beteiligte. Gespeichert wird, was der Server ohnehin hat (Chiffre,
     -- Medienadresse), dazu der Klartext, den der Meldende freigibt, und bei
@@ -189,7 +199,9 @@ begin
                                          'klartext_server', case when krypto is null or krypto = 0 then text end,
                                          'erstellt', created_at)
       into eigner, beleg from public.messages m
-     where m.id = p_ziel and m.deleted_at is null and public.is_chat_member(m.chat_id);
+     where m.id = p_ziel and m.deleted_at is null and public.is_chat_member(m.chat_id)
+       -- G15-6 R2/B3: wie nachrichtenfrist_lesen (Schema 163).
+       and (m.selbstloeschung_am is null or m.selbstloeschung_am > now());
     if found then
       -- Der Sitzungsschlüssel ist 32 Byte, Base64 genau 44 Zeichen — alles
       -- andere ist kein Schlüssel (Gate 2, Fund 29).

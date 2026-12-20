@@ -698,7 +698,8 @@ export const ChatDetailScreen = ({
     if (was === 'melden') {
       if (m.senderId === CURRENT_USER_ID || m.senderId === ichId) return;
       // G15-6 R1/B4: „Mein Gesicht“ nur bei Nachrichten mit Bild oder Video.
-      const medien = Boolean(m.mediaUrl || m.bildUri || m.story?.mediaUri) && (!m.media || m.media === 'image' || m.media === 'video' || m.media === 'gif');
+      // R2/B1: Die Story-Vorschau einer Antwort zählt nicht — gemeldet würde die Antwort, nicht die Story.
+      const medien = Boolean(m.mediaUrl || m.bildUri) && (!m.media || m.media === 'image' || m.media === 'video' || m.media === 'gif');
       if (istKanal) return setMeldeZiel({ art: 'kanal_nachricht', id: m.id, medien });
       return setMeldeZiel({
         art: 'message',

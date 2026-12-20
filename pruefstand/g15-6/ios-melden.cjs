@@ -13,7 +13,7 @@ const st = Date.now().toString(36);
 const T_POST = `iOS G15-6 ${st}`;
 const GRUND = 'Mein Gesicht ohne Erlaubnis';
 let n = 0;
-const GESAMT = 10;
+const GESAMT = 11;
 const ok = (t) => console.log(`OK ${++n} · ${t}`);
 const sql = (b) => {
   const db = execFileSync('docker', ['ps', '--format', '{{.Names}}']).toString().split('\n').find((x) => x.startsWith('supabase_db_'));
@@ -125,6 +125,8 @@ async function meldenAbsenden(name) {
     const T_TXT = `iOS Text ${st}`;
     sql(`insert into public.messages(chat_id,sender_id,text) values('${chat}','${a}','${T_TXT}')`);
     sql(`insert into public.messages(chat_id,sender_id,text,media_url,media_type) values('${chat}','${a}','','${media}','image')`);
+    const T_STORY = `iOS Story-Antwort ${st}`;
+    sql(`insert into public.messages(chat_id,sender_id,text,reply_to_story) values('${chat}','${a}','${T_STORY}','${story}')`);
     const lang = (e, dy = 0) => u.axe('touch', '-x', String(Math.round(e.f.x + e.f.width / 2)), '-y', String(Math.round(e.f.y + e.f.height / 2 + dy)), '--down', '--up', '--delay', '0.9');
     const chatOeffnen = async () => {
       try { u.xcrun('terminate', 'host.exp.Exponent'); } catch {}
@@ -148,6 +150,17 @@ async function meldenAbsenden(name) {
     assert.ok(u.elemente().some((e) => e.text && e.text.includes('Private Daten oder Fotos')), 'übrige Gründe fehlen');
     ok('Textnachricht: Gesicht-Grund fehlt, übrige Gründe da');
     await chatOeffnen();
+    const sa = await u.finde('Story-Antwort', (e) => e.text.includes(T_STORY) && e.f.y > 100, 30);
+    lang(sa);
+    await u.warte(1200);
+    await u.tipp('Melden', (e) => /(^|, )Melden\b/.test(e.text) && !e.text.includes('melden') && e.f.y > 580, 30);
+    await u.finde('Nachricht melden', (e) => e.text === 'Nachricht melden', 20);
+    for (let i = 0; i < 3; i++) { u.scroll(200, 650, 200, 350); await u.warte(600); }
+    u.bild('04b-storyantwort-melden');
+    assert.ok(!u.elemente().some((e) => e.text && e.text.includes('Mein Gesicht ohne')), 'Story-Antwort bietet Gesicht-Grund');
+    assert.ok(u.elemente().some((e) => e.text && e.text.includes('Private Daten oder Fotos')), 'übrige Gründe fehlen');
+    ok('Antwort auf eine Story: Gesicht-Grund fehlt (gemeldet wird die Antwort)');
+    await chatOeffnen();
     txt = await u.finde('Textnachricht', (e) => e.text.includes(T_TXT) && e.f.y > 100, 30);
     lang(txt, 110);
     await u.warte(1200);
@@ -165,12 +178,13 @@ async function meldenAbsenden(name) {
     await neuStarten();
     await u.tipp('Einstellungen', (e) => e.text.endsWith(', Einstellungen') || e.text === 'Einstellungen', 40);
     await u.warte(1500);
-    for (let i = 0; i < 25 && !u.elemente().some((e) => e.text === 'Meine Meldungen' && e.f.y > 150 && e.f.y < 600); i++) {
-      u.axe('swipe', '--start-x', '200', '--start-y', '600', '--end-x', '200', '--end-y', '450', '--duration', '0.8');
+    for (let i = 0; i < 60 && !u.elemente().some((e) => e.text === 'Meine Meldungen' && e.f.y > 150 && e.f.y < 700); i++) {
+      // Kleine, langsame Schritte: ein Wischer mit Schwung sprang über den Eintrag.
+      u.axe('swipe', '--start-x', '200', '--start-y', '600', '--end-x', '200', '--end-y', '500', '--duration', '1.0');
       await u.warte(900);
     }
     await u.warte(1200);
-    await u.tipp('Meine Meldungen', (e) => (e.text === 'Meine Meldungen' || e.text.startsWith('Meine Meldungen,')) && e.f.y < 650);
+    await u.tipp('Meine Meldungen', (e) => (e.text === 'Meine Meldungen' || e.text.startsWith('Meine Meldungen,')) && e.f.y < 720);
     await u.finde('Eintrag', (e) => e.text.includes(`Beitrag · ${GRUND}`), 30);
     await u.warte(1200);
     u.bild('03-meine-meldungen');

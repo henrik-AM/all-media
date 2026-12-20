@@ -26,6 +26,7 @@ const root = path.resolve(__dirname, '../..');
 const PRAEFIX = 'cf172172-0000-4000-8000-';
 const id = (n) => PRAEFIX + String(n).padStart(12, '0');
 const A = id(1), B = id(2), C = id(3), M = id(4);
+const S2 = id(202), K2 = id(302), CH = id(401), N1 = id(501), N2 = id(502);
 const P1 = id(101), P2 = id(102), P3 = id(103), S1 = id(201), K1 = id(301);
 const checks = [];
 
@@ -67,6 +68,7 @@ function sql() {
     `insert into public.posts(id,user_id,kind,description) values('${P2}','${A}','post','probe172 alter weg');` +
     `insert into public.stories(id,user_id,media_type,media_url,caption,in_videos,in_messenger) values('${S1}','${A}','image','${urlS}','s',true,false);` +
     `insert into public.comments(id,post_id,user_id,text) values('${K1}','${P1}','${A}','probe172 kommentar');` +
+    `insert into public.comments(id,post_id,user_id,text) values('${K2}','${P2}','${A}','probe172 k2');` +
     `insert into public.posts(id,user_id,kind,media_url,description,publish_at) values('${P3}','${A}','post','${urlP}','probe172 geplant',now()+interval '2 days');`);
 
   // 6.1 Meldeweg: B meldet Beitrag und Story mit dem neuen Grund.
@@ -118,6 +120,37 @@ function sql() {
     check('6.2 nach Entscheidung: Beitrag ausgeblendet, Meldung entschieden', `exists(select 1 from public.reports where id::text=current_setting('probe.meldung',true) and status='entschieden' and massnahme='entfernen') and exists(select 1 from public.posts where id='${P1}' and moderiert_am is not null)`) +
     check('6.2 Entscheidung: B hat jetzt 2 Mitteilungen (Eingang + Entscheidung)', `(select count(*) from public.notifications where user_id='${B}' and art='system' and target_id::text=current_setting('probe.meldung',true))=2`) +
     check('6.2 Entscheidung: A (Betroffene) bekommt genau 1 Mitteilung', `(select count(*) from public.notifications where user_id='${A}' and art='system' and target_id::text=current_setting('probe.meldung',true))=1`));
+
+  // R2: Zielprüfung = Leseregeln (ausgeblendeter Kommentar, abgelaufene
+  // Nachricht, Story eines privaten Profils). Am Ende, damit sie nichts davor
+  // ändert. Die Auslöser sperren moderiert_am/selbstloeschung_am für Updates;
+  // darum nur für diese zwei Updates session_replication_role=replica.
+  s += admin(
+    `insert into public.stories(id,user_id,media_type,media_url,caption,in_videos,in_messenger) values('${S2}','${A}','image','${urlS}','s2',true,false);` +
+    `insert into public.chats(id,is_group,created_by) values('${CH}',false,'${A}');` +
+    `insert into public.chat_members(chat_id,user_id) values('${CH}','${A}'),('${CH}','${C}');` +
+    `insert into public.messages(id,chat_id,sender_id,text,media_url,media_type) values('${N1}','${CH}','${A}','','${urlP}','image'),('${N2}','${CH}','${A}','','${urlP}','image');` +
+    '');
+  s += `reset role;set local session_replication_role=replica;` +
+    `update public.comments set moderiert_am=now() where id='${K2}';` +
+    `update public.messages set selbstloeschung_am=now()-interval '1 minute' where id='${N2}';` +
+    `set local session_replication_role=origin;`;
+  s += admin(
+    check('R2 Aufbau: Kommentar ausgeblendet', `exists(select 1 from public.comments where id='${K2}' and moderiert_am is not null)`) +
+    check('R2 Aufbau: Nachricht abgelaufen', `exists(select 1 from public.messages where id='${N2}' and selbstloeschung_am<now())`));
+  s += als(C,
+    check('R2 Gegenprobe: Beitrag zum Kommentar für C lesbar', `public.beitrag_lesbar('${P2}')`) +
+    melden('comment', K2, 'eigenes_gesicht') +
+    check('R2/B3 ausgeblendeter Kommentar: ziel', `r->>'grund'='ziel'`) +
+    melden('message', N2, 'eigenes_gesicht') +
+    check('R2/B3 abgelaufene Nachricht: ziel', `r->>'grund'='ziel'`) +
+    melden('message', N1, 'eigenes_gesicht') +
+    check('R2 Gegenprobe: laufende Bildnachricht meldbar', `(r->>'ok')::boolean`));
+  s += admin(`update public.profiles set privat=true where id='${A}';` +
+    check('R2 Aufbau: A privat', `(select privat from public.profiles where id='${A}')`));
+  s += als(C,
+    melden('story', S2, 'eigenes_gesicht') +
+    check('R2/B2 Story eines privaten Profils (C folgt nicht): ziel', `r->>'grund'='ziel'`));
 
   // Rechte
   s += `reset role;set local role anon;do $probe$ declare r jsonb;begin ` +
