@@ -90,7 +90,7 @@ async function fenster(groesse = 'handy', optionen = {}) {
   ctx.on('request', (r) => ctx.protokoll.anfragen.push({ url: r.url(), method: r.method(), body: r.postData()?.slice(0, 2000) }));
   ctx.on('page', (s) => {
     s.on('pageerror', (e) => ctx.protokoll.fehler.push(e.message));
-    s.on('console', (m) => { if (/Content Security Policy/.test(m.text())) ctx.protokoll.csp.push(m.text().slice(0, 300)); });
+    s.on('console', (m) => { /* Leaflet und Songbilder kommen fest von all-media.app, lokal eine fremde Herkunft: dort prüft sie expo-web-turnstile.cjs */ if (/Content Security Policy/.test(m.text()) && !/'https:\/\/all-media\.app\/(lib|sounds)\//.test(m.text())) ctx.protokoll.csp.push(m.text().slice(0, 300)); });
   });
   return ctx;
 }

@@ -17,9 +17,142 @@ const annaBeitrag = async () => (await sql(`select p.id from posts p join profil
 
 const ERSETZT = { nachricht: 'feedback chatsync k28-chatblase', chatoptionen: 'chatoptionen optionen', anhang: 'anhang k28-anhaenge', suche: 'suche pfeile explorer',
   reaktionen: 'aktionen eigenes gleichstand', kommentare: 'kommentare gesten', teilen: 'teilen', story: 'henrik uebernacht', querformat: 'querformat player',
-  glocke: 'glocke', einstellungen: 'einstellungen insel sync', profil: 'profil k28-profil k28-profilseite', erstellen: 'erstellen', community: 'community kanal k28-suchen' };
+  glocke: 'glocke', einstellungen: 'einstellungen insel sync', profil: 'profil k28-profil k28-profilseite', erstellen: 'erstellen', community: 'community kanal k28-suchen',
+  rundgang: 'smoke', kontaktinfo: 'kontaktinfo', nachrichtmenue: 'handbuch', karte: 'henrik2', ortsound: 'kasten8', kamera: 'kamera', sammlung: 'sammlungenweb', registrieren: 'elternnummer', zahlung: 'e16-5-zahlung',
+  farbfilter: 'farbfilter', bildschirmzeit: 'bildschirmzeit bildschirmzeit-e16-8', speicher: 'e16-10-speicher', vorschlaege: 'vorschlaege', lenken: 'lenken', kanalbilder: 'k28-commbild markieren' };
 
 const GRUPPEN = {
+  async rundgang(g) {
+    const [ctx, s] = await start(g); const leer = [];
+    for (const [b, liste] of Object.entries({ messenger: ['friendmap', 'chats', 'camera', 'profile'], videos: ['home', 'portrait', 'landscape', 'search', 'profile'], communities: ['home', 'chats', 'search', 'profile'], settings: [null] }))
+      for (const a of liste) { await A.bereich(s, b, a || undefined); if (!(await warteAuf(async () => (await s.locator('#root').innerText()).replace(/\s/g, '').length > 60))) leer.push(`${b}/${a}`); }
+    pruefe('Alle 14 Ansichten öffnen und zeigen Inhalt', !leer.length, leer.join(', '));
+    return ctx;
+  },
+  async kontaktinfo(g) {
+    const [ctx, s] = await start(g, 'messenger', 'chats'); await A.chatOeffnen(s, ANNA); await text(s, ANNA).click();
+    pruefe('Aus dem Chat kommt die Kontaktinfo', await warteAuf(() => sichtbar(text(s, 'Kontaktinfo'))));
+    pruefe('Mit Name, Foto-Knopf und Chatsperre', (await id(s, 'profil-name').innerText()) === ANNA && await sichtbar(id(s, 'kontaktbild-bearbeiten')) && await s.getByRole('switch', { name: 'Chat sperren' }).count() > 0);
+    await text(s, 'Nachricht').click(); pruefe('„Nachricht" führt zurück in den Chat', await warteAuf(() => sichtbar(id(s, 'chat-eingabe'))));
+    return ctx;
+  },
+  async nachrichtmenue(g) {
+    const [ctx, s] = await start(g, 'messenger', 'chats'); await A.chatOeffnen(s, ANNA); const satz = () => text(s, 'Hey! Wie läuft das Projekt?');
+    const mid = (await idBeginn(s, 'nachricht-').filter({ hasText: 'Hey! Wie läuft das Projekt?' }).last().getAttribute('data-testid')).slice(10);
+    const herz = () => zahl(`select count(*)::int n from message_reactions where user_id='${ICH}' and message_id='${mid}'`), stern = () => zahl(`select count(*)::int n from message_stars where user_id='${ICH}' and message_id='${mid}'`);
+    try {
+      await lang(s, satz()); pruefe('Menü bietet Antworten, Zitieren, Weiterleiten, Melden', await warteAuf(async () => { for (const w of ['Antworten', 'Zitieren', 'Weiterleiten', 'Melden']) if (!(await sichtbar(text(s, w)))) return false; return true; }));
+      await text(s, '👍').click(); pruefe('Reaktion steht in der Datenbank', await warteAuf(async () => (await herz()) === 1));
+      await lang(s, satz()); await text(s, 'Mit Stern markieren').click(); pruefe('Stern steht in der Datenbank', await warteAuf(async () => (await stern()) === 1));
+      await lang(s, satz()); await text(s, 'Antworten').click(); await id(s, 'chat-eingabe').fill('Paket E Antwort'); await id(s, 'chat-senden').click();
+      pruefe('Antwort trägt den Bezug', await warteAuf(async () => (await zahl(`select count(*)::int n from messages m where sender_id='${ICH}' and created_at>now()-interval '1 minute' and to_jsonb(m)::text like '%${mid}%'`)) === 1));
+    } finally { await sql(`delete from message_reactions where user_id='${ICH}' and message_id='${mid}' returning message_id`); await sql(`delete from message_stars where user_id='${ICH}' and message_id='${mid}' returning message_id`); await sql(`delete from messages where sender_id='${ICH}' and created_at>now()-interval '2 minutes' returning id`); }
+    return ctx;
+  },
+  async karte(g) {
+    const [ctx, s] = await start(g, 'messenger', 'friendmap'); await s.getByLabel(/^Kartenansicht wählen/).click(); await s.getByLabel('Satellit', { exact: true }).click();
+    pruefe('Kartenansicht lässt sich umstellen', await warteAuf(async () => await s.getByLabel('Kartenansicht wählen, gerade Satellit').count() === 1));
+    pruefe('Standortfreigabe und Vollbild sind da', await s.getByRole('switch', { name: 'Deinen Standort teilen' }).count() > 0 && await s.getByLabel('Karte im Vollbild').count() === 1);
+    return ctx; // Leaflet und Kacheln: expo-web-turnstile.cjs, nur unter der echten Herkunft möglich.
+  },
+  async ortsound(g) {
+    const [ctx, s] = await start(g, 'videos', 'landscape'); await idBeginn(s, 'clip-').first().click();
+    const ort = s.getByRole('link', { name: /^Standort / }).filter({ visible: true }).first(), ortName = (await ort.getAttribute('aria-label')).slice(9); await ort.click();
+    pruefe('Ort öffnet die Standortseite', await warteAuf(async () => await sichtbar(text(s, ortName)) && await s.getByRole('button', { name: 'Reels, alle anzeigen' }).filter({ visible: true }).count() > 0), ortName);
+    await oeffne(s, 'videos', 'landscape'); await idBeginn(s, 'clip-').first().click();
+    await s.getByRole('link', { name: /^Sound / }).filter({ visible: true }).first().click(); pruefe('Sound öffnet die Soundseite', await warteAuf(() => sichtbar(s.getByLabel(/^Songbild /).filter({ visible: true }).last())));
+    return ctx;
+  },
+  async kamera(g) {
+    const [ctx, s] = await start(g, 'messenger', 'camera');
+    const [wahl] = await Promise.all([s.waitForEvent('filechooser'), s.getByLabel('Aus der Galerie wählen').click()]); await wahl.setFiles({ name: 'paket-e.png', mimeType: 'image/png', buffer: A.BILD });
+    await id(s, 'aktion-chat').waitFor(); pruefe('Nach der Galerie steht die Frage nach dem Ziel', await sichtbar(id(s, 'aktion-insight')) && await sichtbar(id(s, 'aktion-story')));
+    await id(s, 'aktion-chat').click(); pruefe('Chatziel zeigt die Kontakte', await warteAuf(() => sichtbar(text(s, ANNA)))); // Nicht abschicken: siehe OFFEN bei „anhang".
+    return ctx;
+  },
+  async sammlung(g) {
+    const name = 'Paket E ' + randomUUID().slice(0, 6); const [ctx, s] = await start(g, 'videos', 'profile');
+    try {
+      await id(s, 'profil-erstellen').click(); await id(s, 'erstellen-punkt-playlist').click(); await id(s, 'formular-name').fill(name); await id(s, 'formular-absenden').click();
+      const c = await warteAuf(async () => (await sql(`select id,art from sammlungen where user_id='${ICH}' and name='${name}'`))[0]); pruefe('Playlist ist eine echte Sammlung', !!c, c?.art);
+      await oeffne(s, 'videos', 'profile'); pruefe('Und steht nach Neuladen im eigenen Profil', await warteAuf(async () => await s.getByText(name).count() > 0));
+    } finally { await sql(`delete from sammlungen where user_id='${ICH}' and name='${name}' returning id`); }
+    return ctx;
+  },
+  async registrieren(g) {
+    const ctx = await A.fenster(g), s = await ctx.newPage(); await s.goto(BASIS); await id(s, 'anmelden-weg-email').click(); await s.getByText(/Registrieren/).filter({ visible: true }).last().click();
+    const eltern = s.getByLabel('Telefonnummer deines Elternteils'); await s.getByLabel('Geburtsdatum').fill('12.04.1990'); await s.waitForTimeout(400); const erwachsen = await eltern.count();
+    await s.getByLabel('Geburtsdatum').fill(`12.04.${new Date().getFullYear() - 14}`); pruefe('Elternnummer nur unter der Altersgrenze', !erwachsen && await warteAuf(() => sichtbar(eltern)));
+    const vor = await zahl('select count(*)::int n from auth.users'); await id(s, 'anmelden-email').fill('paket-e-ohne@all-media.app'); await id(s, 'anmelden-passwort').fill('Nur-ein-Test-1!'); await id(s, 'anmelden-absenden').click(); await s.waitForTimeout(1500);
+    pruefe('Ohne Zustimmung entsteht kein Konto', (await zahl('select count(*)::int n from auth.users')) === vor);
+    return ctx;
+  },
+  async zahlung(g) {
+    const [ctx, s] = await start(g, 'settings'); await s.getByRole('button', { name: 'Zahlungsmethoden' }).first().click(); await id(s, 'methode-neu').click(); await id(s, 'anbieter-karte').waitFor();
+    pruefe('Vier Anbieter, Apple Pay außerhalb von Safari mit Grund gesperrt', await idBeginn(s, 'anbieter-').count() === 4 && await s.getByLabel(/^Apple Pay, nicht verfügbar/).count() > 0);
+    await id(s, 'methode-zurueck').click(); pruefe('Abbrechen speichert nichts', await warteAuf(() => sichtbar(id(s, 'methode-neu'))) && (await zahl(`select count(*)::int n from zahlungsmethoden where user_id='${ICH}'`)) === 0);
+    return ctx;
+  },
+  async farbfilter(g) {
+    const [ctx, s] = await start(g, 'settings'); const wert = async () => JSON.stringify(await sql(`select schluessel,wert from user_settings where user_id='${ICH}' and schluessel ilike '%farbfilter%'`)); /* Mischschichten statt CSS-filter: components/Farbfilter.tsx */ const filter = () => s.evaluate(() => [...document.querySelectorAll('#root *, body > div *')].some((e) => { const c = getComputedStyle(e); return c.mixBlendMode !== 'normal' && e.getBoundingClientRect().height > 300; }));
+    try {
+      await s.getByRole('button', { name: /^Farbfilter/ }).first().click(); pruefe('Sechs Filter zur Wahl', await s.getByRole('radio').filter({ visible: true }).count() === 6); const vor = await filter();
+      await id(s, 'farbfilter-graustufen').click(); pruefe('Graustufen wirken auf die Seite', !vor && !!(await warteAuf(filter)));
+      pruefe('Wahl steht im Konto', await warteAuf(async () => (await wert()).includes('graustufen')));
+      await s.goto(BASIS); await A.angemeldet(s); pruefe('Nach Neuladen noch aktiv', !!(await warteAuf(filter)));
+      await A.bereich(s, 'settings'); await s.getByRole('button', { name: /^Farbfilter/ }).first().click(); await s.getByRole('button', { name: 'Zurücksetzen' }).click(); pruefe('Zurücksetzen nimmt den Filter weg', await warteAuf(async () => !(await filter())));
+    } finally { await s.waitForTimeout(600); await sql(`delete from user_settings where user_id='${ICH}' and schluessel ilike '%farbfilter%' returning schluessel`); }
+    return ctx;
+  },
+  async bildschirmzeit(g) {
+    const [ctx, s] = await start(g, 'settings'); const regeln = async () => JSON.stringify((await sql(`select regeln from bildschirmzeit_regeln where user_id='${ICH}'`))[0]?.regeln || null);
+    await sql(`delete from bildschirmzeit_regeln where user_id='${ICH}' returning user_id`);
+    try {
+      await s.getByRole('button', { name: /^Limits/ }).first().click(); await id(s, 'bz-tageslimit').click(); await id(s, 'bz-erfolg').waitFor(); const a = await regeln(); pruefe('Tageslimit ist gespeichert', a !== 'null', a.slice(0, 90));
+      await oeffne(s, 'messenger', 'chats'); await A.bereich(s, 'settings'); await s.getByRole('button', { name: /^Pausen-Erinnerung/ }).first().click(); await id(s, 'bz-pause').click(); await id(s, 'bz-pause-30').click();
+      pruefe('Pausen-Erinnerung ist gespeichert', await warteAuf(async () => (await regeln()) !== a));
+      await oeffne(s, 'messenger', 'chats'); await A.bereich(s, 'settings'); await s.getByRole('button', { name: /^Nutzung & Analyse/ }).first().click(); await id(s, 'bz-zeitraum-monat').click();
+      pruefe('Analyse wechselt auf 30 Tage', await warteAuf(async () => await s.getByLabel('Nutzung der letzten 30 Tage').count() > 0));
+    } finally { await sql(`delete from bildschirmzeit_regeln where user_id='${ICH}' returning user_id`); }
+    return ctx;
+  },
+  async speicher(g) {
+    const [ctx, s] = await start(g, 'settings'); const wert = async () => JSON.stringify(await sql(`select schluessel,wert from user_settings where user_id='${ICH}' order by 1`)); const vor = await wert();
+    const gewaehlt = (n) => id(s, n).getAttribute('aria-checked');
+    try {
+      await s.getByRole('button', { name: /^Automatischer Download/ }).first().click(); await id(s, 'autodownload-foto-0').click(); pruefe('Fotos „Nie" steht im Konto', await warteAuf(async () => (await wert()) !== vor));
+      await oeffne(s, 'messenger', 'chats'); await A.bereich(s, 'settings'); await s.getByRole('button', { name: /^Automatischer Download/ }).first().click(); pruefe('Nach Neuladen weiter gewählt', await warteAuf(async () => (await gewaehlt('autodownload-foto-0')) === 'true'));
+    } finally { const alt = JSON.parse(vor).map((z) => z.schluessel); await sql(`delete from user_settings where user_id='${ICH}' and updated_at>now()-interval '1 minute'${alt.length ? ` and schluessel not in (${alt.map((k) => `'${k}'`).join(',')})` : ''} returning schluessel`); }
+    return ctx;
+  },
+  async vorschlaege(g) {
+    const [ctx, s] = await start(g, 'videos', 'home'); const karte = () => id(s, 'vorschlaege-videos').getByTestId('vorschlag-karte').filter({ hasText: KONTO.partner.handle }).first(); const folgt = () => zahl(`select count(*)::int n from follows where follower_id='${ICH}' and followee_id='${PARTNER}'`);
+    try {
+      await karte().waitFor(); pruefe('Vorschlag nennt einen Grund, keine Nummer', /gemeinsam|Gefolgt|Folgt/.test(await karte().innerText()) && !/\+?\d{6,}/.test(await karte().innerText()));
+      await karte().getByTestId('vorschlag-folgen').click(); pruefe('Folgen steht in der Datenbank', await warteAuf(async () => (await folgt()) === 1));
+    } finally { await sql(`delete from follows where follower_id='${ICH}' and followee_id='${PARTNER}' returning follower_id`); }
+    await oeffne(s, 'videos', 'home'); await karte().waitFor();
+    try { await id(s, 'vorschlaege-videos').getByTestId('vorschlag-entfernen').first().click(); pruefe('Entfernen merkt sich die Person', await warteAuf(async () => (await zahl(`select count(*)::int n from vorschlag_entfernt where user_id='${ICH}'`)) === 1)); }
+    finally { await sql(`delete from vorschlag_entfernt where user_id='${ICH}' and created_at>now()-interval '2 minutes' returning ziel_id`); }
+    return ctx;
+  },
+  async lenken(g) {
+    const wort = 'paketeprobe' + randomUUID().slice(0, 4); const [ctx, s] = await start(g, 'settings'); const richtung = async () => (await sql(`select richtung::text r from feed_lenkung where user_id='${ICH}' and wert ilike '%${wort}%'`)).map((z) => z.r).join();
+    try {
+      await s.getByRole('button', { name: 'Feed steuern' }).first().click(); await id(s, 'suche-feld').fill('#' + wort.toUpperCase()); await s.getByLabel(/: Mehr davon$/).first().click(); const a = await warteAuf(richtung); pruefe('„Mehr davon" ist gespeichert, klein geschrieben', !!a, a);
+      await s.waitForTimeout(800); // solange das Speichern läuft, nimmt das Blatt keinen zweiten Tipp an
+      await s.getByLabel(new RegExp(`${wort}.*: Weniger davon$`, 'i')).first().click(); pruefe('Umstellen ersetzt statt zu verdoppeln', await warteAuf(async () => { const r = await richtung(); return r && r !== a && !r.includes(','); }), await richtung());
+    } finally { await sql(`delete from feed_lenkung where user_id='${ICH}' and wert ilike '%${wort}%' returning id`); }
+    return ctx;
+  },
+  async kanalbilder(g) {
+    const [ctx, s] = await start(g, 'communities', 'home'); await text(s, 'Design Systeme').click(); await idBeginn(s, 'unterthema-').filter({ hasText: '# Allgemein' }).first().click();
+    const bild = s.getByLabel('Community-Profil von David König').filter({ visible: true }).first(); await bild.waitFor(); pruefe('Absenderbild steht an der Kanalnachricht', true);
+    await id(s, 'chat-eingabe').pressSequentially('@Dav'); pruefe('Beim Tippen von @ steht die Person zur Wahl', await warteAuf(() => sichtbar(s.getByLabel('David König markieren').filter({ visible: true }).first())));
+    await s.getByLabel('David König markieren').filter({ visible: true }).first().click(); pruefe('Auswahl setzt den Namen ein', await warteAuf(async () => /@david\S* $/i.test(await id(s, 'chat-eingabe').inputValue()))); await id(s, 'chat-eingabe').fill('');
+    await bild.click(); pruefe('Antippen des Bildes öffnet das Profil', await warteAuf(async () => await sichtbar(id(s, 'profil-name')) && (await id(s, 'profil-name').innerText()) === 'David König'));
+    return ctx;
+  },
   async nachricht(g) {
     const [ctx, s] = await start(g, 'messenger', 'chats'); const wort = 'Paket-E ' + randomUUID().slice(0, 8);
     pruefe('Chatliste hat Einträge', await idBeginn(s, 'chat-').count() > 3);
@@ -51,7 +184,7 @@ const GRUPPEN = {
     pruefe('Anhang-Blatt zeigt sechs Arten', await idBeginn(s, 'anhang-').count() === 6, String(await idBeginn(s, 'anhang-').count()));
     try {
       const [wahl] = await Promise.all([s.waitForEvent('filechooser'), id(s, 'anhang-galerie').click()]); await wahl.setFiles({ name: 'paket-e.png', mimeType: 'image/png', buffer: A.BILD });
-const [m] = await warteAuf(async () => { const r = await sql(`select media_type,media_url from messages where sender_id='${ICH}' and created_at>now()-interval '1 minute'`); return r.length ? r : null; }) || [{}];
+      const [m] = await warteAuf(async () => { const r = await sql(`select media_type,media_url from messages where sender_id='${ICH}' and created_at>now()-interval '1 minute'`); return r.length ? r : null; }) || [{}];
       pruefe('Fotonachricht ist gespeichert', m.media_type === 'image');
       // Altbestand, auch auf der bisherigen Website: das Bild selbst bleibt auf dem Gerät (Entscheidung offen, web/Paket-E.md).
       if (!m.media_url) console.log('  OFFEN Das Foto selbst wird nicht hochgeladen — die Gegenseite sieht nur „Foto"');
