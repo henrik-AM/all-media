@@ -23,8 +23,9 @@ In Paket E Regeln für den bereits vorhandenen Proxy setzen. Erst breit wirkende
    ```text
    (http.host eq "all-media.app" and http.request.method in {"GET" "HEAD"}
     and http.request.uri.query eq ""
-    and not any(http.request.headers.names[*] eq "authorization")
-    and http.cookie eq ""
+    and not has_key(http.request.headers, "authorization")
+    and not http.request.headers.truncated
+    and not has_key(http.request.headers, "cookie")
     and (http.request.uri.path eq "/"
          or starts_with(http.request.uri.path, "/_expo/static/")
          or starts_with(http.request.uri.path, "/assets/")
@@ -36,16 +37,29 @@ In Paket E Regeln für den bereits vorhandenen Proxy setzen. Erst breit wirkende
    ```text
    (http.host eq "all-media.app" and
     (not (http.request.method in {"GET" "HEAD"})
-     or any(http.request.headers.names[*] eq "authorization")
-     or http.cookie ne ""
+     or has_key(http.request.headers, "authorization")
+     or http.request.headers.truncated
+     or has_key(http.request.headers, "cookie")
      or http.request.uri.query ne ""
      or lower(http.request.uri.path) eq "/api"
      or starts_with(lower(http.request.uri.path), "/api/")
      or lower(http.request.uri.path) in {"/reset-password" "/reset-password.html" "/captcha"}))
    ```
 
-Ein Cache-Treffer erlaubt den Start ohne eine Render-Anfrage. Der erste Miss, die HTML-Neuvalidierung nach fünf Minuten und nicht gecachte Linkpfade können Render weiterhin wecken. Das gilt auch für Upload und Wiederherstellung über die bestehende Express-Seite. Schutz und Erreichbarkeit haben dort Vorrang. Kein bezahlter Render-Tarif und keine Wach-Pings.
+Ein Cache-Treffer erlaubt den Start ohne eine Render-Anfrage. Der erste Miss, die HTML-Neuvalidierung nach einer Stunde und nicht gecachte Linkpfade können Render weiterhin wecken. Das gilt auch für Upload und Wiederherstellung über die bestehende Express-Seite. Schutz und Erreichbarkeit haben dort Vorrang. Kein bezahlter Render-Tarif und keine Wach-Pings.
 
-Für Paket E im Browser prüfen, dass Turnstile und CDN-CORS mit der Zielherkunft funktionieren. Nach dem Umschalten `/` und `/favicon.ico` bei Cloudflare gezielt leeren. Zwei anonyme Aufrufe derselben Startseite und desselben JS-Bundles aus der gleichen Edge-Region müssen nach dem ersten Befüllen einen Treffer ergeben. Gegenprobe mit Auth-Header, Cookie, API-Anfrage und Reset. Für Rückkehr Schalter deaktivieren, Cache-Regeln deaktivieren und die Startseite erneut leeren.
+Für Paket E im Browser prüfen, dass Turnstile und CDN-CORS mit der Zielherkunft funktionieren. Nach dem Umschalten und nach jedem späteren Web-Release `/` und `/favicon.ico` bei Cloudflare gezielt leeren. So verweist frisches HTML auf die aktuellen Bundle-Dateien. Zwei anonyme Aufrufe derselben Startseite und desselben JS-Bundles aus der gleichen Edge-Region müssen nach dem ersten Befüllen einen Treffer ergeben. Gegenprobe mit Auth-Header, Cookie, API-Anfrage und Reset. Für Rückkehr Schalter deaktivieren, Cache-Regeln deaktivieren und die Startseite erneut leeren.
+
+## Lokale Abnahme
+
+Mit installierten Node- und Deno-Laufzeiten sowie Playwright-Chromium:
+
+```sh
+SUPABASE_URL=http://127.0.0.1:43880 SUPABASE_ANON_KEY=offline-attrappe \
+  TURNSTILE_SITE_KEY=1x00000000000000000000AA bash scripts/build-website-expo.sh
+node app/test/_website_paket_d.cjs
+```
+
+Der Browserlauf startet Express, die Edge Function unter Deno und einen lokalen Gegenpart für Auth, Datenbank und Storage. Turnstile und CDN-Antworten werden im Browser ersetzt. Die Prüfung benötigt keine Produktivkonten, Supabase-Secrets oder Änderungen an der Live-Konfiguration.
 
 Quellen [Render-Monorepos](https://render.com/docs/monorepo-support), [Cloudflare Cache Rules](https://developers.cloudflare.com/cache/how-to/cache-rules/settings/), [Cloudflare Turnstile-CSP](https://developers.cloudflare.com/turnstile/reference/content-security-policy/), [Supabase-Authentifizierung für Edge Functions](https://supabase.com/docs/guides/functions/auth-legacy-jwt).

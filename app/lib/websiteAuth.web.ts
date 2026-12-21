@@ -1,4 +1,4 @@
-import type { SupabaseClient, User } from '@supabase/supabase-js';
+import { navigatorLock, type SupabaseClient, type User } from '@supabase/supabase-js';
 import type { AuthUser } from '../types';
 import { sitzungEintragen } from './kontenspeicher';
 import { sitzungsspeicher } from './sitzungsspeicher';
@@ -16,7 +16,11 @@ export function websiteAuthOptionen() {
   }
   // Ein Fach für beide Websites: kein zweites Exemplar des Refresh-Tokens,
   // bestehende Tabs und die Rückkehr zur alten Website bleiben kompatibel.
-  return { storageKey: 'all-media-sitzung', detectSessionInUrl: fragment.get('type') !== 'recovery' };
+  return {
+    storageKey: 'all-media-sitzung',
+    detectSessionInUrl: fragment.get('type') !== 'recovery',
+    ...(navigator.locks ? { lock: navigatorLock } : {}),
+  };
 }
 
 function konto(id: string, email: string, name?: string, handle?: string): AuthUser {

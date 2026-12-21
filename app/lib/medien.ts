@@ -17,11 +17,10 @@
  */
 
 import { WEBSITE } from '../../gemeinsam/erstellen';
-import { Platform } from 'react-native';
 import { SupabaseClient } from '@supabase/supabase-js';
 
 // Die ausgelieferte Web-App lädt auf derselben Herkunft hoch und signiert reguläre Medien an der Edge.
-const WEBSITE_EXPO = Platform.OS === 'web' && process.env.EXPO_PUBLIC_WEBSITE_PAKET_D === '1';
+const WEBSITE_EXPO = process.env.EXPO_PUBLIC_WEBSITE_PAKET_D === '1' && typeof document !== 'undefined';
 export const medienServerAktiv = () => true;
 export function medienServerBasis() {
   if (WEBSITE_EXPO) return location.origin;
