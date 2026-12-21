@@ -62,6 +62,10 @@ const id = (s, n) => s.getByTestId(n).filter({ visible: true }).last();
       const da = await holen(cdn[0].url); pruefe('Herunterladen per fetch erlaubt (CDN-CORS)', da.status === 200 && da.bytes > 0, JSON.stringify(da));
       const ohne = await fetch(cdn[0].url.split('?')[0]); pruefe('Ohne Unterschrift gesperrt', ohne.status === 403, String(ohne.status));
     }
+    // Leaflet kommt fest von https://all-media.app, die Kacheln von OpenStreetMap: nur unter der echten Herkunft prüfbar.
+    await id(s, 'bereich-messenger').click(); await id(s, 'ansicht-friendmap').click();
+    const kachel = await s.waitForFunction(() => { const k = [...document.querySelectorAll('img.leaflet-tile')]; const n = k.filter((x) => x.complete && x.naturalWidth > 0).length; return n >= 4 ? n : 0; }, null, { timeout: 25000 }).then((h) => h.jsonValue(), () => 0);
+    pruefe('Karte lädt Leaflet und zeigt Kacheln', kachel >= 4, `${kachel} Kacheln`);
     const kekse = await ctx.cookies(LIVE); pruefe('Keine Cookies auf all-media.app (Startseite bleibt cachebar)', kekse.length === 0, kekse.map((k) => k.name).join(', '));
     await s.reload({ waitUntil: 'domcontentloaded' }); await id(s, 'bereich-messenger').waitFor({ timeout: 25000 }).then(() => pruefe('Neuladen behält die Sitzung', true), () => pruefe('Neuladen behält die Sitzung', false));
     await id(s, 'bereich-settings').click(); await id(s, 'einstellungen-abmelden').scrollIntoViewIfNeeded(); await id(s, 'einstellungen-abmelden').click();

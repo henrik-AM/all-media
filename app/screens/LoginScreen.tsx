@@ -457,9 +457,12 @@ export const LoginScreen = ({ authMethod: initialMethod = 'email', onBack }: Pro
             </Druck>
           )}
 
-          <Text style={styles.hint}>
-            Testzugang: beliebige E-Mail mit @ und ein Passwort mit 6 Zeichen
-          </Text>
+          {/* Gilt nur ohne Supabase (AuthContext, Vorführmodus) — sonst wäre der Satz falsch. */}
+          {!supabase && (
+            <Text style={styles.hint}>
+              Testzugang: beliebige E-Mail mit @ und ein Passwort mit 6 Zeichen
+            </Text>
+          )}
 
           <Text style={styles.hint}>
             <Text testID="recht-impressum" style={styles.rechtLink} onPress={() => setRechtlich('impressum')} accessibilityRole="link">Impressum</Text>

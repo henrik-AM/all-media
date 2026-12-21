@@ -28,6 +28,7 @@ const GRUPPEN = {
     const falsch = await A.fenster(g); const f = await falsch.newPage();
     void A.anmelden(f, { ...KONTO.pruef, passwort: 'Falsch-' + randomUUID() }).catch(() => {});
     await id(f, 'anmelden-fehler').waitFor({ timeout: 15000 }).catch(() => {});
+    pruefe('Kein Hinweis auf einen Testzugang', !(await f.getByText('Testzugang', { exact: false }).count()));
     pruefe('Falsches Passwort zeigt einen Fehler, keine Sitzung', await id(f, 'anmelden-fehler').isVisible() && !(await A.aktivesKonto(f)));
     await falsch.close(); return ctx;
   },
