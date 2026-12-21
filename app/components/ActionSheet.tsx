@@ -1,5 +1,6 @@
 import React from 'react';
-import { Image, StyleSheet, View } from 'react-native';
+import { Image, Platform, StyleSheet, View } from 'react-native';
+import { browserBreite } from '../lib/browserBreite';
 import { Text } from './AppText';
 import { Modal } from './SperrModal';
 import { Druck } from './Druck';
@@ -49,7 +50,7 @@ export const ActionSheet = ({
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <Druck style={styles.backdrop} onPress={onClose} />
-      <View style={styles.sheet}>
+      <View style={[styles.sheet, Platform.OS === 'web' && { width: '100%', maxWidth: browserBreite(Infinity), alignSelf: 'center' }]}>
         <View style={styles.handle} />
         <Text style={styles.title}>{title}</Text>
         {Boolean(untertitel) && <Text style={styles.untertitel}>{untertitel}</Text>}

@@ -1,4 +1,5 @@
 import { useWindowDimensions } from 'react-native';
+import { browserBreite } from './browserBreite';
 
 /**
  * Höhe einer Kachel im Beitragsraster.
@@ -19,5 +20,5 @@ import { useWindowDimensions } from 'react-native';
  */
 export function useKachelHoehe(spalten = 3): number {
   const { width } = useWindowDimensions();
-  return Math.round(width / spalten);
+  return Math.round(browserBreite(width) / spalten);
 }

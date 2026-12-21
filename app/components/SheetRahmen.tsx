@@ -2,6 +2,7 @@ import { UploadAnzeige, blattOffen } from './UploadAnzeige';
 import { CaptchaSchicht } from './CaptchaHost';
 import React, { useEffect } from 'react';
 import { Animated, KeyboardAvoidingView, Platform, StyleSheet, View } from 'react-native';
+import { browserBreite } from '../lib/browserBreite';
 import { Text } from './AppText';
 import { Modal } from './SperrModal';
 import { Druck } from './Druck';
@@ -56,6 +57,7 @@ export const SheetRahmen = ({ visible, title, onClose, hoch, children, fuss }: P
         <Animated.View
           style={[
             styles.sheet,
+            Platform.OS === 'web' && { width: '100%', maxWidth: browserBreite(Infinity), alignSelf: 'center' },
             hoch && styles.sheetHoch,
             { paddingBottom: fuss ? 0 : insets.bottom + spacing.md },
             ziehStil,

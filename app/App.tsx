@@ -3,8 +3,12 @@ import type { MitteilungsBereich as HinweisBereich } from '../gemeinsam/mitteilu
 import { nachrichtTon } from './lib/toene';
 import { mitteilungVibrieren } from './lib/haptics';
 import React, { useEffect, useCallback, useContext, useMemo, useRef, useState } from 'react';
-import { AppState, StatusBar, StyleSheet, View } from 'react-native';
+import { AppState, Platform, StatusBar, StyleSheet, View } from 'react-native';
 import { Modal } from './components/SperrModal';
+import { BrowserRahmen } from './components/BrowserRahmen';
+import { browserTab, browserZiel, browserZielEntfernen, useBrowserNavigation } from './lib/browserNavigation';
+import { useBrowserTasten } from './lib/browserTasten';
+import { webApi } from './lib/webApi';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AuthContext, AuthProvider } from './contexts/AuthContext';
 import { ThemeProvider } from './contexts/ThemeContext';
@@ -216,9 +220,10 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
   // Prototyp, wo die obere Leiste zum Bereich gehoert.
   const [instantSprung, setInstantSprung] = useState<string | null>(null);
   useEffect(() => setInstantSprung(null), [user?.id]);
-  const [area, setArea] = useState<AreaKey>(rueckkehr?.area ?? 'messenger');
+  const [tabBeimStart] = useState(() => browserTab() ?? rueckkehr);
+  const [area, setArea] = useState<AreaKey>(tabBeimStart?.area ?? 'messenger');
   const [subs, setSubs] = useState<Record<AreaKey, SubKey>>(() =>
-    rueckkehr ? { ...defaultSub, [rueckkehr.area]: rueckkehr.sub } : defaultSub
+    tabBeimStart ? { ...defaultSub, [tabBeimStart.area]: tabBeimStart.sub } : defaultSub
   );
   /*
    * Der Reiter im eigenen Video-Profil (Posts, Reposts, Markiert,
@@ -1634,6 +1639,88 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
     }
   };
 
+  const einladungOeffnen = async (code: string, kanalOeffnen = false) => {
+    const ergebnis = await profil.einladungAnnehmen(code);
+    if (aktuelleAnmeldung.current !== eigenId) return;
+    if (ergebnis.fehler || !ergebnis.communityId) {
+      return setNotice(ergebnis.fehler ?? 'Diese Einladung gibt es nicht mehr');
+    }
+    setNotice('Einladung angenommen');
+    setArea('communities');
+    if (kanalOeffnen && ergebnis.kanalId && sbClient && eigenId) {
+      try {
+        const community = await ladeCommunityZuUnterthema(sbClient, eigenId, ergebnis.kanalId);
+        if (aktuelleAnmeldung.current !== eigenId) return;
+        const unterthema = community?.unterthemen?.find((kanal) => kanal.id === ergebnis.kanalId);
+        if (community && unterthema) {
+          communityMerken(community, true);
+          return oeffneUnterthema(community, unterthema);
+        }
+      } catch {
+        if (aktuelleAnmeldung.current !== eigenId) return;
+      }
+    }
+    setOverlay({ kind: 'community', communityId: ergebnis.communityId });
+  };
+
+  const browserLinkBearbeitet = useRef<string | null>(null);
+  const browserLinkOeffnen = useRef(async () => {});
+  browserLinkOeffnen.current = async () => {
+    const ziel = browserZiel();
+    if (!ziel || !sbClient || !eigenId) return;
+    const schluessel = `${ziel.art}:${ziel.id}`;
+    if (browserLinkBearbeitet.current === schluessel) return;
+    browserLinkBearbeitet.current = schluessel;
+    browserZielEntfernen(ziel);
+    try {
+      if (ziel.art === 'einladung') return await einladungOeffnen(ziel.id, true);
+      if (ziel.art === 'beitrag') return await kachelOeffnen({ id: ziel.id }, true);
+      const antwort = await webApi<{ id?: string; story?: Story }>(
+        sbClient, `/api/teilen/${ziel.art}/${encodeURIComponent(ziel.id)}`,
+      );
+      if (aktuelleAnmeldung.current !== eigenId) return;
+      if (ziel.art === 'profil' && antwort.id) return openPublicProfile(antwort.id);
+      if (ziel.art === 'story' && antwort.story) {
+        return setOverlay({ kind: 'story', story: antwort.story, liste: [antwort.story] });
+      }
+      setNotice(ziel.art === 'profil' ? 'Dieses Profil ist nicht verfügbar.' : 'Diese Story ist nicht verfügbar.');
+    } catch {
+      if (aktuelleAnmeldung.current === eigenId) setNotice('Der Link ließ sich nicht öffnen.');
+    }
+  };
+
+  useEffect(() => {
+    if (Platform.OS === 'web' && sbClient && eigenId) void browserLinkOeffnen.current();
+  }, [sbClient, eigenId]);
+
+  const overlayId = overlay && (
+    'userId' in overlay ? overlay.userId :
+    'chat' in overlay ? overlay.chat.id :
+    'communityId' in overlay ? overlay.communityId :
+    'story' in overlay ? overlay.story.id :
+    'clipId' in overlay ? overlay.clipId : ''
+  );
+  useBrowserNavigation({
+    area, sub, overlay, beitrag: einzelZiel,
+    overlaySchluessel: overlay ? `${overlay.kind}/${overlayId ?? ''}` : einzelZiel ?? '',
+  }, (ansicht) => {
+    setSheet(null);
+    setFormular(null);
+    setErstellen(null);
+    setTeilenZiel(null);
+    setArea(ansicht.area);
+    setSubs((prev) => ({ ...prev, [ansicht.area]: ansicht.sub }));
+    setOverlay(ansicht.overlay);
+    setEinzelZiel(ansicht.beitrag);
+    setStartBeitrag(ansicht.beitrag);
+  });
+
+  useBrowserTasten((taste) => {
+    if (taste !== 'Escape' || !overlay || document.querySelector('[role="dialog"][aria-modal="true"]')) return false;
+    setOverlay('zurueck' in overlay ? overlay.zurueck ?? null : null);
+    return true;
+  });
+
   /** Eine Mitteilung fuehrt dorthin, wo sie herkommt. */
   const mitteilungOeffnen = (ziel: MitteilungsZiel, text = '') => {
     if (ziel.art === 'instant') { setArea('messenger'); setSubs((p) => ({ ...p, messenger: 'chats' })); setInstantSprung(ziel.id); return; }
@@ -2978,13 +3065,7 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
         onNotice={setNotice}
         onEinladung={(code) => {
           setSheet(null);
-          void (async () => {
-            const e = await profil.einladungAnnehmen(code);
-            if (e.fehler || !e.communityId) return setNotice(e.fehler ?? 'Diese Einladung gibt es nicht mehr');
-            setNotice('Einladung angenommen');
-            setArea('communities');
-            setOverlay({ kind: 'community', communityId: e.communityId });
-          })();
+          void einladungOeffnen(code);
         }}
       />
 
@@ -3204,7 +3285,7 @@ const App = () => (
                   <ProfilProvider>
                     <SpendenwegProvider>
                       <FarbfilterRahmen>
-                        <Root />
+                        <BrowserRahmen><Root /></BrowserRahmen>
                         <CaptchaHost />
                       </FarbfilterRahmen>
                     </SpendenwegProvider>

@@ -1893,6 +1893,12 @@ export const ChatDetailScreen = ({
               editable={!gesperrt}
               multiline
               submitBehavior="newline"
+              onKeyPress={Platform.OS === 'web' ? (e) => {
+                const key = e.nativeEvent as typeof e.nativeEvent & KeyboardEvent;
+                if (key.key !== 'Enter' || key.shiftKey || key.isComposing || key.keyCode === 229) return;
+                e.preventDefault();
+                if (!key.repeat && !gesperrt) void send();
+              } : undefined}
               returnKeyType="default"
             />
             {/*

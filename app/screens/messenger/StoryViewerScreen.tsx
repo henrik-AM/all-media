@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Image, StyleSheet, View } from 'react-native';
+import { useBrowserTasten } from '../../lib/browserTasten';
 import { Text, TextInput } from '../../components/AppText';
 import { Druck } from '../../components/Druck';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -295,6 +296,14 @@ export const StoryViewerScreen = ({
     setIndex(next);
   };
 
+  useBrowserTasten((taste) => {
+    const dialogs = document.querySelectorAll('[role="dialog"][aria-modal="true"]');
+    if (dialogs.length && !dialogs[dialogs.length - 1].querySelector('[data-testid="story-betrachter"]')) return false;
+    if (taste !== 'ArrowLeft' && taste !== 'ArrowRight') return false;
+    go(taste === 'ArrowLeft' ? -1 : 1);
+    return true;
+  });
+
   const send = () => {
     const text = reply.trim();
     if (!text) return onNotice('Bitte etwas schreiben');
@@ -316,6 +325,7 @@ export const StoryViewerScreen = ({
 
   return (
     <Animated.View
+      testID="story-betrachter"
       {...ziehen.griff}
       style={[
         styles.container,

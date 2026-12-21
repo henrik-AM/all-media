@@ -1,14 +1,23 @@
 import React,{useRef,useState} from 'react';
-import { View, Image, FlatList, Pressable, useWindowDimensions } from 'react-native';
+import { Platform, View, Image, FlatList, Pressable, useWindowDimensions } from 'react-native';
 import { Text } from './AppText';
+import { useBrowserTasten } from '../lib/browserTasten';
 import { Modal } from './SperrModal';
 import * as K from '../../gemeinsam/karussell';
 import {Videoflaeche} from './Videoflaeche';
 function Streifen({medien,sichtbar,voll=false,start=0,onPosition}:{medien:K.Medium[];sichtbar:boolean;voll?:boolean;start?:number;onPosition?:(i:number)=>void}){
  const {width:fenster,height}=useWindowDimensions(),[breite,setBreite]=useState(fenster),[bei,setBei]=useState(start),[spielt,setSpielt]=useState(false);
  const liste=useRef<FlatList<K.Medium>>(null);
+ const streifen=useRef<React.ComponentRef<typeof View>>(null);
  const springen=(i:number)=>{const ziel=Math.max(0,Math.min(medien.length-1,i));setBei(ziel);onPosition?.(ziel);setSpielt(false);liste.current?.scrollToOffset({offset:ziel*breite,animated:true});};
- return <View onLayout={e=>setBreite(e.nativeEvent.layout.width)} style={{width:'100%',height:voll?height-150:undefined,aspectRatio:voll?undefined:1}}>
+ useBrowserTasten((taste, ziel) => {
+  if (!sichtbar || (taste !== 'ArrowLeft' && taste !== 'ArrowRight')) return false;
+  const rahmen = streifen.current as unknown as HTMLElement | null;
+  if (!(ziel instanceof Node) || !rahmen?.contains(ziel)) return false;
+  springen(bei + (taste === 'ArrowLeft' ? -1 : 1));
+  return true;
+ });
+ return <View ref={streifen} tabIndex={Platform.OS === 'web' ? 0 : undefined} onLayout={e=>setBreite(e.nativeEvent.layout.width)} style={{width:'100%',height:voll?height-150:undefined,aspectRatio:voll?undefined:1}}>
   <FlatList ref={liste} data={medien} horizontal pagingEnabled initialNumToRender={1} windowSize={3} maxToRenderPerBatch={2} showsHorizontalScrollIndicator={false}
    initialScrollIndex={start} getItemLayout={(_,i)=>({length:breite,offset:breite*i,index:i})} keyExtractor={(_,i)=>String(i)}
    onMomentumScrollEnd={e=>{const i=Math.round(e.nativeEvent.contentOffset.x/breite);setBei(i);onPosition?.(i);setSpielt(false);}}

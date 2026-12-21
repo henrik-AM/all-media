@@ -6,7 +6,8 @@
  * Sperren nicht verloren gehen). Sonst wie das Original.
  */
 import React from 'react';
-import { Modal as RNModal, StyleSheet, View, type ModalProps } from 'react-native';
+import { Modal as RNModal, Platform, StyleSheet, View, type ModalProps } from 'react-native';
+import { browserBreite } from '../lib/browserBreite';
 import { Text } from './AppText';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Druck } from './Druck';
@@ -30,7 +31,7 @@ export const Modal = (p: ModalProps) => {
     // weg, und „Zurück“ des Systems schließt während der Sperre nichts.
     <RNModal {...p} onRequestClose={zu ? () => undefined : p.onRequestClose}>
       <View
-        style={{ flex: 1 }}
+        style={[{ flex: 1 }, Platform.OS === 'web' && !p.transparent && { width: '100%', maxWidth: browserBreite(Infinity), alignSelf: 'center' }]}
         importantForAccessibility={zu ? 'no-hide-descendants' : 'auto'}
         accessibilityElementsHidden={zu}
       >
