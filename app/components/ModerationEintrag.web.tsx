@@ -8,6 +8,7 @@ import { AuthContext } from '../contexts/AuthContext';
 import { useSupabase } from '../contexts/SupabaseContext';
 import { binModerator } from '../lib/aktionen';
 import { webApi } from '../lib/webApi';
+import { SUPABASE_CONFIG } from '../constants/supabase';
 import { colors, spacing, themenStyles, useFarbthema } from '../constants/design';
 import * as Meldung from '../../gemeinsam/meldung';
 import { belegPruefen } from '../../gemeinsam/krypto';
@@ -305,7 +306,8 @@ function Meldedetail({ client, meldung: m, onErfolg }: {
           {sperrt && <Sperrdauer kategorie={m.kategorie} />}
           {sonderfall && sperrt && <Bestaetigung />}
           <label style={feldgruppe}>{problem ? 'Antwort an die meldende Person (freiwillig)' : 'Begründung'}
-            <textarea rows={4} maxLength={Meldung.MAX_BEGRUENDUNG} value={begruendung} onChange={(e) => setBegruendung(e.target.value)} />
+            <textarea name="begruendung" aria-label={problem ? 'Antwort an die meldende Person (freiwillig)' : 'Begründung'}
+              rows={4} maxLength={Meldung.MAX_BEGRUENDUNG} value={begruendung} onChange={(e) => setBegruendung(e.target.value)} />
           </label>
           {mitGrundlage && <label><input type="checkbox" name="zurueckstellen" /> {Meldung.ZURUECK.label}</label>}
           <button type="submit">Entscheidung speichern</button>
@@ -388,7 +390,9 @@ function BelegAnsicht({ meldung: m, client, mediumErlaubt = false }: {
         setFehler('');
         try {
           const antwort = await webApi<Antwort>(client, meldungsPfad(m.id) + '/medium');
-          if (antwort.url && /^https:\/\//.test(antwort.url)) setMedium(antwort);
+          const lokal = /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(SUPABASE_CONFIG.url);
+          if (antwort.url && (/^https:\/\//.test(antwort.url)
+            || (lokal && antwort.url.startsWith(SUPABASE_CONFIG.url + '/storage/v1/object/sign/')))) setMedium(antwort);
           else setFehler(Meldung.grundText(antwort.grund ?? 'medium'));
         } catch { setFehler(Meldung.grundText('netz')); }
         finally { setLaedt(false); }
