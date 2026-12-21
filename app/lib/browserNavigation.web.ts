@@ -16,9 +16,11 @@ export function browserZiel(): BrowserZiel | null {
   const teilen = zielAus(location.pathname, location.search);
   if (teilen) return teilen;
   if (location.pathname !== '/') return null;
-  const einladung = codeAus(location.search);
+  const params = new URLSearchParams(location.search);
+  const legacyCode = params.get('code');
+  const einladung = codeAus(location.search) ?? (legacyCode && /^[a-z2-9]{16,32}$/i.test(legacyCode) ? legacyCode.toLowerCase() : null);
   if (einladung) return { art: 'einladung', id: einladung };
-  const id = new URLSearchParams(location.search).get('beitrag');
+  const id = params.get('beitrag');
   return id && /^[\w-]{1,100}$/.test(id) ? { art: 'beitrag', id } : null;
 }
 
@@ -26,6 +28,7 @@ export function browserZielEntfernen(ziel: BrowserZiel) {
   if (ziel.art !== 'einladung') return;
   const url = new URL(location.href);
   url.searchParams.delete(ziel.art);
+  url.searchParams.delete('code');
   // Einladungen werden serverseitig eingelöst. Beim Neuladen nicht erneut annehmen.
   history.replaceState(history.state, '', url);
 }

@@ -3215,7 +3215,7 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
 
 const Root = () => {
   useFarbthema();
-  const { isLoggedIn, sitzungGeladen } = useContext(AuthContext);
+  const { isLoggedIn, sitzungGeladen, user } = useContext(AuthContext);
 
   /*
    * Der Hinweis gehoert hierher, nicht in die Schale. Dort hing er nur unter
@@ -3255,7 +3255,7 @@ const Root = () => {
         <View style={{ flex: 1 }}>
           {/* Kasten 22: Messung und Sperre der eigenen Bildschirmzeit. */}
           <BildschirmzeitProvider onNotice={setNotice}>
-            <Shell setNotice={setNotice} />
+            <Shell key={Platform.OS === 'web' ? user?.id : undefined} setNotice={setNotice} />
           </BildschirmzeitProvider>
           <Toast message={notice} onHide={hideNotice} />
         </View>
