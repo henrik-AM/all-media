@@ -76,13 +76,16 @@ export async function sitzungSichern(client: SupabaseClient): Promise<string | n
   const sitzung = data.session;
   if (!sitzung?.user?.id || !sitzung.refresh_token) return null;
 
-  const eintrag: GespeicherteSitzung = {
+  await sitzungEintragen(sitzung.user.id, {
     access_token: sitzung.access_token,
     refresh_token: sitzung.refresh_token,
-  };
-  await sitzungsspeicher.setItem(VORSATZ + sitzung.user.id, JSON.stringify(eintrag));
-  await listeSetzen([...(await liste()), sitzung.user.id]);
+  });
   return sitzung.user.id;
+}
+
+export async function sitzungEintragen(id: string, eintrag: GespeicherteSitzung): Promise<void> {
+  await sitzungsspeicher.setItem(VORSATZ + id, JSON.stringify(eintrag));
+  await listeSetzen([...(await liste()), id]);
 }
 
 /**

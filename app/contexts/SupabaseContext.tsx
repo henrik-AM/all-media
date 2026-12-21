@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useMemo } from 'react';
 import { SupabaseClient, createClient } from '@supabase/supabase-js';
+import { websiteAuthOptionen } from '../lib/websiteAuth';
 import { sitzungsspeicher } from '../lib/sitzungsspeicher';
 import { SUPABASE_CONFIG, isSupabaseConfigured } from '../constants/supabase';
 
@@ -42,7 +43,7 @@ export function SupabaseProvider({ children }: { children: React.ReactNode }) {
           storage: sitzungsspeicher,
           persistSession: true,
           autoRefreshToken: true,
-          detectSessionInUrl: false,
+          ...websiteAuthOptionen(),
         },
       }),
       isConfigured: true,

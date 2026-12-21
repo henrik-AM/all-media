@@ -38,6 +38,7 @@ import {
   sitzungWiderrufen,
   werIstAngemeldet,
 } from '../lib/kontenspeicher';
+import { websiteKontenUebernehmen } from '../lib/websiteAuth';
 import { useSupabase } from './SupabaseContext';
 
 // Dieselben Regeln wie auf der Website — siehe gemeinsam/ und lib/registrierung.ts.
@@ -205,8 +206,19 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     (async () => {
       try {
         const roh = await AsyncStorage.getItem(SPEICHER);
-        if (!abgebrochen && roh) {
-          const daten = JSON.parse(roh) as { konten?: AuthUser[]; aktivId?: string | null };
+        const daten = roh ? JSON.parse(roh) as { konten?: AuthUser[]; aktivId?: string | null } : null;
+        if (abgebrochen) return;
+        const browserSitzungLaden = async () => {
+          const neu = await websiteKontenUebernehmen(supabase, SPEICHER);
+          if (!abgebrochen && neu) {
+            setKonten(neu.konten);
+            setAktivId(neu.aktivId);
+          }
+        };
+        if (!daten?.konten?.length) {
+          await browserSitzungLaden();
+        }
+        if (daten) {
           /*
            * Jedes Konto nur einmal (Kasten 13.1). Die Liste wird an vier
            * Stellen fortgeschrieben; stand eine Kennung durch einen alten
@@ -294,6 +306,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
                 setKonten([]);
                 setAktivId(null);
                 await AsyncStorage.removeItem(SPEICHER);
+                await browserSitzungLaden();
               }
 
               // Die laufende Sitzung gehoert in den Kontenspeicher, sonst ist
@@ -335,7 +348,8 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       // E16-4: nach dem Zwei-Faktor-Code ist die Sitzung aal2 — auch die gehört
       // in den Kontenspeicher, sonst fragt jeder Kontowechsel erneut.
       if (ereignis === 'SIGNED_IN' || ereignis === 'TOKEN_REFRESHED' || ereignis === 'USER_UPDATED' || ereignis === 'MFA_CHALLENGE_VERIFIED') {
-        void sitzungSichern(supabase).catch(() => null);
+        // Die Auth-Sperre des SDK wird erst nach Rückkehr aus dem Callback freigegeben.
+        setTimeout(() => { void sitzungSichern(supabase).catch(() => null); }, 0);
       }
     });
     return () => data.subscription.unsubscribe();
