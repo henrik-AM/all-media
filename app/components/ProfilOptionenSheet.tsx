@@ -1,6 +1,6 @@
 import * as TeilenLinks from '../../gemeinsam/teilen-links';
-import React, { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import React, { useRef, useState } from 'react';
+import { Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from './AppText';
 import { Druck } from './Druck';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -11,6 +11,9 @@ import type { BlockBereich } from '../../gemeinsam/blockieren';
 import { useProfil } from '../contexts/ProfilContext';
 import { useFarbthema, colors, radius, spacing, themenStyles, typography } from '../constants/design';
 import { useDaten } from '../contexts/DatenContext';
+import { useSupabase } from '../contexts/SupabaseContext';
+import { nachrichtSenden } from '../lib/aktionen';
+import * as Clipboard from 'expo-clipboard';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
@@ -36,7 +39,11 @@ interface Props {
  */
 export const ProfilOptionenSheet = ({ visible, userId, onClose, onNotice, onBlockiert, bereich = 'videos' }: Props) => {
   useFarbthema();
-  const { users: alleNutzer } = useDaten();
+  const { users: alleNutzer, contacts, chats, ichId } = useDaten();
+  const { supabase } = useSupabase();
+  const [sendeblatt, setSendeblatt] = useState(false);
+  const [sendet, setSendet] = useState(false);
+  const sendeSperre = useRef(false);
   const { istStumm, istBlockiert, stummSchalten } = useProfil();
   const [melden, setMelden] = useState(false);
   // Kasten 6.4 (E16-6): das Blatt „<Name> blockieren" ersetzt die Optionen
@@ -55,10 +62,48 @@ export const ProfilOptionenSheet = ({ visible, userId, onClose, onNotice, onBloc
   const name = person?.name ?? 'Person';
 
   const schliessen = () => {
+    setSendeblatt(false);
     setMelden(false);
     setBlockierenOffen(false);
     onClose();
   };
+
+  const senden = async (empfaenger: string) => {
+    if (sendeSperre.current || !supabase || !ichId) return;
+    const chat = chats.find((eintrag) => !eintrag.isGroup && eintrag.userId === empfaenger);
+    if (!chat) return onNotice('Noch kein Chat mit dieser Person');
+    sendeSperre.current = true;
+    setSendet(true);
+    try {
+      await nachrichtSenden(supabase, ichId, chat.id, `Kontakt: ${name}`, { kontaktId: userId });
+      onNotice(`Profil an ${alleNutzer[empfaenger]?.name ?? 'Kontakt'} gesendet`);
+      schliessen();
+    } catch (fehler) {
+      onNotice(fehler instanceof Error && fehler.name === 'VerschluesselnFehler'
+        ? fehler.message : 'Das Profil konnte nicht gesendet werden.');
+    } finally {
+      sendeSperre.current = false;
+      setSendet(false);
+    }
+  };
+
+  if (sendeblatt && visible) {
+    const auswahl = contacts.filter((kontakt) => kontakt.id !== userId && alleNutzer[kontakt.id]);
+    return (
+      <SheetRahmen visible title="Profil senden" onClose={() => {
+        if (!sendeSperre.current) setSendeblatt(false);
+      }}>
+        <ScrollView keyboardShouldPersistTaps="handled">
+          {auswahl.length === 0 && <Text style={styles.zeile}>Du hast noch keinen Kontakt zum Weitergeben.</Text>}
+          {auswahl.map((kontakt) => (
+            <Druck key={kontakt.id} style={styles.zeile} disabled={sendet} onPress={() => void senden(kontakt.id)}>
+              <Text style={styles.label}>{alleNutzer[kontakt.id].name}</Text>
+            </Druck>
+          ))}
+        </ScrollView>
+      </SheetRahmen>
+    );
+  }
 
   if (melden && visible) return <MeldenSheet ziel={{ art: 'user', id: userId }} onClose={schliessen} />;
   if (blockierenOffen && visible)
@@ -73,6 +118,7 @@ export const ProfilOptionenSheet = ({ visible, userId, onClose, onNotice, onBloc
     );
 
   const punkte: { key: string; label: string; icon: IconName; gefahr?: boolean }[] = [
+    ...(Platform.OS === 'web' && person ? [{ key: 'senden', label: 'Profil an einen Kontakt senden', icon: 'send-outline' as IconName }] : []),
     ...(person ? [{ key: 'link', label: 'Link kopieren', icon: 'link-outline' as IconName }] : []),
     {
       key: 'stumm',
@@ -89,7 +135,17 @@ export const ProfilOptionenSheet = ({ visible, userId, onClose, onNotice, onBloc
   ];
 
   const waehlen = (key: string) => {
+    if (key === 'senden') return setSendeblatt(true);
     if (key === 'link' && person) {
+      if (Platform.OS === 'web') {
+        const link = TeilenLinks.profilLink(person.handle);
+        if (!link) return onNotice(TeilenLinks.TEXTE.profilFehlt);
+        void Clipboard.setStringAsync(link).then((kopiert) => {
+          onNotice(kopiert ? TeilenLinks.TEXTE.kopiert : link);
+          schliessen();
+        }).catch(() => onNotice(link));
+        return;
+      }
       // Ohne Zwischenablage-Baustein wenigstens die Adresse zeigen.
       onNotice(TeilenLinks.profilLink(person.handle) || TeilenLinks.TEXTE.profilFehlt);
       return schliessen();

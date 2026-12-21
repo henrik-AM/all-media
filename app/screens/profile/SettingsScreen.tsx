@@ -28,6 +28,7 @@ import { GeraeteSheet } from '../../components/GeraeteSheet';
 import { entsperrenFragen, sperreMoeglich } from '../../components/Bildschirmsperre';
 import { sperreLokalSetzen, useSperreLokal } from '../../lib/sperre';
 import { MeldenSheet } from '../../components/MeldenSheet';
+import { ModerationEintrag } from '../../components/ModerationEintrag';
 import { KontostatusSheet, KontostatusAnsicht } from '../../components/KontostatusSheet';
 import { KontoLoeschenSheet } from '../../components/KontoLoeschenSheet';
 import { DatenexportSheet } from '../../components/DatenexportSheet';
@@ -1313,6 +1314,7 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
               </Druck>
             )}
             <View style={styles.karte}>
+              {section.id === 'hilfe' && <ModerationEintrag />}
               {punkte.map((item, nr) => {
                 const rechts = item.aktion === 'nachrichtenfrist'
                   ? fristAnzeigen(einstellungen)
