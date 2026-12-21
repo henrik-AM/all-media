@@ -28,6 +28,7 @@
  * Oberfläche zeigt in dem Fall die Anmeldung.
  */
 
+const fs = require('node:fs');
 const express = require('express');
 const path = require('path');
 const helmet = require('helmet');
@@ -77,6 +78,11 @@ const QRCode = require('qrcode');
 
 const app = express();
 const bunnyKonfig = require('./bunny').konfigurationAus();
+const expoWeb = process.env.ALL_MEDIA_EXPO_WEB === '1';
+const expoDist = path.resolve(__dirname, '../../app/dist');
+const expoIndex = path.join(expoDist, 'index.html');
+if (expoWeb && !fs.existsSync(expoIndex)) throw new Error('Expo-Web-Bundle fehlt: scripts/build-website-expo.sh ausführen.');
+const publicDir = path.resolve(__dirname, '../public');
 const bunnyQuellen = require('./medien').mitBunny() && bunnyKonfig.ok ? [bunnyKonfig.auslieferung] : [];
 
 /*
@@ -108,57 +114,56 @@ const bunnyQuellen = require('./medien').mitBunny() && bunnyKonfig.ok ? [bunnyKo
  * Medien. `frameAncestors: none` verbietet das Einbetten.
  */
 app.disable('x-powered-by');
+const direktiven = {
+  defaultSrc: ["'self'"],
+  /*
+   * Keine fremde Quelle mehr fuer Code, Stil und Schrift.
+   *
+   * jsdelivr stand hier bis zum 04.09.2026 fuer supabase-js, cdnjs
+   * (Leaflet) und Google Fonts (Inter) bis zum 22.10.2026. Alles liegt
+   * jetzt unter public/lib/ und wird von uns selbst ausgeliefert: kein
+   * Dritter steuert Code bei, und kein Seitenaufruf schickt die
+   * IP-Adresse ohne Einwilligung an Google oder Cloudflare (TDDDG § 25).
+   * Die Richtlinie verbietet es, hier wieder fremde Quellen einzutragen
+   * (test:recht prueft das).
+   */
+  scriptSrc: ["'self'"],
+  styleSrc: ["'self'", "'unsafe-inline'"],
+  fontSrc: ["'self'", 'data:'],
+  // Kartenkacheln: OpenStreetMap und die Satellitenansicht (public/app.js).
+  // Die drei Kartenansichten der Friend-Map: Standard (OpenStreetMap),
+  // Satellit (ArcGIS) und Gelaende (OpenTopoMap). OpenTopoMap fehlte
+  // hier bis zum 09.09.2026 — die Ansicht liess sich waehlen, blieb
+  // aber leer, weil jede Kachel an der Richtlinie scheiterte.
+  imgSrc: ["'self'", 'data:', 'blob:', supabaseUrl, ...bunnyQuellen,
+    'https://*.tile.openstreetmap.org', 'https://server.arcgisonline.com',
+    'https://*.tile.opentopomap.org'],
+  mediaSrc: ["'self'", 'data:', 'blob:', supabaseUrl, ...bunnyQuellen],
+  /*
+   * `api.pwnedpasswords.com` kam am 13.09.2026 dazu: dort fragt
+   * `gemeinsam/passwort.js` nach, ob ein gewähltes Passwort in einem
+   * bekannten Datenleck steht. Verschickt werden nur die ersten fünf
+   * Zeichen des SHA-1-Werts, nie das Passwort — die Begründung steht in
+   * der Datei.
+   *
+   * `nominatim.openstreetmap.org` kam am 25.10.2026 dazu: Die Ortssuche
+   * beim Standort senden (gemeinsam/ortsuche.js, Kasten 28/6.5) fragt
+   * dort direkt aus dem Browser. Ohne den Eintrag blockte die CSP jede
+   * Suche („Die Ortssuche antwortet gerade nicht"); der Prüflauf fing
+   * die Anfrage mit page.route ab und lief ohne Supabase nie. Die
+   * Datenschutzerklärung nennt die Ortssuche (gemeinsam/rechtstexte.js);
+   * test:recht gleicht jede Quelle hier mit ihr ab.
+   */
+  connectSrc: ["'self'", supabaseUrl, supabaseUrl.replace(/^http(s?):\/\//, 'ws$1://'),
+    'https://api.pwnedpasswords.com', 'https://nominatim.openstreetmap.org'],
+  frameAncestors: ["'none'"],
+  objectSrc: ["'none'"],
+  baseUri: ["'self'"],
+  formAction: ["'self'"],
+};
 app.use(
   helmet({
-    contentSecurityPolicy: {
-      directives: {
-        defaultSrc: ["'self'"],
-        /*
-         * Keine fremde Quelle mehr fuer Code, Stil und Schrift.
-         *
-         * jsdelivr stand hier bis zum 04.09.2026 fuer supabase-js, cdnjs
-         * (Leaflet) und Google Fonts (Inter) bis zum 22.10.2026. Alles liegt
-         * jetzt unter public/lib/ und wird von uns selbst ausgeliefert: kein
-         * Dritter steuert Code bei, und kein Seitenaufruf schickt die
-         * IP-Adresse ohne Einwilligung an Google oder Cloudflare (TDDDG § 25).
-         * Die Richtlinie verbietet es, hier wieder fremde Quellen einzutragen
-         * (test:recht prueft das).
-         */
-        scriptSrc: ["'self'"],
-        styleSrc: ["'self'", "'unsafe-inline'"],
-        fontSrc: ["'self'", 'data:'],
-        // Kartenkacheln: OpenStreetMap und die Satellitenansicht (public/app.js).
-        // Die drei Kartenansichten der Friend-Map: Standard (OpenStreetMap),
-        // Satellit (ArcGIS) und Gelaende (OpenTopoMap). OpenTopoMap fehlte
-        // hier bis zum 09.09.2026 — die Ansicht liess sich waehlen, blieb
-        // aber leer, weil jede Kachel an der Richtlinie scheiterte.
-        imgSrc: ["'self'", 'data:', 'blob:', supabaseUrl, ...bunnyQuellen,
-          'https://*.tile.openstreetmap.org', 'https://server.arcgisonline.com',
-          'https://*.tile.opentopomap.org'],
-        mediaSrc: ["'self'", 'data:', 'blob:', supabaseUrl, ...bunnyQuellen],
-        /*
-         * `api.pwnedpasswords.com` kam am 13.09.2026 dazu: dort fragt
-         * `gemeinsam/passwort.js` nach, ob ein gewähltes Passwort in einem
-         * bekannten Datenleck steht. Verschickt werden nur die ersten fünf
-         * Zeichen des SHA-1-Werts, nie das Passwort — die Begründung steht in
-         * der Datei.
-         *
-         * `nominatim.openstreetmap.org` kam am 25.10.2026 dazu: Die Ortssuche
-         * beim Standort senden (gemeinsam/ortsuche.js, Kasten 28/6.5) fragt
-         * dort direkt aus dem Browser. Ohne den Eintrag blockte die CSP jede
-         * Suche („Die Ortssuche antwortet gerade nicht"); der Prüflauf fing
-         * die Anfrage mit page.route ab und lief ohne Supabase nie. Die
-         * Datenschutzerklärung nennt die Ortssuche (gemeinsam/rechtstexte.js);
-         * test:recht gleicht jede Quelle hier mit ihr ab.
-         */
-        connectSrc: ["'self'", supabaseUrl, supabaseUrl.replace(/^http(s?):\/\//, 'ws$1://'),
-          'https://api.pwnedpasswords.com', 'https://nominatim.openstreetmap.org'],
-        frameAncestors: ["'none'"],
-        objectSrc: ["'none'"],
-        baseUri: ["'self'"],
-        formAction: ["'self'"],
-      },
-    },
+    contentSecurityPolicy: { directives: direktiven },
     // Render terminiert TLS davor; ein Jahr HSTS ist dort der Normalfall.
     hsts: { maxAge: 31536000, includeSubDomains: true },
     // Bilder und Medien aus dem Supabase-Speicher liegen auf einer anderen
@@ -168,14 +173,56 @@ app.use(
   })
 );
 
-app.use(express.json({ limit: '2mb' }));
-app.use(express.static(path.join(__dirname, '..', 'public')));
-
-// Vor künftigen /<handle>-Sammelrouten: Recovery für Website UND App.
-app.get('/reset-password', (_req, res) => {
-  res.set('Cache-Control', 'no-store');
-  res.sendFile(path.join(__dirname, '..', 'public', 'reset-password.html'));
+const vertraulicheAnfrage = (req) => req.headers.authorization !== undefined || req.headers.cookie !== undefined;
+app.use((req, res, next) => {
+  if (vertraulicheAnfrage(req) || /^\/api(?:\/|$)/i.test(req.path)) {
+    res.set('Cache-Control', 'no-store');
+  }
+  next();
 });
+app.use(express.json({ limit: '2mb' }));
+
+// Beide Recovery-Adressen bleiben vom normalen Anmeldefach getrennt.
+app.get(['/reset-password', '/reset-password.html'], (_req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.sendFile(path.join(publicDir, 'reset-password.html'));
+});
+
+const expoCsp = helmet.contentSecurityPolicy({ directives: {
+  ...direktiven,
+  scriptSrc: [...direktiven.scriptSrc, 'https://challenges.cloudflare.com'],
+  frameSrc: ["'self'", 'https://challenges.cloudflare.com'],
+  connectSrc: [...direktiven.connectSrc, ...bunnyQuellen, 'https://medien.all-media.app', 'blob:', 'data:'],
+  imgSrc: [...direktiven.imgSrc, 'https://medien.all-media.app'],
+  mediaSrc: [...direktiven.mediaSrc, 'https://medien.all-media.app'],
+} });
+
+function expoSeite(req, res, next) {
+  expoCsp(req, res, () => {
+    res.set('Cache-Control', !vertraulicheAnfrage(req) && req.originalUrl === '/'
+      ? 'public, max-age=0, s-maxage=300' : 'no-store');
+    res.sendFile(expoIndex, { cacheControl: false }, (error) => { if (error) next(error); });
+  });
+}
+
+if (expoWeb) {
+  app.get(['/', '/index.html'], expoSeite);
+  app.get('/favicon.ico', (_req, res) => res.sendFile(path.join(expoDist, 'favicon.ico')));
+  app.use('/_expo/static', express.static(path.join(expoDist, '_expo/static'), {
+    index: false, redirect: false, cacheControl: false,
+    setHeaders(res, datei) {
+      if (!vertraulicheAnfrage(res.req)) {
+        res.setHeader('Cache-Control', /-[a-f0-9]{32}\.js$/.test(datei)
+          ? 'public, max-age=31536000, immutable' : 'public, max-age=300');
+      }
+    },
+  }));
+  app.use('/assets', express.static(path.join(expoDist, 'assets'), {
+    index: false, redirect: false, maxAge: 300 * 1000,
+  }));
+}
+app.use(express.static(publicDir));
+
 
 /*
  * `gemeinsam/` liegt eine Ebene ueber `web/` und faellt deshalb nicht unter
@@ -284,11 +331,6 @@ app.use(
  * Dateien liefert keine dieser Routen aus, es geht also keine Bandbreite
  * verloren.
  */
-app.use('/api', (_req, res, next) => {
-  res.setHeader('Cache-Control', 'no-store');
-  next();
-});
-
 /*
  * Anmeldung.
  *
@@ -4465,7 +4507,8 @@ require("./instants").einhaengen(app,route);
 // Keine Datenbankabfrage, kein Existenzsignal; identische Datei für jedes Ziel.
 app.use((req, res, next) => {
   if (!['GET', 'HEAD'].includes(req.method) || !TeilenLinks.zielAus(req.path)) return next();
-  res.sendFile(path.join(__dirname, '..', 'public', 'index.html'));
+  if (expoWeb) return expoSeite(req, res, next);
+  res.sendFile(path.join(publicDir, 'index.html'));
 });
 
 // eslint-disable-next-line no-unused-vars

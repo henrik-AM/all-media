@@ -9,9 +9,14 @@ services:
     name: all-media-website
     runtime: node
     plan: free
-    buildCommand: npm install
-    startCommand: npm start
+    buildCommand: bash scripts/build-website-expo.sh
+    startCommand: npm --prefix web start
     envVars:
+      # Den Schalter erst in Paket E im Dashboard aktivieren.
+      - key: ALL_MEDIA_EXPO_WEB
+        value: "0"
+      - key: TURNSTILE_SITE_KEY
+        sync: false
       - key: NODE_ENV
         value: production
       - key: PORT
