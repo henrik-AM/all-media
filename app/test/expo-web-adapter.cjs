@@ -121,5 +121,30 @@ async function chatOeffnen(seite, name) {
 /** Welches Konto ist aktiv? Aus der gespeicherten Sitzung, nicht aus der Anzeige. */
 const aktivesKonto = (seite) => seite.evaluate(() => JSON.parse(localStorage.getItem('all-media-sitzung') || 'null')?.user?.id ?? null);
 
-module.exports = { BASIS, SUPABASE, WURZEL, BILD, KONTO, GROESSEN, starten, schliessen, bilder, beenden, fenster, id, idBeginn, text,
+const sql = async (s) => { const r = await require('./_aufraeumen').frage(s); if (!Array.isArray(r)) throw new Error('SQL: ' + JSON.stringify(r).slice(0, 200)); return r; };
+let gut = 0, alle = 0;
+const pruefe = (name, wahr, zusatz = '') => { alle++; if (wahr) gut++; console.log(`  ${wahr ? 'OK  ' : 'FEHL'} ${name}${!wahr && zusatz ? '  — ' + zusatz : ''}`); };
+const warteAuf = async (f, ms = 12000) => { const ende = Date.now() + ms; for (;;) { const w = await f(); if (w || Date.now() > ende) return w; await new Promise((r) => setTimeout(r, 150)); } };
+
+/** Fährt die Gruppen je Fenstergröße. Eine Gruppe liefert ihren Browserkontext zurück. */
+async function laufen(gruppen) {
+  try {
+    const wahl = (process.env.NUR || Object.keys(gruppen).join(',')).split(',');
+    const fehlt = wahl.filter((n) => !gruppen[n]); if (fehlt.length) throw new Error('Unbekannte Gruppe: ' + fehlt);
+    await starten();
+    for (const g of (process.env.GROESSE || 'handy,desktop').split(',')) for (const n of wahl) {
+      console.log(`\n${n} · ${g}`); const start = Date.now();
+      try {
+        const ctx = await gruppen[n](g);
+        pruefe('Keine ungefangenen Fehler und keine CSP-Sperren', !ctx.protokoll.fehler.length && !ctx.protokoll.csp.length, [...ctx.protokoll.fehler, ...ctx.protokoll.csp].slice(0, 3).join(' | ').slice(0, 500));
+      } catch (e) { pruefe(`${n} läuft durch`, false, String(e.message).split('\n').slice(0, 4).join(' ')); await bilder(`${n}-${g}`); }
+      finally { await schliessen(); }
+      console.log(`  (${((Date.now() - start) / 1000).toFixed(1)} s)`);
+    }
+    console.log(`\n  ${gut} von ${alle} Prüfungen bestanden`); process.exitCode = alle && gut === alle ? 0 : 1;
+  } catch (e) { console.error('ABBRUCH', e.message); process.exitCode = 2; }
+  await beenden(); setTimeout(() => process.exit(), 500).unref();
+}
+
+module.exports = { BASIS, SUPABASE, WURZEL, BILD, KONTO, GROESSEN, sql, pruefe, warteAuf, laufen, beenden, fenster, id, idBeginn, text,
   angemeldet, anmelden, bereich, chatOeffnen, aktivesKonto };

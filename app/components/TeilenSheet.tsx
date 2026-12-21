@@ -199,6 +199,7 @@ export const TeilenSheet = ({ ziel, contacts, titel, bereichFuer, onClose, onSen
         return (
           <Druck
             key={c.id}
+            testID={`teilen-community-${c.id}`}
             style={[styles.kachel, fertig && styles.kachelFertig]}
             disabled={fertig}
             accessibilityLabel={`Community ${c.name}`}
@@ -271,6 +272,7 @@ export const TeilenSheet = ({ ziel, contacts, titel, bereichFuer, onClose, onSen
         return (
           <Druck
             key={id}
+            testID={`teilen-person-${id}`}
             style={[styles.kachel, (fertig || sperre) && styles.kachelFertig]}
             disabled={fertig || !!sperre}
             accessibilityLabel={person.name}
@@ -341,6 +343,7 @@ export const TeilenSheet = ({ ziel, contacts, titel, bereichFuer, onClose, onSen
             disabled={(!gewaehlt.length && !gewaehltC.length) || sendet}
             onPress={senden}
             accessibilityLabel="Senden"
+            testID="teilen-senden"
           >
             <Text style={styles.knopfText}>
               {sendet ? 'Wird gesendet …' : Teilen.knopf(gewaehlt.length, gewaehltC.length)}

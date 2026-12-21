@@ -77,6 +77,7 @@ export const CommunitiesScreen = ({ onOpenCommunity, onNotice, onCreateChannel, 
     <Druck
       style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
       onPress={() => open(item)}
+      testID={`community-${item.id}`}
     >
       {/*
         Frueher eine Flaeche in einer von acht Farben - als einzige Stelle der
@@ -110,6 +111,7 @@ export const CommunitiesScreen = ({ onOpenCommunity, onNotice, onCreateChannel, 
         <Druck
           style={[styles.join, item.joined && styles.joinActive]}
           onPress={() => toggleJoin(item)}
+          testID={`community-beitritt-${item.id}`}
         >
           <Text style={[styles.joinText, item.joined && styles.joinTextActive]}>
             {item.joined ? 'Gefolgt' : 'Beitreten'}
@@ -129,7 +131,7 @@ export const CommunitiesScreen = ({ onOpenCommunity, onNotice, onCreateChannel, 
         />
         {onCreateChannel && (
           <>
-            <Druck style={styles.plusButton} onPress={onCreateChannel} hitSlop={8}>
+            <Druck testID="community-neu" style={styles.plusButton} onPress={onCreateChannel} hitSlop={8}>
               <Ionicons name="add-outline" size={24} color={colors.text} />
             </Druck>
             <Druck style={styles.moreButton} onPress={() => {}} hitSlop={8}>

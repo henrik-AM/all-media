@@ -1427,6 +1427,7 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
                 return (
                   <Druck
                     key={`${section.id}-${item.label}`}
+                  testID={`einstellung-${section.id}-${item.toggle ?? item.label}`}
                     style={({ pressed }) => [styles.item, pressed && styles.itemGedrueckt]}
                     onPress={() => {
                       if (item.toggle) return umlegen(!schalterAn);

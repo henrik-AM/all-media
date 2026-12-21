@@ -108,7 +108,7 @@ async function pruefe(name, fn) {
       require: (id) => (Object.hasOwn(importe, id) ? importe[id] : attrappe()),
     });
   }
-  const konto = bremsen.find((b) => b.keyGenerator);
+  const konto = bremsen.find((b) => b.skip); // auch die Anschluss-Bremse hat einen keyGenerator (Paket E)
   await pruefe('zweite Bremse vorhanden, 300 je Minute wie je Anschluss', () => {
     assert.equal(bremsen.length, 2);
     assert.ok(konto);

@@ -9,12 +9,7 @@ const fs = require('node:fs/promises');
 const { randomUUID, createHash } = require('node:crypto');
 const A = require('./expo-web-adapter.cjs');
 const { id, idBeginn, text, KONTO, BASIS, SUPABASE } = A;
-const { frage } = require('./_aufraeumen');
-const sql = async (s) => { const r = await frage(s); assert.ok(Array.isArray(r), 'SQL: ' + JSON.stringify(r).slice(0, 200)); return r; };
-
-let gut = 0, alle = 0;
-const pruefe = (name, wahr, zusatz = '') => { alle++; if (wahr) gut++; console.log(`  ${wahr ? 'OK  ' : 'FEHL'} ${name}${!wahr && zusatz ? '  — ' + zusatz : ''}`); };
-const warteAuf = async (f, ms = 12000) => { const ende = Date.now() + ms; for (;;) { const w = await f(); if (w || Date.now() > ende) return w; await new Promise((r) => setTimeout(r, 150)); } };
+const { sql, pruefe, warteAuf } = A;
 const pfadUndSuche = (s) => { const u = new URL(s.url()); return u.pathname + u.search; };
 
 /** Bildbeitrag eines Demoprofils, den jedes Konto lesen darf. */
@@ -197,18 +192,4 @@ const GRUPPEN = {
   },
 };
 
-(async () => {
-  const wahl = (process.env.NUR || Object.keys(GRUPPEN).join(',')).split(','); const groessen = (process.env.GROESSE || 'handy,desktop').split(',');
-  await A.starten();
-  for (const g of groessen) for (const n of wahl) {
-    console.log(`\n${n} · ${g}`); const start = Date.now();
-    try {
-      const ctx = await GRUPPEN[n](g);
-      pruefe('Keine ungefangenen Fehler und keine CSP-Sperren', !ctx.protokoll.fehler.length && !ctx.protokoll.csp.length, [...ctx.protokoll.fehler, ...ctx.protokoll.csp].slice(0, 3).join(' | ').slice(0, 500));
-      await ctx.close();
-    } catch (e) { pruefe(`${n} läuft durch`, false, String(e.message).split('\n').slice(0, 4).join(' ')); await A.bilder(`${n}-${g}`); }
-    finally { await A.schliessen(); }
-    console.log(`  (${((Date.now() - start) / 1000).toFixed(1)} s)`);
-  }
-  console.log(`\n  ${gut} von ${alle} Prüfungen bestanden`); process.exitCode = gut === alle ? 0 : 1;
-})().catch((e) => { console.error('ABBRUCH', e.message); process.exitCode = 2; }).finally(async () => { await A.beenden(); setTimeout(() => process.exit(), 500).unref(); });
+A.laufen(GRUPPEN);

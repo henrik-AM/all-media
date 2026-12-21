@@ -92,6 +92,7 @@ export const LandscapeVideosScreen = ({ onOpenClip, onNotice }: Props) => {
             const art = item.art ?? 'standard';
             return (
               <Druck
+                testID={`clip-${item.id}`}
                 style={styles.clip}
                 onPress={() => onOpenClip(item.id)}
               >

@@ -347,7 +347,7 @@ export const StoryViewerScreen = ({
       </View>
 
       <View style={styles.head}>
-        <Druck onPress={onClose} hitSlop={10}>
+        <Druck testID="story-schliessen" onPress={onClose} hitSlop={10}>
           <Ionicons name="arrow-back" size={24} color={colors.white} />
         </Druck>
         <Avatar id={current.userId} name={person?.name ?? current.name} size={sizes.avatarSm} />
@@ -436,11 +436,13 @@ export const StoryViewerScreen = ({
         {current.caption ? <Text style={styles.caption}>{current.caption}</Text> : null}
         <Druck
           accessibilityLabel="Vorherige Story"
+          testID="story-zurueck"
           style={[styles.zone, styles.zoneLeft]}
           onPress={() => go(-1)}
         />
         <Druck
           accessibilityLabel="Nächste Story"
+          testID="story-weiter"
           style={[styles.zone, styles.zoneRight]}
           onPress={() => go(1)}
         />
@@ -510,6 +512,7 @@ export const StoryViewerScreen = ({
           value={reply}
           onChangeText={setReply}
           placeholder="Antworten"
+          testID="story-antwort"
           placeholderTextColor="rgba(255,255,255,0.6)"
           onFocus={() => setPaused(true)}
           onBlur={() => setPaused(reply.trim().length > 0)}
@@ -525,6 +528,7 @@ export const StoryViewerScreen = ({
           disabled={!reply.trim()}
           hitSlop={8}
           accessibilityLabel="Antwort senden"
+          testID="story-antwort-senden"
         >
           <Ionicons name="send" size={17} color="#fff" />
         </Druck>

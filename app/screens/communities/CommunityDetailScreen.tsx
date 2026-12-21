@@ -165,7 +165,7 @@ export const CommunityDetailScreen = ({
           )}
           {/* Der Pfeil liegt auf dem Bild, nicht darueber - so steht er im
               Frame. Der dunkle Kreis haelt ihn auf hellen Motiven lesbar. */}
-          <Druck style={styles.zurueck} onPress={onBack} accessibilityLabel="Zurück" hitSlop={8}>
+          <Druck testID="community-zurueck" style={styles.zurueck} onPress={onBack} accessibilityLabel="Zurück" hitSlop={8}>
             <Ionicons name="arrow-back" size={20} color="#FFFFFF" />
           </Druck>
         </View>
@@ -182,6 +182,7 @@ export const CommunityDetailScreen = ({
             onPress={() => setMitgliederOffen(true)}
             accessibilityRole="button"
             accessibilityLabel="Mitglieder anzeigen"
+            testID="community-mitglieder"
           >
             <View style={styles.nameZeile}>
               <Text style={styles.name} numberOfLines={1}>
@@ -219,7 +220,7 @@ export const CommunityDetailScreen = ({
             </Druck>
           )}
 
-          <Druck style={styles.mehr} onPress={einstellungenOeffnen} accessibilityLabel="Mehr" hitSlop={8}>
+          <Druck testID="community-mehr" style={styles.mehr} onPress={einstellungenOeffnen} accessibilityLabel="Mehr" hitSlop={8}>
             <Ionicons name="ellipsis-horizontal" size={20} color={colors.text3} />
           </Druck>
         </View>
@@ -247,7 +248,7 @@ export const CommunityDetailScreen = ({
 
         {/* Neue Unterthemen nur in beigetretenen Communitys (Handbuch; Regel „Kanal anlegen"). */}
         {(community.joined || community.eigen) && (
-          <Druck style={styles.neu} onPress={onNeuesUnterthema}>
+          <Druck testID="unterthema-neu" style={styles.neu} onPress={onNeuesUnterthema}>
             <LinearGradient
               colors={markenVerlauf()}
               start={{ x: 0, y: 0 }}
@@ -264,6 +265,7 @@ export const CommunityDetailScreen = ({
           {unterthemen.map((ut) => (
             <Druck
               key={ut.id}
+              testID={`unterthema-${ut.id}`}
               style={({ pressed }) => [styles.thema, pressed && styles.themaPressed]}
               onPress={() => onOpenUnterthema(ut)}
             >

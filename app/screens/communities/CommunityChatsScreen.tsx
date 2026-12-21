@@ -86,6 +86,7 @@ export const CommunityChatsScreen = ({ onOpenChat, onNewChat, onChatOptionen }: 
     const unread = item.unreadCount > 0;
     return (
       <Druck
+        testID={`chat-${item.id}`}
         style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
         onPress={() => onOpenChat(item)}
         onLongPress={

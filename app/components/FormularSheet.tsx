@@ -126,7 +126,7 @@ export const FormularSheet = ({ visible, title, felder, knopf = 'Fertig', vorbel
       title={title}
       onClose={() => { if (!sperre.current) onClose(); }}
       fuss={
-        <Druck style={styles.knopf} disabled={speichert} onPress={absenden}>
+        <Druck testID="formular-absenden" style={styles.knopf} disabled={speichert} onPress={absenden}>
           <Text style={styles.knopfText}>{speichert ? 'Wird gespeichert …' : knopf}</Text>
         </Druck>
       }
@@ -189,6 +189,7 @@ export const FormularSheet = ({ visible, title, felder, knopf = 'Fertig', vorbel
                 listeUnten
                 style={[styles.eingabe, f.typ === 'mehrzeilig' && styles.mehrzeilig]}
                 value={werte[f.key] ?? ''}
+                testID={`formular-${f.key}`}
                 onChangeText={(t) => {
                   setWerte((prev) => ({ ...prev, [f.key]: t }));
                   setFehler(null);
@@ -205,6 +206,7 @@ export const FormularSheet = ({ visible, title, felder, knopf = 'Fertig', vorbel
               <TextInput
                 style={[styles.eingabe, f.typ === 'mehrzeilig' && styles.mehrzeilig]}
                 value={werte[f.key] ?? ''}
+                testID={`formular-${f.key}`}
                 onChangeText={(t) => {
                   setWerte((prev) => ({ ...prev, [f.key]: t }));
                   setFehler(null);
@@ -227,7 +229,7 @@ export const FormularSheet = ({ visible, title, felder, knopf = 'Fertig', vorbel
           ))}
         {unten}
         {!!fehler && (
-          <Text style={styles.fehler} accessibilityRole="alert">
+          <Text testID="formular-fehler" style={styles.fehler} accessibilityRole="alert">
             {fehler}
           </Text>
         )}

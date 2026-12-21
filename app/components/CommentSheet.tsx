@@ -286,7 +286,7 @@ export const CommentSheet = ({ targetId, onClose, onCountChange, springeZu }: Pr
           dort sucht sie niemand. Jetzt steht sie unter dem Herz, also direkt
           unter dem Knopf, der sie veraendert.
         */}
-        <Druck style={styles.likeSpalte} onPress={() => toggleLike(item)} hitSlop={8}>
+        <Druck testID={`kommentar-like-${item.id}`} style={styles.likeSpalte} onPress={() => toggleLike(item)} hitSlop={8}>
           <Ionicons
             name={item.liked ? 'heart' : 'heart-outline'}
             size={17}
@@ -404,6 +404,7 @@ export const CommentSheet = ({ targetId, onClose, onCountChange, springeZu }: Pr
             {/* Kasten 25.1: @ schlägt Personen vor. */}
             <MarkierungsEingabe
               ref={feldRef}
+              testID="kommentar-eingabe"
               style={styles.input}
               value={draft}
               onChangeText={(t) => {
@@ -420,6 +421,7 @@ export const CommentSheet = ({ targetId, onClose, onCountChange, springeZu }: Pr
             onPress={send}
             disabled={!draft.trim()}
             accessibilityLabel="Senden"
+            testID="kommentar-senden"
           >
             <Ionicons name="send" size={17} color={colors.white} />
           </Druck>

@@ -174,6 +174,7 @@ export const AnhangSheet = ({
           {PUNKTE.filter((p) => !ohne.includes(p.key) && (p.key !== 'liveStandort' || onLiveStandort)).map((p) => (
             <Druck
               key={p.key}
+              testID={`anhang-${p.key}`}
               style={({ pressed }) => [styles.kachel, pressed && styles.kachelGedrueckt]}
               accessibilityRole="button"
               accessibilityLabel={p.label}
@@ -232,6 +233,7 @@ export const AnhangSheet = ({
               return (
                 <Druck
                   key={c.id}
+                  testID={`anhang-kontakt-${c.id}`}
                   style={({ pressed }) => [styles.zeile, pressed && styles.gedrueckt]}
                   onPress={() => {
                     onAnhang({

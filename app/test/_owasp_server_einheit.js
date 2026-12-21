@@ -20,7 +20,7 @@ express.json = express.raw = express.static = () => (_req, _res, next) => next?.
 const neutraleMeldung = 'Das hat nicht geklappt. Bitte versuch es noch einmal.';
 const importe = {
   express, path,
-  helmet: () => (_req, _res, next) => next?.(),
+  helmet: Object.assign(() => (_req, _res, next) => next?.(), { contentSecurityPolicy: () => (_req, _res, next) => next?.() }),
   'express-rate-limit': (optionen) => { bremsen.push(optionen); return (_req, _res, next) => next?.(); },
   './supabase-api': {},
   './sync-handlers': { fuerMenschen: () => neutraleMeldung },
