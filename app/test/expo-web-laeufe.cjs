@@ -155,7 +155,7 @@ const GRUPPEN = {
   },
   async nachricht(g) {
     const [ctx, s] = await start(g, 'messenger', 'chats'); const wort = 'Paket-E ' + randomUUID().slice(0, 8);
-    pruefe('Chatliste hat Einträge', await idBeginn(s, 'chat-').count() > 3);
+    pruefe('Chatliste hat Einträge', await warteAuf(async () => await idBeginn(s, 'chat-').count() > 3));
     await A.chatOeffnen(s, ANNA); await id(s, 'chat-eingabe').fill(wort); await id(s, 'chat-senden').click();
     try {
       await text(s, wort, false).waitFor(); pruefe('Nachricht erscheint im Verlauf', true);
