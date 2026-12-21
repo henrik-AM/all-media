@@ -449,6 +449,14 @@
     }
   },
 
+  "functions": {
+    "medien-unterschreiben": {
+      // Die Funktion prüft das Token über Supabase Auth und anschließend
+      // die Sitzung und Rechte im Nutzerkontext, auch für neue JWT-Schlüssel.
+      "verify_jwt": false
+    }
+  },
+
   "edge_runtime": {
     "enabled": true,
     // Supported request policies: `oneshot`, `per_worker`.

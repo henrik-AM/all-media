@@ -17,11 +17,14 @@
  */
 
 import { WEBSITE } from '../../gemeinsam/erstellen';
+import { Platform } from 'react-native';
 import { SupabaseClient } from '@supabase/supabase-js';
 
-// Upload und Unterschriften verwenden denselben Server wie die Website.
+// Die ausgelieferte Web-App lädt auf derselben Herkunft hoch und signiert reguläre Medien an der Edge.
+const WEBSITE_EXPO = Platform.OS === 'web' && process.env.EXPO_PUBLIC_WEBSITE_PAKET_D === '1';
 export const medienServerAktiv = () => true;
 export function medienServerBasis() {
+  if (WEBSITE_EXPO) return location.origin;
   const server=((typeof process!=='undefined'?process.env.EXPO_PUBLIC_WEB_URL:undefined) || WEBSITE).replace(/\/$/,'');
   if(!/^https:\/\//.test(server) && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(server))throw new Error('Ungültiger Medienserver');
   return server;
@@ -29,6 +32,16 @@ export function medienServerBasis() {
 export async function medienAnfrage(client:SupabaseClient,pfad:string,body:unknown) {
   const {data}=await client.auth.getSession();const token=data.session?.access_token;
   if(!token)throw new Error('Bitte erneut anmelden.');
+  if (WEBSITE_EXPO && pfad === '/api/medien/unterschreiben') {
+    const { data: wert, error } = await client.functions.invoke('medien-unterschreiben', {
+      body: body as Record<string, unknown>, headers: { Authorization: `Bearer ${token}` },
+    });
+    if ((await client.auth.getSession()).data.session?.access_token !== token) {
+      throw new Error('Das Konto wurde gewechselt. Bitte erneut versuchen.');
+    }
+    if (error || !wert?.ok) throw new Error('Medien konnten nicht unterschrieben werden.');
+    return wert;
+  }
   const r=await fetch(medienServerBasis()+pfad,{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${token}`},body:JSON.stringify(body),redirect:'error'});
   const wert=await r.json();
   if((await client.auth.getSession()).data.session?.access_token!==token)throw new Error('Das Konto wurde gewechselt. Bitte erneut versuchen.');
@@ -249,8 +262,7 @@ export async function signiereEine(
   const speicher = await speicherFuer(client);
   if (!speicher) return null;
   if (pfad.startsWith('instants/')) {
-    const server = (process.env.EXPO_PUBLIC_WEB_URL || WEBSITE).replace(/\/$/, '');
-    if (!/^https:\/\//.test(server) && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(server)) throw new Error('Ungültiger Instants-Server');
+    const server = medienServerBasis();
     const r = await fetch(`${server}/api/instants/signatur`, {
       method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${speicher.token}` },
       body: JSON.stringify({ pfad }), redirect: 'error',
