@@ -176,16 +176,28 @@ for (const d of dateien) {
 }
 pruefe(`keine unbekannte Adresse im Code (${dateien.length} Dateien)`, fremd.size === 0 && dateien.length > 100, [...fremd].slice(0, 5).join('; '));
 const csp = (() => {
-  const anfang = server.indexOf('directives: {');
-  const s = server.slice(anfang, server.indexOf('frameAncestors:', anfang));
-  const quelle = (name) => ((s.match(new RegExp(name + ':\\s*\\[([^\\]]*)\\]')) || [])[1] || '');
-  return { quelle, hosts: [...s.matchAll(/'https:\/\/([^'/]+)'/g)].map((m) => m[1]) };
+  const anfang = server.indexOf('const direktiven = {');
+  const standard = server.slice(anfang, server.indexOf('frameAncestors:', anfang));
+  const expoAnfang = server.indexOf('const expoCsp =');
+  const expo = server.slice(expoAnfang, server.indexOf('function expoSeite', expoAnfang));
+  const quelle = (text, name) => ((text.match(new RegExp(name + ':\\s*\\[([^\\]]*)\\]')) || [])[1] || '');
+  const hosts = (text) => [...text.matchAll(/'https:\/\/([^'/]+)'/g)].map((m) => m[1]);
+  return { quelle, standard, expo, hosts };
 })();
-pruefe('CSP: Skripte, Stile, Schriften nur vom eigenen Server',
-  !/https?:/.test(csp.quelle('scriptSrc') + csp.quelle('styleSrc') + csp.quelle('fontSrc')),
-  csp.quelle('scriptSrc') + ' | ' + csp.quelle('fontSrc'));
+pruefe('CSP: Legacy-Skripte, Stile, Schriften nur vom eigenen Server',
+  ['scriptSrc', 'styleSrc', 'fontSrc'].every((name) => {
+    const quelle = csp.quelle(csp.standard, name);
+    return quelle.includes("'self'") && !/https?:/.test(quelle);
+  }));
+pruefe('CSP: Expo erlaubt zusätzlich nur Turnstile-Skripte und -Frames',
+  ['scriptSrc', 'frameSrc'].every((name) => {
+    const quelle = csp.quelle(csp.expo, name);
+    return csp.hosts(quelle).join() === 'challenges.cloudflare.com'
+      && !/(unsafe-inline|unsafe-eval)/.test(quelle);
+  }) && !csp.quelle(csp.expo, 'styleSrc') && !csp.quelle(csp.expo, 'fontSrc'));
+const cspHosts = csp.hosts(csp.standard + csp.expo);
 pruefe('CSP: jede fremde Quelle steht in der Datenschutz-Liste',
-  csp.hosts.length >= 5 && csp.hosts.every(bekannt), csp.hosts.filter((h) => !bekannt(h)).join(', ') || `${csp.hosts.length} Quellen`);
+  cspHosts.length >= 5 && cspHosts.every(bekannt), cspHosts.filter((h) => !bekannt(h)).join(', ') || `${cspHosts.length} Quellen`);
 /*
  * Chatkontrolle (Richtlinie 6.1, Recht/All-Media-EU-Chatkontrolle.md):
  * All Media scannt keine Inhalte — weder auf dem Gerät noch auf dem Server.
