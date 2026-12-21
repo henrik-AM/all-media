@@ -33,6 +33,7 @@ const express = require('express');
 const path = require('path');
 const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
+const { anschlussAdresse } = require('./anschluss');
 const supabaseApi = require('./supabase-api');
 // Kasten 1.3: Grenzen und Link-Regel der Seite „Profil bearbeiten“ — gemeinsam mit der App.
 const Profilfelder = require('../../gemeinsam/profilfelder');
@@ -296,6 +297,7 @@ app.use(
   '/api',
   rateLimit({
     windowMs: 60 * 1000,
+    keyGenerator: (req) => rateLimit.ipKeyGenerator(anschlussAdresse(req)),
     // API_BREMSE_MAX nur für Prüfläufe gegen die lokale Supabase (pruefen-lokal.sh): dort
     // antwortet die Datenbank schneller, und Läufe wie sammlungen überschreiten 300/min.
     // Nur wirksam, wenn der Server auf eine Loopback-Supabase zeigt — in Produktion bleibt es bei 300.
