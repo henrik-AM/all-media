@@ -76,6 +76,7 @@ export const OptionenKacheln = ({ visible, items, liste, inhalt, onSelect, onClo
             {items.map((item) => (
               <Druck
                 key={item.key}
+                testID={`aktion-${item.key}`}
                 style={({ pressed }) => [styles.zeile, pressed && styles.zeileGedrueckt]}
                 onPress={() => onSelect(item.key)}
                 accessibilityRole="button"
@@ -93,6 +94,7 @@ export const OptionenKacheln = ({ visible, items, liste, inhalt, onSelect, onClo
           {ordnen(items).map((item) => (
             <Druck
               key={item.key}
+              testID={`aktion-${item.key}`}
               style={({ pressed }) => [styles.kachel, pressed && styles.gedrueckt]}
               onPress={() => onSelect(item.key)}
               accessibilityRole="button"
@@ -115,7 +117,7 @@ export const OptionenKacheln = ({ visible, items, liste, inhalt, onSelect, onClo
           ))}
         </ScrollView>
         )}
-        <Druck style={styles.abbrechen} onPress={onClose} accessibilityRole="button">
+        <Druck testID="aktionen-abbrechen" style={styles.abbrechen} onPress={onClose} accessibilityRole="button">
           <Text style={styles.abbrechenText}>{inhalt ? 'Fertig' : 'Abbrechen'}</Text>
         </Druck>
         {/* Kasten 21: Farbfilter auch in diesem Fenster (eigenes Fenster = eigene Fläche). */}

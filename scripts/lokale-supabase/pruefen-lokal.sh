@@ -68,6 +68,17 @@ SERVER=""
 trap 'kill $WEICHE $SERVER 2>/dev/null' EXIT
 for _ in 1 2 3 4 5 6 7 8 9 10; do curl -s -o /dev/null "http://127.0.0.1:$WEICHE_PORT" && break; sleep 0.3; done
 
+# ALL_MEDIA_EXPO_WEB=1: Website aus der App (Paket E). Adresse und Schlüssel sind ins Bundle
+# eingebacken, deshalb app/dist hier neu gegen die lokale Supabase bauen (~2 s mit Metro-Cache).
+# Ohne Bunny: Uploads der Abnahme bleiben im lokalen Speicher, nie im echten Medienbestand.
+if [ "${ALL_MEDIA_EXPO_WEB:-}" = 1 ] && [ "${OHNE_SERVER:-}" != 1 ]; then
+  export BUNNY_STORAGE_ZONE="" BUNNY_STORAGE_KEY="" BUNNY_STORAGE_HOST="" BUNNY_PULL_HOST="" BUNNY_TOKEN_KEY="" BUNNY_API_KEY=""
+  mkdir -p "$WURZEL/pruefstand/lokale-supabase"
+  (cd "$WURZEL/app" && EXPO_NO_DOTENV=1 EXPO_PUBLIC_WEBSITE_PAKET_D=1 EXPO_PUBLIC_TURNSTILE_SITE_KEY=1x00000000000000000000AA \
+    npx --no-install expo export --platform web) > "$WURZEL/pruefstand/lokale-supabase/expo-web-build.log" 2>&1 \
+    || { echo "ABBRUCH Expo-Web-Build, siehe pruefstand/lokale-supabase/expo-web-build.log"; exit 2; }
+fi
+
 if [ "${OHNE_SERVER:-}" != 1 ]; then
   if lsof -nP -tiTCP:"$SERVER_PORT" -sTCP:LISTEN >/dev/null; then echo "ABBRUCH Port $SERVER_PORT ist belegt"; exit 2; fi
   mkdir -p "$WURZEL/pruefstand/lokale-supabase"
