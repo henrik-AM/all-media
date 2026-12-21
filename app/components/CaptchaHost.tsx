@@ -4,7 +4,7 @@ import { Modal } from './SperrModal';
 import { WebView as WebViewRoh } from 'react-native-webview';
 import type { WebViewMessageEvent, WebViewProps } from 'react-native-webview';
 import { Druck } from './Druck';
-import { CaptchaAbbruch, captchaAnzeigerSetzen } from '../lib/captcha';
+import { CaptchaAbbruch, captchaAnzeigerSetzen, captchaSchluesselEinbacken, STANDARD_SITE_KEY } from '../lib/captcha';
 import { colors, radius, spacing, typography } from '../constants/design';
 
 // Dieselbe Typ-Begradigung wie in KarteWeb.tsx / StandortWahl.tsx.
@@ -42,6 +42,9 @@ function setzen(o: Offen | null) {
   aktuell = o;
   melden();
 }
+
+// Schlüssel fest, damit die Anmeldung nicht an /api/konfiguration hängt (21.12.2026).
+captchaSchluesselEinbacken(process.env.EXPO_PUBLIC_TURNSTILE_SITE_KEY || STANDARD_SITE_KEY);
 
 captchaAnzeigerSetzen(
   (adresse) =>

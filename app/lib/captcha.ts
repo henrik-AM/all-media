@@ -27,6 +27,17 @@ let anzeiger: Anzeiger | null = null;
 let schluessel: string | null = null; // null = noch nicht gefragt, '' = aus
 let eingebacken = '';
 
+/*
+ * Öffentlicher Turnstile-Sitekey (steht ohnehin in jeder ausgelieferten Seite).
+ * Bis 21.12.2026 kannte die native App ihn nur über /api/konfiguration.
+ * Scheiterte diese Abfrage (Netz, Render wacht auf), lief die Anmeldung ohne
+ * Token los und Supabase lehnte ab: „no captcha_token found“ (Fotoordner
+ * 21.12.). CaptchaHost.tsx backt ihn deshalb ein. Ist das Captcha auf dem
+ * Server aus, meldet die /captcha-Seite „captcha-aus“ und es geht ohne weiter.
+ * Nicht im Web-Host: dort rendert das Widget direkt, ohne „captcha-aus“-Weg.
+ */
+export const STANDARD_SITE_KEY = '0x4AAAAAAGmt3DcGz--Nohxc';
+
 /** CaptchaHost meldet sich hier an, solange er eingehängt ist. */
 export function captchaAnzeigerSetzen(fn: Anzeiger | null) {
   anzeiger = fn;
