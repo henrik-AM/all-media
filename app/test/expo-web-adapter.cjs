@@ -146,5 +146,5 @@ async function laufen(gruppen) {
   await beenden(); setTimeout(() => process.exit(), 500).unref();
 }
 
-module.exports = { BASIS, SUPABASE, WURZEL, BILD, KONTO, GROESSEN, sql, pruefe, warteAuf, laufen, beenden, fenster, id, idBeginn, text,
+module.exports = { BASIS, SUPABASE, WURZEL, BILD, KONTO, GROESSEN, starten, schliessen, bilder, sql, pruefe, warteAuf, laufen, beenden, fenster, id, idBeginn, text,
   angemeldet, anmelden, bereich, chatOeffnen, aktivesKonto };

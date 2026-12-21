@@ -73,7 +73,7 @@ const GRUPPEN = {
     await s.goBack(); await A.bereich(s, 'videos'); await A.bereich(s, 'communities');
     pruefe('Adresse nennt den Bereich', pfadUndSuche(s).includes('bereich=communities'), pfadUndSuche(s));
     await s.goBack(); await s.waitForTimeout(300);
-    pruefe('Zurück führt zu Videos', pfadUndSuche(s).includes('bereich=videos') && (await id(s, 'bereich-videos').getAttribute('aria-selected')) !== 'false', pfadUndSuche(s));
+    pruefe('Zurück führt zu Videos', pfadUndSuche(s).includes('bereich=videos') && (await id(s, 'bereich-videos').getAttribute('aria-selected')) === 'true', pfadUndSuche(s));
     await s.goBack(); await idBeginn(s, 'chat-').first().waitFor(); pruefe('Nochmals Zurück führt zur Chatliste', pfadUndSuche(s).includes('bereich=messenger'));
     await s.reload(); await A.angemeldet(s); pruefe('Neuladen bleibt im Bereich', pfadUndSuche(s).includes('bereich=messenger'));
     return ctx;
