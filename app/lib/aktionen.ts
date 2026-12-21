@@ -1190,7 +1190,9 @@ export interface NamensReservierung {
   giltBis: string;
 }
 
-type ReservierungErgebnis = { ok: true; reservierung: NamensReservierung } | { ok: false; meldung: string };
+type ReservierungErgebnis =
+  | { ok: true; reservierung: NamensReservierung }
+  | { ok: false; meldung: string; grund?: string };
 
 /**
  * Die eigene, noch gültige Reservierung — oder null. Liegt in der Datenbank,
@@ -1207,11 +1209,45 @@ export async function meineNamensReservierung(
   return { reservierung: { id: data.id, handle: data.handle, giltBis: data.gilt_bis } };
 }
 
+/**
+ * Alle eigenen gültigen Reservierungen und das Kontingent (Schema 174,
+ * Henrik 21.12.2026): normale Konten bis zu 5, jede kostenpflichtig (Preis
+ * folgt); All Media Plus enthält 8, mehr gibt es nicht.
+ */
+export interface NamensKontingent {
+  plus: boolean;
+  grenze: number;
+  kostenlos: number;
+  /** null = Preis steht noch nicht fest. */
+  preisCent: number | null;
+  reservierungen: NamensReservierung[];
+}
+
+export async function meineNamensReservierungen(
+  client: SupabaseClient
+): Promise<{ kontingent: NamensKontingent } | { fehler: string }> {
+  const { data, error } = await client.rpc('meine_handle_reservierungen');
+  if (error || !data) return { fehler: 'Die Reservierungen lassen sich gerade nicht laden.' };
+  return {
+    kontingent: {
+      plus: !!data.plus,
+      grenze: Number(data.grenze) || 0,
+      kostenlos: Number(data.kostenlos) || 0,
+      preisCent: data.preis_cent == null ? null : Number(data.preis_cent),
+      reservierungen: (data.reservierungen || []).map((r: { id: string; handle: string; gilt_bis: string }) => ({
+        id: r.id,
+        handle: r.handle,
+        giltBis: r.gilt_bis,
+      })),
+    },
+  };
+}
+
 /** Einen Wunschnamen 30 Tage für das eigene Konto festhalten. */
 export async function benutzernameReservieren(client: SupabaseClient, eingabe: string): Promise<ReservierungErgebnis> {
   const { data, error } = await client.rpc('handle_reservieren', { eingabe });
   if (error) return { ok: false, meldung: 'Die Reservierung ist gerade nicht möglich.' };
-  if (!data?.ok) return { ok: false, meldung: data?.meldung || 'Dieser Benutzername ist reserviert.' };
+  if (!data?.ok) return { ok: false, meldung: data?.meldung || 'Dieser Benutzername ist reserviert.', grund: data?.grund };
   return { ok: true, reservierung: { id: data.id, handle: data.handle, giltBis: data.gilt_bis } };
 }
 
