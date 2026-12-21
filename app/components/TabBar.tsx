@@ -34,7 +34,7 @@ export const TabBar = ({ active, onChange, unreadCount = 0 }: Props) => {
       {NAV.map((area) => {
         const isActive = area.key === active;
         return (
-          <Druck key={area.key} style={styles.tab} onPress={() => onChange(area.key)}>
+          <Druck key={area.key} testID={`bereich-${area.key}`} accessibilityState={{ selected: isActive }} style={styles.tab} onPress={() => onChange(area.key)}>
             {isActive ? (
               <LinearGradient
                 colors={brandGradient}

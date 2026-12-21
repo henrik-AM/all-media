@@ -433,7 +433,7 @@ export const VideoFeedScreen = ({
           <Druck style={styles.railBtn} onPress={() => toggleDislike(item)} accessibilityLabel="Gefällt mir nicht" accessibilityState={{ selected: !!item.disliked }}>
             <Ionicons name={item.disliked ? 'thumbs-down' : 'thumbs-down-outline'} size={24} color={colors.white} />
           </Druck>
-          <Druck style={styles.railBtn} onPress={() => toggleLike(item)} accessibilityLabel="Gefällt mir">
+          <Druck style={styles.railBtn} onPress={() => toggleLike(item)} accessibilityLabel="Gefällt mir" testID={`video-like-${item.id}`}>
             <Ionicons
               name={item.liked ? 'heart' : 'heart-outline'}
               size={28}
@@ -442,17 +442,17 @@ export const VideoFeedScreen = ({
             <Text style={styles.railLabel} numberOfLines={1}>{compactNumber(item.likes)}</Text>
           </Druck>
 
-          <Druck style={styles.railBtn} onPress={() => { haptic.light(); setCommentsFor(item.id); }} accessibilityLabel="Kommentieren">
+          <Druck style={styles.railBtn} onPress={() => { haptic.light(); setCommentsFor(item.id); }} accessibilityLabel="Kommentieren" testID={`video-kommentar-${item.id}`}>
             <Ionicons name="chatbubble-outline" size={26} color={colors.white} />
             <Text style={styles.railLabel} numberOfLines={1}>{compactNumber(item.comments)}</Text>
           </Druck>
 
-          <Druck style={styles.railBtn} onPress={() => share(item)} accessibilityLabel="Beitrag senden">
+          <Druck style={styles.railBtn} onPress={() => share(item)} accessibilityLabel="Beitrag senden" testID={`video-teilen-${item.id}`}>
             <Ionicons name="paper-plane-outline" size={26} color={colors.white} />
             <Text style={styles.railLabel} numberOfLines={1}>{compactNumber(item.shares + (geteiltZaehler[item.id] ?? 0))}</Text>
           </Druck>
 
-          <Druck style={styles.railBtn} onPress={() => toggleRepost(item)} accessibilityLabel="Reposten">
+          <Druck style={styles.railBtn} onPress={() => toggleRepost(item)} accessibilityLabel="Reposten" testID={`video-repost-${item.id}`}>
             <Ionicons
               name="repeat"
               size={28}
@@ -463,7 +463,7 @@ export const VideoFeedScreen = ({
             </Text>
           </Druck>
 
-          <Druck style={styles.railBtn} onPress={() => toggleSave(item)} accessibilityLabel="Speichern">
+          <Druck style={styles.railBtn} onPress={() => toggleSave(item)} accessibilityLabel="Speichern" testID={`video-speichern-${item.id}`}>
             <Ionicons
               name={item.saved ? 'bookmark' : 'bookmark-outline'}
               size={25}
@@ -476,7 +476,7 @@ export const VideoFeedScreen = ({
           <Druck
             style={styles.railBtn}
             onPress={() => setOptionenFuer({ id: item.id, userId: item.userId, mediaUri: item.mediaUri, video: true })}
-            accessibilityLabel="Mehr"
+            accessibilityLabel="Mehr" testID={`video-mehr-${item.id}`}
           >
             <Ionicons name="ellipsis-horizontal" size={25} color={colors.white} />
           </Druck>

@@ -1271,7 +1271,7 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
         */}
         {!nur && (
           <View style={styles.karte}>
-            <Druck style={styles.konto} onPress={onSwitchAccount} accessibilityRole="button" accessibilityLabel="Konto wechseln oder hinzufügen">
+            <Druck testID="einstellungen-konto" style={styles.konto} onPress={onSwitchAccount} accessibilityRole="button" accessibilityLabel="Konto wechseln oder hinzufügen">
               <Avatar id={user?.profile.id ?? 'me'} name={user?.profile.name ?? 'Konto'} size={sizes.avatarLg} />
               <View style={styles.kontoBody}>
                 <Text style={styles.kontoName} numberOfLines={1}>{user?.profile.name ?? 'Nicht angemeldet'}</Text>
@@ -1502,6 +1502,7 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
               <Druck
                 style={({ pressed }) => [styles.item, pressed && styles.itemGedrueckt]}
                 onPress={onLogout}
+                testID="einstellungen-abmelden"
                 accessibilityRole="button"
                 accessibilityLabel="Abmelden"
               >

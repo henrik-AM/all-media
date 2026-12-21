@@ -279,7 +279,7 @@ export const HomeFeedScreen = ({
     const author = alleNutzer[item.userId];
 
     return (
-      <View style={styles.post}>
+      <View style={styles.post} testID={`beitrag-${item.id}`}>
         <View style={styles.head}>
           {/* Kasten 11.1: Story-Ring am Beitragskopf — auch am eigenen Beitrag.
               Mit Story öffnet das Bild die Story, ohne das Profil. */}
@@ -344,7 +344,7 @@ export const HomeFeedScreen = ({
               setOptionenFuer({ id: item.id, userId: item.userId, mediaUri: item.mediaUri, video: /\.(mp4|mov|m4v|webm)/i.test(item.mediaUri ?? '') })
             }
             hitSlop={6}
-            accessibilityLabel="Mehr"
+            accessibilityLabel="Mehr" testID={`beitrag-mehr-${item.id}`}
           >
             <Ionicons name="ellipsis-horizontal" size={19} color={colors.text2} />
           </Druck>
@@ -391,20 +391,20 @@ export const HomeFeedScreen = ({
         )}
 
         <View style={styles.actions}>
-          <Druck onPress={() => toggleLike(item)} hitSlop={6} accessibilityLabel="Gefällt mir">
+          <Druck onPress={() => toggleLike(item)} hitSlop={6} accessibilityLabel="Gefällt mir" testID={`beitrag-like-${item.id}`}>
             <Ionicons
               name={item.liked ? 'heart' : 'heart-outline'}
               size={26}
               color={item.liked ? '#FF3040' : colors.text}
             />
           </Druck>
-          <Druck onPress={() => setCommentsFor(item.id)} hitSlop={6} accessibilityLabel="Kommentieren">
+          <Druck onPress={() => setCommentsFor(item.id)} hitSlop={6} accessibilityLabel="Kommentieren" testID={`beitrag-kommentar-${item.id}`}>
             <Ionicons name="chatbubble-outline" size={24} color={colors.text} />
           </Druck>
-          <Druck onPress={() => onShare(item)} hitSlop={6} accessibilityLabel="Beitrag senden">
+          <Druck onPress={() => onShare(item)} hitSlop={6} accessibilityLabel="Beitrag senden" testID={`beitrag-teilen-${item.id}`}>
             <Ionicons name="paper-plane-outline" size={24} color={colors.text} />
           </Druck>
-          <Druck style={styles.repost} onPress={() => toggleRepost(item)} hitSlop={6} accessibilityLabel="Reposten">
+          <Druck style={styles.repost} onPress={() => toggleRepost(item)} hitSlop={6} accessibilityLabel="Reposten" testID={`beitrag-repost-${item.id}`}>
             <Ionicons
               name="repeat"
               size={26}
@@ -414,7 +414,7 @@ export const HomeFeedScreen = ({
               <Text style={styles.repostZahl}>{compactNumber(item.reposts)}</Text>
             )}
           </Druck>
-          <Druck style={styles.actionEnd} onPress={() => toggleSave(item)} hitSlop={6} accessibilityLabel="Speichern">
+          <Druck style={styles.actionEnd} onPress={() => toggleSave(item)} hitSlop={6} accessibilityLabel="Speichern" testID={`beitrag-speichern-${item.id}`}>
             <Ionicons
               name={item.saved ? 'bookmark' : 'bookmark-outline'}
               size={24}

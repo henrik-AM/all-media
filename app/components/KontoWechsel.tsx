@@ -160,7 +160,7 @@ export const KontoWechsel = ({ visible, onClose, onNotice }: Props) => {
       >
         <Druck style={styles.backdrop} onPress={schliessen} />
 
-        <View style={[styles.sheet, { paddingBottom: spacing.md + insets.bottom }]}>
+        <View testID="konto-blatt" style={[styles.sheet, { paddingBottom: spacing.md + insets.bottom }]}>
           <View style={styles.handle} />
 
           <View style={styles.head}>
@@ -179,7 +179,7 @@ export const KontoWechsel = ({ visible, onClose, onNotice }: Props) => {
               {konten.map((konto) => {
                 const aktiv = konto.id === user?.id;
                 return (
-                  <Druck key={konto.id} style={styles.zeile} onPress={() => wechseln(konto.id)}>
+                  <Druck key={konto.id} testID={`konto-${konto.id}`} style={styles.zeile} onPress={() => wechseln(konto.id)}>
                     <Avatar id={konto.profile.id} name={konto.profile.name} size={sizes.avatarMd} />
                     <View style={styles.zeileBody}>
                       <Text style={styles.zeileName}>{konto.profile.name}</Text>
@@ -234,7 +234,7 @@ export const KontoWechsel = ({ visible, onClose, onNotice }: Props) => {
                 </Text>
               ) : null}
 
-              <Druck style={styles.zeile} onPress={() => { setMeldung(''); setAnsicht('anmelden'); }}>
+              <Druck testID="konto-hinzufuegen" style={styles.zeile} onPress={() => { setMeldung(''); setAnsicht('anmelden'); }}>
                 <View style={styles.rund}>
                   <Ionicons name="person-add-outline" size={20} color={colors.brand} />
                 </View>
@@ -280,6 +280,7 @@ export const KontoWechsel = ({ visible, onClose, onNotice }: Props) => {
                   value={email}
                   onChangeText={setEmail}
                   placeholder="name@beispiel.de"
+                  testID="konto-email"
                   placeholderTextColor={colors.text3}
                   autoCapitalize="none"
                   autoCorrect={false}
@@ -295,6 +296,7 @@ export const KontoWechsel = ({ visible, onClose, onNotice }: Props) => {
                   value={passwort}
                   onChangeText={setPasswort}
                   placeholder="••••••••"
+                  testID="konto-passwort"
                   placeholderTextColor={colors.text3}
                   secureTextEntry
                   onSubmitEditing={ansicht === 'neu' ? neuErstellen : anmelden}
@@ -310,6 +312,7 @@ export const KontoWechsel = ({ visible, onClose, onNotice }: Props) => {
 
               <View style={styles.footer}>
                 <Druck
+                  testID="konto-absenden"
                   style={[styles.button, arbeitet && { opacity: 0.6 }]}
                   onPress={ansicht === 'neu' ? neuErstellen : anmelden}
                   disabled={arbeitet}

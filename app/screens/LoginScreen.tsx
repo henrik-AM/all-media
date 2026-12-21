@@ -204,25 +204,25 @@ export const LoginScreen = ({ authMethod: initialMethod = 'email', onBack }: Pro
           <Text style={styles.title}>All Media</Text>
           <Text style={styles.subtitle}>Wie möchtest du dich anmelden?</Text>
 
-          {(error || (mode === 'reset' && authError)) ? <Text style={styles.error}>{error || authError}</Text> : null}
+          {(error || (mode === 'reset' && authError)) ? <Text testID="anmelden-fehler" style={styles.error}>{error || authError}</Text> : null}
 
           <View style={styles.methodsContainer}>
-            <Druck style={[styles.methodButton, { backgroundColor: colors.surface2 }]} onPress={() => chooseMethod('email')} disabled={loading}>
+            <Druck style={[styles.methodButton, { backgroundColor: colors.surface2 }]} testID="anmelden-weg-email" onPress={() => chooseMethod('email')} disabled={loading}>
               <Ionicons name="mail-outline" size={20} color={colors.brand} />
               <Text style={styles.methodButtonText}>E-Mail</Text>
             </Druck>
 
-            <Druck style={[styles.methodButton, { backgroundColor: colors.surface2 }]} onPress={() => chooseMethod('phone')} disabled={loading}>
+            <Druck style={[styles.methodButton, { backgroundColor: colors.surface2 }]} testID="anmelden-weg-phone" onPress={() => chooseMethod('phone')} disabled={loading}>
               <Ionicons name="call-outline" size={20} color={colors.brand} />
               <Text style={styles.methodButtonText}>Telefon</Text>
             </Druck>
 
-            <Druck style={[styles.methodButton, { backgroundColor: colors.surface2 }]} onPress={() => chooseMethod('google')} disabled={loading}>
+            <Druck style={[styles.methodButton, { backgroundColor: colors.surface2 }]} testID="anmelden-weg-google" onPress={() => chooseMethod('google')} disabled={loading}>
               <Ionicons name="logo-google" size={20} color={colors.text} />
               <Text style={styles.methodButtonText}>Google</Text>
             </Druck>
 
-            <Druck style={[styles.methodButton, { backgroundColor: colors.surface2 }]} onPress={() => chooseMethod('apple')} disabled={loading}>
+            <Druck style={[styles.methodButton, { backgroundColor: colors.surface2 }]} testID="anmelden-weg-apple" onPress={() => chooseMethod('apple')} disabled={loading}>
               <Ionicons name="logo-apple" size={20} color={colors.text} />
               <Text style={styles.methodButtonText}>Apple</Text>
             </Druck>
@@ -269,6 +269,7 @@ export const LoginScreen = ({ authMethod: initialMethod = 'email', onBack }: Pro
                 value={email}
                 onChangeText={setEmail}
                 placeholder="E-Mail"
+                testID="anmelden-email"
                 placeholderTextColor={colors.text3}
                 autoCapitalize="none"
                 autoCorrect={false}
@@ -340,6 +341,7 @@ export const LoginScreen = ({ authMethod: initialMethod = 'email', onBack }: Pro
                 value={password}
                 onChangeText={setPassword}
                 placeholder="Passwort"
+                testID="anmelden-passwort"
                 placeholderTextColor={colors.text3}
                 secureTextEntry={!showPassword}
                 autoCapitalize="none"
@@ -362,7 +364,7 @@ export const LoginScreen = ({ authMethod: initialMethod = 'email', onBack }: Pro
             </Text>
           )}
 
-          {(error || (mode === 'reset' && authError)) ? <Text style={styles.error}>{error || authError}</Text> : null}
+          {(error || (mode === 'reset' && authError)) ? <Text testID="anmelden-fehler" style={styles.error}>{error || authError}</Text> : null}
 
           {mode === 'reset' && (
             <View style={styles.infoBox}>
@@ -401,7 +403,7 @@ export const LoginScreen = ({ authMethod: initialMethod = 'email', onBack }: Pro
               </LinearGradient>
             </Druck>
           ) : (
-            <Druck style={styles.buttonWrap} onPress={submit} disabled={loading}>
+            <Druck testID="anmelden-absenden" style={styles.buttonWrap} onPress={submit} disabled={loading}>
               <LinearGradient
                 colors={brandGradient}
                 start={{ x: 0, y: 0 }}
@@ -422,6 +424,7 @@ export const LoginScreen = ({ authMethod: initialMethod = 'email', onBack }: Pro
           {mode === 'login' && (
             <Druck
               style={styles.forgotPassword}
+              testID="anmelden-vergessen"
               onPress={() => {
                 setMode('reset');
                 setCurrentMethod('email');
@@ -459,11 +462,11 @@ export const LoginScreen = ({ authMethod: initialMethod = 'email', onBack }: Pro
           </Text>
 
           <Text style={styles.hint}>
-            <Text style={styles.rechtLink} onPress={() => setRechtlich('impressum')} accessibilityRole="link">Impressum</Text>
+            <Text testID="recht-impressum" style={styles.rechtLink} onPress={() => setRechtlich('impressum')} accessibilityRole="link">Impressum</Text>
             {'  ·  '}
-            <Text style={styles.rechtLink} onPress={() => setRechtlich('datenschutz')} accessibilityRole="link">Datenschutz</Text>
+            <Text testID="recht-datenschutz" style={styles.rechtLink} onPress={() => setRechtlich('datenschutz')} accessibilityRole="link">Datenschutz</Text>
             {'  ·  '}
-            <Text style={styles.rechtLink} onPress={() => setRechtlich(null)} accessibilityRole="link">Alle Rechtstexte</Text>
+            <Text testID="recht-alle" style={styles.rechtLink} onPress={() => setRechtlich(null)} accessibilityRole="link">Alle Rechtstexte</Text>
           </Text>
         </ScrollView>
         {rechtlich !== false && <RechtstextSheet id={rechtlich} onClose={() => setRechtlich(false)} />}

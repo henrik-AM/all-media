@@ -51,6 +51,8 @@ export const TopSwitcher = ({ area, active, onChange, zaehler }: Props) => {
           return (
             <Druck
               key={item.key}
+              testID={`ansicht-${item.key}`}
+              accessibilityState={{ selected: isActive }}
               accessibilityLabel={zahl ? `${item.label}, ${zahl} ungelesen` : item.label}
               style={styles.btn}
               onPress={() => onChange(item.key)}

@@ -1537,7 +1537,7 @@ export const ChatDetailScreen = ({
     // fuer Notch und Home-Anzeige selbst frei.
     <View style={styles.container}>
       <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
-        <Druck style={styles.headerBack} onPress={onBack} hitSlop={6} accessibilityLabel="Zurück">
+        <Druck testID="chat-zurueck" style={styles.headerBack} onPress={onBack} hitSlop={6} accessibilityLabel="Zurück">
           <Ionicons name="arrow-back" size={22} color={colors.text} />
         </Druck>
         <Avatar id={chat.userId ?? chat.id} name={chat.name} size={sizes.avatarSm} group={chat.isGroup} />
@@ -1868,6 +1868,7 @@ export const ChatDetailScreen = ({
             onPress={() => wennFrei(() => setAnhangOffen(true))}
             hitSlop={4}
             accessibilityLabel="Anhang"
+            testID="chat-anhang"
           >
             <Ionicons name="add" size={24} color={colors.text2} />
           </Druck>
@@ -1879,6 +1880,7 @@ export const ChatDetailScreen = ({
               kanalId={istKanal ? chat.id : null}
               style={styles.composerInput}
               value={draft}
+              testID="chat-eingabe"
               onChangeText={setDraft}
               placeholder={
                 blockiert
@@ -1915,6 +1917,7 @@ export const ChatDetailScreen = ({
               onPress={() => wennFrei(() => setGifStickerOffen(true))}
               hitSlop={4}
               accessibilityLabel="GIFs und Sticker"
+              testID="chat-sticker"
             >
               <Ionicons name="happy-outline" size={21} color={colors.text2} />
             </Druck>
@@ -1923,6 +1926,7 @@ export const ChatDetailScreen = ({
               onPress={() => wennFrei(() => setKameraAuf(true))}
               hitSlop={4}
               accessibilityLabel="Kamera"
+              testID="chat-kamera"
             >
               <Ionicons name="camera-outline" size={21} color={colors.text2} />
             </Druck>
@@ -1932,6 +1936,7 @@ export const ChatDetailScreen = ({
             onPress={send}
             disabled={!draft.trim() || gesperrt}
             accessibilityLabel="Senden"
+            testID="chat-senden"
           >
             <Ionicons name="send" size={17} color={colors.white} />
           </Druck>

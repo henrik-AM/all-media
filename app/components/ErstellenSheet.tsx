@@ -75,6 +75,7 @@ export const ErstellenSheet = ({ visible, bereich, onClose, onSelect }: Props) =
         {punkte.map((p, i) => (
           <Druck
             key={p.key}
+            testID={`erstellen-punkt-${p.key}`}
             style={({ pressed }) => [
               styles.punkt,
               i === punkte.length - 1 && styles.letzter,

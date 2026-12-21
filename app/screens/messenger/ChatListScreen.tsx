@@ -143,6 +143,7 @@ export const ChatListScreen = ({
 
     return (
       <Druck
+        testID={`chat-${item.id}`}
         style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
         onPress={() => onOpenChat(item)}
         onLongPress={
@@ -244,7 +245,7 @@ export const ChatListScreen = ({
         {FILTERS.map(({ key, label }) => {
           const on = filter === key;
           return (
-            <Druck key={key} onPress={() => setFilter(key)}>
+            <Druck key={key} testID={`chatfilter-${key}`} accessibilityState={{ selected: on }} onPress={() => setFilter(key)}>
               {on ? (
                 <LinearGradient
                   colors={brandGradient}

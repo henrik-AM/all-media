@@ -71,16 +71,17 @@ export const OwnProfileHead = ({ handle, stats, name, bio, pronomen, links, onNo
         <View style={styles.actions}>
           <Druck
             onPress={() => onAction('bell')}
+            testID="profil-glocke"
             hitSlop={8}
             accessibilityLabel={ungelesen ? `Mitteilungen, ${ungelesen} ungelesen` : 'Mitteilungen'}
           >
             <Ionicons name={ungelesen > 0 ? "notifications" : "notifications-off-outline"} size={21} color={ungelesen > 0 ? colors.text : colors.text3} />
             {ungelesen > 0 && <View style={styles.dot} />}
           </Druck>
-          <Druck onPress={() => onAction('create')} hitSlop={8} accessibilityLabel="Erstellen">
+          <Druck testID="profil-erstellen" onPress={() => onAction('create')} hitSlop={8} accessibilityLabel="Erstellen">
             <Ionicons name="add-circle-outline" size={21} color={colors.text} />
           </Druck>
-          <Druck onPress={() => onAction('menu')} hitSlop={8}>
+          <Druck testID="profil-einstellungen" onPress={() => onAction('menu')} hitSlop={8}>
             <Ionicons name="settings-outline" size={21} color={colors.text} />
           </Druck>
         </View>
@@ -147,7 +148,7 @@ export const OwnProfileHead = ({ handle, stats, name, bio, pronomen, links, onNo
       </View>
 
       {onBearbeiten && (
-        <Druck style={styles.bearbeiten} onPress={onBearbeiten}>
+        <Druck testID="profil-bearbeiten" style={styles.bearbeiten} onPress={onBearbeiten}>
           <Text style={styles.bearbeitenText}>Profil bearbeiten</Text>
         </Druck>
       )}

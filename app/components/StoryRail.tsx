@@ -119,6 +119,7 @@ export const StoryRail = ({ stories, onPress }: Props) => {
         return (
           <Druck
             key={story.id}
+            testID={`story-${story.id}`}
             style={({ pressed }) => [styles.item, pressed && styles.itemPressed]}
             onPress={() => onPress(story)}
           >
@@ -145,6 +146,7 @@ export const StoryRail = ({ stories, onPress }: Props) => {
             {story.own && (
               <Druck
                 hitSlop={8}
+                testID="story-neu"
                 accessibilityLabel={ohneStory ? 'Story aufnehmen' : 'Weitere Story hinzufügen'}
                 style={styles.addBadgeGriff}
                 onPress={() => onPress({ ...story, id: 'eigene', mediaUri: undefined })}

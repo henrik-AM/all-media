@@ -49,7 +49,7 @@ export const ActionSheet = ({
   useFarbthema();
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <Druck style={styles.backdrop} onPress={onClose} />
+      <Druck testID="aktionen-hintergrund" style={styles.backdrop} onPress={onClose} />
       <View style={[styles.sheet, Platform.OS === 'web' && { width: '100%', maxWidth: browserBreite(Infinity), alignSelf: 'center' }]}>
         <View style={styles.handle} />
         <Text style={styles.title}>{title}</Text>
@@ -58,6 +58,7 @@ export const ActionSheet = ({
         {items.map((item) => (
           <Druck
             key={item.key}
+            testID={`aktion-${item.key}`}
             style={({ pressed }) => [
               styles.item,
               item.gefahr && styles.itemGefahr,

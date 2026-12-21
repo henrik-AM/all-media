@@ -66,7 +66,7 @@ export const SheetRahmen = ({ visible, title, onClose, hoch, children, fuss }: P
           <View style={[styles.kopf, !!oberthema && styles.kopfMitThema]} {...griff}>
             {/* Der Griff, an dem gezogen wird - er zeigt auch, dass es geht. */}
             <View style={styles.griff} />
-            <Druck style={styles.x} onPress={onClose} hitSlop={8} accessibilityLabel="Zurück">
+            <Druck testID="blatt-zurueck" style={styles.x} onPress={onClose} hitSlop={8} accessibilityLabel="Zurück">
               <Ionicons name="chevron-back" size={22} color={colors.text} />
             </Druck>
             {!!oberthema && (

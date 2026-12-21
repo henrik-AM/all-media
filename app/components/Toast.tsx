@@ -26,7 +26,7 @@ export const Toast = ({ message, onHide }: Props) => {
   if (!message) return null;
 
   return (
-    <Animated.View style={[styles.toast, { opacity }]} pointerEvents="none">
+    <Animated.View testID="meldung" style={[styles.toast, { opacity }]} pointerEvents="none">
       <Text style={styles.text}>{message}</Text>
     </Animated.View>
   );

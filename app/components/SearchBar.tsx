@@ -28,6 +28,7 @@ export const SearchBar = ({ value, onChangeText, placeholder = 'Suchen', onAdd }
       <View style={styles.box}>
         <Ionicons name="search" size={17} color={colors.text3} />
         <TextInput
+          testID="suche-feld"
           style={styles.input}
           value={value}
           onChangeText={onChangeText}
@@ -48,6 +49,7 @@ export const SearchBar = ({ value, onChangeText, placeholder = 'Suchen', onAdd }
           style={({ pressed }) => [styles.addWrap, pressed && styles.addPressed]}
           onPress={onAdd}
           accessibilityLabel="Neu"
+          testID="suche-neu"
         >
           <LinearGradient
             colors={brandGradient}

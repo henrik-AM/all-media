@@ -104,7 +104,7 @@ export function ModerationEintrag() {
   if (!supabase || !konto || erlaubtesKonto !== konto) return null;
   return (
     <>
-      <Druck style={styles.eintrag} accessibilityRole="button" onPress={() => setOffen(konto)}>
+      <Druck testID="moderation-oeffnen" style={styles.eintrag} accessibilityRole="button" onPress={() => setOffen(konto)}>
         <Text style={styles.text}>Moderation</Text>
       </Druck>
       {offen === konto && <Moderation key={konto} client={supabase} onClose={() => setOffen(null)} />}
