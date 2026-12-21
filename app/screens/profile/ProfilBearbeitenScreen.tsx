@@ -452,8 +452,8 @@ const FeldSeite = ({
             kannReservieren={
               !eigenerName &&
               namensStand.stand === 'frei' &&
-              // Eigene Reservierung nur, solange sie wirklich noch besteht (nach Freigabe wieder reservierbar).
-              !(namensStand.eigeneReservierung && reserviertFuerMich.includes(namensStand.handle))
+              // Schon für mich reserviert (laut aktueller Liste, nicht laut älterer Namensprüfung).
+              !reserviertFuerMich.includes(namensStand.handle)
             }
             onReservierung={setReserviertFuerMich}
             onUebernommen={() => {

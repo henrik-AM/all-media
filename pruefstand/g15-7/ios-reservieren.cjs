@@ -16,7 +16,7 @@ const st = Date.now().toString(36).slice(-5);
 const W1 = `g157i${st}`;
 const W2 = `g157j${st}`;
 let n = 0;
-const gesamt = 9;
+const gesamt = 10;
 const ok = (name) => { n++; console.log('PASS  ' + name); };
 
 async function db(mail, pass) {
@@ -26,7 +26,14 @@ async function db(mail, pass) {
   return c;
 }
 const rpc = async (c, f, a) => { const { data, error } = await c.rpc(f, a); if (error) throw error; return data; };
-const alleFreigeben = async (c) => { const m = await rpc(c, 'meine_handle_reservierung'); if (m?.handle) await rpc(c, 'handle_reservierung_freigeben', { erwartet: m.handle, reservierung: m.id }); };
+const alleFreigeben = async (c) => { const m = await rpc(c, 'meine_handle_reservierungen'); for (const r of m?.reservierungen || []) await rpc(c, 'handle_reservierung_freigeben', { erwartet: r.handle, reservierung: r.id }); };
+// All Media Plus (Schema 174) für eigene Testkonten, nur lokale Supabase.
+const lokal = (sql) => execFileSync('docker', ['exec', 'supabase_db_lokale-supabase', 'psql', '-U', 'postgres', '-v', 'ON_ERROR_STOP=1', '-qc', sql]);
+const plus = (id, an) => {
+  if (!/^[0-9a-f-]{36}$/.test(id)) throw Error('Konto-ID');
+  lokal(an ? `insert into public.plus_mitgliedschaften(user_id,quelle) values('${id}','prueflauf') on conflict (user_id) do update set gilt_bis=null`
+           : `delete from public.plus_mitgliedschaften where user_id='${id}'`);
+};
 
 const { tippen, loeschen } = require('./ios-tippen.cjs');
 async function einfuegen(wert) {
@@ -71,6 +78,8 @@ async function feld() {
   const Tc = await db(k.partner, T.TESTKONTO_PASS);
   await alleFreigeben(P);
   await alleFreigeben(Tc);
+  plus(k.pruefId, true);
+  plus(k.partnerId, true);
   execFileSync('docker', ['exec', 'supabase_db_lokale-supabase', 'psql', '-U', 'postgres', '-qc', "delete from public.anon_takt where art='handle_frei'"]);
   try {
     try { u.xcrun('terminate', 'host.exp.Exponent'); } catch {}
@@ -90,12 +99,15 @@ async function feld() {
     await u.tipp('reservieren', (e) => e.text === `@${W1} reservieren`);
     await u.finde('reserviert bis', (e) => e.text.startsWith('Für dich reserviert bis'), 20);
     await u.finde('für dich reserviert (oben)', (e) => e.text === `@${W1} ist für dich reserviert`, 10);
+    await u.finde('Kontingent Plus', (e) => e.text.includes('All Media Plus: 1 von 8'), 10);
     u.bild('02-reserviert');
     const m = await rpc(P, 'meine_handle_reservierung');
     if (m?.handle !== '@' + W1) throw Error('DB: ' + JSON.stringify(m));
     ok('iOS: freier Name reserviert, „Für dich reserviert bis …“, DB bestätigt');
 
-    // App neu starten: Reservierung kommt aus der Datenbank wieder.
+    // App neu starten: Reservierung kommt aus der Datenbank wieder. Dabei Plus
+    // entziehen: dann gilt „Preis folgt“ (Henrik 21.12.2026).
+    plus(k.pruefId, false);
     u.xcrun('terminate', 'host.exp.Exponent');
     await u.warte(1500);
     await u.starten();
@@ -105,11 +117,20 @@ async function feld() {
     await u.finde('reserviert bis', (e) => e.text.startsWith('Für dich reserviert bis'), 20);
     u.bild('03-nach-neustart');
     ok('iOS: nach App-Neustart weiter sichtbar');
+    await u.finde('Preis folgt (Text)', (e) => e.text.includes('Preis steht noch nicht fest') && e.text.includes('8 Reservierungen'), 10);
+    // Tastatur verdeckt den unteren Teil: Inhalt hochschieben.
+    u.scroll(200, 470, 200, 140);
+    await u.warte(800);
+    await u.finde('Knopf Preis folgt', (e) => e.text === 'Reservieren – Preis folgt', 10);
+    u.bild('03a-ohne-plus-preis-folgt');
+    ok('iOS: ohne Plus „Preis folgt“, Reservieren aus');
+    plus(k.pruefId, true);
 
-    await u.tipp('Reservierung freigeben', (e) => e.text.includes('Reservierung freigeben'));
-    await u.finde('freigegeben', (e) => e.text === 'Reservierung freigegeben', 20);
+    await u.tipp('freigeben', (e) => e.text === `@${W1} freigeben`);
+    await u.finde('freigegeben', (e) => e.text === `@${W1} freigegeben`, 20);
+    await u.finde('Kontingent Plus 0', (e) => e.text.includes('All Media Plus: 0 von 8'), 20);
     u.bild('04-freigegeben');
-    if ((await rpc(P, 'meine_handle_reservierung')) !== null) throw Error('nicht freigegeben');
+    if ((await rpc(P, 'meine_handle_reservierungen')).reservierungen.length !== 0) throw Error('nicht freigegeben');
     ok('iOS: Freigeben → in der DB weg');
 
     // Zweitkonto reserviert W2 → P sieht „reserviert“ und kann nicht speichern.
@@ -117,7 +138,7 @@ async function feld() {
     await feld();
     await einfuegen(W2);
     await u.finde('reserviert', (e) => e.text === 'Dieser Benutzername ist reserviert.', 20);
-    await u.finde('Knopf aus', (e) => e.text === 'Reservieren' || e.text.includes('Oben einen freien Namen eingeben'), 10);
+    await u.finde('Knopf aus', (e) => e.text.includes('Oben einen freien Namen eingeben'), 10);
     u.bild('05-fremd-reserviert');
     ok('iOS: fremd reservierter Name → „reserviert“, Reservieren aus');
 
@@ -153,7 +174,7 @@ async function feld() {
     u.bild('07-uebernommen');
     const { data: h2 } = await P.from('profiles').select('handle').eq('id', k.pruefId).single();
     if (h2.handle !== '@' + W2) throw Error('Übernahme: ' + h2.handle);
-    if ((await rpc(P, 'meine_handle_reservierung')) !== null) throw Error('Reservierung blieb');
+    if ((await rpc(P, 'meine_handle_reservierungen')).reservierungen.length !== 0) throw Error('Reservierung blieb');
     ok('iOS: Jetzt übernehmen → Benutzername gewechselt, Reservierung beendet');
     const r = await rpc(P, 'handle_aendern', { eingabe: k.pruefHandle });
     if (!r.ok) throw Error('Zurücksetzen');
@@ -161,6 +182,7 @@ async function feld() {
   } finally {
     await alleFreigeben(P).catch(() => {});
     await alleFreigeben(Tc).catch(() => {});
+    try { plus(k.pruefId, false); plus(k.partnerId, false); } catch (e) { console.error('Plus aufräumen', e.message); }
     const { data } = await P.from('profiles').select('handle').eq('id', k.pruefId).single();
     if (data?.handle !== k.pruefHandle) await rpc(P, 'handle_aendern', { eingabe: k.pruefHandle }).catch(() => {});
     console.log(`\n${n}/${gesamt} iOS-Prüfungen bestanden`);
