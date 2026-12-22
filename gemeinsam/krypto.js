@@ -322,12 +322,17 @@
    *
    * Rückgabe passt eins zu eins auf die Datenbankspalten:
    *   { version, chiffre, nonce, absender, kuverts: [{ schluesselId, nonce, chiffre }] }
+   *
+   * `vorgabe` (22.12.2026) ist ein Sitzungsschlüssel aus `sitzungErzeugen()`,
+   * mit dem schon das Foto dieser Nachricht verschlossen wurde. Ohne Vorgabe
+   * entsteht er wie bisher hier. Nie denselben für zwei Nachrichten nehmen.
    */
-  function verschluesseln(text, meinGeheim, empfaenger, kontext) {
+  function verschluesseln(text, meinGeheim, empfaenger, kontext, vorgabe) {
     var liste = empfaenger || [];
     if (!liste.length) throw new Error('Kein Empfängerschlüssel — nichts zu verschließen');
 
-    var sitzung = nacl.randomBytes(nacl.secretbox.keyLength);
+    var sitzung = vorgabe ? ausBase64(vorgabe) : nacl.randomBytes(nacl.secretbox.keyLength);
+    if (sitzung.length !== nacl.secretbox.keyLength) throw new Error('Sitzungsschlüssel ungültig');
     var nonce = nacl.randomBytes(nacl.secretbox.nonceLength);
     var chiffre = nacl.secretbox(inhaltPacken(text, kontext), nonce, sitzung);
 
@@ -432,6 +437,92 @@
     } catch (e) {
       return null;
     }
+  }
+
+  // ----------------------------------------------- Fotos im Zweierchat --
+
+  /*
+   * Ein Chat-Foto verschließen (Henrik, 22.12.2026: Zweierchats verschlüsselt).
+   *
+   * Die Datei wird mit dem SITZUNGSSCHLÜSSEL DERSELBEN NACHRICHT verschlossen,
+   * mit eigener Zufalls-Nonce. Damit braucht es weder eine neue Spalte noch
+   * neue Kuverts: wer den Text öffnen kann, kann das Foto öffnen — und sonst
+   * niemand. Bearbeiten (`umschliessen`) behält den Schlüssel, und der
+   * Meldebeleg (`sitzung`) öffnet auch das gemeldete Foto.
+   *
+   * Aufbau der Datei: 'AMF1' | Nonce (24) | secretbox(Kennzeichen + Bytes).
+   * Das Kennzeichen enthält die Nachrichten-ID: ein Textinhalt lässt sich
+   * nicht als Datei unterschieben und eine Datei nicht als Text.
+   *
+   * Der Name endet auf '.amk.jpg'. '.amk' sagt der Anzeige, dass die Bytes
+   * verschlossen sind; '.jpg' muss sein, weil Bunny den CORS-Kopf nur bei
+   * bekannten Endungen schickt und der Browser die Bytes per fetch holt.
+   */
+  var DATEI_MAGIE = [0x41, 0x4d, 0x46, 0x31]; // AMF1
+  var DATEI_ENDUNG = '.amk.jpg';
+  var DATEI_TYP = 'application/octet-stream';
+  /** Mehr Bytes, als die Verschlüsselung höchstens dazulegt. */
+  var DATEI_ZUSCHLAG = 256;
+
+  function dateiKennzeichen(nachrichtId) {
+    if (!nachrichtId) throw new Error('Nachrichtenkennung fehlt');
+    return zuBytes('AllMedia-Datei-1:' + String(nachrichtId).toLowerCase() + '\n');
+  }
+
+  function sitzungErzeugen() {
+    return zuBase64(nacl.randomBytes(nacl.secretbox.keyLength));
+  }
+
+  /** Der Sitzungsschlüssel einer Nachricht aus meinem Kuvert, oder null. */
+  function sitzungHolen(nachricht, kuvert, meinGeheim) {
+    var beleg = meldebeleg(nachricht, kuvert, meinGeheim);
+    return beleg ? beleg.sitzung : null;
+  }
+
+  function dateiVerschliessen(bytes, sitzung, nachrichtId) {
+    if (!bytes || !bytes.length) throw new Error('Die Datei ist leer');
+    var schluessel = ausBase64(sitzung);
+    if (schluessel.length !== nacl.secretbox.keyLength) throw new Error('Sitzungsschlüssel ungültig');
+    var kopf = dateiKennzeichen(nachrichtId);
+    var klar = new Uint8Array(kopf.length + bytes.length);
+    klar.set(kopf, 0);
+    klar.set(bytes, kopf.length);
+    var nonce = nacl.randomBytes(nacl.secretbox.nonceLength);
+    var zu = nacl.secretbox(klar, nonce, schluessel);
+    var aus = new Uint8Array(DATEI_MAGIE.length + nonce.length + zu.length);
+    aus.set(DATEI_MAGIE, 0);
+    aus.set(nonce, DATEI_MAGIE.length);
+    aus.set(zu, DATEI_MAGIE.length + nonce.length);
+    return aus;
+  }
+
+  /** Gibt die Bytes zurück oder null (falscher Schlüssel, verändert, fremde Nachricht) — kein Wurf. */
+  function dateiOeffnen(bytes, sitzung, nachrichtId) {
+    try {
+      var ab = DATEI_MAGIE.length + nacl.secretbox.nonceLength;
+      if (!bytes || bytes.length <= ab) return null;
+      for (var i = 0; i < DATEI_MAGIE.length; i++) if (bytes[i] !== DATEI_MAGIE[i]) return null;
+      var klar = nacl.secretbox.open(bytes.subarray(ab), bytes.subarray(DATEI_MAGIE.length, ab), ausBase64(sitzung));
+      if (!klar) return null;
+      var kopf = dateiKennzeichen(nachrichtId);
+      if (klar.length <= kopf.length) return null;
+      for (var j = 0; j < kopf.length; j++) if (klar[j] !== kopf[j]) return null;
+      return klar.slice(kopf.length);
+    } catch (e) {
+      return null;
+    }
+  }
+
+  /** Beginnt die Datei mit dem Kopf eines verschlossenen Fotos? Mehr kann der Server nicht prüfen. */
+  function istVerschlosseneBytes(b) {
+    if (!b || b.length <= DATEI_MAGIE.length + nacl.secretbox.nonceLength + nacl.secretbox.overheadLength) return false;
+    for (var i = 0; i < DATEI_MAGIE.length; i++) if (b[i] !== DATEI_MAGIE[i]) return false;
+    return true;
+  }
+
+  /** Zeigt diese Adresse (auch unterschrieben) oder dieser Pfad auf ein verschlossenes Foto? */
+  function istVerschlosseneDatei(adresse) {
+    return /\.amk\.jpg$/i.test(String(adresse || '').split(/[?#]/)[0]);
   }
 
   // ------------------------------------------------------ Meldebeleg --
@@ -771,6 +862,15 @@
     verschluesseln: verschluesseln,
     entschluesseln: entschluesseln,
     umschliessen: umschliessen,
+    DATEI_ENDUNG: DATEI_ENDUNG,
+    DATEI_TYP: DATEI_TYP,
+    DATEI_ZUSCHLAG: DATEI_ZUSCHLAG,
+    sitzungErzeugen: sitzungErzeugen,
+    sitzungHolen: sitzungHolen,
+    dateiVerschliessen: dateiVerschliessen,
+    dateiOeffnen: dateiOeffnen,
+    istVerschlosseneDatei: istVerschlosseneDatei,
+    istVerschlosseneBytes: istVerschlosseneBytes,
     meldebeleg: meldebeleg,
     belegPruefen: belegPruefen,
     zuBase64: zuBase64,

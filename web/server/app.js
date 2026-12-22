@@ -742,7 +742,8 @@ app.post(
 app.get('/api/medien/konfiguration', route(async () => ({ok:true,anbieter:require('./medien').mitBunny()?'bunny':'supabase'})));
 app.post('/api/hochladen/datei',
   (req,res,next)=>req.db && req.nutzerId ? next() : res.status(401).json({ok:false,error:'Bitte anmelden'}),
-  express.raw({type:['image/*','video/*','audio/mp4'],limit:StoryRegeln.VIDEO_BYTES_HOECHSTENS}),
+  // application/octet-stream: verschlossene Fotos aus Zweierchats (nur ordner=messages, siehe bunny.js).
+  express.raw({type:['image/*','video/*','audio/mp4','application/octet-stream'],limit:StoryRegeln.VIDEO_BYTES_HOECHSTENS}),
   route(async (req,res)=>{
     const steuerung=new AbortController();
     const stop=()=>{if(!res.writableEnded)steuerung.abort();};res.on('close',stop);
@@ -2175,7 +2176,7 @@ app.get('/api/moderation/meldungen/:id/medium', route(async (req) => {
   if (!vermerk || vermerk.ok === false || !vermerk.erledigt) return { ok: true, grund: (vermerk && vermerk.grund) || 'medium' };
   const url = await signiereMeldebeleg(req.db, r.adresse, MEDIUM_SEKUNDEN);
   if (!url) return { ok: true, grund: 'medium' };
-  return { ok: true, url, typ: r.typ, sekunden: MEDIUM_SEKUNDEN };
+  return { ok: true, url, typ: r.typ, nachricht: r.nachricht, sekunden: MEDIUM_SEKUNDEN };
 }));
 app.post('/api/moderation/meldungen/:id/nachsenden', route(async (req) => {
   if (!MELDE_ID.test(req.params.id)) return { ok: true, erledigt: false, grund: 'meldung' };

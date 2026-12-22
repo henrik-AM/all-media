@@ -1061,6 +1061,8 @@ export async function ladeNachrichten(
     // daraus eine unterschriebene Adresse. Gleiche Regel in
     // web/server/supabase-api.js.
     mediaUrl: n.media_url ?? undefined,
+    // Verschlossenes Foto (Zweierchat): sein Schlüssel, siehe aufschliessen().
+    mediaSitzung: n._mediaSitzung ?? undefined,
     // Die Karte im Chat für einen geteilten Beitrag. Gleiche Regel wie in
     // web/server/supabase-api.js.
     // Kasten 7 (28.09.): Name UND Beschreibung, `kind` zum Oeffnen, und
@@ -1796,9 +1798,9 @@ export async function ladeKanalNachrichten(
     time: chatZeit(m.created_at),
     selbstloeschungAm: m.selbstloeschung_am ?? undefined,
     media: m.media_type ?? undefined,
-    // `bildUri`, nicht `mediaUrl`: so heisst das Feld in types/index.ts, und
-    // die Blase liest genau dieses (ChatDetailScreen.tsx:424).
-    bildUri: m.media_url ?? undefined,
+    // Wie in ladeNachrichten: `mediaUrl`, damit „Automatischer Download“ auch
+    // hier gilt. `bildUri` ist nur das eben aufgenommene Foto auf dem Gerät.
+    mediaUrl: m.media_url ?? undefined,
     // Gleiche Abbildung wie in ladeNachrichten — dieselbe Blase, dieselben
     // Felder. Weichen sie ab, zeigt der Kanal denselben Anhang anders als
     // der Chat.

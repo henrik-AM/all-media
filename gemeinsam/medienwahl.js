@@ -81,14 +81,14 @@
     Original: { bildKante: null, bildQualitaet: 1, videoQualitaet: '2160p', aufloesung: 'höchste', text: 'Fotos unverkleinert, Videoaufnahmen in der höchsten Stufe der Kamera (bis 4K). Größte Dateien.' },
   };
   const QUALI_INFO =
-    'Gilt für Fotos und Videos, die du veröffentlichst: Storys, Beiträge, Insight Time. ' +
+    'Gilt für Fotos und Videos, die du sendest oder veröffentlichst: Chat-Fotos, Storys, Beiträge, Insight Time. ' +
     'Höher heißt schärfer, aber größer — mehr Datenvolumen beim Senden und für alle, die es ansehen. ' +
     'Andere sehen genau die Fassung, die du hochlädst; schärfer als die Aufnahme selbst wird nichts. ' +
     'Grenzen: Fotos bis 10 MB, Videos bis 50 MB je Datei.';
   const QUALI_GRENZEN =
     'App: Fotos für Storys, Beiträge und Insight Time werden vor dem Hochladen auf die Stufe verkleinert; ' +
     'die Videostufe gilt für Story-Aufnahmen mit der Kamera der App. Videos aus der Mediathek gehen unverändert hoch. ' +
-    'Fotos im Chat werden nicht hochgeladen und bleiben, wie sie sind. ' +
+    'Fotos im Chat werden beim Senden auf die Stufe verkleinert; Aufnahmeort und Gerätedaten werden dabei entfernt. ' +
     'Website: die Stufe gilt für Fotos in Beiträgen; Story-Fotos bleiben dort bei 1200 px, Videos unverändert. ' +
     'Ist eine Aufnahme kleiner als die Stufe, bleibt sie, wie sie ist; kann die Kamera eine Stufe nicht, nimmt sie die nächstbeste.';
 
@@ -209,7 +209,7 @@
   const SPEICHER_INFO =
     'Zwei getrennte Dinge: Der Zwischenspeicher liegt nur auf diesem Gerät — Leeren löscht Kopien, ' +
     'deine Chats und Medien bleiben in All Media und laden bei Bedarf neu (kostet dann wieder Daten). ' +
-    'Eigene gesendete Chatfotos und Aufnahmen bleiben dabei auf dem Gerät — es gibt sie nur dort. ' +
+    'Eigene Aufnahmen bleiben dabei auf dem Gerät. ' +
     'Endgültig löschen entfernt ein eigenes gesendetes Foto oder Video für alle Chatmitglieder; das lässt sich nicht rückgängig machen.';
   const GROSS_AB = 5 * MB;
 

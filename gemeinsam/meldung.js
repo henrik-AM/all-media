@@ -857,6 +857,8 @@
   var MEDIUM = {
     knopf: 'Inhalt anzeigen',
     hinweis: 'Öffnet die gemeldete Datei für 5 Minuten. Nicht herunterladen, nicht weitergeben.',
+    ohneSchluessel: 'Dieses Foto ist Ende-zu-Ende verschlüsselt, und die Meldung enthält keinen Schlüssel. Es lässt sich nicht ansehen.',
+    falscherSchluessel: 'Das Foto lässt sich mit dem gemeldeten Schlüssel nicht öffnen. Datei oder Schlüssel wurden verändert.',
     sekunden: 300,
   };
   function mediumZeigbar(m) {

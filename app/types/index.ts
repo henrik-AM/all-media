@@ -79,6 +79,8 @@ export interface Message {
    * Geraet liegt — beim naechsten Laden kommt derselbe Anhang hierueber.
    */
   mediaUrl?: string;
+  /** Schlüssel des verschlossenen Fotos an `mediaUrl` (Zweierchat, lib/chatfoto.ts). Nur im Arbeitsspeicher. */
+  mediaSitzung?: string;
   /** lat/lng nur bei frei gewählten Orten (Kasten 28/6.5, gemeinsam/ortsuche.js). */
   standort?: { name: string; adresse?: string; koordinaten?: string; x?: number; y?: number; lat?: number; lng?: number };
   kontakt?: { id: string; name: string; handle: string };

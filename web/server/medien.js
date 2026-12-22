@@ -39,6 +39,7 @@ const Bunny = require('./bunny');
 const mitBunny = () => ['BUNNY_STORAGE_ZONE','BUNNY_STORAGE_KEY','BUNNY_STORAGE_HOST','BUNNY_PULL_HOST','BUNNY_TOKEN_KEY'].some(k => Boolean(process.env[k]));
 
 const StoryRegeln = require('../../gemeinsam/story');
+const Krypto = require('../../gemeinsam/krypto');
 
 const OEFFENTLICH = '/storage/v1/object/public/media/';
 
@@ -292,6 +293,7 @@ async function ablegen(client, nutzerId, ordner, typ, inhalt, {signal}={}) {
    */
   const endung =
     typ === 'image/png' ? 'png' : typ === 'image/webp' ? 'webp' : typ === 'audio/mp4' ? 'm4a'
+      : typ === Krypto.DATEI_TYP ? Krypto.DATEI_ENDUNG.slice(1)
       : typ.startsWith('video/') ? StoryRegeln.videoEndung(typ) : 'jpg';
   /*
    * Zufallsteil im Namen — dieselbe Ueberlegung wie in
@@ -320,7 +322,9 @@ async function ablegen(client, nutzerId, ordner, typ, inhalt, {signal}={}) {
   }
   const { data: upload, error } = await client.storage.from('media').upload(pfad, inhalt, {
     cacheControl: ordner === 'instants' ? '0' : '3600',
-    contentType: typ,
+    // Der Eimer kennt octet-stream nicht (Schema 23) und soll ihn auch nicht lernen:
+    // Verschlossene Fotos liegen live bei Bunny, dieser Weg dient lokalen Prüfläufen.
+    contentType: typ === Krypto.DATEI_TYP ? 'image/jpeg' : typ,
     upsert: false,
   });
   if (signal?.aborted && !error) {
@@ -382,6 +386,12 @@ async function hochladenDatei(client, nutzerId, ordner, mime, inhalt, optionen) 
   const typ=String(mime || '').split(';')[0].toLowerCase();
   if (typ.startsWith('video/')) return hochladenVideo(client,nutzerId,ordner,typ,inhalt,optionen);
   if (ordner === 'instants' && (typ !== 'image/jpeg' || inhalt.length > 250*1024 || inhalt[0] !== 0xff || inhalt[1] !== 0xd8)) return {ok:false,error:'Nur Kamera-Fotos als JPEG bis 250 KB.'};
+  if (typ === Krypto.DATEI_TYP) {
+    // Verschlossenes Foto aus einem Zweierchat: Typ, Kopf und Größe prüft dieselbe Regel wie bei Bunny.
+    const grund = Bunny.inhaltPruefen(ordner, typ, inhalt);
+    if (grund) return {ok:false,error:grund};
+    return ablegen(client,nutzerId,ordner,typ,inhalt,optionen);
+  }
   if (!['image/jpeg','image/png','image/webp','audio/mp4'].includes(typ)) return {ok:false,error:'Dieses Dateiformat wird nicht unterstützt.'};
   if (inhalt.length>10*1024*1024 && typ.startsWith('image/')) return {ok:false,error:'Das Bild darf höchstens 10 MB groß sein.'};
   return ablegen(client,nutzerId,ordner,typ,inhalt,optionen);

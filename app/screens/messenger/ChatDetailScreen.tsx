@@ -21,6 +21,7 @@ import { Motiv } from '../../components/Motiv';
 // Henrik 7.9.: Medien im Chat als Vorschau in echter Groesse, antippen fuehrt
 // ins Vollformat. Videoflaeche entscheidet an der Adresse selbst, ob ein
 // Video laeuft oder ein Standbild steht.
+import { Chatfoto } from '../../components/Chatfoto';
 import { Videoflaeche, istVideo } from '../../components/Videoflaeche';
 import * as Medienwahl from '../../../gemeinsam/medienwahl';
 import { useGroessen, useNetz } from '../../lib/medienwahl';
@@ -37,6 +38,7 @@ import { normalisieren as chatHintergrund } from '../../../gemeinsam/chat-hinter
 import { GifStickerSheet } from '../../components/GifStickerSheet';
 import { StandortAnsicht } from '../../components/StandortAnsicht';
 
+const Krypto = require('../../../gemeinsam/krypto') as typeof import('../../../gemeinsam/krypto');
 const OrtSuche = require('../../../gemeinsam/ortsuche') as typeof import('../../../gemeinsam/ortsuche');
 import { CameraScreen } from './CameraScreen';
 import { NachrichtSheet, NachrichtAktion } from '../../components/NachrichtSheet';
@@ -1073,6 +1075,18 @@ export const ChatDetailScreen = ({
             </View>
             <Text style={styles.anhangZurueckGrund} numberOfLines={2}>{zurueck.grund}</Text>
           </Druck>
+        ) : anhang && !item.bildUri && Krypto.istVerschlosseneDatei(anhang) ? (
+          <Chatfoto
+            id={item.id}
+            adresse={anhang}
+            sitzung={item.mediaSitzung}
+            style={styles.anhangBild}
+            onOeffnen={(uri) => setVollbild({ id: item.id, uri })}
+            onLongPress={() => {
+              haptic.medium();
+              setGewaehlt(item);
+            }}
+          />
         ) : anhang ? (
           /*
            * Der Anhang in echter Groesse (Henrik 7.9.). `bildUri` ist der
@@ -1455,7 +1469,18 @@ export const ChatDetailScreen = ({
           antwortAuf: anhangBezug?.art === 'antwort' ? anhangBezug.nachricht.id : null,
           zitatVon: anhangBezug?.art === 'zitat' ? anhangBezug.nachricht.id : null,
         };
-        const data = istKanal
+        /*
+         * Ein Foto wird wirklich übertragen (22.12.2026) — im Zweierchat
+         * verschlossen, sonst wie der Text. GIFs und Dateien noch nicht.
+         */
+        const data = teil.media === 'image' && teil.bildUri
+          ? await Aktion.chatfotoSenden(
+              supabase, ichId, istKanal ? { kanalId: chat.id } : { chatId: chat.id }, teil.bildUri, teil.text ?? '',
+              istKanal
+                ? { antwortAuf: anhangBezug ? anhangBezug.nachricht.id : null }
+                : { antwortAuf: anhang.antwortAuf, zitatVon: anhang.zitatVon }
+            )
+          : istKanal
           ? await Aktion.kanalNachricht(
               supabase, ichId, chat.id, teil.text ?? '',
               { ...anhang, antwortAuf: null, zitatVon: null },
@@ -1472,10 +1497,13 @@ export const ChatDetailScreen = ({
         console.error('Anhang senden fehlgeschlagen:', e?.message ?? e);
         // Wie beim Text: an der Verschlüsselung gescheitert heißt ihr Satz.
         onNotice?.(
-          e?.name === 'VerschluesselnFehler' ? e.message : 'Der Anhang ging nicht raus'
+          e?.name === 'VerschluesselnFehler' ? e.message
+            : teil.media === 'image' ? `Foto nicht gesendet: ${e?.message || 'Bitte erneut versuchen'}`
+            : 'Der Anhang ging nicht raus'
         );
         return;
       }
+      if (teil.media === 'image') onNotice?.('Foto gesendet');
     }
 
     const anhangKopf =

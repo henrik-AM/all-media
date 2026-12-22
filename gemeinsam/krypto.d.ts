@@ -50,8 +50,21 @@ export function verschluesseln(
   text: string,
   meinGeheim: string,
   empfaenger: { id: string; oeffentlich: string }[],
-  kontext?: Nachrichtenkontext
+  kontext?: Nachrichtenkontext,
+  /** Sitzungsschlüssel aus sitzungErzeugen(), mit dem schon das Foto verschlossen ist. */
+  vorgabe?: string
 ): Verschluesselt;
+
+/** Verschlossene Chat-Fotos (22.12.2026): Datei mit dem Sitzungsschlüssel ihrer Nachricht. */
+export const DATEI_ENDUNG: string;
+export const DATEI_TYP: string;
+export const DATEI_ZUSCHLAG: number;
+export function sitzungErzeugen(): string;
+export function sitzungHolen(nachricht: NachrichtKopf, kuvert: Kuvert, meinGeheim: string): string | null;
+export function dateiVerschliessen(bytes: Uint8Array, sitzung: string, nachrichtId: string): Uint8Array;
+export function dateiOeffnen(bytes: Uint8Array, sitzung: string, nachrichtId: string): Uint8Array | null;
+export function istVerschlosseneBytes(bytes: Uint8Array): boolean;
+export function istVerschlosseneDatei(adresse: string | null | undefined): boolean;
 export function entschluesseln(nachricht: NachrichtKopf, kuvert: Kuvert, meinGeheim: string): string | null;
 export function umschliessen(
   text: string,

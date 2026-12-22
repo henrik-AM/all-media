@@ -11,7 +11,7 @@ import { webApi } from '../lib/webApi';
 import { SUPABASE_CONFIG } from '../constants/supabase';
 import { colors, spacing, themenStyles, useFarbthema } from '../constants/design';
 import * as Meldung from '../../gemeinsam/meldung';
-import { belegPruefen } from '../../gemeinsam/krypto';
+import { belegPruefen, dateiOeffnen } from '../../gemeinsam/krypto';
 
 interface Beleg {
   medium?: boolean;
@@ -73,6 +73,8 @@ interface Antwort {
     je_massnahme?: Record<string, number>;
   };
   url?: string;
+  /** Nur bei verschlossenem Foto: Kennung der gemeldeten Nachricht. */
+  nachricht?: string;
   typ?: string;
 }
 
@@ -392,7 +394,22 @@ function BelegAnsicht({ meldung: m, client, mediumErlaubt = false }: {
           const antwort = await webApi<Antwort>(client, meldungsPfad(m.id) + '/medium');
           const lokal = /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(SUPABASE_CONFIG.url);
           if (antwort.url && (/^https:\/\//.test(antwort.url)
-            || (lokal && antwort.url.startsWith(SUPABASE_CONFIG.url + '/storage/v1/object/sign/')))) setMedium(antwort);
+            || (lokal && antwort.url.startsWith(SUPABASE_CONFIG.url + '/storage/v1/object/sign/')))) {
+            if (!antwort.nachricht) setMedium(antwort);
+            // Foto aus einem Zweierchat: öffnen mit dem Schlüssel, den die meldende Person freigegeben hat.
+            else if (!b.sitzung) setFehler(Meldung.MEDIUM.ohneSchluessel);
+            else {
+              const datei = await fetch(antwort.url);
+              if (!datei.ok) throw new Error('Medium nicht abrufbar');
+              const klar = dateiOeffnen(new Uint8Array(await datei.arrayBuffer()), b.sitzung, antwort.nachricht);
+              if (klar) {
+                const url = URL.createObjectURL(new Blob([klar as unknown as BlobPart], { type: 'image/jpeg' }));
+                setMedium({ ...antwort, url });
+                // Gleiche Frist wie die unterschriebene Adresse.
+                setTimeout(() => { URL.revokeObjectURL(url); setMedium(null); }, Meldung.MEDIUM.sekunden * 1000);
+              } else setFehler(Meldung.MEDIUM.falscherSchluessel);
+            }
+          }
           else setFehler(Meldung.grundText(antwort.grund ?? 'medium'));
         } catch { setFehler(Meldung.grundText('netz')); }
         finally { setLaedt(false); }

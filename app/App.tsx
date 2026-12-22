@@ -991,56 +991,35 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
   };
 
   /*
-   * Punkt 17: eine Aufnahme aus der Kamera in einen Chat schicken. Läuft über
-   * dieselbe Personenauswahl wie das Teilen — nur landet hier ein Bild in der
-   * Nachricht statt einer Beitragskarte.
+   * Punkt 17: eine Aufnahme aus der Kamera an Personen schicken, über dieselbe
+   * Auswahl wie das Teilen. Bis zum 22.12.2026 stand das Foto danach nur auf
+   * diesem Gerät im Chat, gemeldet wurde trotzdem „gesendet“. Jetzt gilt je
+   * Person, was wirklich ankam; Fehler zeigt das Teilen-Blatt.
    */
-  const aufnahmeAnPerson = (userId: string, uri: string) => {
-    const person = daten.users[userId];
-    let chat = chats.find((c) => !c.isGroup && c.userId === userId);
-
-    if (!chat) {
-      chat = {
-        id: `c${Date.now()}`,
-        name: person.name,
-        userId,
-        isGroup: false,
-        preview: 'Foto',
-        time: now(),
-        unreadCount: 0,
-      };
-      setChats((prev) => [chat as Chat, ...prev]);
-    } else {
-      const id = chat.id;
-      setChats((prev) => prev.map((c) => (c.id === id ? { ...c, preview: 'Foto', time: now() } : c)));
+  const aufnahmeAnPersonen = async (
+    userIds: string[], uri: string, bereiche: Record<string, 'messenger' | 'community'> = {}
+  ) => {
+    const ergebnis = await aktion.chatfotoAn(userIds, uri, Object.fromEntries(
+      userIds.map((id) => [id, bereiche[id] ?? bereichFuer(id)])
+    ));
+    if (ergebnis.gesendet.length) {
+      void daten.neuLaden();
+      if (!ergebnis.fehlgeschlagen.length) {
+        const name = daten.users[ergebnis.gesendet[0]]?.name;
+        setNotice(ergebnis.gesendet.length === 1 && name ? `An ${name} gesendet` : `An ${ergebnis.gesendet.length} Personen gesendet`);
+      }
     }
-
-    const nachricht: Message = {
-      id: `m${Date.now()}`,
-      chatId: chat.id,
-      senderId: 'me',
-      text: 'Foto',
-      time: now(),
-      bildUri: uri,
-    };
-    setExtraNachrichten((prev) => ({ ...prev, [chat!.id]: [...(prev[chat!.id] ?? []), nachricht] }));
-    setNotice(`An ${person.name} gesendet`);
+    return ergebnis;
   };
 
-  /** Aufnahme in einen schon feststehenden Chat legen und ihn wieder öffnen. */
-  const aufnahmeInChat = (chat: Chat, uri: string) => {
-    const nachricht: Message = {
-      id: `m${Date.now()}`,
-      chatId: chat.id,
-      senderId: 'me',
-      text: 'Foto',
-      time: now(),
-      bildUri: uri,
-    };
-    setExtraNachrichten((prev) => ({ ...prev, [chat.id]: [...(prev[chat.id] ?? []), nachricht] }));
-    setChats((prev) => prev.map((c) => (c.id === chat.id ? { ...c, preview: 'Foto', time: now() } : c)));
-    setOverlay({ kind: 'chat', chat });
-    setNotice('Foto gesendet');
+  /** Aufnahme in einen schon feststehenden Chat senden und ihn wieder öffnen. */
+  const aufnahmeInChat = async (chat: Chat, uri: string) => {
+    const community = daten.communities.find((c) => (c.unterthemen ?? []).some((u) => u.id === chat.id));
+    setOverlay({ kind: 'chat', chat, kanalCommunity: community });
+    if (await aktion.chatfotoSenden(community ? { kanalId: chat.id } : { chatId: chat.id }, uri)) {
+      void daten.neuLaden();
+      setNotice('Foto gesendet');
+    }
   };
 
   /*
@@ -3091,10 +3070,13 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
         bereichFuer={bereichFuer}
         titel="An welchen Chat?"
         onClose={() => setAufnahmeFuerChat(null)}
-        onSenden={async (userIds) => {
-          if (aufnahmeFuerChat) userIds.forEach((id) => aufnahmeAnPerson(id, aufnahmeFuerChat));
-          setAufnahmeFuerChat(null);
-          return { gesendet: userIds, fehlgeschlagen: [] };
+        onSenden={async (userIds, _ziel, bereiche) => {
+          const ergebnis = aufnahmeFuerChat
+            ? await aufnahmeAnPersonen(userIds, aufnahmeFuerChat, bereiche)
+            : { gesendet: [], fehlgeschlagen: [] };
+          // Offen lassen, solange jemand es nicht bekommen hat: das Blatt zeigt den Grund.
+          if (!ergebnis.fehlgeschlagen.length) setAufnahmeFuerChat(null);
+          return ergebnis;
         }}
       />
 

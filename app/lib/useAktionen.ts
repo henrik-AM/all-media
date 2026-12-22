@@ -173,6 +173,12 @@ export interface Aktionen {
     text: string,
     anhang?: A.Anhang
   ) => Promise<{ id: string; created_at: string } | null>;
+  /** Ein Foto vom Gerät in einen Chat oder ein Unterthema senden (hochladen, ggf. verschlüsseln). */
+  chatfotoSenden: (ziel: { chatId?: string; kanalId?: string }, uri: string) => Promise<{ id: string; created_at: string } | null>;
+  /** Dasselbe Foto an mehrere Personen, mit dem Ergebnis je Person. */
+  chatfotoAn: (
+    userIds: string[], uri: string, bereiche: Record<string, 'messenger' | 'community'>
+  ) => Promise<{ gesendet: string[]; fehlgeschlagen: { id: string; grund: string }[] }>;
   /**
    * Eine eigene Story anlegen. `mediaUrl` darf ein Pfad auf diesem Geraet
    * sein — er wird vorher hochgeladen.
@@ -480,6 +486,24 @@ export function useAktionen(melden?: (text: string) => void): Aktionen {
         schreiben('Das Löschen', (c, i) => A.chatVerlassen(c, i, chatId), zurueck),
       nachrichtSenden: (chatId, text, anhang) =>
         holen('Die Nachricht', (c, i) => A.nachrichtSenden(c, i, chatId, text, anhang)),
+      chatfotoSenden: (ziel, uri) =>
+        holen('Das Foto', (c, i) => A.chatfotoSenden(c, i, ziel, uri)),
+      chatfotoAn: async (userIds, uri, bereiche) => {
+        const gesendet: string[] = [];
+        const fehlgeschlagen: { id: string; grund: string }[] = [];
+        for (const id of userIds) {
+          try {
+            if (!supabase || !ichId) throw new Error('Dafür musst du angemeldet sein');
+            const chatId = await A.chatMit(supabase, ichId, id, bereiche[id]);
+            await A.chatfotoSenden(supabase, ichId, { chatId }, uri);
+            gesendet.push(id);
+          } catch (e: any) {
+            console.error('Foto senden fehlgeschlagen:', e?.message ?? e);
+            fehlgeschlagen.push({ id, grund: e?.message || 'Das Foto ging nicht raus' });
+          }
+        }
+        return { gesendet, fehlgeschlagen };
+      },
       /*
         * Erst hochladen, dann anlegen. Was die Kamera liefert, ist ein Pfad
         * auf diesem Geraet („file:///var/…"): er gilt nur hier. Stuende er in

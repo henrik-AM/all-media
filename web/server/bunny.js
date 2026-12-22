@@ -55,8 +55,15 @@ const StoryRegeln = require('../../gemeinsam/story');
  * `audio/mp4`, sonst nirgends. (Offene Frage im Bericht.)
  */
 const BILDTYPEN = ['image/jpeg', 'image/png', 'image/webp'];
+/*
+ * Ein Foto aus einem Zweierchat kommt verschlossen an (gemeinsam/krypto.js,
+ * dateiVerschliessen). Der Server kann den Inhalt nicht prüfen, nur Kopf
+ * („AMF1“) und Größe — und legt es unter einer eigenen Endung ab.
+ */
+const Krypto = require('../../gemeinsam/krypto');
+const VERSCHLOSSEN = Krypto.DATEI_TYP;
 const TYPEN_JE_ORDNER = {
-  messages: [...BILDTYPEN, 'video/mp4'],
+  messages: [...BILDTYPEN, 'video/mp4', VERSCHLOSSEN],
   stories: [...BILDTYPEN, 'video/mp4'],
   posts: [...BILDTYPEN, 'video/mp4'],
   insights: [...BILDTYPEN, 'video/mp4'],
@@ -72,7 +79,8 @@ const TYPEN_JE_ORDNER = {
  * Kamerafotos; mehr braucht kein Profilbild.
  */
 const BILD_BYTES_HOECHSTENS = 10 * 1024 * 1024;
-const GRENZE_JE_TYP = (typ) => (typ.startsWith('image/') ? BILD_BYTES_HOECHSTENS : StoryRegeln.VIDEO_BYTES_HOECHSTENS);
+const GRENZE_JE_TYP = (typ) => (typ.startsWith('image/') ? BILD_BYTES_HOECHSTENS
+  : typ === VERSCHLOSSEN ? BILD_BYTES_HOECHSTENS + Krypto.DATEI_ZUSCHLAG : StoryRegeln.VIDEO_BYTES_HOECHSTENS);
 
 /*
  * Zeitgrenzen. Ein hängender Speicher darf keine Anfrage der Website
@@ -162,6 +170,7 @@ function inhaltPasst(typ, inhalt) {
   if (typ === 'image/webp') return b.length > 12 && b.toString('latin1', 0, 4) === 'RIFF' && b.toString('latin1', 8, 12) === 'WEBP';
   // MP4-Behälter (auch .m4a): ab Byte 4 steht „ftyp".
   if (typ === 'video/mp4' || typ === 'audio/mp4') return b.length > 12 && b.toString('latin1', 4, 8) === 'ftyp' && /^(isom|iso[2-9]|mp4[12]|avc1|M4[AV] |dash|MSNV)$/.test(b.toString('latin1',8,12));
+  if (typ === VERSCHLOSSEN) return Krypto.istVerschlosseneBytes(b);
   return false;
 }
 
@@ -300,7 +309,7 @@ function erstelleBunny(konfig, { abruf = fetch, jetzt = () => Date.now() } = {})
     if (!ORDNER.includes(ordner)) return { ok: false, error: 'Unbekannte Ablage' };
     if (!/^[A-Za-z0-9-]{1,64}$/.test(String(nutzerId || ''))) return { ok: false, error: 'Nicht angemeldet' };
     const rein = reinerTyp(typ);
-    const endung = { 'image/png': 'png', 'image/webp': 'webp', 'video/mp4': 'mp4', 'audio/mp4': 'm4a' }[rein] || 'jpg';
+    const endung = { 'image/png': 'png', 'image/webp': 'webp', 'video/mp4': 'mp4', 'audio/mp4': 'm4a', [VERSCHLOSSEN]: Krypto.DATEI_ENDUNG.slice(1) }[rein] || 'jpg';
     const zufall = crypto.randomBytes(16).toString('hex');
     const pfad = ordner === 'instants' ? `instants/${nutzerId}/${jetzt()}-${zufall}.jpg` : `${ordner}/${nutzerId}-${jetzt()}-${zufall}.${endung}`;
     const ergebnis=await hochladen(pfad, inhalt, rein,{signal});

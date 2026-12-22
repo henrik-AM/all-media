@@ -2322,7 +2322,9 @@ const handleModerationMedium = handler('Moderation: Medium', async (client, nutz
   const adresse = m.beleg && typeof m.beleg.medien === 'string' ? m.beleg.medien : '';
   if (!adresse) return { ok: true, grund: 'medium' };
   const typ = /\.(mp4|mov|m4v|webm)(\?|#|$)/i.test(adresse) ? 'video' : 'bild';
-  return { ok: true, adresse, typ };
+  // Verschlossenes Foto (Zweierchat): der Browser des Moderators öffnet es mit
+  // dem Schlüssel aus der Meldung; dazu braucht er die Kennung der Nachricht.
+  return { ok: true, adresse, typ, nachricht: Krypto.istVerschlosseneDatei(adresse) ? m.ziel : undefined };
 });
 
 const handleMeldungEntscheiden = handler('Moderation: Entscheiden', (client, nutzerId, id, e) => {

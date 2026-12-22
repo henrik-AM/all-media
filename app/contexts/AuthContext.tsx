@@ -39,6 +39,7 @@ import {
   werIstAngemeldet,
 } from '../lib/kontenspeicher';
 import { websiteKontenUebernehmen } from '../lib/websiteAuth';
+import { chatfotosVergessen } from '../lib/chatfoto';
 import { useSupabase } from './SupabaseContext';
 
 // Dieselben Regeln wie auf der Website — siehe gemeinsam/ und lib/registrierung.ts.
@@ -444,6 +445,10 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     },
     [supabase, isConfigured, merken]
   );
+
+  // Geöffnete Chat-Fotos gehören dem Konto, das sie geöffnet hat: beim Start,
+  // beim Abmelden und bei jedem Wechsel vom Gerät nehmen (lib/chatfoto.ts).
+  useEffect(() => { chatfotosVergessen(); }, [aktivId]);
 
   /**
    * „Abmelden" in den Einstellungen — nur das Konto, das gerade laeuft.

@@ -163,7 +163,7 @@ export const KLAUSELN: { nr: number; titel: string }[];
 export const KLAUSEL_JE_KATEGORIE: Record<KategorieKey, number | null>;
 export const NORM: { label: string; platzhalter: (kat?: string | null) => string };
 export const NORM_VORSCHLAG: Partial<Record<KategorieKey, string>>;
-export const MEDIUM: { knopf: string; hinweis: string; sekunden: number };
+export const MEDIUM: { knopf: string; hinweis: string; ohneSchluessel: string; falscherSchluessel: string; sekunden: number };
 export function art18Pflicht(kat: string | null | undefined): boolean;
 export function entfernt(massnahme: string | null | undefined): boolean;
 export function sperrt(massnahme: string | null | undefined): boolean;

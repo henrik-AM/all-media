@@ -27,6 +27,7 @@
 import { SupabaseClient } from '@supabase/supabase-js';
 import { signiereMedien, medienAnfrage, eigeneMedienadresse } from './medien';
 import { captchaHolen } from './captcha';
+import { chatfotoHochladen, chatfotoLoeschen, chatfotoMerken, chatfotoOeffnen, fotoVorbereiten } from './chatfoto';
 // Kasten 1.3 (Nachtrag 10.10.2026): Texte der Seite „Profil bearbeiten“.
 const Profilfelder = require('../../gemeinsam/profilfelder') as typeof import('../../gemeinsam/profilfelder');
 const Sichtbarkeit = require('../../gemeinsam/sichtbarkeit') as typeof import('../../gemeinsam/sichtbarkeit');
@@ -49,8 +50,12 @@ import {
   meinSchluessel,
   NICHT_LESBAR,
   offen,
+  fotoVerschluss,
+  VerschluesselnFehler,
+  type Verschluss,
 } from './krypto';
 
+const KryptoRegeln = require('../../gemeinsam/krypto') as typeof import('../../gemeinsam/krypto');
 // Dieselbe Regel wie auf der Website — siehe gemeinsam/telefon.js.
 const Telefon = require('../../gemeinsam/telefon') as typeof import('../../gemeinsam/telefon');
 // Kasten 4 (28.09.): Antworten im Unterthema, solange Schema XX fehlt.
@@ -1909,6 +1914,8 @@ export interface Anhang {
    */
   storyId?: string | null;
   geteilterBeitragId?: string | null;
+  /** Von wem die Nachricht ursprünglich stammt (`forwarded_from`). */
+  weitergeleitetVon?: string | null;
 }
 
 /**
@@ -1936,9 +1943,13 @@ export async function nachrichtSenden(
   ichId: string,
   chatId: string,
   text: string,
-  anhang: Anhang = {}
+  anhang: Anhang = {},
+  /** Gesetzt, wenn das Foto in `anhang.url` schon verschlossen hochgeladen ist (chatfotoSenden). */
+  verschluss: Verschluss | null = null
 ): Promise<{ id: string; created_at: string }> {
-  const paket = await fuerChatVerschliessen(client, chatId, ichId, text, { antwortAuf: anhang.antwortAuf, zitatVon: anhang.zitatVon });
+  const paket = await fuerChatVerschliessen(client, chatId, ichId, text, { antwortAuf: anhang.antwortAuf, zitatVon: anhang.zitatVon }, verschluss);
+  // Seit dem Hochladen hat das Gegenüber ein Gerät angemeldet: kein offenes Foto an eine verschlüsselte Nachricht hängen.
+  if (paket.kuverts.length && anhang.typ === 'image' && anhang.url && !verschluss) throw new VerschluesselnFehler();
 
   const { data, error } = await client
     .from('messages')
@@ -1956,6 +1967,7 @@ export async function nachrichtSenden(
       file_size: anhang.dateiGroesse || null,
       reply_to_story: anhang.storyId || null,
       shared_post_id: anhang.geteilterBeitragId || null,
+      ...(anhang.weitergeleitetVon ? { forwarded_from: anhang.weitergeleitetVon } : {}),
     })
     .select('id, created_at')
     .single();
@@ -2006,6 +2018,42 @@ export async function nachrichtSenden(
   }
 
   return data as { id: string; created_at: string };
+}
+
+/**
+ * Ein Foto senden — in einen Chat (`chatId`) oder ein Unterthema (`kanalId`).
+ *
+ * Reihenfolge (22.12.2026): erst entscheiden, ob und wie gesendet werden darf,
+ * dann die Datei, dann die Nachricht. Der Text wird zuletzt verschlossen, weil
+ * seine Sendezeit höchstens fünf Minuten alt sein darf (Schema 127) und das
+ * Hochladen im Mobilfunk dauern kann. Scheitert die Nachricht, geht die Datei
+ * wieder weg.
+ */
+export async function chatfotoSenden(
+  client: SupabaseClient,
+  ichId: string,
+  ziel: { chatId?: string | null; kanalId?: string | null },
+  uri: string,
+  text = 'Foto',
+  anhang: Pick<Anhang, 'antwortAuf' | 'zitatVon' | 'weitergeleitetVon'> = {},
+  /** Schon als JPEG vorbereitet (Weiterleiten an mehrere)? */
+  vorbereitet = false
+): Promise<{ id: string; created_at: string; ohneBezug?: boolean }> {
+  if (!ziel.kanalId && !ziel.chatId) throw new Error('Kein Chat für dieses Foto');
+  const verschluss = ziel.kanalId ? null : await fotoVerschluss(client, ziel.chatId!, ichId);
+  const foto = vorbereitet ? uri : await fotoVorbereiten(uri);
+  const url = await chatfotoHochladen(client, foto, verschluss);
+  try {
+    const gesendet = ziel.kanalId
+      ? await kanalNachricht(client, ichId, ziel.kanalId, text, { url, typ: 'image' }, anhang.antwortAuf ?? null)
+      : await nachrichtSenden(client, ichId, ziel.chatId!, text, { ...anhang, url, typ: 'image' }, verschluss);
+    if (!/^https?:/.test(foto)) chatfotoMerken(gesendet.id, foto);
+    return gesendet;
+  } catch (e) {
+    // Kam die Nachricht doch an (Antwort verloren), gibt die Datenbank die Datei nicht frei.
+    await chatfotoLoeschen(client, url);
+    throw e;
+  }
 }
 
 /**
@@ -3232,6 +3280,13 @@ export async function nachrichtZuruecknehmen(
   ichId: string,
   nachrichtId: string
 ) {
+  // Die Datei gehört mit weg, nicht nur der Verweis darauf (22.12.2026).
+  const { data: vorher } = await client
+    .from('messages')
+    .select('media_url')
+    .eq('id', nachrichtId)
+    .eq('sender_id', ichId)
+    .maybeSingle();
   const { error } = await client
     .from('messages')
     .update({
@@ -3257,6 +3312,9 @@ export async function nachrichtZuruecknehmen(
     .eq('id', nachrichtId)
     .eq('sender_id', ichId);
   if (error) throw error;
+  // Bleibt sie liegen (Netz, gemeldet, weitergeleitet), kommt trotzdem niemand mehr
+  // heran: lesbar ist sie nur über eine Nachricht. „Speicher verwalten“ bietet sie an.
+  if ((vorher as any)?.media_url) await chatfotoLoeschen(client, (vorher as any).media_url);
   return true;
 }
 
@@ -3297,13 +3355,35 @@ export async function nachrichtWeiterleiten(
    * für dessen Geräte bestimmt und passen im Zielchat auf niemanden.
    */
   let text = alt.text as string;
+  let mediaSitzung: string | null = null;
   if (Number(alt.krypto) > 0) {
     const meiner = await meinSchluessel(client, ichId);
     const [geoeffnet] = await aufschliessen(client, [{ ...alt }], meiner);
     text = geoeffnet.text;
+    mediaSitzung = geoeffnet._mediaSitzung ?? null;
     if (text === NICHT_LESBAR) {
       throw new Error('Diese Nachricht lässt sich auf diesem Gerät nicht weiterleiten');
     }
+  }
+
+  /*
+   * Ein Foto geht als eigene Datei in jedes Ziel (22.12.2026). Die Adresse zu
+   * übernehmen reicht nicht: Verschlossene Fotos öffnet nur der Schlüssel ihrer
+   * Nachricht, und ein offenes Foto aus einer Gruppe gehört in einem
+   * Zweierchat verschlossen. Zuerst alle Ziele prüfen, wie unten beim Text.
+   */
+  if (alt.media_type === 'image' && alt.media_url) {
+    const adresse = await signiereMedien(client, alt.media_url as string);
+    if (!adresse) throw new Error('Dieses Foto ist nicht mehr verfügbar');
+    if (KryptoRegeln.istVerschlosseneDatei(alt.media_url) && !mediaSitzung) {
+      throw new Error('Dieses Foto lässt sich auf diesem Gerät nicht weiterleiten');
+    }
+    for (const chatId of chatIds) await fotoVerschluss(client, chatId, ichId);
+    const quelle = mediaSitzung ? await chatfotoOeffnen(alt.id, adresse, mediaSitzung) : adresse;
+    for (const chatId of chatIds) {
+      await chatfotoSenden(client, ichId, { chatId }, quelle, text, { weitergeleitetVon: alt.sender_id }, true);
+    }
+    return chatIds.length;
   }
 
   /*

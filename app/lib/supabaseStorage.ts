@@ -25,6 +25,8 @@ import { signiereEine, medienServerBasis, medienAnfrage, uploadStandSetzen, uplo
 import * as MedienUpload from '../../gemeinsam/upload';
 import { bildVorbereiten } from './medienwahl';
 
+const Krypto = require('../../gemeinsam/krypto') as typeof import('../../gemeinsam/krypto');
+
 
 /*
  * Die Ablagen im Eimer `media`. `insights` und `ptt` kamen am 01.09.2026
@@ -135,7 +137,13 @@ export async function ladeHoch(
    * ab — aber erst nach dem Hochladen und mit einer Meldung, die niemand
    * versteht. `zuGross` ist der Satz, der dann erscheint.
    */
-  grenze?: { bytes: number; zuGross: (bytes: number) => string }
+  grenze?: { bytes: number; zuGross: (bytes: number) => string },
+  /**
+   * Chat-Fotos (lib/chatfoto.ts): `fertig` = schon auf Größe gebracht.
+   * `verschluss` = vor dem Senden mit dem Sitzungsschlüssel der Nachricht
+   * verschließen — der Server bekommt nur die Chiffre.
+   */
+  foto: { fertig?: boolean; verschluss?: { nachrichtId: string; sitzung: string } | null } = {}
 ): Promise<UploadErgebnis> {
   if (!client) {
     return { success: false, error: 'Nicht angemeldet', url: null, anzeige: null };
@@ -166,7 +174,7 @@ export async function ladeHoch(
        * die gewählte Medienqualität bringen. Profilbilder, Push-to-Talk und
        * Instants haben eigene Regeln und bleiben, wie sie sind.
        */
-      if (nativ && /^file:/i.test(quelle) && ['messages', 'stories', 'posts', 'insights'].includes(ordner)
+      if (!foto.fertig && nativ && /^file:/i.test(quelle) && ['messages', 'stories', 'posts', 'insights'].includes(ordner)
         && /\.(jpe?g|png|heic|heif|webp)$/i.test(quelle.split('?')[0])) {
         quelle = await bildVorbereiten(quelle);
       }
@@ -175,6 +183,13 @@ export async function ladeHoch(
       inhalt = await antwort.arrayBuffer();
       if (grenze && inhalt.byteLength > grenze.bytes) throw new Error(grenze.zuGross(inhalt.byteLength));
       typ = typVon(dateiname, new Uint8Array(inhalt));
+      if (foto.verschluss) {
+        // Vor dem Verschließen prüfen: danach sieht niemand mehr, ob es ein Bild war.
+        if (!typ.startsWith('image/')) throw new Error('Dieses Foto lässt sich nicht senden.');
+        const zu = Krypto.dateiVerschliessen(new Uint8Array(inhalt), foto.verschluss.sitzung, foto.verschluss.nachrichtId);
+        inhalt = zu.buffer.slice(zu.byteOffset, zu.byteOffset + zu.byteLength) as ArrayBuffer;
+        typ = Krypto.DATEI_TYP;
+      }
     }
 
     const { data: sitzung } = await client.auth.getSession();

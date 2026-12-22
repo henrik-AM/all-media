@@ -128,8 +128,8 @@ export const AnhangSheet = ({
   const foto = async () => {
     const uri = await ausGalerie('photo', onNotice);
     if (!uri) return schliessen();
+    // Ob es ankam, meldet der Chat nach dem Hochladen (anhangSenden).
     onAnhang({ text: 'Foto', media: 'image', bildUri: uri });
-    onNotice('Foto gesendet');
     schliessen();
   };
 

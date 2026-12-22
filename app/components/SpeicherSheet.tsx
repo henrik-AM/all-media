@@ -39,8 +39,8 @@ type Uebersicht = {
 /*
  * Eigene Aufnahmen bleiben beim Leeren (Gegenprüfung R1): Fotos aus Galerie
  * und Kamera liegen im Cache (ImagePicker/, Camera/), gesendete Dateien in
- * DocumentPicker/, und ein gesendetes Chatfoto zeigt genau diese Datei — es wird nicht hochgeladen. Löschen hieße,
- * das eigene Foto im Chat zu verlieren.
+ * DocumentPicker/. GIFs und Dateien im Chat gibt es nur dort. Chat-Fotos liegen seit dem
+ * 22.12.2026 auf dem Server; geöffnete (chatfotos/) dürfen weg.
  */
 const EIGENE_AUFNAHMEN = /^(ImagePicker|Camera|DocumentPicker)$/i;
 
@@ -127,7 +127,7 @@ export const SpeicherSheet = ({ onClose }: { onClose: () => void }) => {
     if (uploadIstAktiv()) return onNotice('Bitte erst das laufende Hochladen abwarten.');
     Alert.alert(
       'Zwischenspeicher leeren?',
-      `${geraet ? Medienwahl.groesse(geraet.bytes) + ' ' : ''}Kopien auf diesem Gerät werden gelöscht. Deine Chats, Fotos und Videos in All Media bleiben erhalten und laden bei Bedarf neu. Eigene Aufnahmen und gesendete Chatfotos bleiben auf dem Gerät.`,
+      `${geraet ? Medienwahl.groesse(geraet.bytes) + ' ' : ''}Kopien auf diesem Gerät werden gelöscht. Deine Chats, Fotos und Videos in All Media bleiben erhalten und laden bei Bedarf neu. Eigene Aufnahmen bleiben auf dem Gerät.`,
       [
         { text: 'Abbrechen', style: 'cancel' },
         {

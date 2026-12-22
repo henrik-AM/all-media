@@ -358,10 +358,11 @@ export function verschliessen(
   text: string,
   meiner: MeinSchluessel,
   empfaenger: { id: string; oeffentlich: string }[],
-  kontext?: Record<string, unknown>
+  kontext?: Record<string, unknown>,
+  sitzung?: string
 ): Verschlossen {
   try {
-    const paket = Krypto.verschluesseln(text, meiner.geheim, empfaenger, kontext);
+    const paket = Krypto.verschluesseln(text, meiner.geheim, empfaenger, kontext, sitzung);
     return {
       spalten: {
         ...(kontext ? { id: kontext.id as string, krypto_gesendet_am: kontext.zeit as string } : {}),
@@ -424,6 +425,32 @@ async function sendefakten(client: SupabaseClient, chatId: string, ichId: string
 }
 
 /**
+ * Kennung und Sitzungsschlüssel einer Nachricht, bevor es sie gibt: Ihr Foto
+ * wird damit verschlossen und hochgeladen, erst danach der Text (22.12.2026).
+ */
+export interface Verschluss { nachrichtId: string; sitzung: string }
+
+/**
+ * Wie geht ein Foto in diesen Chat raus? null = unverschlüsselt (Gruppe oder
+ * Gegenüber ohne angemeldetes Gerät, wie beim Text), sonst der Verschluss
+ * dafür. Wirft `VerschluesselnFehler`, wo auch der Text nicht rausginge —
+ * VOR dem Hochladen, damit nichts auf dem Server liegt.
+ */
+export async function fotoVerschluss(client: SupabaseClient, chatId: string, ichId: string): Promise<Verschluss | null> {
+  let fakten: any;
+  try {
+    fakten = await sendefakten(client, chatId, ichId);
+  } catch (fehler) {
+    console.warn('Verschlüsselung nicht prüfbar:', (fehler as any)?.message ?? fehler);
+    throw new VerschluesselnFehler();
+  }
+  const weg = Krypto.sendeweg(fakten);
+  if (weg.art === 'ablehnen') throw new VerschluesselnFehler(weg.meldung);
+  if (weg.art === 'offen') return null;
+  return { nachrichtId: ExpoCrypto.randomUUID(), sitzung: Krypto.sitzungErzeugen() };
+}
+
+/**
  * Der ganze Weg auf einmal: Fakten holen, entscheiden, Text verschließen.
  *
  * Es gibt diese Funktion, damit `nachrichtSenden` **einen** Aufruf hat und
@@ -444,7 +471,8 @@ export async function fuerChatVerschliessen(
   chatId: string,
   ichId: string,
   text: string,
-  bezug: { antwortAuf?: string | null; zitatVon?: string | null } = {}
+  bezug: { antwortAuf?: string | null; zitatVon?: string | null } = {},
+  verschluss: Verschluss | null = null
 ): Promise<Verschlossen> {
   let fakten: any;
   try {
@@ -461,18 +489,21 @@ export async function fuerChatVerschliessen(
    */
   if (Krypto.zuVieleMitglieder(fakten)) throw new VerschluesselnFehler(Krypto.MELDUNG_NUR_ZU_ZWEIT);
 
-  // Ein Anhang ohne Text ist kein Fall für die Verschlüsselung: das Bild
-  // liegt ohnehin offen im Speicher-Bucket, und ein leerer Text ergäbe
-  // eine Chiffre, die nichts verbirgt.
-  if (!text) return offen(text);
+  // Ein leerer Text ergäbe eine Chiffre, die nichts verbirgt — außer das
+  // Foto dieser Nachricht ist verschlossen: dann tragen die Kuverts seinen Schlüssel.
+  if (!text && !verschluss) return offen(text);
 
   const weg = Krypto.sendeweg(fakten);
-  if (weg.art === 'offen') return offen(text);
+  if (weg.art === 'offen') {
+    // Foto schon verschlossen, Text ginge plötzlich offen: ohne Kuvert könnte es niemand öffnen.
+    if (verschluss) throw new VerschluesselnFehler();
+    return offen(text);
+  }
   if (weg.art === 'ablehnen') throw new VerschluesselnFehler(weg.meldung);
 
   const paket = verschliessen(text, fakten.meiner as MeinSchluessel, weg.empfaenger, {
-    id: ExpoCrypto.randomUUID(), zeit: new Date().toISOString(), chatId, senderId: ichId, antwortAuf: bezug.antwortAuf || null, zitatVon: bezug.zitatVon || null,
-  });
+    id: verschluss?.nachrichtId ?? ExpoCrypto.randomUUID(), zeit: new Date().toISOString(), chatId, senderId: ichId, antwortAuf: bezug.antwortAuf || null, zitatVon: bezug.zitatVon || null,
+  }, verschluss?.sitzung);
   verschluesselteChats.add(chatId);
   return paket;
 }
@@ -635,13 +666,10 @@ export async function aufschliessen(
   for (const z of verschlossen) {
     const kuvert = nachId.get(z.id);
     z.kuvertFehlt = !kuvert;
-    const klar = kuvert
-      ? Krypto.entschluesseln(
-          { version: z.krypto, chiffre: z.chiffre, nonce: z.krypto_nonce, absender: z.absender_schluessel, kontext: Krypto.kontextAusZeile(z) },
-          kuvert,
-          meiner.geheim
-        )
-      : null;
+    const kopf = { version: z.krypto, chiffre: z.chiffre, nonce: z.krypto_nonce, absender: z.absender_schluessel, kontext: Krypto.kontextAusZeile(z) };
+    const klar = kuvert ? Krypto.entschluesseln(kopf, kuvert, meiner.geheim) : null;
+    // Das verschlossene Foto dieser Nachricht geht mit ihrem Sitzungsschlüssel auf (lib/chatfoto.ts).
+    if (klar !== null && Krypto.istVerschlosseneDatei(z.media_url)) z._mediaSitzung = Krypto.sitzungHolen(kopf, kuvert, meiner.geheim);
     z.text = klar === null ? NICHT_LESBAR : klar;
     z.warVerschluesselt = true;
     z._geoeffnet = klar !== null;
@@ -664,7 +692,10 @@ export async function aufschliessen(
         geoeffnet.map((z) => ({ userId: z.sender_id, schluessel: z.absender_schluessel }))
       );
       geoeffnet.forEach((z, i) => {
-        z.nichtPruefbar = urteile[i] !== true || Number(z.krypto) < 2;
+        // Ein offenes Foto an einer verschlüsselten Nachricht schickt kein Client:
+        // Dann hat jemand die Adresse ausgetauscht (22.12.2026).
+        const fremdesFoto = z.media_type === 'image' && Boolean(z.media_url) && !Krypto.istVerschlosseneDatei(z.media_url);
+        z.nichtPruefbar = urteile[i] !== true || Number(z.krypto) < 2 || fremdesFoto;
       });
     }
   }

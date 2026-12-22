@@ -20,6 +20,7 @@
  */
 const Bunny = require('./bunny');
 const Medienwahl = require('../../gemeinsam/medienwahl');
+const Krypto = require('../../gemeinsam/krypto');
 
 const SUPABASE_FORM = /^\/storage\/v1\/object\/(?:public|sign)\/media\/(.+)$/;
 
@@ -230,7 +231,8 @@ async function uebersicht(client, nutzerId) {
   }
 
   // Vorschau nur für Fotos der Liste unterschreiben (Lesbarkeit prüft Supabase erneut).
-  const fotos = liste.filter((d) => d.art === 'foto');
+  // Verschlossene Fotos aus Zweierchats hätten hier keine Vorschau: der Server hat keinen Schlüssel.
+  const fotos = liste.filter((d) => d.art === 'foto' && !Krypto.istVerschlosseneDatei(d.adresse));
   const signiert = await Medien.signiereMedien(client, fotos.map((d) => d.adresse));
   fotos.forEach((d, i) => { d.anzeige = signiert?.[i] || null; });
   liste.forEach((d) => { if (!('anzeige' in d)) d.anzeige = null; delete d.adresse; });
