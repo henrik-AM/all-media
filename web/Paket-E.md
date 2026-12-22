@@ -21,32 +21,34 @@ TESTHOST=https://….onrender.com npm run test:expo-web-turnstile   # vor der Um
 TESTHOST=live npm run test:expo-web-turnstile                     # danach
 ```
 
-Von 49 Oberflächenläufen der bisherigen Website sind 48 in ihren Kernwegen abgedeckt, nicht jede einzelne Prüfung daraus. Offen ist `feinschliff` (Darstellungsdetails). Die alten Läufe bleiben, solange `web/public` als Rückweg dient.
+Stand von 49 Oberflächenläufen der bisherigen Website: `feinschliff` ist gar nicht umgestellt. Von den übrigen 48 hat jeder mindestens eine Gruppe, die Tiefe ist unterschiedlich. Es fehlen vor allem: Sperrseite und Ruhezeiten (`bildschirmzeit`), Warteseite und Zustimmung der Eltern (`elternnummer`), Insight, Umfrage, Bearbeiten und Zurücknehmen (`handbuch`), Mitteilung nach einer Markierung (`markieren`), Speichern einer Zahlungsmethode (`e16-5-zahlung`). Die alten Läufe bleiben, solange `web/public` als Rückweg dient.
 
 ## Befunde
 
 - **Anfragebremse.** Mit `trust proxy = 1` sah Express auf Render eine interne Adresse. Mehrere Besucher teilten sich 300 Anfragen je Minute. `web/server/anschluss.js` nimmt auf Render `CF-Connecting-IP`. Einen vom Besucher gesetzten Wert weist Cloudflare ab (Fehler 1000). Nach dem Einschalten des eigenen Proxys einmal nachmessen.
 - **Zustände für Vorlesehilfen.** `react-native-web` übersetzt `accessibilityState` nicht. `Druck.tsx` setzt im Browser die passenden `aria`-Attribute.
 - **Hinweis „Testzugang“** auf der Anmeldung erscheint nur noch ohne Supabase.
-- **Chat-Fotos (offen, Altbestand).** Bisherige Website und App speichern bei einem Foto im Chat nur die Nachricht, nicht das Bild. Die Gegenseite sieht „Foto“. Paket E ändert das nicht. Vor einem Upload ist zu entscheiden, ob Bilder in verschlüsselten Zweierchats unverschlüsselt gespeichert werden dürfen.
+- **Chat-Fotos (offen, Altbestand).** Bisherige Website und App speichern bei einem Foto im Chat nur die Nachricht, nicht das Bild (bisherige Website: `eigenesMediumSichern` legt es in den `localStorage` des eigenen Browsers). Die Gegenseite sieht „Foto“. Paket E ändert das nicht. Vor einem Upload ist zu entscheiden, ob Bilder in verschlüsselten Zweierchats unverschlüsselt gespeichert werden dürfen.
 
 ## Umschalten
 
 Voraussetzung ist Henriks Ja. Wiederherstellungspunkt der Live-Website ist der Deploy von `0b241f72`.
 
 1. Edge Function `medien-unterschreiben` und Secret `BUNNY_TOKEN_KEY` sind eingerichtet.
-2. Zweig nach `main` übernehmen. Beim Dienst `all-media-website` (Root `web`) setzen: Build `bash ../scripts/build-website-expo.sh`, Start `npm start`, `NODE_VERSION=24`, `ALL_MEDIA_EXPO_WEB=0`. Build-Filter um `app/**`, `supabase/functions/_shared/**` und `scripts/build-website-expo.sh` ergänzen. Deployen und die bisherige Website prüfen.
-3. `ALL_MEDIA_EXPO_WEB=1` setzen, deployen, `TESTHOST=live` laufen lassen.
+2. **Vor dem Push nach `main`**, denn der löst sofort einen Live-Deploy aus: beim Dienst `all-media-website` (Root `web`) setzen: Build `bash ../scripts/build-website-expo.sh`, Start `npm start`, `NODE_VERSION=24`, `ALL_MEDIA_EXPO_WEB=0`. Build-Filter um `app/**`, `supabase/functions/_shared/**` und `scripts/build-website-expo.sh` ergänzen. Dann den Zweig nach `main` übernehmen, den Deploy abwarten und die bisherige Website prüfen.
+3. `ALL_MEDIA_EXPO_WEB=1` setzen, deployen, `TESTHOST=live` laufen lassen. Dazu live mit einem Poolkonto prüfen, was vorher nicht belegbar war: ein Upload, der bei Bunny ankommt (danach löschen), und eine Reset-Mail, deren Link auf `https://all-media.app/reset-password` führt.
 4. In Cloudflare **SSL/TLS auf Full** stellen, erst danach den Proxy für `all-media.app` einschalten. Er ist heute aus, ohne ihn wirken Cache-Regeln nicht. `medien.all-media.app` und die Mail-Einträge bleiben ohne Proxy.
 5. Die beiden Cache-Regeln aus Paket D anlegen, `/` und `/favicon.ico` leeren.
 6. Nachweis: `/` zweimal abrufen (zweiter Aufruf `HIT`). Mindestens 16 Minuten keine Anfrage an Render, dann `/` abrufen: `HIT` mit `Age` über 0. Direkt danach eine nicht gecachte API-Route: rund 12 Sekunden belegen, dass Render schlief.
-7. Gegenprobe: `/` mit `Authorization`, `/` mit Cookie, `/api/konfiguration` und `/reset-password` dürfen nie `HIT` liefern.
+7. Gegenprobe: `/` mit `Authorization`, `/` mit Cookie, `/api/konfiguration` und `/reset-password` dürfen nie `HIT` liefern. Aus zwei Netzen `/api/konfiguration` abrufen: `RateLimit-Remaining` muss getrennt zählen.
+
+Nach dem Einschalten der Cache-Regeln braucht **jeder** spätere Deploy von `main` ein Leeren von `/` und `/favicon.ico`. Sonst verweist bis zu eine Stunde altes HTML auf ein Bundle, das es nicht mehr gibt.
 
 Der Cloudflare-Token braucht für 4 bis 7 zusätzlich Zone Settings: Edit, Cache Rules: Edit und Cache Purge: Purge.
 
 ## Zurückrollen
 
-Auslöser: Anmeldung, Medien, Reset oder Rechtstexte gestört, eine authentifizierte Antwort mit `HIT`, oder kein `HIT` bei schlafendem Render.
+Auslöser: Anmeldung, Medien, Upload, Reset oder Rechtstexte gestört, Besucher teilen sich die Anfragebremse, eine authentifizierte Antwort mit `HIT`, oder kein `HIT` bei schlafendem Render.
 
 1. Cache-Regeln deaktivieren, Proxy ausschalten, `/` leeren.
 2. `ALL_MEDIA_EXPO_WEB=0` und neu deployen. Startet der Build nicht, in Render auf den Deploy von `0b241f72` zurückgehen.
