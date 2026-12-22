@@ -33,7 +33,9 @@ Stand von 49 Oberflächenläufen der bisherigen Website: `feinschliff` ist gar n
 
 ## Umschalten
 
-Voraussetzung ist Henriks Ja. Wiederherstellungspunkt der Live-Website ist der Deploy von `47a5a3bf`.
+**Stand 22.12.2026, 07:10 Uhr:** Schritte 1 bis 3 sind erledigt (Henrik: Ja), `all-media.app` liefert die Website aus der App. Schritte 4 bis 7 warten auf die Cloudflare-Rechte. Bis dahin braucht der erste Aufruf nach 15 Minuten Ruhe rund 12 Sekunden.
+
+Wiederherstellungspunkt der Live-Website ist der Deploy von `47a5a3bf`.
 
 1. Edge Function `medien-unterschreiben` und Secret `BUNNY_TOKEN_KEY` sind eingerichtet.
 2. **Vor dem Push nach `main`**, denn der löst sofort einen Live-Deploy aus: beim Dienst `all-media-website` (Root `web`) setzen: Build `bash ../scripts/build-website-expo.sh`, Start `npm start`, `NODE_VERSION=24`, `ALL_MEDIA_EXPO_WEB=0`. Build-Filter um `app/**`, `supabase/functions/_shared/**` und `scripts/build-website-expo.sh` ergänzen. Dann den Zweig nach `main` übernehmen, den Deploy abwarten und die bisherige Website prüfen.

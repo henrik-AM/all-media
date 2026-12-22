@@ -51,12 +51,15 @@ const id = (s, n) => s.getByTestId(n).filter({ visible: true }).last();
     const captcha = JSON.parse(login?.body || '{}').gotrue_meta_security?.captcha_token || '';
     pruefe('Echtes Turnstile-Token von Supabase angenommen', login?.status === 200 && captcha.length > 100, `HTTP ${login?.status}, Token ${captcha.length} Zeichen, ${((Date.now() - start) / 1000).toFixed(1)} s`);
 
-    await id(s, 'bereich-videos').click(); await id(s, 'ansicht-home').click(); await s.waitForTimeout(5000);
+    await id(s, 'bereich-videos').click(); await id(s, 'ansicht-home').click(); const ab = Date.now();
+    const vomCdn = () => netz.filter((r) => r.url.startsWith('https://medien.all-media.app/'));
+    while (!vomCdn().length && Date.now() - ab < 25000) await s.waitForTimeout(250);
+    const bisBild = ((Date.now() - ab) / 1000).toFixed(1); await s.waitForTimeout(2500);
     const edge = netz.filter((r) => r.url.includes('/functions/v1/medien-unterschreiben') && r.art === 'POST');
     pruefe('Edge Function unterschreibt mit echter Sitzung', edge.length > 0 && edge.every((r) => r.status === 200), `${edge.length}× ${[...new Set(edge.map((r) => r.status))]}`);
     pruefe('Edge-Antworten: no-store, CORS nur für all-media.app', edge.length > 0 && edge.every((r) => /no-store/.test(r.kopf['cache-control'] || '') && r.kopf['access-control-allow-origin'] === LIVE));
-    const cdn = netz.filter((r) => r.url.startsWith('https://medien.all-media.app/'));
-    pruefe('CDN liefert die Medien', cdn.length > 0 && cdn.every((r) => [200, 206, 304].includes(r.status)), `${cdn.length} Dateien, Status ${[...new Set(cdn.map((r) => r.status))]}, CDN-Cache ${[...new Set(cdn.map((r) => r.kopf['cdn-cache']))]}`);
+    const cdn = vomCdn();
+    pruefe('CDN liefert die Medien', cdn.length > 0 && cdn.every((r) => [200, 206, 304].includes(r.status)), `${cdn.length} Dateien, erste nach ${bisBild} s, Status ${[...new Set(cdn.map((r) => r.status))]}, CDN-Cache ${[...new Set(cdn.map((r) => r.kopf['cdn-cache']))]}`);
     if (cdn[0]) {
       const holen = (url) => s.evaluate((u) => fetch(u, { cache: 'no-store' }).then(async (r) => ({ status: r.status, bytes: (await r.blob()).size })).catch((e) => ({ fehler: String(e) })), url);
       const da = await holen(cdn[0].url); pruefe('Herunterladen per fetch erlaubt (CDN-CORS)', da.status === 200 && da.bytes > 0, JSON.stringify(da));

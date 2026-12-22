@@ -4,6 +4,9 @@
  * Beides braucht die echte Herkunft und den echten Dienst, lokal ist es nicht belegbar.
  * Nur Poolkonto. Das Testbild wird wieder entfernt, das Passwort nicht geändert.
  *
+ * Sparsam starten: prueflauf2@all-media.app hat kein Postfach, jede Reset-Mail prallt ab (hard_bounce)
+ * und belastet den Ruf des Absenders. Mail und Link sind trotzdem prüfbar, weil Brevo den Text aufhebt.
+ *
  * AM_PLATZ=2 SUPABASE_TOKEN=… BREVO_API_KEY=… node test/expo-web-live.cjs
  */
 const { spawn } = require('node:child_process');
