@@ -32,7 +32,7 @@ Stand von 49 Oberflächenläufen der bisherigen Website: `feinschliff` ist gar n
 
 ## Umschalten
 
-Voraussetzung ist Henriks Ja. Wiederherstellungspunkt der Live-Website ist der Deploy von `0b241f72`.
+Voraussetzung ist Henriks Ja. Wiederherstellungspunkt der Live-Website ist der Deploy von `47a5a3bf`.
 
 1. Edge Function `medien-unterschreiben` und Secret `BUNNY_TOKEN_KEY` sind eingerichtet.
 2. **Vor dem Push nach `main`**, denn der löst sofort einen Live-Deploy aus: beim Dienst `all-media-website` (Root `web`) setzen: Build `bash ../scripts/build-website-expo.sh`, Start `npm start`, `NODE_VERSION=24`, `ALL_MEDIA_EXPO_WEB=0`. Build-Filter um `app/**`, `supabase/functions/_shared/**` und `scripts/build-website-expo.sh` ergänzen. Dann den Zweig nach `main` übernehmen, den Deploy abwarten und die bisherige Website prüfen.
@@ -51,7 +51,7 @@ Der Cloudflare-Token braucht für 4 bis 7 zusätzlich Zone Settings: Edit, Cache
 Auslöser: Anmeldung, Medien, Upload, Reset oder Rechtstexte gestört, Besucher teilen sich die Anfragebremse, eine authentifizierte Antwort mit `HIT`, oder kein `HIT` bei schlafendem Render.
 
 1. Cache-Regeln deaktivieren, Proxy ausschalten, `/` leeren.
-2. `ALL_MEDIA_EXPO_WEB=0` und neu deployen. Startet der Build nicht, in Render auf den Deploy von `0b241f72` zurückgehen.
+2. `ALL_MEDIA_EXPO_WEB=0` und neu deployen. Startet der Build nicht, in Render auf den Deploy von `47a5a3bf` zurückgehen (vorher Build und Start wieder auf `npm install` und `npm start`).
 3. Startseite, Anmeldung und `/reset-password` der bisherigen Website prüfen.
 
 Der aktive Login bleibt erhalten. In die neue Website übernommene Zweitkonten müssen auf der bisherigen neu hinzugefügt werden.

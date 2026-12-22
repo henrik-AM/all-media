@@ -236,7 +236,11 @@ const FeldSeite = ({
   const namensStand = useNamensStand(supabase, feld === 'benutzername' && !eigenerName ? wert : '', namensRunde);
   // Eigene Reservierung (aus dem Block unten): nach dem Reservieren gilt der
   // Name nicht mehr als „frei“, sondern als „für dich reserviert“.
-  const [reserviertFuerMich, setReserviertFuerMich] = useState<string | null>(null);
+  const [reserviertFuerMich, setReserviertFuerMichRoh] = useState<string[]>([]);
+  // Nur bei echter Änderung der Liste (sonst prüft jede Ladung den Namen neu).
+  const setReserviertFuerMich = useCallback((liste: string[]) => {
+    setReserviertFuerMichRoh((alt) => (alt.join('|') === liste.join('|') ? alt : liste));
+  }, []);
   const ersteReservierung = React.useRef(true);
   useEffect(() => {
     if (ersteReservierung.current) {
@@ -247,8 +251,8 @@ const FeldSeite = ({
   }, [reserviertFuerMich]);
   const namensHinweis = eigenerName
     ? { text: T.eigenerName, gut: true }
-    : reserviertFuerMich && reserviertFuerMich === '@' + Benutzername.normal(wert) && namensStand.stand === 'frei'
-    ? { text: `${reserviertFuerMich} ist für dich reserviert`, gut: true }
+    : reserviertFuerMich.includes('@' + Benutzername.normal(wert)) && namensStand.stand === 'frei'
+    ? { text: `@${Benutzername.normal(wert)} ist für dich reserviert`, gut: true }
     : namensStand.stand === 'frei' && namensStand.eigeneReservierung
     ? // Die Prüfung stammt von vor der eigenen Freigabe/dem Ablauf (R1/7).
       { text: `${namensStand.handle} ist frei`, gut: true }
@@ -448,8 +452,8 @@ const FeldSeite = ({
             kannReservieren={
               !eigenerName &&
               namensStand.stand === 'frei' &&
-              // Eigene Reservierung nur, solange sie wirklich noch besteht (nach Freigabe wieder reservierbar).
-              !(namensStand.eigeneReservierung && reserviertFuerMich === namensStand.handle)
+              // Schon für mich reserviert (laut aktueller Liste, nicht laut älterer Namensprüfung).
+              !reserviertFuerMich.includes(namensStand.handle)
             }
             onReservierung={setReserviertFuerMich}
             onUebernommen={() => {
@@ -478,13 +482,19 @@ function datum(iso: string): string {
 type ReservierungsStand =
   | { art: 'laedt' }
   | { art: 'fehler'; meldung: string }
-  | { art: 'da'; reservierung: Aktion.NamensReservierung | null };
+  | { art: 'da'; kontingent: Aktion.NamensKontingent };
+
+/** 499 → „4,99 €“ */
+function euro(cent: number): string {
+  return `${Math.floor(cent / 100)},${String(cent % 100).padStart(2, '0')} €`;
+}
 
 /**
- * Henrik 15.12.2026 (WhatsApp-Vorbild): einen Wunschnamen festhalten, bevor
- * man ihn nimmt. Jedes Konto darf einen Namen 30 Tage reservieren; nur es
- * kann ihn übernehmen, Freigabe jederzeit, danach ist er für alle wieder frei.
- * Die Regel steht in der Datenbank (Schema 173) — App und Website lesen nur.
+ * Henrik 15.12. und 21.12.2026: Wunschnamen festhalten, bevor man sie nimmt.
+ * Normale Konten bis zu 5, jede Reservierung kostet einen Betrag (Preis folgt —
+ * bis dahin nicht möglich); All Media Plus enthält 8, mehr gibt es nicht.
+ * 30 Tage je Name; nur das eigene Konto kann übernehmen, Freigabe jederzeit.
+ * Die Regeln stehen in der Datenbank (Schema 173/174) — die App zeigt nur an.
  */
 const NamensReservierungBlock = ({
   wunsch,
@@ -494,10 +504,10 @@ const NamensReservierungBlock = ({
 }: {
   /** Der oben eingegebene Name, normalisiert, ohne @. */
   wunsch: string;
-  /** Oben steht ein freier, fremder Name (nicht der eigene). */
+  /** Oben steht ein freier, fremder Name (nicht der eigene, nicht schon reserviert). */
   kannReservieren: boolean;
-  /** Meldet die aktuelle eigene Reservierung (`@name` oder null) nach oben. */
-  onReservierung: (handle: string | null) => void;
+  /** Meldet die eigenen reservierten Namen (`@name`) nach oben. */
+  onReservierung: (handles: string[]) => void;
   onUebernommen: () => void;
 }) => {
   useFarbthema();
@@ -509,16 +519,15 @@ const NamensReservierungBlock = ({
 
   const laden = useCallback(async () => {
     if (!supabase) return setStand({ art: 'fehler', meldung: 'Dafür musst du angemeldet sein' });
-    setStand({ art: 'laedt' });
-    const r = await Aktion.meineNamensReservierung(supabase);
-    setStand('fehler' in r ? { art: 'fehler', meldung: r.fehler } : { art: 'da', reservierung: r.reservierung });
+    const r = await Aktion.meineNamensReservierungen(supabase);
+    setStand('fehler' in r ? { art: 'fehler', meldung: r.fehler } : { art: 'da', kontingent: r.kontingent });
   }, [supabase]);
 
   useEffect(() => {
     void laden();
   }, [laden]);
 
-  // R1/7: Stand nachziehen, wenn die App zurückkommt (anderes Gerät, Ablauf).
+  // Stand nachziehen, wenn die App zurückkommt (anderes Gerät, Ablauf, Plus).
   useEffect(() => {
     const abo = AppState.addEventListener('change', (z) => {
       if (z === 'active') void laden();
@@ -526,27 +535,28 @@ const NamensReservierungBlock = ({
     return () => abo.remove();
   }, [laden]);
 
-  // … und genau beim Ablauf der angezeigten Reservierung.
-  const giltBis = stand.art === 'da' ? stand.reservierung?.giltBis : undefined;
+  const liste = stand.art === 'da' ? stand.kontingent.reservierungen : [];
+  // … und beim nächsten Ablauf einer angezeigten Reservierung.
+  const naechsterAblauf = liste.map((r) => r.giltBis).sort()[0];
   useEffect(() => {
-    if (!giltBis) return;
-    const rest = new Date(giltBis).getTime() - Date.now();
+    if (!naechsterAblauf) return;
+    const rest = new Date(naechsterAblauf).getTime() - Date.now();
     if (!(rest > 0)) return;
-    // Timer tragen höchstens ~24,8 Tage (R2/4): in Etappen von höchstens einem Tag.
+    // Timer tragen höchstens ~24,8 Tage: in Etappen von höchstens einem Tag.
     const TAG = 24 * 60 * 60 * 1000;
     const uhr = setTimeout(() => (rest > TAG ? setEtappe((n) => n + 1) : void laden()), Math.min(rest + 1000, TAG));
     return () => clearTimeout(uhr);
-  }, [giltBis, laden, etappe]);
+  }, [naechsterAblauf, laden, etappe]);
 
   // Neue Eingabe oben: alte Meldung („freigegeben“, Fehler) gilt nicht mehr.
   useEffect(() => {
     setMeldung(null);
   }, [wunsch]);
 
-  const aktuell = stand.art === 'da' ? stand.reservierung?.handle ?? null : null;
+  const namen = liste.map((r) => r.handle).join('|');
   useEffect(() => {
-    onReservierung(aktuell);
-  }, [aktuell, onReservierung]);
+    onReservierung(namen ? namen.split('|') : []);
+  }, [namen, onReservierung]);
 
   const reservieren = async () => {
     if (!supabase || !kannReservieren) return;
@@ -554,31 +564,34 @@ const NamensReservierungBlock = ({
     setArbeitet(true);
     const r = await Aktion.benutzernameReservieren(supabase, wunsch);
     setArbeitet(false);
-    if (!r.ok) return setMeldung({ text: r.meldung, gut: false });
-    setStand({ art: 'da', reservierung: r.reservierung });
+    if (!r.ok) {
+      setMeldung({ text: r.meldung, gut: false });
+      return void laden();
+    }
     setMeldung({ text: `${r.reservierung.handle} ist jetzt für dich reserviert`, gut: true });
+    void laden();
   };
 
-  const freigeben = async () => {
-    if (!supabase || stand.art !== 'da' || !stand.reservierung) return;
+  const freigeben = async (res: Aktion.NamensReservierung) => {
+    if (!supabase) return;
     setMeldung(null);
     setArbeitet(true);
-    const r = await Aktion.namensReservierungFreigeben(supabase, stand.reservierung);
+    const r = await Aktion.namensReservierungFreigeben(supabase, res);
     setArbeitet(false);
     if (!r.ok) {
       setMeldung({ text: r.meldung, gut: false });
       if (r.geaendert) void laden();
       return;
     }
-    setStand({ art: 'da', reservierung: null });
-    setMeldung({ text: 'Reservierung freigegeben', gut: true });
+    setMeldung({ text: `${res.handle} freigegeben`, gut: true });
+    void laden();
   };
 
-  const uebernehmen = async () => {
-    if (!supabase || stand.art !== 'da' || !stand.reservierung) return;
+  const uebernehmen = async (res: Aktion.NamensReservierung) => {
+    if (!supabase) return;
     setMeldung(null);
     setArbeitet(true);
-    const r = await Aktion.namensReservierungUebernehmen(supabase, stand.reservierung);
+    const r = await Aktion.namensReservierungUebernehmen(supabase, res);
     setArbeitet(false);
     if (!r.ok) {
       setMeldung({ text: r.meldung, gut: false });
@@ -586,6 +599,23 @@ const NamensReservierungBlock = ({
     }
     onUebernommen();
   };
+
+  const k = stand.art === 'da' ? stand.kontingent : null;
+  const voll = !!k && liste.length >= k.grenze;
+  // Ohne Plus kostet jede Reservierung; solange kein Preis (und kein Bezahlweg)
+  // feststeht, geht es nicht. Die Datenbank prüft dasselbe noch einmal.
+  const ohneKosten = !!k && liste.length < k.kostenlos;
+  const darfNeu = !!k && !voll && ohneKosten;
+  const knopfAn = darfNeu && kannReservieren;
+  const knopfText = !k
+    ? ''
+    : voll
+    ? `Maximum erreicht (${liste.length} von ${k.grenze})`
+    : !ohneKosten
+    ? 'Reservieren – Preis folgt'
+    : kannReservieren
+    ? `@${wunsch} reservieren`
+    : 'Oben einen freien Namen eingeben';
 
   return (
     <View style={styles.reservierung} testID="reservierung-block">
@@ -599,51 +629,58 @@ const NamensReservierungBlock = ({
           </Druck>
         </>
       )}
-      {stand.art === 'da' && stand.reservierung && (
-        <View style={styles.linkKarte} testID="reservierung-aktuell">
-          <Text style={styles.kontotitel} testID="reservierung-name">{stand.reservierung.handle}</Text>
-          <Text style={styles.kontountertitel} testID="reservierung-bis">
-            Für dich reserviert bis {datum(stand.reservierung.giltBis)}
-          </Text>
-          <View style={styles.reservierungKnoepfe}>
-            <Druck
-              onPress={() => void uebernehmen()}
-              disabled={arbeitet}
-              accessibilityRole="button"
-              accessibilityLabel={`${stand.reservierung.handle} jetzt übernehmen`}
-              testID="reservierung-uebernehmen"
-            >
-              <Text style={styles.linkNeuText}>Jetzt übernehmen</Text>
-            </Druck>
-            <Druck
-              onPress={() => void freigeben()}
-              disabled={arbeitet}
-              accessibilityRole="button"
-              accessibilityLabel="Reservierung freigeben"
-              testID="reservierung-freigeben"
-            >
-              <Text style={[styles.linkNeuText, styles.reservierungGefahr]}>Freigeben</Text>
-            </Druck>
-          </View>
-        </View>
-      )}
-      {stand.art === 'da' && !stand.reservierung && (
+      {k && (
         <>
           <Text style={styles.erklaerung}>
-            Halte einen freien Namen 30 Tage lang für dich fest. In dieser Zeit kann nur dein Konto ihn übernehmen.
-            Danach oder nach einer Freigabe ist er wieder für alle frei. Ein Name pro Konto.
+            Halte freie Namen 30 Tage lang für dich fest. In dieser Zeit kann nur dein Konto sie übernehmen. Danach
+            oder nach einer Freigabe sind sie wieder für alle frei.
           </Text>
+          <Text style={styles.erklaerung} testID="reservierung-kontingent">
+            {k.plus
+              ? `All Media Plus: ${liste.length} von ${k.grenze} Reservierungen genutzt, alle enthalten.`
+              : k.preisCent == null
+              ? `Bis zu ${k.grenze} Namen. Jede Reservierung kostet einen kleinen Betrag – der Preis steht noch nicht fest. Mit All Media Plus sind 8 Reservierungen enthalten.`
+              : `Bis zu ${k.grenze} Namen, je ${euro(k.preisCent)}. Mit All Media Plus sind 8 Reservierungen enthalten.`}
+          </Text>
+          {liste.map((res) => (
+            <View key={res.id} style={styles.linkKarte} testID="reservierung-aktuell">
+              <Text style={styles.kontotitel} testID="reservierung-name">{res.handle}</Text>
+              <Text style={styles.kontountertitel} testID="reservierung-bis">
+                Für dich reserviert bis {datum(res.giltBis)}
+              </Text>
+              <View style={styles.reservierungKnoepfe}>
+                <Druck
+                  onPress={() => void uebernehmen(res)}
+                  disabled={arbeitet}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${res.handle} jetzt übernehmen`}
+                  testID="reservierung-uebernehmen"
+                >
+                  <Text style={styles.linkNeuText}>Jetzt übernehmen</Text>
+                </Druck>
+                <Druck
+                  onPress={() => void freigeben(res)}
+                  disabled={arbeitet}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${res.handle} freigeben`}
+                  testID="reservierung-freigeben"
+                >
+                  <Text style={[styles.linkNeuText, styles.reservierungGefahr]}>Freigeben</Text>
+                </Druck>
+              </View>
+            </View>
+          ))}
           <Druck
-            style={[styles.linkNeu, !kannReservieren && styles.reservierungAus]}
+            style={[styles.linkNeu, !knopfAn && styles.reservierungAus]}
             onPress={() => void reservieren()}
-            disabled={!kannReservieren || arbeitet}
+            disabled={!knopfAn || arbeitet}
             accessibilityRole="button"
-            accessibilityState={{ disabled: !kannReservieren || arbeitet }}
-            accessibilityLabel={kannReservieren ? `@${wunsch} reservieren` : 'Reservieren'}
+            accessibilityState={{ disabled: !knopfAn || arbeitet }}
+            accessibilityLabel={knopfText}
             testID="reservierung-reservieren"
           >
             <Ionicons name="bookmark-outline" size={19} color={colors.brand} />
-            <Text style={styles.linkNeuText}>{kannReservieren ? `@${wunsch} reservieren` : 'Oben einen freien Namen eingeben'}</Text>
+            <Text style={styles.linkNeuText}>{knopfText}</Text>
           </Druck>
         </>
       )}

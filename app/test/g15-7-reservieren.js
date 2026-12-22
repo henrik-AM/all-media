@@ -17,6 +17,9 @@
  *       beim Tippen und beim Speichern. Nach Freigabe und nach Ablauf lässt
  *       sich der Name erneut reservieren.
  *   Registrierung: „Neues Konto“ meldet einen reservierten Wunschnamen.
+ *   7.1 (Schema 174, Henrik 21.12.): P und T bekommen für den Lauf All Media Plus
+ *       (8 enthalten); ohne Plus „Preis folgt“, nichts angelegt; Grenze 8 auch
+ *       bei gleichzeitigen Anfragen desselben Kontos.
  * Bilder: pruefstand/g15-7/web/*.png
  */
 const assert = require('node:assert/strict');
@@ -34,7 +37,7 @@ const stempel = Date.now().toString(36).slice(-5);
 const W1 = `g157w${stempel}`; // Wunschname für die Oberfläche
 const RUNDEN = 10;
 let pruefungen = 0;
-const gesamt = NUR_DB ? 11 : 27;
+const gesamt = NUR_DB ? 14 : 32;
 
 async function pruefe(name, fn) {
   await fn();
@@ -171,6 +174,47 @@ async function teilA(P, T) {
     assert.equal(r.grund, 'keine');
   });
 
+  await pruefe('7.1 Plus: 8 Reservierungen enthalten, die neunte abgelehnt', async () => {
+    for (let i = 1; i <= 8; i++) {
+      const r = await rpc(P, 'handle_reservieren', { eingabe: `g157k${stempel}${i}` });
+      assert.ok(r.ok, `Nr. ${i}: ${JSON.stringify(r)}`);
+    }
+    const neun = await rpc(P, 'handle_reservieren', { eingabe: `g157k${stempel}9` });
+    assert.equal(neun.grund, 'grenze');
+    const m = await rpc(P, 'meine_handle_reservierungen');
+    assert.equal(m.plus, true);
+    assert.equal(m.reservierungen.length, 8);
+    assert.equal(m.grenze, 8);
+    await alleFreigeben(P);
+  });
+
+  await pruefe('7.1 Plus: Grenze hält bei 6 gleichzeitigen Anfragen desselben Kontos (zwei Sitzungen)', async () => {
+    for (let i = 1; i <= 6; i++) assert.ok((await rpc(P, 'handle_reservieren', { eingabe: `g157g${stempel}${i}` })).ok);
+    const P2 = await db(k.pruef, PRUEFKONTO_PASS);
+    const erg = await Promise.all([7, 8, 9, 10, 11, 12].map((i) => rpc(i % 2 ? P : P2, 'handle_reservieren', { eingabe: `g157g${stempel}${i}` })));
+    assert.equal(erg.filter((r) => r.ok).length, 2, JSON.stringify(erg.map((r) => r.grund || 'ok')));
+    assert.ok(erg.filter((r) => !r.ok).every((r) => r.grund === 'grenze'));
+    assert.equal((await rpc(P, 'meine_handle_reservierungen')).reservierungen.length, 8);
+    await alleFreigeben(P);
+  });
+
+  await pruefe('7.1 Ohne Plus: „Preis folgt“, nichts angelegt, Meldung nennt Plus', async () => {
+    plusSetzen(k.partnerId, false);
+    try {
+      const r = await rpc(T, 'handle_reservieren', { eingabe: `g157o${stempel}` });
+      assert.equal(r.grund, 'preis_folgt');
+      assert.match(r.meldung, /Plus.*8/);
+      const m = await rpc(T, 'meine_handle_reservierungen');
+      assert.equal(m.plus, false);
+      assert.equal(m.grenze, 5);
+      assert.equal(m.kostenlos, 0);
+      assert.equal(m.preis_cent, null);
+      assert.equal(m.reservierungen.length, 0);
+    } finally {
+      plusSetzen(k.partnerId, true);
+    }
+  });
+
   if (!NUR_DB) await pruefe('R1/1 Registrierung parallel zur Reservierung: immer mit Profil, Name nie doppelt', async () => {
     const admin = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
     for (let i = 0; i < 6; i++) {
@@ -290,12 +334,27 @@ async function teilB(browser, P, T) {
     await pP.getByTestId('reservierung-reservieren').click();
     await pP.getByTestId('reservierung-aktuell').waitFor();
     assert.equal(await pP.getByTestId('reservierung-name').innerText(), '@' + W1);
+    assert.match(await pP.getByTestId('reservierung-reservieren').innerText(), /freien Namen eingeben/, 'nach Reservieren nicht nochmals anbieten');
     // Oben steht danach nicht mehr „ist frei“.
     await pP.getByTestId('profilseite-namensstand').filter({ hasText: /für dich reserviert/ }).waitFor({ timeout: 8000 });
     const bis = new Date(Date.now() + 30 * 864e5);
     const z = (n) => String(n).padStart(2, '0');
     assert.match(await pP.getByTestId('reservierung-bis').innerText(), new RegExp(`${z(bis.getDate())}\\.${z(bis.getMonth() + 1)}\\.${bis.getFullYear()}`));
     await bild(pP, '02-p-reserviert');
+  });
+
+  await pruefe('UI P (Plus): Kontingent „1 von 8“, zweite Reservierung erscheint in der Liste', async () => {
+    assert.match(await pP.getByTestId('reservierung-kontingent').innerText(), /Plus: 1 von 8/);
+    await tippen(pP, W1 + 'z');
+    await pP.getByTestId('profilseite-namensstand').filter({ hasText: /ist frei/ }).waitFor({ timeout: 8000 });
+    await pP.getByTestId('reservierung-reservieren').click();
+    await pP.getByTestId('reservierung-kontingent').filter({ hasText: /2 von 8/ }).waitFor();
+    assert.equal(await pP.getByTestId('reservierung-aktuell').count(), 2);
+    assert.match(await pP.getByTestId('reservierung-reservieren').innerText(), /freien Namen eingeben/, 'eigener reservierter Name nicht erneut reservierbar');
+    await bild(pP, '02b-p-plus-zwei');
+    await pP.getByTestId('reservierung-aktuell').filter({ hasText: '@' + W1 + 'z' }).getByTestId('reservierung-freigeben').click();
+    await pP.getByTestId('reservierung-kontingent').filter({ hasText: /1 von 8/ }).waitFor();
+    assert.equal(await pP.getByTestId('reservierung-name').innerText(), '@' + W1);
   });
 
   await pruefe('UI P: eigener reservierter Name zeigt „für dich reserviert“', async () => {
@@ -313,8 +372,26 @@ async function teilB(browser, P, T) {
     await neu.context().close();
   });
 
+  await pruefe('UI T ohne Plus: „Preis folgt“, Knopf aus, auch bei freiem Namen', async () => {
+    plusSetzen(k.partnerId, false);
+    try {
+      await benutzernameOeffnen(pT);
+      await tippen(pT, W1 + 'q');
+      await pT.getByTestId('profilseite-namensstand').filter({ hasText: /ist frei/ }).waitFor({ timeout: 8000 });
+      await pT.getByTestId('reservierung-kontingent').filter({ hasText: /Preis steht noch nicht fest/ }).waitFor();
+      assert.match(await pT.getByTestId('reservierung-reservieren').innerText(), /Preis folgt/);
+      await pT.getByTestId('reservierung-reservieren').click({ force: true });
+      await pT.waitForTimeout(800);
+      assert.equal((await rpc(T, 'meine_handle_reservierungen')).reservierungen.length, 0);
+      await bild(pT, '04a-t-ohne-plus-preis-folgt');
+    } finally {
+      plusSetzen(k.partnerId, true);
+    }
+    await appWechsel(pT);
+    await pT.getByTestId('reservierung-kontingent').filter({ hasText: /Plus: 0 von 8/ }).waitFor();
+  });
+
   await pruefe('UI T: reservierter Name → „reserviert“, Reservieren aus', async () => {
-    await benutzernameOeffnen(pT);
     await tippen(pT, W1);
     await pT.getByTestId('profilseite-namensstand').filter({ hasText: /reserviert/ }).waitFor({ timeout: 8000 });
     assert.match(await pT.getByTestId('reservierung-reservieren').innerText(), /freien Namen eingeben/);
@@ -430,8 +507,16 @@ async function appWechsel(page) {
 }
 
 async function alleFreigeben(c) {
-  const m = await rpc(c, 'meine_handle_reservierung');
-  if (m?.handle) await rpc(c, 'handle_reservierung_freigeben', { erwartet: m.handle, reservierung: m.id });
+  const m = await rpc(c, 'meine_handle_reservierungen');
+  for (const r of m?.reservierungen || []) await rpc(c, 'handle_reservierung_freigeben', { erwartet: r.handle, reservierung: r.id });
+}
+
+// All Media Plus für ein eigenes Testkonto setzen/entfernen (nur lokale Supabase).
+function plusSetzen(id, an) {
+  if (!/^[0-9a-f-]{36}$/.test(id)) throw Error('Konto-ID ungültig');
+  lokalSql(an
+    ? `insert into public.plus_mitgliedschaften(user_id,quelle) values('${id}','prueflauf') on conflict (user_id) do update set gilt_bis=null`
+    : `delete from public.plus_mitgliedschaften where user_id='${id}'`);
 }
 
 function lokalWert(befehl) {
@@ -448,10 +533,12 @@ function lokalSql(befehl) {
 
 async function main() {
   const url = process.env.SUPABASE_URL || process.env.EXPO_PUBLIC_SUPABASE_URL || '';
-  if (!NUR_DB && !/127\.0\.0\.1|localhost/.test(url)) throw Error('Oberflächenteil nur gegen lokale Supabase (pruefen-lokal.sh)');
+  if (!/127\.0\.0\.1|localhost/.test(url)) throw Error('Nur gegen lokale Supabase (pruefen-lokal.sh): Plus wird per SQL gesetzt');
   const P = await db(k.pruef, PRUEFKONTO_PASS);
   const T = await db(k.partner, TESTKONTO_PASS);
   let browser;
+  plusSetzen(k.pruefId, true);
+  plusSetzen(k.partnerId, true);
   try {
     await teilA(P, T);
     if (!NUR_DB) {
@@ -463,6 +550,7 @@ async function main() {
     // Aufräumen: Reservierungen frei, Namen zurück.
     await alleFreigeben(P).catch(() => {});
     await alleFreigeben(T).catch(() => {});
+    try { plusSetzen(k.pruefId, false); plusSetzen(k.partnerId, false); } catch (e) { console.error('Aufräumen Plus', e.message); }
     for (const [c, id, h] of [[P, k.pruefId, k.pruefHandle], [T, k.partnerId, k.partnerHandle]]) {
       const { data } = await c.from('profiles').select('handle').eq('id', id).single();
       if (data?.handle !== h) await handleSetzen(c, h).catch((e) => console.error('Aufräumen', e.message));
