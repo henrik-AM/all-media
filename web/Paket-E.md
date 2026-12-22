@@ -49,7 +49,7 @@ Der Cloudflare-Token braucht für 4 bis 7 zusätzlich Zone Settings: Edit, Cache
 
 ## Zurückrollen
 
-Auslöser: Anmeldung, Medien, Upload, Reset oder Rechtstexte gestört, Besucher teilen sich die Anfragebremse, eine authentifizierte Antwort mit `HIT`, oder kein `HIT` bei schlafendem Render.
+Auslöser: Anmeldung, Medien, Upload, Reset oder Rechtstexte gestört, Besucher teilen sich die Anfragebremse, eine authentifizierte Antwort mit `HIT`, oder (erst nach Schritt 5) kein `HIT` bei schlafendem Render.
 
 1. Cache-Regeln deaktivieren, Proxy ausschalten, `/` leeren.
 2. `ALL_MEDIA_EXPO_WEB=0` und neu deployen. Startet der Build nicht, in Render auf den Deploy von `47a5a3bf` zurückgehen (vorher Build und Start wieder auf `npm install` und `npm start`).

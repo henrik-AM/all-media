@@ -14,8 +14,8 @@
 // und der Commit bleibt gleich, ist das ein Spin-up, kein Build.
 //
 // Render baut nur, wenn ein Push etwas unter BAUPFADE ändert (Build-Filter
-// des Dienstes, seit 03.10.2026 per API gesetzt). Ein Push nur in app/ oder
-// SQL baut absichtlich nicht — bis zum 03.10. wartete dieses Skript dann
+// des Dienstes, seit 03.10.2026 per API gesetzt). Seit Paket E gehört app/ dazu.
+// Ein Push nur mit SQL baut absichtlich nicht — bis zum 03.10. wartete dieses Skript dann
 // 30 Minuten auf origin/main und meldete einen Ausfall, den es nicht gab.
 
 const { execSync } = require('child_process');
@@ -27,7 +27,7 @@ const ADRESSEN = [...new Set([ADRESSE.replace(/\/$/, ''),
   require('../../gemeinsam/erstellen').WEBSITE, 'https://all-media-website.onrender.com'])];
 const MINUTEN = Number(process.env.AM_DEPLOY_MINUTEN || 30);
 const TAKT = 20000;
-const BAUPFADE = ['web', 'gemeinsam'];
+const BAUPFADE = ['web', 'gemeinsam', 'app', 'supabase/functions/_shared', 'scripts/build-website-expo.sh'];
 const WURZEL = path.join(__dirname, '..', '..');
 
 function git(befehl) {

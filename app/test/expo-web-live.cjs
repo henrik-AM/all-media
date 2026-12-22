@@ -28,7 +28,7 @@ const bild = async () => (await sql(`select avatar_url from profiles where id='$
   const vorher = await bild();
   const profil = fs.mkdtempSync(join(os.tmpdir(), 'paket-e-live-'));
   const chrome = spawn(chromium.executablePath(), [`--user-data-dir=${profil}`, `--remote-debugging-port=${PORT}`, '--no-first-run', '--use-mock-keychain', '--no-default-browser-check', '--window-size=520,900', 'about:blank'], { stdio: 'ignore' });
-  let browser;
+  let browser, raeumen = null;
   try {
     for (let i = 0; i < 60 && !browser; i++) { browser = await chromium.connectOverCDP(`http://127.0.0.1:${PORT}`).catch(() => null); if (!browser) await new Promise((r) => setTimeout(r, 250)); }
     const ctx = browser.contexts()[0]; const s = ctx.pages()[0] || await ctx.newPage(); let bearer = '';
@@ -47,15 +47,15 @@ const bild = async () => (await sql(`select avatar_url from profiles where id='$
     const pfad = (String(neu || '').match(/avatars\/[^?#]+/) || [])[0];
     pruefe('Neues Profilbild steht in der Datenbank', !!pfad);
     const api = (weg, body) => fetch(LIVE + weg, { method: 'POST', headers: { Authorization: bearer, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then((x) => x.json());
+    raeumen = async () => { raeumen = null; const zurueck = await api('/api/eigene/profilbild', { url: vorher }), weg = await api('/api/medien/loeschen', { pfad }); if (!weg.ok || !zurueck.ok) console.log('  REST', pfad, JSON.stringify([zurueck, weg])); return { zurueck, weg }; };
+    if (!pfad) raeumen = null;
     if (pfad) {
-      const ablage = (await sql(`select anbieter from medien_objekte where pfad='${pfad.replace(/'/g, "''")}'`))[0]?.anbieter;
       const adr = JSON.stringify(await api('/api/medien/unterschreiben', { pfade: [pfad] })).match(/https:\/\/medien\.all-media\.app\/[^"]+/)?.[0];
       const da = adr ? await fetch(adr) : null; const bytes = da ? (await da.arrayBuffer()).byteLength : 0;
-      pruefe('Datei liegt bei Bunny und wird unterschrieben ausgeliefert', da?.status === 200 && bytes > 0, `Ablage ${ablage}, HTTP ${da?.status}, ${bytes} Bytes`);
-      const zurueck = await api('/api/eigene/profilbild', { url: vorher }); const weg = await api('/api/medien/loeschen', { pfad });
+      pruefe('Datei liegt bei Bunny und wird unterschrieben ausgeliefert', da?.status === 200 && bytes > 0, `HTTP ${da?.status}, ${bytes} Bytes`);
+      const { zurueck, weg } = await raeumen();
       const rest = await sql(`select count(*)::int n from medien_objekte where pfad='${pfad.replace(/'/g, "''")}'`);
       pruefe('Testbild wieder entfernt, altes Profilbild zurück', zurueck.ok === true && weg.ok === true && (await bild()) === vorher && rest[0].n === 0, weg.error || zurueck.error || '');
-      if (!weg.ok) console.log('  RESTDATEI', pfad);
     }
 
     await s.reload({ waitUntil: 'domcontentloaded' }); await id(s, 'bereich-settings').click(); await id(s, 'einstellungen-abmelden').scrollIntoViewIfNeeded(); await id(s, 'einstellungen-abmelden').click();
@@ -72,6 +72,6 @@ const bild = async () => (await sql(`select avatar_url from profiles where id='$
       await s.goto(link, { waitUntil: 'domcontentloaded' }); await s.waitForTimeout(4000); const ziel = new URL(s.url());
       pruefe('Link aus der Mail öffnet die Passwortseite', ziel.origin + ziel.pathname === LIVE + '/reset-password' && await s.locator('input[type=password]').first().isVisible(), ziel.origin + ziel.pathname);
     } else pruefe('Link aus der Mail öffnet die Passwortseite', false, 'kein Link gefunden');
-  } finally { await browser?.close().catch(() => {}); chrome.kill(); await new Promise((r) => setTimeout(r, 800)); fs.rmSync(profil, { recursive: true, force: true }); }
+  } finally { await raeumen?.().catch((e) => console.log('  REST', e.message)); await browser?.close().catch(() => {}); chrome.kill(); await new Promise((r) => setTimeout(r, 800)); fs.rmSync(profil, { recursive: true, force: true }); }
   console.log(`\n  ${gut} von ${alle} Prüfungen bestanden`); process.exit(gut === alle ? 0 : 1);
 })().catch((e) => { console.error('ABBRUCH', e.message.split('\n').slice(0, 3).join(' ')); process.exit(2); });
