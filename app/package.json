@@ -120,6 +120,7 @@
     "test:expo-web": "ALL_MEDIA_EXPO_WEB=1 bash ../scripts/lokale-supabase/pruefen-lokal.sh -- node test/expo-web-abnahme.cjs",
     "test:expo-web-laeufe": "node test/expo-web-laeufe.cjs",
     "test:expo-web-turnstile": "node test/expo-web-turnstile.cjs",
+    "test:expo-web-live": "node test/expo-web-live.cjs",
     "test:rechte": "node test/_rechte.js",
     "test:bremse": "node test/_bremse.js",
     "test:auth": "node test/_auth.js",

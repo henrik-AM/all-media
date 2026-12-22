@@ -12,6 +12,7 @@ Alle Läufe finden Bedienelemente über `testID` (im Browser `data-testid`), Rol
 | `app/test/expo-web-abnahme.cjs` | Anmeldung, Sitzung, Kontowechsel, Browser-Zurück, Recht, Teilen, Medien, Reset, Moderation |
 | `app/test/expo-web-laeufe.cjs` | 29 Funktionsgruppen, `ERSETZT` nennt je Gruppe die abgedeckten alten Läufe |
 | `app/test/expo-web-turnstile.cjs` | Echtes Turnstile, Edge Function, CDN und Karte unter `https://all-media.app` |
+| `app/test/expo-web-live.cjs` | Nur nach der Umschaltung: Upload bis Bunny und Passwort-Reset mit echter Mail |
 
 ```sh
 ALL_MEDIA_EXPO_WEB=1 scripts/lokale-supabase/pruefen-lokal.sh test:expo-web

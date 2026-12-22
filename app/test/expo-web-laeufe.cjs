@@ -58,7 +58,7 @@ const GRUPPEN = {
   async ortsound(g) {
     const [ctx, s] = await start(g, 'videos', 'landscape'); await idBeginn(s, 'clip-').first().click();
     const ort = s.getByRole('link', { name: /^Standort / }).filter({ visible: true }).first(), ortName = (await ort.getAttribute('aria-label')).slice(9); await ort.click();
-    pruefe('Ort öffnet die Standortseite', await warteAuf(async () => await sichtbar(text(s, ortName)) && await s.getByRole('button', { name: 'Reels, alle anzeigen' }).filter({ visible: true }).count() > 0), ortName);
+    pruefe('Ort öffnet die Standortseite', await warteAuf(async () => await sichtbar(text(s, ortName, false)) && await s.getByRole('button', { name: 'Reels, alle anzeigen' }).filter({ visible: true }).count() > 0), ortName);
     await oeffne(s, 'videos', 'landscape'); await idBeginn(s, 'clip-').first().click();
     await s.getByRole('link', { name: /^Sound / }).filter({ visible: true }).first().click(); pruefe('Sound öffnet die Soundseite', await warteAuf(() => sichtbar(s.getByLabel(/^Songbild /).filter({ visible: true }).last())));
     return ctx;
@@ -88,9 +88,10 @@ const GRUPPEN = {
     return ctx;
   },
   async zahlung(g) {
+    const METHODEN = `select count(*)::int n from zahlungsmethoden where user_id='${ICH}'`, vor = await zahl(METHODEN);
     const [ctx, s] = await start(g, 'settings'); await s.getByRole('button', { name: 'Zahlungsmethoden' }).first().click(); await id(s, 'methode-neu').click(); await id(s, 'anbieter-karte').waitFor();
     pruefe('Vier Anbieter, Apple Pay außerhalb von Safari mit Grund gesperrt', await idBeginn(s, 'anbieter-').count() === 4 && await s.getByLabel(/^Apple Pay, nicht verfügbar/).count() > 0);
-    await id(s, 'methode-zurueck').click(); pruefe('Abbrechen speichert nichts', await warteAuf(() => sichtbar(id(s, 'methode-neu'))) && (await zahl(`select count(*)::int n from zahlungsmethoden where user_id='${ICH}'`)) === 0);
+    await id(s, 'methode-zurueck').click(); pruefe('Abbrechen speichert nichts', await warteAuf(() => sichtbar(id(s, 'methode-neu'))) && (await zahl(METHODEN)) === vor);
     return ctx;
   },
   async farbfilter(g) {
