@@ -1,5 +1,5 @@
-import React, { useRef, useState } from 'react';
-import { ScrollView, StyleSheet, View, type ScrollViewInstance } from 'react-native';
+import React, { useMemo, useRef, useState } from 'react';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '../../components/AppText';
 import { Schalter } from '../../components/Schalter';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -7,12 +7,17 @@ import { Druck } from '../../components/Druck';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Avatar } from '../../components/Avatar';
 import { KarteWeb, KartenSteuerung, Pin } from '../../components/KarteWeb';
-import { useFarbthema, avatarColor, colors, radius, spacing, themenStyles, typography } from '../../constants/design';
+import { SheetRahmen } from '../../components/SheetRahmen';
+import { INSEL_ABSTAND, INSEL_HOEHE } from '../../components/TopSwitcher';
+import { useFarbthema, avatarPair, colors, initialsOf, radius, spacing, themenStyles, typography } from '../../constants/design';
 import { useDaten } from '../../contexts/DatenContext';
 import { SichtbarkeitSheet } from '../../components/SichtbarkeitSheet';
 import { useAktionen } from '../../lib/useAktionen';
 import { SichtbarkeitStufe } from '../../lib/aktionen';
 import { ICH } from '../../lib/daten';
+import { FriendPin } from '../../types';
+
+const Kontaktbild = require('../../../gemeinsam/kontaktbild') as typeof import('../../../gemeinsam/kontaktbild');
 
 interface Props {
   onOpenProfile: (userId: string) => void;
@@ -48,17 +53,21 @@ const STUFEN_TEXT: Record<string, string> = {
 const Sichtbarkeit = require('../../../gemeinsam/sichtbarkeit') as typeof import('../../../gemeinsam/sichtbarkeit');
 const STUFEN_NAME = (stufe: string) => Sichtbarkeit.stufeName(stufe);
 
+/** Hoehe der Karte ueber der Liste; auf kleinen iPhones weniger, damit die Liste Platz behaelt. */
+const KARTE_HOEHE = 320;
+
 /** Prototyp-Frame "Messenger - Friend-Map": Karte plus Liste darunter. */
 export const FriendMapScreen = ({ onOpenProfile, onEditSelectedContacts, onNotice, pruefStilOffen }: Props) => {
   useFarbthema();
-  const { friendPins: alleNadeln, users: alleNutzer, neuLaden } = useDaten();
+  const { friendPins: alleNadeln, users: alleNutzer, contacts, kontaktBilder, neuLaden } = useDaten();
   const insets = useSafeAreaInsets();
   const karte = useRef<KartenSteuerung>(null);
-  const blatt = useRef<ScrollViewInstance>(null);
   const [aktiv, setAktiv] = useState<string | null>(null);
   const { sichtbarkeit } = useDaten();
   const aktionen = useAktionen(onNotice);
   const [sichtOffen, setSichtOffen] = useState(false);
+  /** Die Personen eines Stapels, den auch die groesste Zoomstufe nicht trennt. */
+  const [stapel, setStapel] = useState<string[] | null>(null);
 
   /*
    * Henrik, 07.09.2026: "„In deiner Nähe" soll nur Personen mit einsehbarem
@@ -120,15 +129,16 @@ export const FriendMapScreen = ({ onOpenProfile, onEditSelectedContacts, onNotic
   };
   /*
    * Vollbild: die Karte füllt den Bereich, Freigabe und Liste treten zurück.
-   * Henrik hatte das für die Website gefordert („Vollbild-Pfeil statt
-   * Plus/Minus") — in der App war es liegen geblieben.
+   *
+   * M23-11.2 (Henrik, 23.12.2026): Sie laeuft dabei unter der oberen Leiste
+   * und der Dynamic Island weiter. App.tsx haelt jedem Bildschirm oben den
+   * Platz fuer die Leiste frei (`inselPlatz`) — genau diesen Streifen holt
+   * sich die Karte im Vollbild zurueck. Die Leiste liegt darueber und bleibt
+   * bedienbar.
    */
   const [vollbild, setVollbild] = useState(false);
-  /*
-   * Die sichtbare Hoehe des Bereichs. Sie wird gemessen und nicht geraten:
-   * die Karte rechnet mit `hoehe` (Zoomweg, Mittigsetzen einer Nadel), ein
-   * geschaetzter Wert wuerde die Nadel beim Hineinzoomen danebensetzen.
-   */
+  const kopfPlatz = insets.top + INSEL_ABSTAND + INSEL_HOEHE + INSEL_ABSTAND;
+  /** Gemessen, nicht geraten; im Vollbild einschliesslich des Streifens oben. */
   const [flaeche, setFlaeche] = useState(0);
 
   const percentToCoords = (x: number, y: number): [number, number] => {
@@ -137,70 +147,108 @@ export const FriendMapScreen = ({ onOpenProfile, onEditSelectedContacts, onNotic
     return [lat, lng];
   };
 
-  const pins: Pin[] = alleKartenpunkte.map((pin) => {
-    const [lat, lng] = percentToCoords(pin.x, pin.y);
-    const user = alleNutzer[pin.id];
+  /*
+   * M23-11.3: Bild und Name nach derselben Regel wie ueberall im Messenger —
+   * mein eigenes Kontaktbild und mein eingespeicherter Name gehen vor
+   * (gemeinsam/kontaktbild.js). Farbe und Initialen wie im `Avatar`, damit
+   * sich eine Nadel ihrer Zeile in der Liste zuordnen laesst.
+   */
+  const spitznamen = useMemo(() => {
+    const namen: Record<string, string> = {};
+    for (const k of contacts) if (k.name) namen[k.id] = k.name;
+    return namen;
+  }, [contacts]);
+  const anzeige = (id: string) =>
+    Kontaktbild.anzeigeFuer(id, { profil: alleNutzer[id], kontaktBilder, spitznamen, messenger: true });
+  const nameVon = (id: string) => anzeige(id).name || 'Unbekannt';
+  const nadel = (id: string, lat: number, lng: number): Pin => {
+    const [hell, dunkel] = avatarPair(id, alleNutzer[id]?.color);
     return {
-      id: pin.id,
-      name: user?.name || 'Unbekannt',
+      id,
+      name: id === ICH ? 'Du' : nameVon(id),
       lat,
       lng,
-      // Dieselbe Farbe wie der Avatar in der Liste darunter - sonst laesst
-      // sich eine Nadel keiner Zeile zuordnen.
-      farbe: avatarColor(pin.id),
+      farbe: `linear-gradient(135deg, ${hell}, ${dunkel})`,
+      bild: anzeige(id).bild,
+      initialen: initialsOf(anzeige(id).name),
     };
-  });
+  };
+
+  const pins: Pin[] = alleKartenpunkte.map((pin) => nadel(pin.id, ...percentToCoords(pin.x, pin.y)));
 
   /**
-   * Tippen auf einen Kontakt zoomt auf der Karte zu ihm - vorher landete man
-   * im Bereich Videos, was aus der Karte heraus nicht passt.
-   *
-   * Henrik, 07.09.2026: "Kontakt in „In deiner Nähe" antippen → soll zur
-   * Karte hochscrollen + nah heranzoomen (Straßenebene)." Der Zoom lief
-   * vorher schon, nur sah ihn niemand: die Liste steht unter der Karte, und
-   * wer weit unten tippt, hat die Karte gar nicht im Bild. Die Bewegung
-   * passierte ausserhalb des Sichtfelds.
+   * Tippen auf einen Kontakt zoomt auf der Karte zu ihm (Henrik, 07.09.2026:
+   * "nah heranzoomen (Straßenebene)"). Hochscrollen muss dafuer nichts mehr:
+   * die Karte steht fest ueber der Liste.
    */
   const zeigeAufKarte = (id: string) => {
     setAktiv(id);
-    blatt.current?.scrollTo({ y: 0, animated: true });
     karte.current?.zoomAuf(id);
   };
 
+  /** Eine Person mit Ort — in der Liste und im Blatt eines Stapels gleich. */
+  const zeile = (id: string, pin: FriendPin | undefined, onPress: () => void) => (
+    <Druck key={id} style={[styles.row, aktiv === id && styles.rowAktiv]} onPress={onPress}>
+      <Avatar id={id} name={id === ICH ? alleNutzer[ICH]?.name ?? 'Du' : nameVon(id)} size={44} />
+      <View style={styles.rowBody}>
+        <Text style={styles.rowName}>{id === ICH ? 'Du' : nameVon(id)}</Text>
+        {pin && (
+          <Text style={styles.rowSub}>
+            {pin.place} · {pin.when}
+          </Text>
+        )}
+      </View>
+      {/* Zum Profil geht es ausdruecklich ueber diesen Knopf, nicht durch
+          Tippen auf die ganze Zeile. */}
+      {id !== ICH && (
+        <Druck
+          hitSlop={8}
+          style={styles.profilBtn}
+          accessibilityLabel={`Profil von ${nameVon(id)}`}
+          onPress={() => { setStapel(null); onOpenProfile(id); }}
+        >
+          <Ionicons name="person-circle-outline" size={24} color={colors.text3} />
+        </Druck>
+      )}
+    </Druck>
+  );
+
+  const hatListe = Sichtbarkeit.brauchtListe(sicht.stufe);
+
   return (
-    <ScrollView
-      ref={blatt}
-      style={styles.screen}
-      /*
-       * Hier stand `insets.top + spacing.md`. Den Platz fuer die Insel und
-       * die Statusleiste macht aber schon App.tsx frei (`inselPlatz`) — der
-       * Abstand wurde also zweimal gezaehlt, und ueber der Karte klaffte ein
-       * Streifen von knapp achtzig Punkten. Kein anderer Bildschirm rechnet
-       * hier mit `insets`.
-       */
-      contentContainerStyle={[styles.content, vollbild && styles.contentVoll, { paddingTop: vollbild ? 0 : spacing.md }]}
-      scrollEnabled={!vollbild}
+    <View
+      style={[styles.screen, vollbild && { marginTop: -kopfPlatz }]}
       onLayout={(e) => setFlaeche(e.nativeEvent.layout.height)}
     >
-      <KarteWeb
-        ref={karte}
-        pins={pins}
-        aktiv={aktiv}
-        onPinPress={zeigeAufKarte}
-        vollbild={vollbild}
-        onVollbild={() => setVollbild((v) => !v)}
-        pruefStilOffen={pruefStilOffen}
-        hoehe={vollbild && flaeche > 0 ? flaeche : 320}
-        /* Henrik: "Standort ausschalten wird nicht beachtet - der Nutzer wird
-           noch angezeigt." Der Schalter und die Freigabe "Niemand" nehmen die
-           eigene Nadel jetzt wirklich von der Karte. */
-        eigenerStandort={sichtbar ? { lat: 52.52, lng: 13.405 } : null}
-      />
+      {/*
+        M23-11.6: Die Karte steht UEBER der scrollenden Liste, nicht in ihr.
+        Vorher lag sie in derselben ScrollView, und jede Bewegung auf der Karte
+        konnte die Seite mitnehmen.
+      */}
+      <View style={!vollbild && styles.karte}>
+        <KarteWeb
+          ref={karte}
+          personen
+          pins={pins}
+          aktiv={aktiv}
+          onPinPress={zeigeAufKarte}
+          onStapel={setStapel}
+          vollbild={vollbild}
+          onVollbild={() => setVollbild((v) => !v)}
+          obenFrei={vollbild ? kopfPlatz : 0}
+          pruefStilOffen={pruefStilOffen}
+          hoehe={vollbild && flaeche > 0 ? flaeche : flaeche > 0 ? Math.min(KARTE_HOEHE, Math.round(flaeche * 0.5)) : KARTE_HOEHE}
+          /* Henrik: "Standort ausschalten wird nicht beachtet - der Nutzer wird
+             noch angezeigt." Der Schalter und die Freigabe "Niemand" nehmen die
+             eigene Nadel wirklich von der Karte. */
+          eigenerStandort={sichtbar ? nadel(ICH, 52.52, 13.405) : null}
+        />
+      </View>
 
-      {/* Standort-Freigabe: steht bewusst ueber der Liste, weil es die Frage
-          ist, die man sich zuerst stellt. Im Vollbild gehoert der Platz
-          ganz der Karte. */}
       {!vollbild && (
+      <ScrollView style={styles.liste} contentContainerStyle={styles.content} testID="friendmap-liste">
+      {/* Standort-Freigabe: steht bewusst ueber der Liste, weil es die Frage
+          ist, die man sich zuerst stellt. */}
       <View style={styles.freigabe}>
         <View style={styles.freigabeKopf}>
           <Ionicons name="location-outline" size={19} color={colors.brand} />
@@ -230,44 +278,44 @@ export const FriendMapScreen = ({ onOpenProfile, onEditSelectedContacts, onNotic
           </Text>
           <Ionicons name="chevron-forward" size={18} color={colors.text3} />
         </Druck>
-      </View>
-      )}
 
-      {!vollbild && <Text style={styles.listHead}>IN DEINER NÄHE</Text>}
-      {!vollbild && alleKartenpunkte.length === 0 && (
+        {/* F-01 (viermal genannt, M23-11.8): der ausdrueckliche Weg zu den
+            ausgewaehlten Personen, sobald die Stufe eine Liste hat. */}
+        {hatListe && (
+          <Druck style={styles.stufeZeile} onPress={() => setSichtOffen(true)} testID="friendmap-ausgewaehlte">
+            <Text style={styles.auswahlLink}>
+              {sicht.stufe === 'alle_bis_auf' ? 'Ausgenommene Kontakte bearbeiten' : 'Ausgewählte Kontakte bearbeiten'}
+            </Text>
+            <Ionicons name="chevron-forward" size={18} color={colors.brand} />
+          </Druck>
+        )}
+      </View>
+
+      <Text style={styles.listHead}>IN DEINER NÄHE</Text>
+      {alleKartenpunkte.length === 0 && (
         <Text style={styles.leer}>
           Gerade gibt niemand aus deinen Kontakten seinen Standort für dich frei.
         </Text>
       )}
-      {!vollbild && alleKartenpunkte.map((pin) => {
-        const person = alleNutzer[pin.id];
-        const istAktiv = aktiv === pin.id;
-        const name = person?.name || 'Unbekannt';
-        return (
-          <Druck
-            key={pin.id}
-            style={[styles.row, istAktiv && styles.rowAktiv]}
-            onPress={() => zeigeAufKarte(pin.id)}
-          >
-            <Avatar id={pin.id} name={name} size={44} />
-            <View style={styles.rowBody}>
-              <Text style={styles.rowName}>{name}</Text>
-              <Text style={styles.rowSub}>
-                {pin.place} · {pin.when}
-              </Text>
-            </View>
-            {/* Zum Profil geht es weiterhin - aber ausdruecklich ueber diesen
-                Knopf, nicht mehr durch Tippen auf die ganze Zeile. */}
-            <Druck
-              hitSlop={8}
-              style={styles.profilBtn}
-              onPress={() => onOpenProfile(pin.id)}
-            >
-              <Ionicons name="person-circle-outline" size={24} color={colors.text3} />
-            </Druck>
-          </Druck>
-        );
-      })}
+      {alleKartenpunkte.map((pin) => zeile(pin.id, pin, () => zeigeAufKarte(pin.id)))}
+      </ScrollView>
+      )}
+
+      {/* M23-11.4: Personen am selben Fleck trennt auch die groesste Zoomstufe nicht. */}
+      <SheetRahmen
+        visible={!!stapel}
+        title={stapel ? `${stapel.length} Personen an diesem Ort` : ''}
+        onClose={() => setStapel(null)}
+      >
+        <ScrollView contentContainerStyle={styles.stapelInhalt}>
+          {(stapel ?? []).map((id) =>
+            zeile(id, alleKartenpunkte.find((p) => p.id === id), () => {
+              setStapel(null);
+              if (id !== ICH) zeigeAufKarte(id);
+            })
+          )}
+        </ScrollView>
+      </SheetRahmen>
 
       {/*
         Dasselbe Blatt wie in den Einstellungen — vier Stufen samt
@@ -297,15 +345,16 @@ export const FriendMapScreen = ({ onOpenProfile, onEditSelectedContacts, onNotic
         onClose={() => setSichtOffen(false)}
       />
       )}
-    </ScrollView>
+    </View>
   );
 };
 
 const styles = themenStyles((colors) => ({
   screen: { flex: 1, backgroundColor: colors.surface },
-  content: { paddingTop: spacing.lg, paddingBottom: spacing.xl },
-  /* Im Vollbild fuellt die Karte den Bereich - kein Rand, kein Scrollen. */
-  contentVoll: { flexGrow: 1, paddingTop: 0, paddingBottom: 0 },
+  karte: { paddingTop: spacing.md },
+  liste: { flex: 1 },
+  content: { paddingBottom: spacing.xl },
+  stapelInhalt: { paddingBottom: spacing.xl },
 
   /* Die Zeile "Sichtbar für …" unter dem Schalter. */
   stufeZeile: {
@@ -319,6 +368,7 @@ const styles = themenStyles((colors) => ({
   },
   stufeLabel: { flex: 1, ...typography.body, color: colors.text },
   stufeWert: { ...typography.body, color: colors.text2 },
+  auswahlLink: { flex: 1, ...typography.body, color: colors.brand, fontWeight: '600' },
 
   freigabe: {
     marginHorizontal: spacing.lg,
@@ -331,43 +381,6 @@ const styles = themenStyles((colors) => ({
   freigabeText: { flex: 1 },
   freigabeTitel: { color: colors.text, ...typography.name },
   freigabeSub: { color: colors.text2, marginTop: 2, ...typography.small },
-  optionen: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.md },
-  /* Wie die Filter im Messenger: nicht gewählt ist nur eine Linie, gewählt
-     trägt die Markenfarbe. Drei graue Kacheln nebeneinander sind unruhig. */
-  option: {
-    paddingHorizontal: 14,
-    paddingVertical: 7,
-    borderRadius: radius.pill,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  optionAn: { backgroundColor: colors.brand, borderColor: 'transparent' },
-  optionText: { color: colors.text2, fontSize: 13, fontWeight: '600' },
-  optionTextAn: { color: colors.white },
-
-  bearbeitenLink: {
-    marginHorizontal: spacing.lg,
-    marginTop: spacing.md,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.md,
-    borderRadius: radius.lg,
-    backgroundColor: colors.surface2,
-    borderWidth: 1.5,
-    borderColor: colors.brand,
-  },
-  bearbeitenLinkContent: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.sm,
-  },
-  bearbeitenLinkText: {
-    fontSize: 15,
-    fontWeight: '600',
-    color: colors.brand,
-    flex: 1,
-  },
   listHead: {
     ...typography.overline,
     color: colors.text3,

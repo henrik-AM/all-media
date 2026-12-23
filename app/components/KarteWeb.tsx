@@ -1,13 +1,16 @@
-import { WEBSITE } from '../../gemeinsam/erstellen';
-import React, { forwardRef, useImperativeHandle, useMemo, useRef, useState } from 'react';
+/*
+ * Die Karte in der App: Leaflet in einer WebView. Der Aufbau (Nadeln, Stapel,
+ * Grenzen) steht in gemeinsam/karte.js und gilt auch im Browser
+ * (KarteWeb.web.tsx); die Knoepfe darueber in KartenWerkzeuge.tsx.
+ */
+import React, { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { Text } from './AppText';
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { WebView as WebViewRoh } from 'react-native-webview';
 import type { WebViewProps } from 'react-native-webview';
-import { Druck } from './Druck';
-import { KARTEN_STILE, farbePruefen } from './karteGemeinsam';
-import type { KartenSteuerung, Pin } from './karteGemeinsam';
+import { KartenWerkzeuge } from './KartenWerkzeuge';
+import { KARTEN_QUELLE } from './karteQuelle';
+import { KARTEN_STILE, LEAFLET_CSS, LEAFLET_JS, nadelDaten, startAusschnitt } from './karteGemeinsam';
+import type { KartenProps, KartenSteuerung } from './karteGemeinsam';
 
 // Weiter von hier erreichbar wie bisher (ExplorerScreen, FriendMapScreen).
 export { KARTEN_STILE } from './karteGemeinsam';
@@ -23,48 +26,6 @@ export type { KartenSteuerung, Pin } from './karteGemeinsam';
 const WebView = WebViewRoh as unknown as React.ComponentClass<
   WebViewProps & { ref?: React.Ref<WebViewRoh> }
 >;
-
-interface Props {
-  pins: Pin[];
-  aktiv?: string | null;
-  onPinPress?: (pinId: string) => void;
-  hoehe?: number;
-  vollbild?: boolean;
-  onVollbild?: () => void;
-  /**
-   * Der eigene Standort. `null` heisst: nicht anzeigen. Henrik: "Standort
-   * ausschalten wird nicht beachtet - der Nutzer wird noch angezeigt."
-   */
-  eigenerStandort?: { lat: number; lng: number } | null;
-  /**
-   * Nur fuer die Prueflaeufe: das Auswahlfenster der Kartenansichten steht
-   * schon beim Aufbau offen. Ohne das kommt es in keinem Bild vor — der
-   * Simulator laesst sich von aussen nicht antippen, und was nie fotografiert
-   * wird, faellt auch nicht auf. Gegenstueck: `pruefSicht` im
-   * Einstellungsbildschirm, Schalter `messenger/friendmap#karte:stile`.
-   */
-  pruefStilOffen?: boolean;
-  /**
-   * Wo die Karte beim Aufbau steht. Ohne Angabe wie bisher Mitteleuropa
-   * (51.5/10, Stufe 4) — fuer die Friend-Map richtig, fuer einen einzelnen
-   * Ort nicht: die Standortkarte im Explorer zeigte bis zum 28.09.2026 bei
-   * jedem Ort ganz Deutschland, der Ort selbst war ein Punkt irgendwo darin.
-   */
-  start?: { lat: number; lng: number; zoom: number } | null;
-  /** Mit welcher Kartenansicht die Karte beginnt (Index in KARTEN_STILE). */
-  stilStart?: number;
-  /**
-   * Vorschau: die Karte ist nur ein Bild. Ziehen und Zoomen sind aus, die
-   * Werkzeuge fehlen, und ein Tipp irgendwo auf die Flaeche ruft
-   * `onKarteTippen`. Henrik, 21.09.2026 (Kasten 7.1): "Karte am Standort
-   * antippbar -> springt in Kartenansicht wie bei der Friend-Map." Vorher
-   * reagierte nur der kleine Vollbild-Knopf in der Ecke.
-   */
-  vorschau?: boolean;
-  onKarteTippen?: () => void;
-  /** Beschriftung der Vorschau fuer VoiceOver und `mac:tippen`. */
-  vorschauLabel?: string;
-}
 
 /*
  * Werte in das Skript der WebView geben — als Daten, nicht als Quelltext.
@@ -85,311 +46,104 @@ const alsDaten = (wert: unknown): string =>
     m === '\u2028' ? '\\u2028' : '\\u2029'
   );
 
+/*
+ * Das HTML traegt nur, was sich nie aendert. Nadeln, Auswahl, eigener Ort und
+ * Ansicht kommen nachtraeglich hinein (`hineinreichen`). Bis zum 23.12.2026
+ * standen sie im HTML: jeder Tipp auf einen Kontakt baute die Karte neu und
+ * warf den Ausschnitt zurueck — der Zoom auf die Person ging dabei verloren.
+ */
 const makeHtmlMap = (
-  pins: Pin[],
-  aktivId: string | null | undefined,
+  start: { lat: number; lng: number; zoom: number },
   stilIndex: number,
-  start: { lat: number; lng: number; zoom: number } | null | undefined,
-  vorschau: boolean
-) => {
-  const pinDaten = alsDaten(
-    pins.map(p => ({
-      id: String(p.id ?? ''),
-      name: String(p.name ?? ''),
-      lat: Number(p.lat),
-      lng: Number(p.lng),
-      farbe: farbePruefen(p.farbe),
-    }))
-  );
-  /*
-   * Die gewaehlte Ansicht, nicht immer die erste. Bis zum 28.09.2026 stand
-   * hier KARTEN_STILE[0]: sobald die Karte neu aufgebaut wurde (ein anderer
-   * Pin wurde aktiv), kamen die Standard-Kacheln zurueck, waehrend das
-   * Schild oben links weiter "Satellit" sagte.
-   */
-  const stil = KARTEN_STILE[stilIndex] ?? KARTEN_STILE[0];
-  const mitte = start && Number.isFinite(start.lat) && Number.isFinite(start.lng)
-    ? { lat: Number(start.lat), lng: Number(start.lng), zoom: Number(start.zoom) || 12 }
-    : { lat: 51.5, lng: 10, zoom: 4 };
-
-  return `
-<!DOCTYPE html>
+  vorschau: boolean,
+  personen: boolean
+) => `<!DOCTYPE html>
 <html>
 <head>
   <meta charset="utf-8" />
   <!--
-    "user-scalable=no" ist hier die Bedingung dafuer, dass Zoomen mit zwei
-    Fingern ueberhaupt ankommt. Ohne die Angabe nimmt die WebView selbst die
-    Kneifgeste entgegen und vergroessert die ganze Seite — Leaflet sieht davon
-    nichts, und auf der Karte passiert nichts. Genau das war Henriks Befund
-    vom 07.09.2026: "Pinch-Zoom fehlt (nur +/-)."
+    "user-scalable=no" ist die Bedingung dafuer, dass Zoomen mit zwei Fingern
+    bei Leaflet ankommt. Ohne die Angabe vergroessert die WebView selbst die
+    ganze Seite (Henrik, 07.09.2026: "Pinch-Zoom fehlt (nur +/-).").
   -->
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <!--
-    Leaflet kommt seit 22.10.2026 von unserer eigenen Website (web/public/lib/),
-    nicht mehr von cdnjs (Cloudflare): kein Dritter bekommt die IP-Adresse und
-    kein fremder Code laeuft in der Karte. Erst nach dem naechsten Deploy der
-    Website vorhanden (Auftrag Recht/Sicherheit, Kasten RS 1).
-  -->
-  <link rel="stylesheet" href="${WEBSITE}/lib/leaflet-1.9.4/leaflet.css" />
-  <script src="${WEBSITE}/lib/leaflet-1.9.4/leaflet.js"></script>
+  <!-- Leaflet vom eigenen Server (Kasten RS 1, 22.10.2026), nie von cdnjs. -->
+  <link rel="stylesheet" href="${LEAFLET_CSS}" />
+  <script src="${LEAFLET_JS}"></script>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body { height: 100%; overflow: hidden; touch-action: none; overscroll-behavior: none; -webkit-text-size-adjust: 100%; -webkit-user-select: none; user-select: none; }
     body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
-    /* Dasselbe noch einmal auf der Ebene des Browsers: iOS zoomt sonst die
-       Seite, sobald zwei Finger aufliegen, und die Karte bleibt stehen. */
-    html, body { touch-action: none; -webkit-text-size-adjust: 100%; }
-    #map { width: 100%; height: 100vh; }
+    #map { width: 100%; height: 100%; }
     .leaflet-popup-content { font-size: 14px; }
-    /* Die Steuerung sitzt als echter Knopf ueber der Karte, nicht hier drin. */
     .leaflet-control-attribution { font-size: 9px; }
-    .pin-label {
-      background-color: rgba(0, 0, 0, 0.7);
-      color: white;
-      font-size: 12px;
-      font-weight: 600;
-      padding: 4px 8px;
-      border-radius: 4px;
-      border: none;
-    }
-    .pin-label::before { border-top-color: rgba(0, 0, 0, 0.7); }
+    .pin-label { background-color: rgba(0,0,0,0.7); color: white; font-size: 12px; font-weight: 600; padding: 4px 8px; border-radius: 4px; border: none; }
+    .pin-label::before { border-top-color: rgba(0,0,0,0.7); }
   </style>
 </head>
 <body>
   <div id="map"></div>
+  <script>${KARTEN_QUELLE}</script>
   <script>
-    const pins = ${pinDaten};
-    const aktivId = ${alsDaten(aktivId || '')};
-
-    /*
-     * Text bleibt Text. Popup und Tooltip von Leaflet nehmen auch HTML
-     * entgegen; ein Name wie <img src=x onerror=...> wuerde dort ausgefuehrt.
-     * Darum immer ueber ein Element mit textContent.
-     */
-    function textKnoten(text) {
-      const el = document.createElement('span');
-      el.textContent = String(text == null ? '' : text);
-      return el;
+    function melden(m) { window.ReactNativeWebView.postMessage(JSON.stringify(m)); }
+    if (window.L && window.Karte) {
+      window.karte = Karte.erstellen(L, document.getElementById('map'), ${alsDaten({
+        start,
+        stil: KARTEN_STILE[stilIndex] ?? KARTEN_STILE[0],
+        vorschau,
+        personen,
+      })}, melden);
+      melden({ type: 'bereit' });
+    } else {
+      document.getElementById('map').textContent = 'Die Karte ließ sich nicht laden';
     }
-
-    /*
-     * touchZoom und zoomSnap: 0 gehoeren zusammen. Ohne zoomSnap rastet
-     * Leaflet waehrend der Kneifgeste auf ganze Stufen ein — die Karte
-     * ruckelt dann in Spruengen statt der Bewegung zu folgen, und es sieht
-     * aus, als reagiere sie nicht.
-     */
-    const vorschau = ${vorschau ? 'true' : 'false'};
-    const map = L.map('map', {
-      zoomControl: false,
-      touchZoom: !vorschau,
-      dragging: !vorschau,
-      doubleClickZoom: !vorschau,
-      scrollWheelZoom: !vorschau,
-      boxZoom: !vorschau,
-      keyboard: !vorschau,
-      bounceAtZoomLimits: false,
-      zoomSnap: 0,
-      zoomDelta: 0.6,
-    }).setView([${mitte.lat}, ${mitte.lng}], ${mitte.zoom});
-    window.startAnsicht = function () {
-      map.setView([${mitte.lat}, ${mitte.lng}], ${mitte.zoom}, { animate: true });
-    };
-
-    // Die Kachelschicht wird beim Umschalten der Ansicht ausgetauscht, statt
-    // die Seite neu zu laden - sonst springt der Ausschnitt jedes Mal zurueck.
-    var kacheln = L.tileLayer('${stil.url}', {
-      attribution: '${stil.quelle}',
-      maxZoom: ${stil.maxZoom}
-    }).addTo(map);
-
-    window.stilSetzen = function (url, quelle, maxZoom) {
-      if (kacheln) map.removeLayer(kacheln);
-      kacheln = L.tileLayer(url, { attribution: quelle, maxZoom: maxZoom }).addTo(map);
-    };
-
-    // Die Knoepfe gehen weiterhin in ganzen Stufen. zoomDelta gilt nur der
-    // Kneifgeste; ein Tippen auf Plus soll eine sichtbare Stufe bewegen.
-    window.zoomEin = function () {
-      map.zoomIn(1);
-    };
-
-    window.zoomAus = function () {
-      map.zoomOut(1);
-    };
-
-    // Die eigene Nadel haengt am Schalter im Screen, nicht an der Karte.
-    var ichNadeln = [];
-    window.eigenenOrtSetzen = function (lat, lng) {
-      ichNadeln.forEach(function (n) { map.removeLayer(n); });
-      ichNadeln = [];
-      if (lat === null) return;
-      // Zwei Kreise: der weite blasse Ring hebt die eigene Nadel von den
-      // Kontakten ab. Mit nur einem Punkt war sie von einem blauen Kontakt
-      // nicht zu unterscheiden.
-      ichNadeln.push(L.circleMarker([lat, lng], {
-        radius: 18, fillColor: '#0a84ff', stroke: false,
-        fillOpacity: 0.2, interactive: false
-      }).addTo(map));
-      ichNadeln.push(L.circleMarker([lat, lng], {
-        radius: 8, fillColor: '#0a84ff', color: '#fff',
-        weight: 3, opacity: 1, fillOpacity: 1
-      }).bindPopup('Du').addTo(map));
-    };
-
-    pins.forEach(pin => {
-      const isActive = pin.id === aktivId;
-      const getInitials = (name) => {
-        return name
-          .split(' ')
-          .map(w => w[0])
-          .join('')
-          .substring(0, 2)
-          .toUpperCase();
-      };
-      const marker = L.circleMarker([pin.lat, pin.lng], {
-        radius: isActive ? 12 : 8,
-        fillColor: isActive ? '#ff3b30' : pin.farbe,
-        // Weisser Rand: die Nutzerfarben sind kraeftig, aber auf einer
-        // Satellitenkachel geht jede von ihnen ohne Absetzung unter.
-        color: '#fff',
-        weight: 2.5,
-        opacity: 1,
-        fillOpacity: 1
-      })
-        .bindPopup(textKnoten(pin.name))
-        .addTo(map);
-
-      // Label über dem Marker anzeigen wenn aktiv
-      if (isActive) {
-        const label = L.tooltip({
-          permanent: true,
-          direction: 'top',
-          offset: [0, -20],
-          className: 'pin-label'
-        });
-        label.setContent(textKnoten(pin.name));
-        marker.bindTooltip(label);
-      }
-
-      // Initialen beim Herauszoomen anzeigen
-      marker.on('add', function() {
-        const initials = getInitials(pin.name);
-        const updateLabel = () => {
-          const zoom = map.getZoom();
-          if (zoom < 10) {
-            // Auch hier kein zusammengesetztes HTML: die Initialen kommen aus
-            // dem Namen und gehen deshalb ueber textContent hinein.
-            const knopf = document.createElement('div');
-            knopf.setAttribute('style',
-              'width:32px;height:32px;display:flex;align-items:center;' +
-              'justify-content:center;border:2.5px solid white;' +
-              'border-radius:50%;color:white;font-size:10px;font-weight:700');
-            knopf.style.backgroundColor = pin.farbe;
-            knopf.textContent = initials;
-            this.setIcon(L.divIcon({
-              html: knopf,
-              iconSize: [32, 32],
-              className: 'pin-initials'
-            }));
-          } else {
-            this.setIcon(undefined);
-          }
-        };
-        updateLabel();
-        map.on('zoomend', updateLabel);
-      });
-
-      marker.on('click', () => {
-        window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'pin', id: pin.id }));
-      });
-    });
   </script>
 </body>
-</html>
-  `;
-};
+</html>`;
 
-export const KarteWeb = forwardRef<KartenSteuerung, Props>(
+export const KarteWeb = forwardRef<KartenSteuerung, KartenProps>(
   (
     {
-      pins, aktiv, onPinPress, hoehe = 320, vollbild, onVollbild, eigenerStandort, pruefStilOffen,
-      start, stilStart = 0, vorschau = false, onKarteTippen, vorschauLabel,
+      pins, aktiv, onPinPress, personen = false, onStapel, hoehe = 320, vollbild, onVollbild, obenFrei, eigenerStandort,
+      pruefStilOffen, start, stilStart = 0, vorschau = false, onKarteTippen, vorschauLabel,
     },
     ref
   ) => {
     const webViewRef = useRef<WebViewRoh>(null);
     const [stilIndex, setStilIndex] = useState(stilStart);
-    // Fuer den Neuaufbau: das HTML soll die gerade gewaehlte Ansicht kennen,
-    // ohne bei jedem Wechsel neu gebaut zu werden (stilSetzen tauscht dann
-    // nur die Kachelschicht).
-    const stilRef = useRef(stilStart);
-    stilRef.current = stilIndex;
-    /*
-     * Henrik, 07.09.2026: "Kartenstil-Button switcht direkt statt
-     * Auswahlfenster (Standard/Satellit/Gelände)." Wer von Standard auf
-     * Gelaende will, musste vorher durch Satellit hindurch — und sah dabei
-     * jedes Mal, wie die Kacheln neu luden. Jetzt liegt die Wahl offen.
-     */
-    const [stilOffen, setStilOffen] = useState(Boolean(pruefStilOffen));
-    const stil = KARTEN_STILE[stilIndex];
+    // Zaehlt jeden fertigen Aufbau der WebView, auch nach einem Neustart durch iOS.
+    const [bereit, setBereit] = useState(0);
 
-    /*
-     * Der eigene Ort wird nachtraeglich hineingereicht statt ins HTML
-     * eingebaut: das HTML wird nur einmal aufgebaut, der Schalter im Screen
-     * kann aber jederzeit umgelegt werden.
-     */
-    const ortHineinreichen = () => {
-      const ort = eigenerStandort
-        ? `${eigenerStandort.lat}, ${eigenerStandort.lng}`
-        : 'null, null';
-      webViewRef.current?.injectJavaScript(`window.eigenenOrtSetzen(${ort}); true;`);
-    };
-
-    React.useEffect(ortHineinreichen, [eigenerStandort?.lat ?? null, eigenerStandort?.lng ?? null]);
-
-    const stilWaehlen = (index: number) => {
-      const s = KARTEN_STILE[index];
-      setStilIndex(index);
-      setStilOffen(false);
+    /** Ein Aufruf an die Steuerung aus gemeinsam/karte.js; Argumente nur als Daten. */
+    const rufen = (name: string, ...werte: unknown[]) =>
       webViewRef.current?.injectJavaScript(
-        `window.stilSetzen('${s.url}', '${s.quelle}', ${s.maxZoom}); true;`
+        `window.karte && window.karte.${name}(${werte.map(alsDaten).join(', ')}); true;`
       );
-    };
+
+    const ausschnitt = startAusschnitt(start);
+    const startSchluessel = `${ausschnitt.lat}|${ausschnitt.lng}|${ausschnitt.zoom}`;
+    const html = useMemo(
+      () => makeHtmlMap(ausschnitt, stilStart, vorschau, personen),
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+      [startSchluessel, stilStart, vorschau, personen]
+    );
+
+    const nadeln = alsDaten([pins.map(nadelDaten), aktiv ?? '', eigenerStandort ? nadelDaten(eigenerStandort) : null]);
+    useEffect(() => {
+      if (bereit) webViewRef.current?.injectJavaScript(`window.karte && window.karte.nadelnSetzen.apply(null, ${nadeln}); true;`);
+    }, [bereit, nadeln]);
+
+    useEffect(() => {
+      if (bereit) rufen('stilSetzen', KARTEN_STILE[stilIndex]);
+    }, [bereit, stilIndex]);
 
     useImperativeHandle(ref, () => ({
-      /*
-       * Zoomstufe 16 statt 10. Henrik, 07.09.2026: der Sprung soll "nah
-       * heranzoomen (Straßenebene)". Bei 10 sieht man das halbe Bundesland —
-       * die Nadel steht dann irgendwo in einer Flaeche ohne Strassennamen,
-       * und die Bewegung wirkt wie ein Fehlgriff.
-       */
       zoomAuf: (pinId: string) => {
         const pin = pins.find(p => p.id === pinId);
-        if (pin && webViewRef.current) {
-          webViewRef.current.injectJavaScript(`
-            map.setView([${pin.lat}, ${pin.lng}], 16, { animate: true });
-            true;
-          `);
-        }
+        if (pin) rufen('zoomAuf', Number(pin.lat), Number(pin.lng));
       },
-      zuruecksetzen: () => {
-        webViewRef.current?.injectJavaScript('window.startAnsicht(); true;');
-      },
+      zuruecksetzen: () => rufen('startAnsicht'),
     }));
-
-    /*
-     * Das HTML nur neu bauen, wenn sich wirklich etwas an den Nadeln, dem
-     * aktiven Pin oder dem Start aendert. Vorher entstand es bei jedem
-     * Rendern neu; die WebView verglich zwar den Text, aber jede kleine
-     * Aenderung (etwa der Stil) warf die Karte samt Ausschnitt zurueck.
-     */
-    const pinSchluessel = pins.map(p => `${p.id}|${p.lat}|${p.lng}|${p.name}|${p.farbe ?? ''}`).join(';');
-    const startSchluessel = start ? `${start.lat}|${start.lng}|${start.zoom}` : '';
-    const html = useMemo(
-      () => makeHtmlMap(pins, aktiv, stilRef.current, start, vorschau),
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-      [pinSchluessel, aktiv, startSchluessel, vorschau]
-    );
 
     return (
       <View style={[styles.container, { height: hoehe }, vollbild && styles.containerVoll]}>
@@ -397,119 +151,49 @@ export const KarteWeb = forwardRef<KartenSteuerung, Props>(
           ref={webViewRef}
           source={{ html }}
           style={styles.webview}
-          onLoadEnd={ortHineinreichen}
           onMessage={(event) => {
             try {
               const msg = JSON.parse(event.nativeEvent.data);
-              if (msg.type === 'pin' && onPinPress) {
-                onPinPress(msg.id);
-              }
+              if (msg.type === 'bereit') setBereit((n) => n + 1);
+              else if (msg.type === 'pin') onPinPress?.(String(msg.id));
+              else if (msg.type === 'stapel' && Array.isArray(msg.ids)) onStapel?.(msg.ids.map(String));
             } catch (e) {
               console.error('WebView message parse error:', e);
             }
           }}
+          // iOS beendet WebViews im Hintergrund; ohne das bleibt die Karte danach weiss.
+          onContentProcessDidTerminate={() => webViewRef.current?.reload()}
           scrollEnabled={false}
+          bounces={false}
+          overScrollMode="never"
           /*
            * Sicherheitspruefung 03.09.2026, Fund 16.
            *
            * Ohne diese beiden Angaben darf die WebView zu jeder Adresse
            * weiternavigieren, die der angezeigte Inhalt vorgibt. Die Karte
-           * traegt Pin-Namen und -Farben aus der Datenbank — also Text, den
-           * andere Nutzer geschrieben haben. Ein Link darin haette die
-           * WebView bisher auf eine fremde Seite fuehren koennen, die dann
-           * innerhalb der App steht und ueber `postMessage` mit ihr redet.
-           *
-           * Die Karte selbst wird als HTML uebergeben (Quelle `about:blank`)
-           * und navigiert nie irgendwohin; Kacheln, Leaflet und Bilder sind
-           * Unterressourcen und von der Sperre nicht betroffen. Deshalb ist
-           * es richtig, jede Navigation ausser der ersten abzulehnen.
+           * traegt Namen aus der Datenbank — also Text, den andere Nutzer
+           * geschrieben haben. Die Karte selbst wird als HTML uebergeben
+           * (Quelle `about:blank`) und navigiert nie irgendwohin; Kacheln,
+           * Leaflet und Bilder sind Unterressourcen und nicht betroffen.
            */
           originWhitelist={['about:blank']}
           onShouldStartLoadWithRequest={(anfrage) =>
             anfrage.url === 'about:blank' || anfrage.url.startsWith('about:')
           }
         />
-
-        {/* Vorschau: eine durchsichtige Flaeche ueber der ganzen Karte faengt
-            den Tipp ab. Als echter Knopf statt als Nachricht aus der WebView,
-            damit VoiceOver und `mac:tippen` ihn finden. */}
-        {vorschau && (
-          <Druck
-            style={StyleSheet.absoluteFill}
-            onPress={onKarteTippen}
-            accessibilityRole="button"
-            accessibilityLabel={vorschauLabel || 'Karte öffnen'}
-          />
-        )}
-
-        {/* Henrik: "Plus/Minus entfernen und durch einen diagonalen Pfeil
-            ersetzen, der die Vollbildansicht oeffnet." Daneben der Umschalter
-            fuer die Kartenansicht. Beide liegen als echte Knoepfe ueber der
-            WebView - in der Karte selbst wuerden sie mitzoomen. */}
-        {!vorschau && (
-        <View style={styles.werkzeuge} pointerEvents="box-none">
-          <View style={styles.zoomStack}>
-            <Druck
-              style={styles.werkzeug}
-              onPress={() => webViewRef.current?.injectJavaScript('window.zoomEin(); true;')}
-              accessibilityLabel="Hineinzoomen"
-            >
-              <Ionicons name="add-outline" size={18} color="#1a1d21" />
-            </Druck>
-            <Druck
-              style={styles.werkzeug}
-              onPress={() => webViewRef.current?.injectJavaScript('window.zoomAus(); true;')}
-              accessibilityLabel="Herauszoomen"
-            >
-              <Ionicons name="remove-outline" size={18} color="#1a1d21" />
-            </Druck>
-          </View>
-          <Druck
-            style={styles.werkzeug}
-            onPress={onVollbild}
-            accessibilityLabel={vollbild ? 'Vollbild verlassen' : 'Karte im Vollbild'}
-          >
-            <Ionicons name={vollbild ? 'contract-outline' : 'expand-outline'} size={18} color="#1a1d21" />
-          </Druck>
-          <Druck
-            style={[styles.werkzeug, stilOffen && styles.werkzeugAn]}
-            onPress={() => setStilOffen((o) => !o)}
-            accessibilityLabel={`Kartenansicht wählen, gerade ${stil.label}`}
-          >
-            <Ionicons name="layers-outline" size={18} color="#1a1d21" />
-          </Druck>
-
-          {/* Das Auswahlfenster haengt unter dem Knopf, nicht als Blatt von
-              unten: es gehoert zur Karte und soll sie nicht verdecken. */}
-          {stilOffen && (
-            <View style={styles.stilFenster}>
-              {KARTEN_STILE.map((s, i) => {
-                const an = i === stilIndex;
-                return (
-                  <Druck
-                    key={s.key}
-                    style={[styles.stilZeile, an && styles.stilZeileAn]}
-                    onPress={() => stilWaehlen(i)}
-                    accessibilityLabel={s.label}
-                  >
-                    <Text style={[styles.stilText, an && styles.stilTextAn]}>{s.label}</Text>
-                    {an && <Ionicons name="checkmark" size={15} color="#0a66ff" />}
-                  </Druck>
-                );
-              })}
-            </View>
-          )}
-        </View>
-        )}
-
-        {/* Das Schild sagt, welche Ansicht gerade gilt — der Knopf daneben
-            oeffnet die Wahl. Bis zum 07.09.2026 gab es nur den Knopf, und der
-            schaltete reihum weiter. */}
-        {!vorschau && (
-          <View style={styles.schild} pointerEvents="none">
-            <Text style={styles.schildText}>{stil.label}</Text>
-          </View>
-        )}
+        <KartenWerkzeuge
+          stilIndex={stilIndex}
+          onStil={setStilIndex}
+          onEin={() => rufen('zoomEin')}
+          onAus={() => rufen('zoomAus')}
+          vollbild={vollbild}
+          onVollbild={onVollbild}
+          obenFrei={obenFrei}
+          pruefStilOffen={pruefStilOffen}
+          vorschau={vorschau}
+          onKarteTippen={onKarteTippen}
+          vorschauLabel={vorschauLabel}
+        />
       </View>
     );
   }
@@ -519,8 +203,7 @@ const styles = StyleSheet.create({
   container: {
     overflow: 'hidden',
     borderRadius: 18,
-    /* Derselbe Rand wie auf der Website (`margin: 0 16px`) - die beiden
-       Fassungen sollen nebeneinander gleich aussehen. */
+    /* Derselbe Rand wie im Browser (`margin: 0 16px`). */
     marginHorizontal: 16,
   },
   /* Im Vollbild fuellt die Karte den Bereich - kein Rand, keine Ecken. */
@@ -530,67 +213,5 @@ const styles = StyleSheet.create({
   },
   webview: {
     backgroundColor: 'transparent',
-  },
-  werkzeuge: {
-    position: 'absolute',
-    right: 10,
-    top: 10,
-    gap: 6,
-    alignItems: 'center',
-  },
-  zoomStack: {
-    gap: 4,
-  },
-  werkzeug: {
-    width: 36,
-    height: 36,
-    borderRadius: 11,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(255,255,255,0.94)',
-    shadowColor: '#000',
-    shadowOpacity: 0.18,
-    shadowRadius: 3,
-    shadowOffset: { width: 0, height: 1 },
-  },
-  werkzeugAn: { backgroundColor: '#dbe8ff' },
-  stilFenster: {
-    /* Rechtsbuendig unter dem Ebenen-Knopf. `alignSelf` haelt es am rechten
-       Rand, auch wenn der Text der drei Zeilen unterschiedlich breit ist. */
-    alignSelf: 'flex-end',
-    minWidth: 132,
-    borderRadius: 11,
-    paddingVertical: 4,
-    backgroundColor: 'rgba(255,255,255,0.97)',
-    shadowColor: '#000',
-    shadowOpacity: 0.18,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 2 },
-  },
-  stilZeile: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-    paddingHorizontal: 11,
-    paddingVertical: 8,
-  },
-  stilZeileAn: { backgroundColor: 'rgba(10,102,255,0.08)' },
-  stilText: { fontSize: 13, color: '#1a1d21' },
-  stilTextAn: { fontWeight: '700', color: '#0a66ff' },
-
-  schild: {
-    position: 'absolute',
-    left: 10,
-    top: 10,
-    paddingHorizontal: 9,
-    paddingVertical: 4,
-    borderRadius: 9,
-    backgroundColor: 'rgba(255,255,255,0.94)',
-  },
-  schildText: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: '#1a1d21',
   },
 });

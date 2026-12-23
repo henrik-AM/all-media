@@ -13,11 +13,84 @@ export interface Pin {
   lng: number;
   /** Die Avatarfarbe des Kontakts - dieselbe wie in der Liste darunter. */
   farbe?: string;
+  /** Nur mit `personen`: das Bild in der Nadel und was darunter liegt. */
+  bild?: string | null;
+  initialen?: string;
 }
 
 export interface KartenSteuerung {
   zoomAuf: (pinId: string) => void;
   zuruecksetzen: () => void;
+}
+
+/** Was `KarteWeb` in App und Browser entgegennimmt. */
+export interface KartenProps {
+  pins: Pin[];
+  aktiv?: string | null;
+  onPinPress?: (pinId: string) => void;
+  /**
+   * Personen statt Orte (M23-11): Profilbild mit Namen, und wer zu nah
+   * beieinander steht, wird zu einem Stapel „Anna und 3 weitere“.
+   */
+  personen?: boolean;
+  /** Ein Stapel, den auch die größte Zoomstufe nicht trennt. */
+  onStapel?: (pinIds: string[]) => void;
+  hoehe?: number;
+  vollbild?: boolean;
+  onVollbild?: () => void;
+  /**
+   * Wie weit die Karte oben unter der Insel und der Statusleiste liegt. Knöpfe
+   * und Schild rücken um so viel nach unten, die Karte selbst nicht.
+   */
+  obenFrei?: number;
+  /**
+   * Die eigene Nadel (nur mit `personen`). `null` heisst: nicht anzeigen.
+   * Henrik: "Standort ausschalten wird nicht beachtet - der Nutzer wird noch
+   * angezeigt."
+   */
+  eigenerStandort?: Pin | null;
+  /**
+   * Nur fuer die Prueflaeufe: das Auswahlfenster der Kartenansichten steht
+   * schon beim Aufbau offen. Gegenstueck: `pruefSicht` im
+   * Einstellungsbildschirm, Schalter `messenger/friendmap#karte:stile`.
+   */
+  pruefStilOffen?: boolean;
+  /**
+   * Wo die Karte beim Aufbau steht. Ohne Angabe Mitteleuropa (51.5/10,
+   * Stufe 4) — fuer die Friend-Map richtig, fuer einen einzelnen Ort nicht.
+   */
+  start?: { lat: number; lng: number; zoom: number } | null;
+  /** Mit welcher Kartenansicht die Karte beginnt (Index in KARTEN_STILE). */
+  stilStart?: number;
+  /**
+   * Vorschau: die Karte ist nur ein Bild. Ziehen und Zoomen sind aus, die
+   * Werkzeuge fehlen, und ein Tipp irgendwo auf die Flaeche ruft
+   * `onKarteTippen` (Henrik, 21.09.2026, Kasten 7.1).
+   */
+  vorschau?: boolean;
+  onKarteTippen?: () => void;
+  /** Beschriftung der Vorschau fuer VoiceOver und `mac:tippen`. */
+  vorschauLabel?: string;
+}
+
+/** Startausschnitt mit Rueckfall auf Mitteleuropa. */
+export function startAusschnitt(start: KartenProps['start']): { lat: number; lng: number; zoom: number } {
+  return start && Number.isFinite(start.lat) && Number.isFinite(start.lng)
+    ? { lat: Number(start.lat), lng: Number(start.lng), zoom: Number(start.zoom) || 12 }
+    : { lat: 51.5, lng: 10, zoom: 4 };
+}
+
+/** Eine Nadel, wie sie in die Karte darf: nur bekannte Felder, Farbe geprueft. */
+export function nadelDaten(p: Pin) {
+  return {
+    id: String(p.id ?? ''),
+    name: String(p.name ?? ''),
+    lat: Number(p.lat),
+    lng: Number(p.lng),
+    farbe: farbePruefen(p.farbe),
+    bild: p.bild ?? null,
+    initialen: String(p.initialen ?? ''),
+  };
 }
 
 /**
