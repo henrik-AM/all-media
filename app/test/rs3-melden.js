@@ -131,7 +131,7 @@ function teilA() {
   pruefe('Fund 28: Server nennt die gerufene Funktion', /fehltFunktion\(error, 'inhalt_melden'\)/.test(sh) && (sh.match(/fehltFunktion\(error, funktion\)/g) || []).length === 2 && sh.length > 0 && !/fehltFunktion\(error\)/.test(sh));
   const srv = lies('web/server/app.js');
   pruefe('Fund 6: Route /api/moderation/art18', /app\.post\('\/api\/moderation\/art18'/.test(srv) && /handleArt18Vermerken/.test(srv) && /'art18_vermerken'/.test(sh));
-  pruefe('Fund 7: Route für das Medium, 5 Minuten', /app\.get\('\/api\/moderation\/meldungen\/:id\/medium'/.test(srv) && /MEDIUM_SEKUNDEN = 300/.test(srv) && /signiereMedien\(req\.db, \{ url: r\.adresse \}, MEDIUM_SEKUNDEN\)/.test(srv));
+  pruefe('Fund 7: Route für das Medium, 5 Minuten', /app\.get\('\/api\/moderation\/meldungen\/:id\/medium'/.test(srv) && /MEDIUM_SEKUNDEN = 300/.test(srv) && /signiereMeldebeleg\(req\.db, r\.adresse, MEDIUM_SEKUNDEN\)/.test(srv));
   pruefe('Fund 5: p_bestaetigt geht an meldung_entscheiden', /p_bestaetigt: bestaetigt \|\| null/.test(sh));
   pruefe('Fund 30: Website lädt die Nachricht vor dem Beleg frisch', /beleg: async \(\) => \{[\s\S]{0,200}fetch\(`\/api\/messages\/\$\{encodeURIComponent\(chat\.id\)\}`\)/.test(web) && /beleg = ziel\.beleg \? await ziel\.beleg\(\) : null/.test(web));
 }
@@ -157,6 +157,9 @@ function laden(datei, ersatz) {
   new Function('require', 'module', 'exports', code)(req, mod, mod.exports);
   return mod.exports;
 }
+
+/** Wird geladen, darf hier aber nie gerufen werden: jeder Zugriff beim Ausführen wirft. */
+const nichtGebraucht = (name) => new Proxy({}, { get: (_z, feld) => (feld === '__esModule' ? true : () => { throw new Error(`${name}.${String(feld)} im Meldetest nicht vorgesehen`); }) });
 
 /** Ein nachgebauter Supabase-Client: hält fest, was gerufen wird, und antwortet nach Vorgabe. */
 function attrappenClient(vorgaben = {}) {
@@ -207,8 +210,8 @@ async function teilL() {
     deleteItemAsync: async (k) => void fach.delete(k),
   };
   const ExpoCrypto = { getRandomBytes: (n) => new Uint8Array(crypto.randomBytes(n)), randomUUID: () => crypto.randomUUID() };
-  const KryptoApp = laden('krypto.ts', { 'expo-secure-store': SecureStore, 'expo-crypto': ExpoCrypto, './kontenspeicher': { gespeicherteKonten: async () => [] } });
-  const A = laden('aktionen.ts', { './medien': { signiereMedien: async (x) => x }, './krypto': KryptoApp, './impressionen': {} });
+  const KryptoApp = laden('krypto.ts', { 'expo-secure-store': SecureStore, 'expo-crypto': ExpoCrypto, './kontenspeicher': { gespeicherteKonten: async () => [] }, './kryptofach': laden('kryptofach.ts', { 'expo-secure-store': SecureStore }) });
+  const A = laden('aktionen.ts', { './medien': { signiereMedien: async (x) => x }, './krypto': KryptoApp, './impressionen': {}, './captcha': nichtGebraucht('./captcha'), './chatfoto': nichtGebraucht('./chatfoto'), '../constants/supabase': { SUPABASE_CONFIG: { url: 'http://pruef.invalid', anonKey: 'pruef' } } });
 
   const ZIEL = '11111111-1111-4111-8111-111111111111';
   const ok = { art: 'post', ziel: ZIEL, kategorie: 'hass', begruendung: 'Hetze gegen Geflüchtete', gutglaeubig: true };

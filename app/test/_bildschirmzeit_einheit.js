@@ -142,6 +142,11 @@ pruefe('„15 Min. mehr" in der Auszeit hebt sie 15 Min. auf',
 st = B.status({ regeln: mitAuszeit, nutzung: {}, freigaben: auszeitMehr, jetzt: nacht + 15 * 60000, zeitzone: ZONE }, 'suche');
 pruefe('… danach wieder zu, kein zweites Mal', !st.offen && !st.mehrMoeglich);
 
+// Die Freigabe trägt die Uhr der Datenbank; geht das Gerät etwas nach, gilt sie trotzdem.
+const nachgehend = (ms) => B.status({ regeln: mitAuszeit, nutzung: {}, freigaben: [{ ...auszeitMehr[0], art: 'code' }], jetzt: Date.parse('2026-10-06T21:25:00Z') + ms, zeitzone: ZONE }, 'suche');
+pruefe('Geräteuhr 30 s hinter dem Server: Freigabe öffnet trotzdem', nachgehend(-30000).offen && nachgehend(-30000).rest === 930, JSON.stringify(nachgehend(-30000)));
+pruefe('Freigabe aus ferner Zukunft öffnet nicht', !nachgehend(-10 * 60000).offen);
+
 console.log('\n7. Lockerer (Eltern-Regeln)');
 pruefe('gleich ist nicht lockerer', B.lockerer(regeln, regeln) === null);
 pruefe('Videos 20 → 30 ist lockerer', B.lockerer(regeln, { ...regeln, bereiche: { ...regeln.bereiche, videos: { modus: 'limit', werktag: 30, wochenende: 40 } } }) !== null);

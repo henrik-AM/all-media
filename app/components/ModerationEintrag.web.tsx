@@ -416,7 +416,7 @@ function BelegAnsicht({ meldung: m, client, mediumErlaubt = false }: {
       <dt>{label}</dt><dd style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{wert}</dd>
     </React.Fragment>)}</dl>}
     {urteil && <p>{Meldung.BELEG[urteil]}</p>}
-    {b.medium && <p>{b.medium_datei || 'Gemeldetes Medium'}</p>}
+    {b.medium && nr === 0 && <p>{b.medium_datei || 'Gemeldetes Medium'}</p>}
     {!felder.length && !b.medium && <p>Kein Inhalt gesichert.</p>}
     {mediumErlaubt && Meldung.mediumZeigbar(m) && !medium?.url && <>
       <p>{Meldung.MEDIUM.hinweis}</p>
