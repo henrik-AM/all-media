@@ -231,8 +231,11 @@
     function rahmen() {
       var g = map.getSize();
       if (!g.x || !g.y) return;
-      map.setMinZoom(mindestZoom(g.x, g.y));
-      map.panInsideBounds(welt, { animate: false });
+      // Ohne Übergang: setMinZoom() zoomt mit Bewegung, und so lange wäre der Rand offen.
+      map.options.minZoom = mindestZoom(g.x, g.y);
+      var zoom = Math.max(map.getZoom(), map.options.minZoom);
+      var mitte = map._limitCenter(map.getCenter(), zoom, welt);
+      if (zoom !== map.getZoom() || !mitte.equals(map.getCenter())) map.setView(mitte, zoom, { animate: false });
     }
 
     var start = opt.start;
@@ -240,6 +243,8 @@
     map.options.minZoom = mindestZoom(groesse.x, groesse.y);
     map.setView([start.lat, start.lng], Math.max(start.zoom, map.options.minZoom));
     map.on('resize', rahmen);
+    // Lief beim Größenwechsel noch ein Zoom, endet er auf der alten Stufe.
+    map.on('zoomend', function () { if (map.getZoom() < map.options.minZoom - 0.001) rahmen(); });
 
     var kacheln = null;
     var kachelUrl = '';
@@ -247,7 +252,13 @@
       if (stil.url === kachelUrl) return;
       kachelUrl = stil.url;
       if (kacheln) map.removeLayer(kacheln);
-      kacheln = L.tileLayer(stil.url, { attribution: stil.quelle, maxZoom: stil.maxZoom }).addTo(map);
+      // Auf dem Handy lädt Leaflet sonst erst nach dem Loslassen nach: beim
+      // Schieben käme so lange nur der graue Grund hervor.
+      kacheln = L.tileLayer(stil.url, {
+        attribution: stil.quelle, maxZoom: stil.maxZoom, updateWhenIdle: false, updateInterval: 100, keepBuffer: 3,
+      }).addTo(map);
+      // Was noch lädt, sieht nach Karte aus und nicht nach „hinter der Welt“.
+      element.style.backgroundColor = stil.grund || '#aad3df';
     }
     stilSetzen(opt.stil);
 
@@ -296,7 +307,11 @@
         var bild = bildKnoten(dok, p);
         bild.style.left = i * 15 + 'px';
         bild.style.zIndex = String(3 - i);
-        if (i) bild.style.transform = 'scale(' + (1 - i * 0.1) + ')';
+        if (i) {
+          bild.style.transform = 'scale(' + (1 - i * 0.1) + ')';
+          // Dahinter schaut nur ein Rand hervor; angeschnittene Buchstaben wären unlesbar.
+          bild.firstChild.textContent = '';
+        }
         bilder.appendChild(bild);
       });
       var name = dok.createElement('div');
@@ -373,6 +388,21 @@
     }
     map.on('zoom moveend', planen);
 
+    /*
+     * Leaflet verwirft einen Zoom, solange der vorige noch läuft: wer schnell
+     * dreimal auf Minus tippte, kam nur eine Stufe weit. Die Tipps werden
+     * gesammelt und nach der Bewegung in einem Zug nachgeholt.
+     */
+    var rest = 0;
+    function stufeWeiter(n) {
+      rest += n;
+      if (map._animatingZoom) return;
+      var ziel = map.getZoom() + rest;
+      rest = 0;
+      map.setZoom(ziel);
+    }
+    map.on('zoomend', function () { if (rest) fenster.setTimeout(function () { if (map._loaded && rest) stufeWeiter(0); }, 0); });
+
     function saeubern(p) {
       return {
         id: String(p.id),
@@ -397,14 +427,15 @@
         zeichnen();
       },
       stilSetzen: stilSetzen,
-      zoomEin: function () { map.zoomIn(1); },
-      zoomAus: function () { map.zoomOut(1); },
+      zoomEin: function () { stufeWeiter(1); },
+      zoomAus: function () { stufeWeiter(-1); },
       /** Straßenebene (Henrik, 07.09.2026). */
       zoomAuf: function (lat, lng) { map.setView([lat, naechsteKopie(lng)], Math.min(16, map.getMaxZoom()), { animate: true }); },
       startAnsicht: function () { map.setView([start.lat, naechsteKopie(start.lng)], start.zoom, { animate: true }); },
       groesse: function () { map.invalidateSize({ animate: false }); },
       entfernen: function () {
         if (geplant) fenster.cancelAnimationFrame(geplant);
+        rest = 0;
         map.remove();
       },
     };

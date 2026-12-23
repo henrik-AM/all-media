@@ -108,6 +108,7 @@ export const KARTEN_STILE = [
     label: 'Standard',
     url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
     quelle: '© OpenStreetMap',
+    grund: '#aad3df',
     maxZoom: 19,
   },
   {
@@ -115,6 +116,7 @@ export const KARTEN_STILE = [
     label: 'Satellit',
     url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
     quelle: '© Esri',
+    grund: '#0b1a2b',
     maxZoom: 19,
   },
   {
@@ -122,6 +124,7 @@ export const KARTEN_STILE = [
     label: 'Gelände',
     url: 'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',
     quelle: '© OpenTopoMap',
+    grund: '#97d2e3',
     maxZoom: 17,
   },
 ] as const;

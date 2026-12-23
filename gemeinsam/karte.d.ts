@@ -10,7 +10,7 @@ export function stapelName(name: string | null | undefined, anzahl: number): str
 export function mindestZoom(breite: number, hoehe: number): number;
 export function bildPruefen(url: unknown): string;
 export interface Nadel extends Ort { name: string; farbe?: string; bild?: string | null; initialen?: string }
-export interface KartenStil { url: string; quelle: string; maxZoom: number }
+export interface KartenStil { url: string; quelle: string; maxZoom: number; /** Farbe, solange Kacheln laden. */ grund?: string }
 export type KartenMeldung = { type: 'pin'; id: string } | { type: 'stapel'; ids: string[] };
 export interface KartenGriff {
   map: any;

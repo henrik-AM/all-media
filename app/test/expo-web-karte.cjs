@@ -1,0 +1,289 @@
+/**
+ * Friend-Map im Browser (M23-11): Verhalten, nicht Quelltext.
+ *
+ *   npm run test:expo-web-karte           (baut app/dist gegen die lokale Supabase)
+ *
+ * Leaflet kommt sonst fest von https://all-media.app; hier liefert der Lauf
+ * dieselbe Datei aus web/public/lib. Kacheln sind einfarbig blau.
+ * GEGENPROBE=1 nimmt Leaflet die Grenzen weg: dann muss „rand“ rot sein. KACHELN=echt lädt
+ * echte Kacheln (nur für Bilder zum Ansehen).
+ *
+ * Drei Nadeln werden in der Antwort der Datenbank verschoben (gleicher Ort,
+ * Nachbarort); geschrieben wird nur beim eigenen Prüfkonto: ein Kontaktbild
+ * und die Standort-Sichtbarkeit, beides am Ende wie vorher.
+ */
+const fs = require('node:fs');
+const { join } = require('node:path');
+const { PNG } = require('pngjs');
+const A = require('./expo-web-adapter.cjs');
+const { id, text, KONTO, BASIS, sql, pruefe, warteAuf } = A;
+
+const ICH = KONTO.pruef.id;
+const LEAFLET = join(A.WURZEL, 'web/public/lib/leaflet-1.9.4');
+const BILDER = process.env.BILDER || join(A.WURZEL, 'pruefstand/m23-11');
+const ECHT = process.env.KACHELN === 'echt';
+const ANNA = '11111111-a11e-4d1a-8000-000000000001', CLARA = '11111111-a11e-4d1a-8000-000000000003', DAVID = '11111111-a11e-4d1a-8000-000000000004';
+const einfarbig = (r, g, b, seite = 256) => {
+  const p = new PNG({ width: seite, height: seite });
+  for (let i = 0; i < p.data.length; i += 4) p.data.set([r, g, b, 255], i);
+  return PNG.sync.write(p);
+};
+const BLAU = einfarbig(40, 90, 200), ROT = einfarbig(230, 20, 20, 64);
+
+const bild = async (s, name) => { fs.mkdirSync(BILDER, { recursive: true }); await s.screenshot({ path: join(BILDER, name + '.png') }); };
+const karte = (s) => id(s, 'karte-web');
+const knopf = (s, name) => s.getByLabel(name, { exact: typeof name === 'string' }).filter({ visible: true }).last();
+const nadel = (s, name) => karte(s).locator(`.karte-nadel[aria-label="${name}"]`);
+const ruhe = async (s) => { await s.waitForTimeout(450); await s.waitForFunction(() => !document.querySelector('.leaflet-zoom-anim .leaflet-tile-container.leaflet-zoom-animated:not([style])')).catch(() => {}); await s.waitForTimeout(250); };
+
+/**
+ * Wie viele Punkte die Karte oben oder unten über das Ende der Welt hinausragt.
+ * Aus Lage und Nummer der Kacheln gerechnet, also unabhängig von Farbe und Ladestand.
+ */
+const ueberstand = (s) => karte(s).evaluate((k) => {
+  const r = k.getBoundingClientRect(); let max = -1e9;
+  for (const t of k.querySelectorAll('img.leaflet-tile')) {
+    const m = t.src.match(/\/(\d+)\/(\d+)\/(\d+)(\.png)?$/); if (!m) continue;
+    const [z, y] = [Number(m[1]), m[4] ? Number(m[3]) : Number(m[2])], b = t.getBoundingClientRect();
+    const oben = b.top - y * b.height, unten = oben + 2 ** z * b.height;
+    max = Math.max(max, oben - r.top, r.bottom - unten);
+  }
+  return max;
+});
+/** In Ruhe muss jede Stelle eine geladene Kachel tragen (Blau), sonst fehlt etwas. */
+async function leer(s) {
+  const p = PNG.sync.read(await s.screenshot({ clip: await karte(s).boundingBox() }));
+  let n = 0, alle = 0;
+  for (let y = 100; y < p.height - 30; y += 9) for (let x = 6; x < p.width * 0.8; x += 9) {
+    const i = (y * p.width + x) * 4; alle++;
+    if ([[0xaa, 0xd3, 0xdf], [0xdd, 0xdd, 0xdd]].some((f) => f.every((w, j) => Math.abs(p.data[i + j] - w) < 3))) n++;
+  }
+  return n / alle;
+}
+/** Höchstens ein Punkt Rundung. */
+const randOk = (...w) => w.every((x) => x > -1e8 && x <= 1.5);
+async function ziehen(s, dx, dy) {
+  const k = await karte(s).boundingBox(), x = k.x + k.width * 0.3, y = k.y + k.height / 2;
+  await s.mouse.move(x, y); await s.mouse.down();
+  await s.mouse.move(x + dx / 2, y + dy / 2, { steps: 6 }); await s.mouse.move(x + dx, y + dy, { steps: 6 });
+  const mitten = await ueberstand(s);
+  await s.mouse.up(); await ruhe(s);
+  return Math.max(mitten, await ueberstand(s));
+}
+/** Zwei Finger über das DevTools-Protokoll; liefert den größten Überstand unterwegs. */
+async function kneifen(s, von, bis, mitteY = 0.5) {
+  const cdp = await s.context().newCDPSession(s), k = await karte(s).boundingBox();
+  const mx = k.x + k.width * 0.4, my = k.y + k.height * mitteY;
+  const punkte = (a) => [{ x: mx, y: my - a, id: 1 }, { x: mx, y: my + a, id: 2 }];
+  let grau = -1e9;
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: punkte(von) });
+  for (let i = 1; i <= 10; i++) {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: punkte(von + ((bis - von) * i) / 10) });
+    await s.waitForTimeout(30);
+    if (i % 5 === 0) grau = Math.max(grau, await ueberstand(s));
+  }
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await ruhe(s);
+  return Math.max(grau, await ueberstand(s));
+}
+const nadeln = (s) => karte(s).locator('.karte-nadel').evaluateAll((e) => e.map((x) => x.getAttribute('aria-label')));
+/** Abstand zweier Kacheln gleicher Stufe sagt, wie weit hineingezoomt ist. */
+const stufe = (s) => karte(s).evaluate((k) => {
+  const c = [...k.querySelectorAll('.leaflet-tile-container')].filter((x) => x.children.length).pop();
+  const t = c?.querySelector('img'); if (!t) return -1;
+  const url = t.src.match(/\/(\d+)\/\d+\/\d+(\.png)?$/);
+  return Number(url?.[1]) + Math.log2(t.getBoundingClientRect().width / 256);
+});
+
+async function start(g) {
+  const ctx = await A.fenster(g, { bypassCSP: true });
+  await ctx.route('https://all-media.app/lib/**', (r) => {
+    const datei = join(LEAFLET, r.request().url().split('/').pop());
+    if (process.env.GEGENPROBE && datei.endsWith('leaflet.js')) return r.fulfill({ contentType: 'application/javascript', body: fs.readFileSync(datei, 'utf8') +
+      '\n;L.Map.prototype._limitCenter=function(c){return c};L.Map.prototype.panInsideBounds=function(){return this};L.Map.Drag.prototype._onPreDragLimit=function(){};' });
+    return r.fulfill({ path: datei, contentType: datei.endsWith('.css') ? 'text/css' : 'application/javascript' });
+  });
+  await ctx.route(/tile\.openstreetmap\.org|arcgisonline\.com|opentopomap\.org/, (r) => (ECHT ? r.continue() : r.fulfill({ body: BLAU, contentType: 'image/png' })));
+  await ctx.route('**/rest/v1/friend_pins*', async (r) => {
+    const antwort = await r.fetch(); const zeilen = await antwort.json();
+    // Clara und David am selben Fleck, Anna gut 20 km daneben.
+    for (const z of zeilen) {
+      if (z.user_id === CLARA || z.user_id === DAVID) Object.assign(z, { x: 45, y: 55 });
+      if (z.user_id === ANNA) Object.assign(z, { x: 48, y: 57 });
+    }
+    return r.fulfill({ response: antwort, json: zeilen });
+  });
+  await ctx.route('**/storage/v1/**', (r) => (/m23-11/.test(r.request().url()) && r.request().method() === 'GET' ? r.fulfill({ body: ROT, contentType: 'image/png' }) : r.fallback()));
+  const s = await ctx.newPage();
+  await A.anmelden(s);
+  await A.bereich(s, 'messenger', 'friendmap');
+  await warteAuf(async () => (await karte(s).locator('.karte-nadel').count()) > 0);
+  await ruhe(s);
+  return [ctx, s];
+}
+
+const GRUPPEN = {
+  async rand(g) {
+    const [ctx, s] = await start(g);
+    const fenster = async (wo) => {
+      const oben = await ziehen(s, 0, 260), unten = await ziehen(s, 0, -400), weiter = await ziehen(s, 0, -400);
+      pruefe(`${wo}: Schieben endet oben und unten am Weltrand`, randOk(oben, unten, weiter), [oben, unten, weiter].map((x) => x.toFixed(1)).join(' '));
+      pruefe(`${wo}: danach überall Kacheln`, (await leer(s)) < 0.01);
+      for (let i = 0; i < 7; i++) await knopf(s, 'Herauszoomen').click();
+      await ruhe(s);
+      const r = await karte(s).boundingBox(), soll = Math.log2(Math.max(r.width, r.height) / 256), ist = await stufe(s);
+      pruefe(`${wo}: sieben schnelle Tipps auf Minus kommen bei der kleinsten Stufe an`, Math.abs(ist - soll) < 0.1, `${ist.toFixed(2)} statt ${soll.toFixed(2)}`);
+      const klein = await ueberstand(s), schub = Math.max(await ziehen(s, 0, 300), await ziehen(s, 0, -300));
+      pruefe(`${wo}: kleinste Stufe füllt den Rahmen`, randOk(klein, schub), `${klein.toFixed(1)} ${schub.toFixed(1)}`);
+      // Eine Stufe hinein: hier liegt der Rand außerhalb des Bildes und wird erst durch Schieben erreicht.
+      await knopf(s, 'Hineinzoomen').click(); await ruhe(s);
+      const nah = []; for (const dy of [350, 350, -350, -350, -350]) nah.push(await ziehen(s, 0, dy));
+      pruefe(`${wo}: hineingezoomt endet das Schieben ebenso am Rand`, randOk(...nah) && Math.max(...nah) > -2, nah.map((x) => x.toFixed(1)).join(' '));
+      const seitlich = Math.max(await ziehen(s, -170, 0), await ziehen(s, -170, 0), await ziehen(s, -170, 0));
+      pruefe(`${wo}: seitlich läuft die Welt weiter, Nadeln bleiben`, randOk(seitlich) && (await leer(s)) < 0.01 && (await nadeln(s)).length > 0);
+    };
+    await fenster('Fenster');
+    if (g !== 'desktop') {
+      for (let i = 0; i < 2; i++) await knopf(s, 'Hineinzoomen').click();
+      await ruhe(s);
+      await ziehen(s, 0, 400);
+      const k = await kneifen(s, 110, 20, 0.45);
+      pruefe('Auch während des Kneifens am Rand bleibt die Welt im Rahmen', randOk(k), k.toFixed(1));
+    }
+    await bild(s, `rand-fenster-${g}`);
+    await knopf(s, 'Karte im Vollbild').click(); await ruhe(s);
+    await fenster('Vollbild');
+    await bild(s, `rand-vollbild-${g}`);
+    return ctx;
+  },
+  async vollbild(g) {
+    const [ctx, s] = await start(g);
+    const vorher = await karte(s).boundingBox(), leiste = await id(s, 'ansicht-friendmap').boundingBox();
+    pruefe('Im Fenster beginnt die Karte unter der Leiste', vorher.y >= leiste.y + leiste.height);
+    await knopf(s, 'Karte im Vollbild').click(); await ruhe(s);
+    const k = await karte(s).boundingBox();
+    pruefe('Im Vollbild läuft sie bis ganz nach oben', k.y <= 0.5 && k.x < vorher.x && k.width > vorher.width, `y=${k.y}`);
+    const l = await id(s, 'ansicht-friendmap').boundingBox(), plus = await knopf(s, 'Hineinzoomen').boundingBox();
+    pruefe('Knöpfe liegen unter der Leiste, nicht dahinter', plus.y >= l.y + l.height, `${plus.y} ≥ ${l.y + l.height}`);
+    await bild(s, `vollbild-${g}`);
+    await id(s, 'ansicht-chats').click();
+    pruefe('Die Leiste bleibt bedienbar', await warteAuf(async () => (await karte(s).count()) === 0 || !(await karte(s).isVisible())));
+    await id(s, 'ansicht-friendmap').click(); await ruhe(s);
+    await knopf(s, 'Karte im Vollbild').click(); await knopf(s, 'Vollbild verlassen').click(); await ruhe(s);
+    const danach = await karte(s).boundingBox();
+    pruefe('Zurück im Fenster steht sie wie vorher', Math.abs(danach.y - vorher.y) < 1 && Math.abs(danach.height - vorher.height) < 1);
+    return ctx;
+  },
+  async nadeln(g) {
+    await sql(`delete from kontakt_bilder where owner_id='${ICH}'`);
+    await sql(`insert into kontakt_bilder(owner_id,kontakt_id,media_url) values ('${ICH}','${ANNA}','${A.SUPABASE}/storage/v1/object/public/media/avatars/m23-11.png')`);
+    try {
+      const [ctx, s] = await start(g);
+      await id(s, 'friendmap-liste').getByText('Anna Schmidt').click(); await ruhe(s);
+      const da = await nadel(s, 'Anna Schmidt').count();
+      pruefe('Tipp auf den Kontakt zoomt zu ihm, die Karte springt nicht zurück', da === 1 && (await stufe(s)) > 15.5, `Stufe ${(await stufe(s)).toFixed(1)}`);
+      const k = await karte(s).boundingBox(), n = await nadel(s, 'Anna Schmidt').locator('.karte-bild').first().boundingBox();
+      pruefe('Anna steht in der Mitte', Math.abs(n.x + n.width / 2 - k.x - k.width / 2) < 4 && Math.abs(n.y + n.height / 2 - k.y - k.height / 2) < 4);
+      const foto = await nadel(s, 'Anna Schmidt').locator('img').evaluate((i) => i.complete && i.naturalWidth > 0).catch(() => false);
+      pruefe('Mein eigenes Kontaktbild steckt in der Nadel', foto);
+      const name = await nadel(s, 'Anna Schmidt').locator('.karte-name').innerText();
+      pruefe('Darunter steht der Name', name === 'Anna Schmidt', name);
+      await bild(s, `nadel-${g}`);
+      await s.waitForTimeout(3000);
+      pruefe('Drei Sekunden später steht der Ausschnitt noch', (await stufe(s)) > 15.5 && (await nadel(s, 'Anna Schmidt').count()) === 1);
+      await id(s, 'friendmap-liste').getByText('Elif Yilmaz').click(); await ruhe(s);
+      const elif = nadel(s, 'Elif Yilmaz');
+      pruefe('Ohne Bild stehen die Initialen', (await elif.count()) === 1 && (await elif.locator('img').count()) === 0 && (await elif.locator('.karte-bild').first().innerText()) === 'EY');
+      return ctx;
+    } finally { await sql(`delete from kontakt_bilder where owner_id='${ICH}'`); }
+  },
+  async stapel(g) {
+    const [ctx, s] = await start(g);
+    for (let i = 0; i < 6; i++) await knopf(s, 'Herauszoomen').click();
+    await ruhe(s);
+    const klein = await nadeln(s);
+    pruefe('Herausgezoomt: ein Stapel „… und N weitere“', klein.length === 1 && /^\S.* und \d+ weitere$/.test(klein[0]), klein.join(' | '));
+    pruefe('Höchstens drei Bilder im Stapel', (await karte(s).locator('.karte-stapel .karte-bild').count()) === 3);
+    await bild(s, `stapel-${g}`);
+    const vorher = await stufe(s);
+    await karte(s).locator('.karte-stapel').first().click(); await ruhe(s);
+    const danach = await nadeln(s);
+    pruefe('Antippen zoomt hinein und trennt', (await stufe(s)) > vorher && danach.length > 1, `${vorher.toFixed(1)} → ${(await stufe(s)).toFixed(1)}: ${danach.join(' | ')}`);
+    await bild(s, `stapel-getrennt-${g}`);
+    await id(s, 'friendmap-liste').getByText('Clara Weber').click(); await ruhe(s);
+    const fleck = nadel(s, 'Clara und 1 weitere');
+    pruefe('Clara und David am selben Ort bleiben ein Stapel, Clara vorn', (await fleck.count()) === 1, (await nadeln(s)).join(' | '));
+    await fleck.click();
+    pruefe('Untrennbar: die Liste geht auf', await warteAuf(() => text(s, '2 Personen an diesem Ort').isVisible().catch(() => false)));
+    await s.waitForTimeout(500); await bild(s, `stapel-liste-${g}`);
+    await text(s, 'David König').click(); await ruhe(s);
+    pruefe('David gewählt: er steht vorn', await warteAuf(async () => (await nadel(s, 'David und 1 weitere').count()) === 1, 4000), (await nadeln(s)).join(' | '));
+    return ctx;
+  },
+  async bedienung(g) {
+    const [ctx, s] = await start(g);
+    const lage = async () => { const k = await karte(s).boundingBox(); return JSON.stringify([k.x, k.y, k.width, k.height, await s.evaluate(() => window.scrollY + ',' + [...document.querySelectorAll('*')].reduce((n, e) => n + (e.closest('.am-karte') ? 0 : e.scrollTop), 0)), await s.evaluate(() => window.visualViewport.scale)]); };
+    const vorher = await lage(), z0 = await stufe(s), k = await karte(s).boundingBox();
+    const x = k.x + k.width * 0.25, y = k.y + k.height * 0.8;
+    await ziehen(s, 0, -120); await ziehen(s, 0, 120);
+    pruefe('Schieben bewegt die Seite nicht', (await lage()) === vorher);
+    await s.mouse.move(x, y); await s.mouse.wheel(0, -400); await ruhe(s);
+    const z1 = await stufe(s);
+    pruefe('Mausrad zoomt die Karte, nicht die Seite', z1 > z0 && (await lage()) === vorher, `${z0.toFixed(1)} → ${z1.toFixed(1)}`);
+    if (g === 'desktop') await s.mouse.dblclick(x, y); else { await s.touchscreen.tap(x, y); await s.waitForTimeout(90); await s.touchscreen.tap(x, y); }
+    await ruhe(s); const z2 = await stufe(s);
+    pruefe('Doppeltipp zoomt eine Stufe', z2 > z1 + 0.5 && (await lage()) === vorher, `${z1.toFixed(1)} → ${z2.toFixed(1)}`);
+    if (g !== 'desktop') {
+      await kneifen(s, 100, 30, 0.6); const z3 = await stufe(s);
+      await kneifen(s, 30, 100, 0.6); const z4 = await stufe(s);
+      pruefe('Zwei Finger zoomen hinaus und hinein, die Seite steht', z3 < z2 - 0.5 && z4 > z3 + 0.5 && (await lage()) === vorher, [z2, z3, z4].map((z) => z.toFixed(1)).join(' → '));
+    }
+    await knopf(s, 'Hineinzoomen').click(); await ruhe(s); await knopf(s, 'Herauszoomen').click(); await ruhe(s);
+    pruefe('Knöpfe lassen die Seite stehen', (await lage()) === vorher);
+    const spalte = async () => JSON.stringify(await Promise.all(['Hineinzoomen', 'Herauszoomen', 'Karte im Vollbild', /^Kartenansicht wählen/].map((n) => knopf(s, n).boundingBox())));
+    const zu = await spalte();
+    await knopf(s, /^Kartenansicht wählen/).click(); await text(s, 'Gelände').waitFor();
+    pruefe('Das Ansichtsfenster verschiebt die Knöpfe nicht', (await spalte()) === zu);
+    const f = await text(s, 'Gelände').boundingBox(), eb = await knopf(s, /^Kartenansicht wählen/).boundingBox();
+    pruefe('Es steht links neben der Spalte, ganz in der Karte', f.x + f.width <= eb.x && f.y > k.y && f.y + f.height <= k.y + k.height);
+    await bild(s, `ansichtsfenster-${g}`);
+    for (const ansicht of ['Satellit', 'Gelände', 'Standard']) {
+      if (!(await text(s, 'Satellit').count()) || ansicht !== 'Satellit') await knopf(s, /^Kartenansicht wählen/).click().catch(() => {});
+      await s.getByLabel(ansicht, { exact: true }).filter({ visible: true }).last().click();
+      pruefe(`Ansicht ${ansicht} gewählt`, await warteAuf(async () => (await knopf(s, `Kartenansicht wählen, gerade ${ansicht}`).count()) === 1, 4000));
+    }
+    const liste = id(s, 'friendmap-liste'), lb = await liste.boundingBox();
+    pruefe('Unter der Karte bleibt Platz für die Liste', lb.height >= 150, `${Math.round(lb.height)} px`);
+    await s.mouse.move(lb.x + 60, lb.y + 60); await s.mouse.wheel(0, 300); await s.waitForTimeout(300);
+    pruefe('Die Liste scrollt, die Karte steht', JSON.stringify(await karte(s).boundingBox()) === JSON.stringify(k));
+    return ctx;
+  },
+  /* F-01 (M23-11.8): der Weg zu den ausgewählten Kontakten, bis in die Datenbank und in die Einstellungen. */
+  async ausgewaehlte(g) {
+    const stand = () => sql(`select to_jsonb(v) z from visibility_settings v where user_id='${ICH}' and bereich='standort'`);
+    const personen = () => sql(`select to_jsonb(v) z from visibility_exceptions v where user_id='${ICH}' and bereich='standort'`);
+    const alt = await stand(), altP = await personen();
+    const zurueck = async () => {
+      await sql(`delete from visibility_exceptions where user_id='${ICH}' and bereich='standort'`);
+      await sql(`delete from visibility_settings where user_id='${ICH}' and bereich='standort'`);
+      for (const [t, z] of [...alt.map((r) => ['visibility_settings', r.z]), ...altP.map((r) => ['visibility_exceptions', r.z])]) await sql(`insert into ${t} select * from jsonb_populate_record(null::${t}, '${JSON.stringify(z).replace(/'/g, "''")}'::jsonb)`);
+    };
+    try {
+      const [ctx, s] = await start(g);
+      await text(s, 'Sichtbar für').click();
+      await id(s, 'stufe-niemand_bis_auf').click();
+      await s.getByPlaceholder('Kontakt suchen …').filter({ visible: true }).fill('Anna Schmidt');
+      await s.getByText('Anna Schmidt', { exact: true }).filter({ visible: true }).last().click();
+      pruefe('Auswahl steht in der Datenbank', await warteAuf(async () => (await personen()).some((r) => JSON.stringify(r.z).includes(ANNA)), 15000), JSON.stringify(await personen()));
+      await s.reload({ waitUntil: 'domcontentloaded' }); await id(s, 'bereich-messenger').waitFor({ timeout: 20000 });
+      await A.bereich(s, 'messenger', 'friendmap');
+      const link = id(s, 'friendmap-ausgewaehlte');
+      await link.waitFor(); await link.scrollIntoViewIfNeeded(); await bild(s, `ausgewaehlte-link-${g}`); await link.click();
+      pruefe('„Ausgewählte Kontakte bearbeiten“ öffnet die Personenliste mit der Auswahl', await warteAuf(() => text(s, /Nur diese Personen\s+·\s+1/).isVisible().catch(() => false)));
+      await s.waitForTimeout(500); await bild(s, `ausgewaehlte-blatt-${g}`);
+      return ctx;
+    } finally { await zurueck(); }
+  },
+};
+A.GROESSEN.klein = { viewport: { width: 375, height: 667 }, hasTouch: true, isMobile: true };
+A.laufen(GRUPPEN);
