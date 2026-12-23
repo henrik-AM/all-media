@@ -115,11 +115,12 @@ export const ChatListScreen = ({
 
   const insightsJePerson = useMemo(() => {
     const jetzt = Math.max(zeit, Date.now());
-    const liste = new Map<string, { neu: InsightStatus[]; letzter: InsightStatus }>();
+    const liste = new Map<string, { neu: InsightStatus[]; letzter: InsightStatus; erneut: number }>();
     for (const insight of insightStatus) {
-      const eintrag = liste.get(insight.kontaktId) ?? { neu: [], letzter: insight };
-      if (insight.richtung === 'empfangen' && !insight.gesehen && !abgelaufen(insight, jetzt)) {
-        eintrag.neu.push(insight);
+      const eintrag = liste.get(insight.kontaktId) ?? { neu: [], letzter: insight, erneut: 0 };
+      if (insight.richtung === 'empfangen' && !abgelaufen(insight, jetzt)) {
+        if (!insight.gesehen) eintrag.neu.push(insight);
+        else if (!insight.einmal) eintrag.erneut++;
       }
       if (Date.parse(insight.erstellt) > Date.parse(eintrag.letzter.erstellt)) eintrag.letzter = insight;
       liste.set(insight.kontaktId, eintrag);
@@ -184,14 +185,13 @@ export const ChatListScreen = ({
     const stand = person ? insightsJePerson.get(person) : undefined;
     const neu = stand?.neu.at(-1);
     const anzeige = neu ?? stand?.letzter;
-    const erneut = anzeige?.richtung === 'empfangen' && anzeige.gesehen && !anzeige.einmal
-      && !abgelaufen(anzeige, Date.now());
+    const erneut = stand?.erneut ?? 0;
     const insightOeffnen = person && (neu || erneut) && onOpenInsights ? () => onOpenInsights(person) : undefined;
 
     return (
       <View style={styles.zeile}>
         {anzeige && <InsightMarke
-          kontakt={item.name} chatId={item.id} insight={anzeige} anzahl={stand?.neu.length ?? 0}
+          kontakt={item.name} chatId={item.id} insight={anzeige} anzahl={stand?.neu.length ?? 0} erneut={erneut}
           jetzt={Math.max(zeit, Date.now())} onPress={insightOeffnen}
         />}
       <Druck
@@ -349,11 +349,12 @@ export const ChatListScreen = ({
 const abgelaufen = (insight: InsightStatus, jetzt: number) =>
   Boolean(insight.ablauf && Date.parse(insight.ablauf) <= jetzt);
 
-function InsightMarke({ kontakt, chatId, insight, anzahl, jetzt, onPress }: {
+function InsightMarke({ kontakt, chatId, insight, anzahl, erneut, jetzt, onPress }: {
   kontakt: string;
   chatId: string;
   insight: InsightStatus;
   anzahl: number;
+  erneut: number;
   jetzt: number;
   onPress?: () => void;
 }) {
@@ -362,7 +363,11 @@ function InsightMarke({ kontakt, chatId, insight, anzahl, jetzt, onPress }: {
   const ablauf = abgelaufen(insight, jetzt);
   const status = anzahl > 1 ? `${anzahl} neu` : anzahl === 1 ? 'Neu'
     : insight.gesehen ? 'Geöffnet' : ablauf ? 'Abgelaufen' : 'Gesendet';
+  const wiederholung = !anzahl && erneut > 0;
   const beschriftung = `${kontakt} · ${video ? 'Video' : 'Foto'}-Insight · ${status}`;
+  const hinweis = wiederholung
+    ? (erneut === 1 ? 'Ein Insight erneut ansehen' : `${erneut} Insights erneut ansehen`)
+    : 'Insight ansehen';
   const inhalt = (
     <>
       <View style={[styles.insightQuadrat, {
@@ -372,13 +377,16 @@ function InsightMarke({ kontakt, chatId, insight, anzahl, jetzt, onPress }: {
         <Ionicons name={video ? 'videocam-outline' : 'camera-outline'}
           size={15} color={anzahl ? colors.white : farbe} />
       </View>
-      <Text style={styles.insightText} numberOfLines={1}>{status}</Text>
+      <View style={styles.insightStatuszeile}>
+        {wiederholung && <Ionicons name="repeat" color={colors.text2} size={11} />}
+        <Text style={styles.insightText} numberOfLines={1}>{status}</Text>
+      </View>
     </>
   );
 
   return onPress ? (
     <Druck testID={`insight-${chatId}`} accessibilityRole="button" accessibilityLabel={beschriftung}
-      accessibilityHint="Insight ansehen" style={styles.insightMarke} onPress={onPress}>
+      accessibilityHint={hinweis} style={styles.insightMarke} onPress={onPress}>
       {inhalt}
     </Druck>
   ) : (
@@ -416,7 +424,8 @@ const styles = themenStyles((colors) => ({
   streak: { ...typography.small, color: colors.brand, marginRight: 6 },
   insightMarke: { alignItems: 'center', justifyContent: 'center', width: 70, minHeight: 44, paddingLeft: 4 },
   insightQuadrat: { width: 23, height: 23, borderRadius: 4, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
-  insightText: { ...typography.tiny, color: colors.text2, textAlign: 'center' },
+  insightStatuszeile: { flexDirection: 'row', alignItems: 'center', gap: 2 },
+  insightText: { ...typography.tiny, flexShrink: 1, color: colors.text2, textAlign: 'center' },
   streakOffen: { color: colors.text3 },
   rowTime: { color: colors.text3, ...typography.small },
   rowTimeUnread: { color: colors.brand, fontWeight: '600' },

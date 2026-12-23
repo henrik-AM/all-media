@@ -2555,7 +2555,7 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
     const offene = verfuegbar.filter(i => !i.gesehen).reverse();
     // Ein geöffnetes Insight bleibt abspielbar, wenn der Absender
     // Mehrfachansicht gewählt hat. Neuere ungesehene Insights haben Vorrang.
-    const reihe = offene.length ? offene : verfuegbar.filter(i => !i.einmal).slice(0, 1);
+    const reihe = offene.length ? offene : verfuegbar.filter(i => !i.einmal && i.gesehen).reverse();
 
     return (
       <InsightViewerScreen

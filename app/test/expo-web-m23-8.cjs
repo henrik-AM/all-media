@@ -14,7 +14,7 @@ async function bestand() {
   });
   const pruef = KONTO.pruef.id;
   const partner = KONTO.partner.id;
-  const sendungen = Array.from({ length: 4 }, () => randomUUID());
+  const sendungen = Array.from({ length: 5 }, () => randomUUID());
   const instantIds = [randomUUID(), randomUUID(), randomUUID()];
   const separator = randomUUID();
   const chatNeu = randomUUID();
@@ -75,10 +75,11 @@ async function bestand() {
         ('${sendungen[0]}','${partner}',public.medien_adresse('${fotoPfad}'),'image',true,now()-interval '2 minutes',now()+interval '1 hour',null),
         ('${sendungen[1]}','${partner}',public.medien_adresse('${videoPfad}'),'video',false,now()-interval '1 minute',now()+interval '1 hour','warm'),
         ('${sendungen[2]}','${pruef}',public.medien_adresse('${fotoPfad}'),'image',true,now()-interval '3 minutes',now()+interval '1 hour',null),
-        ('${sendungen[3]}','${partner}',public.medien_adresse('${videoPfad}'),'video',true,now()-interval '4 minutes',now()-interval '1 second',null);
+        ('${sendungen[3]}','${partner}',public.medien_adresse('${videoPfad}'),'video',true,now()-interval '4 minutes',now()-interval '1 second',null),
+        ('${sendungen[4]}','${partner}',public.medien_adresse('${fotoPfad}'),'image',false,now()-interval '5 minutes',now()+interval '1 hour','warm');
       insert into public.insight_recipients(insight_id,user_id,gesehen_at) values
         ('${sendungen[0]}','${pruef}',null), ('${sendungen[1]}','${pruef}',null),
-        ('${sendungen[2]}','${partner}',now()), ('${sendungen[3]}','${pruef}',null);
+        ('${sendungen[2]}','${partner}',now()), ('${sendungen[3]}','${pruef}',null), ('${sendungen[4]}','${pruef}',now());
       insert into public.instants(id,absender,bild_pfad,text,created_at) values
         ('${instantIds[0]}','${partner}','${pfade[0]}','Instant im Chat',now()-interval '1 minute'),
         ('${instantIds[1]}','${ohneChat}','${pfade[1]}','Instant ohne Chat',now()),
@@ -158,8 +159,11 @@ async function chatliste(groesse) {
     });
     pruefe('8.2 Beide Insights dauerhaft als geöffnet gespeichert, auch nach einem Schreibfehler', fehlenderVermerk && erfolgreich);
     await insight.click();
+    await text(seite, 'Mehrfach ansehbar', false).waitFor();
+    pruefe('8.2 Älteres mehrfach ansehbares Foto bleibt erreichbar', !(await video.isVisible()));
+    await id(seite, 'insight-weiter').click();
     await video.waitFor();
-    pruefe('8.2 Mehrfachansicht lässt nur das Video erneut öffnen', await text(seite, 'Mehrfach ansehbar', false).isVisible());
+    pruefe('8.2 Beim Weiterblättern erscheint auch das erneut abspielbare Video', await text(seite, 'Mehrfach ansehbar', false).isVisible());
     await id(seite, 'insight-schliessen').click();
     await id(seite, 'suche-feld').fill('Ein Suchtext ohne Absender');
     await filter.click();
@@ -204,7 +208,18 @@ async function chatliste(groesse) {
     await gesendet.getByText('Gesendet').waitFor();
     pruefe('8.2 Selbst verschicktes Insight ist gekennzeichnet', await gesendet.getAttribute('role') !== 'button');
     await gegenkonto.close();
-    await sql(`update public.insights set created_at=now() where id='${b.sendungen[3]}'; select 1`);
+
+    await sql(`update public.insights set created_at=now() where id='${b.sendungen[2]}'; select 1`);
+    await seite.reload();
+    await insight.getByText('Gesendet').waitFor();
+    await insight.click();
+    await text(seite, 'Mehrfach ansehbar', false).waitFor();
+    pruefe('8.2 Ältere Mehrfachansichten bleiben nach dem Versand erreichbar', !(await video.isVisible()));
+    await id(seite, 'insight-weiter').click();
+    await video.waitFor();
+    await id(seite, 'insight-schliessen').click();
+    await sql(`update public.insights set ablauf_at=now()-interval '1 second' where id in ('${b.sendungen[1]}','${b.sendungen[4]}');
+      update public.insights set created_at=now() where id='${b.sendungen[3]}'; select 1`);
     await seite.reload();
     await insight.getByText('Abgelaufen').waitFor();
     pruefe('8.2 Abgelaufen ist gekennzeichnet und öffnet keinen Betrachter', await insight.getAttribute('role') !== 'button');
