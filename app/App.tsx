@@ -78,7 +78,7 @@ import { ExplorerScreen, ExplorerZiel } from './screens/videos/ExplorerScreen';
 import { LivestreamScreen } from './screens/videos/LivestreamScreen';
 import { ProfilTab, VideoProfileScreen } from './screens/videos/VideoProfileScreen';
 import * as Rueckkehr from './lib/rueckkehr';
-import { ansichtSchluessel, chatInKette, kette, naechsteAnsicht, zurueckVor, type EinstellungenMerkzettel, type Merkzettel } from './lib/rueckweg';
+import { chatInKette, kette, naechsteAnsicht, zurueckVor, type EinstellungenMerkzettel, type Merkzettel } from './lib/rueckweg';
 import type { FeedMerkzettel } from './lib/rueckweg';
 import { ProfilbildKopf, ProfilbildSheet, WeitereEinstellungenHinweis } from './components/ProfilbildWahl';
 import { VideoSearchScreen } from './screens/videos/VideoSearchScreen';
@@ -203,6 +203,13 @@ interface BeitragDavor {
   /** Der Zurück-Pfeil der Einstellungen, wenn man von dort kam. */
   settingsVon: AreaKey | null;
 }
+
+/** Wie viele Beiträge vor diesem offen waren — derselbe Beitrag kann zweimal vorkommen. */
+const beitragTiefe = (b: BeitragDavor | null): number => {
+  let n = 0;
+  for (let o = b; o; o = o.davor) n += 1;
+  return n;
+};
 
 type Sheet = 'new' | 'group' | 'contact' | 'konto' | 'mitteilungen' | 'erstellen' | null;
 
@@ -1722,7 +1729,9 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
 
   useBrowserNavigation({
     area, sub, overlay, beitrag: einzelZiel, davor: beitragDavor, settingsVon: settingsVonBereich,
-    overlaySchluessel: overlay ? ansichtSchluessel(overlay) : einzelZiel ?? '',
+    // Die Ansicht selbst, nicht ihr Inhalt: dasselbe Profil kann zweimal in
+    // der Kette stehen, und eine Story blättert weiter, ohne ein Schritt zu sein.
+    overlaySchluessel: overlay ? `#${overlay.merk?.nr}` : einzelZiel ? `${einzelZiel}@${beitragTiefe(beitragDavor)}` : '',
   }, (ansicht) => {
     setSheet(null);
     setFormular(null);

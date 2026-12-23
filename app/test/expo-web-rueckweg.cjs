@@ -202,6 +202,44 @@ const GRUPPEN = {
     }
     return ctx;
   },
+  /** 1.3 — dieselbe Ansicht zweimal in der Kette: jeder Schritt einzeln, gleich mit welchem Zurück. */
+  async doppelt(g) {
+    const [ctx, s] = await start(g);
+    const wo = async () => {
+      if (await da(id(s, 'story-betrachter'))) return 'story'; if (await da(s.getByLabel('Wiedergabeposition'))) return 'clip';
+      if (await da(id(s, 'profil-folgen'))) return 'profil'; if (await da(text(s, 'Kontaktinfo'))) return 'info';
+      if (await da(id(s, 'feed-zurueck'))) return 'beitrag'; if (await da(id(s, 'chat-eingabe'))) return 'chat'; return 'liste';
+    };
+    const bei = (soll) => warteAuf(async () => (await wo()) === soll, 5000);
+    const app = async (x) => ((await wo()) === 'story' ? id(x, 'story-schliessen').click() : pfeil(x)), browser = (x) => x.goBack();
+    const posten = await sql(`select p.id, p.kind from posts p join profiles r on r.id=p.user_id where r.handle='@anna'`); const nach = (k) => posten.find((p) => p.kind === k).id;
+    const kachel = async (k) => { const l = id(s, 'profil-kachel-' + nach(k)); await l.scrollIntoViewIfNeeded(); await l.click(); };
+    const autor = () => s.getByText(ANNA, { exact: true }).filter({ visible: true }).first().click();
+    const profilAuf = async () => { await zurInfo(s); await s.getByText(/ · Videos$/).filter({ visible: true }).last().click(); await bei('profil'); };
+    const faelle = {
+      'Profil → Clip → dasselbe Profil': [async () => { await profilAuf(); await kachel('clip'); await bei('clip'); await autor(); await bei('profil'); }, ['clip', 'profil', 'info', 'chat', 'liste']],
+      'Profil → Beitrag → Profil → derselbe Beitrag': [async () => { await profilAuf(); await kachel('post'); await bei('beitrag'); await autor(); await bei('profil'); await kachel('post'); await bei('beitrag'); }, ['profil', 'beitrag', 'profil', 'info', 'chat', 'liste']],
+      'Story → nächste Story → Profil': [async () => { await oeffne(s, 'messenger', 'chats'); await s.getByLabel(`Story von ${ANNA} ansehen`).filter({ visible: true }).last().click(); await bei('story'); await id(s, 'story-weiter').click(); await s.waitForTimeout(250); await s.getByLabel('Autorenprofil öffnen').click(); await bei('profil'); }, ['story', 'liste']],
+    };
+    for (const [name, [hin, weg]] of Object.entries(faelle)) for (const [wie, schritt] of [['Pfeil', () => app], ['Browser', () => browser], ['gemischt', (i) => (i % 2 ? app : browser)], ['andersherum', (i) => (i % 2 ? browser : app)]]) {
+      await hin(); await s.waitForTimeout(300); const ist = [];
+      for (const [i, soll] of weg.entries()) { await schritt(i)(s); await bei(soll); await s.waitForTimeout(150); ist.push(await wo()); if (ist.at(-1) !== soll) break; }
+      pruefe(`${name}, ${wie}: ${weg.join(' → ')}`, ist.join() === weg.join(), ist.join(' → '));
+    }
+    return ctx;
+  },
+  /** Zahnrad im Profil ist ein neuer Besuch: keine alte Liste, keine alte Stelle. */
+  async einstellungsbesuch(g) {
+    const [ctx, s] = await start(g); await A.bereich(s, 'settings'); await s.waitForTimeout(500);
+    const zeile = s.getByRole('button', { name: /^Mein Verlauf/ }).first(); await zeile.scrollIntoViewIfNeeded(); await zeile.click();
+    const e = s.getByText(/Oben angekommen|Sonnenaufgang|Sonntagsküche|Expo SDK/).filter({ visible: true }).first(); await e.waitFor(); await e.click(); await warteAuf(async () => !(await da(id(s, 'einstellungen-oberthema')))); await s.waitForTimeout(400);
+    // Ohne Neuladen: oben auf „Profil“, dann über das Zahnrad.
+    await s.getByLabel('Profil', { exact: true }).or(s.getByRole('tab', { name: 'Profil' })).filter({ visible: true }).first().click(); await bald(id(s, 'profil-handle'));
+    await id(s, 'profil-einstellungen').click();
+    pruefe('Zahnrad öffnet die Einstellungen', await bald(id(s, 'einstellungen-oberthema'))); await s.waitForTimeout(900);
+    pruefe('„Mein Verlauf“ geht dabei nicht wieder auf', !(await da(s.locator('[role="dialog"]').filter({ visible: true }).first())));
+    return ctx;
+  },
   /** 1.3 — Feed gescrollt → Profil → zurück: derselbe Beitrag, dasselbe Reel. */
   async feedstelle(g) {
     const [ctx, s] = await start(g);
