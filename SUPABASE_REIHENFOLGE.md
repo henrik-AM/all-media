@@ -44,6 +44,9 @@ Die Spalte „gilt" nennt die Datei, die zuletzt läuft und damit gewinnt.
 | Constraint reports_kategorie_check | SUPABASE_SCHEMA_102_melden_moderation.sql → SUPABASE_SCHEMA_172_gesicht_melden.sql | **SUPABASE_SCHEMA_172_gesicht_melden.sql** |
 | Funktion public.bunny_objekt_vorgaben() | SUPABASE_SCHEMA_115_bunny_medienvertrag.sql → SUPABASE_SCHEMA_116_bunny_altmedien.sql | **SUPABASE_SCHEMA_116_bunny_altmedien.sql** |
 | Funktion public.bunny_ursprung_frei() | SUPABASE_SCHEMA_115_bunny_medienvertrag.sql → SUPABASE_SCHEMA_116_bunny_altmedien.sql | **SUPABASE_SCHEMA_116_bunny_altmedien.sql** |
+| Funktion public.bunny_umzug_loeschmarke() | SUPABASE_SCHEMA_116_bunny_altmedien.sql → SUPABASE_SCHEMA_177_konto_loeschen_medien.sql | **SUPABASE_SCHEMA_177_konto_loeschen_medien.sql** (Marke gelöschter Konten darf weg; 116 neu eingespielt → 177 nachziehen) |
+| Funktion public.konto_loeschen() | SUPABASE_SCHEMA_103_konto_loeschen_auskunft.sql → SUPABASE_SCHEMA_177_konto_loeschen_medien.sql | **SUPABASE_SCHEMA_177_konto_loeschen_medien.sql** (Dateien vormerken statt abbrechen; 103 neu eingespielt → 177 nachziehen) |
+| Funktion public.konto_loeschen_ausfuehren() | SUPABASE_SCHEMA_103_konto_loeschen_auskunft.sql → SUPABASE_SCHEMA_177_konto_loeschen_medien.sql | **SUPABASE_SCHEMA_177_konto_loeschen_medien.sql** (Dateien vormerken statt abbrechen; 103 neu eingespielt → 177 nachziehen) |
 | Funktion public.darf_markieren() | SUPABASE_SCHEMA_20_sichtbarkeit_rest.sql → SUPABASE_SCHEMA_86_markierungen.sql | **SUPABASE_SCHEMA_86_markierungen.sql** |
 | Funktion public.darf_story_markieren() | SUPABASE_SCHEMA_68_storys.sql → SUPABASE_SCHEMA_86_markierungen.sql | **SUPABASE_SCHEMA_86_markierungen.sql** |
 | Funktion public.story_markierbar() | SUPABASE_SCHEMA_68_storys.sql → SUPABASE_SCHEMA_86_markierungen.sql → SUPABASE_SCHEMA_87_entsperrcode_kontakte_minderjaehrige.sql | **SUPABASE_SCHEMA_87_entsperrcode_kontakte_minderjaehrige.sql** |
@@ -874,3 +877,7 @@ Nach Schema 162 anwenden. Fügt die Ablaufzeit nur für neu versendete Nachricht
 
 - `SUPABASE_SCHEMA_175_chatfotos.sql` — `medien_objekte_typ_check` nimmt `application/octet-stream` nur für `messages/….amk.jpg` bis 10 MB an (verschlossene Fotos aus Zweierchats, `gemeinsam/krypto.js`); `bunny_medium_referenziert` zählt offene Meldungen mit (gemeldete Datei nicht löschbar). Keine neue Tabelle. Eimer `media` unverändert. **Vor der App ausliefern.** Wer 115 oder 133 neu einspielt, muss 175 nachziehen. Probe `app/test/_probe175.js`.
 - `SUPABASE_SCHEMA_176_datenschutz_fassung_5.sql` — nur eine neue Zeile in `rechtstext_fassungen` (`datenschutz`, Fassung 5) und Kenntnisnahme für Prüfkonten. Zusammen mit dem neuen Text ausliefern, nach 175.
+
+## Nachtrag 23.12.2026: Schema 177 (Konto löschen mit Bunny-Medien)
+
+- `SUPABASE_SCHEMA_177_konto_loeschen_medien.sql` — neue Tabelle `medien_loeschauftraege` (kein Client- und kein direktes Dienstrecht, `nur_freigegebene`), Spalte `medien_objekte.konto_geloescht_am`, CHECK `medien_objekte_owner_altbestand_check` um die Löschmarke erweitert, `intern.medien_zum_loeschen_vormerken()`, RPCs `medien_loeschauftraege_holen(int)` und `medien_loeschauftraege_erledigt(text[])` (nur `service_role`). Ersetzt `konto_loeschen`, `konto_loeschen_ausfuehren` (103) und `bunny_umzug_loeschmarke` (116). Nach 175. **Vor App und Server ausliefern**, alte Clients laufen weiter. Probe `app/test/_probe177.js`.
