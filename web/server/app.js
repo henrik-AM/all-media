@@ -751,6 +751,12 @@ app.post('/api/hochladen/datei',
     finally{res.off('close',stop);}
   }));
 app.post('/api/medien/unterschreiben',route(async req=>require('./medien').unterschreiben(req.db,req.body?.pfade)));
+/*
+ * Nach „Konto löschen": vorgemerkte Dateien jetzt entfernen (Schema 177).
+ * Bewusst ohne Anmeldung — das Konto gibt es dann nicht mehr. Der Aufruf nimmt
+ * nichts entgegen und verrät nichts; gleichzeitige Aufrufe teilen sich einen Lauf.
+ */
+app.post('/api/medien/aufraeumen',(_req,res)=>{void require('./loeschauftraege').aufraeumen();res.status(202).json({ok:true});});
 app.post('/api/medien/loeschen',route(async req=>require('./medien').loeschen(req.db,req.nutzerId,req.body?.pfad)));
 // E16-10 (Kasten 10): Größen angezeigter Medien, Speicher verwalten, eigene Medien endgültig löschen.
 app.post('/api/medien/groessen',route(async req=>require('./speicher').groessen(req.db,req.body?.adressen)));

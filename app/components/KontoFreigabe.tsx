@@ -9,6 +9,8 @@ import { AuthContext } from '../contexts/AuthContext';
 import { useSupabase } from '../contexts/SupabaseContext';
 import { useDaten } from '../contexts/DatenContext';
 import { RechtstextSheet } from './RechtstextSheet';
+import { KontoLoeschenSheet } from './KontoLoeschenSheet';
+import { DatenexportSheet } from './DatenexportSheet';
 import {
   Einwilligung,
   Kontostand,
@@ -136,6 +138,9 @@ const Wartebildschirm = ({ stand, pruefen }: { stand: Kontostand; pruefen: () =>
   // Wer schon auf jemanden wartet, kann trotzdem umschwenken.
   const [anderer, setAnderer] = useState(false);
   const mitFeld = ohneDatum || abgelehnt || ohneEltern || anderer;
+  // Fund A10: Auch wer wartet oder abgelehnt ist, darf sein Konto löschen und
+  // vorher seine Daten holen (Art. 17 und 20 DSGVO). Nie zwei Blätter zugleich.
+  const [blatt, setBlatt] = useState<'loeschen' | 'daten' | null>(null);
 
   return (
     <SafeAreaView style={styles.fill}>
@@ -184,7 +189,17 @@ const Wartebildschirm = ({ stand, pruefen }: { stand: Kontostand; pruefen: () =>
         <Druck style={styles.leise} onPress={logout}>
           <Text style={[styles.leiseText, { color: colors.text2 }]}>Abmelden</Text>
         </Druck>
+        <Druck style={styles.leise} onPress={() => setBlatt('loeschen')} accessibilityRole="button" testID="warten-konto-loeschen">
+          <Text style={[styles.leiseText, { color: colors.danger }]}>Konto löschen</Text>
+        </Druck>
       </ScrollView>
+      <KontoLoeschenSheet
+        visible={blatt === 'loeschen'}
+        onClose={() => setBlatt(null)}
+        onDatenauskunft={() => setBlatt('daten')}
+        onGeloescht={() => setBlatt(null)}
+      />
+      {blatt === 'daten' && <DatenexportSheet onClose={() => setBlatt('loeschen')} />}
     </SafeAreaView>
   );
 };

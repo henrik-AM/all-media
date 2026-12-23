@@ -22,14 +22,14 @@ import { RechtstextSheet } from '../components/RechtstextSheet';
 import { useFarbthema, brandGradient, colors, radius, shadow, spacing, themenStyles, typography } from '../constants/design';
 
 interface Props {
-  authMethod?: 'email' | 'phone' | 'google' | 'apple';
+  authMethod?: 'email' | 'phone';
   onBack?: () => void;
 }
 
 export const LoginScreen = ({ authMethod: initialMethod = 'email', onBack }: Props) => {
   useFarbthema();
   const [screen, setScreen] = useState<'choose' | 'auth'>('choose');
-  const [currentMethod, setCurrentMethod] = useState<'email' | 'phone' | 'google' | 'apple'>(initialMethod);
+  const [currentMethod, setCurrentMethod] = useState<'email' | 'phone'>(initialMethod);
   const [mode, setMode] = useState<'login' | 'register' | 'reset'>('login');
   const [resetStage, setResetStage] = useState<'email' | 'sent'>('email');
   const [email, setEmail] = useState('');
@@ -69,20 +69,6 @@ export const LoginScreen = ({ authMethod: initialMethod = 'email', onBack }: Pro
       })
       .catch(() => undefined);
   }, []);
-
-  // Social login handler
-  const handleSocialLogin = async (provider: 'google' | 'apple') => {
-    setError(null);
-    setLoading(true);
-    try {
-      await new Promise((resolve) => setTimeout(resolve, 1500));
-      const email = `${provider}-user@allmedia.app`;
-      const password = `${provider}-oauth-123`;
-      await login(email, password);
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const submit = async () => {
     if (mode === 'reset') {
@@ -164,13 +150,9 @@ export const LoginScreen = ({ authMethod: initialMethod = 'email', onBack }: Pro
     setError(null);
   };
 
-  const chooseMethod = (method: 'email' | 'phone' | 'google' | 'apple') => {
+  const chooseMethod = (method: 'email' | 'phone') => {
     setCurrentMethod(method);
-    if (method === 'google' || method === 'apple') {
-      handleSocialLogin(method);
-    } else {
-      setScreen('auth');
-    }
+    setScreen('auth');
   };
 
   const backToChoose = () => {
@@ -215,16 +197,6 @@ export const LoginScreen = ({ authMethod: initialMethod = 'email', onBack }: Pro
             <Druck style={[styles.methodButton, { backgroundColor: colors.surface2 }]} testID="anmelden-weg-phone" onPress={() => chooseMethod('phone')} disabled={loading}>
               <Ionicons name="call-outline" size={20} color={colors.brand} />
               <Text style={styles.methodButtonText}>Telefon</Text>
-            </Druck>
-
-            <Druck style={[styles.methodButton, { backgroundColor: colors.surface2 }]} testID="anmelden-weg-google" onPress={() => chooseMethod('google')} disabled={loading}>
-              <Ionicons name="logo-google" size={20} color={colors.text} />
-              <Text style={styles.methodButtonText}>Google</Text>
-            </Druck>
-
-            <Druck style={[styles.methodButton, { backgroundColor: colors.surface2 }]} testID="anmelden-weg-apple" onPress={() => chooseMethod('apple')} disabled={loading}>
-              <Ionicons name="logo-apple" size={20} color={colors.text} />
-              <Text style={styles.methodButtonText}>Apple</Text>
             </Druck>
           </View>
         </ScrollView>
@@ -277,7 +249,7 @@ export const LoginScreen = ({ authMethod: initialMethod = 'email', onBack }: Pro
                 editable={!loading && (mode !== 'reset' || resetStage === 'email')}
               />
             </View>
-          ) : currentMethod === 'phone' ? (
+          ) : (
             <View style={styles.field}>
               <Ionicons name="call-outline" size={19} color={colors.text3} />
               <TextInput
@@ -290,10 +262,6 @@ export const LoginScreen = ({ authMethod: initialMethod = 'email', onBack }: Pro
                 keyboardType="phone-pad"
                 editable={!loading}
               />
-            </View>
-          ) : (
-            <View style={styles.socialLoginContainer}>
-              <Text style={styles.socialLoginLabel}>Wird mit {currentMethod === 'google' ? 'Google' : 'Apple'} verbunden...</Text>
             </View>
           )}
 
@@ -320,7 +288,7 @@ export const LoginScreen = ({ authMethod: initialMethod = 'email', onBack }: Pro
           {/* Benutzername (mit „schon vergeben" beim Tippen), Nummer,
               Geburtsdatum und — unter der Altersgrenze — der Elternteil.
               Beim Weg über „Telefon" steht die Nummer schon oben. */}
-          {mode === 'register' && (currentMethod === 'email' || currentMethod === 'phone') && (
+          {mode === 'register' && (
             <RegistrierFelder
               variante="anmeldung"
               konto={{ ...neu, telefon: phone }}
@@ -333,7 +301,7 @@ export const LoginScreen = ({ authMethod: initialMethod = 'email', onBack }: Pro
             />
           )}
 
-          {mode !== 'reset' && (currentMethod === 'email' || currentMethod === 'phone') && (
+          {mode !== 'reset' && (
             <View style={styles.field}>
               <Ionicons name="lock-closed-outline" size={19} color={colors.text3} />
               <TextInput
@@ -358,7 +326,7 @@ export const LoginScreen = ({ authMethod: initialMethod = 'email', onBack }: Pro
           )}
 
           {/* Beim Anlegen die Regel nennen, statt sie erst beim Absenden zu verraten. */}
-          {mode === 'register' && (currentMethod === 'email' || currentMethod === 'phone') && (
+          {mode === 'register' && (
             <Text style={styles.regelHinweis}>
               {PASSWORT_REGEL}. Telefonnummer: {Telefon.REGEL_TEXT}.
             </Text>
@@ -379,47 +347,22 @@ export const LoginScreen = ({ authMethod: initialMethod = 'email', onBack }: Pro
             </View>
           )}
 
-          {(currentMethod === 'google' || currentMethod === 'apple') && mode === 'login' ? (
-            <Druck
-              style={styles.buttonWrap}
-              onPress={() => handleSocialLogin(currentMethod as any)}
-              disabled={loading}
+          <Druck testID="anmelden-absenden" style={styles.buttonWrap} onPress={submit} disabled={loading}>
+            <LinearGradient
+              colors={brandGradient}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 0 }}
+              style={[styles.button, loading && { opacity: 0.6 }]}
             >
-              <LinearGradient
-                colors={currentMethod === 'google' ? ['#EA4335', '#FBBC04'] : [colors.text, colors.text]}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 0 }}
-                style={[styles.button, loading && { opacity: 0.6 }]}
-              >
-                <Ionicons
-                  name={currentMethod === 'google' ? 'logo-google' : 'logo-apple'}
-                  size={20}
-                  color={colors.white}
-                  style={{ marginRight: spacing.sm }}
-                />
-                <Text style={styles.buttonText}>
-                  {loading ? 'Wird verbunden...' : `Mit ${currentMethod.charAt(0).toUpperCase() + currentMethod.slice(1)} anmelden`}
-                </Text>
-              </LinearGradient>
-            </Druck>
-          ) : (
-            <Druck testID="anmelden-absenden" style={styles.buttonWrap} onPress={submit} disabled={loading}>
-              <LinearGradient
-                colors={brandGradient}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 0 }}
-                style={[styles.button, loading && { opacity: 0.6 }]}
-              >
-                <Text style={styles.buttonText}>
-                  {loading ? 'Wird verarbeitet...' : mode === 'reset'
-                    ? resetStage === 'email'
-                      ? 'Link senden'
-                      : 'Zur Anmeldung'
-                    : (mode === 'login' ? 'Anmelden' : 'Registrieren')}
-                </Text>
-              </LinearGradient>
-            </Druck>
-          )}
+              <Text style={styles.buttonText}>
+                {loading ? 'Wird verarbeitet...' : mode === 'reset'
+                  ? resetStage === 'email'
+                    ? 'Link senden'
+                    : 'Zur Anmeldung'
+                  : (mode === 'login' ? 'Anmelden' : 'Registrieren')}
+              </Text>
+            </LinearGradient>
+          </Druck>
 
           {mode === 'login' && (
             <Druck
@@ -574,17 +517,6 @@ const styles = themenStyles((colors) => ({
   successText: { textAlign: 'center', color: colors.text, ...typography.body },
   successSmall: { textAlign: 'center', color: colors.text2, ...typography.small },
 
-  socialLoginContainer: {
-    padding: spacing.lg,
-    borderRadius: radius.soft,
-    backgroundColor: colors.surface2,
-    borderWidth: 1,
-    borderColor: colors.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-    minHeight: 120,
-  },
-  socialLoginLabel: { color: colors.text2, ...typography.body },
   regelHinweis: { color: colors.text3, marginTop: -4, marginBottom: 4, ...typography.small },
 
   switch: { alignItems: 'center', paddingVertical: spacing.md },

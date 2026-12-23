@@ -9,25 +9,25 @@
  * mit Konten nur zu, wenn sich das Konto in der App selbst löschen lässt
  * (Auftrag Recht/Sicherheit 21.10., Kasten RS 2).
  *
- * DER ABLAUF
+ * DER ABLAUF (seit Schema 177, 23.12.2026)
  *
  *   1. Passwort erneut bestätigen (wer das Handy kurz unbeaufsichtigt
- *      liegen lässt, verliert nicht sein Konto).
- *   2. meine_medien() fragen. Fehlt die Funktion, ist Schema 103 noch nicht
- *      eingespielt → abbrechen, BEVOR irgendetwas gelöscht ist.
- *   3. konto_loeschen_probe() — Trockenlauf des Datenbankteils, danach
- *      zurückgerollt. Scheitert er, bricht der Ablauf ab, BEVOR eine Datei
- *      gelöscht ist (Codex-Fund F1, 31.10.2026: ein Elternteil mit Kind
- *      verlor sonst seine Fotos und behielt das Konto).
- *   4. Eigene Dateien über die Storage-API löschen. Direktes SQL auf
- *      storage.objects blockt Supabase (protect_delete).
- *   5. konto_loeschen('LOESCHEN') — löscht auth.users, alles Weitere fällt
- *      per cascade. Die Datenbank bricht ab, solange noch Dateien liegen.
- *   6. Abmelden.
+ *      liegen lässt, verliert nicht sein Konto). Mit Zwei-Faktor gehört der
+ *      Code dazu: Die neue Passwort-Sitzung ist erst aal1 und bekäme in der
+ *      Datenbank nichts (Schema 141). Darum wird VOR dem Anmelden danach
+ *      gefragt — bis zum 23.12.2026 scheiterte das Löschen dort mit „Keine
+ *      Verbindung".
+ *   2. konto_loeschen_probe() — Trockenlauf des Datenbankteils, danach
+ *      zurückgerollt. Fehlt die Funktion → abbrechen.
+ *   3. konto_loeschen('LOESCHEN') — löscht auth.users, alles Weitere fällt
+ *      per cascade. In derselben Transaktion merkt die Datenbank alle Dateien
+ *      zum Löschen vor (medien_loeschauftraege, Schema 177).
+ *   4. Den Server anstoßen, die Dateien jetzt zu entfernen. Bleibt das aus,
+ *      holt er es beim Start und stündlich nach (web/server/loeschauftraege.js).
+ *   5. Abmelden.
  *
- * Warum nicht erst die Datenbank, dann die Dateien? Nach dem Löschen von
- * auth.users gilt die Sitzung nicht mehr, die Storage-API lehnt ab, und
- * die Dateien blieben verwaist liegen. Darum der Trockenlauf davor.
+ * Bis zum 23.12.2026 löschte der Client die Dateien selbst, vor dem Konto.
+ * Das ging für Dateien bei Bunny und für Beitragsdateien nie (Fund A10).
  *
  * Die Schritte baut schritteFuer() aus einem supabase-js-Client — App und
  * Website benutzen denselben Weg (Website: Anmeldung.aufbauen()). Das
@@ -37,8 +37,8 @@
  *
  * WER DIESELBE REGEL KENNT
  *
- * `public.konto_loeschen`, `public.meine_medien`, `public.gesperrte_nummer_pruefen`
- * aus SUPABASE_SCHEMA_103_konto_loeschen_auskunft.sql. Wer hier einen Grund
+ * `public.konto_loeschen` (SUPABASE_SCHEMA_177_konto_loeschen_medien.sql) und
+ * `public.gesperrte_nummer_pruefen` (SUPABASE_SCHEMA_103_konto_loeschen_auskunft.sql). Wer hier einen Grund
  * ergänzt, ergänzt ihn dort mit.
  */
 
@@ -56,9 +56,6 @@
   /** Das Wort, das konto_loeschen() als zweite Sicherung verlangt. */
   var WORT = 'LOESCHEN';
 
-  /** Höchstens so viele Dateien je Aufruf der Storage-API. */
-  var JE_AUFRUF = 100;
-
   var GRUENDE = {
     passwort: 'Das Passwort stimmt nicht',
     nicht_angemeldet: 'Bitte melde dich erneut an',
@@ -68,6 +65,9 @@
     datenbank: 'Dein Konto lässt sich gerade nicht löschen. Es wurde nichts gelöscht. Schreib uns über „Problem melden"',
     noch_nicht: 'Konto löschen ist noch nicht freigeschaltet. Schreib uns über „Problem melden", dann löschen wir dein Konto von Hand',
     netz: 'Keine Verbindung — es wurde nichts gelöscht',
+    unklar: 'Die Verbindung ist beim Löschen abgebrochen. Melde dich neu an: Klappt das nicht mehr, ist dein Konto gelöscht',
+    zwei_faktor: 'Bitte gib den Code aus deiner Authenticator-App ein',
+    zwei_faktor_falsch: 'Der Code stimmt nicht. Es wurde nichts gelöscht',
     captcha: 'Die Sicherheitsprüfung wurde nicht abgeschlossen — es wurde nichts gelöscht',
   };
 
@@ -75,7 +75,8 @@
   var HINWEIS =
     'Dein Konto, dein Profil, deine Beiträge, Storys, Kommentare, Nachrichten, Fotos und ' +
     'Videos werden sofort und endgültig gelöscht. Das lässt sich nicht rückgängig machen. ' +
-    'Meldungen, die du abgeschickt hast, bleiben ohne deinen Namen erhalten. Läuft gegen ' +
+    'Meldungen, die du abgeschickt hast, bleiben ohne deinen Namen erhalten. Wurde ein Foto oder ' +
+    'Video von dir gemeldet, bleibt es bis zur Entscheidung als Beleg gespeichert. Läuft gegen ' +
     'dein Konto eine Sperre, kann deine Telefonnummer bis zu ihrem Ende nicht für ein neues ' +
     'Konto genutzt werden. Wenn du vorher deine Daten haben möchtest: „Meine Daten herunterladen".';
 
@@ -91,83 +92,84 @@
     return GRUENDE[grund] || 'Das Konto konnte nicht gelöscht werden. Bitte versuche es später noch einmal';
   }
 
-  /** Dateien je Speicherbereich in Päckchen für die Storage-API teilen. */
-  function paeckchen(medien) {
-    var nachBereich = {};
-    (medien || []).forEach(function (m) {
-      if (!m || !m.bucket || !m.name) return;
-      (nachBereich[m.bucket] = nachBereich[m.bucket] || []).push(m.name);
-    });
-    var liste = [];
-    Object.keys(nachBereich).forEach(function (bucket) {
-      var namen = nachBereich[bucket];
-      for (var i = 0; i < namen.length; i += JE_AUFRUF) {
-        liste.push({ bucket: bucket, namen: namen.slice(i, i + JE_AUFRUF) });
-      }
-    });
-    return liste;
+  /**
+   * Nur mit SQLSTATE oder PGRST-Code hat die Datenbank geantwortet. Alles
+   * andere (Abbruch, Zeitgrenze, Fehlerseite eines Zwischenservers) lässt
+   * offen, ob das Löschen durchging.
+   */
+  function ausNetz(fehler) {
+    return !!fehler && !/^(PGRST\w+|[0-9A-Z]{5})$/.test(String(fehler.code || ''));
   }
 
   /**
    * Der ganze Ablauf. `schritte` liefert die Oberfläche:
-   *   passwortPruefen(passwort) → Promise<boolean>
-   *   medien()                  → Promise<{ data, error }>  (rpc meine_medien)
- *   probe()                   → Promise<{ data, error }>  (rpc konto_loeschen_probe)
-   *   dateienLoeschen(bucket, namen) → Promise<{ error }>
+   *   passwortPruefen(passwort, code) → Promise<true | false | Grund>
+   *   probe()                   → Promise<{ data, error }>  (rpc konto_loeschen_probe)
    *   loeschen(wort)            → Promise<{ data, error }>  (rpc konto_loeschen)
+   *   aufraeumen()              → stößt den Server an (optional, wird nicht abgewartet)
    *   abmelden()                → Promise<void>
+   * `code`: Zwei-Faktor-Code, nötig nach grund 'zwei_faktor'.
    * Ergebnis: { ok: true } oder { ok: false, grund, text }.
    */
-  async function ablauf(passwort, schritte) {
+  async function ablauf(passwort, schritte, code) {
     var nein = function (grund) { return { ok: false, grund: grund, text: grundText(grund) }; };
+    var abgeschickt = false;
     try {
       if (!passwort) return nein('passwort');
-      var stimmt = await schritte.passwortPruefen(passwort);
-      // 'captcha': Sicherheitsprüfung abgebrochen/fehlgeschlagen (Fahrplan C5/C6).
-      if (stimmt === 'captcha') return nein('captcha');
+      var stimmt = await schritte.passwortPruefen(passwort, code);
+      // Ein Text ist der Grund: 'captcha' (Fahrplan C5/C6), 'zwei_faktor', 'netz' …
+      if (typeof stimmt === 'string') return nein(stimmt);
       if (!stimmt) return nein('passwort');
-
-      var liste = await schritte.medien();
-      if (fehltFunktion(liste.error)) return nein('noch_nicht');
-      if (liste.error) return nein('netz');
 
       var probe = await schritte.probe();
       if (fehltFunktion(probe.error)) return nein('noch_nicht');
-      if (probe.error) return nein('netz');
+      if (probe.error) return nein(/zwei_faktor_noetig/.test(probe.error.message || '') ? 'zwei_faktor' : 'netz');
       if (!(probe.data || {}).ok) return nein((probe.data || {}).grund || 'datenbank');
 
-      var teile = paeckchen(liste.data);
-      for (var i = 0; i < teile.length; i++) {
-        var r = await schritte.dateienLoeschen(teile[i].bucket, teile[i].namen);
-        if (r && r.error) return nein('medien');
-      }
-
+      abgeschickt = true;
       var antwort = await schritte.loeschen(WORT);
       if (fehltFunktion(antwort.error)) return nein('noch_nicht');
-      if (antwort.error) return nein('netz');
+      // Mit Fehlercode hat die Datenbank alles zurückgerollt; ohne ist es offen.
+      if (antwort.error) return nein(ausNetz(antwort.error) ? 'unklar' : 'datenbank');
       var daten = antwort.data || {};
       if (!daten.ok) return nein(daten.grund || 'unbekannt');
 
+      // Das Konto ist weg. Ab hier ändert kein Fehler mehr das Ergebnis.
+      if (schritte.aufraeumen) {
+        try { Promise.resolve(schritte.aufraeumen()).catch(function () {}); } catch (e) { /* der Server holt es nach */ }
+      }
       try { await schritte.abmelden(); } catch (e) { /* Konto ist weg, die Sitzung verfällt ohnehin */ }
       return { ok: true };
     } catch (e) {
-      return nein('netz');
+      return nein(abgeschickt ? 'unklar' : 'netz');
     }
+  }
+
+  /** Bestätigte Authenticator-Apps des Kontos; null, wenn es sich nicht klären lässt. */
+  async function faktorenVon(client) {
+    var r = await client.auth.mfa.listFactors();
+    if (r.error) return null;
+    return ((r.data && r.data.totp) || []).filter(function (f) { return f.status === 'verified'; });
   }
 
   /**
    * Die Schritte für ablauf() mit einem supabase-js-Client. Die erneute
    * Anmeldung prüft nur das Passwort — sie bleibt dasselbe Konto.
-   */
-  /*
+   *
    * captchaHolen (optional, Fahrplan C5/C6): async () => Token | undefined,
    * wirft bei Abbruch. Ohne die Funktion geht kein Token mit — richtig,
    * solange das Captcha in Supabase aus ist.
+   * aufraeumen (optional): stößt POST /api/medien/aufraeumen an.
    */
-  function schritteFuer(client, email, abmelden, captchaHolen) {
+  function schritteFuer(client, email, abmelden, captchaHolen, aufraeumen) {
     return {
-      passwortPruefen: async function (passwort) {
+      passwortPruefen: async function (passwort, code) {
         if (!email) return false;
+        // Vor dem Anmelden fragen: Danach wäre die laufende Sitzung schon aal1.
+        var faktoren = await faktorenVon(client);
+        if (!faktoren) return 'netz';
+        var ziffern = String(code || '').replace(/\s/g, '');
+        if (faktoren.length && !/^\d{6}$/.test(ziffern)) return 'zwei_faktor';
         var token;
         try {
           token = captchaHolen ? await captchaHolen() : undefined;
@@ -179,22 +181,29 @@
           password: passwort,
           options: { captchaToken: token },
         });
-        return !r.error;
-      },
-      medien: function () {
-        return client.rpc('meine_medien');
+        if (r.error) return r.error.name === 'AuthRetryableFetchError' ? 'netz' : false;
+        if (!faktoren.length) return true;
+        // Mehrere Apps (Ersatzgerät): der Code passt zu einer davon.
+        for (var i = 0; i < faktoren.length; i++) {
+          var v = await client.auth.mfa.challengeAndVerify({ factorId: faktoren[i].id, code: ziffern });
+          if (!v.error) return true;
+        }
+        return 'zwei_faktor_falsch';
       },
       probe: function () {
         return client.rpc('konto_loeschen_probe');
       },
-      dateienLoeschen: function (bucket, namen) {
-        return client.storage.from(bucket).remove(namen);
-      },
       loeschen: function (wort) {
         return client.rpc('konto_loeschen', { p_bestaetigung: wort });
       },
+      aufraeumen: aufraeumen,
       abmelden: abmelden,
     };
+  }
+
+  /** Braucht das Blatt nach diesem Grund das Feld für den Zwei-Faktor-Code? */
+  function brauchtCode(grund) {
+    return grund === 'zwei_faktor' || grund === 'zwei_faktor_falsch';
   }
 
   return {
@@ -203,7 +212,7 @@
     HINWEIS: HINWEIS,
     fehltFunktion: fehltFunktion,
     grundText: grundText,
-    paeckchen: paeckchen,
+    brauchtCode: brauchtCode,
     ablauf: ablauf,
     schritteFuer: schritteFuer,
   };

@@ -46,6 +46,14 @@ export async function medienAnfrage(client:SupabaseClient,pfad:string,body:unkno
   if((await client.auth.getSession()).data.session?.access_token!==token)throw new Error('Das Konto wurde gewechselt. Bitte erneut versuchen.');
   if(!r.ok||!wert.ok)throw new Error(wert.error||'Der Medienserver ist nicht erreichbar.');return wert;
 }
+/**
+ * Nach „Konto löschen": der Server entfernt die vorgemerkten Dateien jetzt
+ * (Schema 177). Ohne Anmeldung, das Konto gibt es nicht mehr. Bleibt der
+ * Aufruf aus, holt der Server es beim Start und stündlich nach.
+ */
+export async function medienAufraeumen(): Promise<void> {
+  await fetch(medienServerBasis() + '/api/medien/aufraeumen', { method: 'POST' });
+}
 async function medienSignaturliste(client:SupabaseClient,pfade:string[]) {
  const dateien:any[]=[];
  for(let i=0;i<pfade.length;i+=500){const r=await medienAnfrage(client,'/api/medien/unterschreiben',{pfade:pfade.slice(i,i+500)});dateien.push(...r.dateien);}

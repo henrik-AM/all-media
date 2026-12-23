@@ -1,0 +1,111 @@
+/**
+ * Dateien gelöschter Konten entfernen (Schema 177, Fund A10).
+ *
+ * konto_loeschen() löscht das Konto und merkt in derselben Transaktion alle
+ * Dateien in `medien_loeschauftraege` vor. Hier werden die Bytes entfernt —
+ * mit der Dienstrolle, denn das Konto gibt es dann nicht mehr:
+ *
+ *   - sofort, wenn App oder Website nach dem Löschen anklopfen
+ *     (POST /api/medien/aufraeumen),
+ *   - beim Start des Servers und stündlich, falls das ausblieb oder ein
+ *     Speicher gerade nicht antwortete.
+ *
+ * Je Datei erst das Supabase-Original (Schema 116 hebt es beim Umzug auf),
+ * dann Bunny. Erledigt meldet der Server nur, was an beiden Orten weg ist; der
+ * Rest bleibt vorgemerkt. Gemeldete Dateien gibt die Datenbank erst nach der
+ * Entscheidung heraus.
+ */
+const Bunny = require('./bunny');
+
+const JE_RUNDE = 50;
+const RUNDEN_HOECHSTENS = 40;
+// Der Anstoß kommt ohne Anmeldung: Dauerklopfen darf keine Endlosschleife ergeben.
+const DURCHGAENGE_HOECHSTENS = 3;
+const STUNDE_MS = 60 * 60 * 1000;
+const LOKAL = /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/;
+
+function dienstclient() {
+  if (!process.env.SUPABASE_SERVICE_ROLE_KEY) return null;
+  const { createClient } = require('@supabase/supabase-js');
+  const { supabaseUrl } = require('./supabase');
+  return createClient(supabaseUrl, process.env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
+}
+
+/*
+ * Prüfläufe verbinden die lokale Supabase mit den echten Bunny-Schlüsseln
+ * (pruefen-lokal.sh). Pfade aus einer Wegwerfdatenbank dürfen dort nie etwas
+ * löschen — außer der Speicher ist selbst der lokale Nachbau.
+ */
+function bunnyErlaubt(umgebung = process.env) {
+  const { supabaseUrl } = require('./supabase');
+  if (!LOKAL.test(String(supabaseUrl || ''))) return true;
+  return LOKAL.test(String(umgebung.BUNNY_STORAGE_HOST || ''));
+}
+
+/** Eine Runde. Gibt { geholt, erledigt } zurück; wirft, wenn die Datenbank nicht antwortet. */
+async function runde(dienst, bunny = Bunny, erlaubt = bunnyErlaubt()) {
+  const { data, error } = await dienst.rpc('medien_loeschauftraege_holen', { p_anzahl: JE_RUNDE });
+  if (error) throw error;
+  const auftraege = data || [];
+  if (!auftraege.length) return { geholt: 0, erledigt: 0 };
+
+  // Fehlende Dateien meldet die Storage-API nicht als Fehler. Ob das Original
+  // wirklich weg ist, prüft medien_loeschauftraege_erledigt() in der Datenbank.
+  const { error: speicher } = await dienst.storage.from('media').remove(auftraege.map((a) => a.pfad));
+  if (speicher) throw speicher;
+
+  const weg = [];
+  for (const { pfad, bunny: beiBunny } of auftraege) {
+    if (!beiBunny) { weg.push(pfad); continue; }
+    if (!erlaubt) continue;
+    const r = await bunny.loeschen(pfad);
+    if (r.ok || r.fehlt) weg.push(pfad);
+  }
+  if (!weg.length) return { geholt: auftraege.length, erledigt: 0 };
+  const { data: erledigt, error: melden } = await dienst.rpc('medien_loeschauftraege_erledigt', { p_pfade: weg });
+  if (melden) throw melden;
+  return { geholt: auftraege.length, erledigt: Number(erledigt) || 0 };
+}
+
+let laeuft = null;
+let nochmal = false;
+
+/** Alles Fällige abarbeiten. Gleichzeitige Aufrufe teilen sich einen Lauf. */
+function aufraeumen() {
+  if (laeuft) { nochmal = true; return laeuft; }
+  laeuft = (async () => {
+    let geholt = 0;
+    let erledigt = 0;
+    try {
+      const dienst = dienstclient();
+      if (!dienst) return { geholt, erledigt };
+      for (let durchgang = 0; durchgang < DURCHGAENGE_HOECHSTENS && (!durchgang || nochmal); durchgang += 1) {
+        nochmal = false;
+        for (let i = 0; i < RUNDEN_HOECHSTENS; i += 1) {
+          const r = await runde(dienst);
+          geholt += r.geholt;
+          erledigt += r.erledigt;
+          if (r.geholt < JE_RUNDE) break;
+        }
+      }
+      // Nur Zahlen: Pfade enthalten die Kennung des gelöschten Kontos.
+      if (geholt) console.log(`Löschaufträge: ${erledigt}/${geholt} Dateien entfernt`);
+    } catch (e) {
+      // PGRST202: Schema 177 ist noch nicht eingespielt.
+      if (e?.code !== 'PGRST202') console.error('Löschaufträge fehlgeschlagen:', e?.code || e?.name || 'UNBEKANNT');
+    } finally {
+      laeuft = null;
+    }
+    return { geholt, erledigt };
+  })();
+  return laeuft;
+}
+
+function arbeiterStarten() {
+  const timer = setInterval(aufraeumen, STUNDE_MS);
+  timer.unref();
+  void aufraeumen();
+  return timer;
+}
+
+module.exports = { aufraeumen, arbeiterStarten, runde, bunnyErlaubt };

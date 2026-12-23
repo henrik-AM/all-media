@@ -8,9 +8,9 @@
  * Art. 17 verlangt das Löschen, Apple (5.1.1 v) und Google Play verlangen es
  * in der App selbst.
  *
- * Ablauf, Texte und Gründe stehen in gemeinsam/konto-loeschen.js (Passwort →
- * Dateien → Konto → Abmelden). Fehlt Schema 103 noch, bricht der Ablauf ab,
- * bevor irgendetwas gelöscht ist, und sagt das. Fehler stehen IM Blatt (ein
+ * Ablauf, Texte und Gründe stehen in gemeinsam/konto-loeschen.js (Passwort,
+ * bei Zwei-Faktor mit Code → Konto → Dateien über den Server → Abmelden).
+ * Das Feld für den Code erscheint erst, wenn das Konto ihn braucht. Fehler stehen IM Blatt (ein
  * Hinweis läge unter dem Modal, siehe CommentSheet 28.09.2026).
  *
  * Gegenstück auf der Website: openKontoLoeschen in web/public/app.js.
@@ -24,6 +24,7 @@ import { useFarbthema, colors, radius, spacing, themenStyles, typography } from 
 import { AuthContext } from '../contexts/AuthContext';
 import { useSupabase } from '../contexts/SupabaseContext';
 import { captchaHolen } from '../lib/captcha';
+import { medienAufraeumen } from '../lib/medien';
 
 const KontoLoeschen = require('../../gemeinsam/konto-loeschen') as typeof import('../../gemeinsam/konto-loeschen');
 
@@ -41,6 +42,8 @@ export const KontoLoeschenSheet = ({ visible, onClose, onDatenauskunft, onGeloes
   const { supabase } = useSupabase();
   const { user, logout, frueheresVergessen } = useContext(AuthContext);
   const [passwort, setPasswort] = useState('');
+  const [code, setCode] = useState('');
+  const [mitCode, setMitCode] = useState(false);
   const [fehler, setFehler] = useState('');
   const [laeuft, setLaeuft] = useState(false);
 
@@ -48,6 +51,8 @@ export const KontoLoeschenSheet = ({ visible, onClose, onDatenauskunft, onGeloes
   useEffect(() => {
     if (visible) return;
     setPasswort('');
+    setCode('');
+    setMitCode(false);
     setFehler('');
     setLaeuft(false);
   }, [visible]);
@@ -64,10 +69,15 @@ export const KontoLoeschenSheet = ({ visible, onClose, onDatenauskunft, onGeloes
         await logout();
         // logout() merkt sich das Konto unter „Frühere Konten" — ein gelöschtes gehört da nicht hin.
         frueheresVergessen(id);
-      }, captchaHolen)
+      }, captchaHolen, medienAufraeumen),
+      code
     );
     if (r.ok) return onGeloescht();
     setLaeuft(false);
+    if (KontoLoeschen.brauchtCode(r.grund)) {
+      setMitCode(true);
+      setCode('');
+    }
     setFehler(r.text);
   };
 
@@ -107,6 +117,27 @@ export const KontoLoeschenSheet = ({ visible, onClose, onDatenauskunft, onGeloes
           editable={!laeuft}
           testID="konto-loeschen-passwort"
         />
+        {mitCode && (
+          <>
+            <Text style={[styles.label, styles.labelCode]}>Code aus deiner Authenticator-App</Text>
+            <TextInput
+              style={styles.eingabe}
+              value={code}
+              onChangeText={(t) => {
+                setCode(t.replace(/\D/g, '').slice(0, 6));
+                if (fehler) setFehler('');
+              }}
+              keyboardType="number-pad"
+              autoComplete="one-time-code"
+              textContentType="oneTimeCode"
+              placeholder="6 Ziffern"
+              placeholderTextColor={colors.text3}
+              editable={!laeuft}
+              accessibilityLabel="Code aus deiner Authenticator-App"
+              testID="konto-loeschen-code"
+            />
+          </>
+        )}
         {!!fehler && (
           <Text style={styles.fehler} accessibilityRole="alert" testID="konto-loeschen-fehler">
             {fehler}
@@ -123,6 +154,7 @@ const styles = themenStyles((colors) => ({
   link: { paddingHorizontal: spacing.lg, paddingVertical: spacing.md },
   linkText: { ...typography.body, fontWeight: '700', color: colors.brand },
   label: { ...typography.small, color: colors.text2, paddingHorizontal: spacing.lg, marginBottom: 6 },
+  labelCode: { marginTop: spacing.md },
   eingabe: {
     marginHorizontal: spacing.lg,
     height: 44,

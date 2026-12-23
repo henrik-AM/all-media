@@ -25,3 +25,4 @@ app.listen(port, '0.0.0.0', () => {
 });
 
 require("./instants").arbeiterStarten();
+require("./loeschauftraege").arbeiterStarten();

@@ -1131,10 +1131,13 @@ function zeigeFreigabe(stand, anderer = false) {
              <button class="linkbtn" id="freigabeAnderer">Anderen Elternteil fragen</button>`
       }
       <button class="linkbtn" id="freigabeAbmelden">Abmelden</button>
+      <button class="linkbtn is-gefahr" id="freigabeLoeschen">Konto löschen</button>
     </div>`;
 
   $('#freigabePruefen')?.addEventListener('click', () => bootstrap());
   $('#freigabeAnderer')?.addEventListener('click', () => zeigeFreigabe(stand, true));
+  // Fund A10: Auch wer wartet oder abgelehnt ist, darf sein Konto löschen.
+  $('#freigabeLoeschen').addEventListener('click', () => openKontoLoeschen());
   $('#freigabeAbmelden').addEventListener('click', async () => {
     clearInterval(freigabeUhr);
     await window.Anmeldung.abmelden();
@@ -16592,7 +16595,8 @@ function datenauskunftLaden() {
  * Art. 17; Apple 5.1.1 v, Google Play). Ablauf, Texte und Gründe stehen in
  * gemeinsam/konto-loeschen.js — derselbe Weg wie in der App
  * (KontoLoeschenSheet): Das Passwort geht nur an Supabase, nicht an diesen
- * Server. Fehlt Schema 103, bricht der Ablauf ab, bevor etwas gelöscht ist.
+ * Server. Das Feld für den Zwei-Faktor-Code erscheint, wenn das Konto ihn
+ * braucht. Die Dateien entfernt danach der Server (Schema 177).
  */
 function openKontoLoeschen() {
   const K = window.KontoLoeschen;
@@ -16605,18 +16609,24 @@ function openKontoLoeschen() {
          <label class="sheet__label" for="loeschPasswort">Zur Sicherheit: dein Passwort</label>
          <input id="loeschPasswort" type="password" placeholder="Passwort" autocomplete="current-password" />
        </div>
+       <div class="sheet__field" id="loeschCodeFeld" hidden>
+         <label class="sheet__label" for="loeschCode">Code aus deiner Authenticator-App</label>
+         <input id="loeschCode" inputmode="numeric" maxlength="7" placeholder="6 Ziffern" autocomplete="one-time-code" />
+       </div>
        <p class="sheet__fehler" id="loeschFehler" role="alert" hidden></p>
      </div>
      <div class="sheet__footer"><button class="prof__btn is-danger" id="loeschJa">Konto endgültig löschen</button></div>`,
     (sheet, close) => {
       const knopf = sheet.querySelector('#loeschJa');
       const feld = sheet.querySelector('#loeschPasswort');
+      const code = sheet.querySelector('#loeschCode');
       const fehler = sheet.querySelector('#loeschFehler');
       const zeigeFehler = (text) => {
         fehler.textContent = text;
         fehler.hidden = !text;
       };
       feld.addEventListener('input', () => zeigeFehler(''));
+      code.addEventListener('input', () => zeigeFehler(''));
       sheet.querySelector('#loeschDaten').addEventListener('click', datenauskunftLaden);
       knopf.addEventListener('click', async () => {
         if (knopf.disabled) return;
@@ -16633,11 +16643,17 @@ function openKontoLoeschen() {
             window.KryptoWeb?.vergessen();
             // Ein gelöschtes Konto gehört nicht unter „Frühere Konten“.
             fruehereVergessen(ich.id);
-          }, () => window.Captcha?.holen())
+          }, () => window.Captcha?.holen(), () => fetch('/api/medien/aufraeumen', { method: 'POST' })),
+          code.value
         );
         if (!r.ok) {
           knopf.disabled = feld.disabled = false;
           knopf.textContent = 'Konto endgültig löschen';
+          if (K.brauchtCode(r.grund)) {
+            sheet.querySelector('#loeschCodeFeld').hidden = false;
+            code.value = '';
+            code.focus();
+          }
           return zeigeFehler(r.text);
         }
         close();

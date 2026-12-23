@@ -12,7 +12,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useFarbthema, brandGradient, colors, radius, shadow, spacing, themenStyles, typography } from '../constants/design';
 
 interface Props {
-  onSelectMethod: (method: 'email' | 'phone' | 'google' | 'apple') => void;
+  onSelectMethod: (method: 'email' | 'phone') => void;
 }
 
 export const AuthMethodScreen = ({ onSelectMethod }: Props) => {
@@ -31,20 +31,6 @@ export const AuthMethodScreen = ({ onSelectMethod }: Props) => {
       icon: 'call-outline',
       description: 'Mit Telefonnummer anmelden',
       color: '#3B82F6',
-    },
-    {
-      id: 'google',
-      label: 'Google',
-      icon: 'logo-google',
-      description: 'Schnell mit Google anmelden',
-      color: '#EA4335',
-    },
-    {
-      id: 'apple',
-      label: 'Apple',
-      icon: 'logo-apple',
-      description: 'Schnell mit Apple anmelden',
-      color: colors.text,
     },
   ];
 
