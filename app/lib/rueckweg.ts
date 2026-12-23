@@ -32,6 +32,20 @@ export interface EinstellungenMerkzettel {
   liste?: { art: string; thema: string | null } | null;
 }
 
+/**
+ * Ein Feed wird ausgehängt, solange ein Profil darüber offen ist. Damit Zurück
+ * nicht oben im Feed landet, merkt er sich seine Stelle.
+ */
+export interface FeedMerkzettel {
+  y?: number;
+  /** Platz des obersten sichtbaren Beitrags — so viele Zeilen müssen sofort da sein. */
+  platz?: number;
+  /** Das Reel, das im Bild war. */
+  sichtbar?: string;
+  /** Der Beitrag, dessen Kommentarblatt offen war. */
+  kommentare?: string | null;
+}
+
 export interface MitRueckweg {
   kind: string;
   zurueck?: MitRueckweg | null;

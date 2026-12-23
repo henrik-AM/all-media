@@ -1,4 +1,5 @@
 import { useRef } from 'react';
+import type { RefObject } from 'react';
 import type { LayoutChangeEvent, NativeScrollEvent, NativeSyntheticEvent, ScrollViewInstance } from 'react-native';
 import type { Merkzettel } from './rueckweg';
 
@@ -10,16 +11,21 @@ import type { Merkzettel } from './rueckweg';
  * wenn er hoch genug ist, und gar nicht mehr, sobald selbst gescrollt wurde.
  * `contentOffset` reicht nicht: es wirkt nur beim Aufbau und nicht im Browser.
  */
-export function useScrollstelle(merk?: Pick<Merkzettel, 'y'>) {
+export function useScrollstelle(
+  merk?: Pick<Merkzettel, 'y'>,
+  /** Feeds bringen ihre eigene Liste mit und springen bei einem Ziel selbst. */
+  { liste, aus = false }: { liste?: RefObject<{ scrollToOffset: (z: { offset: number; animated?: boolean }) => void } | null>; aus?: boolean } = {}
+) {
   const ref = useRef<ScrollViewInstance>(null);
-  const ziel = useRef(merk?.y ?? 0);
+  const ziel = useRef(aus ? 0 : merk?.y ?? 0);
   const sicht = useRef(0);
   const inhalt = useRef(0);
   const versuchen = () => {
     if (ziel.current <= 0 || !sicht.current || inhalt.current - sicht.current < ziel.current - 1) return;
     const y = ziel.current;
     ziel.current = 0;
-    ref.current?.scrollTo({ y, animated: false });
+    if (liste) liste.current?.scrollToOffset({ offset: y, animated: false });
+    else ref.current?.scrollTo({ y, animated: false });
   };
   return {
     ref,

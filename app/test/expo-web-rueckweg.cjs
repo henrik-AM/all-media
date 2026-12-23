@@ -168,9 +168,11 @@ const GRUPPEN = {
     const ut = idBeginn(s, 'unterthema-').filter({ hasText: '#' }).first(); await ut.click(); await id(s, 'chat-eingabe').waitFor(); await pfeil(s); pruefe('Communitys: Unterthema → Zurück zur Community', await bald(id(s, 'community-mitglieder')));
     // Einstellungen: Mein Verlauf → Beitrag → zurück.
     const b = (await sql(`select p.id from posts p join profiles r on r.id=p.user_id where r.handle='@anna' and p.kind='post' limit 1`))[0].id;
-    await s.goto(`${BASIS}/?beitrag=${b}`); await id(s, 'beitrag-' + b).waitFor(); await s.waitForTimeout(2500);
+    // Der Verlauf braucht einen Beitrag, egal mit welchem Prüfkonto.
+    const neu = await sql(`insert into post_likes(user_id, post_id) values ('${ICH}','${b}') on conflict do nothing returning post_id`); const likeWeg = () => neu.length ? sql(`delete from post_likes where user_id='${ICH}' and post_id='${b}' returning post_id`) : null;
+    try {
     await oeffne(s, 'messenger', 'chats'); await A.bereich(s, 'settings'); const zeile = s.getByRole('button', { name: /^Mein Verlauf/ }).first(); await zeile.scrollIntoViewIfNeeded(); const soll = await rolle(s); await zeile.click(); await s.waitForTimeout(1200);
-    for (const [was, wort] of [['Beitrag', 'Sonnenaufgang'], ['Reel', 'Home-Office'], ['Querformat', 'Sonntagsküche']]) {
+    for (const [was, wort] of [['Beitrag', 'Oben angekommen'], ['Reel', 'Sonnenaufgang|Home-Office'], ['Querformat', 'Sonntagsküche']]) {
       const eintrag = s.getByText(new RegExp(wort)).filter({ visible: true }).first();
       if (!(await bald(eintrag))) { pruefe(`Einstellungen: „Mein Verlauf“ zeigt ${was}`, false); break; }
       await eintrag.click(); const weg = await warteAuf(async () => !(await da(id(s, 'einstellungen-oberthema')))); await s.waitForTimeout(500);
@@ -178,6 +180,44 @@ const GRUPPEN = {
       await pfeil(s); const [gleich, wo] = await gleicheStelle(s, soll);
       pruefe(`Einstellungen: Mein Verlauf → ${was} → Zurück in die offene Liste, dahinter dieselbe Stelle`, !!weg && await bald(s.getByText(new RegExp(wort)).filter({ visible: true }).first()) && await da(id(s, 'einstellungen-oberthema')) && gleich, wo);
       if (was === 'Beitrag') await A.bilder(`verlauf-zurueck-${g}`);
+    }
+    } finally { await likeWeg(); }
+    return ctx;
+  },
+  /** Schnittstelle @-Namen: Chat und Kommentar öffnen das Profil, Zurück führt an dieselbe Stelle. */
+  async atname(g) {
+    const [ctx, s] = await start(g); const wort = 'Rückweg ' + Date.now().toString(36);
+    const link = () => s.getByRole('link', { name: '@bob' }).or(s.getByText('@bob', { exact: true })).filter({ visible: true }).last();
+    const b = (await sql(`select p.id from posts p join profiles r on r.id=p.user_id where r.handle='@anna' and p.kind='post' limit 1`))[0].id;
+    try {
+      await A.chatOeffnen(s, ANNA); await id(s, 'chat-eingabe').fill(`${wort} @bob`); await id(s, 'chat-senden').click();
+      await link().click(); pruefe('Chat: @-Name öffnet das Profil', await bald(id(s, 'profil-folgen')));
+      await pfeil(s); pruefe('Chat: Zurück führt in denselben Chat', await bald(id(s, 'chat-eingabe')) && await bald(text(s, wort, false)));
+      await link().click(); await bald(id(s, 'profil-folgen')); await s.goBack(); pruefe('Chat: Browser-Zurück ebenso', await bald(id(s, 'chat-eingabe')) && await bald(text(s, wort, false)));
+      await s.goto(`${BASIS}/?beitrag=${b}`); await id(s, 'beitrag-kommentar-' + b).click(); await id(s, 'kommentar-eingabe').fill(`${wort} @bob`); await id(s, 'kommentar-senden').click(); await text(s, wort, false).waitFor(); await s.waitForTimeout(600);
+      await link().click(); pruefe('Kommentar: @-Name öffnet das Profil', await bald(id(s, 'profil-folgen')));
+      await pfeil(s); pruefe('Kommentar: Zurück führt zum selben Beitrag, das Kommentarblatt ist wieder offen', await imBild(s, b) && await bald(id(s, 'kommentar-eingabe')) && await bald(text(s, wort, false)));
+    } finally {
+      await sql(`delete from messages where sender_id='${ICH}' and text like '${wort}%' returning id`); await sql(`delete from comments where user_id='${ICH}' and text like '${wort}%' returning id`);
+    }
+    return ctx;
+  },
+  /** 1.3 — Feed gescrollt → Profil → zurück: derselbe Beitrag, dasselbe Reel. */
+  async feedstelle(g) {
+    const [ctx, s] = await start(g);
+    const imFenster = (v) => s.evaluate((anfang) => { const t = [...document.querySelectorAll(`[data-testid^="${anfang}"]`)].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.top >= 0 && r.top < innerHeight; }); return t[0]?.dataset.testid ?? null; }, v);
+    for (const [feed, sub, anfang, weit] of [['Home-Feed', 'home', 'beitrag-like-', () => 900], ['Reels', 'portrait', 'video-like-', () => 'zwei']]) {
+      for (const [wie, zurueck] of [['Pfeil', pfeil], ['Browser-Zurück', (x) => x.goBack()]]) {
+        await oeffne(s, 'videos', sub); await idBeginn(s, anfang).first().waitFor(); await s.waitForTimeout(1200);
+        const hoehe = await s.evaluate(() => { const f = [...document.querySelectorAll('div')].filter((e) => /auto|scroll/.test(getComputedStyle(e).overflowY) && e.clientHeight > 300 && e.getBoundingClientRect().width > 0).sort((x, y) => y.clientHeight * y.clientWidth - x.clientHeight * x.clientWidth)[0]; return f.clientHeight; });
+        // Beitrag 2 oder 3 so rollen, dass sein Name oben im Bild steht.
+        const y = weit() === 'zwei' ? 2 * hoehe : await (async () => { await rolle(s, 900); await s.waitForTimeout(300); return s.evaluate((v) => { const f = [...document.querySelectorAll('div')].filter((e) => /auto|scroll/.test(getComputedStyle(e).overflowY) && e.clientHeight > 300 && e.getBoundingClientRect().width > 0).sort((p, q) => q.clientHeight * q.clientWidth - p.clientHeight * p.clientWidth)[0]; const k = [...document.querySelectorAll('[data-testid^="beitrag-"]')].filter((e) => new RegExp('^beitrag-[0-9a-f]{8}-').test(e.dataset.testid) && e.getBoundingClientRect().width > 0).map((e) => e.getBoundingClientRect().top - f.getBoundingClientRect().top + f.scrollTop).filter((t) => t > 300)[0]; return Math.round(k - 60); }, anfang); })();
+        const soll = await rolleAuf(s, y); await s.waitForTimeout(900); const vorher = await imFenster(anfang);
+        const namen = (await sql(`select name from profiles where handle in ('@anna','@bob','@clara','@david','@elif','@finn','@greta','@hakan','@ida')`)).map((r) => r.name);
+        let auf = false; for (const n of namen) { const l = s.getByText(n, { exact: true }).filter({ visible: true }); for (let i = 0; i < await l.count() && !auf; i++) { const k = await l.nth(i).boundingBox(); if (k && k.y > 120 && k.y < 780) { await l.nth(i).click(); auf = await bald(id(s, 'profil-folgen'), 4000); } } if (auf) break; }
+        await zurueck(s); const [gleich, wo] = await gleicheStelle(s, soll); const nachher = await imFenster(anfang);
+        pruefe(`${feed} → Profil → ${wie}: dieselbe Stelle (${soll}), derselbe Beitrag`, auf && soll > 0 && gleich && !!vorher && vorher === nachher, JSON.stringify({ auf, wo, vorher, nachher }));
+      }
     }
     return ctx;
   },

@@ -79,6 +79,7 @@ import { LivestreamScreen } from './screens/videos/LivestreamScreen';
 import { ProfilTab, VideoProfileScreen } from './screens/videos/VideoProfileScreen';
 import * as Rueckkehr from './lib/rueckkehr';
 import { ansichtSchluessel, chatInKette, kette, naechsteAnsicht, zurueckVor, type EinstellungenMerkzettel, type Merkzettel } from './lib/rueckweg';
+import type { FeedMerkzettel } from './lib/rueckweg';
 import { ProfilbildKopf, ProfilbildSheet, WeitereEinstellungenHinweis } from './components/ProfilbildWahl';
 import { VideoSearchScreen } from './screens/videos/VideoSearchScreen';
 import { HomeFeedScreen } from './screens/home/HomeFeedScreen';
@@ -373,6 +374,9 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
    */
   const [startBeitrag, setStartBeitrag] = useState<string | null>(null);
   const [einzelZiel,setEinzelZiel]=useState<string|null>(null);
+  /** Kasten M23-1: Stelle in Home-Feed und Reels, getrennt je gezielt geöffnetem Beitrag. */
+  const feedMerk = useRef<Record<string, FeedMerkzettel>>({});
+  const feedZettel = (feed: 'home' | 'portrait') => (feedMerk.current[`${feed}:${einzelZiel ?? ''}`] ??= {});
   // Kasten 1.3: Beiträge und Reels leben in ihren Feeds, nicht als
   // Vollbildansicht — der Rückweg dorthin, wo man herkam, steht hier.
   const [beitragDavor, setBeitragDavor] = useState<BeitragDavor | null>(null);
@@ -505,7 +509,7 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
     };
   }, [sbClient, eigenId, pttMitteilungenErgaenzen, communityMerken, chatSignal, mitteilungHinweisen]);
 
-  const setSub = (next: SubKey) => {setProfilSucheVon(null);setBeitragDavor(null);setEinzelZiel(null);setStartBeitrag(null);setSubs((prev) => ({ ...prev, [area]: next }));};
+  const setSub = (next: SubKey) => {setProfilSucheVon(null);setBeitragDavor(null); feedMerk.current = {};setEinzelZiel(null);setStartBeitrag(null);setSubs((prev) => ({ ...prev, [area]: next }));};
 
   /*
    * Bereichswechsel unten: jeder Bereich faengt auf seiner Hauptseite an.
@@ -518,7 +522,7 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
    */
   const wechsleBereich = (next: AreaKey) => {
     setProfilSucheVon(null);
-    setBeitragDavor(null);
+    setBeitragDavor(null); feedMerk.current = {};
     setEinzelZiel(null);setStartBeitrag(null);
     // Untere Leiste verlässt das Video-Profil (oder den Beitrag daraus): Reiter zurück.
     if (area === 'videos' && (subs.videos === 'profile' || profilBeitragOffen.current)) profilVerlassen();
@@ -1605,6 +1609,7 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
     // Kasten 1.3: merken, wo man stand — der Pfeil am Beitrag führt dorthin.
     const hier = standort.current;
     if (hier.overlay || hier.area !== 'videos' || hier.beitrag !== id) setBeitragDavor(hier);
+    delete feedMerk.current[`${art === 'beitrag' ? 'home' : 'portrait'}:${id}`];
     setEinzelZiel(id);
     setOverlay(null);
     setSettingsVonBereich(null);
@@ -2100,7 +2105,7 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
     });
 
   const switchArea = (next: AreaKey) => {
-    setBeitragDavor(null);
+    setBeitragDavor(null); feedMerk.current = {};
     setEinzelZiel(null);
     setArea(next);
     setSubs((prev) => ({ ...prev, [next]: 'profile' as SubKey }));
@@ -2751,12 +2756,14 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
       if (sub === 'portrait')
         return (
           <VideoFeedScreen
+            key={einzelZiel ?? ''}
             onOpenProfile={openPublicProfile}
             onShare={teileVideo}
             startBei={startBeitrag}
             einzelZiel={einzelZiel}
             onStartErreicht={() => setStartBeitrag(null)}
             startKommentar={startKommentar}
+            merk={feedZettel('portrait')}
             onZurueck={beitragZurueck}
             onNotice={setNotice}
             onOpenExplorer={(ziel) => setOverlay({ kind: 'explorer', ziel })}
@@ -2810,6 +2817,7 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
         );
       return (
         <HomeFeedScreen
+            key={einzelZiel ?? ''}
           stories={storiesVideos}
           onOpenStory={openStory}
           onOpenProfile={openPublicProfile}
@@ -2818,7 +2826,8 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
             einzelZiel={einzelZiel}
           onStartErreicht={() => setStartBeitrag(null)}
           startKommentar={startKommentar}
-          onZurueck={beitragZurueck}
+          merk={feedZettel('home')}
+            onZurueck={beitragZurueck}
           onNotice={setNotice}
           onOpenExplorer={(ziel) => setOverlay({ kind: 'explorer', ziel })}
         />

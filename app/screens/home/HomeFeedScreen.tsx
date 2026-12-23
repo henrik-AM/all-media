@@ -33,6 +33,8 @@ import { useImpressionen } from '../../lib/useImpressionen';
 import { useZielOeffnen } from '../../lib/ziele';
 import type { ExplorerZiel } from '../videos/ExplorerScreen';
 import { Post, Story } from '../../types';
+import { useScrollstelle } from '../../lib/scrollstelle';
+import type { FeedMerkzettel } from '../../lib/rueckweg';
 import { MarkierterText } from '../../components/MarkierterText';
 
 interface Props {
@@ -55,6 +57,8 @@ interface Props {
   einzelZiel?: string | null;
   /** Kasten M23-1: gesetzt, wenn ein einzelner Beitrag von woanders geöffnet wurde. */
   onZurueck?: () => void;
+  /** Kasten M23-1: Stelle im Feed, solange ein Profil darüber offen ist. */
+  merk?: FeedMerkzettel;
   /** Nachtrag 4.3: Kommentar aus einer Mitteilung — Blatt öffnet sich dort. */
   startKommentar?: { beitrag: string; kommentar: string } | null;
   /** Wird gerufen, sobald dorthin gesprungen wurde — einmal, nicht bei jedem Neubau. */
@@ -72,6 +76,7 @@ export const HomeFeedScreen = ({
   startBei,
   einzelZiel,
   onZurueck,
+  merk,
   startKommentar,
   onStartErreicht,
   onNotice,
@@ -87,8 +92,11 @@ export const HomeFeedScreen = ({
   const { sichtbarWechsel, sichtbarkeit } = useImpressionen('feed');
   const [sichtbareMedien,setSichtbareMedien]=useState<Set<string>>(new Set());
   const wechselRef=useRef(sichtbarWechsel);wechselRef.current=sichtbarWechsel;
+  const merkRef=useRef(merk);merkRef.current=merk;
   const medienSichtbarWechsel=useRef((info:Parameters<typeof sichtbarWechsel>[0])=>{
-    wechselRef.current(info);setSichtbareMedien(new Set(info.viewableItems.filter(v=>v.isViewable).map(v=>v.item.id)));
+    wechselRef.current(info);
+    const erster=info.viewableItems[0]?.index;if(merkRef.current&&erster!=null)merkRef.current.platz=erster;
+    setSichtbareMedien(new Set(info.viewableItems.filter(v=>v.isViewable).map(v=>v.item.id)));
   }).current;
   // Eigene Beitraege stehen oben - sie kommen aus dem gemeinsamen Zustand,
   // damit sie auch im Profilraster auftauchen.
@@ -128,6 +136,9 @@ export const HomeFeedScreen = ({
    * und man kaeme nie mehr nach oben.
    */
   const liste = useRef<FlatList<Post>>(null);
+  const { ref: _ohne, ...stelle } = useScrollstelle(merk, { liste, aus: !!startBei });
+  // Ohne die Zeilen darüber wäre die Liste zu kurz für den Sprung zurück.
+  const [zuerst] = useState(() => Math.max(10, (merk?.platz ?? 0) + 3));
 
   /*
    * "Kein Interesse" aus dem Drei-Punkte-Menue (Schema 55) faellt aus dem
@@ -148,7 +159,8 @@ export const HomeFeedScreen = ({
     onStartErreicht?.();
   }, [startBei, sichtbarePosts, onStartErreicht]);
 
-  const [commentsFor, setCommentsFor] = useState<string | null>(null);
+  const [commentsFor, setCommentsFor] = useState<string | null>(merk?.kommentare ?? null);
+  useEffect(() => { if (merk) merk.kommentare = commentsFor; }, [merk, commentsFor]);
   // Nachtrag 4.3: aus einer Mitteilung gleich ins Blatt, beim Kommentar.
   const [springeZu, setSpringeZu] = useState<string | null>(null);
   useEffect(() => {
@@ -450,6 +462,8 @@ export const HomeFeedScreen = ({
 
       <FlatList
         ref={liste}
+        {...stelle}
+        initialNumToRender={zuerst}
         data={sichtbarePosts}
         /*
          * Kasten 23: „Personen, die du kennen könntest" nach dem zweiten
