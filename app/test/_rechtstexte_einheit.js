@@ -45,7 +45,7 @@ const PRUEFSUMMEN = {
   eltern_info: { 1: 'b14f4267ef4df3fe' },
   impressum: { 1: 'de376c5e63a63a01' },
   kinderschutz: { 1: '8d5531d4ef88510d' },
-  konto_loeschen: { 1: 'eb8c47750a80e28d' },
+  konto_loeschen: { 1: 'eb8c47750a80e28d', 2: '13a58717d2dee8f4' },
 };
 
 console.log('\n1. Die Texte');

@@ -67,7 +67,7 @@ function sql() {
     `insert into public.posts(id,user_id,kind,description,media_url) values('${POST}','${A}','post','Probe 177',public.medien_adresse('${P.neu}'));` +
     `insert into public.messages(id,chat_id,sender_id,text,media_url,media_type) values('${N1}','${CHAT}','${A}','Foto',public.medien_adresse('${P.beweis}'),'image');` +
     `insert into public.communities(id,name,created_by,bild_url) values('${COMM}','Probe 177','${A}',public.medien_adresse('${P.bild}'));` +
-    `update public.konto_alter set status='wartet' where user_id='${K}';`);
+    `update public.konto_alter set status='wartet',geburtsdatum=(now()-interval '13 years')::date,mindestalter=16 where user_id='${K}';`);
 
   s += als(B, check('B meldet das Chat-Foto', `(public.inhalt_melden('message','${N1}','sexuell','Probe 177 Begründung',true,null)->>'ok')::boolean`));
   s += als(A,
@@ -110,7 +110,8 @@ function sql() {
     `update public.reports set kategorie='sexuell' where target_id='${N1}';${wieder}` +
     check('Meldung entschieden: Datei wird fällig', `${faellig}=${liste(P.beweis)}`) +
     deny('Herrenlose Zeile ohne Löschmarke abgelehnt', `update public.medien_objekte set owner_id=null where pfad='${P.fremd}'`));
-  s += als(K, check('Wartendes Kinderkonto: Trockenlauf ok', `(public.konto_loeschen_probe()->>'ok')::boolean`) +
+  s += als(K, check('Kinderkonto ist wirklich gesperrt', `public.mein_kontostand()->>'stand'='wartet' and not public.konto_freigegeben()`) +
+    check('Wartendes Kinderkonto: Trockenlauf ok', `(public.konto_loeschen_probe()->>'ok')::boolean`) +
     check('Wartendes Kinderkonto löscht sich', `(public.konto_loeschen('LOESCHEN')->>'ok')::boolean`));
   s += admin(check('Kinderkonto weg, Bild vorgemerkt', `not exists(select 1 from auth.users where id='${K}') and ${auftrag(P.kind)}`));
 

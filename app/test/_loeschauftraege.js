@@ -8,8 +8,8 @@
  *
  * Start: OHNE_SERVER=1 scripts/lokale-supabase/pruefen-lokal.sh -- node test/_loeschauftraege.js
  */
-const crypto = require('node:crypto');
 const http = require('node:http');
+const W = require('./_wegwerfkonto');
 
 const URL_DB = process.env.SUPABASE_URL || '';
 if (!/^http:\/\/(127\.0\.0\.1|localhost):/.test(URL_DB)) {
@@ -36,17 +36,6 @@ async function sql(query) {
   return j;
 }
 
-/** Zeitcode nach RFC 6238 aus dem Base32-Geheimnis. */
-function totp(geheim) {
-  const bits = [...geheim.replace(/=+$/, '')].map((z) => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(z).toString(2).padStart(5, '0')).join('');
-  const schluessel = Buffer.from(bits.match(/.{8}/g).map((b) => parseInt(b, 2)));
-  const zeit = Buffer.alloc(8);
-  zeit.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30000)));
-  const h = crypto.createHmac('sha1', schluessel).update(zeit).digest();
-  const o = h[19] & 15;
-  return String((h.readUInt32BE(o) & 0x7fffffff) % 1e6).padStart(6, '0');
-}
-
 (async () => {
   // Bunny-Nachbau: kennt nur DELETE und kann ausfallen.
   const bunny = { dateien: new Set(), status: 200, aufrufe: [] };
@@ -63,32 +52,16 @@ function totp(geheim) {
     BUNNY_PULL_HOST: basis, BUNNY_TOKEN_KEY: 'pruef', BUNNY_API_KEY: '',
   });
 
-  const { createClient } = require('../../web/node_modules/@supabase/supabase-js');
   const K = require('../../gemeinsam/konto-loeschen');
   const Auftraege = require('../../web/server/loeschauftraege');
   const app = require('../../web/server/app');
   const server = await new Promise((ok) => { const s = app.listen(0, '127.0.0.1', () => ok(s)); });
   const anstossen = () => fetch(`http://127.0.0.1:${server.address().port}/api/medien/aufraeumen`, { method: 'POST' });
-  const neu = (key) => createClient(URL_DB, key, { auth: { persistSession: false, autoRefreshToken: false } });
-  const dienst = neu(process.env.SUPABASE_SERVICE_ROLE_KEY);
-  const passwort = crypto.randomBytes(12).toString('base64url') + 'aA1!';
-  const stempel = Date.now();
+  const dienst = W.dienst();
+  const anmelden = (k) => W.neuerClient(process.env.SUPABASE_ANON_KEY).auth.signInWithPassword({ email: k.email, password: k.passwort });
   const konten = [];
 
-  const konto = async (n) => {
-    const email = `loesch177-${n}-${stempel}@example.invalid`;
-    const { data, error } = await dienst.auth.admin.createUser({
-      email, password: passwort, email_confirm: true,
-      user_metadata: { name: `Lösch ${n}`, handle: `@l177${n}${String(stempel).slice(-7)}`, geburtsdatum: '1990-01-01', land: 'DE' },
-    });
-    if (error) throw error;
-    konten.push(data.user.id);
-    await sql(`update public.konto_alter set status='frei' where user_id='${data.user.id}' returning user_id`);
-    const client = neu(process.env.SUPABASE_ANON_KEY);
-    const an = await client.auth.signInWithPassword({ email, password: passwort });
-    if (an.error) throw an.error;
-    return { id: data.user.id, email, client };
-  };
+  const konto = async (n) => { const k = await W.anlegen(sql, n); konten.push(k.id); return k; };
   const zeile = (pfad, wer, umgezogen) => sql(
     `insert into public.medien_objekte(pfad,owner_id,typ,bytes,sha256,migriert_am) values('${pfad}','${wer}','image/jpeg',4,'${'a'.repeat(64)}',${umgezogen ? 'now()' : 'null'}) returning pfad`);
   const speichern = async (pfad, wer) => {
@@ -111,24 +84,19 @@ function totp(geheim) {
     await zeile(neuA, A.id); await zeile(altA, A.id, true); await zeile(fremd, B.id);
     [neuA, altA, fremd].forEach((x) => bunny.dateien.add(x));
 
-    const faktor = await A.client.auth.mfa.enroll({ factorType: 'totp', friendlyName: 'Prüf' });
-    if (faktor.error) throw faktor.error;
-    const geheim = faktor.data.totp.secret;
-    const an = await A.client.auth.mfa.challengeAndVerify({ factorId: faktor.data.id, code: totp(geheim) });
-    if (an.error) throw an.error;
+    await W.fensterAbwarten();
+    const geheim = await W.zweiFaktor(A, -1);
 
     console.log('\n1. Mit Zwei-Faktor, Bunny fällt aus');
     let abgemeldet = 0;
     const schritte = K.schritteFuer(A.client, A.email, async () => { abgemeldet++; await A.client.auth.signOut(); }, undefined, anstossen);
-    let r = await K.ablauf(passwort, schritte);
+    let r = await K.ablauf(A.passwort, schritte);
     pruefe('ohne Code: gefragt, Sitzung bleibt aal2', r.grund === 'zwei_faktor' &&
       (await A.client.auth.mfa.getAuthenticatorAssuranceLevel()).data.currentLevel === 'aal2', r.text);
     bunny.status = 500;
-    // Ein Code gilt nur einmal: auf das nächste Zeitfenster warten.
-    await new Promise((ok) => setTimeout(ok, 30000 - (Date.now() % 30000) + 500));
-    r = await K.ablauf(passwort, schritte, totp(geheim));
+    r = await K.ablauf(A.passwort, schritte, W.totp(geheim));
     pruefe('mit Code: Konto gelöscht und abgemeldet', r.ok === true && abgemeldet === 1, JSON.stringify(r));
-    const wieder = await neu(process.env.SUPABASE_ANON_KEY).auth.signInWithPassword({ email: A.email, password: passwort });
+    const wieder = await anmelden(A);
     pruefe('Anmeldung geht nicht mehr', !!wieder.error, wieder.error?.message);
     pruefe('Profil weg', (await sql(`select count(*) n from public.profiles where id='${A.id}'`))[0].n == 0);
     await warten(async () => (await offen(A.id)) === 2);
@@ -146,18 +114,13 @@ function totp(geheim) {
 
     console.log('\n3. Zweites Konto');
     pruefe('Datei, Zeile und Anmeldung unberührt', bunny.dateien.has(fremd) && (await zeilen(B.id)) === 1 &&
-      !(await neu(process.env.SUPABASE_ANON_KEY).auth.signInWithPassword({ email: B.email, password: passwort })).error);
+      !(await anmelden(B)).error);
     pruefe('nie eine fremde Datei angefasst', !bunny.aufrufe.some((x) => x.includes(B.id)));
 
     console.log('\n4. Schutz der echten Dateien');
     pruefe('lokale Datenbank + echter Bunny-Speicher → gesperrt', Auftraege.bunnyErlaubt({ BUNNY_STORAGE_HOST: 'storage.bunnycdn.com' }) === false && Auftraege.bunnyErlaubt({}) === false);
   } finally {
-    // Reste: Zeilen haben einen restrict-Schlüssel, darum zuerst.
-    for (const id of konten) {
-      await sql(`with a as (delete from public.medien_loeschauftraege where pfad like '%${id}%' returning 1), b as (delete from public.medien_objekte where pfad like '%${id}%' and migriert_am is null returning 1) select count(*) from a`).catch((e) => console.error(e.message));
-      const { data: rest } = await dienst.auth.admin.getUserById(id);
-      if (rest?.user) { const { error } = await dienst.auth.admin.deleteUser(id); if (error) { fehler++; console.error('Rest:', id, error.message); } }
-    }
+    for (const id of konten) await W.weg(sql, id).catch((e) => { fehler++; console.error('Rest:', id, e.message); });
     server.close(); nachbau.close();
   }
   console.log(`\n${anzahl - fehler}/${anzahl} bestanden.`);

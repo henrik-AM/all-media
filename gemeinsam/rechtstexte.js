@@ -391,15 +391,16 @@
     /*
      * Google Play verlangt eine Adresse, unter der man das Löschen des Kontos
      * auch ohne die App anstoßen kann (Recherche R2, Abschnitt 6.2). Der
-     * Ablauf entspricht konto-loeschen.js und Schema 103; was bleibt, steht
+     * Ablauf entspricht konto-loeschen.js und Schema 177; was bleibt, steht
      * in Entscheidung E3.
      */
     konto_loeschen: {
       titel: 'All-Media-Konto löschen',
-      version: 1,
+      version: 2, // 23.12.2026: gemeldete Dateien bleiben als Beleg (Schema 177), Löschzugang im Wartebildschirm
       abschnitte: [
         { titel: 'In der App', text: [
           'Einstellungen → Konto → „Konto löschen". Du bestätigst mit deinem Passwort. Vorher kannst du unter „Meine Daten herunterladen" alles sichern.',
+          'Wartest du noch auf die Zustimmung deiner Eltern oder wurde sie abgelehnt, steht „Konto löschen" direkt auf dem Wartebildschirm.',
         ] },
         { titel: 'Ohne App', text: [
           'Auf dieser Website anmelden → Einstellungen → Konto → „Konto löschen". Es ist derselbe Ablauf wie in der App.',
@@ -412,6 +413,7 @@
         ] },
         { titel: 'Was eine Zeit lang bleibt', text: [
           'Meldungen, die du gemacht hast, bleiben ohne deinen Namen, damit wir sie zu Ende bearbeiten können. Entscheidungen über Inhalte bewahren wir ' + P('Löschfrist für Meldungen und Moderationsprotokoll festlegen (Entscheidung E3)') + ' auf.',
+          'Wurde ein Foto oder Video von dir gemeldet, bleibt es bis zur Entscheidung als Beleg gespeichert. Andere Nutzer sehen es nicht mehr. Bei gemeldetem Kindesmissbrauch bleibt der Beleg auch danach erhalten.',
           'War dein Konto gesperrt, bleibt ein Hashwert deiner Telefonnummer bis zum Ende der Sperre gespeichert — sonst könnte man jede Sperre durch Löschen und Neuanmelden umgehen.',
         ] },
       ],
@@ -486,7 +488,7 @@
     eltern_info: 'b14f4267ef4df3fe',
     impressum: 'de376c5e63a63a01',
     kinderschutz: '8d5531d4ef88510d',
-    konto_loeschen: 'eb8c47750a80e28d',
+    konto_loeschen: '13a58717d2dee8f4',
   };
 
   /** Fassung des mitgelieferten Texts: { version, pruefsumme } oder null. */
