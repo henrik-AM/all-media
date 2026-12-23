@@ -2176,7 +2176,7 @@ const MEDIUM_SEKUNDEN = 300;
 app.get('/api/moderation/meldungen/:id/medium', route(async (req) => {
   if (!MELDE_ID.test(req.params.id)) return { ok: true, grund: 'medium' };
   // ?nr=1 … n: die weiteren Bilder eines Karussells.
-  const nr = /^\d{1,3}$/.test(String(req.query.nr || '')) ? Number(req.query.nr) : 0;
+  const nr = req.query.nr === undefined ? 0 : /^\d{1,6}$/.test(String(req.query.nr)) ? Number(req.query.nr) : -1;
   const r = await syncHandlers.handleModerationMedium(req.db, req.nutzerId, req.params.id, nr);
   if (!r || r.ok === false || !r.adresse) return r ? { ok: r.ok, grund: r.grund, fehler: r.fehler } : r;
   // Erst ins Protokoll, dann die Adresse — ohne Eintrag keine Ansicht.

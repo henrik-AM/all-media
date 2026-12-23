@@ -507,20 +507,24 @@ async function bunnyAblegen(client,nutzerId,ordner,typ,inhalt,{signal}={}) {
   const hoch=await Bunny.ablegen(nutzerId,ordner,typ,inhalt,{signal,vormerken});
   if(!hoch.ok)return hoch;
   // Weit vor dem Ende der Vormerkung aufhören (angehaltener Server): Danach könnte die Datei schon weggeräumt sein.
-  if(Date.now()-beginn>30*60*1000)return {ok:false,error:'Hochladen hat zu lange gedauert. Bitte erneut versuchen.'};
-  const zeile={pfad:hoch.pfad,owner_id:nutzerId,typ,bytes:inhalt.length,sha256:require('crypto').createHash('sha256').update(inhalt).digest('hex')};
-  if(sekunden!==undefined)zeile.sekunden=sekunden;
-  const {error:beleg}=await dienst.from('medien_objekte').insert(zeile);
-  if(beleg){
-    // Ging nur die Antwort verloren, steht die Zeile doch: dann gehört die Datei dem Konto.
-    const {data:da,error:unklar}=await dienst.from('medien_objekte').select('pfad').eq('pfad',hoch.pfad).maybeSingle();
-    if(unklar)return {ok:false,error:'Die Aufnahme konnte nicht bestätigt werden.'};
-    if(!da){
+  if(Date.now()-beginn>30*60*1000){
+    // Der Aufräumlauf kann den Pfad schon als erledigt abgehakt haben, bevor die Datei ankam.
+    await dienst.rpc('medien_loeschauftrag_nachtragen',{p_pfad:hoch.pfad});
+    return {ok:false,error:'Hochladen hat zu lange gedauert. Bitte erneut versuchen.'};
+  }
+  const {data:da,error:beleg}=await dienst.rpc('medien_upload_abschliessen',{p_pfad:hoch.pfad,p_owner:nutzerId,p_typ:typ,p_bytes:inhalt.length,
+    p_sha256:require('crypto').createHash('sha256').update(inhalt).digest('hex'),p_sekunden:sekunden??null});
+  if(beleg||da!==true){
+    /*
+     * Sicher ohne Zeile ist die Datei nur bei „false" und wenn es das Konto nicht
+     * mehr gibt (23503): gleich löschen. Bei jedem anderen Fehler kann die Zeile
+     * noch ankommen; dann entscheidet die Vormerkung.
+     */
+    if(!beleg||beleg.code==='23503'){
       const weg=await Bunny.loeschen(hoch.pfad);
-      // Schema 177: Sonst bliebe die Datei liegen, etwa wenn das Konto gerade gelöscht wurde.
       if(!weg.ok&&!weg.fehlt)await dienst.rpc('medien_loeschauftrag_nachtragen',{p_pfad:hoch.pfad});
-      return {ok:false,error:'Die Aufnahme konnte nicht bestätigt werden.'};
     }
+    return {ok:false,error:'Die Aufnahme konnte nicht bestätigt werden.'};
   }
   if(signal?.aborted){
     const weg=await Bunny.loeschen(hoch.pfad);

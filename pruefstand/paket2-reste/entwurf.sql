@@ -17,8 +17,8 @@
 --    Löschsperre im Speicher (177), Ansicht der Moderation (102).
 -- 3. Bunny-Uploads: Endete der Server zwischen Upload und Datenbankzeile, blieb
 --    die Datei für immer liegen. Der Server merkt den Pfad jetzt VOR dem Upload
---    in medien_loeschauftraege vor. Kommt die Zeile in medien_objekte an, nimmt
---    ein Auslöser die Vormerkung in derselben Transaktion zurück. Sonst räumt
+--    in medien_loeschauftraege vor. medien_upload_abschliessen() legt die Zeile an
+--    und nimmt die Vormerkung in derselben Transaktion zurück. Sonst räumt
 --    der stündliche Lauf die Datei nach einer Stunde weg.
 --
 -- Ersetzt bunny_medium_referenziert() aus 175, medien_loeschauftraege_holen()
@@ -66,9 +66,8 @@ begin
      -- Wie inhalt_melden(): Wer den Beitrag nicht sehen kann, hält auch keine Bilder fest (alter Weg).
      and public.beitrag_lesbar(p.id)
      for share;
-  if jsonb_array_length(coalesce(alle, '[]'::jsonb)) > 0 then
-    new.beleg := coalesce(new.beleg, '{}'::jsonb) || jsonb_build_object('medien_alle', alle);
-  end if;
+  -- Auch eine leere Liste zählt: Es gab nichts (Sichtbares) festzuhalten.
+  new.beleg := coalesce(new.beleg, '{}'::jsonb) || jsonb_build_object('medien_alle', coalesce(alle, '[]'::jsonb));
   return new;
 end $$;
 revoke execute on function intern.meldung_medien_festhalten() from public, anon, authenticated;
@@ -142,7 +141,11 @@ language sql volatile security definer set search_path = public as $$
        -- Vorgemerkter Upload: erst, wenn er sicher zu Ende ist.
        and (a.hochladen_bis is null or a.hochladen_bis < now())
        and not exists (select 1 from public.reports r
-                        where (intern.beleg_enthaelt(r.beleg, public.medien_adresse(a.pfad)) or r.id = any (a.meldungen))
+                        where (intern.beleg_enthaelt(r.beleg, public.medien_adresse(a.pfad))
+                               -- meldungen (177) hält alle heutigen Bilder des Beitrags. Nötig nur, wo der
+                               -- Beleg sie nicht genau nennt; bei Kindesmissbrauch bleibt vorsorglich alles.
+                               or (r.id = any (a.meldungen)
+                                   and (r.kategorie = 'kindesmissbrauch' or not coalesce(r.beleg ? 'medien_alle', false))))
                           and (r.status = 'eingegangen' or r.kategorie = 'kindesmissbrauch'))
      order by a.versuche, a.angelegt, a.pfad
      limit least(greatest(coalesce(p_anzahl, 50), 1), 200)
@@ -178,27 +181,23 @@ end $$;
 revoke execute on function public.medien_upload_vormerken(text) from public, anon, authenticated;
 grant execute on function public.medien_upload_vormerken(text) to service_role;
 
--- Die Zeile ist da, also gehört die Datei jemandem: Vormerkung zurück, in
--- derselben Transaktion. Nur Vormerkungen, nie einen Löschauftrag.
-create or replace function intern.upload_vormerkung_zurueck() returns trigger
-language plpgsql security definer set search_path = public as $$
-declare v public.medien_loeschauftraege%rowtype;
+-- Nach dem Upload: Vormerkung zurücknehmen und Zeile anlegen, beides oder nichts.
+-- false, wenn die Vormerkung fehlt oder der Aufräumlauf sie schon abgeholt hat
+-- (er sperrt dieselbe Zeile): Dann ist die Datei weg oder wird gerade gelöscht.
+create or replace function public.medien_upload_abschliessen(
+  p_pfad text, p_owner uuid, p_typ text, p_bytes bigint, p_sha256 text, p_sekunden double precision default null)
+returns boolean
+language plpgsql volatile security definer set search_path = public as $$
 begin
-  select * into v from public.medien_loeschauftraege
-   where pfad = new.pfad and hochladen_bis is not null and speicher_id is null for update;
-  if not found then return null; end if;
-  -- Der Aufräumlauf hat den Pfad schon bekommen (er sperrt dieselbe Zeile): Die
-  -- Datei wird gerade gelöscht. Dann darf die Zeile nicht entstehen.
-  if v.zuletzt is not null then
-    raise exception 'Upload abgelaufen' using errcode = '55000';
-  end if;
-  delete from public.medien_loeschauftraege where pfad = new.pfad;
-  return null;
+  delete from public.medien_loeschauftraege
+   where pfad = p_pfad and hochladen_bis is not null and speicher_id is null and zuletzt is null;
+  if not found then return false; end if;
+  insert into public.medien_objekte (pfad, owner_id, typ, bytes, sha256, sekunden)
+    values (p_pfad, p_owner, p_typ, p_bytes, p_sha256, p_sekunden);
+  return true;
 end $$;
-revoke execute on function intern.upload_vormerkung_zurueck() from public, anon, authenticated;
-drop trigger if exists upload_vormerkung_zurueck on public.medien_objekte;
-create trigger upload_vormerkung_zurueck after insert on public.medien_objekte
-  for each row execute function intern.upload_vormerkung_zurueck();
+revoke execute on function public.medien_upload_abschliessen(text, uuid, text, bigint, text, double precision) from public, anon, authenticated;
+grant execute on function public.medien_upload_abschliessen(text, uuid, text, bigint, text, double precision) to service_role;
 
 -- ---------------------------------------------------------------------------
 -- 4. Selbstprüfung
@@ -209,7 +208,7 @@ begin
   foreach f in array array['public.medien_upload_vormerken(text)','public.medien_loeschauftraege_holen(integer)',
                            'public.bunny_medium_referenziert(text)','intern.beleg_enthaelt(jsonb,text)',
                            'intern.beitrag_medien(jsonb,text,text)','intern.meldung_medien_festhalten()',
-                           'intern.upload_vormerkung_zurueck()'] loop
+                           'public.medien_upload_abschliessen(text,uuid,text,bigint,text,double precision)'] loop
     if has_function_privilege('authenticated', f, 'execute') or has_function_privilege('anon', f, 'execute') then
       raise exception 'Schema NNN: % ist für Clients aufrufbar', f;
     end if;

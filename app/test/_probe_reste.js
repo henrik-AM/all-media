@@ -36,6 +36,7 @@ const adr = (p) => `public.medien_adresse('${p}')`;
 const liste = (...p) => `array[${p.map((x) => `'${x}'`).join(',')}]`;
 const medien = (...p) => `jsonb_build_array(${p.map((x) => `jsonb_build_object('typ','image','url',${adr(x)})`).join(',')})`;
 const auftrag = (p) => `exists(select 1 from public.medien_loeschauftraege where pfad='${p}')`;
+const fertig = (p) => `public.medien_upload_abschliessen('${p}','${A}','image/jpeg',1000,'${SHA}')`;
 const faellig = `(select coalesce(array_agg(h.pfad order by h.pfad),'{}') from public.medien_loeschauftraege_holen(200) h where h.pfad like '%${PRAEFIX}%')`;
 const wieder = `update public.medien_loeschauftraege set zuletzt=null where pfad like '%${PRAEFIX}%';`;
 
@@ -75,20 +76,23 @@ function sql() {
   s += als(B, check('Kein Moderator: nein', `not public.gemeldetes_medium('${k2}')`));
 
   if (!vorher) {
-    s += als(A, deny('Vormerken nicht aufrufbar', `perform public.medien_upload_vormerken('${u1}')`));
+    s += als(A, deny('Vormerken nicht aufrufbar', `perform public.medien_upload_vormerken('${u1}')`) + deny('Abschließen nicht aufrufbar', `perform ${fertig(u1)}`));
     s += dienst(check('Upload vorgemerkt', `public.medien_upload_vormerken('${u1}') and public.medien_upload_vormerken('${u2}') and public.medien_upload_vormerken('${u4}')`) +
       check('Zweimal vormerken ändert nichts', `not public.medien_upload_vormerken('${u1}')`) +
       check('Datei mit Zeile wird nie vorgemerkt', `not public.medien_upload_vormerken('${k4}')`) +
       check('Beispiel und fremde Form abgelehnt', `not public.medien_upload_vormerken('beispiel/x.jpg') and not public.medien_upload_vormerken('posts/../x')`) +
       check('Laufender Upload wird nicht abgeholt', `cardinality(${faellig})=0`));
-    s += admin(objekt(u1) + check('Zeile da: Vormerkung weg', `not ${auftrag(u1)} and ${auftrag(u2)}`) +
+    s += dienst(check('Abschließen legt die Zeile an', fertig(u1)) + check('… ohne Vormerkung nicht', `not ${fertig(u3)}`));
+    s += admin(check('Zeile da: Vormerkung weg', `not ${auftrag(u1)} and ${auftrag(u2)}`) +
       `update public.medien_loeschauftraege set hochladen_bis=now()-interval '1 second' where pfad='${u2}';`);
     s += dienst(check('Abgelaufene Vormerkung ohne Zeile wird fällig, die laufende nicht', `${faellig}=${liste(u2)}`));
-    s += admin(deny('Schon abgeholter Upload: Zeile wird abgelehnt', objekt(u2).replace(/;$/, '')) + check('… und der Auftrag bleibt', auftrag(u2)));
+    s += admin(check('Schon abgeholter Upload: keine Zeile, Auftrag bleibt', `not ${fertig(u2)} and ${auftrag(u2)} and not exists(select 1 from public.medien_objekte where pfad='${u2}')`) +
+      `perform public.medien_loeschauftraege_erledigt(array['${u2}'],array[(select fassung from public.medien_loeschauftraege where pfad='${u2}')]);` +
+      check('… auch nachdem der Aufräumlauf quittiert hat', `not ${auftrag(u2)} and not ${fertig(u2)}`));
     // Unsichtbarer Beitrag (geplant): Der alte Meldeweg darf seine Bilder nicht festhalten.
     s += admin(`update public.posts set publish_at=now()+interval '1 day' where id='${EINZEL}';`);
     s += als(B, `insert into public.reports(reported_by,target_type,target_id,reason) values('${B}','post','${EINZEL}','[hass] blind');`);
-    s += admin(check('Unsichtbarer Beitrag: Meldung ja, Bilder nein', `(select not beleg ? 'medien_alle' from public.reports where target_id='${EINZEL}')`));
+    s += admin(check('Unsichtbarer Beitrag: Meldung ja, Bilder nein', `(select beleg->'medien_alle'='[]'::jsonb from public.reports where target_id='${EINZEL}')`));
     s += admin(`insert into public.medien_loeschauftraege(pfad,bunny) values('${u3}',true);` + objekt(u3) +
       check('Ein echter Löschauftrag bleibt beim Einfügen stehen', auftrag(u3)) + `delete from public.medien_loeschauftraege where pfad='${u3}';`);
   }
@@ -97,6 +101,7 @@ function sql() {
   s += dienst(`select string_agg(h.pfad,',') into t from public.medien_loeschauftraege_holen(200) h;` +
     check('Konto weg: herausgenommene Bilder bleiben als Beleg', `t not like '%${k2}%' and t not like '%${k3}%'`) +
     check('… das nie gemeldete Bild geht', `t like '%${frei}%'`) +
+    (vorher ? '' : check('… und ein erst nach der Meldung eingefügtes, auch das des unsichtbaren Beitrags', `t like '%${k4}%' and t like '%${e1}%'`)) +
     check('Bilder des alten Wegs bleiben', `t not like '%${a1}%' and t not like '%${a2}%'`));
   s += als(M, check('Moderation sieht das Bild auch nach der Kontolöschung', `public.gemeldetes_medium('${k2}') and public.bunny_medium_anbieter('${k2}')='bunny'`));
   s += admin(`update public.reports set status='entschieden' where target_id='${KARUSSELL}';${wieder}`);
