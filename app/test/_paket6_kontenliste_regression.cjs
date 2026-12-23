@@ -19,7 +19,7 @@ let ok=0,fehl=0;
    const konten=load('app/lib/kontenspeicher.ts',{'./sitzungsspeicher':{sitzungsspeicher:session},'../constants/supabase':{SUPABASE_CONFIG:{}}});
    assert.ok(Array.isArray(await konten.gespeicherteKonten()),'normaler UI-Aufruf bleibt fehlertolerant');
    const secure={getItemAsync:async k=>store[k]??null,setItemAsync:async(k,v)=>{store[k]=v},deleteItemAsync:async k=>{delete store[k]}};
-   const K=load('app/lib/krypto.ts',{'expo-secure-store':secure,'expo-crypto':{getRandomBytes:n=>crypto.randomBytes(n),randomUUID:()=>crypto.randomUUID()},'./kontenspeicher':konten});
+   const K=load('app/lib/krypto.ts',{'./kryptofach':load('app/lib/kryptofach.ts',{'expo-secure-store':secure}),'expo-crypto':{getRandomBytes:n=>crypto.randomBytes(n),randomUUID:()=>crypto.randomUUID()},'./kontenspeicher':konten});
    assert.equal(Boolean(await K.meinSchluessel(client(alt),'a')),false,'defekte Liste muss Migration stoppen');
    assert.equal(store['allmedia.krypto.geheim.bekannt'],alt.geheim,'vorhandene Kontokopie erhalten');
    assert.equal(store['allmedia.krypto.geraet.bekannt'],'alt-device','vorhandene Gerätekennung erhalten');
