@@ -38,10 +38,24 @@ Die Spalte „gilt" nennt die Datei, die zuletzt läuft und damit gewinnt.
 
 | Objekt | definiert in (Reihenfolge) | gilt |
 |---|---|---|
+| Funktion public.einwilligung_entscheiden() | SUPABASE_SCHEMA_52_geburtsdatum.sql → SUPABASE_SCHEMA_106_einwilligung_fassung.sql → SUPABASE_SCHEMA_178_alter_pruefen.sql | **SUPABASE_SCHEMA_178_alter_pruefen.sql** (G15-2 Altersprüfung; ältere Datei neu eingespielt → 178 nachziehen) |
+| Funktion public.eltern_anfragen() | SUPABASE_SCHEMA_52_geburtsdatum.sql → SUPABASE_SCHEMA_58_eltern_per_nummer.sql → SUPABASE_SCHEMA_178_alter_pruefen.sql | **SUPABASE_SCHEMA_178_alter_pruefen.sql** (G15-2 Altersprüfung; ältere Datei neu eingespielt → 178 nachziehen) |
+| Funktion public.eltern_geeignet() | SUPABASE_SCHEMA_52_geburtsdatum.sql → SUPABASE_SCHEMA_178_alter_pruefen.sql | **SUPABASE_SCHEMA_178_alter_pruefen.sql** (G15-2 Altersprüfung; ältere Datei neu eingespielt → 178 nachziehen) |
+| Funktion public.geburtsdatum_nachtragen() | SUPABASE_SCHEMA_52_geburtsdatum.sql → SUPABASE_SCHEMA_58_eltern_per_nummer.sql → SUPABASE_SCHEMA_178_alter_pruefen.sql | **SUPABASE_SCHEMA_178_alter_pruefen.sql** (G15-2 Altersprüfung; ältere Datei neu eingespielt → 178 nachziehen) |
+| Funktion public.konto_stand() | SUPABASE_SCHEMA_52_geburtsdatum.sql → SUPABASE_SCHEMA_178_alter_pruefen.sql | **SUPABASE_SCHEMA_178_alter_pruefen.sql** (G15-2 Altersprüfung; ältere Datei neu eingespielt → 178 nachziehen) |
+| Funktion public.mein_kontostand() | SUPABASE_SCHEMA_52_geburtsdatum.sql → SUPABASE_SCHEMA_178_alter_pruefen.sql | **SUPABASE_SCHEMA_178_alter_pruefen.sql** (G15-2 Altersprüfung; ältere Datei neu eingespielt → 178 nachziehen) |
+| Funktion public.bildschirmzeit_eltern_von() | SUPABASE_SCHEMA_83_bildschirmzeit.sql → SUPABASE_SCHEMA_178_alter_pruefen.sql | **SUPABASE_SCHEMA_178_alter_pruefen.sql** (G15-2 Altersprüfung; ältere Datei neu eingespielt → 178 nachziehen) |
+| Funktion public.ist_minderjaehrig() | SUPABASE_SCHEMA_85_personen_vorschlaege.sql → SUPABASE_SCHEMA_178_alter_pruefen.sql | **SUPABASE_SCHEMA_178_alter_pruefen.sql** (G15-2 Altersprüfung; ältere Datei neu eingespielt → 178 nachziehen) |
+| Funktion public.inhalt_melden() | SUPABASE_SCHEMA_102_melden_moderation.sql → SUPABASE_SCHEMA_172_gesicht_melden.sql → SUPABASE_SCHEMA_178_alter_pruefen.sql | **SUPABASE_SCHEMA_178_alter_pruefen.sql** (G15-2 Altersprüfung; ältere Datei neu eingespielt → 178 nachziehen) |
+| Funktion public.ist_moderator() | SUPABASE_SCHEMA_102_melden_moderation.sql → SUPABASE_SCHEMA_178_alter_pruefen.sql | **SUPABASE_SCHEMA_178_alter_pruefen.sql** (G15-2 Altersprüfung; ältere Datei neu eingespielt → 178 nachziehen) |
+| Funktion public.massnahme_text() | SUPABASE_SCHEMA_102_melden_moderation.sql → SUPABASE_SCHEMA_178_alter_pruefen.sql | **SUPABASE_SCHEMA_178_alter_pruefen.sql** (G15-2 Altersprüfung; ältere Datei neu eingespielt → 178 nachziehen) |
+| Funktion public.massnahme_text_meldend() | SUPABASE_SCHEMA_102_melden_moderation.sql → SUPABASE_SCHEMA_178_alter_pruefen.sql | **SUPABASE_SCHEMA_178_alter_pruefen.sql** (G15-2 Altersprüfung; ältere Datei neu eingespielt → 178 nachziehen) |
+| Funktion public.meldung_entscheiden() | SUPABASE_SCHEMA_102_melden_moderation.sql → SUPABASE_SCHEMA_178_alter_pruefen.sql | **SUPABASE_SCHEMA_178_alter_pruefen.sql** (G15-2 Altersprüfung; ältere Datei neu eingespielt → 178 nachziehen) |
+| Funktion public.meldung_vorbelegen() | SUPABASE_SCHEMA_102_melden_moderation.sql → SUPABASE_SCHEMA_172_gesicht_melden.sql → SUPABASE_SCHEMA_178_alter_pruefen.sql | **SUPABASE_SCHEMA_178_alter_pruefen.sql** (G15-2 Altersprüfung; ältere Datei neu eingespielt → 178 nachziehen) |
+| Funktion intern.datenauskunft() | SUPABASE_SCHEMA_167_datenexport.sql → SUPABASE_SCHEMA_178_alter_pruefen.sql | **SUPABASE_SCHEMA_178_alter_pruefen.sql** (G15-2 Altersprüfung; ältere Datei neu eingespielt → 178 nachziehen) |
+| Constraint reports_kategorie_check | SUPABASE_SCHEMA_102_melden_moderation.sql → SUPABASE_SCHEMA_172_gesicht_melden.sql → SUPABASE_SCHEMA_178_alter_pruefen.sql | **SUPABASE_SCHEMA_178_alter_pruefen.sql** (G15-2 Altersprüfung; ältere Datei neu eingespielt → 178 nachziehen) |
+| Constraint reports_massnahme_check | SUPABASE_SCHEMA_102_melden_moderation.sql → SUPABASE_SCHEMA_178_alter_pruefen.sql | **SUPABASE_SCHEMA_178_alter_pruefen.sql** (G15-2 Altersprüfung; ältere Datei neu eingespielt → 178 nachziehen) |
 | Funktion public.medium_sichtbar() | SUPABASE_SCHEMA_95_sicherheit.sql → SUPABASE_SCHEMA_128_private_kontaktbilder.sql → SUPABASE_SCHEMA_133_karussell.sql | **SUPABASE_SCHEMA_133_karussell.sql** (Fassung 128 + Medienliste `posts.medien`; 128 neu eingespielt → 133 nachziehen) |
-| Funktion public.inhalt_melden() | SUPABASE_SCHEMA_102_melden_moderation.sql → SUPABASE_SCHEMA_172_gesicht_melden.sql | **SUPABASE_SCHEMA_172_gesicht_melden.sql** (Kategorie `eigenes_gesicht`; 102 neu eingespielt → 172 nachziehen) |
-| Funktion public.meldung_vorbelegen() | SUPABASE_SCHEMA_102_melden_moderation.sql → SUPABASE_SCHEMA_172_gesicht_melden.sql | **SUPABASE_SCHEMA_172_gesicht_melden.sql** (Kategorie `eigenes_gesicht`) |
-| Constraint reports_kategorie_check | SUPABASE_SCHEMA_102_melden_moderation.sql → SUPABASE_SCHEMA_172_gesicht_melden.sql | **SUPABASE_SCHEMA_172_gesicht_melden.sql** |
 | Funktion public.bunny_objekt_vorgaben() | SUPABASE_SCHEMA_115_bunny_medienvertrag.sql → SUPABASE_SCHEMA_116_bunny_altmedien.sql | **SUPABASE_SCHEMA_116_bunny_altmedien.sql** |
 | Funktion public.bunny_ursprung_frei() | SUPABASE_SCHEMA_115_bunny_medienvertrag.sql → SUPABASE_SCHEMA_116_bunny_altmedien.sql | **SUPABASE_SCHEMA_116_bunny_altmedien.sql** |
 | Funktion public.bunny_umzug_loeschmarke() | SUPABASE_SCHEMA_116_bunny_altmedien.sql → SUPABASE_SCHEMA_177_konto_loeschen_medien.sql | **SUPABASE_SCHEMA_177_konto_loeschen_medien.sql** (Marke gelöschter Konten darf weg; 116 neu eingespielt → 177 nachziehen) |
@@ -66,8 +80,6 @@ Die Spalte „gilt" nennt die Datei, die zuletzt läuft und damit gewinnt.
 | Funktion public.spendencode_aus_entsperrcode() | SUPABASE_SCHEMA_141_sicherheit_e16_4.sql → SUPABASE_SCHEMA_145_kopplung_atomar.sql | **SUPABASE_SCHEMA_145_kopplung_atomar.sql**, live zusätzlich mit der Kontosperre, die SUPABASE_SCHEMA_146_koppeln_atomar.sql per Ersetzung einfügt — 145 neu einspielen nimmt sie weg, danach 146 erneut |
 | Funktion public.entsperrcode_setzen() | SUPABASE_SCHEMA_83_bildschirmzeit.sql → SUPABASE_SCHEMA_96_entsperrcode_frei.sql | **SUPABASE_SCHEMA_96_entsperrcode_frei.sql** (live seit 17.10.; 87 hat sie nicht neu angelegt) |
 | Funktion public.alter_bei_anmeldung() | SUPABASE_SCHEMA_52_geburtsdatum.sql → SUPABASE_SCHEMA_58_eltern_per_nummer.sql | **SUPABASE_SCHEMA_58_eltern_per_nummer.sql** |
-| Funktion public.eltern_anfragen() | SUPABASE_SCHEMA_52_geburtsdatum.sql → SUPABASE_SCHEMA_58_eltern_per_nummer.sql | **SUPABASE_SCHEMA_58_eltern_per_nummer.sql** |
-| Funktion public.geburtsdatum_nachtragen() | SUPABASE_SCHEMA_52_geburtsdatum.sql → SUPABASE_SCHEMA_58_eltern_per_nummer.sql | **SUPABASE_SCHEMA_58_eltern_per_nummer.sql** |
 | Funktion public.einwilligungen_offen() | SUPABASE_SCHEMA_52_geburtsdatum.sql → SUPABASE_SCHEMA_58_eltern_per_nummer.sql | **SUPABASE_SCHEMA_58_eltern_per_nummer.sql** |
 | Funktion public.benachrichtige() | SUPABASE_SCHEMA_2.sql → SUPABASE_SCHEMA_23_audit.sql → SUPABASE_SCHEMA_78_stumm_mitteilungen.sql | **SUPABASE_SCHEMA_78_stumm_mitteilungen.sql** |
 | Funktion public.mitteilung_anlegen() | SUPABASE_SCHEMA_44_mitteilungen.sql → SUPABASE_SCHEMA_78_stumm_mitteilungen.sql | **SUPABASE_SCHEMA_78_stumm_mitteilungen.sql** |
@@ -340,7 +352,6 @@ Die offenen Entwürfe 88–100 berühren beide Funktionen nicht (geprüft 22.10.
 - Probe `app/test/_probe106.js` **55/55** verworfen, keine Spuren (02.11.2026, nach F12; vorher 44/44 nach F6, 39/39).
 - **Codex-Fund F12 (02.11.2026):** `einwilligung_entscheiden(uuid, boolean, jsonb)` ersetzt die Fassung aus 52 (alte Signatur `(uuid, boolean)` wird gelöscht). Zustimmen nur mit Version und Prüfsumme jedes geltenden Texts, den das Elternblatt zeigt; Beleg in derselben Transaktion. Der Auslöser `eltern_einwilligung_vermerken` ist gelöscht — Freigabe von Hand erzeugt keinen Beleg mehr. Clients (`gemeinsam/einwilligung.js` → `elternEntscheiden`) fallen ohne 106 auf die Fassung aus 52 zurück.
 
-| Funktion public.einwilligung_entscheiden() | SUPABASE_SCHEMA_52_geburtsdatum.sql → SUPABASE_SCHEMA_106_einwilligung_fassung.sql |
 
 **Gesamtreihenfolge der offenen Entwürfe:** 88 → 89 → 90 → 91 → 92 → 93 → 94 → 97 → 98 → 99 → 100 → 102 → 103 → 106.
 
@@ -881,3 +892,9 @@ Nach Schema 162 anwenden. Fügt die Ablaufzeit nur für neu versendete Nachricht
 ## Nachtrag 23.12.2026: Schema 177 (Konto löschen mit Bunny-Medien)
 
 - `SUPABASE_SCHEMA_177_konto_loeschen_medien.sql` — neue Tabelle `medien_loeschauftraege` (kein Client- und kein direktes Dienstrecht, `nur_freigegebene`), Spalte `medien_objekte.konto_geloescht_am`, CHECK `medien_objekte_owner_altbestand_check` um die Löschmarke erweitert, `intern.medien_zum_loeschen_vormerken()`, RPCs `medien_loeschauftraege_holen(int)`, `medien_loeschauftraege_erledigt(text[],int[])`, `medien_verwaiste_vormerken()`, `medien_loeschauftrag_nachtragen(text)` (nur `service_role`), Speicherregel `beleg_loeschsperre` mit `intern.medium_ist_beleg()`. Ersetzt `konto_loeschen`, `konto_loeschen_ausfuehren` (103) und `bunny_umzug_loeschmarke` (116). Nach 175. **Vor App und Server ausliefern**, alte Clients laufen weiter. Probe `app/test/_probe177.js`.
+
+## Nachtrag 23.12.2026: Schema 178 und 179 (G15-2 Kinderdatenschutz)
+
+- `SUPABASE_SCHEMA_178_alter_pruefen.sql` — maßgeblich ist nur noch `konto_alter`; Altspalten in `profiles` fest (Auslöser `altersspalten_fest`), `guardian_status` nicht mehr lesbar; Meldegrund `zu_jung`, Maßnahme `alter_pruefen`, neue Tabelle `alter_pruefungen` (`nur_freigegebene`), RPCs `alter_pruefung_aeussern`, `alter_pruefung_datum`, `alter_pruefungen_liste`, `alter_pruefung_entscheiden`; Eltern brauchen für neue Zustimmungen ein Geburtsdatum ab 18. Ersetzt Funktionen aus 52, 58, 83, 85, 102, 106, 167, 172 (siehe Doppelungen). Nach 177, **vor App und Server ausliefern**. Probe `app/test/_probe178.js`.
+- `SUPABASE_SCHEMA_179_datenschutz_fassung_6.sql` — nur eine neue Zeile in `rechtstext_fassungen` (`datenschutz`, Fassung 6) und Kenntnisnahme für Prüfkonten. Zusammen mit dem neuen Text ausliefern, nach 178.
+- Nummer 180 ist für den Entwurf A4 reserviert (`pruefstand/g15-2/entwurf/`): sperrt Altkonten ohne Geburtsdatum bis zur Eingabe. **Nur nach Henriks Ja.**

@@ -407,14 +407,6 @@ const pruefe = (name, wahr, zusatz = '') => {
     return Array.isArray(zeilen) && zeilen.some((z) => z.target_id === K_BOB);
   })());
 
-  // Volljährig — ein Datum, das nicht mitwandert.
-  const alter = await app('altersangabe', '1990-01-01');
-  pruefe(
-    'Eine Altersangabe wird angenommen und gerechnet',
-    alter.ok && alter.wert?.alter >= 18 && alter.wert?.brauchtFreigabe === false,
-    alter.ok ? `Alter ${alter.wert?.alter}` : alter.fehler
-  );
-
   const filterTreffer = await app('wortfilter', 'Du bist ein Idiot');
   pruefe(
     'Der Wortfilter greift bei einem gelisteten Wort',

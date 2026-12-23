@@ -64,20 +64,27 @@ pruefe('Maßnahmen = reports_massnahme_check', JSON.stringify(Meldung.MASSNAHMEN
 pruefe('jede Kategorie: Name, Erklärung, Grundlage gesetz|regeln', Meldung.KATEGORIEN.every((k) => k.name && k.erklaerung && ['gesetz', 'regeln'].includes(k.grundlage)));
 pruefe('jede Kategorie hat eine Vorlage für Moderatoren', Meldung.KATEGORIEN.every((k) => Meldung.VORLAGEN[k.key]));
 // G15-6: „Mein Gesicht ohne Erlaubnis“ — in beiden SQL-Listen (172) und nur bei Bildern/Videos im Blatt.
-const s172 = spaeter.find((t) => /Schema 172/.test(t)) || '';
+// Gültig ist Schema 178 (G15-2 A12, ergänzt zu_jung), es ersetzt beide Funktionen aus 172.
+const s172 = spaeter.filter((t) => /FUNCTION public\.inhalt_melden\(/i.test(t)).pop() || '';
 const listeIn = (block) => (block ? [...block.matchAll(/'([a-z_]+)'/g)].map((x) => x[1]) : []);
 const imListe = listeIn((s172.match(/p_kategorie not in \(([\s\S]*?)\) then/) || [])[1]);
-const vbListe = listeIn((s172.match(/k in \(([\s\S]*?)\) then k/) || [])[1]);
+const vbListe = listeIn((s172.match(/case when k in \(([\s\S]*?)\) then k/) || [])[1]);
 pruefe('172: inhalt_melden nimmt genau die Kategorien an', s172.length > 0 && JSON.stringify([...imListe].sort()) === JSON.stringify([...Meldung.KATEGORIE_KEYS].sort()), imListe.join(','));
-pruefe('172 R3: meldung_vorbelegen kennt alle Kategorien außer eigenes_gesicht und lehnt diese ab', s172.length > 0 && JSON.stringify([...vbListe].sort()) === JSON.stringify(Meldung.KATEGORIE_KEYS.filter((k) => k !== 'eigenes_gesicht').sort()) && /if k = 'eigenes_gesicht' then\s+raise exception/.test(s172), vbListe.join(','));
+pruefe('172 R3: meldung_vorbelegen kennt alle Kategorien außer eigenes_gesicht und lehnt diese ab', s172.length > 0 && JSON.stringify([...vbListe].sort()) === JSON.stringify(Meldung.KATEGORIE_KEYS.filter((k) => !['eigenes_gesicht', 'zu_jung'].includes(k)).sort()) && /if k in \('eigenes_gesicht', 'zu_jung'\) then\s+raise exception/.test(s172), vbListe.join(','));
 const gesicht = Meldung.kategorie('eigenes_gesicht');
 pruefe('G15-6: Kategorie eigenes_gesicht mit Name, Deepfake in der Erklärung, Grundlage Gesetz', !!gesicht && /Gesicht/.test(gesicht.name) && /Deepfake/.test(gesicht.erklaerung) && gesicht.grundlage === 'gesetz');
 const zeigt = (art) => Meldung.kategorienFuer(art).some((k) => k.key === 'eigenes_gesicht');
 pruefe('G15-6: im Blatt bei Beitrag, Story, Nachricht, Community-Nachricht', ['post', 'story', 'message', 'kanal_nachricht'].every(zeigt));
 pruefe('G15-6: nicht bei Kommentar, Profil, Community, Problem', !['comment', 'user', 'community', 'problem'].some(zeigt));
-pruefe('G15-6 R1/B4: Nachricht ohne Bild/Video → kein Gesicht-Grund, mit → da', !Meldung.kategorienFuer('message', false).some((k) => k.key === 'eigenes_gesicht') && Meldung.kategorienFuer('message', true).some((k) => k.key === 'eigenes_gesicht') && Meldung.kategorienFuer('kanal_nachricht', false).length === Meldung.KATEGORIEN.length - 1);
+pruefe('G15-6 R1/B4: Nachricht ohne Bild/Video → kein Gesicht-Grund, mit → da', !Meldung.kategorienFuer('message', false).some((k) => k.key === 'eigenes_gesicht') && Meldung.kategorienFuer('message', true).some((k) => k.key === 'eigenes_gesicht') && Meldung.kategorienFuer('kanal_nachricht', false).length === Meldung.KATEGORIEN.length - 2);
 pruefe('G15-6 R1/B3: Vorlage bei „keine“ stellt keinen Verstoß fest, bei Entfernen schon', Meldung.vorlageFuer('eigenes_gesicht', 'keine').includes('bleibt') && !Meldung.vorlageFuer('eigenes_gesicht', 'keine').startsWith('Der Inhalt zeigt') && Meldung.vorlageFuer('eigenes_gesicht', 'entfernen').startsWith('Der Inhalt zeigt') && Meldung.vorlageFuer('eigenes_gesicht', 'warnen').startsWith('Der Inhalt zeigt'));
-pruefe('G15-6: alle übrigen Kategorien bleiben überall', ['comment', 'post', 'user'].every((a) => Meldung.kategorienFuer(a).length >= Meldung.KATEGORIEN.length - 1));
+pruefe('G15-6: alle übrigen Kategorien bleiben überall', ['comment', 'post', 'user'].every((a) => Meldung.kategorienFuer(a).length >= Meldung.KATEGORIEN.length - 2));
+const jung = (art) => Meldung.kategorienFuer(art).some((k) => k.key === 'zu_jung');
+pruefe('G15-2 A12: „Zu jung“ nur beim Profil', jung('user') && !['post', 'story', 'comment', 'message', 'kanal_nachricht', 'community', 'problem'].some(jung));
+pruefe('G15-2 A12: „Zu jung“ bei einem Beitrag → kategorie', Meldung.pruefen({ art: 'post', ziel: 'x', kategorie: 'zu_jung', begruendung: 'Die Person ist erst elf Jahre alt.', gutglaeubig: true }) === 'kategorie');
+const ap = { art: 'user', kategorie: 'zu_jung', massnahme: 'alter_pruefen', grundlage: 'regeln', begruendung: 'Es gibt Hinweise auf ein falsches Alter.', zielProfil: 'u1' };
+pruefe('G15-2 A12: Alter prüfen braucht Konto, keine Klausel, nur beim Profil', Meldung.entscheidungPruefen(ap) === null && Meldung.entscheidungPruefen({ ...ap, zielProfil: null }) === 'kein_konto' && Meldung.massnahmenFuer('user').some((m) => m.key === 'alter_pruefen') && !Meldung.massnahmenFuer('post').some((m) => m.key === 'alter_pruefen'));
+pruefe('G15-2 A12: Begründung ohne Klausel, kein Verstoß behauptet', Meldung.begruendungMitGrundlage({ ...ap, grundlage: 'regeln', klausel: 2 }) === ap.begruendung && !/Verstoß/.test(Meldung.massnahmeText ? Meldung.massnahmeText('alter_pruefen') : ''));
 pruefe('G15-6: Eingabe mit eigenes_gesicht geht durch', Meldung.pruefen({ art: 'post', ziel: 'x', kategorie: 'eigenes_gesicht', begruendung: 'Das bin ich, ohne Erlaubnis.', gutglaeubig: true }) === null);
 pruefe('G15-6: Klausel 9 „Rechte anderer“, Vorschlag § 22 KUG', Meldung.klauselFuer('eigenes_gesicht')?.nr === 9 && Meldung.NORM_VORSCHLAG.eigenes_gesicht === '§ 22 KUG');
 pruefe('G15-6: alter Weg trägt den Schlüssel vorne', Meldung.alterGrund({ art: 'story', kategorie: 'eigenes_gesicht', begruendung: 'Mein Gesicht' }).startsWith('[eigenes_gesicht]'));

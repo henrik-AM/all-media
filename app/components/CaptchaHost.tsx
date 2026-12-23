@@ -89,7 +89,7 @@ function Pruefung({ offen }: { offen: Offen }) {
     // Android-Bridge liefern die volle Seitenadresse; die moderne Android-Bridge
     // (WebMessageListener, react-native-webview 14) nur die Herkunft ohne Pfad.
     // Darum: genau die eigene Herkunft oder deren /captcha-Seite — nie ein
-    // Präfix wie „https://all-media.app.evil…“. Andere eigene Seiten kann diese
+    // Präfix wie „https://all-media.app“ + „.evil…“. Andere eigene Seiten kann diese
     // Ansicht nicht laden (onShouldStartLoadWithRequest unten).
     if (!nachrichtVonCaptchaSeite(String(e.nativeEvent.url || ''), herkunft)) return;
     let n: { art?: string; token?: string; grund?: string } = {};

@@ -1,5 +1,5 @@
 -- =====================================================================
--- SUPABASE_SCHEMA_NNN_alter_pruefen.sql — 23.12.2026
+-- SUPABASE_SCHEMA_178_alter_pruefen.sql — 23.12.2026
 --
 -- Kasten G15-2 (Kinderdatenschutz), Abhilfen ohne offene Entscheidung:
 --   A5.2  Wer für ein Kind NEU zustimmt, muss ein hinterlegtes Geburtsdatum ab
@@ -16,7 +16,7 @@
 -- Ausgangspunkt jeder ersetzten Funktion ist die geltende Fassung (52, 58,
 -- 85, 102, 106, 172). VOR der App einspielen: die alte App kommt damit aus,
 -- nur ihr Formular „Alter und Erziehungsberechtigte/r“ meldet dann einen Fehler.
--- Probe: app/test/_probeNNN.js
+-- Probe: app/test/_probe178.js
 -- =====================================================================
 
 -- ---------------------------------------------------------------------

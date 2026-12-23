@@ -1,14 +1,14 @@
 /**
- * Probe Schema 179 (Altkonten nach dem Geburtsdatum fragen, G15-2 A4) in einer verworfenen Transaktion.
+ * Probe Schema 180 (Altkonten nach dem Geburtsdatum fragen, G15-2 A4) in einer verworfenen Transaktion.
  *
- *   SUPABASE_TOKEN=… node test/_probe179.js
- *   PROBE_SQL=/pfad.sql node test/_probe179.js
+ *   SUPABASE_TOKEN=… node test/_probe180.js
+ *   PROBE_SQL=/pfad.sql node test/_probe180.js
  */
 const fs = require('node:fs');
 const path = require('node:path');
 
 const root = path.resolve(__dirname, '../..');
-const PRAEFIX = 'cf179179-0000-4000-8000-';
+const PRAEFIX = 'cf180180-0000-4000-8000-';
 const id = (n) => PRAEFIX + String(n).padStart(12, '0');
 const A = id(1), N = id(2), B = id(3);
 const checks = [];
@@ -22,12 +22,12 @@ const als = (u, s) =>
   `reset role;select set_config('request.jwt.claims','{"sub":"${u}","role":"authenticated"}',true),set_config('request.jwt.claim.sub','${u}',true);set local role authenticated;do $probe$ declare n bigint;t text;begin ${s} end $probe$;reset role;select set_config('request.jwt.claims','{}',true),set_config('request.jwt.claim.sub','',true);`;
 const admin = (s) => `reset role;do $probe$ declare n bigint;t text;begin ${s} end $probe$;`;
 const konto = (u, n, tel, datum = '1990-01-01', status = 'frei') =>
-  `insert into auth.users(id,email,raw_user_meta_data) values('${u}','probe179-${n}@example.invalid','{"name":"Probe ${n}","handle":"@p179${n}","phone":"${tel}","geburtsdatum":"1990-01-01","land":"DE"}');` +
-  `insert into public.profiles(id,name,handle,phone) values('${u}','Probe ${n}','@p179${n}','${tel}') on conflict (id) do update set phone=excluded.phone;` +
+  `insert into auth.users(id,email,raw_user_meta_data) values('${u}','probe180-${n}@example.invalid','{"name":"Probe ${n}","handle":"@p180${n}","phone":"${tel}","geburtsdatum":"1990-01-01","land":"DE"}');` +
+  `insert into public.profiles(id,name,handle,phone) values('${u}','Probe ${n}','@p180${n}','${tel}') on conflict (id) do update set phone=excluded.phone;` +
   `update public.konto_alter set status='${status}',geburtsdatum=${datum ? `'${datum}'` : 'null'},land='DE',mindestalter=16 where user_id='${u}';`;
 const datei = (n) => {
   const f = fs.readdirSync(root).find((p) => p.startsWith(`SUPABASE_SCHEMA_${n}_`));
-  return fs.readFileSync(process.env['SCHEMA_' + n] || path.join(root, f), 'utf8').replace(/^(begin|commit);$/gm, '');
+  return fs.readFileSync(process.env['SCHEMA_' + n] || (n === 180 ? path.join(root, 'pruefstand/g15-2/entwurf/SCHEMA_180_altkonten_geburtsdatum.sql') : path.join(root, f)), 'utf8').replace(/^(begin|commit);$/gm, '');
 };
 const JAHRE = (n) => `(current_date - interval '${n} years')::date`;
 
@@ -35,9 +35,9 @@ function sql() {
   let s = `begin;set local statement_timeout='90s';set local lock_timeout='5s';select set_config('probe.erg','',true);` +
     `create function pg_temp.pruefe(n text,b boolean) returns void language plpgsql as $$begin if b is not true then raise exception 'PRUEFFEHLER:%',n;end if;perform set_config('probe.erg',current_setting('probe.erg',true)||n||'|',true);end $$;\n`;
   s += datei(178) + '\n';
-  s += 'reset role;' + konto(A, 'a', '+4915555179001') + konto(N, 'n', '+4915555179002') + konto(B, 'b', '+4915555179003');
+  s += 'reset role;' + konto(A, 'a', '+4915555180001') + konto(N, 'n', '+4915555180002') + konto(B, 'b', '+4915555180003');
   s += `delete from public.konto_alter where user_id in ('${A}','${N}');` + admin(check('Vorher: Altkonto ohne Zeile ist frei', `public.konto_stand('${A}')='frei'`));
-  s += datei(179) + '\n' + datei(179) + '\n';
+  s += datei(180) + '\n' + datei(180) + '\n';
   s += admin(check('Altkonto bekommt eine Zeile und ruht', `(select status from public.konto_alter where user_id='${A}')='ohne_datum' and public.konto_stand('${A}')='ohne_datum'`) +
     check('Kein Konto ohne Zeile übrig', `not exists(select 1 from public.profiles p join auth.users u on u.id=p.id where not exists(select 1 from public.konto_alter k where k.user_id=p.id))`) +
     check('Prüfkonten bleiben frei', `not exists(select 1 from public.profiles p join public.konto_alter k on k.user_id=p.id where public.ist_testkonto(p.id) and k.geburtsdatum is null and k.created_at=now())`) +
@@ -47,7 +47,7 @@ function sql() {
     check('Datum eintragen öffnet das Konto', `public.geburtsdatum_nachtragen('1980-02-03')->>'stand'='frei'`) + check('danach geht alles wieder', `exists(select 1 from public.profiles where id='${B}')`));
   s += als(N, check('Altkonto unter der Grenze wartet auf die Eltern', `public.geburtsdatum_nachtragen(${JAHRE(14)})->>'stand'='wartet'`));
 
-  s += `reset role;do $$begin raise exception 'PROBE179_ROLLBACK:%',current_setting('probe.erg',true);end $$;rollback;`;
+  s += `reset role;do $$begin raise exception 'PROBE180_ROLLBACK:%',current_setting('probe.erg',true);end $$;rollback;`;
   return s;
 }
 
@@ -69,7 +69,7 @@ async function main() {
     return r.json();
   };
   const ergebnis = JSON.stringify(await query(text));
-  const treffer = ergebnis.match(/PROBE179_ROLLBACK:([^"\\]*)/);
+  const treffer = ergebnis.match(/PROBE180_ROLLBACK:([^"\\]*)/);
   const ok = new Set(treffer?.[1].split('|') || []);
   for (const c of checks) console.log(`${ok.has(c) ? 'OK  ' : 'FEHL'} ${c}`);
   if (!treffer) console.error(ergebnis.slice(0, 2000));

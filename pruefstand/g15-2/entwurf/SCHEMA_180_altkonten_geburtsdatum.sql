@@ -1,5 +1,5 @@
 -- =====================================================================
--- SUPABASE_SCHEMA_MMM_altkonten_geburtsdatum.sql — 23.12.2026
+-- SUPABASE_SCHEMA_180_altkonten_geburtsdatum.sql — 23.12.2026
 --
 -- Kasten G15-2, A4: Konten von vor Schema 52 haben nie ein Geburtsdatum
 -- angegeben und galten als frei. Sie werden einmal gefragt (Sperrbildschirm
@@ -7,8 +7,8 @@
 --
 -- ⚠️ WIRKT SOFORT AUF ECHTE KONTEN (23.12.2026: 14 von 21 ohne Datum). Bis zur
 -- Eingabe sehen sie nichts und sind für andere nicht auffindbar.
--- NUR NACH HENRIKS AUSDRÜCKLICHEM JA. Nach NNN und nach der App einspielen.
--- Prüfkonten haben seit NNN ein Datum. Probe: app/test/_probeMMM.js
+-- NUR NACH HENRIKS AUSDRÜCKLICHEM JA. Nach 178 und nach der App einspielen.
+-- Prüfkonten haben seit 178 ein Datum. Probe: app/test/_probe180.js
 -- =====================================================================
 insert into public.konto_alter (user_id, land, mindestalter, status)
 select p.id, g.land, g.mindestalter, 'ohne_datum'

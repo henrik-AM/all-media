@@ -386,11 +386,11 @@ async function main() {
     // Probe 171 geprüft); A sieht den Hinweis statt Entfernen.
     // R1/5: B wird LOKAL Moderator und setzt das Label über die Oberfläche.
     // R2/6: Ausgangszustand merken und genau ihn wiederherstellen.
-    globalThis.__vorher = sqlWert(`select (exists(select 1 from public.moderatoren where user_id='${k.partnerId}'))::text||'|'||coalesce((select geburtsdatum::text from public.profiles where id='${k.partnerId}'),'')`);
+    globalThis.__vorher = sqlWert(`select (exists(select 1 from public.moderatoren where user_id='${k.partnerId}'))::text||'|'||coalesce((select geburtsdatum::text from public.konto_alter where user_id='${k.partnerId}'),'')`);
     sql(`insert into public.moderatoren(user_id) values('${k.partnerId}') on conflict do nothing;` +
 
       // ist_moderator() verlangt ein bekanntes Alter ab 18; lokal ist keins hinterlegt.
-      `update public.profiles set geburtsdatum='1990-01-01' where id='${k.partnerId}' and geburtsdatum is null;`);
+      `insert into public.konto_alter(user_id,geburtsdatum,land,mindestalter,status) values('${k.partnerId}','1990-01-01','DE',16,'frei') on conflict (user_id) do update set geburtsdatum=coalesce(public.konto_alter.geburtsdatum,excluded.geburtsdatum);`);
     globalThis.__modAn = true;
     await pruefe('5.1 B ist (lokal) Moderator', async () => assert.equal((await B.rpc('ist_moderator')).data, true));
     await sql(`update public.posts set ki_generiert=false, ki_von=null where id='${zweiter}'`);
@@ -520,7 +520,7 @@ async function main() {
     if (globalThis.__modAn && globalThis.__vorher) {
       const [warMod, geb] = globalThis.__vorher.split('|');
       if (warMod !== 'true') sql(`delete from public.moderatoren where user_id='${k.partnerId}'`);
-      if (!geb) sql(`update public.profiles set geburtsdatum=null where id='${k.partnerId}'`);
+      if (!geb) sql(`update public.konto_alter set geburtsdatum=null where user_id='${k.partnerId}'`);
     }
     if (angelegt.length) {
       const { execFileSync } = require('node:child_process');

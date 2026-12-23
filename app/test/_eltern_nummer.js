@@ -17,7 +17,7 @@ const { seiteAnmelden } = require('./_anmelden'); // captcha-feste Anmeldung (C8
  *      die Prüfung vorher auf.
  *   2. Die Warteseite des Kindes: dort fragt es mit der Nummer an.
  *   3. Das Zustimmungsblatt beim Elternteil: es zeigt die Nummer des Kindes.
- *   4. Die Einstellung „Alter und Erziehungsberechtigte/r" (/api/alter).
+ *   4. Das Geburtsdatum steht nach dem Anlegen fest (/api/alter, Schema 178).
  *
  * Das Kind entsteht per SQL wie in _minderjaehrig.js und wird am Ende
  * gelöscht. Elternteil ist das Prüfkonto, nicht @test — @test gehört dem
@@ -213,7 +213,7 @@ async function kontoKlick(page) {
     const [{ status }] = await frage(`select public.konto_stand(id) as status from auth.users where email = ${sql(KIND_MAIL)}`);
     pruefe('nach dem Zustimmen ist das Kind frei', status === 'frei', status);
 
-    console.log('\n4. Einstellungen, „Alter und Erziehungsberechtigte/r"');
+    console.log('\n4. Geburtsdatum steht fest (Schema 178)');
 
     // Derselbe Weg wie das Formular in den Einstellungen. Bis zum 26.09.2026
     // suchte er über den Benutzernamen und fand dabei nie jemanden.
@@ -222,7 +222,9 @@ async function kontoKlick(page) {
     const perName = await alter(pruefer.handle);
     pruefe('ein @-Name wird abgewiesen', !perName.ok && /nicht den Benutzernamen/.test(perName.error), perName.error);
     const perNummer = await alter(elternNational);
-    pruefe('die Nummer findet den Elternteil', perNummer.ok && perNummer.guardian === pruefer.id, perNummer.error || '');
+    pruefe('ein zweites Geburtsdatum wird abgewiesen', !perNummer.ok, perNummer.error || 'angenommen');
+    const [{ jahr }] = await frage(`select extract(year from geburtsdatum)::text as jahr from public.konto_alter a join auth.users u on u.id = a.user_id where u.email = ${sql(KIND_MAIL)}`);
+    pruefe('… und das erste bleibt', jahr !== '2014', jahr);
   } catch (e) {
     fehler++;
     console.log('  FEHL ' + e.message);

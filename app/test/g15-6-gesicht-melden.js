@@ -167,7 +167,7 @@ async function main() {
   // Ausgangszustand merken und am Ende wiederherstellen.
   const folgteVorher = sqlWert(`select count(*) from public.follows where follower_id='${b}' and followee_id='${a}'`) !== '0';
   const warMod = sqlWert(`select exists(select 1 from public.moderatoren where user_id='${m}')`) === 't';
-  const gebVorher = sqlWert(`select coalesce(geburtsdatum::text,'') from public.profiles where id='${m}'`);
+  const gebVorher = sqlWert(`select coalesce((select geburtsdatum::text from public.konto_alter where user_id='${m}'),'')`);
   try {
     // ---------- Ausgang: A veröffentlicht einen Beitrag mit Bild, dazu eine Story ----------
     const pa = await appSeite(browser, k.pruef, PRUEFKONTO_PASS, fehler);
@@ -330,7 +330,7 @@ async function main() {
 
     // ---------- 6.2 Moderation (Website) ----------
     sql(`insert into public.moderatoren(user_id) values('${m}') on conflict do nothing;` +
-      `update public.profiles set geburtsdatum='1990-01-01' where id='${m}' and geburtsdatum is null;`);
+      `insert into public.konto_alter(user_id,geburtsdatum,land,mindestalter,status) values('${m}','1990-01-01','DE',16,'frei') on conflict (user_id) do update set geburtsdatum=coalesce(public.konto_alter.geburtsdatum,excluded.geburtsdatum);`);
     const M = await db(k2.pruef, MOD_PASS);
     await pruefe('6.2 M ist (lokal) Moderator', async () => assert.equal((await M.rpc('ist_moderator')).data, true));
     const liste = (await M.rpc('meldungen_liste', { p_status: 'eingegangen' })).data || [];
@@ -400,7 +400,7 @@ async function main() {
       }
     }
     if (!warMod) sql(`delete from public.moderatoren where user_id='${m}'`);
-    if (!gebVorher) sql(`update public.profiles set geburtsdatum=null where id='${m}'`);
+    if (!gebVorher) sql(`update public.konto_alter set geburtsdatum=null where user_id='${m}'`);
     await browser.close();
   }
   console.log(`\n${pruefungen}/${gesamt} Prüfungen bestanden`);
