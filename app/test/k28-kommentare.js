@@ -363,13 +363,29 @@ async function teilB() {
           k.id !== wurzel && k.reply_to === null && k.antwort_an === null), JSON.stringify(data));
     }
     for (const [c, id] of live) if (id) await c.from('stream_comments').delete().eq('id', id);
-    await pr.from('posts').delete().in('id', [beitrag, anderer]);
+
+    const postIds = [beitrag, anderer];
+    const geloescht = await pr.from('posts').delete().in('id', postIds).select('id');
     if (antwortPr) {
-      const { data: n } = await te.from('notifications').select('id').eq('user_id', teId).eq('target_id', antwortPr);
-      pruefe('Aufräumen: Antwort-Mitteilung nach Löschen des Beitrags weg', n?.length === 0);
+      const { data: n, error } = await te.from('notifications').select('id').eq('user_id', teId).eq('target_id', antwortPr);
+      pruefe('Aufräumen: Antwort-Mitteilung nach Löschen des Beitrags weg', !error && n?.length === 0, error?.message);
     }
-    const { data: rest } = await pr.from('posts').select('id').in('id', [beitrag, anderer]);
-    pruefe('Aufräumen: beide Prüfbeiträge gelöscht (gegengeprüft)', (rest || []).length === 0, JSON.stringify(rest));
+    const { data: rest, error: leseFehler } = await pr.from('posts').select('id').in('id', postIds);
+    const aufgeraeumt = !geloescht.error && geloescht.data?.length === postIds.length && !leseFehler && rest?.length === 0;
+    pruefe('Aufräumen: beide Prüfbeiträge gelöscht (gegengeprüft)', aufgeraeumt,
+      geloescht.error?.message || leseFehler?.message || JSON.stringify(rest));
+
+    // Falls der Kaskadentest rot ist, räumen die Autoren die eigenen
+    // Prüfkommentare trotzdem weg. Die Prüfung oben bleibt rot.
+    if (!aufgeraeumt) {
+      for (const [konto, id] of [[te, antwortTe], [pr, antwortPr], [te, wurzel]]) {
+        if (!id) continue;
+        const { error } = await konto.from('comments').delete().eq('id', id);
+        if (error) console.error('Restbereinigung Prüfkommentar:', error.message);
+      }
+      const { error } = await pr.from('posts').delete().in('id', postIds);
+      if (error) console.error('Restbereinigung Prüfbeiträge:', error.message);
+    }
   }
 }
 
