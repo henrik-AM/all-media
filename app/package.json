@@ -123,6 +123,7 @@
     "test:expo-web-turnstile": "node test/expo-web-turnstile.cjs",
     "test:expo-web-live": "node test/expo-web-live.cjs",
     "test:rechte": "node test/_rechte.js",
+    "test:kontoloeschen": "node test/_konto_loeschen_einheit.js && node test/_loeschauftraege.js",
     "test:bremse": "node test/_bremse.js",
     "test:auth": "node test/_auth.js",
     "test:captcha-werkzeuge": "node test/_captcha_werkzeuge_offline.js",
