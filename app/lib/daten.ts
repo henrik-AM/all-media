@@ -2734,22 +2734,11 @@ export async function ladeStandortanfragen(client: SupabaseClient, chatId: strin
   }));
 }
 
-/**
- * Was zu einem Stream gespendet wurde, in Cent.
- *
- * Nur die eigene Seite sieht etwas: die Regeln der Datenbank lassen eine
- * Spende nur den beiden Beteiligten sehen. Für den Sendenden ist das die
- * volle Summe, für einen Zuschauer nur das, was er selbst gegeben hat — und
- * genau so soll es sein.
- */
+/** Vorgemerkte Summe eines sichtbaren Livestreams, in Cent. */
 export async function ladeSpendenSumme(
   client: SupabaseClient,
   postId: string
-): Promise<number> {
-  const { data, error } = await client
-    .from('donations')
-    .select('betrag_cent')
-    .eq('post_id', postId);
-  if (error) throw error;
-  return ((data ?? []) as { betrag_cent: number }[]).reduce((s, z) => s + z.betrag_cent, 0);
+): Promise<number | null> {
+  const { data, error } = await client.rpc('stream_spendenstand', { p_post: postId });
+  return error || data == null ? null : Number(data);
 }

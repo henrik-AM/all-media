@@ -19556,6 +19556,7 @@ function openClip(clipId) {
   let liveEinstieg = null;
   let liveOffen = false;
   let liveUhr = null;
+  let liveSpendenCent = 0;
   // Nachtrag 4.3c: der Live-Kommentar, auf den gerade geantwortet wird.
   let liveAntwortAn = null;
   let liveListe = [];
@@ -19737,6 +19738,7 @@ function openClip(clipId) {
                      <button class="livebox__titel" id="liveKlappe">Live-Kommentare ${liveOffen ? '▾' : '▴'}</button>
                      <button class="livebox__spende" id="liveSpende">♥ Spenden</button>
                    </div>
+                   <div class="live__spenden" id="clipLiveSpenden" ${liveSpendenCent > 0 ? '' : 'hidden'}>${liveSpendenCent > 0 ? esc(Spende.liveText(liveSpendenCent)) : ''}</div>
                    <div class="livebox__zeilen" id="liveZeilen"><p class="live__leer">Noch hat niemand etwas geschrieben.</p></div>
                    ${
                      liveOffen
@@ -20082,10 +20084,21 @@ function openClip(clipId) {
         const zeilen = overlay.querySelector('#liveZeilen');
         if (!zeilen) return clearInterval(liveUhr);
         try {
-          const res = await fetch(`/api/stream/${clip.id}/kommentare`);
+          const postId = clip.id;
+          const res = await fetch(`/api/stream/${postId}/kommentare`);
           if (!res.ok) return;
+          const daten = await res.json();
+          if (clip.id !== postId || !zeilen.isConnected) return;
           fehlschlaege = 0;
-          const liste = (await res.json()).kommentare || [];
+          if (typeof daten.spendenCent === 'number') {
+            liveSpendenCent = daten.spendenCent;
+            const feld = overlay.querySelector('#clipLiveSpenden');
+            if (feld) {
+              feld.hidden = !(liveSpendenCent > 0);
+              feld.textContent = liveSpendenCent > 0 ? Spende.liveText(liveSpendenCent) : '';
+            }
+          }
+          const liste = daten.kommentare || [];
           liveListe = liste;
           const zahl = overlay.querySelector('#clipKommentarZahl');
           if (zahl) zahl.textContent = liste.length ? compactNumber(liste.length) : 'Kommentar';
@@ -20229,6 +20242,7 @@ function openClip(clipId) {
         liveEinstieg = null;
         liveOffen = false;
         clip = state.clips.find((c) => c.id === b.dataset.anderesclip);
+        liveSpendenCent = 0;
         gesamt = sekunden(clip.duration);
         paint();
       })

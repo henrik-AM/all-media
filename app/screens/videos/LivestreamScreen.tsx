@@ -123,7 +123,7 @@ export const LivestreamScreen = ({ onEnd, onStart, onNotice }: Props) => {
         ladeSpendenSumme(supabase, postId),
       ]);
       setKommentare(neue);
-      setSpenden(summe);
+      if (summe !== null) setSpenden(summe);
       fehlschlaege.current = 0;
     } catch (e: any) {
       /* Ein Aussetzer im Vier-Sekunden-Takt holt die naechste Runde nach -

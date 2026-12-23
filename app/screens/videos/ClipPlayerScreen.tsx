@@ -20,7 +20,7 @@ import { BeitragOptionenSheet } from '../../components/BeitragOptionenSheet';
 import { OrtSoundZeile } from '../../components/OrtSoundZeile';
 import { useSupabase } from '../../contexts/SupabaseContext';
 import { useAktionen } from '../../lib/useAktionen';
-import { ladeStreamKommentare } from '../../lib/daten';
+import { ladeSpendenSumme, ladeStreamKommentare } from '../../lib/daten';
 import { EinstellungSheet } from '../../components/EinstellungSheet';
 import { CommentSheet } from '../../components/CommentSheet';
 import { LiveAntwortLeiste, LiveKommentar, LiveKommentarZeile } from '../../components/LiveAntwort';
@@ -122,6 +122,7 @@ export const ClipPlayerScreen = ({ clipId, kommentar, onBack, onOpenProfile, onO
   const aktionen = useAktionen(onNotice);
   const [mehrOffen, setMehrOffen] = useState(false);
   const [liveKommentare, setLiveKommentare] = useState<LiveKommentar[]>([]);
+  const [liveSpenden, setLiveSpenden] = useState<{ postId: string; summe: number } | null>(null);
   const [liveEntwurf, setLiveEntwurf] = useState('');
   /** Nachtrag 4.3c: der Live-Kommentar, auf den gerade geantwortet wird. */
   const [liveAntwortAn, setLiveAntwortAn] = useState<LiveKommentar | null>(null);
@@ -162,6 +163,10 @@ export const ClipPlayerScreen = ({ clipId, kommentar, onBack, onOpenProfile, onO
   const gesamt = dateiLaenge || (clip ? sekundenVon(clip.duration) : 0);
 
   const istLive = clip?.art === 'live';
+  const livePostId = istLive ? clip.id : null;
+  const livePostRef = useRef(livePostId);
+  livePostRef.current = livePostId;
+  const spendenCent = liveSpenden && liveSpenden.postId === livePostId ? liveSpenden.summe : 0;
 
   /*
    * Alle vier Sekunden nachladen. Ein Live-Abo waere schoener, braeuchte aber
@@ -170,23 +175,31 @@ export const ClipPlayerScreen = ({ clipId, kommentar, onBack, onOpenProfile, onO
    */
   const liveFehlschlaege = useRef(0);
   const liveHolen = useCallback(async () => {
-    if (!supabase || !clip || !istLive) return;
+    if (!supabase || !livePostId) return;
     try {
-      setLiveKommentare(await ladeStreamKommentare(supabase, clip.id));
+      const [kommentare, summe] = await Promise.all([
+        ladeStreamKommentare(supabase, livePostId),
+        ladeSpendenSumme(supabase, livePostId),
+      ]);
+      if (livePostRef.current !== livePostId) return;
+      setLiveKommentare(kommentare);
+      if (summe !== null) setLiveSpenden({ postId: livePostId, summe });
       liveFehlschlaege.current = 0;
     } catch (e: any) {
       // Erst drei Aussetzer hintereinander melden - wie im LivestreamScreen.
       liveFehlschlaege.current += 1;
       if (liveFehlschlaege.current === 3) console.warn('Live-Kommentare laden fehlgeschlagen:', e?.message ?? e);
     }
-  }, [supabase, clip, istLive]);
+  }, [supabase, livePostId]);
 
   useEffect(() => {
-    if (!istLive) return setLiveKommentare([]);
+    setLiveKommentare([]);
+    setLiveSpenden(null);
+    if (!livePostId) return;
     liveHolen();
     const uhr = setInterval(liveHolen, 4000);
     return () => clearInterval(uhr);
-  }, [istLive, liveHolen]);
+  }, [livePostId, liveHolen]);
 
   const liveSenden = async () => {
     const text = liveEntwurf.trim();
@@ -644,6 +657,10 @@ export const ClipPlayerScreen = ({ clipId, kommentar, onBack, onOpenProfile, onO
                 <Text style={styles.spendeText}>Spenden</Text>
               </Druck>
             </View>
+
+            {spendenCent > 0 && (
+              <Text style={styles.liveLeer} testID="live-spendenstand">{Spende.liveText(spendenCent)}</Text>
+            )}
 
             <Druck onPress={() => !liveOffen && setLiveOffen(true)} disabled={liveOffen}>
               {liveKommentare.length === 0 ? (

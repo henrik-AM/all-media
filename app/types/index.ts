@@ -691,7 +691,6 @@ export interface MitteilungAnzeige {
 export interface Spende {
   titel: string;
   ziel: number;
-  gesammelt: number;
   text: string;
   /** Frist als JJJJ-MM-TT, freiwillig (Kasten 12.3). */
   frist?: string | null;

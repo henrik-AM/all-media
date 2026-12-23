@@ -1,8 +1,7 @@
 /**
  * Restpunkt Livespenden (Gegenprüfung 27.10.): die Website zeigt im laufenden
  * Livestream die Spendensumme wie die App (LivestreamScreen, Spende.liveText).
- * Wie in der App nur in der Sendeansicht des Hosts — `donations` liest nur, wer
- * Sender oder Empfänger ist (Schema 11), der Host also alle seines Streams.
+ * Host und Zuschauer sehen die vorgemerkte Summe.
  *
  * 1. Echte Express-Route GET /api/stream/:id/kommentare auf 127.0.0.1:3300,
  *    Datenbank nachgebaut (keine Live-RLS).
@@ -28,15 +27,11 @@ const { attrappe, bestand } = require('./_attrappe');
   let spendenFehler = false;
   const db = {
     auth: { getUser: async () => ({ data: { user: { id: 'host' } }, error: null }) },
-    from: (t) => {
-      assert.equal(t, 'donations');
-      const f = {};
-      const kette = {
-        select: () => kette,
-        eq: (k, v) => ((f[k] = v), kette),
-        then: (ok, nein) => Promise.resolve(spendenFehler ? { data: null, error: Error('Probe') } : { data: spenden.filter((z) => z.post_id === f.post_id), error: null }).then(ok, nein),
-      };
-      return kette;
+    rpc: async (name, { p_post } = {}) => {
+      if (name === 'konto_freigegeben') return { data: true, error: null };
+      assert.equal(name, 'stream_spendenstand');
+      if (spendenFehler) return { data: null, error: Error('Probe') };
+      return { data: spenden.filter((z) => z.post_id === p_post).reduce((summe, z) => summe + z.betrag_cent, 0), error: null };
     },
   };
   const S = require('../../web/server/supabase');
@@ -68,7 +63,9 @@ const { attrappe, bestand } = require('./_attrappe');
     page.setDefaultTimeout(8000);
     await page.route('**/*', (r) => (new URL(r.request().url()).origin === 'http://127.0.0.1:3300' ? r.continue() : r.abort()));
     let cent = 0, abrufe = 0;
-    await attrappe(page, bestand(), {
+    await attrappe(page, bestand({
+      clips: [{ id: 'live-1', userId: 'u-anna', art: 'live', duration: '0:55', title: 'Prüf-Livestream', zuschauer: 2 }],
+    }), {
       '/api/stream/start': { ok: true, id: 'live-1' },
       '/api/stream/live-1/kommentare': () => { abrufe++; return { ok: true, kommentare: [{ id: 'k1', name: 'Anna', text: 'Hallo' }], spendenCent: cent }; },
     });
@@ -99,6 +96,16 @@ const { attrappe, bestand } = require('./_attrappe');
       assert.ok(abrufe > vorher);
       assert.equal((await feld.textContent()).trim(), '7,50 € vorgemerkt · nicht bezahlt');
       assert.equal(await feld.isVisible(), true);
+    });
+    await test('Zuschauer sehen die DB-Summe im laufenden Video', async () => {
+      cent = 750;
+      await page.reload();
+      await page.waitForFunction(() => state.clips.some((c) => c.id === 'live-1'));
+      await page.evaluate(() => openClip('live-1'));
+      const summe = page.locator('#clipLiveSpenden');
+      await summe.waitFor({ state: 'visible' });
+      assert.equal((await summe.textContent()).trim(), '7,50 € vorgemerkt · nicht bezahlt');
+      if (process.env.PAKET3_ZUSCHAUERBILD) await page.screenshot({ animations: 'disabled', path: process.env.PAKET3_ZUSCHAUERBILD });
     });
     await test('Keine Seitenfehler', async () => assert.deepEqual(fehler, []));
   } finally {

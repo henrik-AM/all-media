@@ -4393,17 +4393,12 @@ app.post('/api/stream/:postId/ende', route(async (req) =>
   )
 ));
 
-/*
- * Mit den Kommentaren kommt die Spendensumme des Streams in Cent — wie
- * ladeSpendenSumme im LivestreamScreen der App. `donations` sieht nur, wer
- * Sender oder Empfänger ist (Schema 11): der Host also alle Spenden seines
- * Streams. Ist sie nicht lesbar, kommen die Kommentare trotzdem (Summe null).
- */
+/* Mit den Kommentaren kommt nur die vorgemerkte Summe des sichtbaren Streams. */
 app.get('/api/stream/:postId/kommentare', route(async (req) => {
   const [kommentare, spendenCent] = await Promise.all([
     supabaseApi.ladeStreamKommentare(req.db, req.params.postId),
-    req.db.from('donations').select('betrag_cent').eq('post_id', req.params.postId)
-      .then(({ data, error }) => (error ? null : (data || []).reduce((s, z) => s + Number(z.betrag_cent || 0), 0)), () => null),
+    req.db.rpc('stream_spendenstand', { p_post: req.params.postId })
+      .then(({ data, error }) => (error || data == null ? null : Number(data)), () => null),
   ]);
   return { ok: true, kommentare, spendenCent };
 }));
