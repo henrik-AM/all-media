@@ -1,4 +1,4 @@
-import React, { useCallback, useContext, useEffect, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Text } from './AppText';
 import { Druck } from './Druck';
@@ -53,25 +53,30 @@ export const SpendeKarte = ({ spende, empfaengerId, name, onNotice }: Props) => 
   const aktionen = useAktionen(onNotice);
   const eigen = Boolean(user?.id) && user?.id === empfaengerId;
 
-  const [buchung, setBuchung] = useState<{ summe_cent: number; spender: number } | null>(null);
+  const [standAntwort, setStandAntwort] = useState<{ ziel: string; buchung: import('../../gemeinsam/spende').SpendeBuchung | null } | null>(null);
+  const letzteAbfrage = useRef(0);
   const [offen, setOffen] = useState(false);
   const [stufen, setStufen] = useState(false);
   const [eigenerBetrag, setEigenerBetrag] = useState(false);
 
   const gespeichert = Spende.lesen(spende);
+  const seit = gespeichert?.seit ?? null;
+  const titel = gespeichert?.titel ?? null;
+  const ziel = JSON.stringify([user?.id, empfaengerId, seit, titel]);
 
-  const laden = useCallback(() => {
-    if (!supabase || !user?.id || !empfaengerId || !gespeichert) return;
-    Aktion.spendenstand(supabase, user.id, empfaengerId, gespeichert.seit)
-      .then(setBuchung)
-      .catch(() => setBuchung(null));
-  }, [supabase, user?.id, empfaengerId, gespeichert?.seit, gespeichert?.titel]);
+  const laden = useCallback(async () => {
+    if (!supabase || !user?.id || !empfaengerId || !titel) return;
+    const nummer = ++letzteAbfrage.current;
+    const buchung = await Aktion.spendenstand(supabase, user.id, empfaengerId, seit).catch(() => null);
+    if (nummer === letzteAbfrage.current) setStandAntwort({ ziel, buchung });
+  }, [supabase, user?.id, empfaengerId, seit, titel, ziel]);
 
   useEffect(() => {
-    laden();
+    void laden();
+    return () => { letzteAbfrage.current++; };
   }, [laden]);
 
-  const stand = Spende.stand(spende, buchung);
+  const stand = Spende.stand(spende, standAntwort?.ziel === ziel ? standAntwort.buchung : null);
   if (!stand) return null;
 
   const gespendet = async (cent: number) => {

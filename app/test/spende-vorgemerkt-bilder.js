@@ -54,7 +54,7 @@ const { attrappe, bestand } = require('./_attrappe');
       assert.match(text, /Vorgemerkt\s*2,50 €/);
       assert.doesNotMatch(text, /Erreicht|gesammelt|gespendet/);
       assert.match(text, /2,50 € von 100 € vorgemerkt · nicht bezahlt · 2 Personen haben vorgemerkt/);
-      assert.equal(standAbrufe, 1);
+      assert.equal(standAbrufe, 2);
     });
     await test('Hinweis „kein Geld geflossen" sichtbar', async () => {
       const hinweis = page.locator('[data-nicht-bezahlt]');

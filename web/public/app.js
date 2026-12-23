@@ -19418,8 +19418,7 @@ async function spendenstandLaden(spende, userId) {
 function bindSpendeKarte(wurzel, spende) {
   wurzel.querySelectorAll('[data-spendeziel]').forEach((b) => {
     const { spendeziel, spendename } = b.dataset;
-    const buchung = spendenstandLaden(spende, spendeziel);
-    void buchung.then((daten) => {
+    void spendenstandLaden(spende, spendeziel).then((daten) => {
       const stand = Spende.stand(spende, daten);
       if (!stand || !b.isConnected) return;
       b.querySelector('.spende__zahlen').textContent = stand.zahlenText;
@@ -19429,13 +19428,13 @@ function bindSpendeKarte(wurzel, spende) {
         balken.hidden = false;
       }
     });
-    b.addEventListener('click', () => openSpendenziel(spende, spendeziel, spendename, buchung));
+    b.addEventListener('click', () => openSpendenziel(spende, spendeziel, spendename));
   });
 }
 
-async function openSpendenziel(spende, userId, name, ladeStand) {
+async function openSpendenziel(spende, userId, name) {
   const eigen = userId === 'me';
-  const buchung = await (ladeStand ?? spendenstandLaden(spende, userId));
+  const buchung = await spendenstandLaden(spende, userId);
   const stand = Spende.stand(spende, buchung);
   if (!stand) return toast('Dieses Spendenziel gibt es nicht mehr');
 
