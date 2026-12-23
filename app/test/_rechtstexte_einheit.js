@@ -41,7 +41,7 @@ const PRUEFSUMMEN = {
   kurz_erklaert: { 1: '8bbbd3a159c055f7' },
   nutzungsbedingungen: { 1: '093abb7871ad3802' },
   community_richtlinien: { 1: '78549dde77a7bbe0' },
-  datenschutz: { 1: '73aa228acb1edf9d', 2: 'a7db2a57546301dc', 3: '910bec7e0ab55a11', 4: 'dc1031ded3df8ec8', 5: '36b98a50e924eb99' },
+  datenschutz: { 1: '73aa228acb1edf9d', 2: 'a7db2a57546301dc', 3: '910bec7e0ab55a11', 4: 'dc1031ded3df8ec8', 5: 'ec9038fc7914565d' },
   eltern_info: { 1: 'b14f4267ef4df3fe' },
   impressum: { 1: 'de376c5e63a63a01' },
   kinderschutz: { 1: '8d5531d4ef88510d' },

@@ -231,7 +231,7 @@
       // Fassung 2 (26.11.2026): Cloudflare Turnstile ergänzt, Schema 140.
       // Fassung 3 (16.12.2026): Brevo (E-Mail-Versand seit 10.12.) ergänzt, Schema 169.
       // Fassung 4 (16.12.2026): Brevo-Platzhalter aufgelöst (Firmierung, Server, Unterauftragnehmer), Schema 170.
-      // Fassung 5 (22.12.2026): Fotos in Zweierchats verschlüsselt, was beim Melden mitgeht, Schema 176.
+      // Fassung 5 (23.12.2026): Fotos in Zweierchats verschlüsselt, was beim Melden mitgeht, Schema 176.
       version: 5,
       abschnitte: [
         { titel: 'Wer verantwortlich ist', text: [
@@ -241,7 +241,7 @@
         { titel: 'Welche Daten wir speichern und wozu', text: [
           'Konto: E-Mail-Adresse, Telefonnummer, Passwort (nur als Hashwert), Geburtsdatum und das Land deiner Telefonnummer — um dein Konto zu führen und die Altersgrenze einzuhalten (Art. 6 Abs. 1 b und c DSGVO). Bei Kindern unter der Altersgrenze außerdem, welches Elternteil zugestimmt hat (Art. 8 DSGVO).',
           'Profil und Inhalte: Name, Benutzername, Profilbild, Beiträge, Storys, Videos, Kommentare, Communitys, Markierungen, Likes — damit All Media funktioniert (Art. 6 Abs. 1 b).',
-          'Nachrichten: Zweierchats speichern wir nur verschlüsselt; lesen können sie nur eure Geräte. Das gilt auch für Fotos, die du seit dem 22.12.2026 in Zweierchats sendest. Gruppen- und Community-Nachrichten samt Fotos sowie andere Anhänge speichern wir unverschlüsselt, um sie zuzustellen. Hat dein Gegenüber noch kein Gerät für die Verschlüsselung angemeldet, gilt das auch für euren Zweierchat. Meldest du eine Nachricht, bekommen wir ihren Text, ihr Foto und den Schlüssel nur dieser Nachricht, um sie zu prüfen. Wir lesen sie nicht und werten sie nicht aus (Fernmeldegeheimnis, § 3 TDDDG).',
+          'Nachrichten: Zweierchats speichern wir nur verschlüsselt; lesen können sie nur eure Geräte. Das gilt auch für Fotos, die du seit dem 23.12.2026 in Zweierchats sendest. Gruppen- und Community-Nachrichten samt Fotos sowie andere Anhänge speichern wir unverschlüsselt, um sie zuzustellen. Hat dein Gegenüber noch kein Gerät für die Verschlüsselung angemeldet, gilt das auch für euren Zweierchat. Meldest du eine Nachricht, bekommen wir ihren Text, ihr Foto und den Schlüssel nur dieser Nachricht, um sie zu prüfen. Wir lesen sie nicht und werten sie nicht aus (Fernmeldegeheimnis, § 3 TDDDG).',
           'Nutzung: welche Beiträge du ansiehst, wie lange, was du likst, wem du folgst und wessen Profil du aufrufst — um deinen Feed zu ordnen und dir Statistiken zu zeigen (Art. 6 Abs. 1 b und f).',
           'Telefonbuch-Abgleich: Nur wenn du ihn einschaltest, schickt die App die Telefonnummern aus deinem Telefonbuch (ohne Namen) verschlüsselt an unseren Server, um Bekannte zu finden. Der Server speichert davon nur einen Hashwert (SHA-256), nie die Nummer selbst. Davon betroffen sind auch Menschen, die All Media nicht nutzen (Art. 14 DSGVO). Höchstens fünf Abgleiche pro Tag.',
           'Standort: nur, wenn du ihn in einem Chat teilst oder einen Ort suchst, und nur mit deiner Erlaubnis im Betriebssystem.',
@@ -482,7 +482,7 @@
     kurz_erklaert: '8bbbd3a159c055f7',
     nutzungsbedingungen: '093abb7871ad3802',
     community_richtlinien: '78549dde77a7bbe0',
-    datenschutz: '36b98a50e924eb99',
+    datenschutz: 'ec9038fc7914565d',
     eltern_info: 'b14f4267ef4df3fe',
     impressum: 'de376c5e63a63a01',
     kinderschutz: '8d5531d4ef88510d',

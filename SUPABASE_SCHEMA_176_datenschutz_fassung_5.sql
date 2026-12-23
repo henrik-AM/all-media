@@ -15,7 +15,7 @@
 -- =====================================================================
 
 insert into public.rechtstext_fassungen (dokument, version, pruefsumme, art, gilt_ab) values
-  ('datenschutz',           5, '36b98a50e924eb99', 'kenntnis',   '2026-12-22')
+  ('datenschutz',           5, 'ec9038fc7914565d', 'kenntnis',   '2026-12-23')
 on conflict (dokument, version) do nothing;
 
 insert into public.einwilligungen (user_id, dokument, version, pruefsumme, art, durch, quelle)
