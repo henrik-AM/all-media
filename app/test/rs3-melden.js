@@ -445,7 +445,7 @@ async function teilB() {
     const { seite, aufrufe } = await neueSeite(true, antworten);
     // index.html gehört dem Hauptagenten: fehlt dort noch das Skript, legt der Lauf es bei (X prüft den Eintrag).
     if (!(await seite.evaluate(() => !!window.Meldung))) await seite.addScriptTag({ url: '/gemeinsam/meldung.js' });
-    pruefe('window.Meldung ist da', await seite.evaluate(() => !!window.Meldung && window.Meldung.KATEGORIEN.length === 14 && window.Meldung.KATEGORIEN.some((k) => k.key === 'eigenes_gesicht')));
+    pruefe('window.Meldung ist da', await seite.evaluate(() => !!window.Meldung && window.Meldung.KATEGORIEN.length === 15 && window.Meldung.KATEGORIEN.some((k) => k.key === 'eigenes_gesicht')));
 
     /* 1 Beitrag: Kategorie → Pflichtfelder → Häkchen → Senden → Bestätigung */
     await seite.click('[data-area="videos"]');

@@ -394,7 +394,7 @@ ${als(PRUEFKONTO, `
 do $p$ begin raise exception 'ERG:%', current_setting('probe.erg', true); end $p$;
 `;
 
-  const antwort = await frage(sql);
+  const antwort = await frage(sql, { erwarteterFehler: /ERG:/ });
   const text = JSON.stringify(antwort);
   const treffer = text.match(/ERG:([^"\\]*)/);
   if (!treffer) {

@@ -59,7 +59,8 @@ export const KontoFreigabe = ({ children }: { children: React.ReactNode }) => {
     if (!supabase || !user) return;
     const neu = await kontostandLaden(supabase);
     // Ein Netzfehler sperrt niemanden aus; die Datenbank tut es ohnehin.
-    setStand(neu ?? { stand: 'frei' });
+    // Der letzte bekannte Stand bleibt stehen, sonst öffnete ein Funkloch die leere App.
+    setStand((alt) => neu ?? alt ?? { stand: 'frei' });
   }, [supabase, user?.id]);
 
   useEffect(() => {

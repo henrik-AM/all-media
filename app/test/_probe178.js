@@ -71,6 +71,9 @@ function sql() {
     check('Zweites Nachtragen abgewiesen', `(public.geburtsdatum_nachtragen('1984-05-05')->>'ok')='false'`) +
     check('Eigenes Datum steht im Kontostand', `public.mein_kontostand()->>'geburtsdatum'='1985-05-05'`));
   s += admin(check('A5.2: danach geeignet', `public.eltern_geeignet('${O}','${W}')`));
+  s += admin(`update public.konto_alter set status='wartet',geburtsdatum=${JAHRE(12)},eltern_id='${O}' where user_id='${J}';update public.konto_alter set geburtsdatum=${JAHRE(17)} where user_id='${O}';`) +
+    als(O, check('A5.2: Elternteil unter 18 bekommt keine Anfrage', `jsonb_array_length(public.einwilligungen_offen())=0`)) + admin(`update public.konto_alter set geburtsdatum=null where user_id='${O}';`) +
+    als(O, check('A5.2: Elternteil ohne Datum bekommt sie weiter', `public.einwilligungen_offen()->0->>'kind'='${J}'`));
   s += als(F, check('Fremdes Konto kann nicht ablehnen', `public.einwilligung_entscheiden('${J}',false,null)->>'grund'='nicht_offen'`));
 
   // A12: Melden sperrt nicht, Moderation schon

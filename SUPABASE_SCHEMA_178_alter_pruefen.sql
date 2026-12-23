@@ -787,6 +787,35 @@ AS $function$
          ), false);
 $function$;
 
+CREATE OR REPLACE FUNCTION public.einwilligungen_offen()
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select coalesce(jsonb_agg(jsonb_build_object(
+           'kind', k.user_id,
+           'handle', p.handle,
+           'name', p.name,
+           'telefon', p.phone,
+           'alter', public.alter_in_jahren(k.geburtsdatum),
+           'land', g.name,
+           'mindestalter', k.mindestalter,
+           'angefragt_am', k.angefragt_am
+         ) order by k.angefragt_am), '[]'::jsonb)
+    from public.konto_alter k
+    join public.profiles p on p.id = k.user_id
+    left join public.altersgrenzen g on g.land = k.land
+   where k.eltern_id = auth.uid()
+     and public.konto_stand(k.user_id) = 'wartet'
+     and public.konto_freigegeben()
+     -- A5.2: Wer selbst unter 18 ist, kann nicht zustimmen und bekommt das Blatt
+     -- nicht mehr; ohne Datum bleibt es, dort wird das Datum eingetragen.
+     and coalesce((select public.alter_in_jahren(e.geburtsdatum) >= 18
+                     from public.konto_alter e
+                    where e.user_id = auth.uid() and e.geburtsdatum is not null), true);
+$function$;
+
 CREATE OR REPLACE FUNCTION public.bildschirmzeit_eltern_von(p_kind uuid)
  RETURNS uuid
  LANGUAGE sql

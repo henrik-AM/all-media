@@ -133,6 +133,33 @@ const GRUPPEN = {
     await id(s, 'elternblatt-ja').click(); pruefe('Mit Datum ab 18: Kind ist frei', !!(await warteAuf(async () => await stand(k) === 'frei')));
     return ctx;
   }),
+  // A5.2: ein „Elternteil“ unter 18 darf nicht zustimmen und landet nicht in einer Schleife
+  jungeltern: (g) => mitKonten(['k', 'e'], async ({ k, e }) => {
+    await sql(`delete from public.konto_alter where user_id='${e.id}' returning user_id`);
+    await sql(`update public.konto_alter set status='wartet',geburtsdatum='${vor(12)}',mindestalter=16,eltern_id='${e.id}' where user_id='${k.id}' returning user_id`);
+    const ctx = await A.fenster(g), s = await ctx.newPage(); await A.anmelden(s, e); await id(s, 'elternblatt-ja').click({ timeout: 40000 });
+    await id(s, 'elternblatt-datum').click(); await id(s, 'alter-eingabe').fill(tippform(vor(17))); await id(s, 'alter-speichern').click(); await id(s, 'alter-speichern').click(); await id(s, 'alter-datum').waitFor(); await id(s, 'blatt-zurueck').click();
+    if (await sichtbar(id(s, 'elternblatt-ja'))) { await id(s, 'elternblatt-ja').click(); await warteAuf(() => sichtbar(id(s, 'elternblatt-fehler')), 6000); }
+    await bild(s, `eltern-unter-18-${g}`); console.log('       Meldung:', await id(s, 'elternblatt-fehler').innerText({ timeout: 1000 }).catch(() => 'keine'));
+    pruefe('Unter 18: keine Zustimmung', await stand(k) === 'wartet'); pruefe('Keine erneute Aufforderung zum Datum', !(await sichtbar(id(s, 'elternblatt-datum'))));
+    await s.reload(); await A.angemeldet(s); await s.waitForTimeout(2500); pruefe('Nach Neuladen kein Blatt mehr, App bedienbar', !(await sichtbar(id(s, 'elternblatt-ja'))));
+    return ctx;
+  }),
+  // Freies Konto kehrt zurück: offline und mit Netz bleibt alles offen, Getipptes bleibt stehen
+  rueckkehr: (g) => mitKonten(['a'], async ({ a }) => {
+    const ctx = await A.fenster(g), s = await ctx.newPage(); await A.anmelden(s, a);
+    const suche = id(s, 'suche-feld'); await suche.click(); const feld = s.locator('input:focus, textarea:focus'); await feld.fill('Entwurf 178');
+    let fragen = 0; const zurueck = async () => { await s.evaluate(() => { for (const v of ['hidden', 'visible']) { Object.defineProperty(document, 'visibilityState', { value: v, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); } }); await s.waitForTimeout(1500); };
+    const da = async () => (await s.locator('input').evaluateAll((e) => e.map((x) => x.value))).includes('Entwurf 178') && !(await sichtbar(id(s, 'alterspruefung')));
+    await ctx.route('**/rpc/mein_kontostand', (r) => { fragen++; return r.abort(); }); await zurueck();
+    pruefe('Ohne Netz: nachgefragt, App bleibt offen, Text steht noch', fragen > 0 && await da(), `Abfragen ${fragen}`);
+    await ctx.unroute('**/rpc/mein_kontostand'); await ctx.route('**/rpc/mein_kontostand', (r) => { fragen += 100; return r.continue(); }); await zurueck();
+    pruefe('Mit Netz: nachgefragt, App bleibt offen, Text steht noch', fragen >= 100 && await da(), `Abfragen ${fragen}`);
+    await sql(`insert into public.alter_pruefungen(user_id,vorher,begruendung) values('${a.id}','frei','Prüflauf Funkloch') returning id`); await sql(`update public.konto_alter set status='alter_pruefen' where user_id='${a.id}' returning user_id`); await zurueck();
+    await ctx.unroute('**/rpc/mein_kontostand'); await ctx.route('**/rpc/mein_kontostand', (r) => r.abort()); await zurueck();
+    pruefe('Ruhendes Konto: Funkloch öffnet die App nicht', await sichtbar(id(s, 'alterspruefung')));
+    return ctx;
+  }),
 };
 
 W.nurLokal();

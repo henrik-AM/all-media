@@ -12,7 +12,8 @@ function elemente() {
   try { sh('uiautomator', 'dump', '/sdcard/g154.xml'); } catch { return []; }
   const xml = adb('exec-out', 'cat', '/sdcard/g154.xml');
   return [...xml.matchAll(/<node [^>]*>/g)].map(([n]) => {
-    const g = (k) => klar((n.match(new RegExp(' ' + k + '="([^"]*)"')) || ['', ''])[1]);
+    // Enthält der Wert ein ", schreibt uiautomator das Attribut in einfachen Hochkommas.
+    const g = (k) => { const m = n.match(new RegExp(' ' + k + `=(?:"([^"]*)"|'([^']*)')`)); return klar(m ? m[1] ?? m[2] : ''); };
     const [x1, y1, x2, y2] = (g('bounds').match(/\d+/g) || [0, 0, 0, 0]).map(Number);
     return { id: g('resource-id'), text: g('text'), info: g('content-desc'), art: g('class').split('.').pop(), x: (x1 + x2) / 2, y: (y1 + y2) / 2, y1, y2, x1, x2 };
   });
