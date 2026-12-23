@@ -492,19 +492,46 @@ async function bunnyAblegen(client,nutzerId,ordner,typ,inhalt,{signal}={}) {
     catch(e) { if(e instanceof pruefung.VideoFehler)return {ok:false,error:e.message}; throw e; }
   }
   if(signal?.aborted)return {ok:false,error:'Hochladen abgebrochen.'};
-  const hoch=await Bunny.ablegen(nutzerId,ordner,typ,inhalt,{signal});
+  /*
+   * Den Pfad VOR dem Upload vormerken. Endet der Server zwischen Upload und
+   * Zeile, entfernt der Aufräumlauf (loeschauftraege.js) die Datei nach einer
+   * Stunde. Kommt die Zeile an, nimmt die Datenbank die Vormerkung in derselben
+   * Transaktion zurück. In allen Fehlerfällen unten darf sie deshalb stehen bleiben.
+   */
+  const vormerken=async(pfad)=>{
+    const {data,error:e}=await dienst.rpc('medien_upload_vormerken',{p_pfad:pfad});
+    if(e)console.error('Upload vormerken fehlgeschlagen:',e.code || e.name || 'UNBEKANNT');
+    return !e && data===true;
+  };
+  const beginn=Date.now();
+  const hoch=await Bunny.ablegen(nutzerId,ordner,typ,inhalt,{signal,vormerken});
   if(!hoch.ok)return hoch;
-  const zeile={pfad:hoch.pfad,owner_id:nutzerId,typ,bytes:inhalt.length,sha256:require('crypto').createHash('sha256').update(inhalt).digest('hex')};
-  if(sekunden!==undefined)zeile.sekunden=sekunden;
-  const {error:beleg}=await dienst.from('medien_objekte').insert(zeile);
-  if(beleg){
-    const weg=await Bunny.loeschen(hoch.pfad);
-    // Schema 177: Sonst bliebe die Datei liegen, etwa wenn das Konto gerade gelöscht wurde.
-    if(!weg.ok&&!weg.fehlt)await dienst.rpc('medien_loeschauftrag_nachtragen',{p_pfad:hoch.pfad});
-    return {ok:false,error:'Die Aufnahme konnte nicht bestätigt werden.'};}
+  // Weit vor dem Ende der Vormerkung aufhören (angehaltener Server): Danach könnte die Datei schon weggeräumt sein.
+  if(Date.now()-beginn>30*60*1000){
+    // Der Aufräumlauf kann den Pfad schon als erledigt abgehakt haben, bevor die Datei ankam.
+    await dienst.rpc('medien_loeschauftrag_nachtragen',{p_pfad:hoch.pfad});
+    return {ok:false,error:'Hochladen hat zu lange gedauert. Bitte erneut versuchen.'};
+  }
+  const {data:da,error:beleg}=await dienst.rpc('medien_upload_abschliessen',{p_pfad:hoch.pfad,p_owner:nutzerId,p_typ:typ,p_bytes:inhalt.length,
+    p_sha256:require('crypto').createHash('sha256').update(inhalt).digest('hex'),p_sekunden:sekunden??null});
+  if(beleg||da!==true){
+    /*
+     * Sicher ohne Zeile ist die Datei nur bei „false", wenn es das Konto nicht
+     * mehr gibt (23503) und wenn bunny_objekt_vorgaben ablehnt (42501, nicht
+     * freigegeben oder Tagesgrenze): gleich löschen. Bei jedem anderen Fehler kann die Zeile
+     * noch ankommen; dann entscheidet die Vormerkung.
+     */
+    if(!beleg||['42501','23503'].includes(beleg.code)){
+      const weg=await Bunny.loeschen(hoch.pfad);
+      if(!weg.ok&&!weg.fehlt)await dienst.rpc('medien_loeschauftrag_nachtragen',{p_pfad:hoch.pfad});
+    }
+    return {ok:false,error:'Die Aufnahme konnte nicht bestätigt werden.'};
+  }
   if(signal?.aborted){
-    await Bunny.loeschen(hoch.pfad);
-    await dienst.from('medien_objekte').delete().eq('pfad',hoch.pfad).eq('owner_id',nutzerId);
+    const weg=await Bunny.loeschen(hoch.pfad);
+    // Ohne Zeile findet niemand mehr die Datei: erst weg, dann die Zeile.
+    if(weg.ok||weg.fehlt)await dienst.from('medien_objekte').delete().eq('pfad',hoch.pfad).eq('owner_id',nutzerId);
+    else console.error('Abgebrochener Upload blieb liegen:', ordner);
     return {ok:false,error:'Hochladen abgebrochen.'};
   }
   return sekunden!==undefined?{...hoch,sekunden}:hoch;
@@ -520,7 +547,15 @@ async function loeschen(client,nutzerId,pfad) {
       if(!process.env.SUPABASE_SERVICE_ROLE_KEY)return {ok:false,error:'Der Medienspeicher ist derzeit nicht vollständig eingerichtet.'};
       const {createClient}=require('@supabase/supabase-js');
       const dienst=createClient(require('./supabase').supabaseUrl,process.env.SUPABASE_SERVICE_ROLE_KEY,{auth:{persistSession:false,autoRefreshToken:false}});
-      const weg=await Bunny.loeschen(pfad);if(!weg.ok&&!weg.fehlt)return weg;
+      // Erst markieren (Schema 180): Ab jetzt liest die Datei niemand mehr, auch nicht über einen neuen Beitrag.
+      const {data:marke,error:gesperrt}=await dienst.rpc('medien_loeschen_beginnen',{p_pfad:pfad,p_owner:nutzerId});
+      if(gesperrt)return {ok:false,error:'Datei nicht gelöscht. Bitte erneut versuchen.'};
+      if(!marke)return {ok:false,error:'Diese Datei darfst du nicht löschen oder sie wird gerade verwendet.'};
+      const weg=await Bunny.loeschen(pfad);
+      if(!weg.ok&&!weg.fehlt){
+        if(marke==='neu')await dienst.rpc('medien_loeschen_abbrechen',{p_pfad:pfad,p_owner:nutzerId});
+        return weg;
+      }
       const {error:e}=await dienst.from('medien_objekte').delete().eq('pfad',pfad).eq('owner_id',nutzerId);
       return e?{ok:false,error:'Löschung muss erneut bestätigt werden.'}:{ok:true};
     }

@@ -90,14 +90,15 @@ export const LoginScreen = ({ authMethod: initialMethod = 'email', onBack }: Pro
 
     // Ein neues Konto braucht immer eine E-Mail-Adresse — Supabase meldet
     // darüber an. Auch wer über „Telefon" kam, gibt sie beim Anlegen mit an.
-    const identifier = currentMethod === 'phone' && mode === 'login' ? phone : email;
+    const perTelefon = currentMethod === 'phone' && mode === 'login';
+    const identifier = perTelefon ? phone : email;
     if (!identifier.trim()) {
-      return setError(identifier === phone ? 'Bitte Telefonnummer eingeben' : 'Bitte E-Mail-Adresse eingeben');
+      return setError(perTelefon ? 'Bitte Telefonnummer eingeben' : 'Bitte E-Mail-Adresse eingeben');
     }
-    if (identifier === email && !identifier.includes('@')) {
+    if (!perTelefon && !identifier.includes('@')) {
       return setError('Bitte eine gültige E-Mail-Adresse eingeben');
     }
-    if (identifier === phone && !/^\+?[0-9\s\-()]{9,}$/.test(identifier)) {
+    if (perTelefon && !/^\+?[0-9\s\-()]{9,}$/.test(identifier)) {
       return setError('Bitte eine gültige Telefonnummer eingeben');
     }
     /*

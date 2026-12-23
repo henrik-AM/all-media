@@ -15,11 +15,14 @@ let ok=0,fehl=0;
 function speicher(store,fault){return {getItem:k=>store[k]??null,setItem(k,v){if(fault.key===k){fault.key=null;throw Error('simulierter Speicherabbruch');}store[k]=v},removeItem:k=>{delete store[k]}}}
 function server(alt){return tabellenClient({krypto_schluessel:['a','b'].map(id=>({id:id+'|alt-geraet',user_id:id,geraet:'alt-geraet',oeffentlich:alt.oeffentlich}))});}
 function app(store,fault,konten,alt){
- const ls=speicher(store,fault),m=new Module(path.join(W,'app/lib/krypto.js'));
- m.filename=path.join(W,'app/lib/krypto.js');m.paths=Module._nodeModulePaths(path.dirname(m.filename));const original=m.require.bind(m);
- m.require=id=>id==='expo-secure-store'?{getItemAsync:async k=>ls.getItem(k),setItemAsync:async(k,v)=>ls.setItem(k,v),deleteItemAsync:async k=>ls.removeItem(k)}:id==='expo-crypto'?{getRandomBytes:n=>crypto.randomBytes(n),randomUUID:()=>crypto.randomUUID()}:id==='./kontenspeicher'?{gespeicherteKonten:async()=>konten}:original(id);
- m._compile(ts.transpileModule(fs.readFileSync(quellPfad('app/lib/krypto.ts'),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText,m.filename);
- return konto=>m.exports.meinSchluessel(server(alt),konto);
+ const ls=speicher(store,fault);
+ const laden=datei=>{const m=new Module(path.join(W,'app/lib',datei+'.js'));
+ m.filename=path.join(W,'app/lib',datei+'.js');m.paths=Module._nodeModulePaths(path.dirname(m.filename));const original=m.require.bind(m);
+ m.require=id=>id==='expo-secure-store'?{getItemAsync:async k=>ls.getItem(k),setItemAsync:async(k,v)=>ls.setItem(k,v),deleteItemAsync:async k=>ls.removeItem(k)}:id==='expo-crypto'?{getRandomBytes:n=>crypto.randomBytes(n),randomUUID:()=>crypto.randomUUID()}:id==='./kontenspeicher'?{gespeicherteKonten:async()=>konten}:id==='./kryptofach'?laden('kryptofach'):original(id);
+ m._compile(ts.transpileModule(fs.readFileSync(quellPfad('app/lib/'+datei+'.ts'),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText,m.filename);
+ return m.exports;};
+ const K=laden('krypto');
+ return konto=>K.meinSchluessel(server(alt),konto);
 }
 function web(store,fault,konten,alt){
  let konto;const c={console,localStorage:speicher(store,fault),Uint8Array,Promise,Date,JSON,Math,Error,Set,Map,Object,Array,String,Number,Boolean,crypto:{randomUUID:()=>crypto.randomUUID(),getRandomValues:a=>crypto.randomFillSync(a)}};

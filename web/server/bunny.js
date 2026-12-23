@@ -227,6 +227,9 @@ function pfadAus(adresse) {
  * Einen Adapter für eine Konfiguration bauen. Die Tests reichen hier den
  * lokalen Nachbau herein; der Server nimmt `konfigurationAus(process.env)`.
  */
+// Die Vormerkung gilt eine Stunde (Schema 180); der Upload selbst dauert höchstens zwei Minuten.
+const VORMERKUNG_FRISCH_MS = 5 * 60 * 1000;
+
 function erstelleBunny(konfig, { abruf = fetch, jetzt = () => Date.now() } = {}) {
   const bereit = Boolean(konfig && konfig.ok);
   const NICHT_BEREIT = { ok: false, error: 'Der Medienspeicher ist nicht eingerichtet' };
@@ -304,14 +307,24 @@ function erstelleBunny(konfig, { abruf = fetch, jetzt = () => Date.now() } = {})
    * Wie `ablegen` in medien.js: Pfad mit Zufallsteil bauen, ablegen, zwei
    * Adressen zurück. 16 Zufallsbytes statt Math.random — hier schützt der
    * Name zusätzlich vor dem stillen Überschreiben (siehe `hochladen`).
+   *
+   * `vormerken(pfad)` läuft unmittelbar vor dem Upload: Endet der Server danach,
+   * findet der Aufräumlauf die Datei trotzdem. Gibt es nicht true zurück, geht
+   * nichts hinaus. Ebenso, wenn der Server dazwischen lange stillstand: Der
+   * Aufräumlauf könnte die Vormerkung schon als erledigt abgehakt haben.
    */
-  async function ablegen(nutzerId, ordner, typ, inhalt, {signal}={}) {
+  async function ablegen(nutzerId, ordner, typ, inhalt, {signal, vormerken}={}) {
     if (!ORDNER.includes(ordner)) return { ok: false, error: 'Unbekannte Ablage' };
     if (!/^[A-Za-z0-9-]{1,64}$/.test(String(nutzerId || ''))) return { ok: false, error: 'Nicht angemeldet' };
     const rein = reinerTyp(typ);
     const endung = { 'image/png': 'png', 'image/webp': 'webp', 'video/mp4': 'mp4', 'audio/mp4': 'm4a', [VERSCHLOSSEN]: Krypto.DATEI_ENDUNG.slice(1) }[rein] || 'jpg';
     const zufall = crypto.randomBytes(16).toString('hex');
     const pfad = ordner === 'instants' ? `instants/${nutzerId}/${jetzt()}-${zufall}.jpg` : `${ordner}/${nutzerId}-${jetzt()}-${zufall}.${endung}`;
+    // Vor dem Vormerken prüfen: Eine abgelehnte Datei hinterlässt keinen Auftrag.
+    const grund = bereit ? inhaltPruefen(ordner, rein, inhalt) : null;
+    if (grund) return { ok: false, error: grund };
+    const beginn = jetzt();
+    if (vormerken && bereit && ((await vormerken(pfad)) !== true || jetzt() - beginn > VORMERKUNG_FRISCH_MS)) return { ok: false, error: 'Der Medienspeicher ist derzeit nicht verfügbar. Bitte später erneut versuchen.' };
     const ergebnis=await hochladen(pfad, inhalt, rein,{signal});
     if(signal?.aborted){await loeschen(pfad);return {ok:false,error:'Hochladen abgebrochen.'};}
     return ergebnis;

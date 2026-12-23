@@ -60,6 +60,15 @@ const loeschen = (k) => K.ablauf(k.password, K.schritteFuer(k.client, k.email, a
     const original = `messages/${A.id}-${Date.now()}-aa.png`;
     const hoch = await A.client.storage.from('media').upload(original, Buffer.from(BILD.split(',')[1], 'base64'), { contentType: 'image/png' }); if (hoch.error) throw hoch.error;
     pruefe('Vorher: Dateien liegen bei Bunny', (await Promise.all([...pfade, fremd].map(beiBunny))).every(Boolean));
+    // Schema 180: Die Vormerkung ist nach dem Upload weg, das Bild lässt sich laden, die einzelne Datei löschen.
+    const ruf = async (weg, body) => (await fetch(`${SEITE}${weg}`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${(await A.client.auth.getSession()).data.session.access_token}` }, body: JSON.stringify(body) })).json();
+    pruefe('Nach dem Upload ist keine Vormerkung übrig', (await zahl(`public.medien_loeschauftraege where pfad like '%${A.id}%' or pfad like '%${B.id}%'`)) === 0);
+    const einzeln = await hochladen(A, 'posts');
+    const adresse = (await ruf('/api/medien/unterschreiben', { pfade: [einzeln] })).dateien?.[0]?.url;
+    const bild = adresse ? await fetch(adresse) : null;
+    pruefe('Hochgeladenes Bild lädt', bild?.status === 200 && (await bild.arrayBuffer()).byteLength > 0, String(bild?.status));
+    const weg = await ruf('/api/medien/loeschen', { pfad: einzeln });
+    pruefe('Einzelne Datei löschen: Zeile und Datei weg', weg.ok === true && (await zahl(`public.medien_objekte where pfad='${einzeln}'`)) === 0 && !(await beiBunny(einzeln)), JSON.stringify(weg));
     const r = await loeschen(A);
     pruefe('A gelöscht', r.ok === true && (await zahl(`auth.users where id='${A.id}'`)) === 0, JSON.stringify(r));
     pruefe('Aufträge und Zeilen abgearbeitet', await warte(async () => (await zahl(`public.medien_loeschauftraege where pfad like '%${A.id}%'`)) === 0, 90) && (await zahl(`public.medien_objekte where pfad like '%${A.id}%'`)) === 0);

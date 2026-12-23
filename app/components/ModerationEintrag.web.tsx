@@ -16,6 +16,8 @@ import { belegPruefen, dateiOeffnen } from '../../gemeinsam/krypto';
 interface Beleg {
   medium?: boolean;
   medium_datei?: string;
+  /** Alle Dateien des Beitrags beim Eingang der Meldung. */
+  medium_anzahl?: number;
   titel?: string;
   beschreibung?: string;
   text?: string;
@@ -376,6 +378,7 @@ function BelegAnsicht({ meldung: m, client, mediumErlaubt = false }: {
   meldung: Meldereihe; client: SupabaseClient; mediumErlaubt?: boolean;
 }) {
   const [medium, setMedium] = useState<Antwort | null>(null);
+  const [nr, setNr] = useState(0);
   const [laedt, setLaedt] = useState(false);
   const [fehler, setFehler] = useState('');
   if (m.beleg_verborgen || m.kategorie === 'kindesmissbrauch') {
@@ -395,43 +398,52 @@ function BelegAnsicht({ meldung: m, client, mediumErlaubt = false }: {
   const urteil = m.art !== 'message' || b.krypto === undefined ? null
     : !Number(b.krypto) ? 'ohne' : !b.sitzung ? 'keinSchluessel'
     : belegPruefen({ chiffre: b.chiffre, nonce: b.nonce }, b.sitzung, b.klartext_gemeldet) ? 'echt' : 'falsch';
+  const anzahl = b.medium_anzahl ?? 1;
+  const zeigen = async (welches: number) => {
+    setLaedt(true);
+    setFehler('');
+    setMedium(null);
+    setNr(welches);
+    try {
+      const antwort = await webApi<Antwort>(client, meldungsPfad(m.id) + '/medium' + (welches ? `?nr=${welches}` : ''));
+      const lokal = /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(SUPABASE_CONFIG.url);
+      if (antwort.url && (/^https:\/\//.test(antwort.url)
+        || (lokal && antwort.url.startsWith(SUPABASE_CONFIG.url + '/storage/v1/object/sign/')))) {
+        if (!antwort.nachricht) setMedium(antwort);
+        // Foto aus einem Zweierchat: öffnen mit dem Schlüssel, den die meldende Person freigegeben hat.
+        else if (!b.sitzung) setFehler(Meldung.MEDIUM.ohneSchluessel);
+        else {
+          const datei = await fetch(antwort.url);
+          if (!datei.ok) throw new Error('Medium nicht abrufbar');
+          const klar = dateiOeffnen(new Uint8Array(await datei.arrayBuffer()), b.sitzung, antwort.nachricht);
+          if (klar) {
+            const url = URL.createObjectURL(new Blob([klar as unknown as BlobPart], { type: 'image/jpeg' }));
+            setMedium({ ...antwort, url });
+            // Gleiche Frist wie die unterschriebene Adresse.
+            setTimeout(() => { URL.revokeObjectURL(url); setMedium(null); }, Meldung.MEDIUM.sekunden * 1000);
+          } else setFehler(Meldung.MEDIUM.falscherSchluessel);
+        }
+      }
+      else setFehler(Meldung.grundText(antwort.grund ?? 'medium'));
+    } catch { setFehler(Meldung.grundText('netz')); }
+    finally { setLaedt(false); }
+  };
   return <section aria-label="Beleg">
     {felder.length > 0 && <dl>{felder.map(([label, wert]) => <React.Fragment key={label}>
       <dt>{label}</dt><dd style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{wert}</dd>
     </React.Fragment>)}</dl>}
     {urteil && <p>{Meldung.BELEG[urteil]}</p>}
-    {b.medium && <p>{b.medium_datei || 'Gemeldetes Medium'}</p>}
+    {b.medium && nr === 0 && <p>{b.medium_datei || 'Gemeldetes Medium'}</p>}
     {!felder.length && !b.medium && <p>Kein Inhalt gesichert.</p>}
     {mediumErlaubt && Meldung.mediumZeigbar(m) && !medium?.url && <>
       <p>{Meldung.MEDIUM.hinweis}</p>
-      <button type="button" disabled={laedt} onClick={async () => {
-        setLaedt(true);
-        setFehler('');
-        try {
-          const antwort = await webApi<Antwort>(client, meldungsPfad(m.id) + '/medium');
-          const lokal = /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(SUPABASE_CONFIG.url);
-          if (antwort.url && (/^https:\/\//.test(antwort.url)
-            || (lokal && antwort.url.startsWith(SUPABASE_CONFIG.url + '/storage/v1/object/sign/')))) {
-            if (!antwort.nachricht) setMedium(antwort);
-            // Foto aus einem Zweierchat: öffnen mit dem Schlüssel, den die meldende Person freigegeben hat.
-            else if (!b.sitzung) setFehler(Meldung.MEDIUM.ohneSchluessel);
-            else {
-              const datei = await fetch(antwort.url);
-              if (!datei.ok) throw new Error('Medium nicht abrufbar');
-              const klar = dateiOeffnen(new Uint8Array(await datei.arrayBuffer()), b.sitzung, antwort.nachricht);
-              if (klar) {
-                const url = URL.createObjectURL(new Blob([klar as unknown as BlobPart], { type: 'image/jpeg' }));
-                setMedium({ ...antwort, url });
-                // Gleiche Frist wie die unterschriebene Adresse.
-                setTimeout(() => { URL.revokeObjectURL(url); setMedium(null); }, Meldung.MEDIUM.sekunden * 1000);
-              } else setFehler(Meldung.MEDIUM.falscherSchluessel);
-            }
-          }
-          else setFehler(Meldung.grundText(antwort.grund ?? 'medium'));
-        } catch { setFehler(Meldung.grundText('netz')); }
-        finally { setLaedt(false); }
-      }}>{Meldung.MEDIUM.knopf}</button>
+      <button type="button" disabled={laedt} onClick={() => void zeigen(nr)}>{Meldung.MEDIUM.knopf}</button>
     </>}
+    {mediumErlaubt && Meldung.mediumZeigbar(m) && anzahl > 1 && <nav aria-label="Dateien der Meldung" style={leiste}>
+      <button type="button" disabled={laedt || nr === 0} onClick={() => void zeigen(nr - 1)}>Zurück</button>
+      <span>Datei {nr + 1} von {anzahl}</span>
+      <button type="button" disabled={laedt || nr >= anzahl - 1} onClick={() => void zeigen(nr + 1)}>Weiter</button>
+    </nav>}
     {fehler && <p role="alert">{fehler}</p>}
     {medium?.url && (medium.typ === 'video'
       ? <video src={medium.url} controls playsInline controlsList="nodownload" preload="metadata" style={medienstil} />

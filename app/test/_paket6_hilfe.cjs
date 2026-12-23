@@ -70,6 +70,8 @@ function app(speicher = {}, konten = [A,B]) {
       if(id==='./kryptofach') return laden('app/lib/kryptofach.ts'); // seit 15.12.2026 (Web-Fassung: kryptofach.web.ts)
       if(id.endsWith('/gemeinsam/teilen-links')) return require(path.join(W,'gemeinsam/teilen-links'));
       if(id==='./medien') return {};
+      // Fotos braucht hier kein Lauf (expo-image-manipulator, react-native): laut scheitern statt still nichts tun.
+      if(id==='./chatfoto') return new Proxy({},{get:(_,name)=>()=>{throw new Error(`chatfoto.${String(name)}: hier nicht nachgebaut`);}});
       if(id==='./captcha') return {captchaHolen:async()=>undefined}; // Prüfserver ohne Turnstile-Schlüssel
       if(id==='../constants/supabase') return {SUPABASE_CONFIG:{}};
       return echt(id);

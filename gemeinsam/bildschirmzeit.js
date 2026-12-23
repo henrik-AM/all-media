@@ -574,6 +574,12 @@
     return grenze;
   }
 
+  // Den Zeitpunkt einer Freigabe setzt die Datenbank, „jetzt“ ist die Uhr des
+  // Geräts. Geht sie etwas nach, läge die Freigabe in der Zukunft und die Sperre
+  // bliebe trotz gegebener Minute stehen. Klein halten: Um so viel endet die
+  // Freigabe auf einem nachgehenden Gerät später.
+  const UHR_SPIELRAUM_MS = 30000;
+
   /** Ist die Auszeit gerade durch eine Freigabe aufgehoben? */
   function auszeitFrei(freigaben, jetztMs) {
     for (const f of freigaben || []) {
@@ -581,7 +587,7 @@
       const ab = Date.parse(f.created_at);
       if (Number.isNaN(ab)) continue;
       const min = f.minuten == null ? 1440 : Number(f.minuten);
-      if (jetztMs >= ab && jetztMs < ab + min * 60000) return true;
+      if (jetztMs >= ab - UHR_SPIELRAUM_MS && jetztMs < ab + min * 60000) return true;
     }
     return false;
   }
@@ -733,7 +739,7 @@
         if (f.ziel !== 'auszeit') continue;
         const abMs = Date.parse(f.created_at);
         const ende = abMs + (f.minuten == null ? 1440 : Number(f.minuten)) * 60000;
-        if (jetztMs >= abMs && ende > bisMs) bisMs = ende;
+        if (jetztMs >= abMs - UHR_SPIELRAUM_MS && ende > bisMs) bisMs = ende;
       }
       const restAuszeit = minutenBis(ort.minute, ab) * 60;
       grenzen.push([Math.min(restAuszeit, Math.max(0, Math.round((bisMs - jetztMs) / 1000))), 'auszeit']);

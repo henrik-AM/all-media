@@ -63,10 +63,17 @@ for (const name of ['aktionen', 'daten']) {
 }
 
 test('Bundle: geänderte Medien-Serverdeklaration bricht vor Ausführung ab', () => {
-  assert.throws(() => bundle(original.replace('const server=', 'const neuerServer=')), /erwartet 2 lokale Serverersetzungen, gefunden 1/);
+  assert.throws(() => bundle(original.replace('const server=', 'const neuerServer=')), /erwartet 1 lokale Serverersetzung, gefunden 0/);
 });
-test('Bundle: geänderte Instants-Serverdeklaration bricht vor Ausführung ab', () => {
-  assert.throws(() => bundle(original.replace('const server =', 'const neuerServer =')), /erwartet 2 lokale Serverersetzungen, gefunden 1/);
+test('Bundle: eigener Serverwert für Instants bricht vor Ausführung ab', () => {
+  assert.ok(original.includes('const server = medienServerBasis();'));
+  assert.throws(() => bundle(original.replace('const server = medienServerBasis();', "const server = 'https://anders.invalid';")), /unbekannte Serverdeklaration/);
+});
+test('Bundle: fehlender Expo-Schalter bricht vor Ausführung ab', () => {
+  assert.throws(() => bundle(original.replace('const WEBSITE_EXPO =', 'const ANDERER =')), /erwartet 1 WEBSITE_EXPO-Schalter, gefunden 0/);
+});
+test('Bundle: unbekannter Import bricht vor Ausführung ab', () => {
+  assert.throws(() => bundle(original, "import { neu } from './neuesmodul'; export const x = neu();"), /nicht aufgelöste Importe/);
 });
 test('Bundle: unbekannter Serverrückfall bricht vor Ausführung ab', () => {
   assert.throws(() => bundle(original.replace(/\|\| WEBSITE/g, "|| 'https://anders.invalid'")), /unbekannte Serverdeklaration/);

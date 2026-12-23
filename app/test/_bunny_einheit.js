@@ -203,6 +203,16 @@ async function main() {
   const zweites = await bunny.ablegen('nutzer-1', 'avatars', 'image/png', PNG);
   pruefe('ablegen zweimal → zwei Pfade (kein Überschreiben)', zweites.pfad !== abgelegt.pfad);
 
+  // Schema 180: Vormerken vor dem Upload. Steht der Server dazwischen still, geht nichts hinaus.
+  let uhr = Date.now(); let stand = 0; const folge = [];
+  const mitUhr = Bunny.erstelleBunny(konfig, { jetzt: () => uhr, abruf: async (...x) => { folge.push('PUT'); return fetch(...x); } });
+  const vormerken = async () => { folge.push('vorgemerkt'); uhr += stand; return true; };
+  pruefe('Vormerkung kommt vor dem Upload', (await mitUhr.ablegen('nutzer-1', 'avatars', 'image/png', PNG, { vormerken })).ok && folge.join() === 'vorgemerkt,PUT', folge.join());
+  folge.length = 0; stand = 61 * 60 * 1000;
+  pruefe('Nach langem Stillstand: kein Upload', !(await mitUhr.ablegen('nutzer-1', 'avatars', 'image/png', PNG, { vormerken })).ok && folge.join() === 'vorgemerkt', folge.join());
+  folge.length = 0; stand = 0;
+  pruefe('Vormerken abgelehnt: kein Upload', !(await mitUhr.ablegen('nutzer-1', 'avatars', 'image/png', PNG, { vormerken: async () => false })).ok && !folge.length);
+
   console.log('\n4. Falscher Schlüssel');
   const falsch = Bunny.erstelleBunny(Bunny.konfigurationAus({ ...umgebung, BUNNY_STORAGE_KEY: 'falsch-9999' }));
   const vorher = speicher.size;

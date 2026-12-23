@@ -332,6 +332,9 @@ const ExpoCrypto = {
     .replace(/require\(['"][^'"]*gemeinsam\/tweetnacl['"]\)/g, 'globalThis.nacl')
     .replace(/require\(['"][^'"]*gemeinsam\/krypto['"]\)/g, 'globalThis.Krypto')
     .replace(/const \{ schluesselHolen \} = require\([^;]+;/, '')
+    // Im Prüfbrowser gibt es keine weiteren gespeicherten Konten. Ohne Ersatz warf
+    // `require` hier, und das Prüfkonto bekam still gar keinen Schlüssel.
+    .replace(/require\(['"]\.\/kontenspeicher['"]\)/g, '{ gespeicherteKonten: async () => [] }')
     // Im Blob gibt es nur ein Modul — aus `export const x` wird `const x`.
     .replace(/^export\s+/gm, '');
 
@@ -366,6 +369,10 @@ function zusammengelegt(bauOrdner, name) {
     ''
   );
   const kryptoQuelle = kryptoteil(bauOrdner);
+  // Die Rechnung liegt als UMD, die Kuvertabfrage als blanke Funktion vorne im Blob.
+  quelltext = quelltext
+    .replace(/require\(['"][^'"]*gemeinsam\/krypto['"]\)/g, 'globalThis.Krypto')
+    .replace(/^\s*const \{ kuvertStandHolen \} = require\(['"][^'"]*gemeinsam\/kryptodaten['"]\);\s*$/gm, '');
 
   /*
    * Die Zugangsdaten (constants/supabase) lesen `process.env` - das gibt es
@@ -390,6 +397,21 @@ function zusammengelegt(bauOrdner, name) {
     'async function captchaHolen() { return undefined; }'
   );
 
+  /*
+   * 23.12.2026: `./chatfoto` braucht expo-image-manipulator, expo-file-system und
+   * react-native und geht im Prüfbrowser nicht. Kein Lauf hier sendet Fotos; wer
+   * es doch tut, soll laut scheitern statt still nichts zu prüfen. Nur Löschen
+   * antwortet: Es läuft auch bei Nachrichten ohne Foto mit und meldet dort false.
+   */
+  quelltext = quelltext.replace(
+    /^\s*import\s*\{([^}]*)\}\s*from\s*['"]\.\/chatfoto(?:\.js)?['"];?\s*$/gm,
+    (_, namen) => namen.split(',').map((n) => n.trim()).filter(Boolean).map((n) =>
+      n === 'chatfotoLoeschen'
+        ? `async function ${n}(client, url) { if (url && url.includes('/media/messages/')) throw new Error('${n}: im Prüfbrowser nicht nachgebaut'); return false; }`
+        : `function ${n}() { throw new Error('${n}: im Prüfbrowser nicht nachgebaut'); }`
+    ).join('\n')
+  );
+
   const bausteine = umdTeile();
 
   const medien = finde(bauOrdner, 'medien.js');
@@ -397,19 +419,32 @@ function zusammengelegt(bauOrdner, name) {
 
   // Aus `export function x` wird `function x` — im Blob gibt es nur ein Modul.
   let serverErsetzungen = 0;
+  let expoSchalter = 0;
   const hilfsteil = umdAufloesen(fs.readFileSync(medien, 'utf8')).replace(/^export\s+/gm, '')
-    // Beide Serverdeklarationen ersetzen, unabhängig vom Domainliteral oder
-    // WEBSITE-Wert. Auch eine gesetzte Produkt-Env darf den Prüfserver nicht
-    // verlassen. Bei geändertem Quellformat vor dem Browserstart abbrechen.
+    // Der Schalter der ausgelieferten Web-App liest process.env beim Laden. Diese
+    // Läufe prüfen den App-Zweig, im Prüfbrowser gibt es kein `process`.
+    .replace(/^const WEBSITE_EXPO\s*=\s*[^;\n]+;/gm, () => {
+      expoSchalter++;
+      return 'const WEBSITE_EXPO = false;';
+    })
+    // Die Serverdeklaration (seit Paket E nur noch in medienServerBasis()) ersetzen,
+    // unabhängig vom Domainliteral oder WEBSITE-Wert. Auch eine gesetzte Produkt-Env
+    // darf den Prüfserver nicht verlassen. Bei geändertem Quellformat vor dem
+    // Browserstart abbrechen.
     .replace(/\bconst server\s*=\s*[^;\n]+;/g, (deklaration) => {
+      // Wer die gemeinsame Funktion ruft, bekommt den ersetzten Wert von dort.
+      if (/=\s*medienServerBasis\(\);$/.test(deklaration)) return deklaration;
       if (!deklaration.includes('EXPO_PUBLIC_WEB_URL') || !deklaration.includes('WEBSITE')) {
         throw new Error('medien.js: unbekannte Serverdeklaration im Prüfzusammenleger');
       }
       serverErsetzungen++;
       return "const server = location.origin.replace(/\\/$/, '');";
     });
-  if (serverErsetzungen !== 2) {
-    throw new Error(`medien.js: erwartet 2 lokale Serverersetzungen, gefunden ${serverErsetzungen}`);
+  if (serverErsetzungen !== 1) {
+    throw new Error(`medien.js: erwartet 1 lokale Serverersetzung, gefunden ${serverErsetzungen}`);
+  }
+  if (expoSchalter !== 1) {
+    throw new Error(`medien.js: erwartet 1 WEBSITE_EXPO-Schalter, gefunden ${expoSchalter}`);
   }
 
   // Die Importzeile fliegt raus, egal ob mit oder ohne Strichpunkt.
@@ -418,7 +453,14 @@ function zusammengelegt(bauOrdner, name) {
     ''
   );
 
-  return `${spaltenteil}\n${bausteine}\n${kryptoQuelle}\n${hilfsteil}\n${quelltext}`;
+  const fertig = `${spaltenteil}\n${bausteine}\n${kryptoQuelle}\n${hilfsteil}\n${quelltext}`;
+  const offen = fertig.match(/^\s*import\s[^;]*?from\s*['"]\.[^'"]*['"]/gm);
+  // Auch ein spätes `require` scheitert im Browser, oft erst mitten im Lauf und in einem catch.
+  const spaet = `${quelltext}\n${hilfsteil}\n${kryptoQuelle.slice(kryptoQuelle.indexOf('const SecureStore ='))}`
+    .replace(/^\s*(\*|\/\/).*$/gm, '').match(/\brequire\(['"][^'"]*['"]\)/g);
+  const luecken = [...(offen || []), ...(spaet || [])];
+  if (luecken.length) throw new Error(`${name}: nicht aufgelöste Importe im Prüfzusammenleger: ${luecken.map((z) => z.trim()).join(' | ')}`);
+  return fertig;
 }
 
 module.exports = { zusammengelegt, finde };

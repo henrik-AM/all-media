@@ -2294,11 +2294,19 @@ const BESCHWERDE_STATUS = ['offen', 'bestaetigt', 'aufgehoben', 'alle'];
  */
 function belegOhneMedien(zeilen) {
   return (zeilen || []).map((z) => {
-    if (!z || !z.beleg || typeof z.beleg !== 'object' || !z.beleg.medien) return z;
-    const { medien, ...rest } = z.beleg;
-    const datei = String(medien).split(/[?#]/)[0].split('/').pop() || '';
-    return { ...z, beleg: { ...rest, medium: true, medium_datei: datei } };
+    if (!z || !z.beleg || typeof z.beleg !== 'object') return z;
+    const { medien, medien_alle: _alle, ...rest } = z.beleg;
+    const dateien = belegDateien(z.beleg);
+    if (!dateien.length) return { ...z, beleg: rest };
+    const datei = dateien[0].split(/[?#]/)[0].split('/').pop() || '';
+    return { ...z, beleg: { ...rest, medium: true, medium_datei: datei, medium_anzahl: dateien.length } };
   });
+}
+
+/** Alle Dateien eines Belegs, die gemeldete zuerst. `medien_alle` hält das ganze Karussell fest, auch was der Autor danach herausnimmt. */
+function belegDateien(beleg) {
+  const alle = beleg && Array.isArray(beleg.medien_alle) ? beleg.medien_alle : [];
+  return [...new Set([beleg && beleg.medien, ...alle])].filter((a) => typeof a === 'string' && a);
 }
 
 const handleModerationMeldungen = handler('Moderation: Meldungen', async (client, nutzerId, status) => {
@@ -2312,14 +2320,14 @@ const handleModerationMeldungen = handler('Moderation: Meldungen', async (client
  * Speicherregel „Gemeldete Medien prüfen" (gemeldetes_medium, Schema 102)
  * entscheidet dort noch einmal, ob die Moderator-Sitzung die Datei lesen darf.
  */
-const handleModerationMedium = handler('Moderation: Medium', async (client, nutzerId, id) => {
+const handleModerationMedium = handler('Moderation: Medium', async (client, nutzerId, id, nr = 0) => {
   const r = await meldeListe(client, 'meldungen_liste', { p_status: 'eingegangen' });
   if (r.fehlt) return { ok: true, grund: 'update' };
   if (r.erlaubt === false) return { ok: true, grund: 'nicht_erlaubt' };
   const m = (r.zeilen || []).find((z) => z && z.id === id);
   if (!m) return { ok: true, grund: 'medium' };
   if (m.beleg_verborgen || m.kategorie === 'kindesmissbrauch') return { ok: true, grund: 'verborgen' };
-  const adresse = m.beleg && typeof m.beleg.medien === 'string' ? m.beleg.medien : '';
+  const adresse = belegDateien(m.beleg)[nr];
   if (!adresse) return { ok: true, grund: 'medium' };
   const typ = /\.(mp4|mov|m4v|webm)(\?|#|$)/i.test(adresse) ? 'video' : 'bild';
   // Verschlossenes Foto (Zweierchat): der Browser des Moderators öffnet es mit
