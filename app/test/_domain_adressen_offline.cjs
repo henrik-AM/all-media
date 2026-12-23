@@ -9,14 +9,16 @@ const DOMAIN = 'https://all-media.app';
 const RENDER = 'https://all-media-website.onrender.com';
 const COMMIT = 'abcdef1234567890';
 
-async function pruefung(antworten, env = {}, vorfahr = true) {
-  const aufrufe = [];
+async function pruefung(antworten, env = {}, vorfahr = true, cache = {}) {
+  const aufrufe = [], leerungen = [];
   let zeit = 0;
   const ende = {};
   const kontext = {
     __dirname: path.join(__dirname, '../tools'),
     require: (name) => {
       if (name === 'path') return path;
+      if (name === 'os') return { homedir: () => '/nirgends' };
+      if (name === 'fs') return { readFileSync: () => { throw new Error('kein Vault im Test'); } };
       if (name === '../../gemeinsam/erstellen') return require('../../gemeinsam/erstellen');
       assert.equal(name, 'child_process');
       return { execSync: (befehl) => {
@@ -29,12 +31,18 @@ async function pruefung(antworten, env = {}, vorfahr = true) {
         return '';
       } };
     },
-    process: { env: { AM_DEPLOY_MINUTEN: '1', ...env }, exit: (code) => { ende.code = code; throw ende; } },
+    process: { env: { AM_DEPLOY_MINUTEN: '1', CLOUDFLARE_API_TOKEN: 'test-token', CLOUDFLARE_ZONE_ID: 'test-zone', ...env }, exit: (code) => { ende.code = code; throw ende; } },
     console: { log() {}, error() {} },
     Date: { now: () => (zeit += 20000) },
     AbortSignal,
     setTimeout: (fertig) => fertig(),
-    fetch: async (url) => {
+    fetch: async (url, optionen = {}) => {
+      if (url.startsWith('https://api.cloudflare.com/')) {
+        leerungen.push({ url, body: JSON.parse(optionen.body) });
+        return { status: cache.status || 200, json: async () => ({ success: !cache.status, errors: [{ message: 'abgelehnt' }] }) };
+      }
+      if (url.endsWith('/')) return { text: async () => `<script src="/_expo/static/js/web/index-${url === RENDER + '/' ? 'neu' : cache.bundle || 'neu'}.js">` };
+      if (url.includes('/_expo/')) return { ok: !cache.bundleFehlt, status: cache.bundleFehlt ? 404 : 200 };
       aufrufe.push(url);
       const antwort = antworten[url.replace('/api/version', '')];
       if (antwort instanceof Error) throw antwort;
@@ -42,7 +50,7 @@ async function pruefung(antworten, env = {}, vorfahr = true) {
     },
   };
   await vm.runInNewContext(quelle, kontext).catch((e) => { if (e !== ende) throw e; });
-  return { code: ende.code, aufrufe };
+  return { code: ende.code, aufrufe, leerungen };
 }
 
 test('Domain und Render müssen beide denselben erreichten Commit melden', async () => {
@@ -69,4 +77,20 @@ test('Fehlender oder ungültiger Commit wird abgewiesen', async () => {
   for (const commit of [undefined, 'keine-commit-id']) {
     assert.equal((await pruefung({ [DOMAIN]: { commit }, [RENDER]: { commit } })).code, 1);
   }
+});
+const LIVE = { [DOMAIN]: { commit: COMMIT }, [RENDER]: { commit: COMMIT } };
+test('Nach dem Deploy werden genau Startseite und Favicon geleert', async () => {
+  const r = await pruefung(LIVE);
+  assert.equal(r.code, 0);
+  assert.equal(r.leerungen.length, 1);
+  assert.deepEqual({ ...r.leerungen[0].body }, { files: [DOMAIN + '/', DOMAIN + '/favicon.ico'] });
+});
+test('Nicht live: Cache bleibt unberührt', async () => {
+  assert.equal((await pruefung(LIVE, {}, false)).leerungen.length, 0);
+});
+test('Cache nicht geleert, alte Startseite oder fehlendes Bundle: Ausgang 3', async () => {
+  assert.equal((await pruefung(LIVE, { CLOUDFLARE_API_TOKEN: '' })).code, 3);
+  assert.equal((await pruefung(LIVE, {}, true, { status: 403 })).code, 3);
+  assert.equal((await pruefung(LIVE, {}, true, { bundle: 'alt' })).code, 3);
+  assert.equal((await pruefung(LIVE, {}, true, { bundleFehlt: true })).code, 3);
 });

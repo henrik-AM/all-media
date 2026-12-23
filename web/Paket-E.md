@@ -29,25 +29,27 @@ Stand von 49 Oberflächenläufen der bisherigen Website: `feinschliff` ist gar n
 - **Anfragebremse.** Mit `trust proxy = 1` sah Express auf Render eine interne Adresse. Mehrere Besucher teilten sich 300 Anfragen je Minute. `web/server/anschluss.js` nimmt auf Render `CF-Connecting-IP`. Einen vom Besucher gesetzten Wert weist Cloudflare ab (Fehler 1000). Nach dem Einschalten des eigenen Proxys einmal nachmessen.
 - **Zustände für Vorlesehilfen.** `react-native-web` übersetzt `accessibilityState` nicht. `Druck.tsx` setzt im Browser die passenden `aria`-Attribute.
 - **Hinweis „Testzugang“** auf der Anmeldung erscheint nur noch ohne Supabase.
-- **Chat-Fotos (offen, Altbestand).** Bisherige Website und App speichern bei einem Foto im Chat nur die Nachricht, nicht das Bild (bisherige Website: `eigenesMediumSichern` legt es in den `localStorage` des eigenen Browsers). Die Gegenseite sieht „Foto“. Paket E ändert das nicht. Vor einem Upload ist zu entscheiden, ob Bilder in verschlüsselten Zweierchats unverschlüsselt gespeichert werden dürfen.
+- **Chat-Fotos.** Seit 23.12.2026 übertragen (Schema 175/176): Zweierchats verschlüsselt, Gruppen und Unterthemen offen wie ihre Texte.
 
 ## Umschalten
 
-**Stand 22.12.2026, 07:10 Uhr:** Schritte 1 bis 3 sind erledigt (Henrik: Ja), `all-media.app` liefert die Website aus der App. Schritte 4 bis 7 warten auf die Cloudflare-Rechte. Bis dahin braucht der erste Aufruf nach 15 Minuten Ruhe rund 12 Sekunden.
+**Stand 23.12.2026:** Schritte 1 bis 5 und 7 sind erledigt. Proxy nur für `all-media.app`, SSL/TLS Full, beide Cache-Regeln aktiv, E-Mail-Verschleierung aus (sie schreibt HTML um), Browser-Cache folgt den Kopfzeilen des Servers. Gegenproben 11/11, Besucher zählen weiter nach ihrer echten Adresse; eine Messung aus einem zweiten Netz fehlt. Schritt 6 (Schlafnachweis): siehe unten.
 
 Wiederherstellungspunkt der Live-Website ist der Deploy von `47a5a3bf`.
 
 1. Edge Function `medien-unterschreiben` und Secret `BUNNY_TOKEN_KEY` sind eingerichtet.
 2. **Vor dem Push nach `main`**, denn der löst sofort einen Live-Deploy aus: beim Dienst `all-media-website` (Root `web`) setzen: Build `bash ../scripts/build-website-expo.sh`, Start `npm start`, `NODE_VERSION=24`, `ALL_MEDIA_EXPO_WEB=0`. Build-Filter um `app/**`, `supabase/functions/_shared/**` und `scripts/build-website-expo.sh` ergänzen. Dann den Zweig nach `main` übernehmen, den Deploy abwarten und die bisherige Website prüfen.
 3. `ALL_MEDIA_EXPO_WEB=1` setzen, deployen, `TESTHOST=live` laufen lassen. Dazu live mit einem Poolkonto prüfen, was vorher nicht belegbar war: ein Upload, der bei Bunny ankommt (danach löschen), und eine Reset-Mail, deren Link auf `https://all-media.app/reset-password` führt.
-4. In Cloudflare **SSL/TLS auf Full** stellen, erst danach den Proxy für `all-media.app` einschalten. Er ist heute aus, ohne ihn wirken Cache-Regeln nicht. `medien.all-media.app` und die Mail-Einträge bleiben ohne Proxy.
+4. In Cloudflare **SSL/TLS auf Full** stellen, erst danach den Proxy für `all-media.app` einschalten. Ohne ihn wirken Cache-Regeln nicht. `medien.all-media.app` und die Mail-Einträge bleiben ohne Proxy.
 5. Die beiden Cache-Regeln aus Paket D anlegen, `/` und `/favicon.ico` leeren.
 6. Nachweis: `/` zweimal abrufen (zweiter Aufruf `HIT`). Mindestens 16 Minuten keine Anfrage an Render, dann `/` abrufen: `HIT` mit `Age` über 0. Direkt danach eine nicht gecachte API-Route: rund 12 Sekunden belegen, dass Render schlief.
 7. Gegenprobe: `/` mit `Authorization`, `/` mit Cookie, `/api/konfiguration` und `/reset-password` dürfen nie `HIT` liefern. Aus zwei Netzen `/api/konfiguration` abrufen: `RateLimit-Remaining` muss getrennt zählen.
 
-Nach dem Einschalten der Cache-Regeln braucht **jeder** spätere Deploy von `main` ein Leeren von `/` und `/favicon.ico`. Sonst verweist bis zu eine Stunde altes HTML auf ein Bundle, das es nicht mehr gibt.
+Nach dem Einschalten der Cache-Regeln braucht **jeder** spätere Deploy von `main` ein Leeren von `/` und `/favicon.ico`. Sonst verweist bis zu eine Stunde altes HTML auf ein Bundle, das es nicht mehr gibt. `npm run deploy:pruefen` (in `app/`) erledigt das und prüft, ob die Startseite das aktuelle Bundle nennt. Ausgang 3 heißt: live, aber Cache nicht geleert.
 
 Der Cloudflare-Token braucht für 4 bis 7 zusätzlich Zone Settings: Edit, Cache Rules: Edit und Cache Purge: Purge.
+
+**Turnstile in Prüfläufen:** Nach vielen Anmeldungen kurz hintereinander verlangt Cloudflare ein Häkchen, mit und ohne Proxy. `expo-web-turnstile.cjs` meldet dann „Token 0 Zeichen“. Kein Fehler der Website; später wiederholen.
 
 ## Zurückrollen
 

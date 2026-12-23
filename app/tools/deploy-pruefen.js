@@ -17,8 +17,15 @@
 // des Dienstes, seit 03.10.2026 per API gesetzt). Seit Paket E gehört app/ dazu.
 // Ein Push nur mit SQL baut absichtlich nicht — bis zum 03.10. wartete dieses Skript dann
 // 30 Minuten auf origin/main und meldete einen Ausfall, den es nicht gab.
+//
+// Danach leert es / und /favicon.ico bei Cloudflare (seit 23.12.2026). Sonst zeigt
+// die Startseite bis zu eine Stunde auf ein Bundle, das Render nicht mehr hat.
+// Zugang: CLOUDFLARE_API_TOKEN und CLOUDFLARE_ZONE_ID, sonst die Vault-Notiz
+// Cloudflare.md (AM_CLOUDFLARE_NOTIZ). Ausgang 3 = live, aber Cache nicht geleert.
 
 const { execSync } = require('child_process');
+const fs = require('fs');
+const os = require('os');
 const path = require('path');
 
 const ADRESSE = process.env.AM_WEBSITE || require('../../gemeinsam/erstellen').WEBSITE;
@@ -41,6 +48,42 @@ async function liveStand(adresse) {
     return await antwort.json();
   } catch (e) {
     return { fehler: e.message };
+  }
+}
+
+function cloudflareZugang() {
+  let notiz = '';
+  try {
+    notiz = fs.readFileSync(process.env.AM_CLOUDFLARE_NOTIZ || path.join(os.homedir(),
+      'Library/CloudStorage/OneDrive-Persönlich/Business/AI/Henrik/2.Gehirn.md/04 Ressourcen/Zugangsdaten/Cloudflare.md'), 'utf8');
+  } catch { /* ohne Vault zählen nur die Umgebungsvariablen */ }
+  const wert = (name) => process.env[name]
+    || (notiz.split('\n').find((z) => z.includes(name)) || '').split(name)[1]?.match(/[A-Za-z0-9_-]{20,}/)?.[0];
+  return { token: wert('CLOUDFLARE_API_TOKEN'), zone: wert('CLOUDFLARE_ZONE_ID') };
+}
+
+/** Startseite leeren und nachsehen, ob ihr Bundle wirklich lädt. Gibt den Fehler zurück oder ''. */
+async function cacheLeeren() {
+  const basis = ADRESSEN[0];
+  const { token, zone } = cloudflareZugang();
+  if (!token || !zone) return 'Cloudflare-Zugang fehlt';
+  try {
+    const antwort = await fetch(`https://api.cloudflare.com/client/v4/zones/${zone}/purge_cache`, {
+      method: 'POST', signal: AbortSignal.timeout(30000),
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ files: [`${basis}/`, `${basis}/favicon.ico`] }),
+    });
+    const inhalt = await antwort.json();
+    if (!inhalt.success) return `HTTP ${antwort.status} ${inhalt.errors?.[0]?.message || ''}`;
+    await new Promise((r) => setTimeout(r, 5000));
+    // Das Leeren meldet auch dann Erfolg, wenn es nicht greift: gegen die Render-Adresse vergleichen.
+    const bundle = async (a) => (await (await fetch(`${a}/`, { signal: AbortSignal.timeout(60000) })).text()).match(/\/_expo\/static\/js\/web\/index-[^"]+\.js/)?.[0];
+    const [cloudflare, render] = await Promise.all([bundle(basis), bundle('https://all-media-website.onrender.com')]);
+    if (!cloudflare || cloudflare !== render) return `Startseite nennt ${cloudflare}, Render ${render}`;
+    const datei = await fetch(basis + cloudflare, { method: 'HEAD', signal: AbortSignal.timeout(60000) });
+    return datei.ok ? '' : `Bundle ${cloudflare}: HTTP ${datei.status}`;
+  } catch (e) {
+    return e.message;
   }
 }
 
@@ -76,6 +119,12 @@ async function liveStand(adresse) {
     const commit = staende[0].commit;
     if (staende.every((live) => !live.fehler && live.commit === commit) && erreicht(commit)) {
       console.log(`Live auf allen ${ADRESSEN.length} Adressen: ${commit}, enthält ${ziel} (nach ${sekunden} s).`);
+      const fehler = await cacheLeeren();
+      if (fehler) {
+        console.error(`ACHTUNG: Cloudflare-Cache nicht geleert (${fehler}). Bis zu eine Stunde kann die alte Startseite kommen. Befehl wiederholen.`);
+        process.exit(3);
+      }
+      console.log('Cloudflare-Cache geleert, Startseite nennt das aktuelle Bundle.');
       process.exit(0);
     }
     await new Promise((r) => setTimeout(r, TAKT));

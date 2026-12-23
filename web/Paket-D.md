@@ -16,7 +16,7 @@ Der aktuelle Browser-Login bleibt in `all-media-sitzung` auf derselben Herkunft.
 
 ## Cloudflare Cache Rules
 
-Der Cloudflare-Proxy für `all-media.app` ist noch aus (Stand 22.12.2026). Reihenfolge samt SSL-Einstellung steht in [Paket-E.md](Paket-E.md). Erst breit wirkende Regeln prüfen. Bei mehreren Treffern gilt die letzte passende Cache-Regel. Diese Regeln am Ende platzieren.
+Proxy und beide Regeln sind seit 23.12.2026 aktiv. Reihenfolge samt SSL-Einstellung steht in [Paket-E.md](Paket-E.md). Erst breit wirkende Regeln prüfen. Bei mehreren Treffern gilt die letzte passende Cache-Regel. Diese Regeln am Ende platzieren.
 
 1. **Expo-Ressourcen zwischenspeichern.** Cache eligibility auf **Eligible for cache** setzen, für Edge TTL die Cache-Control-Header respektieren und ohne Header umgehen. Browser TTL vom Origin übernehmen.
 
