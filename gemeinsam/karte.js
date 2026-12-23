@@ -62,14 +62,16 @@
   /**
    * Nadeln zu Stapeln zusammenfassen. Die Reihenfolge der Eingabe bestimmt,
    * wer vorn steht. Ergebnis: [{ ids, lat, lng }], jede Nadel genau einmal.
-   * Zwei Ergebnisse überdecken sich nie.
+   * Zwei Ergebnisse überdecken sich nie. `mitte` (Längengrad der Bildmitte)
+   * holt alle in dieselbe Weltkopie: 179,99° und −179,99° sind Nachbarn.
    */
-  function stapeln(nadeln, zoom) {
+  function stapeln(nadeln, zoom, mitte) {
     var welt = KACHEL * Math.pow(2, zoom);
     var offen = [];
     (nadeln || []).forEach(function (n, rang) {
       var lat = Number(n.lat), lng = Number(n.lng);
       if (!isFinite(lat) || !isFinite(lng)) return;
+      if (mitte !== undefined) lng = kopie(lng, mitte);
       var p = weltpunkt(lat, lng);
       offen.push({ glieder: [{ id: String(n.id), rang: rang }], x: p.x, y: p.y });
     });
@@ -100,10 +102,15 @@
       .map(function (gr) { return { ids: gr.ids, lat: gr.lat, lng: gr.lng }; });
   }
 
+  /** Derselbe Längengrad in der Weltkopie, die der Mitte am nächsten liegt. */
+  function kopie(lng, mitte) {
+    return Number(lng) + 360 * Math.round((mitte - Number(lng)) / 360);
+  }
+
   /** Erste Stufe ab `von`, bei der diese Nadeln nicht mehr alle zusammenliegen; null: bis `bis` nicht. */
-  function trennZoom(nadeln, von, bis) {
-    for (var z = von; z < bis; z += 0.25) if (stapeln(nadeln, z).length > 1) return z;
-    return stapeln(nadeln, bis).length > 1 ? bis : null;
+  function trennZoom(nadeln, von, bis, mitte) {
+    for (var z = von; z < bis; z += 0.25) if (stapeln(nadeln, z, mitte).length > 1) return z;
+    return stapeln(nadeln, bis, mitte).length > 1 ? bis : null;
   }
 
   /** „Anna“ aus „Anna Schmidt“, aber „Dr. Müller“ bleibt „Dr. Müller“. */
@@ -142,6 +149,8 @@
     'overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:rgba(255,255,255,.95);color:#1a1d21;text-align:center;',
     'font:600 11.5px/17px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;box-shadow:0 1px 3px rgba(0,0,0,.25);}',
     '.karte-aktiv .karte-name{background:#1a1d21;color:#fff;}',
+    '.karte-nadel:focus{outline:none;}',
+    '.karte-nadel:focus-visible .karte-bild:first-child{outline:3px solid #0a66ff;outline-offset:2px;}',
   ].join('');
 
   function stilEinsetzen(dok) {
@@ -158,22 +167,32 @@
     return el;
   }
 
-  /** Ein rundes Bild: Initialen darunter, das Foto darüber. Lädt es nicht, bleiben die Initialen. */
-  function bildKnoten(dok, person) {
-    var kreis = dok.createElement('div');
-    kreis.className = 'karte-bild';
+  function ohneAnfrage(url) { return url.split('?')[0]; }
+
+  /**
+   * Einen runden Kreis füllen: Initialen darunter, das Foto darüber. Lädt es
+   * nicht, bleiben die Initialen. Unterschriebene Adressen wechseln ständig:
+   * dasselbe Foto bleibt stehen, bis das neu unterschriebene geladen ist.
+   */
+  function kreisSetzen(dok, kreis, person, mitText) {
     kreis.style.background = person.farbe || '#007AFF';
-    kreis.appendChild(textKnoten(dok, person.initialen));
+    kreis.firstChild.textContent = mitText ? person.initialen : '';
     var url = bildPruefen(person.bild);
-    if (url) {
-      var img = dok.createElement('img');
-      img.alt = '';
-      img.draggable = false;
-      img.onerror = function () { if (img.parentNode) img.parentNode.removeChild(img); };
-      img.src = url;
+    var alt = kreis.getAttribute('data-bild') || '';
+    if (url === alt) return;
+    kreis.setAttribute('data-bild', url);
+    function leeren() { while (kreis.childNodes.length > 1) kreis.removeChild(kreis.lastChild); }
+    if (ohneAnfrage(url) !== ohneAnfrage(alt)) leeren();
+    if (!url) return;
+    var img = dok.createElement('img');
+    img.alt = '';
+    img.draggable = false;
+    img.onload = function () {
+      if (kreis.getAttribute('data-bild') !== url) return;
+      leeren();
       kreis.appendChild(img);
-    }
-    return kreis;
+    };
+    img.src = url;
   }
 
   /**
@@ -193,6 +212,7 @@
   function erstellen(L, element, opt, melden) {
     var dok = element.ownerDocument;
     var beweglich = !opt.vorschau;
+    var tot = false;
     stilEinsetzen(dok);
 
     /* Nach links und rechts läuft die Welt weiter, nach oben und unten nicht. */
@@ -222,17 +242,27 @@
     ['_move', '_animateZoom'].forEach(function (name) {
       var original = map[name];
       map[name] = function (mitte, zoom) {
+        if (tot) return map; // ein Bild von Leaflet, das nach dem Abbau noch kam
         var werte = Array.prototype.slice.call(arguments);
-        werte[0] = map._limitCenter(L.latLng(mitte), zoom === undefined ? map._zoom : zoom, welt);
+        // Ein vor dem Größenwechsel bestellter Zoom kann unter der neuen kleinsten Stufe liegen.
+        if (zoom !== undefined) werte[1] = Math.max(zoom, map.options.minZoom || 0);
+        werte[0] = map._limitCenter(L.latLng(mitte), zoom === undefined ? map._zoom : werte[1], welt);
         return original.apply(map, werte);
       };
     });
 
+    /** Laufende Bewegung sofort zu Ende bringen; Leaflet verwirft sonst jeden neuen Ausschnitt. */
+    function anhalten() {
+      if (map._animatingZoom) map._onZoomTransitionEnd();
+      map.stop();
+    }
+
     function rahmen() {
       var g = map.getSize();
-      if (!g.x || !g.y) return;
+      if (tot || !g.x || !g.y) return;
       // Ohne Übergang: setMinZoom() zoomt mit Bewegung, und so lange wäre der Rand offen.
       map.options.minZoom = mindestZoom(g.x, g.y);
+      if (map._animatingZoom) anhalten();
       var zoom = Math.max(map.getZoom(), map.options.minZoom);
       var mitte = map._limitCenter(map.getCenter(), zoom, welt);
       if (zoom !== map.getZoom() || !mitte.equals(map.getCenter())) map.setView(mitte, zoom, { animate: false });
@@ -243,8 +273,6 @@
     map.options.minZoom = mindestZoom(groesse.x, groesse.y);
     map.setView([start.lat, start.lng], Math.max(start.zoom, map.options.minZoom));
     map.on('resize', rahmen);
-    // Lief beim Größenwechsel noch ein Zoom, endet er auf der alten Stufe.
-    map.on('zoomend', function () { if (map.getZoom() < map.options.minZoom - 0.001) rahmen(); });
 
     var kacheln = null;
     var kachelUrl = '';
@@ -270,7 +298,7 @@
 
     /** Dieselbe Stelle in der Weltkopie, die gerade im Bild ist. */
     function naechsteKopie(lng) {
-      return Number(lng) + 360 * Math.round((map.getCenter().lng - Number(lng)) / 360);
+      return kopie(lng, map.getCenter().lng);
     }
 
     /** Wer angetippt wurde, steht vorn; ich selbst nie vor einem Kontakt. */
@@ -288,54 +316,73 @@
     function stapelTippen(ids) {
       var leute = ids.map(finden).filter(Boolean);
       var max = map.getMaxZoom();
-      var ziel = trennZoom(leute, Math.min(map.getZoom(), max), max);
+      var ziel = trennZoom(leute, Math.min(map.getZoom(), max), max, map.getCenter().lng);
       if (ziel === null) { melden({ type: 'stapel', ids: ids }); return; }
       var ecken = L.latLngBounds(leute.map(function (p) { return [p.lat, naechsteKopie(p.lng)]; }));
       var passend = map.getBoundsZoom(ecken, false, L.point(MASS.stapel + 24, MASS.hoehe * 2));
       map.setView(ecken.getCenter(), Math.min(max, Math.max(ziel, passend)), { animate: true });
     }
 
-    function personenNadel(gruppe, leute) {
-      var stapel = leute.length > 1;
+    /** Eine leere Nadel für diese Gruppe; Inhalt und Aussehen setzt nadelFuellen(). */
+    function personenNadel(gruppe) {
+      var stapel = gruppe.ids.length > 1;
       var kasten = dok.createElement('div');
       var bilder = dok.createElement('div');
       bilder.className = 'karte-bilder';
       // Höchstens drei Bilder: das vordere ganz, zwei dahinter versetzt.
-      var gezeigt = leute.slice(0, 3);
-      bilder.style.width = 48 + (gezeigt.length - 1) * 15 + 'px';
-      gezeigt.forEach(function (p, i) {
-        var bild = bildKnoten(dok, p);
-        bild.style.left = i * 15 + 'px';
-        bild.style.zIndex = String(3 - i);
-        if (i) {
-          bild.style.transform = 'scale(' + (1 - i * 0.1) + ')';
-          // Dahinter schaut nur ein Rand hervor; angeschnittene Buchstaben wären unlesbar.
-          bild.firstChild.textContent = '';
-        }
-        bilder.appendChild(bild);
-      });
+      var anzahl = Math.min(3, gruppe.ids.length);
+      bilder.style.width = 48 + (anzahl - 1) * 15 + 'px';
+      for (var i = 0; i < anzahl; i++) {
+        var kreis = dok.createElement('div');
+        kreis.className = 'karte-bild';
+        kreis.appendChild(dok.createElement('span'));
+        kreis.style.left = i * 15 + 'px';
+        kreis.style.zIndex = String(3 - i);
+        if (i) kreis.style.transform = 'scale(' + (1 - i * 0.1) + ')';
+        bilder.appendChild(kreis);
+      }
       var name = dok.createElement('div');
       name.className = 'karte-name';
-      name.textContent = stapelName(leute[0].name, leute.length);
       kasten.appendChild(bilder);
       kasten.appendChild(name);
       var breite = stapel ? MASS.stapel : MASS.einzeln;
-      var klassen = 'karte-nadel' + (stapel ? ' karte-stapel' : '') +
-        (leute[0].id === aktiv ? ' karte-aktiv' : '') + (ich && leute[0].id === ich.id ? ' karte-ich' : '');
       var marker = L.marker([gruppe.lat, naechsteKopie(gruppe.lng)], {
-        icon: L.divIcon({ html: kasten, className: klassen, iconSize: [breite, MASS.hoehe], iconAnchor: [breite / 2, 24] }),
-        zIndexOffset: leute[0].id === aktiv ? 1000 : 0,
+        icon: L.divIcon({ html: kasten, className: 'karte-nadel' + (stapel ? ' karte-stapel' : ''), iconSize: [breite, MASS.hoehe], iconAnchor: [breite / 2, 24] }),
         interactive: beweglich,
         keyboard: beweglich,
       }).addTo(map);
-      var el = marker.getElement();
-      if (el) el.setAttribute('aria-label', stapel ? stapelName(leute[0].name, leute.length) : leute[0].name);
-      marker.on('click', function () {
-        if (stapel) stapelTippen(gruppe.ids);
-        else if (ich && leute[0].id === ich.id) map.setView(marker.getLatLng(), Math.max(16, map.getZoom()), { animate: true });
-        else melden({ type: 'pin', id: leute[0].id });
+      var da = { marker: marker, bilder: bilder, name: name, ids: gruppe.ids };
+      function tippen() {
+        if (stapel) stapelTippen(da.ids);
+        else if (ich && da.ids[0] === ich.id) map.setView(marker.getLatLng(), Math.max(16, map.getZoom()), { animate: true });
+        else melden({ type: 'pin', id: da.ids[0] });
+      }
+      marker.on('click', tippen);
+      // Leaflet macht aus Enter keinen Klick; ohne das wäre die Nadel per Tastatur tot.
+      if (beweglich) marker.getElement().addEventListener('keydown', function (e) {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        e.preventDefault();
+        e.stopPropagation();
+        tippen();
       });
-      return marker;
+      return da;
+    }
+
+    /** Bestehende Nadel nachziehen statt ersetzen: kein Flackern, der Tastaturfokus bleibt. */
+    function nadelFuellen(da, gruppe, leute) {
+      var el = da.marker.getElement();
+      var vorn = leute[0];
+      var titel = stapelName(vorn.name, leute.length);
+      da.ids = gruppe.ids;
+      for (var i = 0; i < da.bilder.children.length; i++) {
+        // Hinten schaut nur ein Rand hervor; angeschnittene Buchstaben wären unlesbar.
+        kreisSetzen(dok, da.bilder.children[i], leute[i], i === 0);
+      }
+      if (da.name.textContent !== titel) da.name.textContent = titel;
+      el.setAttribute('aria-label', titel);
+      el.classList.toggle('karte-aktiv', vorn.id === aktiv);
+      el.classList.toggle('karte-ich', !!ich && vorn.id === ich.id);
+      da.marker.setZIndexOffset(vorn.id === aktiv ? 1000 : 0);
     }
 
     function punktNadel(p) {
@@ -358,24 +405,23 @@
     }
 
     function zeichnen() {
+      if (tot) return;
       var gruppen = opt.personen
-        ? stapeln(reihenfolge(), map.getZoom())
+        ? stapeln(reihenfolge(), map.getZoom(), map.getCenter().lng)
         : nadeln.map(function (n) { return { ids: [n.id], lat: n.lat, lng: n.lng }; });
       var bleibt = {};
       gruppen.forEach(function (g) {
         var leute = g.ids.map(finden);
-        // Gleicher Schlüssel, gleiches Aussehen: die Nadel bleibt stehen und flackert nicht.
-        var schluessel = JSON.stringify([leute, leute[0].id === aktiv, !!ich && leute[0].id === ich.id]);
+        // Personen: gleiche Gruppe, gleiche Nadel. Punkte: gleiches Aussehen, gleicher Punkt.
+        var schluessel = JSON.stringify(opt.personen ? g.ids.slice().sort() : [leute, leute[0].id === aktiv]);
         var ort = [g.lat, naechsteKopie(g.lng)];
         var da = gezeichnet[schluessel];
-        if (da) {
-          if (!da.getLatLng().equals(ort)) da.setLatLng(ort);
-        } else {
-          da = opt.personen ? personenNadel(g, leute) : punktNadel(leute[0]);
-        }
+        if (!da) da = opt.personen ? personenNadel(g) : { marker: punktNadel(leute[0]) };
+        else if (!da.marker.getLatLng().equals(ort)) da.marker.setLatLng(ort);
+        if (opt.personen) nadelFuellen(da, g, leute);
         bleibt[schluessel] = da;
       });
-      Object.keys(gezeichnet).forEach(function (s) { if (!bleibt[s]) map.removeLayer(gezeichnet[s]); });
+      Object.keys(gezeichnet).forEach(function (s) { if (!bleibt[s]) map.removeLayer(gezeichnet[s].marker); });
       gezeichnet = bleibt;
     }
 
@@ -383,7 +429,7 @@
     var geplant = 0;
     var fenster = dok.defaultView;
     function planen() {
-      if (geplant) return;
+      if (geplant || tot) return;
       geplant = fenster.requestAnimationFrame(function () { geplant = 0; zeichnen(); });
     }
     map.on('zoom moveend', planen);
@@ -401,7 +447,7 @@
       rest = 0;
       map.setZoom(ziel);
     }
-    map.on('zoomend', function () { if (rest) fenster.setTimeout(function () { if (map._loaded && rest) stufeWeiter(0); }, 0); });
+    map.on('zoomend', function () { if (rest) fenster.setTimeout(function () { if (!tot && rest) stufeWeiter(0); }, 0); });
 
     function saeubern(p) {
       return {
@@ -434,8 +480,13 @@
       startAnsicht: function () { map.setView([start.lat, naechsteKopie(start.lng)], start.zoom, { animate: true }); },
       groesse: function () { map.invalidateSize({ animate: false }); },
       entfernen: function () {
-        if (geplant) fenster.cancelAnimationFrame(geplant);
+        if (tot) return;
         rest = 0;
+        // Erst Finger und Bewegung beenden: Leaflet meldet sonst mitten im Abbau noch ein Ende.
+        if (map.touchZoom && map.touchZoom._zooming) map.touchZoom._onTouchEnd();
+        anhalten();
+        tot = true;
+        if (geplant) fenster.cancelAnimationFrame(geplant);
         map.remove();
       },
     };

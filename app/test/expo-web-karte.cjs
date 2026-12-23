@@ -96,8 +96,13 @@ const stufe = (s) => karte(s).evaluate((k) => {
 });
 
 async function start(g) {
-  const ctx = await A.fenster(g, { bypassCSP: true });
-  await ctx.route('https://all-media.app/lib/**', (r) => {
+  const ctx = await A.fenster(g);
+  // CSP bleibt scharf. Leaflet kommt wie live von derselben Herkunft: nur die feste Adresse im Bündel wird örtlich.
+  await ctx.route((u) => u.href.startsWith(BASIS) && u.pathname.endsWith('.js') && !u.pathname.startsWith('/lib/'), async (r) => {
+    const a = await r.fetch(), t = await a.text();
+    return r.fulfill({ status: a.status(), contentType: 'application/javascript', body: t.replace(/(`\$\{[^}]{1,60}\}|[\w$.]{1,40}\+")(?=\/lib\/leaflet-1\.9\.4\/)/g, (m) => (m[0] === '`' ? '`' : '"') + BASIS) });
+  });
+  await ctx.route('**/lib/leaflet-1.9.4/**', (r) => {
     const datei = join(LEAFLET, r.request().url().split('/').pop());
     if (process.env.GEGENPROBE && datei.endsWith('leaflet.js')) return r.fulfill({ contentType: 'application/javascript', body: fs.readFileSync(datei, 'utf8') +
       '\n;L.Map.prototype._limitCenter=function(c){return c};L.Map.prototype.panInsideBounds=function(){return this};L.Map.Drag.prototype._onPreDragLimit=function(){};' });
@@ -113,8 +118,9 @@ async function start(g) {
     }
     return r.fulfill({ response: antwort, json: zeilen });
   });
-  await ctx.route('**/storage/v1/**', (r) => (/m23-11/.test(r.request().url()) && r.request().method() === 'GET' ? r.fulfill({ body: ROT, contentType: 'image/png' }) : r.fallback()));
+  await ctx.route('**/storage/v1/**', (r) => (/t=kaputt/.test(r.request().url()) ? r.fulfill({ status: 404, body: '' }) : /m23-11/.test(r.request().url()) && r.request().method() === 'GET' ? r.fulfill({ body: ROT, contentType: 'image/png' }) : r.fallback()));
   const s = await ctx.newPage();
+  await s.addInitScript({ content: `(function(module){${fs.readFileSync(join(A.WURZEL, 'gemeinsam/karte.js'), 'utf8')}\n}).call(window);window.__karteTest=window.Karte;window.__bild='${A.SUPABASE}/storage/v1/object/public/media/avatars/m23-11.png'` });
   await A.anmelden(s);
   await A.bereich(s, 'messenger', 'friendmap');
   await warteAuf(async () => (await karte(s).locator('.karte-nadel').count()) > 0);
@@ -154,6 +160,35 @@ const GRUPPEN = {
     await knopf(s, 'Karte im Vollbild').click(); await ruhe(s);
     await fenster('Vollbild');
     await bild(s, `rand-vollbild-${g}`);
+    if (g !== 'desktop') {
+      await knopf(s, 'Hineinzoomen').click(); await ruhe(s); await ziehen(s, 0, 500);
+      const kv = await kneifen(s, 150, 25, 0.5);
+      pruefe('Kneifen im Vollbild hält den Rand', randOk(kv), kv.toFixed(1));
+    }
+    // Größenwechsel mitten im Zoom: jedes Bild messen, nicht erst nach der Ruhe.
+    const wechsel = [];
+    for (const name of ['Vollbild verlassen', 'Karte im Vollbild', 'Vollbild verlassen', 'Karte im Vollbild']) {
+      await knopf(s, 'Hineinzoomen').click(); await ruhe(s);
+      wechsel.push(await s.evaluate(async (n) => {
+        const k = document.querySelector('[data-testid="karte-web"]');
+        const da = (l) => [...document.querySelectorAll(`[aria-label="${l}"]`)].filter((x) => x.offsetParent).pop();
+        da('Herauszoomen').click();
+        await new Promise((r) => setTimeout(r, 60));
+        const mitten = !!k.querySelector('.leaflet-zoom-anim'); da(n).click();
+        let max = -1e9;
+        for (const ende = performance.now() + 700; performance.now() < ende;) {
+          await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+          const r = k.getBoundingClientRect();
+          for (const t of k.querySelectorAll('img.leaflet-tile')) {
+            const m = t.src.match(/\/(\d+)\/(\d+)\/(\d+)(\.png)?$/), b = t.getBoundingClientRect(); if (!m) continue;
+            const oben = b.top - (m[4] ? +m[3] : +m[2]) * b.height; max = Math.max(max, oben - r.top, r.bottom - oben - 2 ** m[1] * b.height);
+          }
+        }
+        return { mitten, max };
+      }, name));
+      await ruhe(s);
+    }
+    pruefe('Vollbildwechsel mitten im Zoom: in keinem Bild Grau', wechsel.every((w) => w.mitten && w.max <= 1.5), JSON.stringify(wechsel));
     return ctx;
   },
   async vollbild(g) {
@@ -168,6 +203,13 @@ const GRUPPEN = {
     await bild(s, `vollbild-${g}`);
     await id(s, 'ansicht-chats').click();
     pruefe('Die Leiste bleibt bedienbar', await warteAuf(async () => (await karte(s).count()) === 0 || !(await karte(s).isVisible())));
+    // Wegwechseln mitten in Zoom und Schwenk: die Karte darf dabei nichts werfen (pageerror-Prüfung am Ende).
+    for (const n of [30, 120, 220]) {
+      await id(s, 'ansicht-friendmap').click(); await knopf(s, 'Hineinzoomen').waitFor(); await ruhe(s);
+      await s.evaluate(async (ms) => { [...document.querySelectorAll('[aria-label="Hineinzoomen"]')].filter((x) => x.offsetParent).pop().click(); await new Promise((r) => setTimeout(r, ms)); document.querySelector('[data-testid="ansicht-chats"]').click(); }, n);
+      await s.waitForTimeout(450);
+    }
+    pruefe('Nach drei Abbrüchen mitten im Zoom kein Fehler', ctx.protokoll.fehler.length === 0, ctx.protokoll.fehler.join(' | ').slice(0, 300));
     await id(s, 'ansicht-friendmap').click(); await ruhe(s);
     await knopf(s, 'Karte im Vollbild').click(); await knopf(s, 'Vollbild verlassen').click(); await ruhe(s);
     const danach = await karte(s).boundingBox();
@@ -185,12 +227,31 @@ const GRUPPEN = {
       const k = await karte(s).boundingBox(), n = await nadel(s, 'Anna Schmidt').locator('.karte-bild').first().boundingBox();
       pruefe('Anna steht in der Mitte', Math.abs(n.x + n.width / 2 - k.x - k.width / 2) < 4 && Math.abs(n.y + n.height / 2 - k.y - k.height / 2) < 4);
       const foto = await nadel(s, 'Anna Schmidt').locator('img').evaluate((i) => i.complete && i.naturalWidth > 0).catch(() => false);
-      pruefe('Mein eigenes Kontaktbild steckt in der Nadel', foto);
+      const quelle = () => nadel(s, 'Anna Schmidt').locator('img').evaluateAll((l) => l.map((i) => i.src).join());
+      pruefe('Mein eigenes Kontaktbild steckt in der Nadel, nicht das Profilbild', foto && /\/m23-11\.png/.test(await quelle()), await quelle());
       const name = await nadel(s, 'Anna Schmidt').locator('.karte-name').innerText();
       pruefe('Darunter steht der Name', name === 'Anna Schmidt', name);
       await bild(s, `nadel-${g}`);
       await s.waitForTimeout(3000);
       pruefe('Drei Sekunden später steht der Ausschnitt noch', (await stufe(s)) > 15.5 && (await nadel(s, 'Anna Schmidt').count()) === 1);
+      // Neu unterschriebene Adresse, dann Ausfall: dieselbe Nadel, das Foto bleibt durchgehend stehen.
+      const wechsel = await s.evaluate(async () => {
+        const L = window.L, K = window.__karteTest;
+        const kasten = document.createElement('div'); kasten.style.cssText = 'position:fixed;left:0;top:0;width:300px;height:300px;z-index:9'; document.body.appendChild(kasten);
+        const g = K.erstellen(L, kasten, { start: { lat: 50, lng: 10, zoom: 6 }, stil: { url: '/leer/{z}/{x}/{y}.png', quelle: '', maxZoom: 19 }, personen: true }, () => {});
+        const setze = (bild, wer = '') => g.nadelnSetzen([{ id: 'a', name: 'Anna', lat: 50, lng: 10, bild, initialen: 'A' }], wer, null);
+        const warte = (ms) => new Promise((r) => setTimeout(r, ms));
+        const adresse = window.__bild; setze(adresse + '?t=1'); await warte(500);
+        const n = kasten.querySelector('.karte-nadel'); n.focus(); let luecke = 0, bilder = 0;
+        const zaehler = setInterval(() => { bilder++; if (!kasten.querySelector('.karte-nadel img')?.complete) luecke++; }, 4);
+        setze(adresse + '?t=2', 'a'); await warte(600); const zwei = kasten.querySelector('.karte-nadel img').src;
+        setze(adresse + '?t=kaputt', 'a'); await warte(400); clearInterval(zaehler);
+        const r = { gleiche: kasten.querySelector('.karte-nadel') === n, fokus: document.activeElement === n, zwei: /t=2$/.test(zwei), nochDa: !!kasten.querySelector('.karte-nadel img'), luecke, bilder };
+        setze(adresse.replace('m23-11', 'm23-11-fehlt') + '?t=kaputt'); await warte(300);
+        r.andere = !kasten.querySelector('.karte-nadel img'); g.entfernen(); kasten.remove(); return r;
+      });
+      pruefe('Neue Unterschrift: Nadel, Fokus und Foto bleiben ohne Lücke', wechsel.gleiche && wechsel.fokus && wechsel.zwei && wechsel.nochDa && wechsel.luecke === 0 && wechsel.bilder > 50, JSON.stringify(wechsel));
+      pruefe('Ein anderes Foto, das nicht lädt, macht Platz für die Initialen', wechsel.andere);
       await id(s, 'friendmap-liste').getByText('Elif Yilmaz').click(); await ruhe(s);
       const elif = nadel(s, 'Elif Yilmaz');
       pruefe('Ohne Bild stehen die Initialen', (await elif.count()) === 1 && (await elif.locator('img').count()) === 0 && (await elif.locator('.karte-bild').first().innerText()) === 'EY');
@@ -217,6 +278,11 @@ const GRUPPEN = {
     pruefe('Untrennbar: die Liste geht auf', await warteAuf(() => text(s, '2 Personen an diesem Ort').isVisible().catch(() => false)));
     await s.waitForTimeout(500); await bild(s, `stapel-liste-${g}`);
     await text(s, 'David König').click(); await ruhe(s);
+    for (const [taste, name] of [['Enter', 'Enter'], [' ', 'Leertaste']]) {
+      await nadel(s, 'David und 1 weitere').focus(); await s.keyboard.press(taste === ' ' ? 'Space' : taste);
+      pruefe(`${name} auf dem Stapel öffnet die Liste`, await warteAuf(() => text(s, '2 Personen an diesem Ort').isVisible().catch(() => false), 4000));
+      await text(s, 'David König').click(); await ruhe(s);
+    }
     pruefe('David gewählt: er steht vorn', await warteAuf(async () => (await nadel(s, 'David und 1 weitere').count()) === 1, 4000), (await nadeln(s)).join(' | '));
     return ctx;
   },
@@ -258,13 +324,33 @@ const GRUPPEN = {
     pruefe('Die Liste scrollt, die Karte steht', JSON.stringify(await karte(s).boundingBox()) === JSON.stringify(k));
     return ctx;
   },
+  /* Geteilter Bildschirm, flaches Fenster: Knöpfe nebeneinander, nichts abgeschnitten. */
+  async flach(g) {
+    const [ctx, s] = await start(g);
+    const breite = s.viewportSize().width;
+    for (const h of [420, 340]) {
+      await s.setViewportSize({ width: breite, height: h }); await s.waitForTimeout(500); await ruhe(s);
+      const k = await karte(s).boundingBox(), drin = (b) => b.x >= k.x && b.y >= k.y && b.x + b.width <= k.x + k.width && b.y + b.height <= k.y + k.height;
+      const kn = await Promise.all(['Hineinzoomen', 'Herauszoomen', 'Karte im Vollbild', /^Kartenansicht wählen/].map((n) => knopf(s, n).boundingBox()));
+      await knopf(s, /^Kartenansicht wählen/).click(); await text(s, 'Gelände').waitFor();
+      const fe = await Promise.all(['Standard', 'Satellit', 'Gelände'].map((n) => s.getByLabel(n, { exact: true }).filter({ visible: true }).last().boundingBox()));
+      pruefe(`Fensterhöhe ${h}: alle Knöpfe und Ansichten ganz in der Karte`, kn.every(drin) && fe.every(drin), `Karte ${JSON.stringify(k)} Knöpfe ${kn.map(drin)} Ansichten ${fe.map((b) => drin(b) || JSON.stringify(b))}`);
+      await bild(s, `flach-${h}-${g}`);
+      await s.getByLabel('Standard', { exact: true }).filter({ visible: true }).last().click();
+    }
+    return ctx;
+  },
   /* Dieselbe Komponente für Orte (Explorer): Punkt mit Schild, keine Profilbilder, kein Stapel. */
   async orte(g) {
     const [ctx, s] = await start(g);
     await A.bereich(s, 'videos', 'search');
     await s.locator('input').filter({ visible: true }).first().fill('Hamburger Hafen');
     await s.waitForTimeout(800);
-    await s.getByText('Hamburger Hafen').filter({ visible: true }).last().click();
+    // Die Trefferliste baut sich beim Laden noch um; ein Tipp in diesem Augenblick geht ins Leere.
+    for (let i = 0; i < 3 && !(await knopf(s, 'Karte öffnen').isVisible().catch(() => false)); i++) {
+      await s.getByText('Hamburger Hafen').filter({ visible: true }).last().click().catch(() => {});
+      await knopf(s, 'Karte öffnen').waitFor({ timeout: 4000 }).catch(() => {});
+    }
     await knopf(s, 'Karte öffnen').waitFor(); await ruhe(s);
     const schild = () => karte(s).locator('.pin-label').allInnerTexts();
     pruefe('Vorschau zeigt den Ort mit Schild und ohne Knöpfe', (await schild()).join() === 'Hamburger Hafen' && (await s.getByLabel('Hineinzoomen').filter({ visible: true }).count()) === 0);

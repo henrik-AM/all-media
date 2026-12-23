@@ -3,8 +3,8 @@ export const MASS: { einzeln: number; stapel: number; hoehe: number };
 export const BREITE_MAX: number;
 export interface Ort { id: string; lat: number; lng: number }
 export interface Stapel { ids: string[]; lat: number; lng: number }
-export function stapeln(nadeln: Ort[], zoom: number): Stapel[];
-export function trennZoom(nadeln: Ort[], von: number, bis: number): number | null;
+export function stapeln(nadeln: Ort[], zoom: number, mitte?: number): Stapel[];
+export function trennZoom(nadeln: Ort[], von: number, bis: number, mitte?: number): number | null;
 export function kurzname(name: string | null | undefined): string;
 export function stapelName(name: string | null | undefined, anzahl: number): string;
 export function mindestZoom(breite: number, hoehe: number): number;

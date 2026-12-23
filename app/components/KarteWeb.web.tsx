@@ -108,6 +108,7 @@ export const KarteWeb = forwardRef<KartenSteuerung, KartenProps>(
           </View>
         )}
         <KartenWerkzeuge
+          hoehe={hoehe}
           stilIndex={stilIndex}
           onStil={setStilIndex}
           onEin={() => griff.current?.zoomEin()}

@@ -20,6 +20,8 @@ interface Props extends Pick<KartenProps,
   onStil: (index: number) => void;
   onEin: () => void;
   onAus: () => void;
+  /** Hoehe der Karte: reicht sie fuer die Spalte nicht, liegen die Knoepfe nebeneinander. */
+  hoehe: number;
 }
 
 const KNOPF = 36;
@@ -28,7 +30,7 @@ const RAND = 10;
 const SPALTE = 4 * KNOPF + 4 + 2 * 6;
 
 export const KartenWerkzeuge = ({
-  stilIndex, onStil, onEin, onAus, vollbild, onVollbild, pruefStilOffen, vorschau, onKarteTippen, vorschauLabel, obenFrei = 0,
+  stilIndex, onStil, onEin, onAus, vollbild, onVollbild, pruefStilOffen, vorschau, onKarteTippen, vorschauLabel, obenFrei = 0, hoehe,
 }: Props) => {
   /*
    * Henrik, 07.09.2026: "Kartenstil-Button switcht direkt statt
@@ -49,6 +51,7 @@ export const KartenWerkzeuge = ({
   }
 
   const oben = RAND + obenFrei;
+  const flach = hoehe < oben + SPALTE + RAND;
   return (
     <>
       {/* Laeuft die Karte unter der Statusleiste, richtet sich deren Schrift
@@ -56,8 +59,8 @@ export const KartenWerkzeuge = ({
           immer hell, Satellit ist dunkel. */}
       {obenFrei > 0 && <StatusBar barStyle={stil.key === 'satellit' ? 'light-content' : 'dark-content'} />}
 
-      <View style={[styles.werkzeuge, { top: oben }]} pointerEvents="box-none">
-        <View style={styles.zoomStack}>
+      <View style={[styles.werkzeuge, flach && styles.reihe, { top: oben }]} pointerEvents="box-none">
+        <View style={[styles.zoomStack, flach && styles.reihe]}>
           <Druck style={styles.werkzeug} onPress={onEin} accessibilityLabel="Hineinzoomen">
             <Ionicons name="add-outline" size={18} color="#1a1d21" />
           </Druck>
@@ -88,8 +91,8 @@ export const KartenWerkzeuge = ({
         der Elternflaeche nimmt Android keine Beruehrung an.
       */}
       {stilOffen && (
-        <View style={[styles.stilPlatz, { top: oben }]} pointerEvents="box-none">
-          <View style={styles.stilFenster}>
+        <View style={[styles.stilPlatz, { top: oben }, flach && { top: oben + KNOPF + 6, right: RAND, height: 'auto' }]} pointerEvents="box-none">
+          <View style={[styles.stilFenster, flach && styles.stilFlach]}>
             {KARTEN_STILE.map((s, i) => {
               const an = i === stilIndex;
               return (
@@ -124,6 +127,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   zoomStack: { gap: 4 },
+  reihe: { flexDirection: 'row' },
   werkzeug: {
     width: KNOPF,
     height: KNOPF,
@@ -154,6 +158,7 @@ const styles = StyleSheet.create({
     shadowRadius: 6,
     shadowOffset: { width: 0, height: 2 },
   },
+  stilFlach: { flexDirection: 'row', paddingVertical: 0, overflow: 'hidden' },
   stilZeile: {
     flexDirection: 'row',
     alignItems: 'center',

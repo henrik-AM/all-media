@@ -58,6 +58,10 @@ pruefe('München und Hamburg trennen sich', t > 2 && K.stapeln([drei[0], drei[2]
 pruefe('Derselbe Ort trennt sich nie', K.trennZoom(drei.slice(0, 2), 4, 19) === null);
 pruefe('Nur bei der letzten Stufe getrennt zählt als getrennt', K.trennZoom([drei[0], drei[2]], 19, 19) === 19);
 
+const grenze = [{ id: 'fidschi', lat: -17, lng: 179.99 }, { id: 'taveuni', lat: -17, lng: -179.99 }];
+pruefe('Über die Datumsgrenze hinweg sind Nachbarn ein Stapel', [179, -179, 539].every((m) => K.stapeln(grenze, 4, m).length === 1) && K.trennZoom(grenze, 4, 19, 180) > 10);
+pruefe('Der Stapel liegt dort und nicht auf der anderen Seite der Welt', Math.abs(Math.abs(K.stapeln(grenze, 4, 179)[0].lng) - 180) < 0.02);
+
 console.log('3. Texte, Grenzen, Bilder');
 pruefe('„Anna und 3 weitere“', K.stapelName('Anna Schmidt', 4) === 'Anna und 3 weitere');
 pruefe('Einzeln steht der ganze Name', K.stapelName('Anna Schmidt', 1) === 'Anna Schmidt');

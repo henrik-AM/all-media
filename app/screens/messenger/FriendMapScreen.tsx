@@ -55,6 +55,8 @@ const STUFEN_NAME = (stufe: string) => Sichtbarkeit.stufeName(stufe);
 
 /** Hoehe der Karte ueber der Liste; auf kleinen iPhones weniger, damit die Liste Platz behaelt. */
 const KARTE_HOEHE = 320;
+/** Darunter passen Knopfreihe und Ansichtsfenster nicht mehr hinein (geteilter Bildschirm). */
+const KARTE_MIN = 120;
 
 /** Prototyp-Frame "Messenger - Friend-Map": Karte plus Liste darunter. */
 export const FriendMapScreen = ({ onOpenProfile, onEditSelectedContacts, onNotice, pruefStilOffen }: Props) => {
@@ -237,7 +239,7 @@ export const FriendMapScreen = ({ onOpenProfile, onEditSelectedContacts, onNotic
           onVollbild={() => setVollbild((v) => !v)}
           obenFrei={vollbild ? kopfPlatz : 0}
           pruefStilOffen={pruefStilOffen}
-          hoehe={vollbild && flaeche > 0 ? flaeche : flaeche > 0 ? Math.min(KARTE_HOEHE, Math.round(flaeche * 0.5)) : KARTE_HOEHE}
+          hoehe={vollbild && flaeche > 0 ? flaeche : flaeche > 0 ? Math.min(KARTE_HOEHE, Math.max(KARTE_MIN, Math.round(flaeche * 0.5))) : KARTE_HOEHE}
           /* Henrik: "Standort ausschalten wird nicht beachtet - der Nutzer wird
              noch angezeigt." Der Schalter und die Freigabe "Niemand" nehmen die
              eigene Nadel wirklich von der Karte. */
