@@ -108,6 +108,8 @@ function sql() {
     check('Zweiter Abruf bekommt dieselben nicht', `cardinality(${faellig})=0`));
   s += rolle('service_role',
     check('Original im Speicher: Auftrag bleibt', `public.medien_loeschauftraege_erledigt(${liste(P.alt)})=0`) +
+    `perform public.medien_loeschauftrag_nachtragen('messages/probe177-7-aa.jpg');` +
+    check('Seit dem Abholen erweitert: nicht quittiert', `public.medien_loeschauftraege_erledigt(array['messages/probe177-7-aa.jpg'])=0`) +
     check('Ohne Original: Auftrag erledigt', `public.medien_loeschauftraege_erledigt(${liste(P.neu, P.marke, P.bild)})=3`) +
     check('Erledigt rührt fremde Dateien nicht an', `public.medien_loeschauftraege_erledigt(${liste(P.fremd)})=0`));
   // storage.protect_delete sperrt SQL-Löschen; hier nur für die Probe öffnen.

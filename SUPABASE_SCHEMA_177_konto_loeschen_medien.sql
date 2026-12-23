@@ -95,7 +95,9 @@ begin
      where coalesce(m.pfad, o.name) not like 'beispiel/%'
   on conflict (pfad) do update
      set bunny = medien_loeschauftraege.bunny or excluded.bunny,
-         speicher_id = coalesce(medien_loeschauftraege.speicher_id, excluded.speicher_id);
+         speicher_id = coalesce(medien_loeschauftraege.speicher_id, excluded.speicher_id),
+         -- Ein gerade laufender Abruf kennt das Neue nicht und darf nicht quittieren.
+         zuletzt = null;
 
   -- Der Beleg einer Meldung nennt nur das erste Medium (Schema 102). Zum
   -- gemeldeten Karussell gehören alle Bilder.
@@ -227,7 +229,8 @@ revoke execute on function public.medien_loeschauftraege_holen(integer) from pub
 grant execute on function public.medien_loeschauftraege_holen(integer) to service_role;
 
 -- Meldet entfernte Dateien. Liegt das Original noch im Supabase-Speicher,
--- bleibt der Auftrag stehen. Gibt die Zahl der erledigten Aufträge zurück.
+-- bleibt der Auftrag stehen, ebenso wenn er seit dem Abholen erweitert wurde
+-- (zuletzt = null). Gibt die Zahl der erledigten Aufträge zurück.
 create or replace function public.medien_loeschauftraege_erledigt(p_pfade text[])
 returns integer
 language plpgsql volatile security definer set search_path = public, storage as $$
@@ -235,7 +238,7 @@ declare
   fertig text[];
 begin
   select array_agg(a.pfad) into fertig from public.medien_loeschauftraege a
-   where a.pfad = any (p_pfade)
+   where a.pfad = any (p_pfade) and a.zuletzt is not null
      and not exists (select 1 from storage.objects o where o.id = a.speicher_id);
   delete from public.medien_objekte where pfad = any (fertig) and konto_geloescht_am is not null;
   delete from public.medien_loeschauftraege where pfad = any (fertig);
@@ -257,7 +260,7 @@ begin
      where o.bucket_id = 'media' and o.owner_id is not null and o.name not like 'beispiel/%'
        and o.created_at > timestamptz '2026-12-23' and o.created_at < now() - interval '10 minutes'
        and not exists (select 1 from auth.users u where u.id::text = o.owner_id)
-  on conflict (pfad) do update set speicher_id = excluded.speicher_id
+  on conflict (pfad) do update set speicher_id = excluded.speicher_id, zuletzt = null
      where medien_loeschauftraege.speicher_id is null;
   get diagnostics n = row_count;
   return n;
@@ -272,7 +275,7 @@ language sql volatile security definer set search_path = public as $$
   insert into public.medien_loeschauftraege (pfad, bunny)
     select p_pfad, true
      where p_pfad not like 'beispiel/%' and not exists (select 1 from public.medien_objekte m where m.pfad = p_pfad)
-  on conflict (pfad) do update set bunny = true;
+  on conflict (pfad) do update set bunny = true, zuletzt = null;
 $$;
 revoke execute on function public.medien_loeschauftrag_nachtragen(text) from public, anon, authenticated;
 grant execute on function public.medien_loeschauftrag_nachtragen(text) to service_role;

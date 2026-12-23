@@ -23,6 +23,7 @@ const RUNDEN_HOECHSTENS = 40;
 const DURCHGAENGE_HOECHSTENS = 3;
 // Mindestens so viel Abstand zwischen zwei Läufen; was dazwischen klopft, teilt sich den nächsten.
 const ABSTAND_MS = 5000;
+const ZEIT_MS = 30 * 1000;
 const STUNDE_MS = 60 * 60 * 1000;
 const LOKAL = /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/;
 
@@ -30,7 +31,11 @@ function dienstclient() {
   if (!process.env.SUPABASE_SERVICE_ROLE_KEY) return null;
   const { createClient } = require('@supabase/supabase-js');
   const { supabaseUrl } = require('./supabase');
-  return createClient(supabaseUrl, process.env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
+  return createClient(supabaseUrl, process.env.SUPABASE_SERVICE_ROLE_KEY, {
+    auth: { persistSession: false, autoRefreshToken: false },
+    // Eine hängende Anfrage hielte sonst alle weiteren Läufe auf.
+    global: { fetch: (adresse, optionen) => fetch(adresse, { ...optionen, signal: AbortSignal.timeout(ZEIT_MS) }) },
+  });
 }
 
 /*
