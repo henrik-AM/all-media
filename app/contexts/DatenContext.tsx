@@ -58,6 +58,7 @@ const LEER: AlleDaten = {
   playlists: [],
   spende: null,
   insights: [],
+  insightStatus: [],
   insightStreaks: {},
   insightZiele: [],
   sichtbarkeit: {},

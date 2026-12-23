@@ -159,8 +159,19 @@ export interface Insight {
   einmal: boolean;
   gespeichert: boolean;
   zeit: string;
+  ablauf?: string | null;
   /** Nur bei empfangenen: schon geoeffnet? */
   gesehen?: boolean;
+}
+
+export interface InsightStatus {
+  id: string;
+  kontaktId: string;
+  medienart: Insight['mediaTyp'];
+  erstellt: string;
+  ablauf: string | null;
+  richtung: 'empfangen' | 'gesendet';
+  gesehen: boolean;
 }
 
 /** Die Insight Time zu einer Person: Tage in Folge. */

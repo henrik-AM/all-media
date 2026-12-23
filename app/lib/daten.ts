@@ -30,6 +30,7 @@ import {
   FriendPin,
   Hashtag,
   Insight,
+  InsightStatus,
   InsightStreak,
   Message,
   Mitteilung,
@@ -2016,6 +2017,7 @@ export interface AlleDaten {
    * „Insights" im Einstellungsmenü — das ist Statistik zum eigenen Profil.
    */
   insights: Insight[];
+  insightStatus: InsightStatus[];
   /** Tage in Folge, je Person. */
   insightStreaks: Record<string, InsightStreak>;
   /** Die feste Empfängerliste für Insights. */
@@ -2134,7 +2136,7 @@ export async function ladeAlles(client: SupabaseClient, ichId: string): Promise<
     folgeStand,
     folgeanfragen,
     eigeneListen,
-    insights,
+    insightDaten,
     insightStreaks,
     insightZiele,
     sichtbarkeit,
@@ -2234,7 +2236,7 @@ export async function ladeAlles(client: SupabaseClient, ichId: string): Promise<
     highlights: profile[ICH]?.highlights ?? [],
     playlists: profile[ICH]?.playlists ?? [],
     spende: (profile[ICH] as { spende?: Spende | null } | undefined)?.spende ?? null,
-    insights,
+    ...insightDaten,
     insightStreaks,
     insightZiele,
     sichtbarkeit,
@@ -2317,45 +2319,86 @@ export async function ladeInsightZiele(
   return ((data ?? []) as any[]).map((z) => z.target_id);
 }
 
-/**
- * Empfangene Insights, die noch offen sind.
- *
- * Abgelaufene und bei Einmalansicht schon geöffnete bleiben draußen — sie
- * wären nur eine Zeile, die beim Antippen nichts zeigt.
- */
+/** Status enthält auch Einmalansichten, deren Medium bereits verbraucht ist. */
 export async function ladeInsights(
   client: SupabaseClient,
-  ichId: string
-): Promise<Insight[]> {
-  const { data, error } = await client
-    .from('insight_recipients')
-    .select(
-      'insight_id, gesehen_at,' +
-        ' insights(id, sender_id, media_url, media_type, filter, dauer, einmal, gespeichert, ablauf_at, created_at)'
-    )
-    .eq('user_id', ichId)
-    .order('insight_id', { ascending: false })
-    .limit(200);
-  if (error) throw error;
+  ichId: string,
+): Promise<{ insights: Insight[]; insightStatus: InsightStatus[] }> {
+  const [empfangen, gesendet] = await Promise.all([
+    client
+      .from('insight_recipients')
+      .select(
+        'gesehen_at, insights!inner(id, sender_id, media_url, media_type, filter, dauer, einmal, gespeichert, ablauf_at, created_at)',
+      )
+      .eq('user_id', ichId)
+      .order('insights(created_at)', { ascending: false })
+      .order('insight_id', { ascending: false })
+      .limit(200),
+    client
+      .from('insights')
+      .select('id, media_type, ablauf_at, created_at, insight_recipients(user_id)')
+      .eq('sender_id', ichId)
+      .order('created_at', { ascending: false })
+      .order('id', { ascending: false })
+      .limit(200),
+  ]);
+  if (empfangen.error) throw empfangen.error;
+  if (gesendet.error) throw gesendet.error;
+
+  type Zeile = {
+    id: string;
+    media_type: Insight['mediaTyp'];
+    ablauf_at: string | null;
+    created_at: string;
+  };
+  type Empfang = {
+    gesehen_at: string | null;
+    insights: Zeile & {
+      sender_id: string;
+      media_url: string;
+      filter: string | null;
+      dauer: number | null;
+      einmal: boolean;
+      gespeichert: boolean;
+    };
+  };
+  const erhalten = (empfangen.data ?? []) as unknown as Empfang[];
+  const ausgang = (gesendet.data ?? []) as (Zeile & {
+    insight_recipients: { user_id: string }[];
+  })[];
+  const status = (zeile: Zeile, kontaktId: string, richtung: InsightStatus['richtung'], gesehen: boolean): InsightStatus => ({
+    id: zeile.id,
+    kontaktId,
+    medienart: zeile.media_type,
+    erstellt: zeile.created_at,
+    ablauf: zeile.ablauf_at,
+    richtung,
+    gesehen,
+  });
 
   const jetzt = Date.now();
-  // Fund 4: Medienadressen unterschreiben (siehe lib/medien.ts).
-  return signiereMedien(client, ((data ?? []) as any[])
-    .filter((z) => z.insights)
-    .filter((z) => !z.insights.ablauf_at || new Date(z.insights.ablauf_at).getTime() > jetzt)
-    .filter((z) => !(z.insights.einmal && z.gesehen_at))
-    .map((z) => ({
-      id: z.insights.id,
-      senderId: z.insights.sender_id === ichId ? ICH : z.insights.sender_id,
-      mediaUrl: z.insights.media_url,
-      mediaTyp: z.insights.media_type,
-      filter: z.insights.filter ?? '',
-      dauer: z.insights.dauer ?? 0,
-      einmal: z.insights.einmal,
-      gespeichert: z.insights.gespeichert,
-      zeit: zeitText(z.insights.created_at),
-      gesehen: Boolean(z.gesehen_at),
-    })));
+  const offen = erhalten
+    .filter(({ insights: i, gesehen_at }) => !gesehen_at && (!i.ablauf_at || Date.parse(i.ablauf_at) > jetzt))
+    .map(({ insights: i }) => ({
+      id: i.id,
+      senderId: i.sender_id === ichId ? ICH : i.sender_id,
+      mediaUrl: i.media_url,
+      mediaTyp: i.media_type,
+      filter: i.filter ?? '',
+      dauer: i.dauer ?? 0,
+      einmal: i.einmal,
+      gespeichert: i.gespeichert,
+      zeit: zeitText(i.created_at),
+      ablauf: i.ablauf_at,
+    }));
+
+  return {
+    insights: await signiereMedien(client, offen),
+    insightStatus: [
+      ...erhalten.map(({ insights: i, gesehen_at }) => status(i, i.sender_id, 'empfangen', Boolean(gesehen_at))),
+      ...ausgang.flatMap(i => i.insight_recipients.map(r => status(i, r.user_id, 'gesendet', false))),
+    ],
+  };
 }
 
 /**

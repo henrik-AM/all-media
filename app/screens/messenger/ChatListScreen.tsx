@@ -1,7 +1,7 @@
 import { aktiv as mitteilungsOptionAn } from '../../../gemeinsam/mitteilungseinstellungen';
-import {InstantsBereich} from '../../components/InstantsBereich';
+import { InstantsBereich, useOffeneInstants } from '../../components/InstantsBereich';
 import React, { useEffect, useMemo, useState } from 'react';
-import { FlatList, StyleSheet, View, RefreshControl } from 'react-native';
+import { FlatList, View, RefreshControl } from 'react-native';
 import { Text } from '../../components/AppText';
 import { Druck } from '../../components/Druck';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -12,12 +12,15 @@ import { EmptyState } from '../../components/EmptyState';
 import { SearchBar } from '../../components/SearchBar';
 import { StoryRail } from '../../components/StoryRail';
 import { useFarbthema, brandGradient, colors, radius, sizes, spacing, themenStyles, typography } from '../../constants/design';
-import { Chat, Story } from '../../types';
+import { Chat, InsightStatus, Story } from '../../types';
+import type { Instant } from '../../../gemeinsam/instantsdaten';
 import { haptic } from '../../lib/haptics';
 import { useDaten } from '../../contexts/DatenContext';
 import { useEinstellungen } from '../../contexts/EinstellungenContext';
 import { useSupabase } from '../../contexts/SupabaseContext';
 import * as Aktion from '../../lib/aktionen';
+
+type Zeile = { schluessel: string; name: string; chat?: Chat; instant?: Instant };
 
 type Filter = 'all' | 'contacts' | 'groups';
 
@@ -67,7 +70,7 @@ export const ChatListScreen = ({
    * hinter dem eingespeicherten Namen. Bis zum 01.09.2026 gab es sie
    * nirgends.
    */
-  const { ichId, insightStreaks, insights, neuLaden } = useDaten();
+  const { ichId, insightStreaks, insightStatus, neuLaden } = useDaten();
   /*
    * „Vorschau anzeigen" aus den Einstellungen. Der Schalter stand seit Anfang
    * an in der Liste und wurde gespeichert, ohne dass ihn jemals etwas gelesen
@@ -80,6 +83,47 @@ export const ChatListScreen = ({
   const [filter, setFilter] = useState<Filter>('all');
   const [query, setQuery] = useState('');
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const postfach = useOffeneInstants();
+  const [instantFilter, setInstantFilter] = useState(false);
+  const [instantDirekt, setInstantDirekt] = useState<string | null>(null);
+  const gefiltert = instantFilter && Boolean(postfach.liste?.length);
+
+  useEffect(() => {
+    if (!postfach.liste?.length) setInstantFilter(false);
+  }, [postfach.liste]);
+
+  const instantsJePerson = useMemo(() => {
+    const liste = new Map<string, Instant>();
+    for (const instant of postfach.liste ?? []) {
+      // Das Postfach liefert zuerst das älteste Instant.
+      if (!liste.has(instant.absender)) liste.set(instant.absender, instant);
+    }
+    return liste;
+  }, [postfach.liste]);
+
+  const [zeit, setZeit] = useState(Date.now);
+  useEffect(() => {
+    const jetzt = Date.now();
+    const naechsterAblauf = Math.min(...insightStatus.map(i => i.ablauf ? Date.parse(i.ablauf) : Infinity)
+      .filter(ablauf => ablauf > jetzt));
+    if (naechsterAblauf === Infinity) return;
+    const uhr = setTimeout(() => setZeit(Date.now()), Math.min(naechsterAblauf - jetzt + 1, 2147483647));
+    return () => clearTimeout(uhr);
+  }, [insightStatus, zeit]);
+
+  const insightsJePerson = useMemo(() => {
+    const jetzt = Math.max(zeit, Date.now());
+    const liste = new Map<string, { neu: InsightStatus[]; letzter: InsightStatus }>();
+    for (const insight of insightStatus) {
+      const eintrag = liste.get(insight.kontaktId) ?? { neu: [], letzter: insight };
+      if (insight.richtung === 'empfangen' && !insight.gesehen && !abgelaufen(insight, jetzt)) {
+        eintrag.neu.push(insight);
+      }
+      if (Date.parse(insight.erstellt) > Date.parse(eintrag.letzter.erstellt)) eintrag.letzter = insight;
+      liste.set(insight.kontaktId, eintrag);
+    }
+    return liste;
+  }, [insightStatus, zeit]);
 
   /*
    * Kasten 25: In welchen Chats wurde ich ungelesen mit @ erwähnt? Der
@@ -101,18 +145,22 @@ export const ChatListScreen = ({
     };
   }, [supabase, allChats]);
 
-  const chats = useMemo(() => {
+  const zeilen = useMemo<Zeile[]>(() => {
     const q = query.trim().toLowerCase();
-    return allChats.filter((chat) => {
-      // Archivierte Chats stehen nicht in der Liste — sie stehen unter
-      // Einstellungen → Archivierte Chats. Genau wie auf der Website.
-      if (chat.archiviert) return false;
+    const aktiveChats = allChats.filter(chat => !chat.archiviert);
+    if (gefiltert) {
+      const chatJePerson = new Map(aktiveChats.filter(chat => !chat.isGroup).map(chat => [chat.userId, chat]));
+      return [...instantsJePerson.values()].map(instant => {
+        const chat = chatJePerson.get(instant.absender);
+        return { schluessel: chat?.id ?? instant.absender, name: chat?.name ?? instant.name, chat, instant };
+      }).filter(zeile => zeile.name.toLowerCase().includes(q));
+    }
+    return aktiveChats.filter(chat => {
       if (filter === 'contacts' && chat.isGroup) return false;
       if (filter === 'groups' && !chat.isGroup) return false;
-      if (!q) return true;
       return chat.name.toLowerCase().includes(q) || chat.preview.toLowerCase().includes(q);
-    });
-  }, [allChats, filter, query]);
+    }).map(chat => ({ schluessel: chat.id, name: chat.name, chat, instant: undefined }));
+  }, [allChats, filter, gefiltert, instantsJePerson, query]);
 
   const onRefresh = async () => {
     setIsRefreshing(true);
@@ -120,7 +168,7 @@ export const ChatListScreen = ({
     // Bis zum 24.09.2026 drehte sich hier nur der Kreisel. Ein neuer Chat —
     // etwa der aus einem geteilten Video (Kasten 3) — kam erst mit einem
     // Neustart. App.tsx uebernimmt neue Chats nach jedem Neuladen.
-    await neuLaden();
+    await Promise.all([neuLaden(), postfach.auffrischen()]);
     setIsRefreshing(false);
   };
 
@@ -130,21 +178,21 @@ export const ChatListScreen = ({
     // Nur im Zweierchat. Eine Gruppe hat mehrere Ketten, und eine Zahl fuer
     // alle zusammen waere keine.
     const streak = !item.isGroup && item.userId ? insightStreaks[item.userId] : undefined;
-    /*
-     * Offene Insights dieser Person. Das Handbuch verlangt die Anzeige genau
-     * hier ("Anzeige im Chatbereich -> jeweilige(n/r) Chat/Gruppe"). Ein
-     * gefuelltes Kamerasymbol heisst: da liegt etwas, das noch niemand
-     * angesehen hat.
-     */
-    const offeneInsights =
-      !item.isGroup && item.userId
-        ? insights.filter((i) => i.senderId === item.userId && !i.gesehen)
-        : [];
+    const person = item.isGroup ? undefined : item.userId;
+    const stand = person ? insightsJePerson.get(person) : undefined;
+    const neu = stand?.neu.at(-1);
+    const anzeige = neu ?? stand?.letzter;
+    const insightOeffnen = person && neu && onOpenInsights ? () => onOpenInsights(person) : undefined;
 
     return (
+      <View style={styles.zeile}>
+        {anzeige && <InsightMarke
+          kontakt={item.name} chatId={item.id} insight={anzeige} anzahl={stand?.neu.length ?? 0}
+          jetzt={Math.max(zeit, Date.now())} onPress={insightOeffnen}
+        />}
       <Druck
         testID={`chat-${item.id}`}
-        style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
+        style={({ pressed }) => [styles.row, styles.chatDruck, pressed && styles.rowPressed]}
         onPress={() => onOpenChat(item)}
         onLongPress={
           onChatOptionen
@@ -175,18 +223,6 @@ export const ChatListScreen = ({
               * Saehe sie aus wie eine sichere, waere die Anzeige eine
               * Falschaussage mit Folgen.
               */}
-            {offeneInsights.length > 0 && (
-              <Druck
-                hitSlop={8}
-                style={styles.insightKnopf}
-                onPress={() => onOpenInsights?.(item.userId!)}
-              >
-                <Ionicons name="camera" size={14} color={colors.white} />
-                {offeneInsights.length > 1 && (
-                  <Text style={styles.insightZahl}>{offeneInsights.length}</Text>
-                )}
-              </Druck>
-            )}
             {streak?.tage ? (
               <Text
                 style={[
@@ -223,6 +259,7 @@ export const ChatListScreen = ({
           </View>
         </View>
       </Druck>
+      </View>
     );
   };
 
@@ -230,7 +267,10 @@ export const ChatListScreen = ({
     <View style={styles.container}>
       {/* Reihenfolge wie im Prototyp: Story-Leiste, Suche, Filter, Liste. */}
       <StoryRail stories={stories} onPress={onOpenStory} />
-      <InstantsBereich key={ichId} sprung={instantSprung} onSprungFertig={onInstantSprungFertig}/>
+      <InstantsBereich key={ichId} sprung={instantSprung} onSprungFertig={onInstantSprungFertig}
+        direkt={instantDirekt} onDirektFertig={() => setInstantDirekt(null)}
+        postfach={postfach} gefiltert={gefiltert} onFilter={() => setInstantFilter(v => !v)}
+      />
 
       <View style={styles.header}>
         <SearchBar
@@ -241,7 +281,7 @@ export const ChatListScreen = ({
         />
       </View>
 
-      <View style={styles.pills}>
+      {!gefiltert && <View style={styles.pills}>
         {FILTERS.map(({ key, label }) => {
           const on = filter === key;
           return (
@@ -263,12 +303,29 @@ export const ChatListScreen = ({
             </Druck>
           );
         })}
-      </View>
+      </View>}
 
       <FlatList
-        data={chats}
-        renderItem={renderChat}
-        keyExtractor={(item) => item.id}
+        data={zeilen}
+        renderItem={({ item }) => {
+          if (!item.instant && item.chat) return renderChat({ item: item.chat });
+          const instant = item.instant;
+          if (!instant) return null;
+          return (
+            <Druck testID={`instant-zeile-${instant.absender}`} accessibilityRole="button"
+              accessibilityLabel={`Instant von ${item.name} ansehen`}
+              style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
+              onPress={() => setInstantDirekt(instant.id)}>
+              <Avatar id={instant.absender} name={item.name} size={sizes.avatarLg} />
+              <View style={styles.rowBody}>
+                <Text style={styles.rowName} numberOfLines={1}>{item.name}</Text>
+                <Text style={styles.rowPreview}>Ungeöffnetes Instant</Text>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={colors.text3} />
+            </Druck>
+          );
+        }}
+        keyExtractor={(item) => item.schluessel}
         keyboardShouldPersistTaps="handled"
         ListEmptyComponent={
           <EmptyState
@@ -282,6 +339,48 @@ export const ChatListScreen = ({
     </View>
   );
 };
+
+const abgelaufen = (insight: InsightStatus, jetzt: number) =>
+  Boolean(insight.ablauf && Date.parse(insight.ablauf) <= jetzt);
+
+function InsightMarke({ kontakt, chatId, insight, anzahl, jetzt, onPress }: {
+  kontakt: string;
+  chatId: string;
+  insight: InsightStatus;
+  anzahl: number;
+  jetzt: number;
+  onPress?: () => void;
+}) {
+  const video = insight.medienart === 'video';
+  const farbe = video ? '#7142B8' : '#C82643';
+  const ablauf = abgelaufen(insight, jetzt);
+  const status = anzahl > 1 ? `${anzahl} neu` : anzahl === 1 ? 'Neu'
+    : ablauf ? 'Abgelaufen' : insight.richtung === 'gesendet' ? 'Gesendet' : 'Geöffnet';
+  const beschriftung = `${kontakt} · ${video ? 'Video' : 'Foto'}-Insight · ${status}`;
+  const inhalt = (
+    <>
+      <View style={[styles.insightQuadrat, {
+        borderColor: farbe,
+        backgroundColor: anzahl ? farbe : 'transparent',
+      }]}>
+        <Ionicons name={video ? 'videocam-outline' : 'camera-outline'}
+          size={15} color={anzahl ? colors.white : farbe} />
+      </View>
+      <Text style={styles.insightText}>{status}</Text>
+    </>
+  );
+
+  return onPress ? (
+    <Druck testID={`insight-${chatId}`} accessibilityRole="button" accessibilityLabel={beschriftung}
+      accessibilityHint="Insight ansehen" style={styles.insightMarke} onPress={onPress}>
+      {inhalt}
+    </Druck>
+  ) : (
+    <View testID={`insight-${chatId}`} accessible accessibilityLabel={beschriftung} style={styles.insightMarke}>
+      {inhalt}
+    </View>
+  );
+}
 
 const styles = themenStyles((colors) => ({
   container: { flex: 1, backgroundColor: colors.surface },
@@ -301,23 +400,17 @@ const styles = themenStyles((colors) => ({
   pillText: { color: colors.text2, fontSize: 13.5, fontWeight: '600', letterSpacing: -0.1 },
   pillTextActive: { color: colors.white },
 
+  zeile: { flexDirection: 'row', alignItems: 'center' },
+  chatDruck: { flex: 1, minWidth: 0 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 13, paddingHorizontal: spacing.lg, paddingVertical: 11 },
   rowPressed: { backgroundColor: colors.surface2 },
   rowBody: { flex: 1, minWidth: 0 },
   rowTop: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   rowName: { flex: 1, color: colors.text, ...typography.name },
   streak: { ...typography.small, color: colors.brand, marginRight: 6 },
-  insightKnopf: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
-    paddingHorizontal: 7,
-    paddingVertical: 3,
-    borderRadius: radius.pill,
-    backgroundColor: colors.brand,
-    marginRight: 6,
-  },
-  insightZahl: { ...typography.tiny, color: colors.white },
+  insightMarke: { alignItems: 'center', justifyContent: 'center', minWidth: 52, minHeight: 44, paddingLeft: 8 },
+  insightQuadrat: { width: 23, height: 23, borderRadius: 4, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
+  insightText: { ...typography.tiny, color: colors.text2, textAlign: 'center' },
   streakOffen: { color: colors.text3 },
   rowTime: { color: colors.text3, ...typography.small },
   rowTimeUnread: { color: colors.brand, fontWeight: '600' },

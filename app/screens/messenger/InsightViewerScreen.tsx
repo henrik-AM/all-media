@@ -26,6 +26,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Druck } from '../../components/Druck';
 import { FilterBild } from '../../components/FilterBild';
+import { Videoflaeche } from '../../components/Videoflaeche';
 import { useFarbthema, colors, radius, spacing, themenStyles, typography } from '../../constants/design';
 import { useDaten } from '../../contexts/DatenContext';
 import { useAktionen } from '../../lib/useAktionen';
@@ -44,9 +45,11 @@ export const InsightViewerScreen = ({ insights, onClose, onNotice }: Props) => {
   const { users, insightStreaks, neuLaden } = useDaten();
   const aktionen = useAktionen(onNotice);
 
+  const [reihe] = useState(() => insights.filter(i => !i.ablauf || Date.parse(i.ablauf) > Date.now()));
   const [nummer, setNummer] = useState(0);
+  const markierungen = useRef(new Map<string, Promise<void>>());
   const fortschritt = useRef(new Animated.Value(0)).current;
-  const insight = insights[nummer];
+  const insight = reihe[nummer];
 
   /*
    * Gesehen wird beim Öffnen vermerkt, nicht beim Weiterblättern.
@@ -57,7 +60,9 @@ export const InsightViewerScreen = ({ insights, onClose, onNotice }: Props) => {
    * Zusage, dass er nur einmal zu sehen ist, wäre gebrochen.
    */
   useEffect(() => {
-    if (insight && !insight.gesehen) aktionen.insightGesehen(insight.id);
+    if (insight && !insight.gesehen && !markierungen.current.has(insight.id)) {
+      markierungen.current.set(insight.id, aktionen.insightGesehen(insight.id));
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [insight?.id]);
 
@@ -79,12 +84,16 @@ export const InsightViewerScreen = ({ insights, onClose, onNotice }: Props) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [insight?.id]);
 
-  const weiter = () => {
-    if (nummer + 1 < insights.length) return setNummer((n) => n + 1);
-    // Am Ende neu laden: die eben gesehenen Einmalansichten sollen aus der
-    // Liste verschwinden, nicht bis zum nächsten App-Start stehen bleiben.
-    void neuLaden();
+  const schliessen = () => {
     onClose();
+    void Promise.all(markierungen.current.values()).then(() => neuLaden());
+  };
+  const weiter = () => {
+    const jetzt = Date.now();
+    const naechster = reihe.findIndex((i, index) =>
+      index > nummer && (!i.ablauf || Date.parse(i.ablauf) > jetzt));
+    if (naechster >= 0) setNummer(naechster);
+    else schliessen();
   };
 
   /*
@@ -94,7 +103,7 @@ export const InsightViewerScreen = ({ insights, onClose, onNotice }: Props) => {
    */
   if (!insight) {
     return (
-      <Druck style={[styles.screen, styles.leer, { paddingTop: insets.top }]} onPress={onClose}>
+      <Druck style={[styles.screen, styles.leer, { paddingTop: insets.top }]} onPress={schliessen}>
         <Ionicons name="flash-off-outline" size={44} color="rgba(255,255,255,0.35)" />
         <Text style={styles.leerText}>Dieser Insight ist nicht mehr da.</Text>
         <Text style={styles.leerSub}>Tippen zum Schließen</Text>
@@ -106,12 +115,12 @@ export const InsightViewerScreen = ({ insights, onClose, onNotice }: Props) => {
   const streak = insightStreaks[insight.senderId];
 
   return (
-    <View style={[styles.screen, { paddingTop: insets.top }]}>
+    <View testID="insight-betrachter" style={[styles.screen, { paddingTop: insets.top }]}>
       {/* Ein Balken je Insight dieser Person — wie bei Storys, damit man
           sieht, wie viele noch kommen. */}
       <View style={styles.balken}>
-        {insights.map((_, i) => (
-          <View key={i} style={styles.balkenSpur}>
+        {reihe.map((eintrag, i) => (
+          <View key={eintrag.id} style={styles.balkenSpur}>
             <Animated.View
               style={[
                 styles.balkenFuellung,
@@ -140,18 +149,18 @@ export const InsightViewerScreen = ({ insights, onClose, onNotice }: Props) => {
             {streak?.tage ? `  ·  📷 ${streak.tage}` : ''}
           </Text>
         </View>
-        <Druck onPress={onClose} hitSlop={10}>
+        <Druck testID="insight-schliessen" accessibilityLabel="Insight schließen" onPress={schliessen} hitSlop={10}>
           <Ionicons name="close" size={26} color={colors.white} />
         </Druck>
       </View>
 
-      <Druck style={styles.buehne} onPress={weiter}>
-        <FilterBild
-          uri={insight.mediaUrl}
-          filter={insight.filter}
-          style={styles.bild}
-          passform="contain"
-        />
+      <Druck testID="insight-weiter" accessibilityLabel="Weiter" style={styles.buehne} onPress={weiter}>
+        {insight.mediaTyp === 'video' ? (
+          <Videoflaeche key={insight.id} id={insight.id} quelle={insight.mediaUrl}
+            style={styles.bild} fuellen="contain" laeuft stumm={false} schleife />
+        ) : (
+          <FilterBild uri={insight.mediaUrl} filter={insight.filter} style={styles.bild} passform="contain" />
+        )}
       </Druck>
 
       <View style={[styles.fuss, { paddingBottom: insets.bottom + spacing.lg }]}>
