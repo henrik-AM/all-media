@@ -20,24 +20,9 @@
  *
  * WAS „ERREICHT" HEISST
  *
- * Der Startwert `gesammelt` (alte Einträge, Testbestand) plus alle Spenden
- * an diese Person seit `seit` — dem Zeitpunkt, an dem das Ziel angelegt
- * wurde. Spenden vor dem Ziel gehören nicht dazu. Ein Ziel ohne `seit`
- * (vor dem 29.09.2026 angelegt) zählt alle Spenden.
- *
- * Summe und Zahl der Spender liefert die Datenbank: `spendenstand()` im
- * Schema 71, weil `donations` nur für die beiden
- * Beteiligten lesbar ist — ein Besucher des Profils sähe sonst nichts.
- *
- * VORGEMERKT, NICHT BEZAHLT (26.10.2026)
- *
- * Es ist noch kein Zahlungsdienst angeschlossen: `spende_senden()` legt nur
- * eine Zeile in `donations` an, belastet wird nichts. Mit einem Zweitkonto
- * ließe sich der Stand beliebig hochtreiben (Offene Punkte 0c, „Spendenstand
- * fälschbar"). Bis ein Zahlungsdienst `zahlungsstatus = 'bezahlt'` setzt,
- * darf der Stand nicht wie echtes Geld aussehen. Darum stehen alle Texte
- * dazu hier, und überall heißt es „vorgemerkt", nie „gesammelt" oder
- * „gespendet" — App und Website lesen dieselben Wörter.
+ * Den Stand liefert die Datenbank: Summe und Zahl der Spender seit Beginn
+ * des Ziels. Gespeicherte Zielangaben beschreiben nur das Ziel.
+ * Ohne Zahlungsdienst zählt die Anzeige vorgemerkte Buchungen.
  *
  * UMD-Hülle wie in rang.js; Eintrag in UMD_BAUSTEINE
  * (app/test/_modulquelle.js).
@@ -124,7 +109,6 @@
       spende: {
         titel,
         ziel,
-        gesammelt: 0,
         text: String(w.text || '').trim(),
         frist,
         seit: new Date(jetzt || Date.now()).toISOString(),
@@ -146,7 +130,6 @@
     return {
       titel: String(s.titel),
       ziel: Number(s.ziel) > 0 ? Number(s.ziel) : 0,
-      gesammelt: Number(s.gesammelt) > 0 ? Number(s.gesammelt) : 0,
       text: String(s.text || ''),
       frist: s.frist ? String(s.frist) : null,
       seit: s.seit ? String(s.seit) : null,
@@ -173,15 +156,13 @@
    * Der Stand, den Karte und Detailblatt zeigen.
    *
    * `buchung` kommt aus `spendenstand()`: `{ summe_cent, spender }` — oder
-   * null, solange nichts geladen ist. Dann steht nur der Startwert da und
-   * `spender` ist null („wird geladen"), nicht 0 („niemand").
+   * null, solange der Stand unbekannt ist.
    */
   function stand(spendeRoh, buchung, jetzt) {
     const s = lesen(spendeRoh);
     if (!s) return null;
-    const summe = buchung ? Number(buchung.summe_cent || 0) / 100 : 0;
-    const erreicht = Math.round((s.gesammelt + summe) * 100) / 100;
-    const prozent = s.ziel > 0 ? Math.min(100, Math.round((erreicht / s.ziel) * 100)) : null;
+    const erreicht = buchung ? Number(buchung.summe_cent) / 100 : null;
+    const prozent = erreicht !== null && s.ziel > 0 ? Math.min(100, Math.round((erreicht / s.ziel) * 100)) : null;
 
     let fristText = null;
     let abgelaufen = false;
@@ -205,9 +186,10 @@
       spender: buchung ? Number(buchung.spender || 0) : null,
       fristText,
       abgelaufen,
-      zahlenText:
-        (s.ziel > 0 ? `${euro(erreicht)} von ${euro(s.ziel)} vorgemerkt` : `${euro(erreicht)} vorgemerkt`) +
-        ' · nicht bezahlt',
+      zahlenText: erreicht === null
+        ? (s.ziel > 0 ? `Ziel: ${euro(s.ziel)}` : 'Stand nicht verfügbar')
+        : (s.ziel > 0 ? `${euro(erreicht)} von ${euro(s.ziel)} vorgemerkt` : `${euro(erreicht)} vorgemerkt`) +
+          ' · nicht bezahlt',
       spenderText: buchung
         ? Number(buchung.spender || 0) === 1
           ? '1 Person hat vorgemerkt'

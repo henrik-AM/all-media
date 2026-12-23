@@ -19371,28 +19371,43 @@ function spendeKarte(spende, userId, name) {
   return `<button class="spende" data-spendeziel="${esc(userId)}" data-spendename="${esc(name || '')}" aria-label="Spendenziel ${esc(stand.titel)}, Einzelheiten">
     <div class="spende__titel">${esc(stand.titel)}</div>
     ${stand.text ? `<div class="spende__text">${esc(stand.text)}</div>` : ''}
-    ${stand.prozent !== null ? `<div class="spende__balken"><div class="spende__fuellung" style="width:${stand.prozent}%"></div></div>` : ''}
+    ${stand.ziel > 0 ? '<div class="spende__balken" hidden><div class="spende__fuellung"></div></div>' : ''}
     <div class="spende__zahlen">${esc(stand.zahlenText)}</div>
   </button>`;
 }
 
-function bindSpendeKarte(wurzel, spende) {
-  wurzel.querySelectorAll('[data-spendeziel]').forEach((b) =>
-    b.addEventListener('click', () => openSpendenziel(spende, b.dataset.spendeziel, b.dataset.spendename))
-  );
-}
-
-async function openSpendenziel(spende, userId, name) {
-  const eigen = userId === 'me';
-  const gespeichert = Spende.lesen(spende);
-  let buchung = null;
+async function spendenstandLaden(spende, userId) {
   try {
+    const gespeichert = Spende.lesen(spende);
     const frage = gespeichert?.seit ? `?seit=${encodeURIComponent(gespeichert.seit)}` : '';
     const antwort = await fetch(`/api/spendenstand/${encodeURIComponent(userId)}${frage}`).then((r) => r.json());
-    if (antwort?.ok && antwort.stand) buchung = antwort.stand;
+    return antwort?.ok ? antwort.stand : null;
   } catch {
-    /* ohne Stand: die Karte zeigt, was gespeichert ist */
+    return null;
   }
+}
+
+function bindSpendeKarte(wurzel, spende) {
+  wurzel.querySelectorAll('[data-spendeziel]').forEach((b) => {
+    const { spendeziel, spendename } = b.dataset;
+    const buchung = spendenstandLaden(spende, spendeziel);
+    void buchung.then((daten) => {
+      const stand = Spende.stand(spende, daten);
+      if (!stand || !b.isConnected) return;
+      b.querySelector('.spende__zahlen').textContent = stand.zahlenText;
+      const balken = b.querySelector('.spende__balken');
+      if (balken && stand.prozent !== null) {
+        balken.querySelector('.spende__fuellung').style.width = `${stand.prozent}%`;
+        balken.hidden = false;
+      }
+    });
+    b.addEventListener('click', () => openSpendenziel(spende, spendeziel, spendename, buchung));
+  });
+}
+
+async function openSpendenziel(spende, userId, name, ladeStand) {
+  const eigen = userId === 'me';
+  const buchung = await (ladeStand ?? spendenstandLaden(spende, userId));
   const stand = Spende.stand(spende, buchung);
   if (!stand) return toast('Dieses Spendenziel gibt es nicht mehr');
 
@@ -19406,7 +19421,7 @@ async function openSpendenziel(spende, userId, name) {
        <div class="spendeziel__titel">${esc(stand.titel)}</div>
        ${stand.text ? `<div class="spendeziel__text">${esc(stand.text)}</div>` : ''}
        <div class="spendeziel__zeilen">
-         ${zeile('Vorgemerkt', Spende.euro(stand.erreicht))}
+         ${zeile('Vorgemerkt', stand.erreicht === null ? '–' : Spende.euro(stand.erreicht))}
          ${zeile('Ziel', stand.ziel > 0 ? Spende.euro(stand.ziel) : 'ohne festes Ziel')}
          ${stand.prozent !== null ? zeile('Fortschritt', `${stand.prozent} %`) : ''}
          ${zeile('Spender', stand.spender === null ? (eigen ? '–' : 'nur für dich sichtbar') : String(stand.spender))}

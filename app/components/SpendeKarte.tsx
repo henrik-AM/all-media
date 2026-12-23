@@ -116,7 +116,7 @@ export const SpendeKarte = ({ spende, empfaengerId, name, onNotice }: Props) => 
           {!!stand.text && <Text style={styles.blattText}>{stand.text}</Text>}
 
           <View style={styles.zeilen}>
-            <Zeile label="Vorgemerkt" wert={Spende.euro(stand.erreicht)} />
+            <Zeile label="Vorgemerkt" wert={stand.erreicht === null ? '–' : Spende.euro(stand.erreicht)} />
             <Zeile label="Ziel" wert={stand.ziel > 0 ? Spende.euro(stand.ziel) : 'ohne festes Ziel'} />
             {stand.prozent !== null && <Zeile label="Fortschritt" wert={`${stand.prozent} %`} />}
             <Zeile

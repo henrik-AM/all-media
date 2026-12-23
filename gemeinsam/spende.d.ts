@@ -4,14 +4,13 @@
 export interface SpendeGespeichert {
   titel: string;
   ziel: number;
-  gesammelt: number;
   text: string;
   frist: string | null;
   seit: string | null;
 }
 
 export interface SpendeStand extends SpendeGespeichert {
-  erreicht: number;
+  erreicht: number | null;
   prozent: number | null;
   spender: number | null;
   fristText: string | null;

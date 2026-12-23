@@ -39,9 +39,9 @@ const { attrappe, bestand } = require('./_attrappe');
     await page.evaluate(() => window.openProfile('u-anna', 'oeffentlich'));
 
     const karte = page.locator('[data-spendeziel="u-anna"]');
-    await test('Karte im fremden Profil: „5 € von 100 € vorgemerkt · nicht bezahlt"', async () => {
-      await karte.waitFor();
-      assert.equal((await karte.locator('.spende__zahlen').textContent()).trim(), '5 € von 100 € vorgemerkt · nicht bezahlt');
+    await test('Karte im fremden Profil: „2,50 € von 100 € vorgemerkt · nicht bezahlt"', async () => {
+      await karte.locator('.spende__zahlen').filter({ hasText: '2,50 €' }).waitFor();
+      assert.equal((await karte.locator('.spende__zahlen').textContent()).trim(), '2,50 € von 100 € vorgemerkt · nicht bezahlt');
       assert.doesNotMatch(await karte.textContent(), /gesammelt|gespendet/);
     });
     await page.screenshot({ animations: 'disabled', path: path.join(__dirname, 'ergebnisse-spende/karte.png') });
@@ -51,9 +51,9 @@ const { attrappe, bestand } = require('./_attrappe');
       const blatt = page.locator('#spendeDetails');
       await blatt.waitFor();
       const text = await blatt.textContent();
-      assert.match(text, /Vorgemerkt\s*7,50 €/);
+      assert.match(text, /Vorgemerkt\s*2,50 €/);
       assert.doesNotMatch(text, /Erreicht|gesammelt|gespendet/);
-      assert.match(text, /7,50 € von 100 € vorgemerkt · nicht bezahlt · 2 Personen haben vorgemerkt/);
+      assert.match(text, /2,50 € von 100 € vorgemerkt · nicht bezahlt · 2 Personen haben vorgemerkt/);
       assert.equal(standAbrufe, 1);
     });
     await test('Hinweis „kein Geld geflossen" sichtbar', async () => {

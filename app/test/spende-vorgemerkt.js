@@ -24,8 +24,9 @@ const test = (name, f) => {
 /** Die Prüfungen am Baustein — einmal für den neuen, einmal (rot) für den alten Stand. */
 function bausteinPruefen(Spende) {
   const mitZiel = Spende.stand({ titel: 'Ziel', ziel: 100, gesammelt: 5 }, { summe_cent: 250, spender: 1 });
-  assert.match(mitZiel.zahlenText, /^7,50 € von 100 € vorgemerkt · nicht bezahlt$/);
+  assert.match(mitZiel.zahlenText, /^2,50 € von 100 € vorgemerkt · nicht bezahlt$/);
   assert.equal(mitZiel.spenderText, '1 Person hat vorgemerkt');
+  assert.equal(Spende.stand({ titel: 'Ziel', ziel: 100 }, null).erreicht, null);
   const ohneZiel = Spende.stand({ titel: 'Ziel', ziel: 0 }, { summe_cent: 1000, spender: 3 });
   assert.equal(ohneZiel.zahlenText, '10 € vorgemerkt · nicht bezahlt');
   assert.equal(ohneZiel.spenderText, '3 Personen haben vorgemerkt');
