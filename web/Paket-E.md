@@ -33,7 +33,7 @@ Stand von 49 Oberflächenläufen der bisherigen Website: `feinschliff` ist gar n
 
 ## Umschalten
 
-**Stand 23.12.2026:** Schritte 1 bis 5 und 7 sind erledigt. Proxy nur für `all-media.app`, SSL/TLS Full, beide Cache-Regeln aktiv, E-Mail-Verschleierung aus (sie schreibt HTML um), Browser-Cache folgt den Kopfzeilen des Servers. Gegenproben 11/11, Besucher zählen weiter nach ihrer echten Adresse; eine Messung aus einem zweiten Netz fehlt. Schritt 6 (Schlafnachweis): siehe unten.
+**Stand 23.12.2026:** Schritte 1 bis 7 sind erledigt, bei 7 fehlt die Messung aus einem zweiten Netz. Proxy nur für `all-media.app`, SSL/TLS Full, beide Cache-Regeln aktiv, E-Mail-Verschleierung aus (sie schreibt HTML um), Browser-Cache folgt den Kopfzeilen des Servers. Gegenproben 11/11, Besucher zählen weiter nach ihrer echten Adresse. Schlafnachweis am Stand `16765070`: Startseite `HIT`, `Age` 1051, 0,22 s; die API direkt danach 32,4 s, Serverstart erst durch diesen Aufruf. Zwei frühere Versuche mit 17 und 24 Minuten Ruhe galten nicht, fremde Aufrufe hielten Render wach. Schlaf darum an den CPU-Messpunkten der Render-API ablesen, nicht an der Uhr.
 
 Wiederherstellungspunkt der Live-Website ist der Deploy von `47a5a3bf`.
 
