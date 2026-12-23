@@ -81,6 +81,27 @@ const GRUPPEN = {
     for (let i = 0; i < 4 && !u.elemente().some((e) => e.id === 'stufe-alle' && e.y > 900); i++) { u.sh('input', 'swipe', '540', '1100', '540', '1700', '400'); await u.warte(400); }
     await u.tipp('stufe-alle'); await u.warte(1200); ok('Alle: genau einmal', (await sprechen(5)).length === 1); await zu();
   },
+  async sperre() { // Profilglocke des Partners, dann Bereich Videos gesperrt, dann wieder frei
+    const schl = 'vg:' + partnerId, posts = [];
+    const alt = (await frage(`select wert from user_settings where user_id='${pruefId}' and schluessel='${schl}'`))[0]?.wert;
+    const zahl = async () => +(await frage(`select count(*) n from notifications where user_id='${pruefId}' and actor_id='${partnerId}' and art='profil_beitrag'`))[0].n;
+    const beitrag = async (t) => { posts.push((await frage(`insert into posts(user_id,kind,description) values('${partnerId}','post','${t}') returning id`))[0].id); await u.warte(800); };
+    const glocke = async () => { await u.tipp('bereich-videos', 60); await u.tipp('ansicht-profile'); await u.tipp('profil-glocke'); await u.warte(2500); const n = u.elemente().filter((e) => e.art !== 'TextView' && /veröffentlicht|gepostet|Beitrag/.test(e.info) && e.info.includes(partner)).length; return n; };
+    try {
+      await frage(`delete from notifications where user_id='${pruefId}' and actor_id='${partnerId}' and art='profil_beitrag' returning id`);
+      await frage(`insert into user_settings(user_id,schluessel,wert) values('${pruefId}','${schl}','an') on conflict(user_id,schluessel) do update set wert='an' returning user_id`);
+      await beitrag('G15 Glocke eins'); const a = [await zahl(), await glocke()]; u.bild('05-profilglocke'); ok('Profilglocke an: genau eine Zeile', String(a) === '1,1', String(a) + '\n' + u.liste()); await zu();
+      await frage(`insert into blocks(user_id,blocked_user_id,bereich) values('${pruefId}','${partnerId}','videos') returning user_id`);
+      await beitrag('G15 Glocke zwei'); u.beenden(); await u.starten(); const b = [await zahl(), await glocke()]; u.bild('06-gesperrt'); ok('In Videos gesperrt: nichts Neues (frühere Zeile bleibt)', String(b) === '1,1', String(b)); await zu();
+      await frage(`delete from blocks where user_id='${pruefId}' and blocked_user_id='${partnerId}' and bereich='videos' returning user_id`);
+      await beitrag('G15 Glocke drei'); const c = await zahl(); ok('Entsperrt: wieder genau eine neue Zeile', c === 2, String(c));
+    } finally {
+      await frage(`delete from blocks where user_id='${pruefId}' and blocked_user_id='${partnerId}' and bereich='videos' returning user_id`);
+      for (const p of posts) await frage(`delete from posts where id='${p}' returning id`);
+      await frage(`delete from notifications where user_id='${pruefId}' and actor_id='${partnerId}' and art='profil_beitrag' returning id`);
+      await frage(alt == null ? `delete from user_settings where user_id='${pruefId}' and schluessel='${schl}' returning user_id` : `update user_settings set wert='${alt}' where user_id='${pruefId}' and schluessel='${schl}' returning user_id`);
+    }
+  },
   async neustart({ sprechen }) {
     await einstellungen('Communitys'); await wahl('communitys', 'Vorschau anzeigen', 'Aus'); await gespeichert('vorschau:communities', 'Aus');
     u.beenden(); ok('App beendet: serverseitig zugestellt', (await sprechen(6)).length === 1); await u.starten();
