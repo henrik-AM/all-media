@@ -492,19 +492,38 @@ async function bunnyAblegen(client,nutzerId,ordner,typ,inhalt,{signal}={}) {
     catch(e) { if(e instanceof pruefung.VideoFehler)return {ok:false,error:e.message}; throw e; }
   }
   if(signal?.aborted)return {ok:false,error:'Hochladen abgebrochen.'};
-  const hoch=await Bunny.ablegen(nutzerId,ordner,typ,inhalt,{signal});
+  /*
+   * Den Pfad VOR dem Upload vormerken. Endet der Server zwischen Upload und
+   * Zeile, entfernt der Aufräumlauf (loeschauftraege.js) die Datei nach einer
+   * Stunde. Kommt die Zeile an, nimmt die Datenbank die Vormerkung in derselben
+   * Transaktion zurück. In allen Fehlerfällen unten darf sie deshalb stehen bleiben.
+   */
+  const vormerken=async(pfad)=>{
+    const {data,error:e}=await dienst.rpc('medien_upload_vormerken',{p_pfad:pfad});
+    if(e)console.error('Upload vormerken fehlgeschlagen:',e.code || e.name || 'UNBEKANNT');
+    return !e && data===true;
+  };
+  const hoch=await Bunny.ablegen(nutzerId,ordner,typ,inhalt,{signal,vormerken});
   if(!hoch.ok)return hoch;
   const zeile={pfad:hoch.pfad,owner_id:nutzerId,typ,bytes:inhalt.length,sha256:require('crypto').createHash('sha256').update(inhalt).digest('hex')};
   if(sekunden!==undefined)zeile.sekunden=sekunden;
   const {error:beleg}=await dienst.from('medien_objekte').insert(zeile);
   if(beleg){
-    const weg=await Bunny.loeschen(hoch.pfad);
-    // Schema 177: Sonst bliebe die Datei liegen, etwa wenn das Konto gerade gelöscht wurde.
-    if(!weg.ok&&!weg.fehlt)await dienst.rpc('medien_loeschauftrag_nachtragen',{p_pfad:hoch.pfad});
-    return {ok:false,error:'Die Aufnahme konnte nicht bestätigt werden.'};}
+    // Ging nur die Antwort verloren, steht die Zeile doch: dann gehört die Datei dem Konto.
+    const {data:da,error:unklar}=await dienst.from('medien_objekte').select('pfad').eq('pfad',hoch.pfad).maybeSingle();
+    if(unklar)return {ok:false,error:'Die Aufnahme konnte nicht bestätigt werden.'};
+    if(!da){
+      const weg=await Bunny.loeschen(hoch.pfad);
+      // Schema 177: Sonst bliebe die Datei liegen, etwa wenn das Konto gerade gelöscht wurde.
+      if(!weg.ok&&!weg.fehlt)await dienst.rpc('medien_loeschauftrag_nachtragen',{p_pfad:hoch.pfad});
+      return {ok:false,error:'Die Aufnahme konnte nicht bestätigt werden.'};
+    }
+  }
   if(signal?.aborted){
-    await Bunny.loeschen(hoch.pfad);
-    await dienst.from('medien_objekte').delete().eq('pfad',hoch.pfad).eq('owner_id',nutzerId);
+    const weg=await Bunny.loeschen(hoch.pfad);
+    // Ohne Zeile findet niemand mehr die Datei: erst weg, dann die Zeile.
+    if(weg.ok||weg.fehlt)await dienst.from('medien_objekte').delete().eq('pfad',hoch.pfad).eq('owner_id',nutzerId);
+    else console.error('Abgebrochener Upload blieb liegen:', ordner);
     return {ok:false,error:'Hochladen abgebrochen.'};
   }
   return sekunden!==undefined?{...hoch,sekunden}:hoch;
