@@ -547,7 +547,15 @@ async function loeschen(client,nutzerId,pfad) {
       if(!process.env.SUPABASE_SERVICE_ROLE_KEY)return {ok:false,error:'Der Medienspeicher ist derzeit nicht vollständig eingerichtet.'};
       const {createClient}=require('@supabase/supabase-js');
       const dienst=createClient(require('./supabase').supabaseUrl,process.env.SUPABASE_SERVICE_ROLE_KEY,{auth:{persistSession:false,autoRefreshToken:false}});
-      const weg=await Bunny.loeschen(pfad);if(!weg.ok&&!weg.fehlt)return weg;
+      // Erst markieren (Schema 180): Ab jetzt liest die Datei niemand mehr, auch nicht über einen neuen Beitrag.
+      const {data:marke,error:gesperrt}=await dienst.rpc('medien_loeschen_beginnen',{p_pfad:pfad,p_owner:nutzerId});
+      if(gesperrt)return {ok:false,error:'Datei nicht gelöscht. Bitte erneut versuchen.'};
+      if(!marke)return {ok:false,error:'Diese Datei darfst du nicht löschen oder sie wird gerade verwendet.'};
+      const weg=await Bunny.loeschen(pfad);
+      if(!weg.ok&&!weg.fehlt){
+        if(marke==='neu')await dienst.rpc('medien_loeschen_abbrechen',{p_pfad:pfad,p_owner:nutzerId});
+        return weg;
+      }
       const {error:e}=await dienst.from('medien_objekte').delete().eq('pfad',pfad).eq('owner_id',nutzerId);
       return e?{ok:false,error:'Löschung muss erneut bestätigt werden.'}:{ok:true};
     }

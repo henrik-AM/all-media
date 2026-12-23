@@ -97,6 +97,17 @@ function sql() {
       check('Ein echter Löschauftrag bleibt beim Einfügen stehen', auftrag(u3)) + `delete from public.medien_loeschauftraege where pfad='${u3}';`);
   }
 
+  if (!vorher) {
+    const beginnen = (p, u = A) => `public.medien_loeschen_beginnen('${p}','${u}')`;
+    s += als(A, deny('Löschmarke nicht aufrufbar', `perform ${beginnen(u1)}`) + deny('Marke zurücknehmen nicht aufrufbar', `perform public.medien_loeschen_abbrechen('${u1}','${A}')`));
+    s += dienst(check('Verwendete und gemeldete Datei wird nicht markiert', `${beginnen(k4)} is null and ${beginnen(k2)} is null`) +
+      check('Fremde Datei wird nicht markiert', `${beginnen(u1, B)} is null`) +
+      check('Freie Datei: markiert, zweimal erkannt', `${beginnen(u1)}='neu' and ${beginnen(u1)}='schon'`));
+    s += als(A, `update public.posts set medien=${medien(k1, k4, u1)} where id='${KARUSSELL}';` + check('Markierte Datei liest auch über einen neuen Beitrag niemand', `not public.bunny_ursprung_frei('${u1}')`) +
+      `update public.posts set medien=${medien(k1, k4)} where id='${KARUSSELL}';`);
+    s += dienst(`perform public.medien_loeschen_abbrechen('${u1}','${A}');` + check('Abbruch: Marke weg, erneut löschbar', `${beginnen(u1)}='neu'`));
+  }
+
   s += als(A, check('Konto gelöscht', `(public.konto_loeschen('LOESCHEN')->>'ok')::boolean`));
   s += dienst(`select string_agg(h.pfad,',') into t from public.medien_loeschauftraege_holen(200) h;` +
     check('Konto weg: herausgenommene Bilder bleiben als Beleg', `t not like '%${k2}%' and t not like '%${k3}%'`) +

@@ -59,6 +59,11 @@ declare
   alle jsonb;
 begin
   if new.target_type is distinct from 'post' or new.target_id is null then return new; end if;
+  -- Erst das Profil des Autors, dann der Beitrag: dieselbe Reihenfolge wie beim
+  -- Löschen des Kontos. Umgekehrt (der Fremdschlüssel ziel_profil sperrt das
+  -- Profil erst beim Einfügen) blockierten sich beide (40P01).
+  perform 1 from public.profiles pr
+    where pr.id = (select p.user_id from public.posts p where p.id = new.target_id) for key share;
   -- for share: Ein gleichzeitiges Bearbeiten wartet, bis die Meldung steht. Danach
   -- sieht das Löschrecht den Beleg.
   select intern.beitrag_medien(p.medien, p.media_url, p.thumbnail_url) into alle
@@ -200,7 +205,42 @@ revoke execute on function public.medien_upload_abschliessen(text, uuid, text, b
 grant execute on function public.medien_upload_abschliessen(text, uuid, text, bigint, text, double precision) to service_role;
 
 -- ---------------------------------------------------------------------------
--- 4. Selbstprüfung
+-- 4. Eine einzelne Datei löschen
+-- ---------------------------------------------------------------------------
+-- Zwischen medium_loeschrecht() und dem Löschen bei Bunny konnte die Datei noch in
+-- einen Beitrag kommen und gemeldet werden. Der Server markiert sie deshalb vorher:
+-- Ab dann liest sie niemand mehr (bunny_ursprung_frei), also auch nicht über einen
+-- Beitrag, der erst jetzt entsteht. 'neu' = jetzt markiert, 'schon' = war es bereits,
+-- null = nicht seine Datei oder inzwischen verwendet.
+create or replace function public.medien_loeschen_beginnen(p_pfad text, p_owner uuid)
+returns text
+language plpgsql volatile security definer set search_path = public as $$
+declare
+  vorher timestamptz;
+begin
+  select m.geloescht_am into vorher from public.medien_objekte m
+   where m.pfad = p_pfad and m.owner_id = p_owner for update;
+  -- Eigene Anweisung: sieht auch, was während des Wartens auf die Sperre dazukam.
+  if not found or public.bunny_medium_referenziert(p_pfad) then return null; end if;
+  if vorher is not null then return 'schon'; end if;
+  update public.medien_objekte set geloescht_am = now() where pfad = p_pfad;
+  return 'neu';
+end $$;
+revoke execute on function public.medien_loeschen_beginnen(text, uuid) from public, anon, authenticated;
+grant execute on function public.medien_loeschen_beginnen(text, uuid) to service_role;
+
+-- Bunny hat nicht gelöscht: Marke zurück, die Datei bleibt sichtbar und löschbar.
+create or replace function public.medien_loeschen_abbrechen(p_pfad text, p_owner uuid)
+returns void
+language sql volatile security definer set search_path = public as $$
+  update public.medien_objekte set geloescht_am = null
+   where pfad = p_pfad and owner_id = p_owner and konto_geloescht_am is null;
+$$;
+revoke execute on function public.medien_loeschen_abbrechen(text, uuid) from public, anon, authenticated;
+grant execute on function public.medien_loeschen_abbrechen(text, uuid) to service_role;
+
+-- ---------------------------------------------------------------------------
+-- 5. Selbstprüfung
 -- ---------------------------------------------------------------------------
 do $$
 declare f text;
@@ -208,7 +248,8 @@ begin
   foreach f in array array['public.medien_upload_vormerken(text)','public.medien_loeschauftraege_holen(integer)',
                            'public.bunny_medium_referenziert(text)','intern.beleg_enthaelt(jsonb,text)',
                            'intern.beitrag_medien(jsonb,text,text)','intern.meldung_medien_festhalten()',
-                           'public.medien_upload_abschliessen(text,uuid,text,bigint,text,double precision)'] loop
+                           'public.medien_upload_abschliessen(text,uuid,text,bigint,text,double precision)',
+                           'public.medien_loeschen_beginnen(text,uuid)','public.medien_loeschen_abbrechen(text,uuid)'] loop
     if has_function_privilege('authenticated', f, 'execute') or has_function_privilege('anon', f, 'execute') then
       raise exception 'Schema 180: % ist für Clients aufrufbar', f;
     end if;
