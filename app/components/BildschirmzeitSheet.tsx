@@ -388,13 +388,13 @@ export const BildschirmzeitSheet = ({ ansicht, onClose }: Props) => {
     );
   };
 
-  const analyseSeite = () => {
+  const analyseSeite = (aktuellerStand: BzStand) => {
     // Ohne Verlauf liegen nur 7 Tage vor — dann nie über 30 Tage rechnen (R1/7).
     const tage = Math.min(Bildschirmzeit.ZEITRAEUME.find((z) => z.key === zeitraum)!.tage, verlauf ? 30 : 7);
     if (!verlauf && !verlaufFehler) return hinweis('Wird geladen …');
-    const zeilen = verlauf?.zeilen ?? stand?.woche ?? [];
-    const heute = verlauf?.tag ?? stand!.tag;
-    const a = Bildschirmzeit.analyse({ zeilen, heute, tage, regeln, heuteNutzung: kind ? undefined : nutzung });
+    const zeilen = verlauf?.zeilen ?? aktuellerStand.woche;
+    const heute = kind ? aktuellerStand.tag : verlauf?.tag ?? aktuellerStand.tag;
+    const a = Bildschirmzeit.analyse({ zeilen, heute, tage, regeln, heuteNutzung: nutzung });
     const limit = Bildschirmzeit.heutigesLimit(regeln.gesamt, false);
     const balken = tage === 1
       ? a.bereiche.map((b) => ({ key: b.key, unten: b.label.split(' ')[0], wert: b.sekunden }))
@@ -799,7 +799,7 @@ export const BildschirmzeitSheet = ({ ansicht, onClose }: Props) => {
       );
     }
 
-    if (seite === 'uebersicht') return analyseSeite();
+    if (seite === 'uebersicht') return analyseSeite(stand);
     if (seite === 'limits') return limitsSeite();
     if (seite.startsWith('bereich:')) return bereichSeite(seite.slice(8) as BzBereich);
     if (seite === 'auszeit') return auszeitSeite();

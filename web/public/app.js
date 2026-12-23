@@ -9434,7 +9434,8 @@ function openBildschirmzeit(ansicht) {
     if (!verlauf && !verlaufFehler) return hinweis('Wird geladen …');
     // Ohne Verlauf liegen nur 7 Tage vor — dann nie über 30 Tage rechnen (R1/7).
     const tage = Math.min(BZ.ZEITRAEUME.find((z) => z.key === zeitraum).tage, verlauf ? 30 : 7);
-    const a = BZ.analyse({ zeilen: verlauf?.zeilen || st.woche, heute: verlauf?.tag || st.tag, tage, regeln: r, heuteNutzung: kind ? undefined : n });
+    const heute = kind ? st.tag : verlauf?.tag || st.tag;
+    const a = BZ.analyse({ zeilen: verlauf?.zeilen || st.woche, heute, tage, regeln: r, heuteNutzung: n });
     const limit = BZ.heutigesLimit(r.gesamt, false);
     const balken = tage === 1
       ? a.bereiche.map((b) => ({ key: b.key, unten: b.label.split(' ')[0], wert: b.sekunden }))
