@@ -516,11 +516,12 @@ async function bunnyAblegen(client,nutzerId,ordner,typ,inhalt,{signal}={}) {
     p_sha256:require('crypto').createHash('sha256').update(inhalt).digest('hex'),p_sekunden:sekunden??null});
   if(beleg||da!==true){
     /*
-     * Sicher ohne Zeile ist die Datei nur bei „false" und wenn es das Konto nicht
-     * mehr gibt (23503): gleich löschen. Bei jedem anderen Fehler kann die Zeile
+     * Sicher ohne Zeile ist die Datei nur bei „false", wenn es das Konto nicht
+     * mehr gibt (23503) und wenn bunny_objekt_vorgaben ablehnt (42501, nicht
+     * freigegeben oder Tagesgrenze): gleich löschen. Bei jedem anderen Fehler kann die Zeile
      * noch ankommen; dann entscheidet die Vormerkung.
      */
-    if(!beleg||beleg.code==='23503'){
+    if(!beleg||['42501','23503'].includes(beleg.code)){
       const weg=await Bunny.loeschen(hoch.pfad);
       if(!weg.ok&&!weg.fehlt)await dienst.rpc('medien_loeschauftrag_nachtragen',{p_pfad:hoch.pfad});
     }

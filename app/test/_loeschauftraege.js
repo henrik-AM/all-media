@@ -176,6 +176,11 @@ async function sql(query) {
     pruefe('Bunny lehnt ab: Fehler gemeldet, keine Zeile', !nein.ok && !!nein.error && (await zeilen(B.id)) === 2 && (await offen(B.id)) === vorher + 1, nein.error);
     await altern(); await Auftraege.aufraeumen();
     pruefe('… die Vormerkung löst sich danach auf', (await offen(B.id)) === 0);
+    let neueDatei = null;
+    bunny.nachPut = async (pfad) => { neueDatei = pfad; await B.client.rpc('konto_loeschen', { p_bestaetigung: 'LOESCHEN' }); };
+    const ohneKonto = await s2.hoch(); bunny.nachPut = null;
+    pruefe('Konto während des Uploads gelöscht: abgelehnt, Datei sofort weg', !ohneKonto.ok && !!neueDatei && !bunny.dateien.has(neueDatei) &&
+      (await sql(`select count(*)::int n from public.medien_objekte where pfad='${neueDatei}'`))[0].n === 0 && (await sql(`select count(*)::int n from public.profiles where id='${B.id}'`))[0].n === 0, ohneKonto.error);
   } finally {
     kinder.forEach((k) => k.kill('SIGKILL'));
     for (const id of konten) await W.weg(sql, id).catch((e) => { fehler++; console.error('Rest:', id, e.message); });
