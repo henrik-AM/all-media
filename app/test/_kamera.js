@@ -222,7 +222,6 @@ const BILD = path.join(__dirname, '_testbild.png');
         throw new Error(daten.error || `Beitrag: HTTP ${antwort.status()}`);
       }
       await page.locator('#formOk').waitFor({ state: 'hidden' });
-      await gehe('videos', 'home');
       const gesucht = wahl[1].split(' – ')[0];
       const musik = page.locator(`#post-${daten.beitrag.id} [data-postsound]`).filter({ hasText: gesucht });
       await musik.waitFor({ state: 'visible', timeout: 12000 });
