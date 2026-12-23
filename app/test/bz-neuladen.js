@@ -109,10 +109,13 @@ async function teilB() {
   const TAG = '2026-11-10';
   const LIMIT = { bereiche: { videos: { modus: 'limit', werktag: 1, wochenende: 1 } } };
   let regeln = {};
+  let kindLimit = 60;
+  let kindAbrufe = 0;
+  const kind = { id: 'kind-1', name: 'Prüfkind', handle: 'pruefkind' };
   const nutzung = { videos: 120 };
   const stand = () => ({
     ok: true, ziel: 'me', ich: true, regeln, zeitzone: 'Europe/Berlin', tag: TAG, nutzung: { ...nutzung },
-    woche: [], freigaben: [], eltern: null, code_gesetzt: false, code_art: 'spenden', eigener_code: false, eigene_art: 'spenden', kinder: [],
+    woche: [], freigaben: [], eltern: null, code_gesetzt: false, code_art: 'spenden', eigener_code: false, eigene_art: 'spenden', kinder: [kind],
   });
 
   const browser = await chromium.launch();
@@ -124,7 +127,11 @@ async function teilB() {
     await seite.clock.install({ time: START });
     await seite.addInitScript(nachbau);
     const aufrufe = await attrappe(seite, bestand({}), {
-      '/api/bildschirmzeit': () => stand(),
+      '/api/bildschirmzeit': (a) => {
+        if (new URL(a.url()).searchParams.get('kind') !== kind.id) return stand();
+        kindAbrufe++;
+        return { ...stand(), ziel: kind.id, ich: false, kinder: [], regeln: { gesamt: { werktag: kindLimit, wochenende: null } } };
+      },
       '/api/bildschirmzeit/zaehlen': (a) => {
         for (const s of JSON.parse(a.postData() || '{}').stuecke || []) nutzung[s.bereich] = (nutzung[s.bereich] || 0) + s.sekunden;
         return { ok: true, tag: TAG, nutzung: { ...nutzung } };
@@ -207,6 +214,20 @@ async function teilB() {
     });
     await vor(4);
     pruefe('Tab wieder sichtbar: gleich frisch geladen', laden() - vorVersteckt === 1, String(laden() - vorVersteckt));
+
+    await seite.evaluate(() => openBildschirmzeit('kinder'));
+    await seite.locator('[data-bz-kind]').click();
+    const limit = seite.locator('[data-bz-blatt="menue"] [data-bz-zu="limits"]');
+    await limit.waitFor();
+    const alt = await limit.textContent();
+    kindLimit = 30;
+    await vor(100);
+    const neu = await limit.textContent();
+    pruefe('Offenes Eltern-Blatt zeigt das geänderte Tageslimit', /1 Std/.test(alt) && /30 Min/.test(neu) && kindAbrufe === 2, `${alt.trim()} → ${neu.trim()}`);
+    await seite.locator('[data-bz-blatt="menue"]').evaluate((n) => n.closest('.sheet').querySelector('[data-sheet-close]').click());
+    await seite.locator('[data-bz-blatt="kinder"]').evaluate((n) => n.closest('.sheet').querySelector('[data-sheet-close]').click());
+    await vor(100);
+    pruefe('Geschlossenes Eltern-Blatt lädt den Kind-Stand nicht weiter', kindAbrufe === 2, String(kindAbrufe));
 
     pruefe('Keine Seitenfehler', seitenfehler.length === 0, seitenfehler.join(' | '));
   } finally {

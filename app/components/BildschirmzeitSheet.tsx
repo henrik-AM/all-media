@@ -24,7 +24,7 @@
  * gemeinsam/mitteilungseinstellungen.js.
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { AppState, ScrollView, View } from 'react-native';
 import { Text } from './AppText';
 import { Schalter } from './Schalter';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -105,18 +105,35 @@ export const BildschirmzeitSheet = ({ ansicht, onClose }: Props) => {
   const nutzung = kind ? kindStand?.nutzung ?? {} : bz.nutzungJetzt();
   const ruhezeiten = Mitteilung.ruhezeitenLesen(einst.einstellungen?.[Mitteilung.RUHE_SCHLUESSEL]);
 
-  // Eine späte Antwort für ein anderes Kind darf den Stand nicht überschreiben (R2/1).
-  const aktivesKind = useRef<string | null>(null);
-  aktivesKind.current = kind?.id ?? null;
+  const kindId = kind?.id;
+  const kindAbruf = useRef({ nummer: 0, geladenUm: null as number | null });
   const kindLaden = useCallback(async () => {
-    if (!supabase || !kind) return;
-    const fuer = kind.id;
-    const st = await bzStandLaden(supabase, fuer);
-    if (aktivesKind.current === fuer) setKindStand(st);
-  }, [supabase, kind]);
+    if (!supabase || !kindId) return;
+    const nummer = ++kindAbruf.current.nummer;
+    kindAbruf.current.geladenUm = Date.now();
+    const st = await bzStandLaden(supabase, kindId).catch(() => null);
+    if (kindAbruf.current.nummer === nummer) setKindStand(st);
+  }, [supabase, kindId]);
+
   useEffect(() => {
+    if (!kindId) return;
     void kindLaden();
-  }, [kindLaden]);
+    const nachladen = () => {
+      if (AppState.currentState === 'active' &&
+          Bildschirmzeit.standFaellig(kindAbruf.current.geladenUm, Date.now(), 'takt')) {
+        void kindLaden();
+      }
+    };
+    const uhr = setInterval(nachladen, Bildschirmzeit.TAKT_SEKUNDEN * 1000);
+    const vordergrund = AppState.addEventListener('change', (zustand) => {
+      if (zustand === 'active') nachladen();
+    });
+    return () => {
+      clearInterval(uhr);
+      vordergrund.remove();
+      kindAbruf.current.nummer++;
+    };
+  }, [kindId, kindLaden]);
 
   useEffect(() => {
     setWiderrufFrage(false);

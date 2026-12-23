@@ -9245,13 +9245,29 @@ function openBildschirmzeit(ansicht) {
   const nutzung = () => (kind ? kindStand?.nutzung || {} : bzNutzungJetzt());
   const ruhezeiten = () => M.ruhezeitenLesen(einstellungenLaden()[M.RUHE_SCHLUESSEL]);
 
+  let kindAbruf = 0;
+  let kindGeladenUm = null;
+  let kindStandGezeichnet = null;
   const kindLaden = async () => {
-    if (!kind) return;
+    if (!kind || !sheet?.isConnected) return;
     const fuer = kind.id;
-    const r = await fetch('/api/bildschirmzeit?kind=' + encodeURIComponent(fuer));
-    const d = r.ok ? await r.json() : null;
-    // Eine späte Antwort für ein anderes Kind darf den Stand nicht überschreiben (R2/1).
-    if (kind?.id === fuer) kindStand = d?.ok ? d : null;
+    const nummer = ++kindAbruf;
+    kindGeladenUm = Date.now();
+    const r = await fetch('/api/bildschirmzeit?kind=' + encodeURIComponent(fuer)).catch(() => null);
+    const d = r?.ok ? await r.json().catch(() => null) : null;
+    if (sheet.isConnected && kind?.id === fuer && nummer === kindAbruf) {
+      kindStand = d?.ok ? d : null;
+    }
+  };
+  const kindAuffrischen = async () => {
+    if (!kind || document.visibilityState !== 'visible') return;
+    if (BZ.standFaellig(kindGeladenUm, Date.now(), 'takt')) await kindLaden();
+    if (!sheet.isConnected || offenesFeld || JSON.stringify(kindStand) === kindStandGezeichnet) return;
+    const fokus = document.activeElement;
+    const attribut = sheet.contains(fokus) && fokus.getAttributeNames().find((name) => name.startsWith('data-bz-') || name === 'data-sheet-close');
+    const wert = attribut ? fokus.getAttribute(attribut) : null;
+    zeichnen();
+    if (attribut) sheet.querySelector(`[${attribut}="${CSS.escape(wert)}"]`)?.focus({ preventScroll: true });
   };
   const verlaufLaden = async () => {
     const fuer = kind?.id || null;
@@ -9564,6 +9580,8 @@ function openBildschirmzeit(ansicht) {
   };
 
   const zeichnen = () => {
+    if (!sheet?.isConnected) return;
+    kindStandGezeichnet = JSON.stringify(kindStand);
     const seite = stapel[stapel.length - 1];
     const titel = seite.startsWith('bereich:')
       ? BZ.bereichName(seite.slice(8))
@@ -9607,6 +9625,7 @@ function openBildschirmzeit(ansicht) {
       if (stapel[stapel.length - 1] === 'menue') {
         kind = null;
         kindStand = null;
+        kindAbruf++;
       }
       stapel.pop();
       zeichnen();
@@ -9775,9 +9794,18 @@ function openBildschirmzeit(ansicht) {
     });
   };
 
+  const kindUhr = setInterval(kindAuffrischen, BZ.TAKT_SEKUNDEN * 1000);
+  document.addEventListener('visibilitychange', kindAuffrischen);
   sheet = openSheet(BZ_TITEL[stapel[0]], '<div class="sheet__body"></div>', (s, close) => {
     schliessen = close;
-  }, { schliessen: true, hoch: true });
+  }, {
+    schliessen: true,
+    hoch: true,
+    beimSchliessen: () => {
+      clearInterval(kindUhr);
+      document.removeEventListener('visibilitychange', kindAuffrischen);
+    },
+  });
   zeichnen();
   // Frisch holen — die App kann inzwischen gezählt oder geändert haben.
   void bzLaden().then(zeichnen);
