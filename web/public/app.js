@@ -20269,6 +20269,8 @@ function openClip(clipId) {
  * Querformat-Videos bleiben draussen.
  */
 function openOrtFotos(ort, fotos) {
+  const ortSeite = Array.from(overlay.childNodes);
+  let neuesFoto = false;
   const zeichnen = (liste) => {
     overlay.innerHTML = `
       <div class="page">
@@ -20318,7 +20320,10 @@ function openOrtFotos(ort, fotos) {
         </div>
       </div>`;
 
-    overlay.querySelector('#fotosBack').addEventListener('click', () => openExplorer('standort', ort.id));
+    overlay.querySelector('#fotosBack').addEventListener('click', () => {
+      if (neuesFoto) return openExplorer('standort', ort.id);
+      overlay.replaceChildren(...ortSeite);
+    });
 
     overlay.querySelectorAll('[data-fotolike]').forEach((b) =>
       b.addEventListener('click', async () => {
@@ -20363,6 +20368,7 @@ function openOrtFotos(ort, fotos) {
           // Speicher mit allen, siehe eigenesMediumSichern.
           eigenesMediumSichern(res.beitrag.id, bild);
           res.beitrag.mediaUri = bild;
+          neuesFoto = true;
           liste.unshift(res.beitrag);
           state.posts.unshift(res.beitrag);
           toast('Foto hinzugefügt');

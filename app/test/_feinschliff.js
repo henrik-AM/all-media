@@ -245,11 +245,17 @@ const ZIEL = process.env.ZIEL || 'http://localhost:3000/';
     if (!/freiwillig/i.test(label)) throw new Error('das Feld sagt „' + label + '"');
 
     await page.fill('#f_titel', 'Bäume für den Stadtpark');
-    await page.click('#formOk');
-    await page.waitForTimeout(900);
-    // Blatt und Toast: seit 28.09.2026 stehen Formularfehler im Blatt.
-    const toast = await page.evaluate(() => (() => { const f = document.querySelector('#formFehler'); if (f && !f.hidden && f.textContent.trim()) return f.textContent; const t = document.querySelector('#toast'); return t && !t.hidden ? t.textContent : ''; })());
-    if (/ziel/i.test(toast)) throw new Error('es wird trotzdem ein Ziel verlangt: „' + toast + '"');
+    try {
+      const [antwort] = await Promise.all([
+        page.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/eigene/spende'),
+        page.click('#formOk'),
+      ]);
+      const daten = await antwort.json();
+      if (!antwort.ok() || !daten.ok) throw new Error(daten.error || `Spendenaktion: HTTP ${antwort.status()}`);
+      await page.locator('#formOk').waitFor({ state: 'hidden' });
+    } finally {
+      if (await page.locator('#formOk').isVisible()) await page.keyboard.press('Escape');
+    }
   });
 
   await zu();
@@ -261,18 +267,19 @@ const ZIEL = process.env.ZIEL || 'http://localhost:3000/';
     await page.click('[data-area="videos"]');
     await page.waitForTimeout(200);
     await page.click('[data-sub="search"]');
-    await page.waitForSelector('#videoSearch');
-    await page.waitForTimeout(400);
+    await page.locator('#videoSearch').waitFor({ state: 'visible' });
   };
 
   await pruefe('Ein Sound zeigt seinen Liedtext', async () => {
     await zurSuche();
-    const id = await K.kennungNachText(page, 'data-sound', 'Golden Hour');
+    const sound = page.locator('main [data-sound]').filter({ hasText: 'Golden Hour' });
+    await sound.waitFor({ state: 'visible' });
+    const id = await sound.getAttribute('data-sound');
     const [antwort] = await Promise.all([
       page.waitForResponse((r) => r.request().method() === 'GET' && new URL(r.url()).pathname === `/api/explorer/sound/${id}`),
-      page.click(`[data-sound="${id}"]`),
+      sound.click(),
     ]);
-    if (!antwort.ok()) throw new Error(`Sounddaten: HTTP ${antwort.status()}`);
+    if (!antwort.ok() || !(await antwort.json()).ok) throw new Error(`Sounddaten nicht geladen: HTTP ${antwort.status()}`);
     await page.locator('#lyricsJetzt').waitFor({ state: 'visible' });
     // Henrik am 21.09.2026: nur die Zeile, die gerade gesungen wird - nicht
     // mehr der ganze Text mit Strophenabstaenden.

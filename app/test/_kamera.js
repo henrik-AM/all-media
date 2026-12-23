@@ -212,27 +212,22 @@ const BILD = path.join(__dirname, '_testbild.png');
 
     await page.selectOption('#f_music', wahl[1]);
     await page.fill('#f_beschreibung', 'Beitrag mit Musik');
-    await page.click('#formOk');
-    /*
-     * Auf den Beitrag warten, nicht auf die Uhr: Anlegen, Hochladen und das
-     * Neuladen des Feeds hängen aneinander, und 1400 ms waren dafür eine
-     * Wette, die im vollen Durchgang nicht mehr aufging.
-     */
-    const gesucht = wahl[1].split(' – ')[0];
-    await page
-      .waitForFunction(
-        (name) =>
-          Array.from(document.querySelectorAll('[data-postsound]')).some((e) =>
-            (e.textContent || '').includes(name)
-          ),
-        gesucht,
-        { timeout: 12000 }
-      )
-      .catch(() => {});
-
-    const musik = await page.$$eval('[data-postsound]', (n) => n.map((e) => e.textContent));
-    if (!musik.some((m) => m.includes(wahl[1].split(' – ')[0]))) {
-      throw new Error('die gewählte Musik steht nicht am Beitrag: ' + musik.slice(0, 3).join(' | '));
+    try {
+      const [antwort] = await Promise.all([
+        page.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/eigene/beitrag'),
+        page.click('#formOk'),
+      ]);
+      const daten = await antwort.json();
+      if (!antwort.ok() || !daten.ok || !daten.beitrag?.id) {
+        throw new Error(daten.error || `Beitrag: HTTP ${antwort.status()}`);
+      }
+      await page.locator('#formOk').waitFor({ state: 'hidden' });
+      await gehe('videos', 'home');
+      const gesucht = wahl[1].split(' – ')[0];
+      const musik = page.locator(`#post-${daten.beitrag.id} [data-postsound]`).filter({ hasText: gesucht });
+      await musik.waitFor({ state: 'visible', timeout: 12000 });
+    } finally {
+      if (await page.locator('#formOk').isVisible()) await page.keyboard.press('Escape');
     }
   });
 
