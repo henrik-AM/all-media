@@ -232,14 +232,15 @@
       // Fassung 3 (16.12.2026): Brevo (E-Mail-Versand seit 10.12.) ergänzt, Schema 169.
       // Fassung 4 (16.12.2026): Brevo-Platzhalter aufgelöst (Firmierung, Server, Unterauftragnehmer), Schema 170.
       // Fassung 5 (23.12.2026): Fotos in Zweierchats verschlüsselt, was beim Melden mitgeht, Schema 176.
-      version: 5,
+      // Fassung 6 (23.12.2026): App-Updates über Expo, Website über Cloudflare, Prüfung des Alters (G15-2 A7/A12).
+      version: 6,
       abschnitte: [
         { titel: 'Wer verantwortlich ist', text: [
           'Verantwortlich für deine Daten ist ' + BETREIBER.name + ', ' + BETREIBER.anschrift + ', ' + BETREIBER.email + '.',
           'Diese Erklärung informiert dich (Art. 13 und 14 DSGVO). Du musst ihr nicht zustimmen; wo wir deine Einwilligung brauchen, fragen wir einzeln.',
         ] },
         { titel: 'Welche Daten wir speichern und wozu', text: [
-          'Konto: E-Mail-Adresse, Telefonnummer, Passwort (nur als Hashwert), Geburtsdatum und das Land deiner Telefonnummer — um dein Konto zu führen und die Altersgrenze einzuhalten (Art. 6 Abs. 1 b und c DSGVO). Bei Kindern unter der Altersgrenze außerdem, welches Elternteil zugestimmt hat (Art. 8 DSGVO).',
+          'Konto: E-Mail-Adresse, Telefonnummer, Passwort (nur als Hashwert), Geburtsdatum und das Land deiner Telefonnummer — um dein Konto zu führen und die Altersgrenze einzuhalten (Art. 6 Abs. 1 b und c DSGVO). Bei Kindern unter der Altersgrenze außerdem, welches Elternteil zugestimmt hat (Art. 8 DSGVO). Gibt es Hinweise, dass ein Alter nicht stimmt, prüfen wir es: Dann speichern wir den Grund, deine Stellungnahme und das Ergebnis (Art. 6 Abs. 1 c und f).',
           'Profil und Inhalte: Name, Benutzername, Profilbild, Beiträge, Storys, Videos, Kommentare, Communitys, Markierungen, Likes — damit All Media funktioniert (Art. 6 Abs. 1 b).',
           'Nachrichten: Zweierchats speichern wir nur verschlüsselt; lesen können sie nur eure Geräte. Das gilt auch für Fotos, die du seit dem 23.12.2026 in Zweierchats sendest. Gruppen- und Community-Nachrichten samt Fotos sowie andere Anhänge speichern wir unverschlüsselt, um sie zuzustellen. Hat dein Gegenüber noch kein Gerät für die Verschlüsselung angemeldet, gilt das auch für euren Zweierchat. Meldest du eine Nachricht, bekommen wir ihren Text, ihr Foto und den Schlüssel nur dieser Nachricht, um sie zu prüfen. Wir lesen sie nicht und werten sie nicht aus (Fernmeldegeheimnis, § 3 TDDDG).',
           'Nutzung: welche Beiträge du ansiehst, wie lange, was du likst, wem du folgst und wessen Profil du aufrufst — um deinen Feed zu ordnen und dir Statistiken zu zeigen (Art. 6 Abs. 1 b und f).',
@@ -257,6 +258,10 @@
           'Bunny.net (Fotos und Videos speichern und ausliefern): BunnyWay d.o.o. in Slowenien (EU); die Auslieferung läuft über Server in vielen Ländern, die dabei technisch deine IP-Adresse sehen. Grundlage ist ein Auftragsverarbeitungsvertrag (Art. 28 DSGVO). ' + P('Firmierung, AVV und Unterauftragnehmer von Bunny.net prüfen') + '.',
           // Captcha (Fahrplan C5/C6, 26.11.2026): Widget nur auf der eigenen Seite /captcha, nie auf der Hauptseite.
           'Sicherheitsprüfung bei Registrierung und Anmeldung (Cloudflare Turnstile): Nur wenn du dich registrierst, anmeldest oder ein Passwort zurücksetzt, öffnet sich eine kurze Prüfung von Cloudflare, Inc. (USA), die automatisierte Massenanmeldungen verhindert. Dabei sieht Cloudflare deine IP-Adresse und technische Merkmale deines Browsers bzw. Geräts; es werden keine Werbe-Cookies gesetzt. Grundlage ist unser berechtigtes Interesse am Schutz vor Missbrauch (Art. 6 Abs. 1 f DSGVO); Übermittlungen in die USA stützen sich auf das EU-US Data Privacy Framework. ' + P('Zertifizierung von Cloudflare im Data Privacy Framework und Turnstile-Datenschutzzusatz prüfen') + '.',
+          // Seit 23.12.2026 läuft all-media.app über den Cloudflare-Proxy samt Cache.
+          'Auslieferung der Website (Cloudflare): Rufst du all-media.app auf, läuft die Verbindung über das Netz von Cloudflare, Inc. (USA). Cloudflare liefert die Seite schneller aus und wehrt Angriffe ab; dabei verarbeitet es deine IP-Adresse, die aufgerufene Adresse und technische Angaben deines Browsers. Grundlage ist unser berechtigtes Interesse an einer sicheren und schnellen Website (Art. 6 Abs. 1 f DSGVO); Übermittlungen in die USA stützen sich auf das EU-US Data Privacy Framework. ' + P('Auftragsverarbeitungsvertrag mit Cloudflare und Speicherdauer prüfen') + '.',
+          // Quelle: expo.dev/privacy-explained und expo.dev/privacy, gelesen 23.12.2026.
+          'App-Updates (Expo): Beim Öffnen fragt die App bei 650 Industries, Inc. (Expo, USA) nach, ob es eine neue Version gibt, und lädt sie von dort. Übertragen werden dein Betriebssystem, die Kennung unserer App und ein zufälliges Kennzeichen der Installation, laut Expo keine Gerätekennung; technisch sieht Expo dabei auch deine IP-Adresse. Grundlage ist unser berechtigtes Interesse, Fehler und Sicherheitslücken schnell zu beheben (Art. 6 Abs. 1 f DSGVO); Expo ist nach eigenen Angaben nach dem EU-US Data Privacy Framework zertifiziert. ' + P('Auftragsverarbeitungsvertrag mit Expo prüfen') + '.',
           // Seit 10.12.2026 (Welle 3): Supabase verschickt Konto-Mails über Brevo-SMTP.
           // Fassung 4 (16.12.2026): Angaben aus Brevos Nutzungsbedingungen (DE), Anhang 2 (DACH:
           // Vertragspartner Brevo GmbH, HRB 133191, AG Charlottenburg), Anhang 3 (DSV = AVV, Anlage 1 Daten, Anlage 2
@@ -294,17 +299,17 @@
 
     eltern_info: {
       titel: 'Für Eltern',
-      version: 1,
+      version: 2, // 23.12.2026: Widerruf in der App (Schema 106), Geburtsdatum der Eltern nötig (G15-2 A9.4/A5.2)
       abschnitte: [
         { titel: 'Wie die Freigabe funktioniert', text: [
           altersSatz,
-          'Ihr Kind gibt bei der Anmeldung die Telefonnummer Ihres All-Media-Kontos an. Sie bekommen eine Anfrage und stimmen zu oder lehnen ab. Bis dahin kann Ihr Kind All Media nicht nutzen und ist für andere nicht auffindbar.',
+          'Ihr Kind gibt bei der Anmeldung die Telefonnummer Ihres All-Media-Kontos an. Sie bekommen eine Anfrage und stimmen zu oder lehnen ab. Zustimmen kann nur, wer das eigene Geburtsdatum angegeben hat und mindestens 18 ist. Bis dahin kann Ihr Kind All Media nicht nutzen und ist für andere nicht auffindbar.',
         ] },
         { titel: 'Was Sie sehen und steuern', text: [
           'Sie sehen, ob das Konto Ihres Kindes freigegeben ist, und können die Bildschirmzeit festlegen.',
           'Chats, Beiträge und Kontakte Ihres Kindes sehen Sie nicht. Auch Kinder haben ein Recht auf Privatsphäre — sprechen Sie lieber mit Ihrem Kind darüber, was es erlebt.',
           'Löschen Sie Ihr eigenes Konto, endet die Bildschirmzeit-Steuerung; Ihr Kind wird darüber informiert. Ihre Zustimmung bleibt gültig.',
-          P('Zustimmung widerrufen: bis die Funktion gebaut ist (Kasten RS 5), per E-Mail an') + ' ' + BETREIBER.email + '.',
+          'Sie können Ihre Zustimmung jederzeit widerrufen: Einstellungen → Bildschirmzeit → „Bildschirmzeit meiner Kinder" → „Zustimmung zurücknehmen". Das Konto Ihres Kindes ruht dann, bis Sie wieder zustimmen. Sie können uns auch schreiben: ' + BETREIBER.email + '.',
         ] },
         { titel: 'Was All Media zum Schutz tut', text: [
           'Melden ist überall möglich, auch in Chats. Meldungen zu Gewalt gegen Kinder bearbeiten wir zuerst und melden sie dem Bundeskriminalamt.',

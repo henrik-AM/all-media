@@ -29,6 +29,7 @@ import { entsperrenFragen, sperreMoeglich } from '../../components/Bildschirmspe
 import { sperreLokalSetzen, useSperreLokal } from '../../lib/sperre';
 import { MeldenSheet } from '../../components/MeldenSheet';
 import { ModerationEintrag } from '../../components/ModerationEintrag';
+import { AltersSheet } from '../../components/AltersSheet';
 import { KontostatusSheet, KontostatusAnsicht } from '../../components/KontostatusSheet';
 import { KontoLoeschenSheet } from '../../components/KontoLoeschenSheet';
 import { DatenexportSheet } from '../../components/DatenexportSheet';
@@ -212,36 +213,8 @@ const SECTIONS: Section[] = [
     id: 'allgemein',
     title: 'Allgemein',
     items: [
-      {
-        label: 'Alter und Erziehungsberechtigte/r',
-        icon: 'shield-outline',
-        eingabe: [
-          /*
-           * Geburtsdatum statt Name und E-Mail.
-           *
-           * Das Handbuch verlangt: unter 16 nur mit Zustimmung eines
-           * Erziehungsberechtigten, "der einen All Media Account besitzen"
-           * muss. Vorher stand hier ein Formular fuer Name und E-Mail, an
-           * dem gar nichts hing — kein Geburtsdatum, keine Pruefung, keine
-           * Verknuepfung. Eine Telefonnummer laesst sich in der Datenbank
-           * nachschlagen, eine E-Mail-Adresse kann jeder erfinden — und
-           * Eltern sucht man nie ueber den @-Namen (Henrik 26.09.2026).
-           */
-          {
-            key: 'geburtsdatum',
-            label: 'Geburtsdatum',
-            platzhalter: 'JJJJ-MM-TT, z. B. 2012-04-19',
-            pflicht: true,
-          },
-          {
-            key: 'guardian',
-            label: 'Telefonnummer des/der Erziehungsberechtigten (nur unter 16)',
-            platzhalter: '0151 2345678',
-          },
-        ],
-        aktion: 'alter',
-        fertig: 'Gespeichert',
-      },
+      // G15-2 V3: nur konto_alter zählt. Einmal angegeben, danach fest (AltersSheet).
+      { label: 'Geburtsdatum', icon: 'calendar-outline', aktion: 'alter' },
       SPENDENCODE,
       ZAHLUNGSMETHODEN,
       {
@@ -633,6 +606,7 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
   const [geheimnis, setGeheimnis] = useState<GeheimnisArt | null>(null);
   const [zweiFaktorOffen, setZweiFaktorOffen] = useState(false);
   const [geraeteOffen, setGeraeteOffen] = useState(false);
+  const [alterOffen, setAlterOffen] = useState(false);
   const [erklaerung, setErklaerung] = useState<{ titel: string; text: string } | null>(null);
   // R2: wirksamer Wert der Bildschirmsperre auf diesem Gerät.
   const sperreLokal = useSperreLokal();
@@ -824,6 +798,7 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
     if (item.aktion === 'problem') return setProblemOffen(true);
     if (item.aktion === 'meinemeldungen') return setKontostatus('meine');
     if (item.aktion === 'kontostatus') return setKontostatus('kontostatus');
+    if (item.aktion === 'alter') return setAlterOffen(true);
     if (item.aktion === 'kontoLoeschen') return setKontoLoeschenOffen(true);
     // Kasten 4: eigene Blätter für Spenden-PIN, Entsperrcode, Passwort, 2FA, Geräte.
     if (item.aktion === 'spendencode') return setGeheimnis('spendenpin');
@@ -1582,6 +1557,7 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
       {bzOffen && <BildschirmzeitSheet ansicht={bzOffen} onClose={() => setBzOffen(null)} />}
       {geheimnis && <SicherheitscodeSheet art={geheimnis} onClose={() => setGeheimnis(null)} onNotice={onNotice} />}
       {zweiFaktorOffen && <ZweiFaktorSheet onClose={() => setZweiFaktorOffen(false)} />}
+      {alterOffen && <AltersSheet onClose={() => setAlterOffen(false)} />}
       {geraeteOffen && <GeraeteSheet onClose={() => setGeraeteOffen(false)} />}
       {folgeanfragenOffen && <FolgeanfragenSheet onClose={() => setFolgeanfragenOffen(false)} />}
       {medienBlatt === 'autodownload' && <AutoDownloadSheet onClose={() => setMedienBlatt(null)} />}
@@ -1601,34 +1577,6 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
           onSubmit={(werte) => {
             const fehler = offen.pruefen?.(werte);
             if (fehler) return fehler;
-            /*
-             * Die Altersangabe geht wirklich in die Datenbank. Vorher stand
-             * hier ein Formular, an dem gar nichts hing: man trug einen
-             * Erziehungsberechtigten ein und es passierte nichts.
-             *
-             * Das Ergebnis wird nicht abgewartet, weil das Blatt sonst
-             * haengen bliebe — die Meldung kommt hinterher, und bei einem
-             * Fehler (unbekannter Nutzername, unglaubwuerdiges Datum) nennt
-             * sie den Grund.
-             */
-            if (offen.aktion === 'alter') {
-              void (async () => {
-                const ergebnis = await aktionen.altersangabe(
-                  werte.geburtsdatum?.trim() ?? '',
-                  werte.guardian?.trim() || undefined
-                );
-                if (!ergebnis) return;
-                await neuLaden();
-                onNotice(
-                  ergebnis.brauchtFreigabe
-                    ? `${ergebnis.alter} Jahre — die Freigabe ist angefragt`
-                    : `${ergebnis.alter} Jahre — keine Freigabe nötig`
-                );
-              })();
-              setOffen(null);
-              return null;
-            }
-
             /*
              * Die Telefonnummer wirklich speichern — in `profiles.phone`,
              * woraus die Kontaktinfo im Profil liest. Der Grund eines

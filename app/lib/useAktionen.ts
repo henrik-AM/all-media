@@ -283,12 +283,6 @@ export interface Aktionen {
   ) => Promise<void>;
   storyInVideos: (an: boolean, zurueck: Rueckweg) => Promise<void>;
 
-  altersangabe: (
-    geburtsdatum: string,
-    guardianNummer?: string
-  ) => Promise<{ alter: number; brauchtFreigabe: boolean; guardian: string | null } | null>;
-  freigabeEntscheiden: (kindId: string, zustimmen: boolean, zurueck: Rueckweg) => Promise<void>;
-
   /**
    * Die eigene Telefonnummer speichern. Gibt die gespeicherte Schreibweise
    * zurueck, oder den Grund, warum es nicht ging.
@@ -646,16 +640,6 @@ export function useAktionen(melden?: (text: string) => void): Aktionen {
         ),
       storyInVideos: (an, zurueck) =>
         schreiben('Die Einstellung', (c, i) => A.storyInVideosSetzen(c, i, an), zurueck),
-
-      // ---------------------------------------------------- Altersschutz --
-      altersangabe: (geburtsdatum, guardianNummer) =>
-        holen('Die Altersangabe', (c, i) => A.altersangabe(c, i, geburtsdatum, guardianNummer)),
-      freigabeEntscheiden: (kindId, zustimmen, zurueck) =>
-        schreiben(
-          'Die Entscheidung',
-          (c, i) => A.freigabeEntscheiden(c, i, kindId, zustimmen),
-          zurueck
-        ),
 
       /*
        * Nicht ueber `holen`: das meldet bei jedem Fehler denselben Satz

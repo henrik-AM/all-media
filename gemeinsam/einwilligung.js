@@ -46,6 +46,7 @@
     fassung: 'Der Text wurde inzwischen geändert. Bitte lies die neue Fassung',
     veraltet: 'Die Bedingungen wurden geändert. Bitte aktualisiere die App bzw. lade die Seite neu, damit du die neue Fassung lesen kannst',
     kein_kind: 'Für dieses Konto kannst du nicht entscheiden',
+    eltern_datum: 'Trag zuerst dein Geburtsdatum ein: Einstellungen → Allgemein → „Geburtsdatum“',
     ohne_eltern: 'Das Konto hat das Mindestalter erreicht und braucht deine Zustimmung nicht mehr',
     nicht_offen: 'Diese Anfrage ist nicht mehr offen',
     noch_nicht: 'Das ist noch nicht freigeschaltet. Bitte versuche es nach dem nächsten Update',

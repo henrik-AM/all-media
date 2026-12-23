@@ -21,6 +21,7 @@ export type KategorieKey =
   | 'selbstverletzung'
   | 'betrug_spam'
   | 'urheberrecht'
+  | 'zu_jung'
   | 'eigenes_gesicht'
   | 'privatsphaere'
   | 'jugendgefaehrdend'
@@ -28,7 +29,7 @@ export type KategorieKey =
   | 'sonstiges_recht'
   | 'regelverstoss';
 
-export type Massnahme = 'keine' | 'warnen' | 'entfernen' | 'sperren' | 'entfernen_sperren';
+export type Massnahme = 'keine' | 'warnen' | 'alter_pruefen' | 'entfernen' | 'sperren' | 'entfernen_sperren';
 export type Grundlage = 'gesetz' | 'regeln';
 
 export interface Kategorie {
@@ -84,7 +85,7 @@ export const BESCHWERDESTELLE: string;
 export const HINWEIS_KINDESMISSBRAUCH: Hinweis;
 export const HINWEIS_SELBSTVERLETZUNG: Hinweis;
 export const MASSNAHMEN: { key: Massnahme; name: string }[];
-export const LEER: { meine: string; kontostatus: string; moderation: string; beschwerden: string };
+export const LEER: { meine: string; kontostatus: string; moderation: string; beschwerden: string; alter: string };
 export const OHNE_SCHEMA: { meine: string; kontostatus: string; moderation: string };
 export const WIDERSPRUCH: {
   knopf: string;

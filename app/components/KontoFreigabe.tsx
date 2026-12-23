@@ -14,6 +14,9 @@ import { DatenexportSheet } from './DatenexportSheet';
 import {
   Einwilligung,
   Kontostand,
+  alterAeussern,
+  alterBerichtigen,
+  beiKontostandAenderung,
   datumTippen,
   einwilligungenLaden,
   elternAnfragen,
@@ -61,6 +64,7 @@ export const KontoFreigabe = ({ children }: { children: React.ReactNode }) => {
   useEffect(() => {
     setStand(null);
     void pruefen();
+    return beiKontostandAenderung(() => void pruefen());
   }, [pruefen]);
 
   const frei = !supabase || stand?.stand === 'frei' || stand?.stand === 'abgemeldet';
@@ -72,16 +76,18 @@ export const KontoFreigabe = ({ children }: { children: React.ReactNode }) => {
   }, [stand, frei]);
 
   useEffect(() => {
-    if (frei) return;
-    const uhr = setInterval(pruefen, WARTEN_MS);
+    // Auch freie Konten beim Zurückkehren prüfen: Eltern oder die Moderation
+    // können das Konto pausiert haben, sonst bliebe die App nur leer.
+    const uhr = frei ? undefined : setInterval(pruefen, WARTEN_MS);
     const sub = AppState.addEventListener('change', (s) => s === 'active' && pruefen());
     return () => {
-      clearInterval(uhr);
+      if (uhr) clearInterval(uhr);
       sub.remove();
     };
   }, [frei, pruefen]);
 
   if (supabase && !stand) return <View style={{ flex: 1, backgroundColor: colors.surface }} />;
+  if (stand?.stand === 'alter_pruefen') return <Alterspruefung stand={stand} pruefen={pruefen} />;
   if (!frei && stand) return <Wartebildschirm stand={stand} pruefen={pruefen} />;
 
   return (
@@ -115,7 +121,7 @@ const Wartebildschirm = ({ stand, pruefen }: { stand: Kontostand; pruefen: () =>
     : 'Warte auf Zustimmung';
 
   const text = ohneDatum
-    ? 'Seit dem 22.09.2026 braucht jedes neue Konto ein Geburtsdatum, weil jedes Land eine eigene Altersgrenze hat. Bitte trag deines nach.'
+    ? 'Jedes Konto braucht ein Geburtsdatum, weil jedes Land eine eigene Altersgrenze hat. Bitte trag deines einmal nach. Danach geht es sofort weiter.'
     : abgelehnt
     ? `${stand.eltern ?? 'Dein Elternteil'} hat dein Konto nicht bestätigt. Du kannst einen anderen Elternteil fragen.`
     : ohneEltern
@@ -190,6 +196,137 @@ const Wartebildschirm = ({ stand, pruefen }: { stand: Kontostand; pruefen: () =>
           <Text style={[styles.leiseText, { color: colors.text2 }]}>Abmelden</Text>
         </Druck>
         <Druck style={styles.leise} onPress={() => setBlatt('loeschen')} accessibilityRole="button" testID="warten-konto-loeschen">
+          <Text style={[styles.leiseText, { color: colors.danger }]}>Konto löschen</Text>
+        </Druck>
+      </ScrollView>
+      <KontoLoeschenSheet
+        visible={blatt === 'loeschen'}
+        onClose={() => setBlatt(null)}
+        onDatenauskunft={() => setBlatt('daten')}
+        onGeloescht={() => setBlatt(null)}
+      />
+      {blatt === 'daten' && <DatenexportSheet onClose={() => setBlatt('loeschen')} />}
+    </SafeAreaView>
+  );
+};
+
+// -------------------------------------------------------- Alter wird geprüft --
+
+/**
+ * G15-2 A12 (Schema 178): Die Moderation hat das Konto pausiert, bis das Alter
+ * geklärt ist. Mitteilungen und Kontostatus sind in dieser Zeit gesperrt,
+ * darum stehen Grund und Widerspruch hier. Zwei Wege: Stellung nehmen, oder
+ * das richtige, jüngere Geburtsdatum angeben — dann entscheidet ein Elternteil.
+ */
+const Alterspruefung = ({ stand, pruefen }: { stand: Kontostand; pruefen: () => Promise<void> }) => {
+  useFarbthema();
+  const { supabase } = useSupabase();
+  const { user, logout } = useContext(AuthContext);
+  const [weg, setWeg] = useState<'text' | 'datum'>('text');
+  const [text, setText] = useState('');
+  const [datum, setDatum] = useState('');
+  const [eltern, setEltern] = useState('');
+  const [meldung, setMeldung] = useState('');
+  const [arbeitet, setArbeitet] = useState(false);
+  const [blatt, setBlatt] = useState<'loeschen' | 'daten' | null>(null);
+  const p = stand.pruefung;
+  const wartet = Boolean(p?.antwort) && !p?.geprueft;
+
+  const absenden = async () => {
+    if (!supabase || arbeitet) return;
+    setArbeitet(true);
+    setMeldung('');
+    const r = weg === 'text' ? await alterAeussern(supabase, text) : await alterBerichtigen(supabase, datum, eltern);
+    setArbeitet(false);
+    if (!r.ok) return setMeldung(r.meldung || 'Das hat nicht geklappt.');
+    setText('');
+    await pruefen();
+  };
+
+  return (
+    <SafeAreaView style={styles.fill} testID="alterspruefung">
+      <ScrollView contentContainerStyle={styles.mitte} keyboardShouldPersistTaps="handled">
+        <View style={styles.zeichen}>
+          <Ionicons name="hourglass-outline" size={32} color={colors.brand} />
+        </View>
+        <Text style={styles.titel}>Wir prüfen dein Alter</Text>
+        <Text style={styles.text}>Dein Konto ruht, bis dein Alter geklärt ist. Diese Entscheidung hat ein Mensch getroffen.</Text>
+        {!!p?.begruendung && <Text style={styles.text} testID="alter-grund">Grund: {p.begruendung}</Text>}
+        {!!p?.geprueft && <Text style={styles.text} testID="alter-ergebnis">Deine Stellungnahme wurde geprüft, das Konto ruht weiter: {p.geprueft}</Text>}
+        {user && <Text style={styles.klein}>Angemeldet als {user.profile.handle}</Text>}
+
+        {weg === 'text' ? (
+          wartet ? (
+            <Text style={styles.text} testID="alter-wartet">Deine Stellungnahme ist angekommen. Wir prüfen sie.</Text>
+          ) : (
+            <View style={[styles.feld, styles.hoch]}>
+              <TextInput
+                style={[styles.input, styles.mehrzeilig]}
+                value={text}
+                onChangeText={setText}
+                placeholder="Warum stimmt dein Alter?"
+                placeholderTextColor={colors.text3}
+                multiline
+                maxLength={2000}
+                editable={!arbeitet}
+                accessibilityLabel="Stellungnahme"
+                testID="alter-stellungnahme"
+              />
+            </View>
+          )
+        ) : (
+          <>
+            <View style={styles.feld}>
+              <TextInput
+                style={styles.input}
+                value={datum}
+                onChangeText={(t) => setDatum(datumTippen(t))}
+                placeholder="Richtiges Geburtsdatum (TT.MM.JJJJ)"
+                placeholderTextColor={colors.text3}
+                keyboardType="number-pad"
+                maxLength={10}
+                editable={!arbeitet}
+                accessibilityLabel="Richtiges Geburtsdatum"
+                testID="alter-neues-datum"
+              />
+            </View>
+            <View style={styles.feld}>
+              <TextInput
+                style={styles.input}
+                value={eltern}
+                onChangeText={setEltern}
+                placeholder="Telefonnummer deines Elternteils"
+                placeholderTextColor={colors.text3}
+                keyboardType="phone-pad"
+                maxLength={24}
+                editable={!arbeitet}
+                accessibilityLabel="Telefonnummer deines Elternteils"
+                testID="alter-eltern"
+              />
+            </View>
+          </>
+        )}
+        {meldung ? <Text style={styles.fehler} accessibilityRole="alert" testID="alter-meldung">{meldung}</Text> : null}
+        {(weg === 'datum' || !wartet) && (
+          <Druck style={[styles.knopf, arbeitet && { opacity: 0.6 }]} onPress={absenden} disabled={arbeitet} accessibilityRole="button" testID="alter-absenden">
+            <Text style={styles.knopfText}>{weg === 'text' ? 'Stellungnahme senden' : 'Elternteil fragen'}</Text>
+          </Druck>
+        )}
+        <Druck
+          style={styles.leise}
+          onPress={() => { setMeldung(''); setWeg(weg === 'text' ? 'datum' : 'text'); }}
+          accessibilityRole="button"
+          testID="alter-weg"
+        >
+          <Text style={styles.leiseText}>{weg === 'text' ? 'Mein Geburtsdatum war falsch' : 'Zurück zur Stellungnahme'}</Text>
+        </Druck>
+        <Text style={styles.klein}>
+          Du kannst dich außerdem an eine zertifizierte außergerichtliche Streitbeilegungsstelle oder an ein Gericht wenden.
+        </Text>
+        <Druck style={styles.leise} onPress={logout} accessibilityRole="button">
+          <Text style={[styles.leiseText, { color: colors.text2 }]}>Abmelden</Text>
+        </Druck>
+        <Druck style={styles.leise} onPress={() => setBlatt('loeschen')} accessibilityRole="button" testID="alter-konto-loeschen">
           <Text style={[styles.leiseText, { color: colors.danger }]}>Konto löschen</Text>
         </Druck>
       </ScrollView>
@@ -334,6 +471,8 @@ const styles = themenStyles((colors) => ({
     borderColor: colors.border,
     marginTop: spacing.sm,
   },
+  hoch: { height: 120, justifyContent: 'flex-start', paddingVertical: spacing.sm },
+  mehrzeilig: { flex: 1, textAlignVertical: 'top' },
   input: { color: colors.text, ...typography.body },
   fehler: { textAlign: 'center', color: colors.danger, ...typography.preview },
   knopf: {

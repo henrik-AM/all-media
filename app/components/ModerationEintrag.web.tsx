@@ -57,6 +57,19 @@ interface Meldereihe {
   entschieden_von_mir?: boolean;
 }
 
+interface Altersfall {
+  id: string;
+  name?: string;
+  handle?: string;
+  erstellt: string;
+  begruendung: string;
+  antwort?: string | null;
+  geprueft?: string | null;
+  alter_angegeben?: number | null;
+  mindestalter: number;
+  entschieden_von_mir?: boolean;
+}
+
 interface Antwort {
   erlaubt?: boolean;
   fehlt?: boolean;
@@ -78,8 +91,8 @@ interface Antwort {
   typ?: string;
 }
 
-type Rubrik = 'meldungen' | 'beschwerden' | 'zahlen';
-const TITEL: Record<Rubrik, string> = { meldungen: 'Meldungen', beschwerden: 'Widersprüche', zahlen: 'Zahlen' };
+type Rubrik = 'meldungen' | 'beschwerden' | 'alter' | 'zahlen';
+const TITEL: Record<Rubrik, string> = { meldungen: 'Meldungen', beschwerden: 'Widersprüche', alter: 'Altersprüfungen', zahlen: 'Zahlen' };
 const STATUS = [['eingegangen', 'Offen'], ['entschieden', 'Entschieden'], ['erledigt', 'Erledigt'], ['alle', 'Alle']] as const;
 const meldungsPfad = (id: string) => `/api/moderation/meldungen/${encodeURIComponent(id)}`;
 const zeilenTitel = (m: Meldereihe) => `${Meldung.kategorieName(m.kategorie)} · ${(Meldung.ART_NAME as Record<string, string>)[m.art] || m.art}`;
@@ -124,6 +137,7 @@ function Moderation({ client, onClose }: { client: SupabaseClient; onClose: () =
   const pfad = '/api/moderation/' + rubrik + (rubrik === 'meldungen' ? `?status=${status}` : '');
 
   useEffect(() => {
+    if (rubrik === 'alter') return; // eigene Liste direkt aus der Datenbank (Alterspruefungen)
     let aktiv = true;
     setStand(null);
     void webApi<Antwort>(client, pfad).then((antwort) => {
@@ -170,13 +184,14 @@ function Moderation({ client, onClose }: { client: SupabaseClient; onClose: () =
             }}>{label}</button>
           ))}
         </nav>}
-        {!stand && <p role="status">Wird geladen …</p>}
-        {stand?.fehler && <>
+        {rubrik === 'alter' && <Alterspruefungen client={client} />}
+        {rubrik !== 'alter' && !stand && <p role="status">Wird geladen …</p>}
+        {rubrik !== 'alter' && stand?.fehler && <>
           <p role="alert">{stand.fehler}</p>
           <button type="button" onClick={() => aktualisieren()}>Erneut laden</button>
         </>}
         {stand?.antwort && rubrik === 'zahlen' && <Zahlen zahlen={stand.antwort.zahlen} />}
-        {stand?.antwort && rubrik !== 'zahlen' && (meldung ? <>
+        {stand?.antwort && rubrik !== 'zahlen' && rubrik !== 'alter' && (meldung ? <>
           <button type="button" onClick={() => setAuswahl(null)}>Zur Liste</button>
           <Meldedetail key={meldung.id} client={client} meldung={meldung} onErfolg={aktualisieren} />
         </> : liste.length > 0 ? liste.map((reihe) => rubrik === 'meldungen'
@@ -232,7 +247,8 @@ function Meldedetail({ client, meldung: m, onErfolg }: {
   const [grundlage, setGrundlage] = useState(sonderfall || Meldung.kategorie(m.kategorie)?.grundlage === 'gesetz' ? 'gesetz' : 'regeln');
   const [begruendung, setBegruendung] = useState(problem ? '' : Meldung.vorlageFuer(m.kategorie, massnahme));
   const sperrt = Meldung.sperrt(massnahme);
-  const mitGrundlage = !problem && massnahme !== 'keine';
+  const alterPruefen = massnahme === 'alter_pruefen';
+  const mitGrundlage = !problem && massnahme !== 'keine' && !alterPruefen;
   const pfad = meldungsPfad(m.id);
 
   function entscheiden(event: React.FormEvent<HTMLFormElement>) {
@@ -240,7 +256,7 @@ function Meldedetail({ client, meldung: m, onErfolg }: {
     const formular = new FormData(event.currentTarget);
     const roh = {
       art: m.art, kategorie: m.kategorie, massnahme: problem ? 'keine' : massnahme,
-      grundlage: problem ? null : grundlage,
+      grundlage: problem ? null : alterPruefen ? 'regeln' : grundlage,
       begruendung, norm: String(formular.get('norm') ?? ''),
       klausel: String(formular.get('klausel') ?? '') || null,
       zielProfil: m.ziel_profil, art18,
@@ -305,6 +321,7 @@ function Meldedetail({ client, meldung: m, onErfolg }: {
                 {Meldung.KLAUSELN.map(({ nr, titel }) => <option key={nr} value={nr}>{nr} · {titel}</option>)}
               </select></label>}
           </>}
+          {alterPruefen && <p>Das Konto ruht, bis das Alter geklärt ist. Die Person sieht deine Begründung und kann Stellung nehmen oder ihr Geburtsdatum berichtigen.</p>}
           {sperrt && <Sperrdauer kategorie={m.kategorie} />}
           {sonderfall && sperrt && <Bestaetigung />}
           <label style={feldgruppe}>{problem ? 'Antwort an die meldende Person (freiwillig)' : 'Begründung'}
@@ -450,6 +467,70 @@ function Beschwerde({ client, meldung: m, onErfolg }: {
           <div style={leiste}>
             <button type="submit" value="aufgehoben">Aufheben</button>
             <button type="submit" value="bestaetigt">Bestätigen</button>
+          </div>
+        </fieldset>
+      </form>
+      {fehler && <p role="alert">{fehler}</p>}
+    </article>
+  );
+}
+
+/** G15-2 A12 (Schema 178): ruhende Konten, deren Alter geprüft wird. */
+function Alterspruefungen({ client }: { client: SupabaseClient }) {
+  const [liste, setListe] = useState<Altersfall[] | null>(null);
+  const [fehler, setFehler] = useState('');
+  const [revision, neuLaden] = useState(0);
+  useEffect(() => {
+    let aktiv = true;
+    setFehler('');
+    void client.rpc('alter_pruefungen_liste').then(({ data, error }) => {
+      if (!aktiv) return;
+      if (error) return setFehler(Meldung.grundText(Meldung.fehltFunktion(error, 'alter_pruefungen_liste') ? 'update' : 'netz'));
+      setListe((data as Altersfall[]) ?? []);
+    });
+    return () => { aktiv = false; };
+  }, [client, revision]);
+  if (fehler) return <><p role="alert">{fehler}</p><button type="button" onClick={() => neuLaden((n) => n + 1)}>Erneut laden</button></>;
+  if (!liste) return <p role="status">Wird geladen …</p>;
+  if (!liste.length) return <p>{Meldung.LEER.alter}</p>;
+  return <>{liste.map((fall) => <Altersentscheid key={fall.id} client={client} fall={fall} onErfolg={() => neuLaden((n) => n + 1)} />)}</>;
+}
+
+function Altersentscheid({ client, fall, onErfolg }: { client: SupabaseClient; fall: Altersfall; onErfolg: () => void }) {
+  const [fehler, setFehler] = useState('');
+  const [arbeitet, setArbeitet] = useState(false);
+  const laeuft = useRef(false);
+  const offen = Boolean(fall.antwort) && !fall.geprueft;
+  return (
+    <article data-testid="altersfall">
+      <h3>{fall.name || fall.handle || 'Konto'}</h3>
+      <p>Ruht seit {Meldung.datum(fall.erstellt)} · angegebenes Alter: {fall.alter_angegeben ?? 'unbekannt'} · Grenze: {fall.mindestalter}</p>
+      <p>Grund · {fall.begruendung}</p>
+      {fall.antwort ? <blockquote>{fall.antwort}</blockquote> : <p>Noch keine Stellungnahme.</p>}
+      {fall.geprueft && <p>Schon geprüft · {fall.geprueft}</p>}
+      {offen && fall.entschieden_von_mir && <p>Du hast das Konto selbst pausiert. Dass es ruhen bleibt, muss jemand anderes entscheiden.</p>}
+      <form onSubmit={async (event) => {
+        event.preventDefault();
+        if (laeuft.current) return;
+        const ergebnis = (event.nativeEvent as SubmitEvent).submitter?.getAttribute('value');
+        const begruendung = String(new FormData(event.currentTarget).get('begruendung') ?? '');
+        if (ergebnis !== 'bestaetigt' && ergebnis !== 'bleibt') return;
+        if (Meldung.zeichen(Meldung.btrim(begruendung)) < Meldung.MIN_ENTSCHEIDUNG) return setFehler(Meldung.grundText('begruendung_entscheidung'));
+        laeuft.current = true;
+        setArbeitet(true);
+        setFehler('');
+        const { data, error } = await client.rpc('alter_pruefung_entscheiden', { p_id: fall.id, p_ergebnis: ergebnis, p_begruendung: begruendung });
+        laeuft.current = false;
+        setArbeitet(false);
+        if (error) return setFehler(Meldung.grundText('netz'));
+        if (!data?.ok) return setFehler(Meldung.grundText(data?.grund === 'begruendung' ? 'begruendung_entscheidung' : data?.grund));
+        onErfolg();
+      }}>
+        <fieldset disabled={arbeitet} style={feldgruppe}>
+          <label style={feldgruppe}>Begründung (sieht die Person)<textarea name="begruendung" rows={3} maxLength={2000} required /></label>
+          <div style={leiste}>
+            <button type="submit" value="bestaetigt">Alter bestätigt, Konto öffnen</button>
+            {offen && !fall.entschieden_von_mir && <button type="submit" value="bleibt">Konto ruht weiter</button>}
           </div>
         </fieldset>
       </form>

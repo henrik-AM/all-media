@@ -198,10 +198,21 @@ export function metadatenFuer(konto: NeuesKonto): Record<string, string> {
 // ------------------------------------------------ Freigabe nach dem Anlegen --
 
 export type Kontostand = {
-  stand: 'frei' | 'wartet' | 'abgelehnt' | 'ohne_datum' | 'abgemeldet';
+  stand: 'frei' | 'wartet' | 'abgelehnt' | 'ohne_datum' | 'alter_pruefen' | 'abgemeldet';
   land?: string;
   mindestalter?: number;
   eltern?: string | null;
+  /** JJJJ-MM-TT, nur das eigene. Fehlt vor Schema 178 und bei Konten ohne Angabe. */
+  geburtsdatum?: string | null;
+  /** Laufende Altersprüfung (Schema 178, G15-2 A12). */
+  pruefung?: {
+    seit: string;
+    begruendung: string;
+    antwort?: string | null;
+    antwort_am?: string | null;
+    geprueft?: string | null;
+    geprueft_am?: string | null;
+  } | null;
 };
 
 export interface Einwilligung {
@@ -236,6 +247,31 @@ export async function geburtsdatumNachtragen(supabase: SupabaseClient, datum: st
   });
   if (error) return { ok: false, meldung: 'Das Speichern ist gerade nicht möglich.' };
   return data as { ok: boolean; meldung?: string };
+}
+
+/** Altersprüfung: Stellungnahme des ruhenden Kontos (zugleich Widerspruch). */
+export async function alterAeussern(supabase: SupabaseClient, text: string) {
+  const { data, error } = await supabase.rpc('alter_pruefung_aeussern', { p_text: text });
+  if (error) return { ok: false, meldung: 'Das Senden ist gerade nicht möglich.' };
+  return data as { ok: boolean; meldung?: string };
+}
+
+/** Altersprüfung: jüngeres Geburtsdatum angeben, danach entscheidet ein Elternteil. */
+export async function alterBerichtigen(supabase: SupabaseClient, datum: string, eltern: string) {
+  const { data, error } = await supabase.rpc('alter_pruefung_datum', {
+    p_datum: Alter.lesen(datum),
+    p_eltern: eltern.trim() ? Telefon.speicherform(eltern) : null,
+  });
+  if (error) return { ok: false, meldung: 'Das Speichern ist gerade nicht möglich.' };
+  return data as { ok: boolean; meldung?: string };
+}
+
+const standHoerer = new Set<() => void>();
+/** Die Tür (KontoFreigabe) fragt den Kontostand neu ab, z. B. nach dem Nachtragen des Datums. */
+export const kontostandGeaendert = () => standHoerer.forEach((h) => h());
+export function beiKontostandAenderung(h: () => void) {
+  standHoerer.add(h);
+  return () => { standHoerer.delete(h); };
 }
 
 export async function einwilligungenLaden(supabase: SupabaseClient): Promise<Einwilligung[]> {

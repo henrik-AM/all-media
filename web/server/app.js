@@ -4320,14 +4320,6 @@ app.post('/api/alter', route(async (req) =>
   )
 ));
 
-app.post('/api/alter/freigabe/:kindId', route(async (req) =>
-  antwort(
-    await syncHandlers.handleFreigabe(
-      req.db, req.nutzerId, req.params.kindId, req.body?.zustimmen !== false
-    )
-  )
-));
-
 // --------------------------------------------------------- Wortfilter --
 
 app.post('/api/wortfilter', route(async (req) =>

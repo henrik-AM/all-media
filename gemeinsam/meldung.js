@@ -126,6 +126,13 @@
      * (kategorienFuer); die Datenbank nimmt den Schlüssel bei jeder Art an,
      * weil die alte Website die Liste ungefiltert zeigt (Schema 172).
      */
+    /* G15-2 A12: nur beim Profil (kategorienFuer). Nur die Moderation pausiert ein Konto, nie die Meldung. */
+    {
+      key: 'zu_jung',
+      name: 'Zu jung für All Media',
+      erklaerung: 'Die Person ist wahrscheinlich jünger, als sie angibt, und nutzt All Media ohne Zustimmung der Eltern.',
+      grundlage: 'regeln',
+    },
     {
       key: 'eigenes_gesicht',
       name: 'Mein Gesicht ohne Erlaubnis',
@@ -197,6 +204,7 @@
   function kategorienFuer(art, hatMedien) {
     var medien = MEDIEN_ARTEN.indexOf(art) >= 0 && hatMedien !== false;
     return KATEGORIEN.filter(function (k) {
+      if (k.key === 'zu_jung') return art === 'user';
       return medien || NUR_MEDIEN.indexOf(k.key) < 0;
     });
   }
@@ -245,6 +253,7 @@
     if (!art || ARTEN.indexOf(art) < 0) return 'art';
     var kat = art === 'problem' ? 'problem' : e.kategorie;
     if (art !== 'problem' && (!kat || KATEGORIE_KEYS.indexOf(kat) < 0)) return 'kategorie';
+    if (kat === 'zu_jung' && art !== 'user') return 'kategorie';
     if (kat !== 'kindesmissbrauch' && zeichen(btrim(e.begruendung)) < MIN_BEGRUENDUNG) return 'begruendung';
     if (art !== 'problem' && e.gutglaeubig !== true) return 'gutglaeubig';
     if (art !== 'problem' && !e.ziel) return 'ziel';
@@ -356,6 +365,7 @@
     ergebnis: 'Bitte wähle: aufheben oder bestätigen.',
     begruendung_entscheidung: 'Die Begründung braucht mindestens 20 Zeichen: welche Tatsachen, welche Regel.',
     nicht_erlaubt: 'Das dürfen nur Moderatoren.',
+    ohne_stellungnahme: 'Es liegt keine neue Stellungnahme vor. Das Konto ruht weiter.',
     // Weg
     update: 'Das kommt mit dem nächsten Update.',
     netz: 'Keine Verbindung. Versuch es noch einmal.',
@@ -451,6 +461,7 @@
   var MASSNAHMEN = [
     { key: 'keine', name: 'Nichts tun' },
     { key: 'warnen', name: 'Verwarnen' },
+    { key: 'alter_pruefen', name: 'Alter prüfen (Konto ruht)' },
     { key: 'entfernen', name: 'Inhalt entfernen' },
     { key: 'sperren', name: 'Konto sperren' },
     { key: 'entfernen_sperren', name: 'Entfernen und sperren' },
@@ -469,6 +480,8 @@
         return 'Wir haben nichts entfernt und nichts gesperrt';
       case 'warnen':
         return 'Du bekommst eine Verwarnung; bei weiteren Verstößen kann dein Konto gesperrt werden';
+      case 'alter_pruefen':
+        return 'Dein Konto ruht, bis dein Alter geklärt ist';
       case 'entfernen':
         return 'Der Inhalt wurde entfernt';
       case 'sperren':
@@ -524,6 +537,7 @@
     kontostatus: 'Alles in Ordnung: Es gibt keine Entscheidung gegen deine Inhalte oder dein Konto.',
     moderation: 'Keine offenen Meldungen.',
     beschwerden: 'Keine offenen Widersprüche.',
+    alter: 'Keine offenen Altersprüfungen.',
   };
 
   /** Ohne Schema 102: was statt einer leeren Liste dasteht. */
@@ -636,6 +650,7 @@
     mobbing: 'Der Inhalt beleidigt oder stellt eine Person bloß; das verstößt gegen die Community-Richtlinien. Konkret: ',
     sexuell: 'Der Inhalt zeigt Nacktheit oder sexuelle Handlungen; das erlauben die Community-Richtlinien nicht. Konkret: ',
     jugendgefaehrdend: 'Der Inhalt kann Kinder und Jugendliche gefährden (Jugendschutz). Konkret: ',
+    zu_jung: 'Es gibt Hinweise, dass das angegebene Alter nicht stimmt. Konkret: ',
     eigenes_gesicht: 'Der Inhalt zeigt das Gesicht einer Person ohne ihre Einwilligung, auch als mit KI erzeugte Fälschung (Recht am eigenen Bild, § 22 KUG). Konkret: ',
     privatsphaere: 'Der Inhalt zeigt private Daten oder Bilder einer Person ohne ihre Einwilligung. Konkret: ',
     betrug_spam: 'Der Inhalt dient dem Betrug bzw. ist massenhafte Werbung. Konkret: ',
@@ -711,6 +726,7 @@
     sexuell: 6,
     selbstverletzung: 7,
     betrug_spam: 8,
+    zu_jung: 2,
     eigenes_gesicht: 9,
     privatsphaere: 9,
     urheberrecht: 9,
@@ -764,7 +780,8 @@
   function begruendungMitGrundlage(e) {
     var x = e || {};
     var begr = btrim(x.begruendung).replace(/[ .]+$/, '');
-    if (x.massnahme === 'keine' || x.art === 'problem') return btrim(x.begruendung);
+    // Alter prüfen ist kein Vorwurf eines Verstoßes: keine Klausel anhängen.
+    if (x.massnahme === 'keine' || x.massnahme === 'alter_pruefen' || x.art === 'problem') return btrim(x.begruendung);
     var zusatz = '';
     if (x.grundlage === 'gesetz' && btrim(x.norm)) {
       if (begr.indexOf(btrim(x.norm)) < 0) zusatz = ' (Vorschrift: ' + btrim(x.norm) + ')';
@@ -803,6 +820,7 @@
     if (zeichen(btrim(x.begruendung)) < MIN_ENTSCHEIDUNG) return 'begruendung_entscheidung';
     if (m !== 'keine' && x.grundlage !== 'gesetz' && x.grundlage !== 'regeln') return 'grundlage';
     if (m !== 'keine' && x.grundlage === 'gesetz' && x.norm !== undefined && !normGueltig(x.norm)) return 'norm';
+    if (m === 'alter_pruefen') return !x.zielProfil ? 'kein_konto' : x.kategorie === 'kindesmissbrauch' ? 'massnahme' : null;
     if (m !== 'keine' && x.grundlage === 'regeln' && x.klausel !== undefined && !klausel(x.klausel)) return 'klausel';
     if (sperrt(m) && !x.zielProfil) return 'kein_konto';
     if (x.kategorie === 'kindesmissbrauch' && m !== 'keine' && x.grundlage !== 'gesetz') return 'grundlage';
@@ -822,6 +840,7 @@
   /** Welche Maßnahmen zu einer Art passen (Profil: nichts zu entfernen). */
   function massnahmenFuer(art) {
     return MASSNAHMEN.filter(function (m) {
+      if (m.key === 'alter_pruefen') return art === 'user';
       return !(art === 'user' && (m.key === 'entfernen' || m.key === 'entfernen_sperren'));
     });
   }

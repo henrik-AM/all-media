@@ -3082,72 +3082,27 @@ const handleSichtbarkeitAusnahme = handler(
 //  selbst einen All-Media-Account besitzen. Deshalb ein vorhandenes Konto und
 //  keine E-Mail-Adresse — eine Adresse kann jeder erfinden. Gefunden wird es
 //  über die Telefonnummer, nie über den @-Namen (Henrik 26.09.2026). Gleiche
-//  Stelle: altersangabe() in app/lib/aktionen.ts.
+//  Stelle: app/components/AltersSheet.tsx.
 
-const handleAltersangabe = handler(
-  'Altersangabe',
-  async (client, nutzerId, geburtsdatum, guardianNummer) => {
-    const geboren = new Date(geburtsdatum);
-    if (Number.isNaN(geboren.getTime())) {
-      return { ok: false, fehler: 'Das Geburtsdatum ist ungültig' };
-    }
-
-    const jetzt = new Date();
-    let alter = jetzt.getFullYear() - geboren.getFullYear();
-    const monat = jetzt.getMonth() - geboren.getMonth();
-    if (monat < 0 || (monat === 0 && jetzt.getDate() < geboren.getDate())) alter--;
-
-    if (alter < 0 || alter > 120) {
-      return { ok: false, fehler: 'Das Geburtsdatum ist unglaubwürdig' };
-    }
-
-    const brauchtFreigabe = alter < 16;
-    let guardianId = null;
-
-    if (brauchtFreigabe) {
-      if (!guardianNummer) {
-        return {
-          ok: false,
-          fehler: 'Unter 16 braucht es einen Erziehungsberechtigten mit eigenem All-Media-Konto',
-        };
-      }
-      if (/[a-zA-Z@]/.test(String(guardianNummer))) {
-        return { ok: false, fehler: 'Bitte die Telefonnummer eingeben, nicht den Benutzernamen' };
-      }
-      // finde_per_nummer lässt das eigene Konto aus und ist gebremst (Schema 38).
-      const { data, error } = await client.rpc('finde_per_nummer', { nummer: String(guardianNummer) });
-      if (error) throw error;
-      if (!data) return { ok: false, fehler: 'Zu dieser Nummer gibt es kein anderes All-Media-Konto' };
-      if (data.id === nutzerId) return { ok: false, fehler: 'Das eigene Konto geht nicht' };
-      guardianId = data.id;
-    }
-
-    const { error } = await client
-      .from('profiles')
-      .update({
-        geburtsdatum,
-        guardian_id: guardianId,
-        guardian_status: brauchtFreigabe ? 'angefragt' : 'keiner',
-      })
-      .eq('id', nutzerId);
-    if (error) throw error;
-
-    return { ok: true, alter, brauchtFreigabe, guardian: guardianId };
+const handleAltersangabe = handler('Altersangabe', async (client, nutzerId, geburtsdatum, guardianNummer) => {
+  const datum = String(geburtsdatum || '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(datum) || Number.isNaN(Date.parse(datum))) {
+    return { ok: false, fehler: 'Das Geburtsdatum ist ungültig' };
   }
-);
-
-const handleFreigabe = handler(
-  'Freigabe',
-  async (client, nutzerId, kindId, zustimmen) => {
-    const { error } = await client
-      .from('profiles')
-      .update({ guardian_status: zustimmen ? 'bestaetigt' : 'abgelehnt' })
-      .eq('id', kindId)
-      .eq('guardian_id', nutzerId);
-    if (error) throw error;
-    return { ok: true, zustimmen: Boolean(zustimmen) };
+  if (/[a-zA-Z@]/.test(String(guardianNummer || ''))) {
+    return { ok: false, fehler: 'Bitte die Telefonnummer eingeben, nicht den Benutzernamen' };
   }
-);
+  // Schema 178: einmalig in konto_alter; die Altspalten in profiles sind fest.
+  const { data, error } = await client.rpc('geburtsdatum_nachtragen', {
+    p_datum: datum,
+    p_eltern: guardianNummer ? String(guardianNummer) : null,
+  });
+  if (error) throw error;
+  if (!data?.ok) return { ok: false, fehler: data?.meldung || 'Das Geburtsdatum ließ sich nicht speichern' };
+  const heute = new Date().toISOString().slice(0, 10);
+  const alter = Number(heute.slice(0, 4)) - Number(datum.slice(0, 4)) - (heute.slice(5) < datum.slice(5) ? 1 : 0);
+  return { ok: true, alter, brauchtFreigabe: data.stand === 'wartet' };
+});
 
 // --------------------------------------------------------- Wortfilter --
 //
@@ -3437,7 +3392,6 @@ module.exports = {
   handleSichtbarkeitAusnahme,
   handleStoryInVideos,
   handleAltersangabe,
-  handleFreigabe,
   handleWortfilter,
   handlePtt,
   handleStreamKommentar,
