@@ -102,7 +102,16 @@ export const VideoFeedScreen = ({
    * Feed - ausser man kommt ueber genau diesen Beitrag aus dem Profil.
    */
   const sichtbareVideos = useMemo(
-    () => videos.filter((v) => Einzelbeitrag.imFeed(v,einzelZiel||startBei,keinInteresse)),
+    () => {
+      const feed = videos.filter((v) => Einzelbeitrag.imFeed(v,einzelZiel||startBei,keinInteresse));
+      /*
+       * Das gezielt geöffnete Reel steht vorn, der Feed folgt darunter. Vorher
+       * sprang die Liste einmal dorthin; ordnete sie sich danach neu, stand
+       * ein fremdes Reel im Bild (Kasten M23-1, 23.12.2026).
+       */
+      const ziel = einzelZiel ? feed.find((v) => v.id === einzelZiel) : undefined;
+      return ziel ? [ziel, ...feed.filter((v) => v !== ziel)] : feed;
+    },
     [videos, keinInteresse, startBei, einzelZiel]
   );
 

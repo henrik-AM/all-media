@@ -43,6 +43,9 @@ const MASS = () => {
       return { ab: +((a.top + a.bottom) / 2 - (b.top + b.bottom) / 2).toFixed(2), kopf: +b.height.toFixed(1), name: n.textContent, schrift: getComputedStyle(n).fontSize, status: st?.textContent ?? null, statusDrin: c ? c.bottom <= b.bottom && c.top >= a.bottom - 1 : true };
 };
 
+/** Steht genau dieser Beitrag bzw. dieses Reel im Bild (nicht nur im Baum)? */
+const imBild = (s, pid, ms = 6000) => warteAuf(() => s.evaluate((k) => ['beitrag-', 'video-like-'].some((v) => [...document.querySelectorAll(`[data-testid="${v}${k}"]`)].some((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.top < innerHeight * 0.7 && r.bottom > 60 && r.top > -r.height / 2; })), pid), ms);
+
 /** Bekannt seit vor Kasten 1, gemessen am 23.12.2026 am Basisstand 7bd6e0ef: ein Reel verlassen, während es noch anläuft. */
 const ALT = /play\(\) request was interrupted because the media was removed/;
 
@@ -127,7 +130,7 @@ const GRUPPEN = {
     const wege = { 'nur Pfeil': [pfeil, pfeil, pfeil, pfeil], 'nur Browser-Zurück': [1, 1, 1, 1].map(() => (x) => x.goBack()), gemischt: [pfeil, (x) => x.goBack(), pfeil, (x) => x.goBack()], 'gemischt andersherum': [(x) => x.goBack(), pfeil, (x) => x.goBack(), pfeil] };
     for (const [name, w] of Object.entries(wege)) {
       const [soll, kachel] = await hin();
-      const amBeitrag = await warteAuf(async () => await da(id(s, 'feed-zurueck')) || await da(s.getByLabel('Zurück').last()), 5000);
+      const amBeitrag = await da(id(s, 'feed-zurueck')) ? await imBild(s, kachel) : await da(s.getByLabel('Wiedergabeposition'));
       await A.bilder(`kette-${name.replace(/ /g, '-')}-${g}`);
       await w[0](s); const profil = await bald(id(s, 'profil-folgen'));
       await w[1](s); const info = await beiInfo(s); const [gleich, wo] = info ? await gleicheStelle(s, soll) : [false, '-'];
@@ -176,6 +179,14 @@ const GRUPPEN = {
       pruefe(`Einstellungen: Mein Verlauf → ${was} → Zurück in die offene Liste, dahinter dieselbe Stelle`, !!weg && await bald(s.getByText(new RegExp(wort)).filter({ visible: true }).first()) && await da(id(s, 'einstellungen-oberthema')) && gleich, wo);
       if (was === 'Beitrag') await A.bilder(`verlauf-zurueck-${g}`);
     }
+    return ctx;
+  },
+  /** Die Kachel öffnet den Beitrag, der auf ihr steht — nicht den obersten im Feed. */
+  async ziel(g) {
+    const [ctx, s] = await start(g);
+    const alle = await sql(`select p.id, p.kind from posts p join profiles r on r.id=p.user_id where r.handle='@anna' and p.kind in ('post','reel') order by p.kind, p.created_at limit 6`);
+    for (const p of alle) { await s.goto(`${BASIS}/?beitrag=${p.id}`); pruefe(`${p.kind} ${p.id.slice(-4)} steht im Bild`, await imBild(s, p.id)); }
+    await A.bilder(`ziel-${g}`);
     return ctx;
   },
   /** Gehört nicht zum Rückweg: wirft das Verlassen eines Reels auch ohne ihn? */
