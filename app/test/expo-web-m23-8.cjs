@@ -15,7 +15,7 @@ async function bestand() {
   const pruef = KONTO.pruef.id;
   const partner = KONTO.partner.id;
   const sendungen = Array.from({ length: 4 }, () => randomUUID());
-  const instantIds = [randomUUID(), randomUUID()];
+  const instantIds = [randomUUID(), randomUUID(), randomUUID()];
   const separator = randomUUID();
   const chatNeu = randomUUID();
   const los = 'm238-' + separator.slice(0, 8);
@@ -24,16 +24,18 @@ async function bestand() {
   });
   if (nebenFehler) throw nebenFehler;
   const ohneChat = neben.user.id;
-  const pfade = [partner, ohneChat].map(i => `instants/${i}/${los}.jpg`);
+  const pfade = [partner, ohneChat, partner].map((i, index) => `instants/${i}/${los}-${index}.jpg`);
   const fotoPfad = `insights/${los}.jpg`;
   const videoPfad = `insights/${los}.mp4`;
   let chat = chatNeu;
   let kontaktNeu = false;
+  let engerFreundNeu = false;
   const aufraeumen = async () => {
     await sql(`
       delete from public.instants where id in ('${instantIds.join("','")}');
       delete from public.insights where id in ('${sendungen.join("','")}');
       delete from public.chats where id = '${chatNeu}';
+      ${engerFreundNeu ? `delete from public.enge_freunde where user_id='${pruef}' and freund_id='${partner}';` : ''}
       ${kontaktNeu ? `delete from public.contacts where user_id='${partner}' and contact_id='${pruef}';` : ''}
       select 1;
     `);
@@ -44,9 +46,11 @@ async function bestand() {
 
   try {
     const [stand] = await sql(`select public.zweierchat('${pruef}','${partner}','messenger') as chat,
-      exists(select 1 from public.contacts where user_id='${partner}' and contact_id='${pruef}') as kontakt`);
+      exists(select 1 from public.contacts where user_id='${partner}' and contact_id='${pruef}') as kontakt,
+      exists(select 1 from public.enge_freunde where user_id='${pruef}' and freund_id='${partner}') as enger_freund`);
     chat = stand.chat ?? chatNeu;
     kontaktNeu = !stand.kontakt;
+    engerFreundNeu = !stand.enger_freund;
     const bild = await readFile(join(__dirname, 'ergebnisse-paket9/medien/instant.jpg'));
     const video = await readFile(join(__dirname, 'ergebnisse-paket9/medien/kurz.mp4'));
     for (const pfad of [...pfade, fotoPfad, videoPfad]) {
@@ -63,23 +67,25 @@ async function bestand() {
       insert into public.contacts(user_id,contact_id,status) values
         ('${partner}','${pruef}','friend'), ('${ohneChat}','${pruef}','friend')
         on conflict (user_id,contact_id) do nothing;
+      insert into public.enge_freunde(user_id,freund_id) values ('${pruef}','${partner}') on conflict do nothing;
       ${stand.chat ? '' : `
         insert into public.chats(id, name, created_by, bereich) values ('${chat}','M23-8','${partner}','messenger');
         insert into public.chat_members(chat_id,user_id) values ('${chat}','${pruef}'), ('${chat}','${partner}');
       `}
-      insert into public.insights(id, sender_id, media_url, media_type, einmal, created_at, ablauf_at) values
-        ('${sendungen[0]}','${partner}',public.medien_adresse('${fotoPfad}'),'image',true,now()-interval '2 minutes',now()+interval '1 hour'),
-        ('${sendungen[1]}','${partner}',public.medien_adresse('${videoPfad}'),'video',true,now()-interval '1 minute',now()+interval '1 hour'),
-        ('${sendungen[2]}','${pruef}',public.medien_adresse('${fotoPfad}'),'image',true,now()-interval '3 minutes',now()+interval '1 hour'),
-        ('${sendungen[3]}','${partner}',public.medien_adresse('${videoPfad}'),'video',true,now()-interval '4 minutes',now()-interval '1 second');
+      insert into public.insights(id, sender_id, media_url, media_type, einmal, created_at, ablauf_at, filter) values
+        ('${sendungen[0]}','${partner}',public.medien_adresse('${fotoPfad}'),'image',true,now()-interval '2 minutes',now()+interval '1 hour',null),
+        ('${sendungen[1]}','${partner}',public.medien_adresse('${videoPfad}'),'video',true,now()-interval '1 minute',now()+interval '1 hour','warm'),
+        ('${sendungen[2]}','${pruef}',public.medien_adresse('${fotoPfad}'),'image',true,now()-interval '3 minutes',now()+interval '1 hour',null),
+        ('${sendungen[3]}','${partner}',public.medien_adresse('${videoPfad}'),'video',true,now()-interval '4 minutes',now()-interval '1 second',null);
       insert into public.insight_recipients(insight_id,user_id,gesehen_at) values
         ('${sendungen[0]}','${pruef}',null), ('${sendungen[1]}','${pruef}',null),
         ('${sendungen[2]}','${partner}',now()), ('${sendungen[3]}','${pruef}',null);
-      insert into public.instants(id,absender,bild_pfad,text) values
-        ('${instantIds[0]}','${partner}','${pfade[0]}','Instant im Chat'),
-        ('${instantIds[1]}','${ohneChat}','${pfade[1]}','Instant ohne Chat');
+      insert into public.instants(id,absender,bild_pfad,text,created_at) values
+        ('${instantIds[0]}','${partner}','${pfade[0]}','Instant im Chat',now()-interval '1 minute'),
+        ('${instantIds[1]}','${ohneChat}','${pfade[1]}','Instant ohne Chat',now()),
+        ('${instantIds[2]}','${partner}','${pfade[2]}','Zweites Instant im Chat',now());
       insert into public.instant_empfaenger(instant_id,empfaenger) values
-        ('${instantIds[0]}','${pruef}'), ('${instantIds[1]}','${pruef}');
+        ('${instantIds[0]}','${pruef}'), ('${instantIds[1]}','${pruef}'), ('${instantIds[2]}','${pruef}');
       select 1;
     `);
     return { chat, ohneChat, sendungen, instantIds, aufraeumen };
@@ -98,7 +104,7 @@ async function chatliste(groesse) {
     await A.bereich(seite, 'messenger', 'chats');
     const filter = id(seite, 'instants-filter');
     const insight = id(seite, 'insight-' + b.chat);
-    await text(seite, '2 ungeöffnete Instants').waitFor();
+    await text(seite, '3 ungeöffnete Instants').waitFor();
     await insight.waitFor();
     pruefe('8.1 Zwei neue Insights, der nächste ist ein Foto', /Foto-Insight.*2 neu/.test(await insight.getAttribute('aria-label')));
     pruefe('8.1 Optischer Marker und eigene Druckfläche', await insight.getByText('2 neu').isVisible());
@@ -106,25 +112,45 @@ async function chatliste(groesse) {
     await insight.click();
     await id(seite, 'insight-betrachter').waitFor();
     pruefe('8.2 Insight-Knopf öffnet den Betrachter direkt', !(await id(seite, 'chat-eingabe').isVisible()));
-    await id(seite, 'insight-weiter').click();
-    pruefe('8.2 Zweites Insight spielt als Video', await warteAuf(() => seite.locator('video').filter({ visible: true }).count()));
-    await id(seite, 'insight-schliessen').click();
+    await seite.goBack();
+    await insight.getByText('Neu', { exact: true }).waitFor();
+    pruefe('8.2 Browser-Zurück verbraucht das Foto, das neue Video ist lila', /Video-Insight.*Neu/.test(await insight.getAttribute('aria-label'))
+      && await insight.locator('div').evaluateAll(nodes => nodes.some(n => getComputedStyle(n).backgroundColor === 'rgb(113, 66, 184)')));
+    await A.bilder('m23-8-video-neu-' + groesse);
+    await insight.click();
+    const video = id(seite, 'insight-video');
+    await video.waitFor();
+    pruefe('8.2 Zweites Insight spielt als Video', await warteAuf(() =>
+      video.locator('video').evaluate(n => n.readyState >= 2 && n.currentTime > 0).catch(() => false)));
+    pruefe('8.2 Farbfilter liegt über dem Video', await video.getByTestId('kamera-filter-ueberlagerung')
+      .locator('div').evaluateAll(nodes => nodes.some(n => getComputedStyle(n).backgroundColor !== 'rgba(0, 0, 0, 0)' && Number(getComputedStyle(n).opacity) > 0)));
+    await seite.keyboard.press('Escape');
     pruefe('8.1 Nach dem Öffnen wechselt das Kästchen auf Geöffnet', await warteAuf(() =>
       insight.getByText('Geöffnet').isVisible()));
     const gelesen = await sql(`select count(*) as n from public.insight_recipients where insight_id in ('${b.sendungen[0]}','${b.sendungen[1]}') and gesehen_at is not null`);
     pruefe('8.2 Beide Insights dauerhaft als geöffnet gespeichert', Number(gelesen[0].n) === 2);
+    await id(seite, 'suche-feld').fill('Ein Suchtext ohne Absender');
     await filter.click();
     await id(seite, 'instant-zeile-' + b.ohneChat).waitFor();
     pruefe('8.4 Filter zeigt genau zwei Absender', await A.idBeginn(seite, 'instant-zeile-').count() === 2 && !(await id(seite, 'chat-' + b.chat).count()));
     await A.bilder('m23-8-filter-' + groesse);
     await filter.click();
+    pruefe('8.4 Zurück erhält die bisherige Chat-Suche', await id(seite, 'suche-feld').inputValue() === 'Ein Suchtext ohne Absender');
+    await id(seite, 'suche-feld').fill('');
     pruefe('8.4 Erneutes Antippen zeigt wieder die Chatliste', await id(seite, 'chat-' + b.chat).isVisible());
     await filter.click();
     await id(seite, 'instant-zeile-' + KONTO.partner.id).click();
     await text(seite, 'Instant im Chat').waitFor();
     await id(seite, 'instant-bild-schliessen').click();
     await id(seite, 'instant-zeile-' + b.ohneChat).waitFor();
-    pruefe('8.3 Singular nach dem ersten Öffnen', /1 ungeöffnetes Instant/.test(await filter.innerText()));
+    await text(seite, '2 ungeöffnete Instants').waitFor();
+    pruefe('8.4 Absender bleibt bis zu seinem letzten ungeöffneten Instant im Filter',
+      await id(seite, 'instant-zeile-' + KONTO.partner.id).isVisible());
+    await id(seite, 'instant-zeile-' + KONTO.partner.id).click();
+    await text(seite, 'Zweites Instant im Chat').waitFor();
+    await id(seite, 'instant-bild-schliessen').click();
+    await text(seite, '1 ungeöffnetes Instant').waitFor();
+    pruefe('8.3 Singular beim letzten ungeöffneten Instant', /1 ungeöffnetes Instant/.test(await filter.innerText()));
     await id(seite, 'instant-zeile-' + b.ohneChat).click();
     await id(seite, 'instant-bild-schliessen').waitFor();
     await text(seite, 'Instant ohne Chat').last().waitFor();
@@ -134,7 +160,9 @@ async function chatliste(groesse) {
     pruefe('8.5 Bei null ist der Filter deaktiviert', await filter.isDisabled());
     await id(seite, 'instants-postfach').click();
     await text(seite, 'Instant aufnehmen').waitFor();
-    pruefe('8.6 Aufnehmen und Enge Freunde bleiben erreichbar', await text(seite, 'Enge Freunde bearbeiten', false).isVisible());
+    await warteAuf(() => text(seite, 'Enge Freunde bearbeiten · 1').isVisible());
+    pruefe('8.6 Aufnehmen und Enge Freunde bleiben erreichbar', await text(seite, 'Enge Freunde bearbeiten · 1').isVisible()
+      && await text(seite, 'Instant aufnehmen').locator('..').isEnabled());
     await id(seite, 'blatt-zurueck').click();
     const gegenkonto = await A.fenster(groesse);
     const andereSeite = await gegenkonto.newPage();

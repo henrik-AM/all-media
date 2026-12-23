@@ -2392,11 +2392,21 @@ export async function ladeInsights(
       ablauf: i.ablauf_at,
     }));
 
+  // Der Ausgang trägt nur den Versandstatus. Gelesen wird der Öffnungsstand
+  // ausschließlich für selbst empfangene Insights.
+  const gesendetJeKontakt = new Map<string, InsightStatus>();
+  for (const i of ausgang) {
+    for (const r of i.insight_recipients) {
+      if (!gesendetJeKontakt.has(r.user_id))
+        gesendetJeKontakt.set(r.user_id, status(i, r.user_id, 'gesendet', false));
+    }
+  }
+
   return {
     insights: await signiereMedien(client, offen),
     insightStatus: [
       ...erhalten.map(({ insights: i, gesehen_at }) => status(i, i.sender_id, 'empfangen', Boolean(gesehen_at))),
-      ...ausgang.flatMap(i => i.insight_recipients.map(r => status(i, r.user_id, 'gesendet', false))),
+      ...gesendetJeKontakt.values(),
     ],
   };
 }

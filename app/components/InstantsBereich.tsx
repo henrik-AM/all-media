@@ -67,27 +67,41 @@ export function EngeFreundeSheet({ visible, onClose }: {
   </ScrollView>
  </SheetRahmen>;
 }
-export function useOffeneInstants() {
+export function useOffeneInstants(listeSichtbar: boolean) {
     const { supabase } = useSupabase();
     const { ichId } = useDaten();
-    const [stand, setStand] = useState<{ konto: string; liste: Instant[] | null; fehler: boolean }>();
+    const [stand, setStand] = useState<{ konto: string; anzahl: number | null; liste: Instant[] | null; fehler: boolean }>();
     const lauf = useRef(0);
+    const listeAnzeigen = useRef(listeSichtbar);
+    listeAnzeigen.current = listeSichtbar;
 
-    const auffrischen = useCallback(async () => {
+    const auffrischen = useCallback(async (mitListe = false) => {
         if (!supabase || !ichId) return;
         const nummer = ++lauf.current;
         try {
+            const anzahl = await D.stand(supabase);
+            if (!Number.isSafeInteger(anzahl) || anzahl < 0) throw new Error('Zähler nicht verfügbar');
+            if (nummer !== lauf.current) return;
+            if (!anzahl || !(mitListe || listeAnzeigen.current)) {
+                setStand({ konto: ichId, anzahl, liste: anzahl ? null : [], fehler: false });
+                return;
+            }
             const liste = new Map<string, Instant>();
-            for (let ab = 0; ab < 100000; ab += 50) {
+            for (let ab = 0; ab < anzahl && ab < 100000; ab += 50) {
                 const seite = await D.postfach(supabase, ab);
                 if (nummer !== lauf.current) return;
                 seite.forEach(instant => liste.set(instant.id, instant));
                 if (seite.length < 50) break;
             }
-            setStand({ konto: ichId, liste: [...liste.values()], fehler: false });
+            setStand({ konto: ichId, anzahl: liste.size, liste: [...liste.values()], fehler: false });
         } catch {
             if (nummer === lauf.current)
-                setStand(v => ({ konto: ichId, liste: v?.konto === ichId ? v.liste : null, fehler: true }));
+                setStand(v => ({
+                    konto: ichId,
+                    anzahl: v?.konto === ichId ? v.anzahl : null,
+                    liste: v?.konto === ichId ? v.liste : null,
+                    fehler: true,
+                }));
         }
     }, [supabase, ichId]);
 
@@ -97,15 +111,22 @@ export function useOffeneInstants() {
         const t = setInterval(() => { if (AppState.currentState === 'active') void auffrischen(); }, 30000);
         return () => { ++lauf.current; a.remove(); clearInterval(t); };
     }, [auffrischen]);
+    useEffect(() => {
+        if (listeSichtbar) void auffrischen(true);
+    }, [listeSichtbar, auffrischen]);
 
     const entfernt = (id: string) => {
         ++lauf.current; // Ein älterer Abruf darf die geöffnete Zeile nicht wieder einblenden.
-        setStand(v => v?.konto === ichId && v.liste
-            ? { ...v, liste: v.liste.filter(i => i.id !== id) }
-            : v);
+        setStand(v => {
+            if (v?.konto !== ichId) return v;
+            const liste = v.liste?.filter(i => i.id !== id) ?? null;
+            const anzahl = liste?.length ?? (v.anzahl === null ? null : Math.max(0, v.anzahl - 1));
+            return { ...v, anzahl, liste };
+        });
         void auffrischen();
     };
     return {
+        anzahl: stand?.konto === ichId ? stand.anzahl : null,
         liste: stand?.konto === ichId ? stand.liste : null,
         fehler: stand?.konto === ichId && stand.fehler,
         auffrischen,
@@ -114,7 +135,7 @@ export function useOffeneInstants() {
 }
 
 export function InstantsBereich({
-    sprung, onSprungFertig, direkt, onDirektFertig, postfach, gefiltert, onFilter,
+    sprung, onSprungFertig, direkt, onDirektFertig, postfach, gefiltert, onFilter, onBlattOffen,
 }: {
     sprung?: string | null;
     onSprungFertig?: (sprung: string) => void;
@@ -123,6 +144,7 @@ export function InstantsBereich({
     postfach: ReturnType<typeof useOffeneInstants>;
     gefiltert: boolean;
     onFilter: () => void;
+    onBlattOffen: (offen: boolean) => void;
 }) {
   useFarbthema();
     const { supabase } = useSupabase();
@@ -130,7 +152,8 @@ export function InstantsBereich({
     const [offen, setOffen] = useState(false), [freunde, setFreunde] = useState(false), [kamera, setKamera] = useState(false);
     const [mitteilungsziel, setMitteilungsziel] = useState<string | null>(null);
     const [ausChatliste, setAusChatliste] = useState(false);
-    const ungeoeffnet = postfach.liste?.length ?? null;
+    const ungeoeffnet = postfach.anzahl;
+    useEffect(() => onBlattOffen(offen), [offen, onBlattOffen]);
     const [mehrEigene, setMehrEigene] = useState(false);
     const [eigene, setEigene] = useState<Instant[]>([]), [anzahl, setAnzahl] = useState<number | null>(null);
     const [anzahlLaden, setAnzahlLaden] = useState(true);
@@ -149,7 +172,7 @@ export function InstantsBereich({
         setAnzahl(null);
         setAnzahlLaden(true);
         try {
-        const [e, z] = await Promise.all([D.eigene(supabase, ichId), D.empfaengerzahl(supabase), postfach.auffrischen()]);
+        const [e, z] = await Promise.all([D.eigene(supabase, ichId), D.empfaengerzahl(supabase), postfach.auffrischen(true)]);
         if (!Number.isInteger(z) || z < 0) throw new Error('Listengröße nicht verfügbar.');
         setMehrEigene(e.length === 50);
         setEigene(e || []);
@@ -237,7 +260,10 @@ export function InstantsBereich({
             const b = await instantBild(supabase, id);
             if (bildAbruf.current === abruf) setBild({ id, ...b });
         } catch {
-            if (bildAbruf.current === abruf) setFehler('Instant nicht mehr verfügbar.');
+            if (bildAbruf.current === abruf) {
+                setFehler('Instant nicht mehr verfügbar.');
+                void postfach.auffrischen(true);
+            }
         } finally {
             if (bildAbruf.current === abruf) {
                 bildAbruf.current = null;
@@ -291,6 +317,7 @@ export function InstantsBereich({
    <ScrollView contentContainerStyle={{ padding: 16 }} keyboardShouldPersistTaps="handled">
     <Text style={{ color: colors.text }}>{I.HINWEIS}</Text>
     {!!fehler && <Text accessibilityRole="alert" style={{ color: colors.danger }}>{fehler}</Text>}
+    {postfach.fehler && <Text accessibilityRole="alert" style={{ color: colors.danger }}>Empfangene Instants konnten nicht geladen werden.</Text>}
     {bild ? <><Image source={{ uri: bild.uri }} style={{ height: 420, width: '100%' }} resizeMode="contain" onLoad={() => void gesehen()} onError={() => { setBild(null); setFehler('Das Foto konnte nicht geladen werden.'); }}/><Text style={{ color: colors.text }}>{bild.text}</Text><Druck testID="instant-bild-schliessen" style={styles.knopf} onPress={bildSchliessen}><Text style={{ color: colors.text }}>Bild schließen</Text></Druck></> : mitteilungsziel ? <>
      <Druck style={styles.knopf} disabled={busy} onPress={() => void ansehen(mitteilungsziel)}>
       <Text style={{ color: colors.text }}>Diesen Instant einmal ansehen</Text>

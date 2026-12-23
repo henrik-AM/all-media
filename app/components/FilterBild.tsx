@@ -25,11 +25,18 @@ interface Props {
 }
 
 export const FilterBild = ({ uri, filter, style, passform = 'cover' }: Props) => {
-  const f = filterZu(filter);
-
   return (
     <View style={[styles.rahmen, style]}>
       <Image source={{ uri }} style={styles.bild} resizeMode={passform} />
+      <FilterUeberlagerung filter={filter} />
+    </View>
+  );
+};
+
+export const FilterUeberlagerung = ({ filter }: { filter?: string | null }) => {
+  const f = filterZu(filter);
+  return (
+    <View pointerEvents="none" style={StyleSheet.absoluteFill} testID="kamera-filter-ueberlagerung">
 
       {f.staerke > 0 && (
         <View

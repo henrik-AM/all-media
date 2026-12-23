@@ -83,14 +83,16 @@ export const ChatListScreen = ({
   const [filter, setFilter] = useState<Filter>('all');
   const [query, setQuery] = useState('');
   const [isRefreshing, setIsRefreshing] = useState(false);
-  const postfach = useOffeneInstants();
   const [instantFilter, setInstantFilter] = useState(false);
+  const [instantSuche, setInstantSuche] = useState('');
+  const [instantBlatt, setInstantBlatt] = useState(false);
   const [instantDirekt, setInstantDirekt] = useState<string | null>(null);
-  const gefiltert = instantFilter && Boolean(postfach.liste?.length);
+  const postfach = useOffeneInstants(instantFilter || instantBlatt);
+  const gefiltert = instantFilter && Boolean(postfach.anzahl);
 
   useEffect(() => {
-    if (!postfach.liste?.length) setInstantFilter(false);
-  }, [postfach.liste]);
+    if (postfach.anzahl === 0) setInstantFilter(false);
+  }, [postfach.anzahl]);
 
   const instantsJePerson = useMemo(() => {
     const liste = new Map<string, Instant>();
@@ -146,7 +148,7 @@ export const ChatListScreen = ({
   }, [supabase, allChats]);
 
   const zeilen = useMemo<Zeile[]>(() => {
-    const q = query.trim().toLowerCase();
+    const q = (gefiltert ? instantSuche : query).trim().toLowerCase();
     const aktiveChats = allChats.filter(chat => !chat.archiviert);
     if (gefiltert) {
       const chatJePerson = new Map(aktiveChats.filter(chat => !chat.isGroup).map(chat => [chat.userId, chat]));
@@ -160,7 +162,7 @@ export const ChatListScreen = ({
       if (filter === 'groups' && !chat.isGroup) return false;
       return chat.name.toLowerCase().includes(q) || chat.preview.toLowerCase().includes(q);
     }).map(chat => ({ schluessel: chat.id, name: chat.name, chat, instant: undefined }));
-  }, [allChats, filter, gefiltert, instantsJePerson, query]);
+  }, [allChats, filter, gefiltert, instantsJePerson, instantSuche, query]);
 
   const onRefresh = async () => {
     setIsRefreshing(true);
@@ -269,14 +271,15 @@ export const ChatListScreen = ({
       <StoryRail stories={stories} onPress={onOpenStory} />
       <InstantsBereich key={ichId} sprung={instantSprung} onSprungFertig={onInstantSprungFertig}
         direkt={instantDirekt} onDirektFertig={() => setInstantDirekt(null)}
-        postfach={postfach} gefiltert={gefiltert} onFilter={() => setInstantFilter(v => !v)}
+        postfach={postfach} gefiltert={gefiltert} onBlattOffen={setInstantBlatt}
+        onFilter={() => { setInstantSuche(''); setInstantFilter(v => !v); }}
       />
 
       <View style={styles.header}>
         <SearchBar
-          value={query}
-          onChangeText={setQuery}
-          placeholder="Suche hier nach deinen Chats ..."
+          value={gefiltert ? instantSuche : query}
+          onChangeText={gefiltert ? setInstantSuche : setQuery}
+          placeholder={gefiltert ? 'Absender suchen …' : 'Suche hier nach deinen Chats ...'}
           onAdd={onNewChat}
         />
       </View>
@@ -328,11 +331,12 @@ export const ChatListScreen = ({
         keyExtractor={(item) => item.schluessel}
         keyboardShouldPersistTaps="handled"
         ListEmptyComponent={
-          <EmptyState
-            icon="search-outline"
-            title="Keine Treffer"
-            text={`Für „${query}" wurde nichts gefunden.`}
-          />
+          gefiltert && !postfach.liste
+            ? <EmptyState icon="flash-outline"
+                title={postfach.fehler ? 'Instants konnten nicht geladen werden' : 'Instants werden geladen …'}
+                text={postfach.fehler ? 'Ziehe nach unten, um es erneut zu versuchen.' : ''} />
+            : <EmptyState icon="search-outline" title="Keine Treffer"
+                text={`Für „${gefiltert ? instantSuche : query}“ wurde nichts gefunden.`} />
         }
         refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={onRefresh} />}
       />
@@ -355,7 +359,7 @@ function InsightMarke({ kontakt, chatId, insight, anzahl, jetzt, onPress }: {
   const farbe = video ? '#7142B8' : '#C82643';
   const ablauf = abgelaufen(insight, jetzt);
   const status = anzahl > 1 ? `${anzahl} neu` : anzahl === 1 ? 'Neu'
-    : ablauf ? 'Abgelaufen' : insight.richtung === 'gesendet' ? 'Gesendet' : 'Geöffnet';
+    : insight.gesehen ? 'Geöffnet' : ablauf ? 'Abgelaufen' : 'Gesendet';
   const beschriftung = `${kontakt} · ${video ? 'Video' : 'Foto'}-Insight · ${status}`;
   const inhalt = (
     <>
@@ -366,7 +370,7 @@ function InsightMarke({ kontakt, chatId, insight, anzahl, jetzt, onPress }: {
         <Ionicons name={video ? 'videocam-outline' : 'camera-outline'}
           size={15} color={anzahl ? colors.white : farbe} />
       </View>
-      <Text style={styles.insightText}>{status}</Text>
+      <Text style={styles.insightText} numberOfLines={1}>{status}</Text>
     </>
   );
 
@@ -408,7 +412,7 @@ const styles = themenStyles((colors) => ({
   rowTop: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   rowName: { flex: 1, color: colors.text, ...typography.name },
   streak: { ...typography.small, color: colors.brand, marginRight: 6 },
-  insightMarke: { alignItems: 'center', justifyContent: 'center', minWidth: 52, minHeight: 44, paddingLeft: 8 },
+  insightMarke: { alignItems: 'center', justifyContent: 'center', width: 70, minHeight: 44, paddingLeft: 4 },
   insightQuadrat: { width: 23, height: 23, borderRadius: 4, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
   insightText: { ...typography.tiny, color: colors.text2, textAlign: 'center' },
   streakOffen: { color: colors.text3 },

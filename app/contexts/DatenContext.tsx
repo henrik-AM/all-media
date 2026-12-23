@@ -80,6 +80,7 @@ interface DatenWert extends AlleDaten {
    */
   fehler: string | null;
   neuLaden: () => Promise<void>;
+  insightGesehenMerken: (id: string) => void;
   beitragNachladen: (id: string, erneutPruefen?: boolean) => Promise<Beitragsart | null>;
   /**
    * Nur die Chatlisten neu holen (Kasten 27) — nach dem Zurueckkehren aus
@@ -398,22 +399,38 @@ export const DatenProvider = ({ children }: { children: React.ReactNode }) => {
   }, [supabase, ichId, daten.ichId, daten.posts, daten.videos, daten.clips]);
 
 
+  const [geseheneInsights, setGeseheneInsights] = useState<{ konto: string; ids: Set<string> }>();
+  const insightGesehenMerken = useCallback((id: string) => {
+    if (!ichId) return;
+    setGeseheneInsights(v => ({
+      konto: ichId,
+      ids: new Set([...(v?.konto === ichId ? v.ids : []), id]),
+    }));
+  }, [ichId]);
+
   const wert = useMemo<DatenWert>(
-    () => ({
-      ...daten,
-      users,
-      profile,
-      laedt,
-      fehler,
-      neuLaden: laden,
-      chatsNeuLaden,
-      chatsGelesenSeit,
-      keinInteresseMerken,
-      personMerken,
-      personenNachladen,
-      beitragNachladen,
-    }),
-    [daten, users, profile, laedt, fehler, laden, chatsNeuLaden, chatsGelesenSeit, keinInteresseMerken, personMerken, personenNachladen, beitragNachladen]
+    () => {
+      const gesehen = geseheneInsights?.konto === ichId ? geseheneInsights.ids : null;
+      return {
+        ...daten,
+        insights: gesehen ? daten.insights.filter(i => !gesehen.has(i.id)) : daten.insights,
+        insightStatus: gesehen ? daten.insightStatus.map(i =>
+          i.richtung === 'empfangen' && gesehen.has(i.id) ? { ...i, gesehen: true } : i) : daten.insightStatus,
+        insightGesehenMerken,
+        users,
+        profile,
+        laedt,
+        fehler,
+        neuLaden: laden,
+        chatsNeuLaden,
+        chatsGelesenSeit,
+        keinInteresseMerken,
+        personMerken,
+        personenNachladen,
+        beitragNachladen,
+      };
+    },
+    [daten, geseheneInsights, ichId, insightGesehenMerken, users, profile, laedt, fehler, laden, chatsNeuLaden, chatsGelesenSeit, keinInteresseMerken, personMerken, personenNachladen, beitragNachladen]
   );
 
   return <DatenContext.Provider value={wert}>{children}</DatenContext.Provider>;
