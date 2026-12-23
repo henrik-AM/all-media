@@ -5,13 +5,16 @@
 -- angegeben und galten als frei. Sie werden einmal gefragt (Sperrbildschirm
 -- „Geburtsdatum fehlt“, geburtsdatum_nachtragen) und ruhen bis dahin.
 --
--- ⚠️ WIRKT SOFORT AUF ECHTE KONTEN (23.12.2026: 14 von 21 ohne Datum). Bis zur
--- Eingabe sehen sie nichts und sind für andere nicht auffindbar.
+-- ⚠️ WIRKT SOFORT AUF ECHTE KONTEN (live 23.12.2026: 6 Personen ohne Datum). Bis
+-- zur Eingabe sehen sie nichts und sind für andere nicht auffindbar.
+-- Die Beispielprofile (@anna, @bob …, ohne Anmeldung) gehören niemandem und
+-- bleiben frei, sonst wären Beispielchats und -beiträge für alle leer.
 -- Henriks Ja: 23.12.2026. Nach 178 und nach der App einspielen.
 -- Prüfkonten haben seit 178 ein Datum. Probe: app/test/_probe181.js
 -- =====================================================================
 insert into public.konto_alter (user_id, land, mindestalter, status)
-select p.id, g.land, g.mindestalter, 'ohne_datum'
+select p.id, g.land, g.mindestalter,
+       case when u.email like '%@beispiel.all-media.app' then 'frei' else 'ohne_datum' end
   from public.profiles p
   join auth.users u on u.id = p.id
  cross join lateral public.altersgrenze_fuer(p.phone) g

@@ -62,3 +62,7 @@ values ('00000000-0000-0000-0000-000000000000', 'ec470000-0000-4000-8000-0000000
 on conflict (id) do nothing;
 update public.profiles set handle = '@echtlokal', name = 'Echt Lokal', demo = false
  where id = 'ec470000-0000-4000-8000-000000000001';
+-- Ohne Geburtsdatum ruht ein echtes Konto seit Schema 181.
+insert into public.konto_alter (user_id, land, mindestalter, status, geburtsdatum)
+values ('ec470000-0000-4000-8000-000000000001', 'DE', 16, 'frei', '1990-01-01')
+on conflict (user_id) do update set status = 'frei', geburtsdatum = excluded.geburtsdatum;

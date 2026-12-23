@@ -39,6 +39,7 @@ function sql() {
   s += `delete from public.konto_alter where user_id in ('${A}','${N}');` + admin(check('Vorher: Altkonto ohne Zeile ist frei', `public.konto_stand('${A}')='frei'`));
   s += datei(181) + '\n' + datei(181) + '\n';
   s += admin(check('Altkonto bekommt eine Zeile und ruht', `(select status from public.konto_alter where user_id='${A}')='ohne_datum' and public.konto_stand('${A}')='ohne_datum'`) +
+    check('Beispielprofile bleiben frei', `(select count(*) from auth.users where email like '%@beispiel.all-media.app')>0 and not exists(select 1 from auth.users where email like '%@beispiel.all-media.app' and public.konto_stand(id)<>'frei')`) +
     check('Kein Konto ohne Zeile übrig', `not exists(select 1 from public.profiles p join auth.users u on u.id=p.id where not exists(select 1 from public.konto_alter k where k.user_id=p.id))`) +
     check('Prüfkonten bleiben frei', `not exists(select 1 from public.profiles p join public.konto_alter k on k.user_id=p.id where public.ist_testkonto(p.id) and k.geburtsdatum is null and k.created_at=now())`) +
     `delete from public.konto_alter where user_id='${N}';` + check('Fehlende Zeile sperrt', `public.konto_stand('${N}')='ohne_datum'`));
