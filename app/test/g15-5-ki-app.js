@@ -236,7 +236,7 @@ async function main() {
   const B = await db(k.partner, TESTKONTO_PASS);
   globalThis.__A = A;
   const a = k.pruefId;
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({ args: ['--disable-background-networking', '--disable-features=LocalNetworkAccessChecks'] }); // sonst sperrt Chromium die lokale Supabase
   const fehler = [];
   try {
     // Ausgangslage: A hat keine KI-Beiträge (sonst wäre die Schwelle verfälscht).

@@ -162,7 +162,7 @@ async function main() {
   const a = k.pruefId;
   const b = k.partnerId;
   const m = k2.pruefId;
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({ args: ['--disable-background-networking', '--disable-features=LocalNetworkAccessChecks'] }); // sonst sperrt Chromium die lokale Supabase
   const fehler = [];
   // Ausgangszustand merken und am Ende wiederherstellen.
   const folgteVorher = sqlWert(`select count(*) from public.follows where follower_id='${b}' and followee_id='${a}'`) !== '0';
