@@ -185,7 +185,11 @@
     return { iso: iso, alter: jahre, grenze: grenze, stufe: stufe };
   }
 
-  /** Der Satz, den beide Oberflächen unter das Datum schreiben. */
+  /** Zweiter Versuch mit älterem Datum auf demselben Gerät (app/lib/altersmerker.ts). */
+  var SCHON_ANGEGEBEN = 'Auf diesem Gerät wurde vor Kurzem ein Geburtsdatum angegeben, für das ein Elternteil zustimmen muss. ' +
+    'Bitte gib dein richtiges Geburtsdatum und die Telefonnummer deines Elternteils an.';
+
+  /** Der Satz zur Grenze. Bei der Registrierung erst NACH dem Absenden zeigen (A1). */
   function hinweis(einordnung) {
     var g = einordnung.grenze;
     if (einordnung.stufe === 'verboten') {
@@ -205,6 +209,7 @@
     VOLLJAEHRIG: VOLLJAEHRIG,
     HOECHSTALTER: HOECHSTALTER,
     REGEL_TEXT: REGEL_TEXT,
+    SCHON_ANGEGEBEN: SCHON_ANGEGEBEN,
     grenzeFuer: grenzeFuer,
     lesen: lesen,
     alterAm: alterAm,

@@ -21,6 +21,7 @@ export const UNBEKANNT: AlterZeile;
 export const VOLLJAEHRIG: number;
 export const HOECHSTALTER: number;
 export const REGEL_TEXT: string;
+export const SCHON_ANGEGEBEN: string;
 export function grenzeFuer(telefon: string): Altersgrenze;
 export function lesen(eingabe: string): string;
 export function alterAm(iso: string, heute?: Date): number;

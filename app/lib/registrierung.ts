@@ -17,6 +17,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { SupabaseClient } from '@supabase/supabase-js';
+import { elternNoetigGemerkt, elternNoetigMerken } from './altersmerker';
 
 const Telefon = require('../../gemeinsam/telefon') as typeof import('../../gemeinsam/telefon');
 const Benutzername = require('../../gemeinsam/benutzername') as typeof import('../../gemeinsam/benutzername');
@@ -135,12 +136,20 @@ export async function neuesKontoPruefen(
   if (datum) return datum;
 
   const einordnung = Alter.einordnen(konto.geburtsdatum, konto.telefon);
-  if (einordnung.stufe === 'verboten') return Alter.hinweis(einordnung);
+  // A1 (G15-2): Erst hier, nach dem Absenden, erfährt man von der Grenze — und
+  // ab hier hilft auf diesem Gerät kein anderes Datum und keine andere Vorwahl.
+  const schonGesagt = await elternNoetigGemerkt();
+  if (einordnung.stufe === 'frei') {
+    if (schonGesagt) return Alter.SCHON_ANGEGEBEN;
+  } else {
+    await elternNoetigMerken();
+    if (einordnung.stufe === 'verboten') return Alter.hinweis(einordnung);
+  }
 
   // Den Elternteil über seine Nummer, nie über den @-Namen (Schema 58).
   const eltern = Telefon.speicherform(konto.eltern || '');
   if (einordnung.stufe === 'eltern') {
-    if (!eltern) return 'Bitte die Telefonnummer deines Elternteils eingeben';
+    if (!eltern) return schonGesagt ? 'Bitte die Telefonnummer deines Elternteils eingeben' : Alter.hinweis(einordnung);
     if (/[a-zA-Z@]/.test(eltern)) return 'Bitte die Telefonnummer deines Elternteils eingeben, nicht den Benutzernamen';
     const elternForm = Telefon.pruefe(eltern);
     if (elternForm) return `${elternForm} (Nummer deines Elternteils)`;

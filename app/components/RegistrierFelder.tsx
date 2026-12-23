@@ -6,6 +6,7 @@ import { useSupabase } from '../contexts/SupabaseContext';
 import { Druck } from './Druck';
 import { RechtstextSheet } from './RechtstextSheet';
 import { Alter, NeuesKonto, Telefon, datumTippen, namensZeile, useNamensStand } from '../lib/registrierung';
+import { useElternNoetig } from '../lib/altersmerker';
 import { useFarbthema, colors, radius, spacing, themenStyles, typography } from '../constants/design';
 
 interface Props {
@@ -30,7 +31,11 @@ export const RegistrierFelder = ({ konto, aendern, variante, gesperrt, ohneTelef
 
   const datumFehlt = Alter.pruefe(konto.geburtsdatum);
   const einordnung = datumFehlt ? null : Alter.einordnen(konto.geburtsdatum, konto.telefon);
-  const hinweis = einordnung ? Alter.hinweis(einordnung) : '';
+  // A1 (G15-2): neutral fragen. Hinweis und Elternfeld erst, wenn ein Datum
+  // unter der Grenze abgeschickt wurde — sonst verrät das Formular beim
+  // Tippen, welches Datum man nehmen müsste.
+  const elternNoetig = useElternNoetig();
+  const hinweis = elternNoetig && einordnung ? Alter.hinweis(einordnung) : '';
 
   const feld = (
     symbol: keyof typeof Ionicons.glyphMap,
@@ -113,7 +118,7 @@ export const RegistrierFelder = ({ konto, aendern, variante, gesperrt, ohneTelef
           : undefined
       )}
 
-      {einordnung?.stufe === 'eltern' &&
+      {elternNoetig && einordnung?.stufe === 'eltern' &&
         feld(
           'people-outline',
           'Telefonnummer deines Elternteils',

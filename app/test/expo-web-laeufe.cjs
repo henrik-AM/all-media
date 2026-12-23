@@ -81,9 +81,23 @@ const GRUPPEN = {
   },
   async registrieren(g) {
     const ctx = await A.fenster(g), s = await ctx.newPage(); await s.goto(BASIS); await id(s, 'anmelden-weg-email').click(); await s.getByText(/Registrieren/).filter({ visible: true }).last().click();
-    const eltern = s.getByLabel('Telefonnummer deines Elternteils'); await s.getByLabel('Geburtsdatum').fill('12.04.1990'); await s.waitForTimeout(400); const erwachsen = await eltern.count();
-    await s.getByLabel('Geburtsdatum').fill(`12.04.${new Date().getFullYear() - 14}`); pruefe('Elternnummer nur unter der Altersgrenze', !erwachsen && await warteAuf(() => sichtbar(eltern)));
-    const vor = await zahl('select count(*)::int n from auth.users'); await id(s, 'anmelden-email').fill('paket-e-ohne@all-media.app'); await id(s, 'anmelden-passwort').fill('Nur-ein-Test-1!'); await id(s, 'anmelden-absenden').click(); await s.waitForTimeout(1500);
+    // A1 (G15-2): neutrale Altersabfrage. Der Hinweis kommt erst nach dem Absenden, danach hilft kein anderes Datum.
+    const eltern = s.getByLabel('Telefonnummer deines Elternteils'), datum = s.getByLabel('Geburtsdatum'), kind = `12.04.${new Date().getFullYear() - 14}`;
+    const grenze = () => s.getByText(/Zustimmung eines Elternteils/).filter({ visible: true }).count(), senden = () => id(s, 'anmelden-absenden').click();
+    const fehler = async () => (await id(s, 'anmelden-fehler').textContent({ timeout: 4000 }).catch(() => '')) || '';
+    const formular = async () => { await id(s, 'anmelden-email').fill('paket-e-ohne@all-media.app'); await id(s, 'anmelden-passwort').fill('Nur-ein-Test-1!'); await s.getByLabel('Benutzername').fill('paketeohne' + String(Date.now()).slice(-6)); await s.getByLabel('Telefonnummer', { exact: true }).fill('+49 151 23456789'); };
+    const vor = await zahl('select count(*)::int n from auth.users'); await formular(); await datum.fill(kind); await s.waitForTimeout(500);
+    pruefe('Vor dem Absenden kein Hinweis auf die Altersgrenze', !(await grenze()) && !(await eltern.count()));
+    await senden(); pruefe('Nach dem Absenden Hinweis und Feld für den Elternteil', await warteAuf(async () => (await grenze()) > 0 && await sichtbar(eltern)));
+    await A.bilder('altershinweis-' + g);
+    await datum.fill('12.04.1990'); await senden(); pruefe('Älteres Datum danach abgewiesen', await warteAuf(async () => /vor Kurzem ein Geburtsdatum/.test(await fehler())), await fehler());
+    await s.getByLabel('Telefonnummer', { exact: true }).fill('+45 20 12 34 56'); await datum.fill(kind); await senden(); pruefe('Andere Landesvorwahl danach abgewiesen', await warteAuf(async () => /vor Kurzem ein Geburtsdatum/.test(await fehler())), await fehler());
+    await s.reload(); await id(s, 'anmelden-weg-email').click(); await s.getByText(/Registrieren/).filter({ visible: true }).last().click(); await formular(); await datum.fill('12.04.1990'); await senden();
+    pruefe('Auch nach Neuladen abgewiesen', await warteAuf(async () => /vor Kurzem ein Geburtsdatum/.test(await fehler())), await fehler());
+    pruefe('Gemerkt wird nur eine Frist, kein Geburtsdatum', await s.evaluate(() => { const w = localStorage.getItem('all-media.eltern-noetig-bis'); return /^\d{13}$/.test(w || '') && !Object.values(localStorage).join().includes('12.04.'); }));
+    const c2 = await A.fenster(g), e = await c2.newPage(); await e.goto(BASIS); await id(e, 'anmelden-weg-email').click(); await e.getByText(/Registrieren/).filter({ visible: true }).last().click();
+    await id(e, 'anmelden-email').fill('paket-e-ohne@all-media.app'); await id(e, 'anmelden-passwort').fill('Nur-ein-Test-1!'); await e.getByLabel('Benutzername').fill('paketeohne' + String(Date.now()).slice(-6)); await e.getByLabel('Telefonnummer', { exact: true }).fill('+49 151 23456789'); await e.getByLabel('Geburtsdatum').fill('12.04.1990'); await id(e, 'anmelden-absenden').click();
+    pruefe('Erwachsene ohne Vorgeschichte: keine Alterssperre, nur Zustimmung fehlt', await warteAuf(async () => /Bitte stimme den Nutzungsbedingungen/.test((await id(e, 'anmelden-fehler').textContent().catch(() => '')) || '')) && !/Geburtsdatum/.test(await id(e, 'anmelden-fehler').textContent())); await c2.close();
     pruefe('Ohne Zustimmung entsteht kein Konto', (await zahl('select count(*)::int n from auth.users')) === vor);
     return ctx;
   },
