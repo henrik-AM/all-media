@@ -7,7 +7,7 @@ set -uo pipefail
 cd "$(dirname "$0")/.."
 ORT="$(mktemp -d)"; trap 'rm -rf "$ORT"' EXIT
 export ORT EDGE_BASIS="${EDGE_BASIS:-54371}"
-i=0; for g in ${GRUPPEN:-rand:handy rand:desktop vollbild nadeln stapel bedienung ausgewaehlte klein}; do echo "$g $((EDGE_BASIS + i))"; i=$((i + 1)); done |
+i=0; for g in ${GRUPPEN:-rand:handy rand:desktop vollbild nadeln stapel bedienung ausgewaehlte orte klein}; do echo "$g $((EDGE_BASIS + i))"; i=$((i + 1)); done |
   xargs -P "${GLEICHZEITIG:-4}" -L 1 bash -c '
     case "$0" in klein) N=bedienung,vollbild G=klein;; *:*) N=${0%%:*} G=${0#*:};; *) N=$0 G=handy,desktop;; esac
     NUR=$N GROESSE=$G EDGE_PORT=$1 node test/expo-web-karte.cjs > "$ORT/$0.log" 2>&1; echo $? > "$ORT/$0.code"'

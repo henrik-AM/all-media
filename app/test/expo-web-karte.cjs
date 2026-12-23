@@ -258,6 +258,23 @@ const GRUPPEN = {
     pruefe('Die Liste scrollt, die Karte steht', JSON.stringify(await karte(s).boundingBox()) === JSON.stringify(k));
     return ctx;
   },
+  /* Dieselbe Komponente für Orte (Explorer): Punkt mit Schild, keine Profilbilder, kein Stapel. */
+  async orte(g) {
+    const [ctx, s] = await start(g);
+    await A.bereich(s, 'videos', 'search');
+    await s.locator('input').filter({ visible: true }).first().fill('Hamburger Hafen');
+    await s.waitForTimeout(800);
+    await s.getByText('Hamburger Hafen').filter({ visible: true }).last().click();
+    await knopf(s, 'Karte öffnen').waitFor(); await ruhe(s);
+    const schild = () => karte(s).locator('.pin-label').allInnerTexts();
+    pruefe('Vorschau zeigt den Ort mit Schild und ohne Knöpfe', (await schild()).join() === 'Hamburger Hafen' && (await s.getByLabel('Hineinzoomen').filter({ visible: true }).count()) === 0);
+    await knopf(s, 'Karte öffnen').click(); await knopf(s, 'Hineinzoomen').waitFor(); await ruhe(s);
+    pruefe('Kartenansicht: Punkte statt Profilbilder, Ort beschriftet', (await schild()).join() === 'Hamburger Hafen' && (await karte(s).locator('path.leaflet-interactive').count()) > 1 && (await karte(s).locator('.karte-nadel').count()) === 0);
+    await bild(s, `orte-${g}`);
+    await s.getByLabel(/ auf der Karte zeigen$/).filter({ visible: true }).nth(1).click(); await ruhe(s);
+    pruefe('Tipp auf einen anderen Ort zoomt dorthin', (await stufe(s)) > 15.5, (await stufe(s)).toFixed(1));
+    return ctx;
+  },
   /* F-01 (M23-11.8): der Weg zu den ausgewählten Kontakten, bis in die Datenbank und in die Einstellungen. */
   async ausgewaehlte(g) {
     const stand = () => sql(`select to_jsonb(v) z from visibility_settings v where user_id='${ICH}' and bereich='standort'`);
