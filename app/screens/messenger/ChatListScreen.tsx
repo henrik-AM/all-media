@@ -184,7 +184,9 @@ export const ChatListScreen = ({
     const stand = person ? insightsJePerson.get(person) : undefined;
     const neu = stand?.neu.at(-1);
     const anzeige = neu ?? stand?.letzter;
-    const insightOeffnen = person && neu && onOpenInsights ? () => onOpenInsights(person) : undefined;
+    const erneut = anzeige?.richtung === 'empfangen' && anzeige.gesehen && !anzeige.einmal
+      && !abgelaufen(anzeige, Date.now());
+    const insightOeffnen = person && (neu || erneut) && onOpenInsights ? () => onOpenInsights(person) : undefined;
 
     return (
       <View style={styles.zeile}>

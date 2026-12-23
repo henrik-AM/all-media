@@ -73,7 +73,7 @@ async function bestand() {
       `}
       insert into public.insights(id, sender_id, media_url, media_type, einmal, created_at, ablauf_at, filter) values
         ('${sendungen[0]}','${partner}',public.medien_adresse('${fotoPfad}'),'image',true,now()-interval '2 minutes',now()+interval '1 hour',null),
-        ('${sendungen[1]}','${partner}',public.medien_adresse('${videoPfad}'),'video',true,now()-interval '1 minute',now()+interval '1 hour','warm'),
+        ('${sendungen[1]}','${partner}',public.medien_adresse('${videoPfad}'),'video',false,now()-interval '1 minute',now()+interval '1 hour','warm'),
         ('${sendungen[2]}','${pruef}',public.medien_adresse('${fotoPfad}'),'image',true,now()-interval '3 minutes',now()+interval '1 hour',null),
         ('${sendungen[3]}','${partner}',public.medien_adresse('${videoPfad}'),'video',true,now()-interval '4 minutes',now()-interval '1 second',null);
       insert into public.insight_recipients(insight_id,user_id,gesehen_at) values
@@ -127,6 +127,12 @@ async function chatliste(groesse) {
     pruefe('8.1 Zwei neue Insights, der nächste ist ein Foto', /Foto-Insight.*2 neu/.test(await insight.getAttribute('aria-label')));
     pruefe('8.1 Optischer Marker und eigene Druckfläche', await insight.getByText('2 neu').isVisible());
     await A.bilder('m23-8-normal-' + groesse);
+    let fehlenderVermerk = false;
+    await ctx.route('**/rest/v1/insight_recipients?*', (route) => {
+      if (route.request().method() !== 'PATCH' || fehlenderVermerk) return route.continue();
+      fehlenderVermerk = true;
+      return route.fulfill({ status: 503, json: { message: 'Test: erster Schreibversuch fehlgeschlagen' } });
+    });
     await insight.click();
     await id(seite, 'insight-betrachter').waitFor();
     pruefe('8.2 Insight-Knopf öffnet den Betrachter direkt', !(await id(seite, 'chat-eingabe').isVisible()));
@@ -145,8 +151,16 @@ async function chatliste(groesse) {
     await seite.keyboard.press('Escape');
     pruefe('8.1 Nach dem Öffnen wechselt das Kästchen auf Geöffnet', await warteAuf(() =>
       insight.getByText('Geöffnet').isVisible()));
-    const gelesen = await sql(`select count(*) as n from public.insight_recipients where insight_id in ('${b.sendungen[0]}','${b.sendungen[1]}') and gesehen_at is not null`);
-    pruefe('8.2 Beide Insights dauerhaft als geöffnet gespeichert', Number(gelesen[0].n) === 2);
+    const erfolgreich = await warteAuf(async () => {
+      const [stand] = await sql(`select count(*) as n from public.insight_recipients
+        where insight_id in ('${b.sendungen[0]}','${b.sendungen[1]}') and gesehen_at is not null`);
+      return Number(stand.n) === 2;
+    });
+    pruefe('8.2 Beide Insights dauerhaft als geöffnet gespeichert, auch nach einem Schreibfehler', fehlenderVermerk && erfolgreich);
+    await insight.click();
+    await video.waitFor();
+    pruefe('8.2 Mehrfachansicht lässt nur das Video erneut öffnen', await text(seite, 'Mehrfach ansehbar', false).isVisible());
+    await id(seite, 'insight-schliessen').click();
     await id(seite, 'suche-feld').fill('Ein Suchtext ohne Absender');
     await filter.click();
     await id(seite, 'instant-zeile-' + b.ohneChat).waitFor();

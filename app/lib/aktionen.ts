@@ -3106,7 +3106,8 @@ export async function insightGesehen(
     .from('insight_recipients')
     .update({ gesehen_at: new Date().toISOString() })
     .eq('insight_id', insightId)
-    .eq('user_id', ichId);
+    .eq('user_id', ichId)
+    .is('gesehen_at', null);
   if (error) throw error;
   return true;
 }

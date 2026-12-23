@@ -171,6 +171,7 @@ export interface InsightStatus {
   erstellt: string;
   ablauf: string | null;
   richtung: 'empfangen' | 'gesendet';
+  einmal: boolean;
   gesehen: boolean;
 }
 

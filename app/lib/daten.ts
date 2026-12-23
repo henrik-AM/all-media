@@ -2336,7 +2336,7 @@ export async function ladeInsights(
       .limit(200),
     client
       .from('insights')
-      .select('id, media_type, ablauf_at, created_at, insight_recipients(user_id)')
+      .select('id, media_type, ablauf_at, created_at, einmal, insight_recipients(user_id)')
       .eq('sender_id', ichId)
       .order('created_at', { ascending: false })
       .order('id', { ascending: false })
@@ -2348,6 +2348,7 @@ export async function ladeInsights(
   type Zeile = {
     id: string;
     media_type: Insight['mediaTyp'];
+    einmal: boolean;
     ablauf_at: string | null;
     created_at: string;
   };
@@ -2358,7 +2359,6 @@ export async function ladeInsights(
       media_url: string;
       filter: string | null;
       dauer: number | null;
-      einmal: boolean;
       gespeichert: boolean;
     };
   };
@@ -2373,13 +2373,14 @@ export async function ladeInsights(
     erstellt: zeile.created_at,
     ablauf: zeile.ablauf_at,
     richtung,
+    einmal: zeile.einmal,
     gesehen,
   });
 
   const jetzt = Date.now();
   const offen = erhalten
-    .filter(({ insights: i, gesehen_at }) => !gesehen_at && (!i.ablauf_at || Date.parse(i.ablauf_at) > jetzt))
-    .map(({ insights: i }) => ({
+    .filter(({ insights: i, gesehen_at }) => (!gesehen_at || !i.einmal) && (!i.ablauf_at || Date.parse(i.ablauf_at) > jetzt))
+    .map(({ insights: i, gesehen_at }) => ({
       id: i.id,
       senderId: i.sender_id === ichId ? ICH : i.sender_id,
       mediaUrl: i.media_url,
@@ -2390,6 +2391,7 @@ export async function ladeInsights(
       gespeichert: i.gespeichert,
       zeit: zeitText(i.created_at),
       ablauf: i.ablauf_at,
+      gesehen: Boolean(gesehen_at),
     }));
 
   // Der Ausgang trägt nur den Versandstatus. Gelesen wird der Öffnungsstand

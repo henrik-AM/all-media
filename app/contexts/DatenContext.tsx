@@ -413,7 +413,9 @@ export const DatenProvider = ({ children }: { children: React.ReactNode }) => {
       const gesehen = geseheneInsights?.konto === ichId ? geseheneInsights.ids : null;
       return {
         ...daten,
-        insights: gesehen ? daten.insights.filter(i => !gesehen.has(i.id)) : daten.insights,
+        insights: gesehen ? daten.insights
+          .filter(i => !i.einmal || !gesehen.has(i.id))
+          .map(i => gesehen.has(i.id) ? { ...i, gesehen: true } : i) : daten.insights,
         insightStatus: gesehen ? daten.insightStatus.map(i =>
           i.richtung === 'empfangen' && gesehen.has(i.id) ? { ...i, gesehen: true } : i) : daten.insightStatus,
         insightGesehenMerken,
