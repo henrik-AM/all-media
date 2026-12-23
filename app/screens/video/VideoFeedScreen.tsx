@@ -27,6 +27,7 @@ import { KiLabel } from '../../components/KiLabel';
 import { StoryAvatar } from '../../components/StoryAvatar';
 import { CommentSheet } from '../../components/CommentSheet';
 import { BeitragOptionenSheet, OptionenBeitrag } from '../../components/BeitragOptionenSheet';
+import { FeedZurueck } from '../../components/FeedZurueck';
 import { useFarbthema, colors, radius, sizes, spacing, themenStyles, typography } from '../../constants/design';
 import { useDaten } from '../../contexts/DatenContext';
 import { useProfil } from '../../contexts/ProfilContext';
@@ -52,6 +53,8 @@ interface Props {
    */
   startBei?: string | null;
   einzelZiel?: string | null;
+  /** Kasten M23-1: gesetzt, wenn ein einzelnes Reel von woanders geöffnet wurde. */
+  onZurueck?: () => void;
   /** Nachtrag 4.3: Kommentar aus einer Mitteilung — Blatt öffnet sich dort. */
   startKommentar?: { beitrag: string; kommentar: string } | null;
   onStartErreicht?: () => void;
@@ -65,6 +68,7 @@ export const VideoFeedScreen = ({
   onShare,
   startBei,
   einzelZiel,
+  onZurueck,
   startKommentar,
   onStartErreicht,
   onNotice,
@@ -579,6 +583,8 @@ export const VideoFeedScreen = ({
         viewabilityConfig={sichtbarkeit.current}
         refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={onRefresh} />}
       />
+
+      {onZurueck && <FeedZurueck onPress={onZurueck} aufBild />}
 
       <BeitragOptionenSheet beitrag={optionenFuer} onClose={() => setOptionenFuer(null)} onNotice={onNotice} />
 

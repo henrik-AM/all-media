@@ -32,6 +32,8 @@ import { ModerationEintrag } from '../../components/ModerationEintrag';
 import { KontostatusSheet, KontostatusAnsicht } from '../../components/KontostatusSheet';
 import { KontoLoeschenSheet } from '../../components/KontoLoeschenSheet';
 import { DatenexportSheet } from '../../components/DatenexportSheet';
+import type { EinstellungenMerkzettel } from '../../lib/rueckweg';
+import { useScrollstelle } from '../../lib/scrollstelle';
 import { useDaten } from '../../contexts/DatenContext';
 import { useFarbthema, colors, radius, sizes, spacing, themenStyles, typography, verlaufAus } from '../../constants/design';
 import { SichtbarkeitSheet } from '../../components/SichtbarkeitSheet';
@@ -555,6 +557,8 @@ interface Props {
   profilListeZurueck?: VideoProfilListe | null;
   onProfilListeErreicht?: () => void;
   onNachricht?: (id: string) => void;
+  /** Kasten M23-1: Scrollstelle, Abschnitt und Liste fürs Zurückkommen. */
+  merk?: EinstellungenMerkzettel;
   onNotice: (message: string) => void;
   onLogout: () => void;
   chats?: Chat[];
@@ -590,7 +594,13 @@ interface Props {
   onOpenKachel?: (k: { id: string; kind: string }) => void;
 }
 
-export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, onSprungFertig, onProfilBearbeiten, onBack, pruefSicht, pruefListe, onOpenKachel, chats, onOpenChat, onArchiv, onProfileSuchen, profilListeZurueck, onProfilListeErreicht, onNachricht }: Props) => {
+export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, onSprungFertig, onProfilBearbeiten, onBack, pruefSicht, pruefListe, onOpenKachel, chats, onOpenChat, onArchiv, onProfileSuchen, profilListeZurueck, onProfilListeErreicht, onNachricht, merk }: Props) => {
+  // Ein Sprung zu einem Abschnitt ist ein neuer Besuch, kein Zurückkommen.
+  const [start] = useState<EinstellungenMerkzettel>(() => {
+    if (merk && (sprung || profilListeZurueck)) Object.assign(merk, { y: 0, nur: null, liste: null });
+    return { ...merk };
+  });
+  const scrollstelle = useScrollstelle(merk);
   const isDark = useFarbthema();
   const { chats: aktiveChats, archivierteChats, users: alleNutzer, personenNachladen } = useDaten();
   const alleChats = chats ?? [...aktiveChats, ...archivierteChats];
@@ -606,7 +616,7 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
   // E16-10: Blätter „Automatischer Download“, „Speicher verwalten“, „Medienqualität“.
   const [medienBlatt, setMedienBlatt] = useState<'autodownload' | 'speicher' | 'medienqualitaet' | null>(null);
   const insets = useSafeAreaInsets();
-  const scroll = useRef<ScrollViewInstance>(null);
+  const scroll = scrollstelle.ref;
   const [offen, setOffen] = useState<Item | null>(null);
   const [profilMeldung, setProfilMeldung] = useState('');
   const [glocken, setGlocken] = useState<string[] | null>(null);
@@ -620,6 +630,22 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
     }
     onProfilListeErreicht?.();
   }, [profilListeZurueck, onProfilListeErreicht]);
+  useEffect(() => {
+    if (!start.liste) return;
+    const { art, thema } = start.liste;
+    if (merk) merk.liste = null;
+    const punkt = SECTIONS.flatMap((s) => s.items).find((i) => i.liste === art);
+    if (!punkt) return;
+    setBlattThema(thema);
+    setOffen(punkt);
+    // Nur beim Aufbau: `start` ändert sich nie.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  /** Vor dem Weitergehen aus einer Liste: Zurück öffnet sie wieder. */
+  const listeVerlassen = () => {
+    if (merk) merk.liste = offen?.liste ? { art: offen.liste, thema: blattThema } : null;
+    setOffen(null);
+  };
   // Kasten 24: das Blatt „Feed steuern".
   const [lenkenOffen, setLenkenOffen] = useState(false);
   // Kasten RS 3: Problem melden, Meine Meldungen, Kontostatus.
@@ -657,7 +683,7 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
               onArchiv?.(c);
               setArchivAuswahl(false);
             } else {
-              setOffen(null);
+              listeVerlassen();
               onOpenChat?.(c);
             }
           },
@@ -779,7 +805,7 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
   const beitragOeffnen = (k: { id: string; kind: string }) =>
     onOpenKachel
       ? () => {
-          setOffen(null);
+          listeVerlassen();
           onOpenKachel(k);
         }
       : undefined;
@@ -791,7 +817,7 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
     profilAktionen: [
       { label, onPress },
       ...(onNachricht ? [{ label: 'Nachricht', onPress: () => {
-        setOffen(null);
+        listeVerlassen();
         onNachricht(id);
       } }] : []),
     ],
@@ -815,6 +841,7 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
   const spendenweg = useSpendenweg();
   const oeffne = (item: Item, thema?: string) => {
     setProfilMeldung('');
+    if (merk) merk.liste = null;
     if (item.liste === 'archiv') setArchivAuswahl(false);
     if (item.aktion === 'profilseite') {
       return onProfilBearbeiten ? onProfilBearbeiten() : onNotice('Profil bearbeiten ist hier nicht verfügbar');
@@ -954,7 +981,11 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
    * die volle Uebersicht fuehren." Gleiche Seite in web/public/app.js
    * (state.settingsNur).
    */
-  const [nurAbschnitt, setNurAbschnitt] = useState<string | null>(null);
+  const [nurAbschnitt, setNurStand] = useState<string | null>(start.nur ?? null);
+  const setNurAbschnitt = (id: string | null) => {
+    if (merk) merk.nur = id;
+    setNurStand(id);
+  };
   const nur = SECTIONS.find((s) => s.id === nurAbschnitt) ?? null;
 
   /*
@@ -1260,10 +1291,13 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
       </View>
 
       <ScrollView
-        ref={scroll}
+        {...scrollstelle}
         contentContainerStyle={styles.content}
         scrollEventThrottle={32}
-        onScroll={(e) => (nur ? undefined : abschnittVerfolgen(e.nativeEvent.contentOffset.y))}
+        onScroll={(e) => {
+          scrollstelle.onScroll(e);
+          if (!nur) abschnittVerfolgen(e.nativeEvent.contentOffset.y);
+        }}
       >
         {/*
           Der Kontowechsel gehoert nach ganz oben: Es ist die Einstellung, die

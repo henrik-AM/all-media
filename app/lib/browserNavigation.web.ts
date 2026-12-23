@@ -42,55 +42,106 @@ function ansichtPfad<T>({ area, sub }: BrowserAnsicht<T>) {
   return url.pathname + url.search + url.hash;
 }
 
+interface Eintrag<T> {
+  stand: BrowserAnsicht<T>;
+  /** Nummer des Eintrags, von dem aus dieser geöffnet wurde. */
+  vorher: number;
+}
+
+const schluesselVon = <T,>(a: BrowserAnsicht<T>) => `${a.area}/${a.sub}/${a.overlaySchluessel}`;
+
+/** So lange warten wir höchstens darauf, dass der Browser einen Schritt zurückgeht. */
+const ZURUECK_FRIST = 1000;
+
+/**
+ * Hält den Verlauf des Browsers und die offene Ansicht zusammen.
+ *
+ * Kasten M23-1: der Zurück-Pfeil der App geht im Verlauf wirklich einen
+ * Schritt zurück. Vorher legte er einen neuen Eintrag an; das Zurück des
+ * Browsers führte danach wieder in die Ansicht, die man gerade verlassen hatte.
+ */
 export function useBrowserNavigation<T>(
   ansicht: BrowserAnsicht<T>,
   anwenden: (ansicht: BrowserAnsicht<T>) => void,
 ) {
   // Persönliche Inhalte bleiben im Arbeitsspeicher dieser Sitzung.
   const durchlauf = useRef(Math.random().toString(36));
-  const eintraege = useRef(new Map<number, BrowserAnsicht<T>>());
+  const eintraege = useRef(new Map<number, Eintrag<T>>());
   const nummer = useRef(0);
+  /** Der Eintrag, auf dem wir stehen. */
+  const stelle = useRef(0);
+  /** Läuft gerade ein von uns ausgelöster Schritt zurück? */
+  const unterwegs = useRef<ReturnType<typeof setTimeout> | null>(null);
   const aktuell = useRef(ansicht);
   const anwendenRef = useRef(anwenden);
-  const ausVerlauf = useRef<string | null>(null);
-  const schluessel = `${ansicht.area}/${ansicht.sub}/${ansicht.overlaySchluessel}`;
+  const schluessel = schluesselVon(ansicht);
   aktuell.current = ansicht;
   anwendenRef.current = anwenden;
 
-  useEffect(() => {
-    const zurueck = (event: PopStateEvent) => {
-      const stand = event.state?.allMedia === durchlauf.current
-        ? eintraege.current.get(event.state.nr)
-        : null;
-      const tab = browserTab();
-      const ziel = stand ?? {
-        ...(tab ?? { area: 'messenger' as const, sub: defaultSub.messenger }),
-        overlay: null as T,
-        overlaySchluessel: '',
-        beitrag: null,
-      };
-      ausVerlauf.current = `${ziel.area}/${ziel.sub}/${ziel.overlaySchluessel}`;
-      anwendenRef.current(ziel);
-    };
-    window.addEventListener('popstate', zurueck);
-    return () => window.removeEventListener('popstate', zurueck);
-  }, []);
-
-  useEffect(() => {
-    const erster = nummer.current === 0;
-    const ausHistorie = ausVerlauf.current === schluessel;
-    ausVerlauf.current = null;
-    if (!erster && ausHistorie) return;
+  const abgleichen = useRef(() => {
+    if (unterwegs.current) return; // danach noch einmal, siehe `angekommen`
     const stand = aktuell.current;
+    const hier = eintraege.current.get(stelle.current);
+    if (hier && schluesselVon(hier.stand) === schluesselVon(stand)) {
+      hier.stand = stand;
+      return;
+    }
+    const davor = hier && eintraege.current.get(hier.vorher);
+    if (hier && davor && schluesselVon(davor.stand) === schluesselVon(stand)) {
+      davor.stand = stand;
+      stelle.current = hier.vorher;
+      unterwegs.current = setTimeout(angekommen.current, ZURUECK_FRIST);
+      history.back();
+      return;
+    }
+    const erster = nummer.current === 0;
     const link = browserZiel();
     const nr = ++nummer.current;
-    eintraege.current.set(nr, stand);
+    eintraege.current.set(nr, { stand, vorher: stelle.current });
     if (eintraege.current.size > 200) eintraege.current.delete(nr - 200);
+    stelle.current = nr;
     const zustand = { allMedia: durchlauf.current, nr };
     if (erster) {
       history.replaceState(zustand, '', link ? location.href : ansichtPfad(stand));
     } else {
       history.pushState(zustand, '', ansichtPfad(stand));
     }
-  }, [schluessel]);
+  });
+  const angekommen = useRef(() => {
+    if (unterwegs.current) clearTimeout(unterwegs.current);
+    unterwegs.current = null;
+    // Inzwischen kann weitergetippt worden sein.
+    abgleichen.current();
+  });
+
+  useEffect(() => {
+    const zurueck = (event: PopStateEvent) => {
+      // Unser eigener Schritt: die Ansicht steht schon.
+      if (unterwegs.current) return angekommen.current();
+      const eigen = event.state?.allMedia === durchlauf.current;
+      const nr: number = eigen ? event.state.nr : 0;
+      const eintrag = eigen ? eintraege.current.get(nr) : null;
+      const tab = browserTab();
+      const ziel = eintrag?.stand ?? {
+        ...(tab ?? { area: 'messenger' as const, sub: defaultSub.messenger }),
+        overlay: null as T,
+        overlaySchluessel: '',
+        beitrag: null,
+        davor: null,
+        settingsVon: null,
+      };
+      if (!eintrag) eintraege.current.set(nr, { stand: ziel, vorher: -1 });
+      stelle.current = nr;
+      anwendenRef.current(ziel);
+    };
+    window.addEventListener('popstate', zurueck);
+    return () => {
+      window.removeEventListener('popstate', zurueck);
+      if (unterwegs.current) clearTimeout(unterwegs.current);
+    };
+  }, []);
+
+  // Ohne Abhängigkeiten: auch wenn sich nur der Inhalt der offenen Ansicht
+  // ändert (Anfrage angenommen), soll der Verlauf den neuen Stand kennen.
+  useEffect(() => abgleichen.current());
 }

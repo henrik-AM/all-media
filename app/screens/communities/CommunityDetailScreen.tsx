@@ -16,12 +16,16 @@ import { ladePtt } from '../../lib/daten';
 import { useSupabase } from '../../contexts/SupabaseContext';
 import { CommunityMitgliederScreen } from './CommunityMitgliederScreen';
 import type { MitgliedZeile } from '../../lib/aktionen';
+import type { Merkzettel } from '../../lib/rueckweg';
+import { useScrollstelle } from '../../lib/scrollstelle';
 
 // Kästen 28/9 und 15: Mitgliederliste, Beitritt oder Anfrage — wie die Website.
 const Beitritt = require('../../../gemeinsam/beitritt') as typeof import('../../../gemeinsam/beitritt');
 
 interface Props {
   community: Community;
+  /** Kasten M23-1: Mitgliederliste und Scrollstelle fürs Zurückkommen. */
+  merk?: Merkzettel;
   onBack: () => void;
   /** Oeffnet den Chat eines Unterthemas. */
   onOpenUnterthema: (unterthema: Unterthema) => void;
@@ -91,8 +95,10 @@ export const CommunityDetailScreen = ({
   mitgliederLaden,
   anfrageEntscheiden,
   onMitgliederGeaendert,
+  merk,
 }: Props) => {
   useFarbthema();
+  const scrollstelle = useScrollstelle(merk);
   const insets = useSafeAreaInsets();
   const unterthemen = community.unterthemen ?? [];
   const { kanalStummSetzen, kanalPttSetzen } = useProfil();
@@ -134,8 +140,15 @@ export const CommunityDetailScreen = ({
     return (
       <CommunityMitgliederScreen
         community={community}
-        onBack={() => setMitgliederOffen(false)}
-        onOpenProfile={onOpenProfile}
+        onBack={() => {
+          if (merk) merk.mitglieder = false;
+          setMitgliederOffen(false);
+        }}
+        onOpenProfile={(userId) => {
+          // Kasten M23-1: Zurück aus dem Profil führt wieder in diese Liste.
+          if (merk) merk.mitglieder = true;
+          onOpenProfile(userId);
+        }}
         laden={mitgliederLaden}
         entscheiden={anfrageEntscheiden}
         onGeaendert={onMitgliederGeaendert}
@@ -145,7 +158,7 @@ export const CommunityDetailScreen = ({
 
   return (
     <View style={[styles.screen, { paddingTop: insets.top }]}>
-      <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + spacing.xl }}>
+      <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + spacing.xl }} {...scrollstelle}>
         <View style={styles.bild}>
           {/* Kasten 28/16: das Bild aus „Community erstellen“ (Schema 99); ohne Bild das Motiv. */}
           {community.bild ? (

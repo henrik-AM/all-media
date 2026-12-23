@@ -1560,11 +1560,18 @@ export const ChatDetailScreen = ({
     );
   };
 
+  // Ohne Status keine Zeile: eine leere schob den Namen nach oben.
+  const kopfStatus = istKanal
+    ? ''
+    : chat.isGroup
+      ? `${((chat.memberIds?.length ?? 0) + 1).toLocaleString('de-DE')} Mitglieder`
+      : praesenz;
+
   return (
     // Vollbild bis in die Ecken; Kopf- und Eingabezeile halten sich den Platz
     // fuer Notch und Home-Anzeige selbst frei.
     <View style={styles.container}>
-      <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
+      <View testID="chat-kopf" style={[styles.header, { paddingTop: insets.top + 9 }]}>
         <Druck testID="chat-zurueck" style={styles.headerBack} onPress={onBack} hitSlop={6} accessibilityLabel="Zurück">
           <Ionicons name="arrow-back" size={22} color={colors.text} />
         </Druck>
@@ -1592,15 +1599,17 @@ export const ChatDetailScreen = ({
           disabled={!chat.userId && !chat.isGroup}
           accessibilityLabel={kanalCommunity ? `# ${kanalName}, zur Community ${kanalCommunity.name}` : undefined}
         >
-          <Text style={styles.headerName} numberOfLines={1}>
+          {/* Gegengewicht zur Statuszeile, siehe headerBody. */}
+          {!!kopfStatus && (
+            <Text style={styles.headerGegen} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">{'\u00A0'}</Text>
+          )}
+          <Text testID="chat-kopf-name" style={styles.headerName} numberOfLines={1}>
             {istKanal ? `# ${kanalName ?? ''}` : chat.name}
           </Text>
           {/* Unterthemen zeigen keine Community-/Mitglieder-/Präsenzzeile. */}
-          {!istKanal && (
-            <Text style={[styles.headerStatus, chat.isGroup && styles.headerStatusMuted]}>
-              {chat.isGroup
-                ? `${((chat.memberIds?.length ?? 0) + 1).toLocaleString('de-DE')} Mitglieder`
-                : praesenz}
+          {!istKanal && !!kopfStatus && (
+            <Text testID="chat-kopf-status" style={[styles.headerStatus, chat.isGroup && styles.headerStatusMuted]} numberOfLines={1}>
+              {kopfStatus}
             </Text>
           )}
         </Druck>
@@ -2207,9 +2216,16 @@ const styles = themenStyles((colors) => ({
    * sichtbar zu weit rechts — und "fast mittig" sieht schlechter aus als
    * ehrlich linksbuendig.
    */
-  headerBody: { flex: 1, minWidth: 0, alignItems: 'center' },
+  /*
+   * Senkrecht (Messenger-Feedback 23.12., Kasten 1.4): in der Mitte des Kopfes
+   * steht der NAME, nicht der Block aus Name und Status. Darum steht über dem
+   * Namen eine leere Zeile, so hoch wie die Statuszeile darunter; sie wächst
+   * mit der Schriftgröße mit. Der negative Rand hält den Kopf dabei flach.
+   */
+  headerBody: { flex: 1, minWidth: 0, alignItems: 'center', marginVertical: -5 },
   headerName: { color: colors.text, textAlign: 'center', ...typography.name },
   headerStatus: { marginTop: 1, color: colors.success, textAlign: 'center', ...typography.small },
+  headerGegen: { marginBottom: 1, ...typography.small },
   headerStatusMuted: { color: colors.text3 },
   headerAction: { width: 34, alignItems: 'center' },
   /* 30 + 11 (Abstand) + Avatar − 2 x 34 = der Rest, der rechts fehlt. */

@@ -6,6 +6,9 @@ export interface BrowserAnsicht<T> {
   overlay: T;
   overlaySchluessel: string;
   beitrag: string | null;
+  /** Rückweg des einzeln geöffneten Beitrags; Aufbau siehe BeitragDavor in App.tsx. */
+  davor: any;
+  settingsVon: AreaKey | null;
 }
 
 export type BrowserZiel =

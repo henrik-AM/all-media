@@ -64,7 +64,8 @@ interface Props {
   onReply: (story: Story, text: string) => void;
   /** Fuer die Liste "wer hat sie gesehen". */
   contacts?: Contact[];
-  onOpenProfile?: (userId: string) => void;
+  /** `storyId`: die Story, die gerade lief — Zurück aus dem Profil führt zu ihr. */
+  onOpenProfile?: (userId: string, storyId: string) => void;
   onNotice: (message: string) => void;
   /** Wenn eine Story angesehen wird - zum Markieren als viewed. */
   onStoryViewed?: (storyId: string) => void;
@@ -357,7 +358,7 @@ export const StoryViewerScreen = ({
           accessibilityLabel="Autorenprofil öffnen"
           onPress={() => {
             onClose();
-            onOpenProfile?.(current.userId);
+            onOpenProfile?.(current.userId, current.id);
           }}
         >
           <Text style={styles.name} numberOfLines={1}>
@@ -430,7 +431,7 @@ export const StoryViewerScreen = ({
           overlays={current.overlays}
           onMarkierung={(userId) => {
             onClose();
-            onOpenProfile?.(userId);
+            onOpenProfile?.(userId, current.id);
           }}
         />
         {current.caption ? <Text style={styles.caption}>{current.caption}</Text> : null}
@@ -563,7 +564,7 @@ export const StoryViewerScreen = ({
           }}
           onOpenProfile={(userId) => {
             onClose();
-            onOpenProfile?.(userId);
+            onOpenProfile?.(userId, current.id);
           }}
         />
       )}

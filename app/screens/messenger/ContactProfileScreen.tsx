@@ -14,6 +14,8 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Avatar } from '../../components/Avatar';
 import { NameMitPronomen, ProfilLinks } from '../../components/ProfilAngaben';
 import { StoryAvatar } from '../../components/StoryAvatar';
+import type { Merkzettel } from '../../lib/rueckweg';
+import { useScrollstelle } from '../../lib/scrollstelle';
 import { EinstellungSheet, ListenZeile } from '../../components/EinstellungSheet';
 import { FormularSheet } from '../../components/FormularSheet';
 import { SheetRahmen } from '../../components/SheetRahmen';
@@ -59,6 +61,8 @@ interface Props {
    * belegt nichts. Gilt nur auf iOS; Android kennt contentOffset nicht.
    */
   startVersatz?: number;
+  /** Kasten M23-1: Scrollstelle, an die Zurück aus einer Unterseite führt. */
+  merk?: Merkzettel;
   /*
    * Kasten 28/12 (Henrik 28.09.2026): derselbe Bildschirm als Chat-Info eines
    * Einzelchats unter Communitys. Dort bleibt die Nummer privat (Henrik
@@ -107,6 +111,7 @@ export const ContactProfileScreen = ({
   onOpenPublicProfile,
   onNotice,
   startVersatz,
+  merk,
   bereich = 'messenger',
   onOpenCommunityProfil,
   onMessengerAnfragen,
@@ -118,6 +123,7 @@ export const ContactProfileScreen = ({
   const [fristOffen, setFristOffen] = useState(false);
   const [hintergrundOffen, setHintergrundOffen] = useState(false);
   useFarbthema();
+  const scrollstelle = useScrollstelle(merk);
   const imMessenger = bereich === 'messenger';
   const {
     profile: alleProfile,
@@ -382,6 +388,8 @@ export const ContactProfileScreen = ({
       <ScrollView
         contentContainerStyle={{ paddingBottom: spacing.xl + insets.bottom }}
         contentOffset={startVersatz ? { x: 0, y: startVersatz } : undefined}
+        testID="info-liste"
+        {...scrollstelle}
       >
         <View style={styles.kopf}>
           {/* Kasten 11.1: Ring im Kontaktprofil (Messenger-Storys). */}

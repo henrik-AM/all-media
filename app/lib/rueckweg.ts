@@ -1,0 +1,107 @@
+/*
+ * Messenger-Feedback 23.12., Kasten 1: Zurück führt dorthin, wo man herkam.
+ *
+ * Jede Vollbildansicht trägt ihren Vorgänger (`zurueck`) und einen kleinen
+ * Merkzettel. Bis zum 23.12.2026 trugen nur einige Ansichten einen Rückweg;
+ * aus Anruf, Profil, Story oder Gruppenchat landete man in der Chatliste.
+ * Die Regeln stehen hier und nicht in App.tsx, damit sie sich ohne
+ * Bildschirm prüfen lassen (test/rueckweg.cjs).
+ */
+
+/**
+ * Was eine Ansicht beim Zurückkommen wissen muss. Absichtlich veränderlich:
+ * die Scrollstelle ändert sich laufend und darf dafür nichts neu zeichnen.
+ */
+export interface Merkzettel {
+  /** Eindeutig je geöffneter Ansicht — auch zweimal dieselbe Person sind zwei. */
+  nr: number;
+  /** Scrollstelle in Punkten. */
+  y?: number;
+  /** Zuletzt gewählter Reiter im Profil. */
+  tab?: string;
+  /** Community: stand die Mitgliederliste offen? */
+  mitglieder?: boolean;
+}
+
+/** Dasselbe für die Einstellungen — sie sind ein Bereich, keine Vollbildansicht. */
+export interface EinstellungenMerkzettel {
+  y?: number;
+  /** Der einzeln geöffnete Abschnitt. */
+  nur?: string | null;
+  /** Die offene Liste („Mein Verlauf“), aus der es weiterging. */
+  liste?: { art: string; thema: string | null } | null;
+}
+
+export interface MitRueckweg {
+  kind: string;
+  zurueck?: MitRueckweg | null;
+  merk?: Merkzettel;
+}
+
+let laufend = 0;
+export const neuerZettel = (): Merkzettel => ({ nr: ++laufend });
+
+/** Dieselbe Ansicht mit demselben Inhalt haben denselben Schlüssel. */
+export function ansichtSchluessel(a: MitRueckweg | null): string {
+  if (!a) return '';
+  const o = a as any;
+  const inhalt =
+    o.kind === 'explorer'
+      ? [o.ziel?.art, o.ziel?.wert, o.ziel?.suche].filter(Boolean).join(':')
+      : o.kind === 'camera'
+        ? o.zielChat?.id ?? o.zielBeitrag ?? ''
+        : o.userId ?? o.chat?.id ?? o.communityId ?? o.story?.id ?? o.clipId ?? '';
+  // Kontaktinfo und öffentliches Profil derselben Person sind zwei Ansichten.
+  return [o.kind, inhalt, o.variant].filter(Boolean).join('/');
+}
+
+/** Die Ansicht selbst und alle, zu denen Zurück der Reihe nach führt. */
+export function kette<A extends MitRueckweg>(a: A | null | undefined): A[] {
+  const liste: A[] = [];
+  for (let o = a ?? null; o; o = (o.zurueck as A | null | undefined) ?? null) liste.push(o);
+  return liste;
+}
+
+/**
+ * Welche Ansicht nach `next` offen ist.
+ *
+ * - `null` schließt alles (Bereichswechsel, Gruppe verlassen, Story gepostet).
+ * - Eine Ansicht, die schon einen Rückweg trägt, kommt aus der Kette: zurück.
+ * - Sonst geht es vorwärts, und die jetzige Ansicht wird der Rückweg.
+ * - Derselbe Chat steht nie zweimal in der Kette: „Nachricht“ in der
+ *   Kontaktinfo führt in den Chat zurück, aus dem sie geöffnet wurde.
+ * - Doppelt angetippt öffnet nicht zweimal.
+ */
+export function naechsteAnsicht<A extends MitRueckweg>(jetzt: A | null, next: A | null): A | null {
+  if (!next) return null;
+  if ('zurueck' in next) return next.merk ? next : { ...next, merk: neuerZettel() };
+  const schluessel = ansichtSchluessel(next);
+  const schonOffen =
+    next.kind === 'chat'
+      ? kette(jetzt).find((o) => ansichtSchluessel(o) === schluessel)
+      : ansichtSchluessel(jetzt) === schluessel
+        ? jetzt
+        : undefined;
+  if (schonOffen) {
+    const gesetzt = Object.fromEntries(Object.entries(next).filter(([, wert]) => wert !== undefined));
+    return { ...schonOffen, ...gesetzt };
+  }
+  return { ...next, zurueck: jetzt ?? undefined, merk: neuerZettel() };
+}
+
+/** Zurück, dabei Zwischenschritte (Kamera, Story-Bearbeitung) überspringen. */
+export function zurueckVor<A extends MitRueckweg>(a: A | null, arten: string[]): A | null {
+  return kette(a).find((o) => !arten.includes(o.kind)) ?? null;
+}
+
+/**
+ * Einen Chat überall nachziehen, wo er in der Kette steht — sonst zeigte die
+ * Info nach dem Annehmen einer Anfrage den alten Stand, sobald man zurückgeht.
+ */
+export function chatInKette<A extends MitRueckweg>(a: A | null, chatId: string, werte: object): A | null {
+  if (!a) return a;
+  const zurueck = a.zurueck ? chatInKette(a.zurueck, chatId, werte) : a.zurueck;
+  const chat = (a as any).chat;
+  const neu = chat?.id === chatId ? { ...a, chat: { ...chat, ...werte } } : a;
+  return zurueck === a.zurueck ? neu : { ...neu, zurueck };
+}

@@ -12,6 +12,7 @@ import { Avatar } from '../../components/Avatar';
 import { StoryAvatar } from '../../components/StoryAvatar';
 import { CommentSheet } from '../../components/CommentSheet';
 import { BeitragOptionenSheet, OptionenBeitrag } from '../../components/BeitragOptionenSheet';
+import { FeedZurueck } from '../../components/FeedZurueck';
 import { Karussell } from '../../components/Karussell';
 import { Motiv } from '../../components/Motiv';
 import { StoryRail } from '../../components/StoryRail';
@@ -52,6 +53,8 @@ interface Props {
    */
   startBei?: string | null;
   einzelZiel?: string | null;
+  /** Kasten M23-1: gesetzt, wenn ein einzelner Beitrag von woanders geöffnet wurde. */
+  onZurueck?: () => void;
   /** Nachtrag 4.3: Kommentar aus einer Mitteilung — Blatt öffnet sich dort. */
   startKommentar?: { beitrag: string; kommentar: string } | null;
   /** Wird gerufen, sobald dorthin gesprungen wurde — einmal, nicht bei jedem Neubau. */
@@ -68,6 +71,7 @@ export const HomeFeedScreen = ({
   onShare,
   startBei,
   einzelZiel,
+  onZurueck,
   startKommentar,
   onStartErreicht,
   onNotice,
@@ -441,6 +445,7 @@ export const HomeFeedScreen = ({
   return (
     <View style={styles.container}>
       <View style={styles.header}>
+        {onZurueck && <FeedZurueck onPress={onZurueck} />}
       </View>
 
       <FlatList
