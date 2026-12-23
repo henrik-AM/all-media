@@ -46,7 +46,7 @@ Proxy und beide Regeln sind seit 23.12.2026 aktiv. Reihenfolge samt SSL-Einstell
      or lower(http.request.uri.path) in {"/reset-password" "/reset-password.html" "/captcha"}))
    ```
 
-Ein Cache-Treffer erlaubt den Start ohne eine Render-Anfrage. Der erste Miss, die HTML-Neuvalidierung nach einer Stunde und nicht gecachte Linkpfade können Render weiterhin wecken. Das gilt auch für Upload und Wiederherstellung über die bestehende Express-Seite. Schutz und Erreichbarkeit haben dort Vorrang. Kein bezahlter Render-Tarif und keine Wach-Pings.
+Ein Cache-Treffer erlaubt den Start ohne eine Render-Anfrage. Der erste Miss, die HTML-Neuvalidierung nach 24 Stunden (Henrik, 23.12.2026; vorher eine Stunde) und nicht gecachte Linkpfade können Render weiterhin wecken. Das gilt auch für Upload und Wiederherstellung über die bestehende Express-Seite. Schutz und Erreichbarkeit haben dort Vorrang. Kein bezahlter Render-Tarif und keine Wach-Pings.
 
 Für Paket E im Browser prüfen, dass Turnstile und CDN-CORS mit der Zielherkunft funktionieren. Nach dem Umschalten und nach jedem späteren Web-Release `/` und `/favicon.ico` bei Cloudflare gezielt leeren. So verweist frisches HTML auf die aktuellen Bundle-Dateien. Zwei anonyme Aufrufe derselben Startseite und desselben JS-Bundles aus der gleichen Edge-Region müssen nach dem ersten Befüllen einen Treffer ergeben. Gegenprobe mit Auth-Header, Cookie, API-Anfrage und Reset. Für Rückkehr Schalter deaktivieren, Cache-Regeln deaktivieren und die Startseite erneut leeren.
 

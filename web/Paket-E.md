@@ -45,7 +45,7 @@ Wiederherstellungspunkt der Live-Website ist der Deploy von `47a5a3bf`.
 6. Nachweis: `/` zweimal abrufen (zweiter Aufruf `HIT`). Mindestens 16 Minuten keine Anfrage an Render, dann `/` abrufen: `HIT` mit `Age` über 0. Direkt danach eine nicht gecachte API-Route: rund 12 Sekunden belegen, dass Render schlief.
 7. Gegenprobe: `/` mit `Authorization`, `/` mit Cookie, `/api/konfiguration` und `/reset-password` dürfen nie `HIT` liefern. Aus zwei Netzen `/api/konfiguration` abrufen: `RateLimit-Remaining` muss getrennt zählen.
 
-Nach dem Einschalten der Cache-Regeln braucht **jeder** spätere Deploy von `main` ein Leeren von `/` und `/favicon.ico`. Sonst verweist bis zu eine Stunde altes HTML auf ein Bundle, das es nicht mehr gibt. `npm run deploy:pruefen` (in `app/`) erledigt das und prüft, ob die Startseite das aktuelle Bundle nennt. Ausgang 3 heißt: live, aber Cache nicht geleert.
+Nach dem Einschalten der Cache-Regeln braucht **jeder** spätere Deploy von `main` ein Leeren von `/` und `/favicon.ico`. Sonst verweist bis zu 24 Stunden altes HTML auf ein Bundle, das es nicht mehr gibt. `npm run deploy:pruefen` (in `app/`) erledigt das und prüft, ob die Startseite das aktuelle Bundle nennt. Ausgang 3 heißt: live, aber Cache nicht geleert.
 
 Der Cloudflare-Token braucht für 4 bis 7 zusätzlich Zone Settings: Edit, Cache Rules: Edit und Cache Purge: Purge.
 

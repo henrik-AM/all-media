@@ -144,7 +144,7 @@ const ok = (text) => { bestanden++; console.log('OK ' + text); };
   assert.match((await fetch(website + '/recht/datenschutz')).headers.get('content-type'), /text\/html/);
   assert.equal((await fetch(website + '/lib/leaflet-1.9.4/leaflet.js')).status, 200);
   ok('Dist, Teilen-Einstiege, Recht, Bibliothek und 404');
-  assert.match((await fetch(website)).headers.get('cache-control'), /s-maxage=3600/);
+  assert.match((await fetch(website)).headers.get('cache-control'), /s-maxage=86400/);
   assert.match((await fetch(website + bundles.at(-1))).headers.get('cache-control'), /immutable/);
   for (const pfad of ['/', bundles[0], '/favicon.ico', '/api/version', '/reset-password', '/reset-password.html']) {
     for (const headers of [{ Authorization: 'Bearer offline' }, { Cookie: 'sid=offline' }]) {

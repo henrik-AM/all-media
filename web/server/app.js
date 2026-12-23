@@ -201,7 +201,7 @@ const expoCsp = helmet.contentSecurityPolicy({ directives: {
 function expoSeite(req, res, next) {
   expoCsp(req, res, () => {
     res.set('Cache-Control', !vertraulicheAnfrage(req) && req.originalUrl === '/'
-      ? 'public, max-age=0, s-maxage=3600' : 'no-store');
+      ? 'public, max-age=0, s-maxage=86400' : 'no-store');
     res.sendFile(expoIndex, { cacheControl: false }, (error) => { if (error) next(error); });
   });
 }

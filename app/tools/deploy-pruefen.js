@@ -19,7 +19,7 @@
 // 30 Minuten auf origin/main und meldete einen Ausfall, den es nicht gab.
 //
 // Danach leert es / und /favicon.ico bei Cloudflare (seit 23.12.2026). Sonst zeigt
-// die Startseite bis zu eine Stunde auf ein Bundle, das Render nicht mehr hat.
+// die Startseite bis zu 24 Stunden auf ein Bundle, das Render nicht mehr hat.
 // Zugang: CLOUDFLARE_API_TOKEN und CLOUDFLARE_ZONE_ID, sonst die Vault-Notiz
 // Cloudflare.md (AM_CLOUDFLARE_NOTIZ). Ausgang 3 = live, aber Cache nicht geleert.
 
@@ -121,7 +121,7 @@ async function cacheLeeren() {
       console.log(`Live auf allen ${ADRESSEN.length} Adressen: ${commit}, enthält ${ziel} (nach ${sekunden} s).`);
       const fehler = await cacheLeeren();
       if (fehler) {
-        console.error(`ACHTUNG: Cloudflare-Cache nicht geleert (${fehler}). Bis zu eine Stunde kann die alte Startseite kommen. Befehl wiederholen.`);
+        console.error(`ACHTUNG: Cloudflare-Cache nicht geleert (${fehler}). Bis zu 24 Stunden kann die alte Startseite kommen. Befehl wiederholen.`);
         process.exit(3);
       }
       console.log('Cloudflare-Cache geleert, Startseite nennt das aktuelle Bundle.');
