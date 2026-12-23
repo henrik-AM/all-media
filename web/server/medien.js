@@ -497,7 +497,11 @@ async function bunnyAblegen(client,nutzerId,ordner,typ,inhalt,{signal}={}) {
   const zeile={pfad:hoch.pfad,owner_id:nutzerId,typ,bytes:inhalt.length,sha256:require('crypto').createHash('sha256').update(inhalt).digest('hex')};
   if(sekunden!==undefined)zeile.sekunden=sekunden;
   const {error:beleg}=await dienst.from('medien_objekte').insert(zeile);
-  if(beleg){await Bunny.loeschen(hoch.pfad);return {ok:false,error:'Die Aufnahme konnte nicht bestätigt werden.'};}
+  if(beleg){
+    const weg=await Bunny.loeschen(hoch.pfad);
+    // Schema 177: Sonst bliebe die Datei liegen, etwa wenn das Konto gerade gelöscht wurde.
+    if(!weg.ok&&!weg.fehlt)await dienst.rpc('medien_loeschauftrag_nachtragen',{p_pfad:hoch.pfad});
+    return {ok:false,error:'Die Aufnahme konnte nicht bestätigt werden.'};}
   if(signal?.aborted){
     await Bunny.loeschen(hoch.pfad);
     await dienst.from('medien_objekte').delete().eq('pfad',hoch.pfad).eq('owner_id',nutzerId);

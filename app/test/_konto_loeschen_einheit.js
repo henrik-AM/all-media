@@ -91,7 +91,7 @@ function attrappe(ueber = {}) {
     s = attrappe({ loeschen });
     r = await K.ablauf('richtig', s);
     pruefe(`Abbruch beim Löschen (${wie}) → „unklar", behauptet nicht „nichts gelöscht"`,
-      r.grund === 'unklar' && !/nichts gelöscht/.test(r.text) && !s.log.includes('abmelden'), r.text);
+      r.grund === 'unklar' && !/nichts gelöscht|ist dein Konto gelöscht$/.test(r.text) && !s.log.includes('abmelden'), r.text);
   }
   s = attrappe({ probe: async () => { throw new Error('weg'); } });
   pruefe('Ausnahme davor → „netz"', (await K.ablauf('richtig', s)).grund === 'netz');

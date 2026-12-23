@@ -266,6 +266,8 @@ const LAEUFE = [
   ['farbfilter', '_farbfilter.js'],
   ['bildschirmzeit-einheit', '_bildschirmzeit_einheit.js'],
   ['recht', '_rechtstexte_einheit.js'],
+  // Ablauf „Konto löschen“ ohne Netz (Schema 177); Ende zu Ende: test:kontoloeschen, nur lokal.
+  ['kontoloeschen', '_konto_loeschen_einheit.js'],
   ['bildschirmzeit', '_bildschirmzeit.js'],
   // E16-8 (11.12.2026): Analyse, Limits, Überschreitung, Auszeit, Ruhezeiten, Pause.
   ['bildschirmzeit-e16-8', '_bildschirmzeit_e16_8.js'],

@@ -21,6 +21,8 @@ const JE_RUNDE = 50;
 const RUNDEN_HOECHSTENS = 40;
 // Der Anstoß kommt ohne Anmeldung: Dauerklopfen darf keine Endlosschleife ergeben.
 const DURCHGAENGE_HOECHSTENS = 3;
+// Mindestens so viel Abstand zwischen zwei Läufen; was dazwischen klopft, teilt sich den nächsten.
+const ABSTAND_MS = 5000;
 const STUNDE_MS = 60 * 60 * 1000;
 const LOKAL = /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/;
 
@@ -51,8 +53,12 @@ async function runde(dienst, bunny = Bunny, erlaubt = bunnyErlaubt()) {
 
   // Fehlende Dateien meldet die Storage-API nicht als Fehler. Ob das Original
   // wirklich weg ist, prüft medien_loeschauftraege_erledigt() in der Datenbank.
-  const { error: speicher } = await dienst.storage.from('media').remove(auftraege.map((a) => a.pfad));
-  if (speicher) throw speicher;
+  // Nur Dateien des gelöschten Kontos: Unter demselben Pfad kann eine fremde liegen.
+  const originale = auftraege.filter((a) => a.speicher).map((a) => a.pfad);
+  if (originale.length) {
+    const { error: speicher } = await dienst.storage.from('media').remove(originale);
+    if (speicher) throw speicher;
+  }
 
   const weg = [];
   for (const { pfad, bunny: beiBunny } of auftraege) {
@@ -69,6 +75,7 @@ async function runde(dienst, bunny = Bunny, erlaubt = bunnyErlaubt()) {
 
 let laeuft = null;
 let nochmal = false;
+let zuletzt = 0;
 
 /** Alles Fällige abarbeiten. Gleichzeitige Aufrufe teilen sich einen Lauf. */
 function aufraeumen() {
@@ -77,6 +84,8 @@ function aufraeumen() {
     let geholt = 0;
     let erledigt = 0;
     try {
+      // Der Aufschub gehört vor das erste return: Ohne ihn setzte finally `laeuft` zurück, bevor es gesetzt ist.
+      await new Promise((ok) => setTimeout(ok, Math.max(0, zuletzt + ABSTAND_MS - Date.now())));
       const dienst = dienstclient();
       if (!dienst) return { geholt, erledigt };
       for (let durchgang = 0; durchgang < DURCHGAENGE_HOECHSTENS && (!durchgang || nochmal); durchgang += 1) {
@@ -94,6 +103,7 @@ function aufraeumen() {
       // PGRST202: Schema 177 ist noch nicht eingespielt.
       if (e?.code !== 'PGRST202') console.error('Löschaufträge fehlgeschlagen:', e?.code || e?.name || 'UNBEKANNT');
     } finally {
+      zuletzt = Date.now();
       laeuft = null;
     }
     return { geholt, erledigt };
@@ -102,9 +112,16 @@ function aufraeumen() {
 }
 
 function arbeiterStarten() {
-  const timer = setInterval(aufraeumen, STUNDE_MS);
+  const lauf = async () => {
+    // Uploads, die beim Löschen gerade liefen (medien_verwaiste_vormerken).
+    const { error } = (await dienstclient()?.rpc('medien_verwaiste_vormerken')) || {};
+    if (error && error.code !== 'PGRST202') console.error('Verwaiste Dateien vormerken fehlgeschlagen:', error.code);
+    await aufraeumen();
+  };
+  const start = () => void lauf().catch((e) => console.error('Löschaufträge fehlgeschlagen:', e?.name || 'UNBEKANNT'));
+  const timer = setInterval(start, STUNDE_MS);
   timer.unref();
-  void aufraeumen();
+  start();
   return timer;
 }
 

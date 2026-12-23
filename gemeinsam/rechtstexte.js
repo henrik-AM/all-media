@@ -408,6 +408,7 @@
         ] },
         { titel: 'Was gelöscht wird', text: [
           'Sofort und endgültig: dein Profil, deine Beiträge, Storys, Reels, Kommentare, Likes, Nachrichten, Fotos und Videos, deine Kontakte und Einstellungen.',
+          'Die Dateien deiner Fotos und Videos entfernen wir direkt danach aus unseren Speichern, meist in wenigen Minuten. Antwortet ein Speicher nicht, versuchen wir es stündlich weiter.',
           'Deine Nachrichten verschwinden auch bei den Personen, mit denen du geschrieben hast.',
           'Hast du als Elternteil ein Kinderkonto freigegeben, endet deine Elternkontrolle (Bildschirmzeit), und das Kind bekommt eine Mitteilung.',
         ] },
@@ -488,7 +489,7 @@
     eltern_info: 'b14f4267ef4df3fe',
     impressum: 'de376c5e63a63a01',
     kinderschutz: '8d5531d4ef88510d',
-    konto_loeschen: '13a58717d2dee8f4',
+    konto_loeschen: '66e47f5feea2e9f8',
   };
 
   /** Fassung des mitgelieferten Texts: { version, pruefsumme } oder null. */

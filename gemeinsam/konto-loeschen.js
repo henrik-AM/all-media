@@ -65,7 +65,7 @@
     datenbank: 'Dein Konto lässt sich gerade nicht löschen. Es wurde nichts gelöscht. Schreib uns über „Problem melden"',
     noch_nicht: 'Konto löschen ist noch nicht freigeschaltet. Schreib uns über „Problem melden", dann löschen wir dein Konto von Hand',
     netz: 'Keine Verbindung — es wurde nichts gelöscht',
-    unklar: 'Die Verbindung ist beim Löschen abgebrochen. Melde dich neu an: Klappt das nicht mehr, ist dein Konto gelöscht',
+    unklar: 'Die Verbindung ist beim Löschen abgebrochen. Ob dein Konto gelöscht ist, steht noch nicht fest. Versuche es noch einmal, sobald du wieder Verbindung hast',
     zwei_faktor: 'Bitte gib den Code aus deiner Authenticator-App ein',
     zwei_faktor_falsch: 'Der Code stimmt nicht. Es wurde nichts gelöscht',
     captcha: 'Die Sicherheitsprüfung wurde nicht abgeschlossen — es wurde nichts gelöscht',
@@ -74,7 +74,8 @@
   /** Hinweistext vor dem Löschen, für beide Oberflächen gleich. */
   var HINWEIS =
     'Dein Konto, dein Profil, deine Beiträge, Storys, Kommentare, Nachrichten, Fotos und ' +
-    'Videos werden sofort und endgültig gelöscht. Das lässt sich nicht rückgängig machen. ' +
+    'Videos werden endgültig gelöscht. Das lässt sich nicht rückgängig machen. Die Dateien ' +
+    'entfernen wir direkt danach aus dem Speicher, meist in wenigen Minuten. ' +
     'Meldungen, die du abgeschickt hast, bleiben ohne deinen Namen erhalten. Wurde ein Foto oder ' +
     'Video von dir gemeldet, bleibt es bis zur Entscheidung als Beleg gespeichert. Läuft gegen ' +
     'dein Konto eine Sperre, kann deine Telefonnummer bis zu ihrem Ende nicht für ein neues ' +

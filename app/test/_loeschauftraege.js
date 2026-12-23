@@ -6,6 +6,8 @@
  * und gemeinsam/konto-loeschen.js. Nachgebaut: nur der Bunny-Speicher, damit
  * sich ein Ausfall stellen lässt. Zwei Wegwerfkonten; am Ende wird aufgeräumt.
  *
+ * Nicht neben einem anderen lokalen Website-Server: Der holt dieselben Aufträge ab.
+ *
  * Start: OHNE_SERVER=1 scripts/lokale-supabase/pruefen-lokal.sh -- node test/_loeschauftraege.js
  */
 const http = require('node:http');
@@ -72,7 +74,7 @@ async function sql(query) {
   const imSpeicher = async (wer) => Number((await sql(`select count(*) n from storage.objects where bucket_id='media' and name like '%${wer}%'`))[0].n);
   const offen = async (wer) => Number((await sql(`select count(*) n from public.medien_loeschauftraege where pfad like '%${wer}%'`))[0].n);
   const zeilen = async (wer) => Number((await sql(`select count(*) n from public.medien_objekte where pfad like '%${wer}%'`))[0].n);
-  const warten = async (bis) => { for (let i = 0; i < 50 && !(await bis()); i++) await new Promise((ok) => setTimeout(ok, 200)); };
+  const warten = async (bis) => { for (let i = 0; i < 80 && !(await bis()); i++) await new Promise((ok) => setTimeout(ok, 200)); };
 
   try {
     const A = await konto('a');
@@ -82,6 +84,7 @@ async function sql(query) {
     // Umgezogene Zeilen verlangen ihr Original (bunny_objekt_vorgaben, Schema 116).
     await speichern(altA, A.id); await speichern(nurA, A.id);
     await zeile(neuA, A.id); await zeile(altA, A.id, true); await zeile(fremd, B.id);
+    await speichern(fremd, A.id); // Kopie unter Bs Pfad (Gegenprüfung R1)
     [neuA, altA, fremd].forEach((x) => bunny.dateien.add(x));
 
     await W.fensterAbwarten();
@@ -115,7 +118,14 @@ async function sql(query) {
     console.log('\n3. Zweites Konto');
     pruefe('Datei, Zeile und Anmeldung unberührt', bunny.dateien.has(fremd) && (await zeilen(B.id)) === 1 &&
       !(await anmelden(B)).error);
+    pruefe('As Kopie unter Bs Pfad ist weg, Bs Bunny-Datei nie angefasst', (await imSpeicher(B.id)) === 0 && !bunny.aufrufe.some((x) => x.includes(B.id)));
     pruefe('nie eine fremde Datei angefasst', !bunny.aufrufe.some((x) => x.includes(B.id)));
+
+    const t0 = Date.now(); await Auftraege.aufraeumen(); const t1 = Date.now(); await Auftraege.aufraeumen();
+    pruefe('Dauerklopfen: mindestens 5 s zwischen zwei Läufen', Date.now() - t1 >= 4900, `${t1 - t0} ms, ${Date.now() - t1} ms`);
+    const schluessel = process.env.SUPABASE_SERVICE_ROLE_KEY; delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+    const ohne = [Auftraege.aufraeumen()]; await ohne[0]; process.env.SUPABASE_SERVICE_ROLE_KEY = schluessel;
+    pruefe('ohne Dienstschlüssel bleibt kein Lauf hängen', Auftraege.aufraeumen() !== ohne[0]);
 
     console.log('\n4. Schutz der echten Dateien');
     pruefe('lokale Datenbank + echter Bunny-Speicher → gesperrt', Auftraege.bunnyErlaubt({ BUNNY_STORAGE_HOST: 'storage.bunnycdn.com' }) === false && Auftraege.bunnyErlaubt({}) === false);

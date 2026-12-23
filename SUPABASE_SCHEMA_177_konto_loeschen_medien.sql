@@ -21,6 +21,10 @@
 --     bei Kindesmissbrauch solange es sie gibt – dieselbe Regel wie in
 --     bunny_medium_referenziert (Schema 175). Sonst wäre Kontolöschen der Weg,
 --     ein Beweisbild loszuwerden. Die Moderation sieht den Beleg weiter.
+--   * Ein Pfad kann bei Bunny A und im Supabase-Speicher B gehören: Hochladen
+--     prüft dort nur den Ordner. Der Auftrag merkt sich deshalb, WELCHE Datei
+--     gemeint ist (bunny, speicher_id). Sonst könnte B eine Kopie unter As Pfad
+--     ablegen und mit seinem Konto As Datei löschen (Gegenprüfung R1).
 --   * Der Fremdschlüssel bleibt `restrict`: Wer ein Konto auf anderem Weg
 --     löscht, soll laut scheitern, statt Dateien zu verwaisen.
 --
@@ -37,6 +41,9 @@ begin;
 -- ---------------------------------------------------------------------------
 create table if not exists public.medien_loeschauftraege (
   pfad     text primary key,
+  bunny    boolean not null default false, -- Datei des Kontos liegt bei Bunny
+  speicher_id uuid,                        -- storage.objects.id der Datei DES KONTOS
+  meldungen uuid[] not null default '{}',  -- Meldungen des Beitrags, zu dem die Datei gehörte
   angelegt timestamptz not null default now(),
   versuche integer not null default 0,
   zuletzt  timestamptz
@@ -80,19 +87,36 @@ begin
   -- Dieselbe Sperre wie bunny_objekt_vorgaben: kein Upload dazwischen.
   perform pg_advisory_xact_lock(hashtextextended(ich::text,115));
 
-  insert into public.medien_loeschauftraege (pfad)
-    select m.pfad from public.medien_objekte m
-     where m.owner_id = ich and m.pfad not like 'beispiel/%'
-    union
-    select o.name from storage.objects o
-     where o.bucket_id = 'media' and (o.owner_id = ich::text or o.owner = ich)
-       and o.name not like 'beispiel/%'
-  on conflict (pfad) do nothing;
+  insert into public.medien_loeschauftraege (pfad, bunny, speicher_id)
+    select coalesce(m.pfad, o.name), m.pfad is not null, o.id
+      from (select pfad from public.medien_objekte where owner_id = ich) m
+      full join (select id, name from storage.objects
+                  where bucket_id = 'media' and (owner_id = ich::text or owner = ich)) o on o.name = m.pfad
+     where coalesce(m.pfad, o.name) not like 'beispiel/%'
+  on conflict (pfad) do update
+     set bunny = medien_loeschauftraege.bunny or excluded.bunny,
+         speicher_id = coalesce(medien_loeschauftraege.speicher_id, excluded.speicher_id);
+
+  -- Der Beleg einer Meldung nennt nur das erste Medium (Schema 102). Zum
+  -- gemeldeten Karussell gehören alle Bilder.
+  update public.medien_loeschauftraege a set meldungen = g.ids
+    from (select b.pfad, array_agg(distinct r.id) as ids
+            from public.reports r
+            join public.posts p on r.target_type = 'post' and p.id = r.target_id and p.user_id = ich
+            join public.medien_loeschauftraege b
+              on p.media_url = public.medien_adresse(b.pfad) or p.thumbnail_url = public.medien_adresse(b.pfad)
+              or p.medien @> jsonb_build_array(jsonb_build_object('url', public.medien_adresse(b.pfad)))
+           where r.status = 'eingegangen' or r.kategorie = 'kindesmissbrauch'
+           group by b.pfad) g
+   where a.pfad = g.pfad;
 
   -- Eine Community überlebt ihren Gründer (created_by → null), sein Bild nicht.
+  -- Nur wenn die Datei wirklich ihm gehört, nicht bei einer Kopie unter fremdem Pfad.
   update public.communities c set bild_url = null
    where c.bild_url is not null
-     and exists (select 1 from public.medien_loeschauftraege a where c.bild_url = public.medien_adresse(a.pfad));
+     and exists (select 1 from public.medien_loeschauftraege a
+                  where c.bild_url = public.medien_adresse(a.pfad)
+                    and not exists (select 1 from public.medien_objekte m where m.pfad = a.pfad and m.owner_id <> ich));
 
   update public.medien_objekte
      set owner_id = null, konto_geloescht_am = now(), geloescht_am = coalesce(geloescht_am, now())
@@ -180,13 +204,13 @@ grant execute on function public.konto_loeschen(text) to authenticated;
 -- Holt fällige Aufträge und zählt den Versuch. Ein Auftrag kommt frühestens
 -- nach zwei Minuten wieder: Zwei Server arbeiten nicht am selben.
 create or replace function public.medien_loeschauftraege_holen(p_anzahl integer default 50)
-returns table (pfad text, bunny boolean)
+returns table (pfad text, bunny boolean, speicher boolean)
 language sql volatile security definer set search_path = public as $$
   with faellig as (
     select a.pfad from public.medien_loeschauftraege a
      where (a.zuletzt is null or a.zuletzt < now() - interval '2 minutes')
        and not exists (select 1 from public.reports r
-                        where r.beleg->>'medien' = public.medien_adresse(a.pfad)
+                        where (r.beleg->>'medien' = public.medien_adresse(a.pfad) or r.id = any (a.meldungen))
                           and (r.status = 'eingegangen' or r.kategorie = 'kindesmissbrauch'))
      order by a.versuche, a.angelegt, a.pfad
      limit least(greatest(coalesce(p_anzahl, 50), 1), 200)
@@ -194,7 +218,10 @@ language sql volatile security definer set search_path = public as $$
   )
   update public.medien_loeschauftraege a set versuche = a.versuche + 1, zuletzt = now()
     from faellig f where a.pfad = f.pfad
-  returning a.pfad, exists (select 1 from public.medien_objekte m where m.pfad = a.pfad);
+  returning a.pfad,
+    -- Nie eine Datei, deren Zeile einem lebenden Konto gehört.
+    a.bunny and not exists (select 1 from public.medien_objekte m where m.pfad = a.pfad and m.konto_geloescht_am is null),
+    exists (select 1 from storage.objects o where o.id = a.speicher_id and o.bucket_id = 'media' and o.name = a.pfad);
 $$;
 revoke execute on function public.medien_loeschauftraege_holen(integer) from public, anon, authenticated;
 grant execute on function public.medien_loeschauftraege_holen(integer) to service_role;
@@ -209,13 +236,62 @@ declare
 begin
   select array_agg(a.pfad) into fertig from public.medien_loeschauftraege a
    where a.pfad = any (p_pfade)
-     and not exists (select 1 from storage.objects o where o.bucket_id = 'media' and o.name = a.pfad);
+     and not exists (select 1 from storage.objects o where o.id = a.speicher_id);
   delete from public.medien_objekte where pfad = any (fertig) and konto_geloescht_am is not null;
   delete from public.medien_loeschauftraege where pfad = any (fertig);
   return coalesce(cardinality(fertig), 0);
 end $$;
 revoke execute on function public.medien_loeschauftraege_erledigt(text[]) from public, anon, authenticated;
 grant execute on function public.medien_loeschauftraege_erledigt(text[]) to service_role;
+
+-- Ein Upload, der beim Löschen gerade lief, taucht erst danach im Speicher auf.
+-- Der Server ruft das stündlich. Nur Dateien ab Einführung dieses Schemas.
+create or replace function public.medien_verwaiste_vormerken()
+returns integer
+language plpgsql volatile security definer set search_path = public, storage as $$
+declare
+  n integer;
+begin
+  insert into public.medien_loeschauftraege (pfad, speicher_id)
+    select o.name, o.id from storage.objects o
+     where o.bucket_id = 'media' and o.owner_id is not null and o.name not like 'beispiel/%'
+       and o.created_at > timestamptz '2026-12-23' and o.created_at < now() - interval '10 minutes'
+       and not exists (select 1 from auth.users u where u.id::text = o.owner_id)
+  on conflict (pfad) do update set speicher_id = excluded.speicher_id
+     where medien_loeschauftraege.speicher_id is null;
+  get diagnostics n = row_count;
+  return n;
+end $$;
+revoke execute on function public.medien_verwaiste_vormerken() from public, anon, authenticated;
+grant execute on function public.medien_verwaiste_vormerken() to service_role;
+
+-- Bunny-Datei ohne Zeile (Beleg abgelehnt, Aufräumen gescheitert): nachtragen.
+create or replace function public.medien_loeschauftrag_nachtragen(p_pfad text)
+returns void
+language sql volatile security definer set search_path = public as $$
+  insert into public.medien_loeschauftraege (pfad, bunny)
+    select p_pfad, true
+     where p_pfad not like 'beispiel/%' and not exists (select 1 from public.medien_objekte m where m.pfad = p_pfad)
+  on conflict (pfad) do update set bunny = true;
+$$;
+revoke execute on function public.medien_loeschauftrag_nachtragen(text) from public, anon, authenticated;
+grant execute on function public.medien_loeschauftrag_nachtragen(text) to service_role;
+
+-- Alte Clients löschen eigene Dateien selbst, bevor sie konto_loeschen rufen.
+-- Gemeldete Belege darf auch dieser Weg nicht entfernen.
+create or replace function intern.medium_ist_beleg(p_pfad text)
+returns boolean
+language plpgsql stable security definer set search_path = public as $$
+begin
+  return exists (select 1 from public.reports r
+                  where r.beleg->>'medien' = public.medien_adresse(p_pfad)
+                    and (r.status = 'eingegangen' or r.kategorie = 'kindesmissbrauch'));
+end $$;
+revoke execute on function intern.medium_ist_beleg(text) from public, anon;
+grant execute on function intern.medium_ist_beleg(text) to authenticated;
+drop policy if exists beleg_loeschsperre on storage.objects;
+create policy beleg_loeschsperre on storage.objects as restrictive for delete to authenticated
+  using (bucket_id <> 'media' or not intern.medium_ist_beleg(name));
 
 -- ---------------------------------------------------------------------------
 -- 6. Selbstprüfung
@@ -224,6 +300,7 @@ do $$
 declare f text;
 begin
   foreach f in array array['public.medien_loeschauftraege_holen(integer)','public.medien_loeschauftraege_erledigt(text[])',
+                           'public.medien_verwaiste_vormerken()','public.medien_loeschauftrag_nachtragen(text)',
                            'intern.medien_zum_loeschen_vormerken(uuid)','public.konto_loeschen_ausfuehren(uuid)'] loop
     if has_function_privilege('authenticated', f, 'execute') or has_function_privilege('anon', f, 'execute') then
       raise exception 'Schema 177: % ist für Clients aufrufbar', f;
