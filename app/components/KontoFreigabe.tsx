@@ -9,6 +9,7 @@ import { AuthContext } from '../contexts/AuthContext';
 import { useSupabase } from '../contexts/SupabaseContext';
 import { useDaten } from '../contexts/DatenContext';
 import { RechtstextSheet } from './RechtstextSheet';
+import { AltersSheet } from './AltersSheet';
 import { KontoLoeschenSheet } from './KontoLoeschenSheet';
 import { DatenexportSheet } from './DatenexportSheet';
 import {
@@ -351,6 +352,9 @@ const Elternfrage = () => {
   const [arbeitet, setArbeitet] = useState(false);
   const [meldung, setMeldung] = useState<string | null>(null);
   const [lesen, setLesen] = useState<string | null>(null);
+  // Das Blatt überdeckt die App: ohne eigenen Weg käme ein Elternteil ohne Datum nie in die Einstellungen.
+  const [datumFehlt, setDatumFehlt] = useState(false);
+  const [datumOffen, setDatumOffen] = useState(false);
   // Doppeltippen: der Zustand ist erst nach dem nächsten Zeichnen gesetzt.
   const laeuft = useRef(false);
 
@@ -381,6 +385,7 @@ const Elternfrage = () => {
     const antwort = await Zustimmung.elternEntscheiden(supabase, kind.kind, zustimmen);
     laeuft.current = false;
     setArbeitet(false);
+    setDatumFehlt(!antwort.ok && antwort.grund === 'eltern_datum');
     if (!antwort.ok) return setMeldung(antwort.text || 'Das hat nicht geklappt.');
     setOffen((v) => v.slice(1));
   };
@@ -425,10 +430,16 @@ const Elternfrage = () => {
               {meldung}
             </Text>
           ) : null}
+          {datumFehlt ? (
+            <Druck style={styles.leise} onPress={() => setDatumOffen(true)} accessibilityRole="button" testID="elternblatt-datum">
+              <Text style={styles.leiseText}>Mein Geburtsdatum eintragen</Text>
+            </Druck>
+          ) : null}
           <Druck
             style={[styles.knopf, arbeitet && { opacity: 0.6 }]}
             onPress={() => entscheiden(true)}
             disabled={arbeitet}
+            testID="elternblatt-ja"
           >
             <Text style={styles.knopfText}>Zustimmen</Text>
           </Druck>
@@ -441,6 +452,7 @@ const Elternfrage = () => {
       </View>
       {/* Im Modal gerendert: iOS präsentiert das Blatt vom offenen Elternblatt aus. */}
       {lesen && <RechtstextSheet id={lesen} onClose={() => setLesen(null)} />}
+      {datumOffen && <AltersSheet onClose={() => { setDatumOffen(false); setMeldung(null); setDatumFehlt(false); }} />}
     </Modal>
   );
 };

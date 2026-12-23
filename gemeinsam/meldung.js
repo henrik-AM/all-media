@@ -685,6 +685,7 @@
     if (kat === 'kindesmissbrauch') return entfernt(massnahme) ? VORLAGEN.kindesmissbrauch : '';
     // G15-6 R1/B3: Ohne Maßnahme stellt die Begründung keinen Verstoß fest.
     if (kat === 'eigenes_gesicht' && massnahme === 'keine') return VORLAGE_GESICHT_OHNE_MASSNAHME;
+    if (kat === 'zu_jung' && massnahme === 'keine') return 'Die Hinweise reichen nicht aus, um am angegebenen Alter zu zweifeln. Konkret: ';
     return vorlage(kat);
   }
 
