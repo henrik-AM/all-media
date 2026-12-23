@@ -17,6 +17,8 @@ function instants(D={},ich='a'){const h=hooks(),supabase={},konto={ichId:ich};co
       if(name.endsWith('/design'))return {colors:{},useFarbthema(){},themenStyles:bauen=>bauen({})};if(name==='./Druck')return {Druck:'Druck'};if(name==='./SheetRahmen')return {SheetRahmen:'Sheet'};throw Error(name);
  });
  const render=(props={})=>h.render(()=>{
+   // Der historische Rotnachweis lädt die Komponente vor dem separaten Postfach-Hook.
+   if (!ex.useOffeneInstants) return ex.InstantsBereich(props);
    const [blatt, setBlatt]=h.react.useState(false);
    const postfach=ex.useOffeneInstants(blatt);
    return ex.InstantsBereich({direkt:null,onDirektFertig(){},postfach,gefiltert:false,onFilter(){},onBlattOffen:setBlatt,...props});
