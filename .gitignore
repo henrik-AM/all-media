@@ -54,3 +54,6 @@ Thumbs.db
 .figma/
 .gesamtlauf-bereinigung*.json
 pruefstand/lokale-supabase/
+
+# Bilder der Website-Läufe aus der App (app/test/expo-web-*.cjs)
+pruefstand/expo-web/

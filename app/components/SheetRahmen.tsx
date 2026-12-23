@@ -144,7 +144,9 @@ const styles = themenStyles((colors) => ({
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.border,
   },
-  x: { position: 'absolute', left: spacing.md, top: 0, bottom: 0, justifyContent: 'center' },
+  // zIndex: ein langer Titel füllt samt Innenabstand die ganze Breite und fing sonst
+  // jedes Tippen auf „Zurück“ ab (23.12.2026, „Push-to-Talk-Benachrichtigungen“).
+  x: { position: 'absolute', left: spacing.md, top: 0, bottom: 0, justifyContent: 'center', zIndex: 1 },
   titel: { fontSize: 17, fontWeight: '600', color: colors.text, textAlign: 'center', paddingHorizontal: 48 },
   kopfMitThema: { minHeight: 62, paddingTop: 12 },
   oberthema: { fontSize: 11.5, fontWeight: '700', letterSpacing: 0.8, textTransform: 'uppercase', color: colors.brand, marginBottom: 1 },
