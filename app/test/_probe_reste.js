@@ -21,7 +21,7 @@ const checks = [];
 const check = (n, e) => { checks.push(n); return `perform pg_temp.pruefe('${n}',(${e}));`; };
 const deny = (n, s) => {
   checks.push(n);
-  return `begin ${s};perform pg_temp.pruefe('${n}',false);exception when insufficient_privilege or check_violation or raise_exception then if sqlerrm like 'PRUEFFEHLER:%' then raise;end if;perform pg_temp.pruefe('${n}',true);end;`;
+  return `begin ${s};perform pg_temp.pruefe('${n}',false);exception when insufficient_privilege or check_violation or raise_exception or object_not_in_prerequisite_state then if sqlerrm like 'PRUEFFEHLER:%' then raise;end if;perform pg_temp.pruefe('${n}',true);end;`;
 };
 const als = (u, s) =>
   `reset role;select set_config('request.jwt.claims','{"sub":"${u}","role":"authenticated"}',true),set_config('request.jwt.claim.sub','${u}',true);set local role authenticated;do $probe$ declare n bigint;t text;begin ${s} end $probe$;reset role;select set_config('request.jwt.claims','{}',true),set_config('request.jwt.claim.sub','',true);`;
@@ -52,16 +52,12 @@ function sql() {
   let s = `begin;set local statement_timeout='90s';select set_config('probe.erg','',true);` +
     `create function pg_temp.pruefe(n text,b boolean) returns void language plpgsql as $$begin if b is not true and ${!vorher} then raise exception 'PRUEFFEHLER:%',n;end if;if b then perform set_config('probe.erg',current_setting('probe.erg',true)||n||'|',true);end if;end $$;\n`;
   s += 'reset role;' + konto(A, 'a') + konto(B, 'b') + konto(M, 'm');
-  // Schon offene Meldung aus der Zeit vor dem Schema: wird nachgetragen.
   s += admin([k1, k2, k3, k4, a1, a2, e1, e2, frei].map((p) => objekt(p)).join('') +
     `insert into public.posts(id,user_id,kind,description,medien) values('${KARUSSELL}','${A}','post','Karussell',${medien(k1, k2, k3)});` +
     `insert into public.posts(id,user_id,kind,description,medien) values('${ALTWEG}','${A}','post','Alter Weg',${medien(a1, a2)});` +
     `insert into public.posts(id,user_id,kind,description,media_url,thumbnail_url) values('${EINZEL}','${A}','post','Einzelbild',${adr(e1)},${adr(e2)});`);
   if (!vorher) {
-    s += als(B, check('Vor dem Schema gemeldet', `(public.inhalt_melden('post','${EINZEL}','hass','Probe Begründung alt',true,null)->>'ok')::boolean`));
-    s += `update public.reports set beleg=beleg-'medien_alle' where target_id='${EINZEL}';`;
     s += schema() + '\n' + schema() + '\n'; // zweimal: idempotent
-    s += admin(check('Offene Meldung nachgetragen, mit Vorschaubild', `(select beleg->'medien_alle' from public.reports where target_id='${EINZEL}')=jsonb_build_array(${adr(e1)},${adr(e2)})`));
   }
   const loeschbar = (p) => `public.medium_loeschrecht('${p}') is not null`;
 
@@ -88,6 +84,11 @@ function sql() {
     s += admin(objekt(u1) + check('Zeile da: Vormerkung weg', `not ${auftrag(u1)} and ${auftrag(u2)}`) +
       `update public.medien_loeschauftraege set hochladen_bis=now()-interval '1 second' where pfad='${u2}';`);
     s += dienst(check('Abgelaufene Vormerkung ohne Zeile wird fällig, die laufende nicht', `${faellig}=${liste(u2)}`));
+    s += admin(deny('Schon abgeholter Upload: Zeile wird abgelehnt', objekt(u2).replace(/;$/, '')) + check('… und der Auftrag bleibt', auftrag(u2)));
+    // Unsichtbarer Beitrag (geplant): Der alte Meldeweg darf seine Bilder nicht festhalten.
+    s += admin(`update public.posts set publish_at=now()+interval '1 day' where id='${EINZEL}';`);
+    s += als(B, `insert into public.reports(reported_by,target_type,target_id,reason) values('${B}','post','${EINZEL}','[hass] blind');`);
+    s += admin(check('Unsichtbarer Beitrag: Meldung ja, Bilder nein', `(select not beleg ? 'medien_alle' from public.reports where target_id='${EINZEL}')`));
     s += admin(`insert into public.medien_loeschauftraege(pfad,bunny) values('${u3}',true);` + objekt(u3) +
       check('Ein echter Löschauftrag bleibt beim Einfügen stehen', auftrag(u3)) + `delete from public.medien_loeschauftraege where pfad='${u3}';`);
   }

@@ -576,8 +576,9 @@
 
   // Den Zeitpunkt einer Freigabe setzt die Datenbank, „jetzt“ ist die Uhr des
   // Geräts. Geht sie etwas nach, läge die Freigabe in der Zukunft und die Sperre
-  // bliebe trotz gegebener Minute stehen.
-  const UHR_SPIELRAUM_MS = 2 * 60000;
+  // bliebe trotz gegebener Minute stehen. Klein halten: Um so viel endet die
+  // Freigabe auf einem nachgehenden Gerät später.
+  const UHR_SPIELRAUM_MS = 30000;
 
   /** Ist die Auszeit gerade durch eine Freigabe aufgehoben? */
   function auszeitFrei(freigaben, jetztMs) {

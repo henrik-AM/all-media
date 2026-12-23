@@ -503,8 +503,11 @@ async function bunnyAblegen(client,nutzerId,ordner,typ,inhalt,{signal}={}) {
     if(e)console.error('Upload vormerken fehlgeschlagen:',e.code || e.name || 'UNBEKANNT');
     return !e && data===true;
   };
+  const beginn=Date.now();
   const hoch=await Bunny.ablegen(nutzerId,ordner,typ,inhalt,{signal,vormerken});
   if(!hoch.ok)return hoch;
+  // Weit vor dem Ende der Vormerkung aufhören (angehaltener Server): Danach könnte die Datei schon weggeräumt sein.
+  if(Date.now()-beginn>30*60*1000)return {ok:false,error:'Hochladen hat zu lange gedauert. Bitte erneut versuchen.'};
   const zeile={pfad:hoch.pfad,owner_id:nutzerId,typ,bytes:inhalt.length,sha256:require('crypto').createHash('sha256').update(inhalt).digest('hex')};
   if(sekunden!==undefined)zeile.sekunden=sekunden;
   const {error:beleg}=await dienst.from('medien_objekte').insert(zeile);

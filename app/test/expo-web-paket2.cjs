@@ -52,11 +52,16 @@ A.laufen({
       const m = await melder.client.rpc('inhalt_melden', { p_art: 'post', p_ziel: post, p_kategorie: 'sexuell', p_begruendung: 'Paket 2: bitte alle Bilder ansehen.', p_gutglaeubig: true, p_beleg: null });
       pruefe('Karussell gemeldet', m.data?.ok === true, JSON.stringify(m.error || m.data));
       await sql(`update posts set medien='${medien(adr.slice(0, 1))}' where id='${post}' returning id`);
-      const weg = await autor.client.storage.from('media').remove(pfade.slice(1));
-      pruefe('Autor kann die herausgenommenen Bilder nicht löschen', (await da()) === 3, JSON.stringify(weg));
+      // Zwei nie gemeldete Kontrollbilder: Dieselben Löschwege müssen bei ihnen greifen.
+      const token = (await autor.client.auth.getSession()).data.session.access_token, kontrolle = ['k1', 'k2'].map((n) => `posts/${autor.id}-${n}-aa.jpg`);
+      for (const p of kontrolle) { const { error } = await autor.client.storage.from('media').upload(p, await jpeg(s, '#ffff00'), { contentType: 'image/jpeg' }); if (error) throw error; }
+      const loeschen = async (pfad) => (await fetch(BASIS + '/api/medien/loeschen', { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ pfad }) })).json();
+      const frei = await loeschen(kontrolle[0]), zu = [await loeschen(pfade[1]), await loeschen(pfade[2])];
+      pruefe('Löschweg der App: Kontrollbild geht, herausgenommene gemeldete Bilder nicht', frei.ok === true && zu.every((x) => x.ok === false) && (await da()) === 4, JSON.stringify([frei, zu, await da()]));
       const k = await autor.client.rpc('konto_loeschen', { p_bestaetigung: 'LOESCHEN' });
       await fetch(BASIS + '/api/medien/aufraeumen', { method: 'POST' }); await s.waitForTimeout(6000);
-      pruefe('Konto gelöscht, Aufräumlauf durch: alle drei Bilder noch da', k.data?.ok === true && (await da()) === 3, JSON.stringify([k.error || k.data, await da()]));
+      const reste = (await sql(`select name from storage.objects where bucket_id='media' and name like 'posts/${autor.id}-%'`)).map((x) => x.name).sort();
+      pruefe('Konto gelöscht, Aufräumlauf durch: Kontrollbild weg, alle drei gemeldeten da', k.data?.ok === true && reste.join() === [...pfade].sort().join(), JSON.stringify([k.error || k.data, await da()]));
 
       await sql(`insert into moderatoren (user_id) values ('${mod.id}') returning user_id`);
       // Die gemeinsame lokale Datenbank kann eine neuere Fassung der Rechtstexte kennen als dieser Stand.
@@ -82,7 +87,7 @@ A.laufen({
     } finally {
       await sql(`delete from moderation_protokoll where meldung_id in (select id from reports where target_id='${post}'); delete from reports where target_id='${post}' returning id`).catch((e) => console.log('       Aufräumen:', e.message));
       await sql(`delete from posts where id='${post}' returning id`);
-      await D.storage.from('media').remove(pfade);
+      await D.storage.from('media').remove([...pfade, ...['k1', 'k2'].map((n) => `posts/${autor.id}-${n}-aa.jpg`)]);
       await sql(`delete from moderatoren where user_id='${mod.id}' returning user_id`);
       for (const k of [autor, melder, mod]) await W.weg(sql, k.id).catch((e) => console.log('       Rest:', e.message));
     }

@@ -62,7 +62,10 @@ begin
   -- for share: Ein gleichzeitiges Bearbeiten wartet, bis die Meldung steht. Danach
   -- sieht das Löschrecht den Beleg.
   select intern.beitrag_medien(p.medien, p.media_url, p.thumbnail_url) into alle
-    from public.posts p where p.id = new.target_id for share;
+    from public.posts p where p.id = new.target_id
+     -- Wie inhalt_melden(): Wer den Beitrag nicht sehen kann, hält auch keine Bilder fest (alter Weg).
+     and public.beitrag_lesbar(p.id)
+     for share;
   if jsonb_array_length(coalesce(alle, '[]'::jsonb)) > 0 then
     new.beleg := coalesce(new.beleg, '{}'::jsonb) || jsonb_build_object('medien_alle', alle);
   end if;
@@ -74,13 +77,9 @@ drop trigger if exists meldung_vorbelegen_medien on public.reports;
 create trigger meldung_vorbelegen_medien before insert on public.reports
   for each row execute function intern.meldung_medien_festhalten();
 
--- Offene Meldungen nachtragen, solange der Beitrag noch steht.
-update public.reports r
-   set beleg = r.beleg || jsonb_build_object('medien_alle', intern.beitrag_medien(p.medien, p.media_url, p.thumbnail_url))
-  from public.posts p
- where r.target_type = 'post' and p.id = r.target_id and not r.beleg ? 'medien_alle'
-   and (r.status = 'eingegangen' or r.kategorie = 'kindesmissbrauch')
-   and jsonb_array_length(intern.beitrag_medien(p.medien, p.media_url, p.thumbnail_url)) > 0;
+-- Kein Nachtrag für ältere Meldungen: Der Beitrag kann seither geändert sein,
+-- seine heutigen Bilder wären ein falscher Beleg. Live waren am 23.12.2026 keine
+-- Beitragsmeldungen offen.
 
 -- ---------------------------------------------------------------------------
 -- 2. Die vier Leser
@@ -183,9 +182,17 @@ grant execute on function public.medien_upload_vormerken(text) to service_role;
 -- derselben Transaktion. Nur Vormerkungen, nie einen Löschauftrag.
 create or replace function intern.upload_vormerkung_zurueck() returns trigger
 language plpgsql security definer set search_path = public as $$
+declare v public.medien_loeschauftraege%rowtype;
 begin
-  delete from public.medien_loeschauftraege
-   where pfad = new.pfad and hochladen_bis is not null and speicher_id is null;
+  select * into v from public.medien_loeschauftraege
+   where pfad = new.pfad and hochladen_bis is not null and speicher_id is null for update;
+  if not found then return null; end if;
+  -- Der Aufräumlauf hat den Pfad schon bekommen (er sperrt dieselbe Zeile): Die
+  -- Datei wird gerade gelöscht. Dann darf die Zeile nicht entstehen.
+  if v.zuletzt is not null then
+    raise exception 'Upload abgelaufen' using errcode = '55000';
+  end if;
+  delete from public.medien_loeschauftraege where pfad = new.pfad;
   return null;
 end $$;
 revoke execute on function intern.upload_vormerkung_zurueck() from public, anon, authenticated;
