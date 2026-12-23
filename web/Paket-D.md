@@ -18,10 +18,12 @@ Der aktuelle Browser-Login bleibt in `all-media-sitzung` auf derselben Herkunft.
 
 Proxy und beide Regeln sind seit 23.12.2026 aktiv. Reihenfolge samt SSL-Einstellung steht in [Paket-E.md](Paket-E.md). Erst breit wirkende Regeln prüfen. Bei mehreren Treffern gilt die letzte passende Cache-Regel. Diese Regeln am Ende platzieren.
 
+Beide Regeln müssen `PURGE` enthalten. Ohne diese Methode meldet Cloudflare beim gezielten Leeren Erfolg, entfernt aber nichts ([Quelle](https://developers.cloudflare.com/cache/how-to/purge-cache/purge-by-single-file/); am 23.12.2026 so passiert).
+
 1. **Expo-Ressourcen zwischenspeichern.** Cache eligibility auf **Eligible for cache** setzen, für Edge TTL die Cache-Control-Header respektieren und ohne Header umgehen. Browser TTL vom Origin übernehmen.
 
    ```text
-   (http.host eq "all-media.app" and http.request.method in {"GET" "HEAD"}
+   (http.host eq "all-media.app" and http.request.method in {"GET" "HEAD" "PURGE"}
     and http.request.uri.query eq ""
     and not has_key(http.request.headers, "authorization")
     and not http.request.headers.truncated
@@ -36,7 +38,7 @@ Proxy und beide Regeln sind seit 23.12.2026 aktiv. Reihenfolge samt SSL-Einstell
 
    ```text
    (http.host eq "all-media.app" and
-    (not (http.request.method in {"GET" "HEAD"})
+    (not (http.request.method in {"GET" "HEAD" "PURGE"})
      or has_key(http.request.headers, "authorization")
      or http.request.headers.truncated
      or has_key(http.request.headers, "cookie")

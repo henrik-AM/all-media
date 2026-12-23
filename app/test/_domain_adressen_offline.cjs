@@ -41,7 +41,7 @@ async function pruefung(antworten, env = {}, vorfahr = true, cache = {}) {
         leerungen.push({ url, body: JSON.parse(optionen.body) });
         return { status: cache.status || 200, json: async () => ({ success: !cache.status, errors: [{ message: 'abgelehnt' }] }) };
       }
-      if (url.endsWith('/')) return { text: async () => `<script src="/_expo/static/js/web/index-${url === RENDER + '/' ? 'neu' : cache.bundle || 'neu'}.js">` };
+      if (url.endsWith('/')) return { headers: new Headers(cache.alter ? { age: cache.alter } : {}), text: async () => `<script src="/_expo/static/js/web/index-${url === RENDER + '/' ? 'neu' : cache.bundle || 'neu'}.js">` };
       if (url.includes('/_expo/')) return { ok: !cache.bundleFehlt, status: cache.bundleFehlt ? 404 : 200 };
       aufrufe.push(url);
       const antwort = antworten[url.replace('/api/version', '')];
@@ -93,4 +93,7 @@ test('Cache nicht geleert, alte Startseite oder fehlendes Bundle: Ausgang 3', as
   assert.equal((await pruefung(LIVE, {}, true, { status: 403 })).code, 3);
   assert.equal((await pruefung(LIVE, {}, true, { bundle: 'alt' })).code, 3);
   assert.equal((await pruefung(LIVE, {}, true, { bundleFehlt: true })).code, 3);
+});
+test('Leeren meldet Erfolg, Startseite bleibt alt bei gleichem Bundle: Ausgang 3', async () => {
+  assert.equal((await pruefung(LIVE, {}, true, { alter: '5000' })).code, 3);
 });

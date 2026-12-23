@@ -68,6 +68,7 @@ async function cacheLeeren() {
   const { token, zone } = cloudflareZugang();
   if (!token || !zone) return 'Cloudflare-Zugang fehlt';
   try {
+    const geleert = Date.now();
     const antwort = await fetch(`https://api.cloudflare.com/client/v4/zones/${zone}/purge_cache`, {
       method: 'POST', signal: AbortSignal.timeout(30000),
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
@@ -76,7 +77,11 @@ async function cacheLeeren() {
     const inhalt = await antwort.json();
     if (!inhalt.success) return `HTTP ${antwort.status} ${inhalt.errors?.[0]?.message || ''}`;
     await new Promise((r) => setTimeout(r, 5000));
-    // Das Leeren meldet auch dann Erfolg, wenn es nicht greift: gegen die Render-Adresse vergleichen.
+    // Das Leeren meldet auch dann Erfolg, wenn es nicht greift (Cache-Regel ohne Methode PURGE):
+    // eine wirklich geleerte Startseite ist jünger als das Leeren.
+    const alter = Number((await fetch(`${basis}/`, { signal: AbortSignal.timeout(60000) })).headers.get('age') || 0);
+    if (alter > (Date.now() - geleert) / 1000 + 5) return `Startseite ist trotz Leeren ${alter} s alt`;
+    // Und sie muss dasselbe Bundle nennen wie die Render-Adresse.
     const bundle = async (a) => (await (await fetch(`${a}/`, { signal: AbortSignal.timeout(60000) })).text()).match(/\/_expo\/static\/js\/web\/index-[^"]+\.js/)?.[0];
     const [cloudflare, render] = await Promise.all([bundle(basis), bundle('https://all-media-website.onrender.com')]);
     if (!cloudflare || cloudflare !== render) return `Startseite nennt ${cloudflare}, Render ${render}`;
