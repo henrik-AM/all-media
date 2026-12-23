@@ -367,7 +367,7 @@ export const UserProfileScreen = ({ userId, onBack, onMessage, onAvatarPress, on
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
-        <Druck style={styles.back} onPress={onBack} hitSlop={6}>
+        <Druck style={styles.back} onPress={onBack} hitSlop={6} accessibilityRole="button" accessibilityLabel="Zurück">
           <Ionicons name="arrow-back" size={22} color={colors.text} />
         </Druck>
         <Text style={styles.handle}>{person.handle}</Text>
@@ -548,6 +548,7 @@ export const UserProfileScreen = ({ userId, onBack, onMessage, onAvatarPress, on
                 key={`${tab}-${eintrag.id}`}
                 style={[styles.gridItem, { height: kachelHoehe }]}
                 onPress={() => onOpenKachel?.(eintrag)}
+                testID={`profil-kachel-${eintrag.id}`}
               >
                 {/*
                   Bei einem Video steht in mediaUrl eine .mp4 — ins Raster
