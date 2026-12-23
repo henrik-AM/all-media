@@ -115,6 +115,14 @@ async function chatliste(groesse) {
     const filter = id(seite, 'instants-filter');
     const insight = id(seite, 'insight-' + b.chat);
     await text(seite, '3 ungeöffnete Instants').waitFor();
+    pruefe('8.3 Ohne Filter lädt der Zähler kein Postfach', !ctx.protokoll.anfragen.some(r => r.url.includes('/rpc/instant_postfach')));
+    const postfachRoute = '**/rest/v1/rpc/instant_postfach';
+    await ctx.route(postfachRoute, route => route.fulfill({ status: 503, json: { message: 'Test: Postfach derzeit nicht erreichbar' } }));
+    await filter.click();
+    await text(seite, 'Instants konnten nicht geladen werden').waitFor();
+    pruefe('8.4 Abruffehler bleibt sichtbar und zeigt keinen leeren Bestand', /3 ungeöffnete Instants/.test(await filter.innerText()));
+    await filter.click();
+    await ctx.unroute(postfachRoute);
     await insight.waitFor();
     pruefe('8.1 Zwei neue Insights, der nächste ist ein Foto', /Foto-Insight.*2 neu/.test(await insight.getAttribute('aria-label')));
     pruefe('8.1 Optischer Marker und eigene Druckfläche', await insight.getByText('2 neu').isVisible());
