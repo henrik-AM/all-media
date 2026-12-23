@@ -129,6 +129,7 @@ export function InstantsBereich({
     const { ichId } = useDaten();
     const [offen, setOffen] = useState(false), [freunde, setFreunde] = useState(false), [kamera, setKamera] = useState(false);
     const [mitteilungsziel, setMitteilungsziel] = useState<string | null>(null);
+    const [ausChatliste, setAusChatliste] = useState(false);
     const ungeoeffnet = postfach.liste?.length ?? null;
     const [mehrEigene, setMehrEigene] = useState(false);
     const [eigene, setEigene] = useState<Instant[]>([]), [anzahl, setAnzahl] = useState<number | null>(null);
@@ -164,6 +165,7 @@ export function InstantsBereich({
         if (!sprung) { sprungVerarbeitet.current = null; return; }
         if (sprungVerarbeitet.current === sprung) return;
         sprungVerarbeitet.current = sprung;
+        setAusChatliste(false);
         setMitteilungsziel(sprung);
         setFehler('');
         setOffen(true);
@@ -185,6 +187,7 @@ export function InstantsBereich({
             setBusy(false);
         }
         setMitteilungsziel(null);
+        setAusChatliste(false);
         setKamera(false);
         setFoto(null);
         setBild(null);
@@ -244,6 +247,7 @@ export function InstantsBereich({
     };
     useEffect(() => {
         if (!direkt || busy) return;
+        setAusChatliste(true);
         setMitteilungsziel(direkt);
         setOffen(true);
         onDirektFertig();
@@ -265,6 +269,7 @@ export function InstantsBereich({
         setFehler('Instant konnte nicht als geöffnet bestätigt werden.');
     } };
     const bildSchliessen = () => {
+        if (ausChatliste) { schliessen(); return; }
         setBild(null);
         if (!mitteilungsziel) return;
         setMitteilungsziel(null);
