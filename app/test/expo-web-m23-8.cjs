@@ -67,7 +67,6 @@ async function bestand() {
       insert into public.contacts(user_id,contact_id,status) values
         ('${partner}','${pruef}','friend'), ('${ohneChat}','${pruef}','friend')
         on conflict (user_id,contact_id) do nothing;
-      insert into public.enge_freunde(user_id,freund_id) values ('${pruef}','${partner}') on conflict do nothing;
       ${stand.chat ? '' : `
         insert into public.chats(id, name, created_by, bereich) values ('${chat}','M23-8','${partner}','messenger');
         insert into public.chat_members(chat_id,user_id) values ('${chat}','${pruef}'), ('${chat}','${partner}');
@@ -88,6 +87,17 @@ async function bestand() {
         ('${instantIds[0]}','${pruef}'), ('${instantIds[1]}','${pruef}'), ('${instantIds[2]}','${pruef}');
       select 1;
     `);
+    if (engerFreundNeu) {
+      const client = createClient(SUPABASE, process.env.SUPABASE_ANON_KEY, {
+        auth: { persistSession: false, autoRefreshToken: false },
+      });
+      const { error: anmeldung } = await client.auth.signInWithPassword({
+        email: KONTO.pruef.email, password: KONTO.pruef.passwort,
+      });
+      if (anmeldung) throw anmeldung;
+      const { error } = await client.from('enge_freunde').insert({ user_id: pruef, freund_id: partner });
+      if (error) throw error;
+    }
     return { chat, ohneChat, sendungen, instantIds, aufraeumen };
   } catch (e) {
     await aufraeumen();
