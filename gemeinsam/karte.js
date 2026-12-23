@@ -43,7 +43,7 @@
 
   /* Platzbedarf einer Nadel samt Name in Punkten. Was sich damit überdeckt,
      wird gestapelt — so liegt nie ein Name auf dem anderen. */
-  var MASS = { einzeln: 88, stapel: 136, hoehe: 70 };
+  var MASS = { einzeln: 116, stapel: 136, hoehe: 70 };
 
   /** Position auf der Weltkarte, 0 bis 1 — unabhängig von der Zoomstufe. */
   function weltpunkt(lat, lng) {
