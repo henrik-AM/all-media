@@ -57,6 +57,8 @@ function sql() {
   let s = `begin;set local statement_timeout='90s';select set_config('probe.erg','',true);` +
     `create function pg_temp.pruefe(n text,b boolean) returns void language plpgsql as $$begin if b is not true then raise exception 'PRUEFFEHLER:%',n;end if;perform set_config('probe.erg',current_setting('probe.erg',true)||n||'|',true);end $$;\n`;
   if (process.env.OHNE_177 !== '1') s += datei(177) + '\n' + datei(177) + '\n'; // zweimal: idempotent
+  // Quittung mit der aktuellen Fassung, wie der Server sie nach dem Abholen kennt.
+  s += `create function pg_temp.erledigt(p text[]) returns integer language plpgsql security definer as $$begin return public.medien_loeschauftraege_erledigt(p,(select array_agg(coalesce((select a.fassung from public.medien_loeschauftraege a where a.pfad=x.pfad),-1) order by x.nr) from unnest(p) with ordinality x(pfad,nr)));end $$;\n`;
   s += 'reset role;' + konto(A, 'a') + konto(B, 'b') + konto(K, 'k');
   s += `insert into public.chats(id,is_group,created_by) values('${CHAT}',false,'${A}');insert into public.chat_members(chat_id,user_id) values('${CHAT}','${A}'),('${CHAT}','${B}') on conflict do nothing;`;
   s += admin(
@@ -82,7 +84,7 @@ function sql() {
     check('Trockenlauf ok trotz Bunny-Dateien', `(public.konto_loeschen_probe()->>'ok')::boolean`) +
     deny('Löschaufträge nicht lesbar', `perform * from public.medien_loeschauftraege`) +
     deny('Aufträge holen nicht aufrufbar', `perform * from public.medien_loeschauftraege_holen(1)`) +
-    deny('Aufträge erledigen nicht aufrufbar', `perform public.medien_loeschauftraege_erledigt(${liste(P.fremd)})`));
+    deny('Aufträge erledigen nicht aufrufbar', `perform public.medien_loeschauftraege_erledigt(${liste(P.fremd)},array[1])`));
   s += admin(
     check('Trockenlauf hinterlässt nichts', `not ${auftrag(P.neu)} and exists(select 1 from public.medien_objekte where pfad='${P.neu}' and owner_id='${A}')`) +
     deny('Löschen am Ablauf vorbei scheitert weiter laut', `delete from auth.users where id='${A}'`));
@@ -107,14 +109,18 @@ function sql() {
     check('Gemeldete Datei wird zurückgehalten', `t not like '%${P.beweis}%'`) +
     check('Zweiter Abruf bekommt dieselben nicht', `cardinality(${faellig})=0`));
   s += rolle('service_role',
-    check('Original im Speicher: Auftrag bleibt', `public.medien_loeschauftraege_erledigt(${liste(P.alt)})=0`) +
-    `perform public.medien_loeschauftrag_nachtragen('messages/probe177-7-aa.jpg');` +
-    check('Seit dem Abholen erweitert: nicht quittiert', `public.medien_loeschauftraege_erledigt(array['messages/probe177-7-aa.jpg'])=0`) +
-    check('Ohne Original: Auftrag erledigt', `public.medien_loeschauftraege_erledigt(${liste(P.neu, P.marke, P.bild)})=3`) +
-    check('Erledigt rührt fremde Dateien nicht an', `public.medien_loeschauftraege_erledigt(${liste(P.fremd)})=0`));
+    check('Original im Speicher: Auftrag bleibt', `pg_temp.erledigt(${liste(P.alt)})=0`) +
+    // R3: Abruf 1 (Fassung f), Erweiterung, Abruf 2. Die Quittung von Abruf 1 darf nichts verwerfen.
+    `perform public.medien_loeschauftrag_nachtragen('messages/probe177-7-aa.jpg');select h.fassung into n from public.medien_loeschauftraege_holen(200) h where h.pfad='messages/probe177-7-aa.jpg';perform public.medien_loeschauftrag_nachtragen('messages/probe177-7-aa.jpg');` +
+    check('Erweitert: alte Quittung gilt nicht', `public.medien_loeschauftraege_erledigt(array['messages/probe177-7-aa.jpg'],array[n::int])=0`) +
+    `perform public.medien_loeschauftraege_holen(200);` +
+    check('Erweitert und neu abgeholt: alte Quittung gilt weiter nicht', `public.medien_loeschauftraege_erledigt(array['messages/probe177-7-aa.jpg'],array[n::int])=0`) +
+    check('Die neue Quittung gilt', `public.medien_loeschauftraege_erledigt(array['messages/probe177-7-aa.jpg'],array[n::int+2])=1`) +
+    check('Ohne Original: Auftrag erledigt', `pg_temp.erledigt(${liste(P.neu, P.marke, P.bild)})=3`) +
+    check('Erledigt rührt fremde Dateien nicht an', `pg_temp.erledigt(${liste(P.fremd)})=0`));
   // storage.protect_delete sperrt SQL-Löschen; hier nur für die Probe öffnen.
   s += `reset role;select set_config('storage.allow_delete_query','true',true);delete from storage.objects where bucket_id='media' and name in ('${P.alt}','${P.video}','${P.instant}','${P.fremd}');`;
-  s += rolle('service_role', check('Umgezogene Datei nach dem Original erledigt', `public.medien_loeschauftraege_erledigt(${liste(P.alt, P.video, P.instant, P.fremd)})=4`));
+  s += rolle('service_role', check('Umgezogene Datei nach dem Original erledigt', `pg_temp.erledigt(${liste(P.alt, P.video, P.instant, P.fremd)})=4`));
   s += admin(
     check('Nur die Beweise sind übrig', `(select array_agg(pfad order by pfad) from public.medien_objekte where pfad like '%${A}%')=${liste(P.beweis, P.k1, P.k2)} and (select array_agg(pfad order by pfad) from public.medien_loeschauftraege where pfad like '%${A}%')=${liste(P.beweis, P.k1, P.k2)}`) +
     check('Fremde Zeile steht noch', `exists(select 1 from public.medien_objekte where pfad='${P.fremd}')`) +

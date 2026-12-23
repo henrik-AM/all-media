@@ -46,6 +46,7 @@ create table if not exists public.medien_loeschauftraege (
   meldungen uuid[] not null default '{}',  -- Meldungen des Beitrags, zu dem die Datei gehörte
   angelegt timestamptz not null default now(),
   versuche integer not null default 0,
+  fassung  integer not null default 0,     -- steigt bei jedem Abholen und jeder Erweiterung
   zuletzt  timestamptz
 );
 alter table public.medien_loeschauftraege enable row level security;
@@ -97,7 +98,7 @@ begin
      set bunny = medien_loeschauftraege.bunny or excluded.bunny,
          speicher_id = coalesce(medien_loeschauftraege.speicher_id, excluded.speicher_id),
          -- Ein gerade laufender Abruf kennt das Neue nicht und darf nicht quittieren.
-         zuletzt = null;
+         zuletzt = null, fassung = medien_loeschauftraege.fassung + 1;
 
   -- Der Beleg einer Meldung nennt nur das erste Medium (Schema 102). Zum
   -- gemeldeten Karussell gehören alle Bilder.
@@ -206,7 +207,7 @@ grant execute on function public.konto_loeschen(text) to authenticated;
 -- Holt fällige Aufträge und zählt den Versuch. Ein Auftrag kommt frühestens
 -- nach zwei Minuten wieder: Zwei Server arbeiten nicht am selben.
 create or replace function public.medien_loeschauftraege_holen(p_anzahl integer default 50)
-returns table (pfad text, bunny boolean, speicher boolean)
+returns table (pfad text, bunny boolean, speicher boolean, fassung integer)
 language sql volatile security definer set search_path = public as $$
   with faellig as (
     select a.pfad from public.medien_loeschauftraege a
@@ -218,34 +219,38 @@ language sql volatile security definer set search_path = public as $$
      limit least(greatest(coalesce(p_anzahl, 50), 1), 200)
      for update of a skip locked
   )
-  update public.medien_loeschauftraege a set versuche = a.versuche + 1, zuletzt = now()
+  update public.medien_loeschauftraege a set versuche = a.versuche + 1, fassung = a.fassung + 1, zuletzt = now()
     from faellig f where a.pfad = f.pfad
   returning a.pfad,
     -- Nie eine Datei, deren Zeile einem lebenden Konto gehört.
     a.bunny and not exists (select 1 from public.medien_objekte m where m.pfad = a.pfad and m.konto_geloescht_am is null),
-    exists (select 1 from storage.objects o where o.id = a.speicher_id and o.bucket_id = 'media' and o.name = a.pfad);
+    exists (select 1 from storage.objects o where o.id = a.speicher_id and o.bucket_id = 'media' and o.name = a.pfad),
+    a.fassung;
 $$;
 revoke execute on function public.medien_loeschauftraege_holen(integer) from public, anon, authenticated;
 grant execute on function public.medien_loeschauftraege_holen(integer) to service_role;
 
 -- Meldet entfernte Dateien. Liegt das Original noch im Supabase-Speicher,
--- bleibt der Auftrag stehen, ebenso wenn er seit dem Abholen erweitert wurde
--- (zuletzt = null). Gibt die Zahl der erledigten Aufträge zurück.
-create or replace function public.medien_loeschauftraege_erledigt(p_pfade text[])
+-- bleibt der Auftrag stehen, ebenso wenn er seit dem Abholen erweitert oder
+-- erneut abgeholt wurde (fassung). Gibt die Zahl der erledigten zurück.
+create or replace function public.medien_loeschauftraege_erledigt(p_pfade text[], p_fassungen integer[])
 returns integer
 language plpgsql volatile security definer set search_path = public, storage as $$
 declare
   fertig text[];
 begin
-  select array_agg(a.pfad) into fertig from public.medien_loeschauftraege a
-   where a.pfad = any (p_pfade) and a.zuletzt is not null
-     and not exists (select 1 from storage.objects o where o.id = a.speicher_id);
+  with weg as (
+    delete from public.medien_loeschauftraege a
+     using unnest(p_pfade, p_fassungen) as f(pfad, fassung)
+     where a.pfad = f.pfad and a.fassung = f.fassung
+       and not exists (select 1 from storage.objects o where o.id = a.speicher_id)
+    returning a.pfad)
+  select array_agg(pfad) into fertig from weg;
   delete from public.medien_objekte where pfad = any (fertig) and konto_geloescht_am is not null;
-  delete from public.medien_loeschauftraege where pfad = any (fertig);
   return coalesce(cardinality(fertig), 0);
 end $$;
-revoke execute on function public.medien_loeschauftraege_erledigt(text[]) from public, anon, authenticated;
-grant execute on function public.medien_loeschauftraege_erledigt(text[]) to service_role;
+revoke execute on function public.medien_loeschauftraege_erledigt(text[], integer[]) from public, anon, authenticated;
+grant execute on function public.medien_loeschauftraege_erledigt(text[], integer[]) to service_role;
 
 -- Ein Upload, der beim Löschen gerade lief, taucht erst danach im Speicher auf.
 -- Der Server ruft das stündlich. Nur Dateien ab Einführung dieses Schemas.
@@ -260,7 +265,7 @@ begin
      where o.bucket_id = 'media' and o.owner_id is not null and o.name not like 'beispiel/%'
        and o.created_at > timestamptz '2026-12-23' and o.created_at < now() - interval '10 minutes'
        and not exists (select 1 from auth.users u where u.id::text = o.owner_id)
-  on conflict (pfad) do update set speicher_id = excluded.speicher_id, zuletzt = null
+  on conflict (pfad) do update set speicher_id = excluded.speicher_id, zuletzt = null, fassung = medien_loeschauftraege.fassung + 1
      where medien_loeschauftraege.speicher_id is null;
   get diagnostics n = row_count;
   return n;
@@ -275,7 +280,7 @@ language sql volatile security definer set search_path = public as $$
   insert into public.medien_loeschauftraege (pfad, bunny)
     select p_pfad, true
      where p_pfad not like 'beispiel/%' and not exists (select 1 from public.medien_objekte m where m.pfad = p_pfad)
-  on conflict (pfad) do update set bunny = true, zuletzt = null;
+  on conflict (pfad) do update set bunny = true, zuletzt = null, fassung = medien_loeschauftraege.fassung + 1;
 $$;
 revoke execute on function public.medien_loeschauftrag_nachtragen(text) from public, anon, authenticated;
 grant execute on function public.medien_loeschauftrag_nachtragen(text) to service_role;
@@ -302,7 +307,7 @@ create policy beleg_loeschsperre on storage.objects as restrictive for delete to
 do $$
 declare f text;
 begin
-  foreach f in array array['public.medien_loeschauftraege_holen(integer)','public.medien_loeschauftraege_erledigt(text[])',
+  foreach f in array array['public.medien_loeschauftraege_holen(integer)','public.medien_loeschauftraege_erledigt(text[],integer[])',
                            'public.medien_verwaiste_vormerken()','public.medien_loeschauftrag_nachtragen(text)',
                            'intern.medien_zum_loeschen_vormerken(uuid)','public.konto_loeschen_ausfuehren(uuid)'] loop
     if has_function_privilege('authenticated', f, 'execute') or has_function_privilege('anon', f, 'execute') then

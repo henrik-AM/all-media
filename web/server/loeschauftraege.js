@@ -66,14 +66,17 @@ async function runde(dienst, bunny = Bunny, erlaubt = bunnyErlaubt()) {
   }
 
   const weg = [];
-  for (const { pfad, bunny: beiBunny } of auftraege) {
-    if (!beiBunny) { weg.push(pfad); continue; }
+  for (const auftrag of auftraege) {
+    if (!auftrag.bunny) { weg.push(auftrag); continue; }
     if (!erlaubt) continue;
-    const r = await bunny.loeschen(pfad);
-    if (r.ok || r.fehlt) weg.push(pfad);
+    const r = await bunny.loeschen(auftrag.pfad);
+    if (r.ok || r.fehlt) weg.push(auftrag);
   }
   if (!weg.length) return { geholt: auftraege.length, erledigt: 0 };
-  const { data: erledigt, error: melden } = await dienst.rpc('medien_loeschauftraege_erledigt', { p_pfade: weg });
+  const { data: erledigt, error: melden } = await dienst.rpc('medien_loeschauftraege_erledigt', {
+    p_pfade: weg.map((a) => a.pfad),
+    p_fassungen: weg.map((a) => a.fassung),
+  });
   if (melden) throw melden;
   return { geholt: auftraege.length, erledigt: Number(erledigt) || 0 };
 }
