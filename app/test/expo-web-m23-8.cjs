@@ -72,9 +72,9 @@ async function bestand() {
         ('${sendungen[1]}','${partner}',public.medien_adresse('${videoPfad}'),'video',true,now()-interval '1 minute',now()+interval '1 hour'),
         ('${sendungen[2]}','${pruef}',public.medien_adresse('${fotoPfad}'),'image',true,now()-interval '3 minutes',now()+interval '1 hour'),
         ('${sendungen[3]}','${partner}',public.medien_adresse('${videoPfad}'),'video',true,now()-interval '4 minutes',now()-interval '1 second');
-      insert into public.insight_recipients(insight_id,user_id) values
-        ('${sendungen[0]}','${pruef}'), ('${sendungen[1]}','${pruef}'),
-        ('${sendungen[2]}','${partner}'), ('${sendungen[3]}','${pruef}');
+      insert into public.insight_recipients(insight_id,user_id,gesehen_at) values
+        ('${sendungen[0]}','${pruef}',null), ('${sendungen[1]}','${pruef}',null),
+        ('${sendungen[2]}','${partner}',now()), ('${sendungen[3]}','${pruef}',null);
       insert into public.instants(id,absender,bild_pfad,text) values
         ('${instantIds[0]}','${partner}','${pfade[0]}','Instant im Chat'),
         ('${instantIds[1]}','${ohneChat}','${pfade[1]}','Instant ohne Chat');
