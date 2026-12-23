@@ -1,5 +1,5 @@
 -- ===========================================================================
--- Schema NNN – Belege gemeldeter Karussells und vorgemerkte Bunny-Uploads
+-- Schema 180 – Belege gemeldeter Karussells und vorgemerkte Bunny-Uploads
 -- ===========================================================================
 -- Datum:  23.12.2026
 -- Anlass: Reste aus Schema 177 („Konto löschen“, Paket 2).
@@ -25,7 +25,7 @@
 -- und intern.medium_ist_beleg() aus 177, gemeldetes_medium() aus 102. Wer eine
 -- davon neu einspielt, muss dieses Schema nachziehen.
 -- VOR dem Server ausliefern; der alte Server läuft damit weiter.
--- Probe: app/test/_probeNNN.js
+-- Probe: app/test/_probe180.js
 -- ===========================================================================
 
 begin;
@@ -210,11 +210,11 @@ begin
                            'intern.beitrag_medien(jsonb,text,text)','intern.meldung_medien_festhalten()',
                            'public.medien_upload_abschliessen(text,uuid,text,bigint,text,double precision)'] loop
     if has_function_privilege('authenticated', f, 'execute') or has_function_privilege('anon', f, 'execute') then
-      raise exception 'Schema NNN: % ist für Clients aufrufbar', f;
+      raise exception 'Schema 180: % ist für Clients aufrufbar', f;
     end if;
   end loop;
   if has_function_privilege('anon', 'public.gemeldetes_medium(text)', 'execute') then
-    raise exception 'Schema NNN: gemeldetes_medium ist anonym aufrufbar';
+    raise exception 'Schema 180: gemeldetes_medium ist anonym aufrufbar';
   end if;
 end $$;
 

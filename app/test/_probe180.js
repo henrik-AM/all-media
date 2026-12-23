@@ -1,8 +1,8 @@
 /**
- * Probe Schema NNN (Belege gemeldeter Karussells, vorgemerkte Bunny-Uploads) in
+ * Probe Schema 180 (Belege gemeldeter Karussells, vorgemerkte Bunny-Uploads) in
  * einer verworfenen Transaktion.
  *
- *   SUPABASE_TOKEN=… node test/_probeNNN.js
+ *   SUPABASE_TOKEN=… node test/_probe180.js
  *   VORHER=1 …   ohne das Schema: zeigt, dass die Lücken vorher offen waren
  *
  * A  Autor eines Karussells mit vier Bildern, B meldet, M moderiert
@@ -10,7 +10,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
-const NR = 'NNN';
+const NR = '180';
 const root = path.resolve(__dirname, '../..');
 const PRAEFIX = 'cf181181-0000-4000-8000-';
 const id = (n) => PRAEFIX + String(n).padStart(12, '0');
