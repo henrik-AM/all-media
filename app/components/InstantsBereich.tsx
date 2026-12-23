@@ -78,6 +78,7 @@ export function useOffeneInstants(listeSichtbar: boolean) {
     const auffrischen = useCallback(async (mitListe = false) => {
         if (!supabase || !ichId) return;
         const nummer = ++lauf.current;
+        if (mitListe) setStand(v => v?.konto === ichId ? { ...v, liste: null, fehler: false } : v);
         try {
             const anzahl = await D.stand(supabase);
             if (!Number.isSafeInteger(anzahl) || anzahl < 0) throw new Error('Zähler nicht verfügbar');
@@ -99,7 +100,7 @@ export function useOffeneInstants(listeSichtbar: boolean) {
                 setStand(v => ({
                     konto: ichId,
                     anzahl: v?.konto === ichId ? v.anzahl : null,
-                    liste: v?.konto === ichId ? v.liste : null,
+                    liste: null,
                     fehler: true,
                 }));
         }
