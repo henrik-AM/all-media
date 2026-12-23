@@ -218,13 +218,13 @@ async function kontoKlick(page) {
     // Derselbe Weg wie das Formular in den Einstellungen. Bis zum 26.09.2026
     // suchte er über den Benutzernamen und fand dabei nie jemanden.
     const alter = (guardian) =>
-      kind.evaluate((g) => api('/api/alter', { geburtsdatum: '2014-05-01', guardian: g }), guardian);
+      kind.evaluate((g) => api('/api/alter', { geburtsdatum: '2013-05-01', guardian: g }), guardian);
     const perName = await alter(pruefer.handle);
     pruefe('ein @-Name wird abgewiesen', !perName.ok && /nicht den Benutzernamen/.test(perName.error), perName.error);
     const perNummer = await alter(elternNational);
     pruefe('ein zweites Geburtsdatum wird abgewiesen', !perNummer.ok, perNummer.error || 'angenommen');
     const [{ jahr }] = await frage(`select extract(year from geburtsdatum)::text as jahr from public.konto_alter a join auth.users u on u.id = a.user_id where u.email = ${sql(KIND_MAIL)}`);
-    pruefe('… und das erste bleibt', jahr !== '2014', jahr);
+    pruefe('… und das erste bleibt', jahr === geborenVor(12).slice(0, 4), jahr);
   } catch (e) {
     fehler++;
     console.log('  FEHL ' + e.message);

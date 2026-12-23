@@ -1,5 +1,5 @@
 import React, { useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { AppState, ScrollView, View } from 'react-native';
+import { AppState, KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
 import { Text, TextInput } from './AppText';
 import { Modal } from './SperrModal';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -151,7 +151,9 @@ const Wartebildschirm = ({ stand, pruefen }: { stand: Kontostand; pruefen: () =>
 
   return (
     <SafeAreaView style={styles.fill}>
-      <ScrollView contentContainerStyle={styles.mitte} keyboardShouldPersistTaps="handled">
+      {/* iPhone: sonst liegt der Knopf unter der Tastatur, ein mehrzeiliges Feld hat kein „Fertig“. */}
+      <KeyboardAvoidingView style={styles.voll} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <ScrollView contentContainerStyle={styles.mitte} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
         <View style={styles.zeichen}>
           <Ionicons name={ohneDatum ? 'calendar-outline' : 'people-outline'} size={32} color={colors.brand} />
         </View>
@@ -200,6 +202,7 @@ const Wartebildschirm = ({ stand, pruefen }: { stand: Kontostand; pruefen: () =>
           <Text style={[styles.leiseText, { color: colors.danger }]}>Konto löschen</Text>
         </Druck>
       </ScrollView>
+      </KeyboardAvoidingView>
       <KontoLoeschenSheet
         visible={blatt === 'loeschen'}
         onClose={() => setBlatt(null)}
@@ -246,7 +249,9 @@ const Alterspruefung = ({ stand, pruefen }: { stand: Kontostand; pruefen: () => 
 
   return (
     <SafeAreaView style={styles.fill} testID="alterspruefung">
-      <ScrollView contentContainerStyle={styles.mitte} keyboardShouldPersistTaps="handled">
+      {/* iPhone: sonst liegt der Knopf unter der Tastatur, ein mehrzeiliges Feld hat kein „Fertig“. */}
+      <KeyboardAvoidingView style={styles.voll} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <ScrollView contentContainerStyle={styles.mitte} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
         <View style={styles.zeichen}>
           <Ionicons name="hourglass-outline" size={32} color={colors.brand} />
         </View>
@@ -331,6 +336,7 @@ const Alterspruefung = ({ stand, pruefen }: { stand: Kontostand; pruefen: () => 
           <Text style={[styles.leiseText, { color: colors.danger }]}>Konto löschen</Text>
         </Druck>
       </ScrollView>
+      </KeyboardAvoidingView>
       <KontoLoeschenSheet
         visible={blatt === 'loeschen'}
         onClose={() => setBlatt(null)}
@@ -459,6 +465,7 @@ const Elternfrage = () => {
 
 const styles = themenStyles((colors) => ({
   fill: { flex: 1, backgroundColor: colors.surface },
+  voll: { flex: 1 },
   mitte: { flexGrow: 1, justifyContent: 'center', padding: spacing.xl, gap: spacing.md },
   zeichen: {
     alignSelf: 'center',
