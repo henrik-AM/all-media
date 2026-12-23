@@ -1,0 +1,14 @@
+# Paket 3 – Prüfstand vom 23.12.2026
+
+Basis `origin/main` und beide Live-Website-Adressen: `5ad787f6`.
+
+- Schema 118 liegt auf der Basis. Beide Live-CHECKs sind validiert und verlangen den eigenen Medienhost, den passenden Ordner und einen gültigen Dateinamen. Rein lesend gezählt: 0/1 gesetzte Avatare und 0/0 gesetzte Titelbilder fallen durch.
+- Live-Rechte in `donations`: weder `anon` noch `authenticated` haben direkte INSERT-, UPDATE- oder DELETE-Rechte. `postgres` und `service_role` haben diese Rechte. Die vorhandene Datenbankfunktion legt Vormerkungen an, die keine bestätigten Zahlungen sind.
+- Profilstand: Offline 9/9. Browser mit Attrappe 5/5, Karte und Detailblatt zeigen 2,50 € aus dem Datenbankabruf. Ein historischer Wert aus dem Profil zählt nicht mit.
+- Live-Summe: Browser mit Attrappe 7/7 für Sende- und Zuschaueransicht. Die Anzeige nennt nur die vorgemerkte Summe. Die Datenbankfunktion fehlt und wird nach Freigabe der Schemanummer ergänzt.
+- Eltern-Blatt: 30/30 im Browser mit Attrappe und gestellter Uhr. Das offene Blatt wechselt auf 30 Minuten, nach dem Schließen stoppt der Abruf.
+- Explorer: Mit einem erfolgreichen Standortabruf und einem simulierten Ausfall beim zweiten Abruf bleibt die Basis in der Fotoseite stehen. Der Paketzweig stellt die Ortsseite mit einem einzigen Abruf wieder her.
+- Kommentare: 35/35 offline. Der Löschtest meldet DB-Fehler und versucht im Fehlerfall separat, ausschließlich die neu angelegten Prüfzeilen aufzuräumen. Der Verhaltensteil und dessen Restzählung stehen aus.
+- Kamera und Feinschliff: Browserprüfungen warten auf erfolgreiche Antworten und das Schließen des Formulars. Live-nahe Gegenläufe stehen aus.
+
+Offen: Schemanummer, Prüfplatz, Zwei-Konten-Leseprobe, Altprüfungen samt abwechselnden Basisläufen, vollständige Simulatorabnahme, Gegenprüfung, Gesamtlauf und Deploy.
