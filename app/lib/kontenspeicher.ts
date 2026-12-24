@@ -161,7 +161,7 @@ export async function gespeicherteKonten(optionen: { streng?: boolean } = {}): P
  * Bestmöglich: ohne Netz bleibt nur das lokale Vergessen. Das Konto ist dann
  * trotzdem von diesem Gerät weg, und das ist, was der Nutzer verlangt hat.
  */
-export async function sitzungWiderrufen(kontoId: string): Promise<boolean> {
+export async function sitzungWiderrufen(kontoId: string, vorher?: (zugang: string) => Promise<void>): Promise<boolean> {
   let eintrag: GespeicherteSitzung | null = null;
   try {
     const roh = await sitzungsspeicher.getItem(VORSATZ + kontoId);
@@ -180,6 +180,7 @@ export async function sitzungWiderrufen(kontoId: string): Promise<boolean> {
       });
       const daten = neu.ok ? await neu.json() : null;
       if (daten?.access_token) {
+        await vorher?.(daten.access_token);
         const aus = await fetch(`${SUPABASE_CONFIG.url}/auth/v1/logout?scope=local`, {
           method: 'POST',
           headers: { ...kopf, Authorization: `Bearer ${daten.access_token}` },

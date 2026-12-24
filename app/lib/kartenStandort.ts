@@ -7,6 +7,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import * as Location from 'expo-location';
+import { SUPABASE_CONFIG } from '../constants/supabase';
 
 const KartenStandort = require('../../gemeinsam/karten-standort') as typeof import('../../gemeinsam/karten-standort');
 
@@ -23,16 +24,17 @@ export interface EigenerStand {
 
 export interface Kontaktort { user_id: string; lat: number; lng: number; genau: boolean; vor_sekunden: number }
 
-async function rpc<T>(client: SupabaseClient, name: string, werte?: Record<string, unknown>): Promise<T> {
+type Rufer = Pick<SupabaseClient, 'rpc'>;
+async function rpc<T>(client: Rufer, name: string, werte?: Record<string, unknown>): Promise<T> {
   const { data, error } = await client.rpc(name, werte);
   if (error) throw error;
   return data as T;
 }
 
-export const standLaden = (client: SupabaseClient) => rpc<EigenerStand>(client, 'karte_standort_stand');
+export const standLaden = (client: Rufer) => rpc<EigenerStand>(client, 'karte_standort_stand');
 export const freigabeStarten = (client: SupabaseClient, genau: boolean, minuten: number | null) =>
   rpc<EigenerStand>(client, 'karte_standort_start', { p_genau: genau, p_minuten: minuten });
-export const freigabeBeenden = (client: SupabaseClient) => rpc<boolean>(client, 'karte_standort_beenden');
+export const freigabeBeenden = (client: Rufer) => rpc<boolean>(client, 'karte_standort_beenden');
 export const ortSchreiben = (client: SupabaseClient, id: string, ort: { lat: number; lng: number }) =>
   rpc<'geschrieben' | 'unveraendert' | 'aus'>(client, 'karte_standort_schreiben', { p_id: id, p_lat: ort.lat, p_lng: ort.lng });
 export const kontaktorteLaden = (client: SupabaseClient) => rpc<Kontaktort[]>(client, 'karte_standorte_lesen');
@@ -49,7 +51,7 @@ export const geraetLesen = (konto: string) => AsyncStorage.getItem(schluessel(ko
  * hier niemand mehr beenden. Ohne Netz höchstens 2,5 Sekunden warten; der Ort
  * verfällt dann mit der Dauer, spätestens nach 24 Stunden.
  */
-export async function vorAbmelden(client: SupabaseClient, konto: string) {
+export async function vorAbmelden(client: Rufer, konto: string) {
   if (!(await geraetLesen(konto))) return;
   let uhr: ReturnType<typeof setTimeout> | undefined;
   await Promise.race([
@@ -63,6 +65,19 @@ export async function vorAbmelden(client: SupabaseClient, konto: string) {
   clearTimeout(uhr);
   await geraetVergessen(konto).catch(() => undefined);
 }
+
+/** Dasselbe für ein Konto, das gerade nicht läuft: der Client gehört dem aktiven. */
+export const vorAbmeldenMitZugang = (zugang: string, konto: string) =>
+  vorAbmelden({
+    rpc: async (name: string) => {
+      const r = await fetch(`${SUPABASE_CONFIG.url}/rest/v1/rpc/${name}`, {
+        method: 'POST',
+        headers: { apikey: SUPABASE_CONFIG.anonKey, Authorization: `Bearer ${zugang}`, 'Content-Type': 'application/json' },
+        body: '{}',
+      });
+      return r.ok ? { data: await r.json(), error: null } : { data: null, error: new Error(String(r.status)) };
+    },
+  } as unknown as Rufer, konto);
 
 /* ---------------------------------------------------------------- Ortung */
 

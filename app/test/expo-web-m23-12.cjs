@@ -117,7 +117,7 @@ const GRUPPEN = {
   }),
 
   minder: mit(async (g) => {
-    await sql(`update konto_alter set geburtsdatum=current_date - interval '16 years', eltern_id='${DU}', status='frei' where user_id='${ICH}' returning user_id`);
+    await sql(`update konto_alter set geburtsdatum=current_date - interval '14 years', eltern_id='${DU}', status='frei' where user_id='${ICH}' returning user_id`);
     const ctx = await A.fenster(g, erlaubt()); const s = await offen(ctx, KONTO.pruef);
     await id(s, 'friendmap-schalter').click(); await id(s, 'standort-teilen-start').waitFor();
     pruefe('12.7 Unter 18 keine unbefristete Dauer', !(await da(id(s, 'standort-dauer-offen'))) && (await da(id(s, 'standort-dauer-1440'))));
@@ -132,6 +132,14 @@ const GRUPPEN = {
       return (await fetch(url + '/rest/v1/rpc/meine_kinder', { method: 'POST', headers: { apikey: key, Authorization: 'Bearer ' + t, 'Content-Type': 'application/json' }, body: '{}' })).text();
     }, [A.SUPABASE, process.env.SUPABASE_ANON_KEY]);
     pruefe('Schnittstelle für Eltern: Einstellung ja, Ort nein', /"standort"/.test(kinder) && !/"(lat|lng)"/.test(kinder));
+    await A.bereich(p, 'settings'); await text(p, 'Bildschirmzeit').click(); await text(p, 'Bildschirmzeit meiner Kinder').click();
+    await p.waitForTimeout(1500); await p.getByRole('dialog').getByText((await sql(`select name from profiles where id='${ICH}'`))[0].name).last().click();
+    const sagt = id(p, 'bz-kind-standort'); await sagt.waitFor(); await sagt.scrollIntoViewIfNeeded();
+    pruefe('F1 Eltern lesen die Einstellung in der Bildschirmzeit des Kindes', /ngefähr/i.test(await sagt.innerText()) && !/50[.,]|9[.,]4/.test(await sagt.innerText()), await sagt.innerText());
+    await bild(p, `m23-12-eltern-${g}`);
+    // Abmelden beendet, was auf diesem Gerät begonnen wurde.
+    await A.bereich(s, 'settings'); await id(s, 'einstellungen-abmelden').scrollIntoViewIfNeeded(); await id(s, 'einstellungen-abmelden').click();
+    pruefe('Abmelden löscht den Ort', !!(await warteAuf(async () => !(await zeileDb()))));
     return ctx;
   }),
 };

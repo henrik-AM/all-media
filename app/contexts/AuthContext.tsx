@@ -20,7 +20,7 @@
 
 import React, { createContext, useEffect, useState, useCallback } from 'react';
 import { vorKontowechsel } from '../../gemeinsam/live-standort';
-import { vorAbmelden } from '../lib/kartenStandort';
+import { vorAbmelden, vorAbmeldenMitZugang } from '../lib/kartenStandort';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SupabaseClient } from '@supabase/supabase-js';
 import { AuthUser } from '../types';
@@ -679,7 +679,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
        * Ein Konto, das gerade NICHT laeuft, auch beim Server abmelden —
        * bisher blieb seine Sitzung dort bestehen (Kasten 13.1).
        */
-      if (supabase) await sitzungWiderrufen(kontoId).catch(() => false);
+      if (supabase) await sitzungWiderrufen(kontoId, (zugang) => vorAbmeldenMitZugang(zugang, kontoId)).catch(() => false);
       else await sitzungVergessen(kontoId);
       setKonten(rest);
     },

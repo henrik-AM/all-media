@@ -157,7 +157,7 @@
     },
     standort: {
       titel: 'Standort-Sichtbarkeit',
-      info: 'Wer deinen Standort auf der Friend-Map und deinen Live-Standort im Chat sieht. In jedem Fall nur Personen, mit denen du gegenseitig als Kontakt verbunden bist. Geteilt wird erst, wenn du es auf der Friend-Map oder im Chat einschaltest.',
+      info: 'Wer deinen Standort auf der Friend-Map und deinen Live-Standort im Chat sieht. Auf der Friend-Map nur Personen, mit denen du gegenseitig als Kontakt verbunden bist. Geteilt wird erst, wenn du es auf der Friend-Map oder im Chat einschaltest.',
     },
     story: {
       titel: 'Story-Sichtbarkeit',
