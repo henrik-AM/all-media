@@ -2856,6 +2856,7 @@ export async function spendenstand(
   });
   if (!error) {
     const z = (Array.isArray(data) ? data[0] : data) as any;
+    if (!z) return null; // Ziel für dieses Konto nicht sichtbar (Schema 184)
     return { summe_cent: Number(z?.summe_cent ?? 0), spender: Number(z?.spender ?? 0) };
   }
   if (empfaengerId !== ichId) return null;

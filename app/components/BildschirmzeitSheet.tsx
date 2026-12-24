@@ -46,7 +46,7 @@ import {
   BzStand,
   bzElternkontrolleBeenden,
   bzMeldung,
-  bzStandLaden,
+  bzKindStandLaden,
   bzVerlaufLaden,
 } from '../lib/bildschirmzeit';
 
@@ -106,13 +106,28 @@ export const BildschirmzeitSheet = ({ ansicht, onClose }: Props) => {
   const ruhezeiten = Mitteilung.ruhezeitenLesen(einst.einstellungen?.[Mitteilung.RUHE_SCHLUESSEL]);
 
   const kindId = kind?.id;
+  const kindRef = useRef<string | null>(null);
+  kindRef.current = kindId ?? null;
+  const kindStandRef = useRef(kindStand);
+  kindStandRef.current = kindStand;
   const kindAbruf = useRef({ nummer: 0, geladenUm: null as number | null });
   const kindLaden = useCallback(async () => {
-    if (!supabase || !kindId) return;
+    if (!supabase || !kindId || kindRef.current !== kindId) return;
     const nummer = ++kindAbruf.current.nummer;
     kindAbruf.current.geladenUm = Date.now();
-    const st = await bzStandLaden(supabase, kindId).catch(() => null);
-    if (kindAbruf.current.nummer === nummer) setKindStand(st);
+    const st = await bzKindStandLaden(supabase, kindId).catch(() => null);
+    // Bei einem Aussetzer bleibt der letzte bestätigte Stand: Er ist die Grundlage fürs Speichern.
+    if (kindAbruf.current.nummer !== nummer || kindRef.current !== kindId) return;
+    if (st === 'verboten') {
+      setKind(null);
+      setKindStand(null);
+      setVerlauf(null);
+      setOffenesFeld(null);
+      setEntwurf({});
+      setErfolg(null);
+      setStapel((alt) => (alt.includes('menue') ? alt.slice(0, alt.indexOf('menue')) : alt));
+      setMeldung('Du hast keinen Zugriff mehr auf die Bildschirmzeit dieses Kindes.');
+    } else if (st) setKindStand(st);
   }, [supabase, kindId]);
 
   useEffect(() => {
@@ -198,20 +213,23 @@ export const BildschirmzeitSheet = ({ ansicht, onClose }: Props) => {
   const regelnRef = useRef(regeln);
   regelnRef.current = regeln;
   const kette = useRef<Promise<unknown>>(Promise.resolve());
-  const kindRef = useRef<string | null>(null);
-  kindRef.current = kind?.id ?? null;
   // Das Zielkonto gilt ab dem Tippen; wechselt es inzwischen, wird verworfen (R1/3).
   const aendern = (f: (r: Regeln) => void, danach?: string): Promise<boolean> => {
     const fuer = kind?.id ?? null;
     const lauf = kette.current
-      .then(() => (kindRef.current === fuer ? aendernJetzt(f, danach) : false))
+      .then(() => (kindRef.current === fuer ? aendernJetzt(f, danach, fuer) : false))
       .catch(() => false);
     kette.current = lauf;
     return lauf;
   };
 
   /** Eine Änderung speichern, mit Grund im Blatt bei Ablehnung. */
-  const aendernJetzt = async (f: (r: Regeln) => void, danach?: string) => {
+  const aendernJetzt = async (f: (r: Regeln) => void, danach: string | undefined, fuer: string | null) => {
+    // Ohne geladenen Stand würde der Regelsatz des Kindes aus Vorgaben neu gebaut.
+    if (fuer && !kindStandRef.current) {
+      setMeldung('Der Stand deines Kindes ist noch nicht geladen. Versuch es gleich noch einmal.');
+      return false;
+    }
     const neu = JSON.parse(JSON.stringify(regelnRef.current)) as Regeln;
     f(neu);
     const fehler = Bildschirmzeit.pruefen(Bildschirmzeit.normalisieren(neu));
@@ -219,7 +237,8 @@ export const BildschirmzeitSheet = ({ ansicht, onClose }: Props) => {
       setMeldung(fehler);
       return false;
     }
-    const a = await bz.speichern(neu, kind?.id ?? null);
+    const a = await bz.speichern(neu, fuer);
+    if (kindRef.current !== fuer) return false;
     if (!a.ok) {
       setMeldung(bzMeldung(a));
       setErfolg(null);
@@ -230,7 +249,12 @@ export const BildschirmzeitSheet = ({ ansicht, onClose }: Props) => {
     setErfolg(danach ?? null);
     setOffenesFeld(null);
     setEntwurf({});
-    if (kind) await kindLaden();
+    if (fuer) {
+      // Sofort übernehmen; ein älterer Abruf zählt nicht mehr, das Nachladen bestätigt nur.
+      kindAbruf.current.nummer++;
+      setKindStand((alt) => (alt ? { ...alt, regeln: regelnRef.current } : alt));
+      await kindLaden();
+    }
     return true;
   };
 

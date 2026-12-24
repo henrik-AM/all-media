@@ -112,6 +112,9 @@ async function teilB() {
   let kindLimit = 60;
   let kindSekunden = 600;
   let kindAbrufe = 0;
+  let kindAusfall = false;
+  let kindVerboten = false;
+  const gespeichert = [];
   const kind = { id: 'kind-1', name: 'Prüfkind', handle: 'pruefkind' };
   const nutzung = { videos: 120 };
   const stand = () => ({
@@ -131,8 +134,11 @@ async function teilB() {
       '/api/bildschirmzeit': (a) => {
         if (new URL(a.url()).searchParams.get('kind') !== kind.id) return stand();
         kindAbrufe++;
+        if (kindVerboten) return { ok: false, grund: 'nicht_erlaubt' };
+        if (kindAusfall) return { ok: false, grund: 'probe' };
         return { ...stand(), ziel: kind.id, ich: false, kinder: [], nutzung: { videos: kindSekunden }, regeln: { gesamt: { werktag: kindLimit, wochenende: null } } };
       },
+      '/api/bildschirmzeit/regeln': (a) => { gespeichert.push(JSON.parse(a.postData())); return { ok: true }; },
       '/api/bildschirmzeit/verlauf': { ok: true, tag: TAG, zeilen: [{ tag: TAG, bereich: 'videos', sekunden: 600 }] },
       '/api/bildschirmzeit/zaehlen': (a) => {
         for (const s of JSON.parse(a.postData() || '{}').stuecke || []) nutzung[s.bereich] = (nutzung[s.bereich] || 0) + s.sekunden;
@@ -234,11 +240,26 @@ async function teilB() {
     await vor(100);
     const zeitNeu = await heute.textContent();
     pruefe('Offene Analyse zeigt die neue Nutzung trotz älterem Verlauf', /10 Min/.test(zeitAlt) && /20 Min/.test(zeitNeu), `${zeitAlt} → ${zeitNeu}`);
-    for (const blatt of ['uebersicht', 'menue', 'kinder']) {
+    // Gegenprüfung OF Allein 2, Befund 1: Aussetzer beim Nachladen.
+    kindAusfall = true;
+    const vorAusfall = kindAbrufe;
+    await vor(100);
+    pruefe('Aussetzer beim Nachladen: letzter Kind-Stand bleibt', kindAbrufe === vorAusfall + 1 && /20 Min/.test(await heute.textContent()));
+    await seite.locator('[data-bz-blatt="uebersicht"]').evaluate((n) => n.closest('.sheet').querySelector('[data-sheet-close]').click());
+    pruefe('Aussetzer: das Tageslimit des Kindes steht noch', /30 Min/.test(await limit.textContent()));
+    kindAusfall = false;
+    await vor(100);
+    kindVerboten = true;
+    await vor(100);
+    const liste = seite.locator('[data-bz-blatt="kinder"]');
+    pruefe('Zugriff entzogen: zurück zur Kinderliste mit Grund, keine Kinddaten', await limit.count() === 0 && await liste.isVisible()
+      && /keinen Zugriff mehr/.test(await liste.evaluate((n) => n.closest('.sheet').textContent)));
+    const vorSchluss = kindAbrufe;
+    for (const blatt of ['kinder']) {
       await seite.locator(`[data-bz-blatt="${blatt}"]`).evaluate((n) => n.closest('.sheet').querySelector('[data-sheet-close]').click());
     }
     await vor(100);
-    pruefe('Geschlossenes Eltern-Blatt lädt den Kind-Stand nicht weiter', kindAbrufe === 3, String(kindAbrufe));
+    pruefe('Geschlossenes Eltern-Blatt lädt den Kind-Stand nicht weiter', kindAbrufe === vorSchluss, String(kindAbrufe - vorSchluss));
 
     pruefe('Keine Seitenfehler', seitenfehler.length === 0, seitenfehler.join(' | '));
   } finally {

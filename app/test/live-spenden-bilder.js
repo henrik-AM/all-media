@@ -107,6 +107,24 @@ const { attrappe, bestand } = require('./_attrappe');
       assert.equal((await summe.textContent()).trim(), '7,50 € vorgemerkt · nicht bezahlt');
       if (process.env.PAKET3_ZUSCHAUERBILD) await page.screenshot({ animations: 'disabled', path: process.env.PAKET3_ZUSCHAUERBILD });
     });
+    await test('Überholte Antwort dreht die Summe nicht zurück', async () => {
+      // Der nächste Abruf hängt 6 s mit 7,50 €, der übernächste kommt sofort mit 9,50 €.
+      let n = 0;
+      await page.route('**/api/stream/live-1/kommentare', async (r) => {
+        const alt = ++n === 1;
+        if (alt) await new Promise((f) => setTimeout(f, 6000));
+        await r.fulfill({ json: { ok: true, kommentare: [], spendenCent: alt ? 750 : 950 } });
+      });
+      const summe = page.locator('#clipLiveSpenden');
+      await summe.filter({ hasText: '9,50 €' }).waitFor({ timeout: 15000 });
+      const ende = Date.now() + 5000;
+      while (Date.now() < ende) {
+        assert.match(await summe.textContent(), /9,50 €/);
+        await page.waitForTimeout(100);
+      }
+      assert.ok(n >= 2);
+      await page.unroute('**/api/stream/live-1/kommentare');
+    });
     await test('Keine Seitenfehler', async () => assert.deepEqual(fehler, []));
   } finally {
     await browser.close();

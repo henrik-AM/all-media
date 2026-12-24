@@ -20,6 +20,11 @@ const deny = (n, s) => {
   checks.push(n);
   return `begin ${s};perform pg_temp.pruefe('${n}',false);exception when insufficient_privilege or check_violation or raise_exception then if sqlerrm like 'PRUEFFEHLER:%' then raise;end if;perform pg_temp.pruefe('${n}',true);end;`;
 };
+// Nur ein fehlendes Recht zählt, keine andere Ablehnung (Constraint, Auslöser).
+const denyRecht = (n, s) => {
+  checks.push(n);
+  return `begin ${s};raise exception 'PRUEFFEHLER:${n}';exception when insufficient_privilege then perform pg_temp.pruefe('${n}',true);end;`;
+};
 const als = (u, s) =>
   `reset role;select set_config('request.jwt.claims','{"sub":"${u}","role":"authenticated"}',true),set_config('request.jwt.claim.sub','${u}',true);set local role authenticated;do $probe$ declare n bigint;t text;begin ${s} end $probe$;reset role;select set_config('request.jwt.claims','{}',true),set_config('request.jwt.claim.sub','',true);`;
 const admin = (s) => `reset role;do $probe$ declare n bigint;t text;begin ${s} end $probe$;`;
@@ -53,13 +58,29 @@ function sql() {
     check('Normales Video: keine Summe', summe(CLIP, 'null')) +
     check('Geplanter Livestream: für Fremde keine Summe', summe(SPAETER, 'null')) +
     check('Unbekannter Beitrag: keine Summe', summe(id(99), 'null')) +
-    deny('Zuschauer kann den Stand nicht selbst eintragen', spende(LIVE, D, 99999).replace(/;$/, '')));
+    check('Kein Schreibrecht auf donations', `not has_table_privilege('authenticated','public.donations','insert,update,delete')`) +
+    denyRecht('Zuschauer kann den Stand nicht selbst eintragen', spende(LIVE, D, 99999).replace(/;$/, '')));
+  // Spendenziel im Profil (ersetzt Schema 71): nur, wer das Profil sehen darf.
+  const stand = `(select summe_cent||'/'||spender from public.spendenstand('${A}'))`;
+  s += admin(`update public.profiles set spende='{"titel":"Probe","ziel":100}' where id='${A}';`);
+  s += als(D, check('Öffentliches Profil: Stand sichtbar', `${stand}='17050/2'`));
+  s += admin(`update public.profiles set privat=true where id='${A}';`);
+  s += als(D, check('Privates Profil: Fremder bekommt keine Zeile', `not exists(select 1 from public.spendenstand('${A}'))`) +
+    check('Privates Profil: auch keine Livesumme', summe(LIVE, 'null')));
+  s += als(A, check('Privates Profil: Inhaber sieht den eigenen Stand', `${stand}='17050/2'`));
+  s += admin(`update public.profiles set privat=false where id='${A}';`);
   s += admin(`insert into public.blocks(user_id,blocked_user_id,bereich) values('${A}','${D}','videos');`);
-  s += als(D, check('Vom Host blockiert: keine Summe', summe(LIVE, 'null')));
+  s += als(D, check('Vom Host blockiert: keine Summe', summe(LIVE, 'null')) + check('Vom Host blockiert: kein Spendenziel-Stand', `not exists(select 1 from public.spendenstand('${A}'))`));
   s += admin(`delete from public.blocks where user_id='${A}' and blocked_user_id='${D}';update public.konto_alter set status='wartet',geburtsdatum=(current_date - interval '10 years')::date where user_id='${D}';`);
   s += als(D, check('Nicht freigegebenes Konto: keine Summe', summe(LIVE, 'null')));
   s += admin(`update public.konto_alter set status='frei',geburtsdatum='1990-01-01' where user_id='${D}';update public.posts set moderiert_am=now() where id='${LIVE}';`);
   s += als(D, check('Ausgeblendeter Livestream: keine Summe', summe(LIVE, 'null')));
+  // Ohne Text im Kanal geteilt: Der Autor muss seinen Beitrag trotzdem löschen können.
+  s += `insert into public.communities(id,name,created_by) values('${id(20)}','Probe 184','${B}');insert into public.community_channels(id,community_id,name,slug) values('${id(21)}','${id(20)}','probe','probe');` +
+    `insert into public.community_channel_messages(id,channel_id,sender_id,text,shared_post_id) values('${id(22)}','${id(21)}','${B}','','${CLIP}');`;
+  s += als(A, `delete from public.posts where id='${CLIP}';get diagnostics n=row_count;` + check('Im Kanal geteilter Beitrag ist löschbar', 'n=1'));
+  s += admin(check('Kanalnachricht bleibt und merkt sich das Löschen', `exists(select 1 from public.community_channel_messages where id='${id(22)}' and shared_post_id is null and shared_post_weg is not null)`) +
+    `begin insert into public.community_channel_messages(channel_id,sender_id,text) values('${id(21)}','${B}','');raise exception 'PRUEFFEHLER:Leere Kanalnachricht';exception when check_violation then null;end;` + check('Leere Kanalnachricht bleibt abgelehnt', 'true'));
   s += `reset role;set local role anon;do $probe$ begin ${deny('Anonym nicht aufrufbar', `perform public.stream_spendenstand('${LIVE}')`)} end $probe$;`;
 
   s += `reset role;do $$begin raise exception 'PROBE184_ROLLBACK:%',current_setting('probe.erg',true);end $$;rollback;`;

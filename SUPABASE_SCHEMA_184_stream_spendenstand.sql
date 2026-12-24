@@ -38,6 +38,47 @@ $$;
 revoke execute on function public.stream_spendenstand(uuid) from public, anon;
 grant execute on function public.stream_spendenstand(uuid) to authenticated;
 
+-- Spendenziel im Profil: bisher bekam jedes angemeldete Konto Summe und Zahl der
+-- Spender, auch bei privatem oder blockiertem Profil. Jetzt keine Zeile, wenn das
+-- Profil für den Fragenden nicht sichtbar ist. Sonst wie Schema 71.
+create or replace function public.spendenstand(p_empfaenger uuid, p_seit timestamptz default null)
+returns table (summe_cent bigint, spender integer)
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select coalesce(sum(d.betrag_cent), 0)::bigint,
+         count(distinct d.sender_id)::integer
+    from public.donations d
+   where d.empfaenger_id = p_empfaenger
+     and (p_seit is null or d.created_at >= p_seit)
+     and exists (
+       select 1 from public.profiles p
+        where p.id = p_empfaenger
+          and p.spende is not null
+          and p.spende <> ''
+     )
+  having auth.uid() is not null
+     and public.konto_freigegeben()
+     and public.profil_inhalt_sichtbar(p_empfaenger)
+     and not public.blockiert_in(auth.uid(), p_empfaenger, 'videos');
+$$;
+
+revoke execute on function public.spendenstand(uuid, timestamptz) from public, anon;
+grant execute on function public.spendenstand(uuid, timestamptz) to authenticated;
+
+-- Beitrag löschen, der ohne Text in einem Community-Kanal geteilt ist: Der
+-- Fremdschlüssel leert shared_post_id, Schema 93 merkt sich shared_post_weg.
+-- Der CHECK (zuletzt Schema 90) kannte shared_post_weg nicht und brach das
+-- Löschen des Beitrags mit 23514 ab.
+alter table public.community_channel_messages drop constraint if exists kanalnachricht_nicht_leer;
+alter table public.community_channel_messages add constraint kanalnachricht_nicht_leer check (
+  coalesce(text, '') <> '' or media_url is not null or media_type is not null
+  or place_id is not null or contact_user_id is not null or shared_post_id is not null
+  or anruf_art is not null or ptt_sitzung or shared_post_weg is not null
+);
+
 -- Kontrolle: anonym nein, angemeldet ja.
 do $$
 begin

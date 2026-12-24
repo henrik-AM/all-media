@@ -2503,6 +2503,7 @@ app.get('/api/spendenstand/:userId', route(async (req) => {
   const { data, error } = await req.db.rpc('spendenstand', { p_empfaenger: empfaenger, p_seit: seit });
   if (!error) {
     const z = Array.isArray(data) ? data[0] : data;
+    if (!z) return { ok: true, stand: null }; // Ziel für dieses Konto nicht sichtbar (Schema 184)
     return { ok: true, stand: { summe_cent: Number(z?.summe_cent || 0), spender: Number(z?.spender || 0) } };
   }
   if (empfaenger !== req.nutzerId) return { ok: true, stand: null };

@@ -174,14 +174,18 @@ export const ClipPlayerScreen = ({ clipId, kommentar, onBack, onOpenProfile, onO
    * einer Kommentarspalte faellt der Unterschied nicht auf.
    */
   const liveFehlschlaege = useRef(0);
+  // Eine überholte Antwort darf eine neuere nicht zurückdrehen.
+  const abruf = useRef({ nummer: 0, gezeigt: 0 });
   const liveHolen = useCallback(async () => {
     if (!supabase || !livePostId) return;
+    const nummer = ++abruf.current.nummer;
     try {
       const [kommentare, summe] = await Promise.all([
         ladeStreamKommentare(supabase, livePostId),
         ladeSpendenSumme(supabase, livePostId),
       ]);
-      if (livePostRef.current !== livePostId) return;
+      if (livePostRef.current !== livePostId || nummer < abruf.current.gezeigt) return;
+      abruf.current.gezeigt = nummer;
       setLiveKommentare(kommentare);
       if (summe !== null) setLiveSpenden({ postId: livePostId, summe });
       liveFehlschlaege.current = 0;

@@ -9248,6 +9248,11 @@ function openBildschirmzeit(ansicht) {
   let kindAbruf = 0;
   let kindGeladenUm = null;
   let kindStandGezeichnet = null;
+  // Das Blatt kann auch ohne beimSchliessen verschwinden (Sprung ins Profil).
+  const kindUhrAus = () => {
+    clearInterval(kindUhr);
+    document.removeEventListener('visibilitychange', kindAuffrischen);
+  };
   const kindLaden = async () => {
     if (!kind || !sheet?.isConnected) return;
     const fuer = kind.id;
@@ -9255,11 +9260,23 @@ function openBildschirmzeit(ansicht) {
     kindGeladenUm = Date.now();
     const r = await fetch('/api/bildschirmzeit?kind=' + encodeURIComponent(fuer)).catch(() => null);
     const d = r?.ok ? await r.json().catch(() => null) : null;
-    if (sheet.isConnected && kind?.id === fuer && nummer === kindAbruf) {
-      kindStand = d?.ok ? d : null;
+    // Bei einem Aussetzer bleibt der letzte bestätigte Stand: Er ist die Grundlage fürs Speichern.
+    if (!sheet.isConnected || kind?.id !== fuer || nummer !== kindAbruf) return;
+    if (d?.ok) kindStand = d;
+    else if (d?.grund === 'nicht_erlaubt') {
+      kind = null;
+      kindStand = null;
+      verlauf = null;
+      verlaufFuer = undefined;
+      offenesFeld = null;
+      entwurf = {};
+      erfolg = '';
+      if (stapel.includes('menue')) stapel.length = stapel.indexOf('menue');
+      meldung = 'Du hast keinen Zugriff mehr auf die Bildschirmzeit dieses Kindes.';
     }
   };
   const kindAuffrischen = async () => {
+    if (!sheet?.isConnected) return kindUhrAus();
     if (!kind || document.visibilityState !== 'visible') return;
     if (BZ.standFaellig(kindGeladenUm, Date.now(), 'takt')) await kindLaden();
     if (!sheet.isConnected || offenesFeld || JSON.stringify(kindStand) === kindStandGezeichnet) return;
@@ -9296,6 +9313,12 @@ function openBildschirmzeit(ansicht) {
   };
   const aendernJetzt = async (f, danach, fuer) => {
     if ((kind?.id || null) !== fuer) return;
+    // Ohne geladenen Stand würde der Regelsatz des Kindes aus Vorgaben neu gebaut.
+    if (fuer && !kindStand) {
+      meldung = 'Der Stand deines Kindes ist noch nicht geladen. Versuch es gleich noch einmal.';
+      erfolg = '';
+      return zeichnen();
+    }
     const neu = JSON.parse(JSON.stringify(BZ.normalisieren(aktuell()?.regeln)));
     f(neu);
     const fehler = BZ.pruefen(BZ.normalisieren(neu));
@@ -9802,10 +9825,7 @@ function openBildschirmzeit(ansicht) {
   }, {
     schliessen: true,
     hoch: true,
-    beimSchliessen: () => {
-      clearInterval(kindUhr);
-      document.removeEventListener('visibilitychange', kindAuffrischen);
-    },
+    beimSchliessen: kindUhrAus,
   });
   zeichnen();
   // Frisch holen — die App kann inzwischen gezählt oder geändert haben.
@@ -19419,16 +19439,21 @@ async function spendenstandLaden(spende, userId) {
 function bindSpendeKarte(wurzel, spende) {
   wurzel.querySelectorAll('[data-spendeziel]').forEach((b) => {
     const { spendeziel, spendename } = b.dataset;
-    void spendenstandLaden(spende, spendeziel).then((daten) => {
+    let abruf = 0;
+    const zeigen = async () => {
+      const nummer = ++abruf;
+      const daten = await spendenstandLaden(spende, spendeziel);
       const stand = Spende.stand(spende, daten);
-      if (!stand || !b.isConnected) return;
+      if (!stand || !b.isConnected || nummer !== abruf) return;
       b.querySelector('.spende__zahlen').textContent = stand.zahlenText;
       const balken = b.querySelector('.spende__balken');
       if (balken && stand.prozent !== null) {
         balken.querySelector('.spende__fuellung').style.width = `${stand.prozent}%`;
         balken.hidden = false;
       }
-    });
+    };
+    void zeigen();
+    b.addEventListener('spendenstand', zeigen); // nach einer eigenen Vormerkung, siehe openSpende
     b.addEventListener('click', () => openSpendenziel(spende, spendeziel, spendename));
   });
 }
@@ -19492,7 +19517,9 @@ function openSpende(empfaengerId, postId) {
   // Kasten 13: jede Spende läuft durch den Spendenweg (Methode, Code).
   const buchen = async (cent) => {
     const ok = await spendenweg({ empfaengerId, name, cent, postId });
-    if (ok) toast(Spende.bestaetigung(cent, name));
+    if (!ok) return;
+    toast(Spende.bestaetigung(cent, name));
+    document.querySelectorAll(`[data-spendeziel="${CSS.escape(empfaengerId)}"]`).forEach((b) => b.dispatchEvent(new Event('spendenstand')));
   };
   openSheet(
     `An ${name} spenden`,
@@ -19557,6 +19584,9 @@ function openClip(clipId) {
   let liveOffen = false;
   let liveUhr = null;
   let liveSpendenCent = 0;
+  // Eine überholte Antwort darf eine neuere nicht zurückdrehen.
+  let liveAbruf = 0;
+  let liveGezeigt = 0;
   // Nachtrag 4.3c: der Live-Kommentar, auf den gerade geantwortet wird.
   let liveAntwortAn = null;
   let liveListe = [];
@@ -20085,10 +20115,12 @@ function openClip(clipId) {
         if (!zeilen) return clearInterval(liveUhr);
         try {
           const postId = clip.id;
+          const nummer = ++liveAbruf;
           const res = await fetch(`/api/stream/${postId}/kommentare`);
           if (!res.ok) return;
           const daten = await res.json();
-          if (clip.id !== postId || !zeilen.isConnected) return;
+          if (clip.id !== postId || !zeilen.isConnected || nummer < liveGezeigt) return;
+          liveGezeigt = nummer;
           fehlschlaege = 0;
           if (typeof daten.spendenCent === 'number') {
             liveSpendenCent = daten.spendenCent;
@@ -20321,8 +20353,10 @@ function openOrtFotos(ort, fotos) {
       </div>`;
 
     overlay.querySelector('#fotosBack').addEventListener('click', () => {
-      if (neuesFoto) return openExplorer('standort', ort.id);
+      // Sofort zurück; nach einem neuen Foto lädt die Ortsseite dahinter frisch nach.
       overlay.replaceChildren(...ortSeite);
+      const nochDa = () => !overlay.hidden && ortSeite.some((n) => n.isConnected);
+      if (neuesFoto) openExplorer('standort', ort.id, null, nochDa).catch(() => {});
     });
 
     overlay.querySelectorAll('[data-fotolike]').forEach((b) =>
@@ -20533,9 +20567,10 @@ function openOrtKarte(kopf, hier) {
 const EXP_VORSCHAU = { reels: VORSCHAU, clips: 3, beitraege: 6 };
 const EXP_NAME = { reels: 'Reels', clips: 'Querformat', beitraege: 'Beiträge' };
 
-async function openExplorer(art, wert, nur = null) {
+async function openExplorer(art, wert, nur = null, gilt = null) {
   const res = await fetch(`/api/explorer/${art}/${encodeURIComponent(wert)}`);
   const daten = await res.json();
+  if (gilt && !gilt()) return;
   if (!daten.ok) return toast(daten.error);
 
   const { kopf } = daten;
@@ -22138,14 +22173,19 @@ function openLivestream() {
        * — bei einer Kommentarspalte fällt der Unterschied nicht auf.
        */
       let fehlschlaege = 0;
+      let abruf = 0;
+      let gezeigt = 0;
       const holen = async () => {
         const spalte = overlay.querySelector('#liveSpalte');
         if (!spalte) return clearInterval(spaltenUhr);
+        const nummer = ++abruf;
         try {
           const res = await fetch(`/api/stream/${streamId}/kommentare`);
           if (!res.ok) return;
           fehlschlaege = 0;
           const daten = await res.json();
+          if (nummer < gezeigt || !spalte.isConnected) return; // überholt oder Stream beendet
+          gezeigt = nummer;
           // Spendensumme wie in der App (LivestreamScreen): erst ab 1 Cent,
           // Text aus gemeinsam/spende.js. null = nicht lesbar → letzter Stand bleibt.
           const spendenFeld = overlay.querySelector('#liveSpenden');

@@ -25,11 +25,12 @@ const { attrappe, bestand } = require('./_attrappe');
     const spende = { titel: 'Neue Kamera', ziel: 100, gesammelt: 5, text: 'Für bessere Videos', seit: '2026-10-01T00:00:00Z' };
     const daten = bestand();
     let standAbrufe = 0;
+    let cent = 250;
     await attrappe(page, daten, {
       '/api/profile/u-anna': { id: 'u-anna', name: 'Anna Schmidt', handle: 'anna', initials: 'AS', bio: '', color: '#1261d7', followers: 0, following: 0, posts: 0, playlists: [], highlights: [], grid: [], spende },
       '/api/spendenstand/u-anna': () => {
         standAbrufe++;
-        return { ok: true, stand: { summe_cent: 250, spender: 2 } };
+        return { ok: true, stand: { summe_cent: cent, spender: 2 } };
       },
     });
     const fehler = [];
@@ -68,6 +69,16 @@ const { attrappe, bestand } = require('./_attrappe');
         await page.evaluate(() => window.Spende.bestaetigung(250, 'Anna Schmidt')),
         '2,50 € an Anna Schmidt vorgemerkt — nicht bezahlt'
       );
+    });
+    await test('Eigene Vormerkung: die Karte dahinter zeigt den neuen Stand', async () => {
+      cent = 350;
+      await page.evaluate(() => {
+        document.querySelectorAll('.sheet-backdrop').forEach((n) => n.remove());
+        window.spendenweg = async () => true;
+        openSpende('u-anna');
+      });
+      await page.locator('[data-spendecent="100"]').click();
+      await karte.locator('.spende__zahlen').filter({ hasText: '3,50 €' }).waitFor();
     });
     await test('Keine JavaScriptfehler', async () => assert.deepEqual(fehler, []));
     console.log(`${n}/${n} Browserprüfungen bestanden (Attrappe: nur Darstellung, keine DB)`);

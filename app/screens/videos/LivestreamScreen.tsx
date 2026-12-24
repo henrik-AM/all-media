@@ -115,13 +115,18 @@ export const LivestreamScreen = ({ onEnd, onStart, onNotice }: Props) => {
    * Zuschauerzahl daneben laeuft ohnehin im Sekundentakt.
    */
   const fehlschlaege = useRef(0);
+  // Eine überholte Antwort darf eine neuere nicht zurückdrehen.
+  const abruf = useRef({ nummer: 0, gezeigt: 0 });
   const holen = useCallback(async () => {
     if (!supabase || !postId) return;
+    const nummer = ++abruf.current.nummer;
     try {
       const [neue, summe] = await Promise.all([
         ladeStreamKommentare(supabase, postId),
         ladeSpendenSumme(supabase, postId),
       ]);
+      if (nummer < abruf.current.gezeigt) return;
+      abruf.current.gezeigt = nummer;
       setKommentare(neue);
       if (summe !== null) setSpenden(summe);
       fehlschlaege.current = 0;

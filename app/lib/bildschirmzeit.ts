@@ -89,6 +89,13 @@ export async function bzStandLaden(supabase: SupabaseClient, kind?: string | nul
   return a.ok ? (a as unknown as BzStand) : null;
 }
 
+/** Stand eines Kindes. 'verboten' = der Zugriff ist weg, null = gerade nicht erreichbar. */
+export async function bzKindStandLaden(supabase: SupabaseClient, kind: string): Promise<BzStand | 'verboten' | null> {
+  const a = await rpc(supabase, 'bildschirmzeit_stand', { p_ziel: kind });
+  if (a.ok) return a as unknown as BzStand;
+  return a.grund === 'nicht_erlaubt' ? 'verboten' : null;
+}
+
 /** E16-8 (Q34): gemessene Tage für die Analyse — bis 60 Tage, eigenes Konto oder eigenes Kind. */
 export async function bzVerlaufLaden(
   supabase: SupabaseClient,
