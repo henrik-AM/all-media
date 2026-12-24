@@ -994,7 +994,8 @@ export const ChatDetailScreen = ({
      * (NachrichtSheet, `hinweis`). Gleiche Karte auf der Website
      * (messageBubble).
      */
-    if (item.hinweis === 'story_markierung') {
+    if (StoryRegeln.istStoryHinweis(item)) {
+      const like = StoryRegeln.istLikeHinweis(item);
       const gegenueber = out
         ? (chat.userId && alleNutzer[chat.userId]?.name) || chat.name
         : sender?.name ?? chat.name;
@@ -1009,12 +1010,12 @@ export const ChatDetailScreen = ({
             setGewaehlt(item);
           }}
           delayLongPress={450}
-          accessibilityLabel={StoryRegeln.markierungSatz(out, gegenueber)}
-          testID="story-markierung-karte"
+          accessibilityLabel={StoryRegeln.storyHinweisSatz(item, out, gegenueber)}
+          testID={like ? 'story-like-karte' : 'story-markierung-karte'}
         >
           <View style={styles.hinweisKopf}>
-            <Ionicons name="at-circle-outline" size={16} color={colors.brand} />
-            <Text style={styles.hinweisSatz}>{StoryRegeln.markierungSatz(out, gegenueber)}</Text>
+            <Ionicons name={like ? 'heart' : 'at-circle-outline'} size={16} color={like ? colors.danger : colors.brand} />
+            <Text style={styles.hinweisSatz}>{StoryRegeln.storyHinweisSatz(item, out, gegenueber)}</Text>
           </View>
           {s ? (
             <View style={styles.hinweisVorschau}>

@@ -101,6 +101,8 @@ const mitteilungText = (
     case 'profil_beitrag':
       return `${name} hat ${m.ziel.art === 'post' ? 'einen neuen Beitrag' : 'ein neues Video'} veröffentlicht.`;
     case 'like':
+      // Kasten 2.7: ohne Messenger-Kontakt kommt das Story-Like hier an.
+      if (m.ziel.art === 'story') return `${name} gefällt deine Story.`;
       return `${name} gefällt dein ${GEGENSTAND[m.ziel.art] ?? 'Beitrag'}.`;
     case 'follow':
       return `${name} folgt dir jetzt.`;

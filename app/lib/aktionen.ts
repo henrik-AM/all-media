@@ -2475,61 +2475,17 @@ export async function keinInteresse(client: SupabaseClient, ichId: string, beitr
 }
 
 /**
- * Herz an einer Story — und die Nachricht darüber an die Person.
+ * Ein Herz an einer Story, mit dem gewünschten Zustand statt eines Umschalters.
  *
- * WARUM DIE NACHRICHT DAZUGEHÖRT
+ * Was daraus wird, entscheidet die Datenbank (Schema 188): der Hinweis „XY
+ * gefällt deine Story“ im Chat oder, ohne Messenger-Kontakt, die Mitteilung.
+ * Zurücknehmen entfernt beides. Bis zum 24.12.2026 schickte dieses Gerät
+ * stattdessen eine Nachricht „❤️“, bei jedem erneuten Liken noch eine.
  *
- * Henrik am 18.09.2026: „Story-Like wird nicht im Chat angezeigt." Bis dahin
- * schrieb diese Funktion eine Zeile nach `story_likes` und sonst nirgendwohin.
- * Die Person, deren Story geliked wurde, erfuhr davon nichts — es gab keine
- * Nachricht, keine Mitteilung, nichts. So macht es keine App, die Storys hat:
- * ein Herz an einer Story landet immer im Chat.
- *
- * Die Nachricht trägt `reply_to_story`, zeigt im Chat also die Vorschau der
- * Story und nicht nur einen Satz. Sie geht durch `nachrichtSenden` und damit
- * durch dieselbe Verschlüsselung wie jede andere.
- *
- * ZWEI DINGE, DIE ABSICHTLICH NICHT GESCHEHEN
- *
- * Beim Zurücknehmen des Herzens wird die Nachricht NICHT gelöscht. Sie war
- * heraus; sie stillschweigend verschwinden zu lassen, hieße, den Verlauf der
- * Gegenseite zu verändern. Wer sie weghaben will, nimmt sie zurück wie jede
- * andere Nachricht.
- *
- * An der eigenen Story entsteht keine Nachricht. Es gäbe keinen Chat dafür,
- * und `chatMit` würde einen mit einem selbst anlegen wollen.
- *
- * Gleiche Regel in web/server/sync-handlers.js (handleStoryLike).
+ * Gleiche Regel in web/server/sync-handlers.js (handleLikeStory).
  */
-export async function storyLike(client: SupabaseClient, ichId: string, storyId: string) {
-  const an = await umschalten(client, 'story_likes', { story_id: storyId, user_id: ichId });
-
-  // Nur beim Setzen, nicht beim Zurücknehmen.
-  if (!an) return an;
-
-  const { data: story } = await client
-    .from('stories')
-    .select('id, user_id')
-    .eq('id', storyId)
-    .maybeSingle();
-  if (!story || story.user_id === ichId) return an;
-
-  /*
-   * Das Herz darf am Chat scheitern, ohne das Like mitzunehmen.
-   *
-   * Die Gegenseite kann Nachrichten abgestellt haben (Schema 22) — dann wirft
-   * `chatMit`. Das Like ist dann trotzdem gesetzt, und genau so soll es sein:
-   * es gehört der Story, nicht dem Chat. Ein geworfener Fehler hier würde in
-   * `useAktionen` das rote Herz wieder ausschalten, obwohl es steht.
-   */
-  try {
-    const chatId = await chatMit(client, ichId, story.user_id as string);
-    await nachrichtSenden(client, ichId, chatId, '❤️', { storyId });
-  } catch (fehler: any) {
-    console.warn('Herz an der Story kam nicht in den Chat:', fehler?.message ?? fehler);
-  }
-
-  return an;
+export async function storyLike(client: SupabaseClient, ichId: string, storyId: string, an: boolean) {
+  return umschalten(client, 'story_likes', { story_id: storyId, user_id: ichId }, an);
 }
 
 /**
@@ -4349,6 +4305,8 @@ export interface StorySeher {
   name: string;
   handle: string;
   zeit: string | null;
+  /** Hat die Story auch geliked (Kasten 2.12). */
+  gefaellt: boolean;
 }
 
 export async function storyAnsichten(
@@ -4356,21 +4314,12 @@ export async function storyAnsichten(
   storyId: string,
   ichId: string
 ): Promise<StorySeher[]> {
-  const { data, error } = await client
-    .from('story_views')
-    .select('user_id, viewed_at, profiles!user_id(name, handle)')
-    .eq('story_id', storyId)
-    .order('viewed_at', { ascending: false });
-  if (error || !data) return [];
-
-  return data
-    .filter((z: any) => z.user_id !== ichId)
-    .map((z: any) => ({
-      id: z.user_id as string,
-      name: (z.profiles?.name as string) || 'Unbekannt',
-      handle: (z.profiles?.handle as string) || '',
-      zeit: (z.viewed_at as string) ?? null,
-    }));
+  const [ansichten, likes] = await Promise.all([
+    client.from('story_views').select('user_id, viewed_at, profiles!user_id(name, handle)').eq('story_id', storyId).order('viewed_at', { ascending: false }),
+    client.from('story_likes').select('user_id, profiles!user_id(name, handle)').eq('story_id', storyId),
+  ]);
+  if (ansichten.error || likes.error) throw ansichten.error ?? likes.error;
+  return StoryRegeln.ansichtenListe(ansichten.data ?? [], likes.data ?? [], ichId);
 }
 
 /**

@@ -13,13 +13,13 @@
  * ABLAUF
  *
  *   1. Kategorie wählen (gemeinsam/meldung.js, Schlüssel wie Schema 102)
- *   2. Begründung (Pflicht ab 10 Zeichen, außer bei Kindesmissbrauch) und
- *      das Häkchen „nach bestem Wissen und Gewissen" — nie vorausgefüllt
- *   3. Senden → Eingangsbestätigung im Blatt
+ *   2. Begründung (Pflicht ab 10 Zeichen, außer bei Kindesmissbrauch)
+ *   3. Über „Senden" steht fest, was man damit bestätigt (Henrik, 23.12.2026;
+ *      vorher ein Häkchen). Senden → Eingangsbestätigung im Blatt
  *
  * Fehler stehen IM Blatt, nicht als Hinweis dahinter (der läge unter dem
  * Modal, siehe CommentSheet 28.09.2026). „Problem melden" (Einstellungen)
- * nimmt denselben Weg ohne Kategorie und Häkchen.
+ * nimmt denselben Weg ohne Kategorie und Bestätigung.
  *
  * Gegenstück auf der Website: openMeldenBlatt in web/public/app.js.
  */
@@ -73,7 +73,6 @@ export const MeldenSheet = ({ ziel, onClose }: Props) => {
   const [schritt, setSchritt] = useState<Schritt>(art === 'problem' ? 'details' : 'kategorie');
   const [kat, setKat] = useState<KategorieKey | null>(null);
   const [text, setText] = useState('');
-  const [haken, setHaken] = useState(false);
   const [fehler, setFehler] = useState('');
   const [sendet, setSendet] = useState(false);
   const [alterWeg, setAlterWeg] = useState(false);
@@ -94,7 +93,6 @@ export const MeldenSheet = ({ ziel, onClose }: Props) => {
     setSchritt(ziel?.art === 'problem' ? 'details' : 'kategorie');
     setKat(null);
     setText('');
-    setHaken(false);
     setFehler('');
     setSendet(false);
     setAlterWeg(false);
@@ -115,7 +113,7 @@ export const MeldenSheet = ({ ziel, onClose }: Props) => {
       ziel: ziel.id ?? null,
       kategorie: art === 'problem' ? ('problem' as const) : kat,
       begruendung: text,
-      gutglaeubig: haken,
+      gutglaeubig: true,
     };
     const grund = Meldung.pruefen(eingabe);
     if (grund) return setFehler(Meldung.grundText(grund));
@@ -146,6 +144,10 @@ export const MeldenSheet = ({ ziel, onClose }: Props) => {
         <Text style={styles.knopfText}>Fertig</Text>
       </Druck>
     ) : (
+      <>
+      {art !== 'problem' && (
+        <Text style={styles.bestaetigung} testID="melden-bestaetigt">{Meldung.GUTGLAEUBIG}</Text>
+      )}
       <Druck
         style={[styles.knopf, sendet && styles.knopfAus]}
         onPress={senden}
@@ -155,6 +157,7 @@ export const MeldenSheet = ({ ziel, onClose }: Props) => {
       >
         <Text style={styles.knopfText}>{sendet ? 'Wird gesendet …' : 'Senden'}</Text>
       </Druck>
+      </>
     );
 
   return (
@@ -269,22 +272,6 @@ export const MeldenSheet = ({ ziel, onClose }: Props) => {
           />
           <Text style={styles.zaehler}>{Meldung.zaehlerText(text, art === 'problem' ? 'problem' : kat)}</Text>
 
-          {art !== 'problem' && (
-            <Druck
-              style={styles.haken}
-              onPress={() => {
-                setHaken((h) => !h);
-                if (fehler) setFehler('');
-              }}
-              accessibilityRole="checkbox"
-              accessibilityState={{ checked: haken }}
-              testID="melden-haken"
-            >
-              <Ionicons name={haken ? 'checkbox' : 'square-outline'} size={22} color={haken ? colors.brand : colors.text2} />
-              <Text style={styles.hakenText}>{Meldung.GUTGLAEUBIG}</Text>
-            </Druck>
-          )}
-
           {!!fehler && (
             <Text style={styles.fehler} accessibilityRole="alert" testID="melden-fehler">
               {fehler}
@@ -355,14 +342,7 @@ const styles = themenStyles((colors) => ({
     ...typography.body,
   },
   zaehler: { ...typography.small, color: colors.text3, paddingHorizontal: spacing.lg, marginTop: 4 },
-  haken: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
-  },
-  hakenText: { ...typography.body, color: colors.text, flex: 1 },
+  bestaetigung: { ...typography.small, color: colors.text2, textAlign: 'center', paddingHorizontal: spacing.lg, marginBottom: spacing.sm },
   fehler: { ...typography.small, fontWeight: '600', color: colors.danger, paddingHorizontal: spacing.lg, paddingTop: 4 },
   fertig: { alignItems: 'center', padding: spacing.xl, gap: spacing.md },
   fertigText: { ...typography.body, color: colors.text, textAlign: 'center' },

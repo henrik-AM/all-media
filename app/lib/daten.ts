@@ -749,8 +749,8 @@ export async function ladeChats(
              * Inhalt — eine leere Zeile. Gleiche Regel in
              * web/server/supabase-api.js.
              */
-            StoryRegeln.istMarkierungsHinweis(vorschau)
-            ? StoryRegeln.markierungVorschau(vorschau.sender_id === ichId)
+            StoryRegeln.istStoryHinweis(vorschau)
+            ? StoryRegeln.storyHinweisVorschau(vorschau, vorschau.sender_id === ichId)
             : Chatblase.geteiltVorschau(vorschau, geteiltSichtbar) ?? vorschau?.text ?? '',
         letzteNachricht: vorschau ? { id: vorschau.id, absender: vorschau.sender_id, zeit: vorschau.created_at } : undefined,
         previewMedia: vorschau?.media_type ?? undefined,
@@ -1201,15 +1201,14 @@ export async function ladeStorys(client: SupabaseClient, ichId: string): Promise
    * (Kasten 11.3). Jetzt 300 Zeilen, nur nicht abgelaufene, und die
    * Datenbank entscheidet, was man überhaupt sieht (Schema 68).
    */
-  const abfrage = (spalten: string) =>
-    client
-      .from('stories')
-      .select(spalten)
-      .gt('expires_at', new Date().toISOString())
-      .order('created_at', { ascending: false })
-      .limit(300);
+  const abfrage = (spalten: string, nurLeiste = false) => {
+    const alle = client.from('stories').select(spalten).gt('expires_at', new Date().toISOString());
+    // Schema 188: Beispielstorys aus Highlights sind lesbar, gehören aber nicht in die Leiste.
+    return (nurLeiste ? alle.is('in_leiste', true) : alle).order('created_at', { ascending: false }).limit(300);
+  };
 
-  let { data, error } = await abfrage(STORY_SPALTEN_NEU);
+  let { data, error } = await abfrage(STORY_SPALTEN_NEU, true);
+  if (error && spalteFehlt(error)) ({ data, error } = await abfrage(STORY_SPALTEN_NEU));
   if (error && spalteFehlt(error)) ({ data, error } = await abfrage(STORY_SPALTEN_ALT));
   if (error) throw error;
 

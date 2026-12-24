@@ -24,9 +24,11 @@ import { SpendenwegContext } from '../contexts/SpendenwegContext';
 import { ladeHoch } from './supabaseStorage';
 import { beitragSpeichern } from './beitragSpeichern';
 import { Platform } from 'react-native';
-import { File, Paths } from 'expo-file-system';
-import * as Sharing from 'expo-sharing';
 import { dateiWeitergeben } from './dateiWeitergeben';
+import { mediumSichern } from './fotosSichern';
+
+/** Die Rückmeldung nach medienSichern: in der App liegt es in der Galerie, im Browser im Download. */
+export const GESICHERT = Platform.OS === 'web' ? 'Gesichert' : 'In deinen Fotos gesichert';
 
 
 // Kasten 15: Grenzen für Video-Storys — dieselbe Datei wie auf der Website.
@@ -205,7 +207,7 @@ export interface Aktionen {
   storyLoeschen: (storyId: string, zurueck: Rueckweg) => Promise<void>;
   /** Livestream an (Titel) oder aus (null). Steht in profiles.live. */
   livestream: (titel: string | null) => Promise<void>;
-  storyLike: (storyId: string, zurueck: Rueckweg) => Promise<void>;
+  storyLike: (storyId: string, an: boolean, zurueck: Rueckweg) => Promise<void>;
   /** Gibt den Chat zurueck, in dem die Antwort gelandet ist. */
   storyAntwort: (storyId: string, text: string) => Promise<string | null>;
   /**
@@ -536,7 +538,7 @@ export function useAktionen(melden?: (text: string) => void): Aktionen {
        * Anzeige haengt am Bildschirm selbst, nicht an diesem Feld.
        */
       livestream: (titel) => schreiben('Der Livestream', (c, i) => A.livestreamSetzen(c, i, titel), () => {}),
-      storyLike: (id, zurueck) => schreiben('Das Like', (c, i) => A.storyLike(c, i, id), zurueck),
+      storyLike: (id, an, zurueck) => schreiben('Das Like', (c, i) => A.storyLike(c, i, id, an), zurueck),
       storyAntwort: (storyId, text) =>
         holen('Die Antwort', (c, i) => A.storyAntwort(c, i, storyId, text)),
       chatMit: (userId, bereich = 'messenger') =>
@@ -690,20 +692,7 @@ export function useAktionen(melden?: (text: string) => void): Aktionen {
           return true;
         }
         try {
-          const antwort = await fetch(url);
-          if (!antwort.ok) throw new Error('Der Server antwortet mit ' + antwort.status);
-          const bytes = new Uint8Array(await antwort.arrayBuffer());
-
-          const datei = new File(Paths.cache, name);
-          if (datei.exists) datei.delete();
-          datei.create();
-          datei.write(bytes);
-
-          if (!(await Sharing.isAvailableAsync())) {
-            melden?.('Auf diesem Gerät lässt sich die Datei nicht weitergeben');
-            return false;
-          }
-          await Sharing.shareAsync(datei.uri, { dialogTitle: 'Sichern' });
+          await mediumSichern(supabase, url, name);
           return true;
         } catch (e: any) {
           console.error('Sichern fehlgeschlagen:', e?.message ?? e);

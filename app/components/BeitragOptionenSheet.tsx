@@ -7,7 +7,7 @@ import { SammlungZuordnen } from './SammlungZuordnen';
 import { MeldenSheet } from './MeldenSheet';
 import { useDaten } from '../contexts/DatenContext';
 import { useSupabase } from '../contexts/SupabaseContext';
-import { useAktionen } from '../lib/useAktionen';
+import { GESICHERT, useAktionen } from '../lib/useAktionen';
 import * as Aktion from '../lib/aktionen';
 
 const KiKennzeichnung = require('../../gemeinsam/kikennzeichnung') as typeof import('../../gemeinsam/kikennzeichnung');
@@ -201,7 +201,7 @@ export const BeitragOptionenSheet = ({ beitrag, onClose, onNotice }: Props) => {
         beitrag.mediaUri ?? '',
         `all-media-${beitrag.id}.${beitrag.video ? 'mp4' : 'jpg'}`
       );
-      if (ok) onNotice('Gesichert');
+      if (ok) onNotice(GESICHERT);
       return;
     }
     if (key === 'story') {

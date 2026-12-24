@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, Image, StyleSheet, View } from 'react-native';
+import { Animated, Easing, Image, Keyboard, KeyboardAvoidingView, Platform, StyleSheet, View } from 'react-native';
 import { useBrowserTasten } from '../../lib/browserTasten';
+import { useBrowserTastatur } from '../../lib/browserTastatur';
 import { Text, TextInput } from '../../components/AppText';
 import { Druck } from '../../components/Druck';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -108,42 +109,40 @@ export const StoryViewerScreen = ({
   const insets = useSafeAreaInsets();
   // Die eigene Story ist nur dabei, wenn wirklich etwas aufgenommen wurde.
   const stories = alle.filter((s) => !s.own || s.mediaUri);
-  const [index, setIndex] = useState(() => Math.max(stories.findIndex((s) => s.id === story.id), 0));
-
   /*
-   * Den Startpunkt nachziehen, wenn die Liste erst spaeter kommt.
-   *
-   * useState(() => ...) rechnet genau einmal - beim ersten Aufbau. Oeffnet
-   * man eine Story, bevor `alle` geladen ist, ist die Liste dabei leer, der
-   * Startpunkt wird 0, und man landet anschliessend bei irgendeiner anderen
-   * Person. Genau das war im Bild zu sehen: verlangt war Anna, zu sehen war
-   * Finn. Solange nicht selbst geblaettert wurde, wird der Startpunkt
-   * deshalb nachgezogen.
+   * Gemerkt wird die Story, nicht ihre Stelle: läuft während des Ansehens eine
+   * andere ab (Kasten 2.1), verschiebt sich die Liste, und mit einer Stelle
+   * stünde plötzlich eine andere Person da — samt halb getippter Antwort.
+   * Kommt die Liste erst später, wird die verlangte Story dann gefunden.
    */
-  const selbstGeblaettert = useRef(false);
-  useEffect(() => {
-    if (selbstGeblaettert.current) return;
-    const soll = stories.findIndex((s) => s.id === story.id);
-    if (soll >= 0 && soll !== index) setIndex(soll);
-    // stories haengt an `alle` - absichtlich nur darauf hoeren.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [alle, story.id]);
+  const [laufendeId, setLaufendeId] = useState(story.id);
+  const stelleRef = useRef(0);
+  const gefunden = stories.findIndex((s) => s.id === laufendeId);
+  // Ist die laufende selbst weg (abgelaufen, gelöscht), rückt die nächste nach.
+  const index = gefunden >= 0 ? gefunden : stelleRef.current;
   const [liked, setLiked] = useState<Record<string, boolean>>(() =>
     Object.fromEntries(stories.map((s) => [s.id, !!s.liked]))
   );
-  const [reply, setReply] = useState('');
-  /*
-   * standbild: der Betrachter laeuft nicht von selbst weiter.
-   *
-   * Nur fuer `npm run mac:bilder` gedacht. Ohne das blaetterte die Story
-   * waehrend der Aufnahme schon zwei weiter, und im Bild stand eine andere
-   * Person als angegeben - das Bild pruefte also nie das, was es sollte.
-   */
-  const [paused, setPaused] = useState(standbild);
+  // Der Entwurf gehört zu genau einer Story (Kasten 2.4).
+  const [entwurf, setEntwurf] = useState({ id: '', text: '' });
+  const [fokus, setFokus] = useState(false);
+  const [zieht, setZieht] = useState(false);
+  const verdeckt = useBrowserTastatur();
 
-  const current = stories[index];
-  const person = alleNutzer[current.userId];
-  const istEigene = !!current.own;
+  const current: Story | undefined = stories[index];
+  const person = current ? alleNutzer[current.userId] : undefined;
+  const istEigene = !!current?.own;
+  const reply = entwurf.id === current?.id ? entwurf.text : '';
+  /*
+   * Die Zeit steht, solange getippt wird, ein Entwurf dasteht, ein Blatt offen
+   * ist oder gezogen wird. Als Ableitung und nicht als Schalter: vorher hob das
+   * Schließen eines Blatts die Pause auch dann auf, wenn noch Text im Feld stand.
+   *
+   * standbild: nur fuer `npm run mac:bilder`, damit die Story waehrend der
+   * Aufnahme nicht weiterblaettert.
+   */
+  const paused =
+    standbild || fokus || zieht || ansichtenOffen || optionenOffen || highlightMenue || reply.trim().length > 0;
   const progress = useRef(new Animated.Value(0)).current;
 
   /*
@@ -162,6 +161,34 @@ export const StoryViewerScreen = ({
   meldeGesehen.current = onStoryViewed;
   const aktuelleId = current?.id;
   const aktuelleEigene = !!current?.own;
+
+  useEffect(() => {
+    if (!aktuelleId) return;
+    stelleRef.current = index;
+    if (aktuelleId !== laufendeId) setLaufendeId(aktuelleId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [aktuelleId, index]);
+
+  // Nichts mehr da (die letzte ist abgelaufen): zu statt leer.
+  const schliessen = useRef(onClose);
+  schliessen.current = onClose;
+  const leer = !current;
+  useEffect(() => {
+    if (leer) schliessen.current();
+  }, [leer]);
+
+  // Beim Wechsel zur nächsten Story ist die Tastatur zu.
+  useEffect(() => {
+    Keyboard.dismiss();
+    setFokus(false);
+  }, [aktuelleId]);
+
+  // Android: „Zurück“ schließt nur die Tastatur, das Feld behielte den Fokus und die Story stünde.
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    const horcher = Keyboard.addListener('keyboardDidHide', () => Keyboard.dismiss());
+    return () => horcher.remove();
+  }, []);
 
   useEffect(() => {
     progress.setValue(0);
@@ -209,11 +236,12 @@ export const StoryViewerScreen = ({
     });
     animation.start(({ finished }) => {
       if (!finished) return;
-      if (index < stories.length - 1) { selbstGeblaettert.current = true; setIndex(index + 1); }
-      else onClose();
+      if (index < stories.length - 1) setLaufendeId(stories[index + 1].id);
+      else schliessen.current();
     });
     return () => animation.stop();
-  }, [index, paused, progress, stories.length, onClose, istVideoStory]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [aktuelleId, index, paused, progress, stories.length, istVideoStory]);
 
   /*
    * Kasten 15: der Balken dauert so lange wie das Video. Videoflaeche meldet
@@ -248,10 +276,8 @@ export const StoryViewerScreen = ({
   const videoEnde = () => {
     if (!current || weiterVon.current === current.id) return;
     weiterVon.current = current.id;
-    if (index < stories.length - 1) {
-      selbstGeblaettert.current = true;
-      setIndex(index + 1);
-    } else onClose();
+    if (index < stories.length - 1) setLaufendeId(stories[index + 1].id);
+    else onClose();
   };
 
   /*
@@ -262,13 +288,6 @@ export const StoryViewerScreen = ({
    */
   const gruppe = stories.filter((s) => s.userId === current?.userId);
   const stelle = gruppe.findIndex((s) => s.id === current?.id);
-
-  // Solange etwas im Antwortfeld steht, steht auch die Zeit.
-  useEffect(() => {
-    // Im Standbild bleibt es angehalten - sonst hebt dieser Effekt die Pause
-    // gleich beim Aufbau wieder auf (reply ist da leer).
-    setPaused(standbild || reply.trim().length > 0);
-  }, [reply, standbild]);
 
   const width = progress.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] });
 
@@ -285,16 +304,15 @@ export const StoryViewerScreen = ({
    */
   const ziehen = useZiehenZumSchliessen(onClose, {
     schwelle: 140,
-    onStart: () => setPaused(true),
-    onAbbruch: () => setPaused(false),
+    onStart: () => setZieht(true),
+    onAbbruch: () => setZieht(false),
   });
 
   const go = (step: number) => {
     const next = index + step;
     if (next < 0 || next >= stories.length) return onClose();
-    setReply('');
-    selbstGeblaettert.current = true;
-    setIndex(next);
+    setEntwurf({ id: '', text: '' });
+    setLaufendeId(stories[next].id);
   };
 
   useBrowserTasten((taste) => {
@@ -308,9 +326,16 @@ export const StoryViewerScreen = ({
   const send = () => {
     const text = reply.trim();
     if (!text) return onNotice('Bitte etwas schreiben');
-    setReply('');
+    if (!current) return;
+    setEntwurf({ id: '', text: '' });
+    Keyboard.dismiss();
     onReply(current, text);
   };
+
+  // Schnelles Umschalten der Reihe nach schreiben, sonst gewinnt die langsamere Antwort (Kasten 2.6).
+  const likeKette = useRef<Promise<unknown>>(Promise.resolve());
+
+  if (!current) return null;
 
   /** "vor 3 Min." aus dem Aufnahmezeitpunkt (ISO aus created_at). */
   const alter = () => {
@@ -330,10 +355,13 @@ export const StoryViewerScreen = ({
       {...ziehen.griff}
       style={[
         styles.container,
-        { paddingTop: insets.top, paddingBottom: insets.bottom },
+        // Android rechnet die offene Tastatur in den unteren Rand ein (siehe SheetRahmen).
+        { paddingTop: insets.top, paddingBottom: verdeckt || (Platform.OS === 'android' && insets.bottom > 100 ? 0 : insets.bottom) },
         ziehen.ziehStil,
       ]}
     >
+      {/* Kasten 2.3: das Antwortfeld steht über der Tastatur. Android verkleinert das Fenster selbst. */}
+      <KeyboardAvoidingView style={styles.fuellt} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       {/* Ein Balken je Story dieser Person, Zurueck-Pfeil links, Mehr-Menue rechts. */}
       <View style={styles.bars} testID="story-balken">
         {gruppe.map((s, i) => (
@@ -372,9 +400,7 @@ export const StoryViewerScreen = ({
         </Druck>
         <Druck
           onPress={() => {
-            // Zeit anhalten, solange das Blatt offen ist - sonst laeuft die
-            // Story im Hintergrund weiter.
-            setPaused(true);
+            Keyboard.dismiss();
             if (highlight?.eigen) return setHighlightMenue(true);
             setOptionenOffen(true);
           }}
@@ -447,6 +473,15 @@ export const StoryViewerScreen = ({
           style={[styles.zone, styles.zoneRight]}
           onPress={() => go(1)}
         />
+        {/* Kasten 2.4: bei offener Tastatur schließt ein Tipp aufs Bild nur sie. */}
+        {fokus ? (
+          <Druck
+            accessibilityLabel="Tastatur schließen"
+            testID="story-tastatur-zu"
+            style={StyleSheet.absoluteFill}
+            onPress={() => Keyboard.dismiss()}
+          />
+        ) : null}
       </View>
 
       {istEigene ? (
@@ -455,10 +490,7 @@ export const StoryViewerScreen = ({
         <View style={styles.foot}>
           <Druck
             style={styles.ansichten}
-            onPress={() => {
-              setPaused(true);
-              setAnsichtenOffen(true);
-            }}
+            onPress={() => setAnsichtenOffen(true)}
           >
             <Ionicons name="eye-outline" size={20} color={colors.white} />
             <Text style={styles.ansichtenText}>Ansichten</Text>
@@ -511,12 +543,12 @@ export const StoryViewerScreen = ({
         <TextInput
           style={styles.reply}
           value={reply}
-          onChangeText={setReply}
+          onChangeText={(text) => setEntwurf({ id: current.id, text })}
           placeholder="Antworten"
           testID="story-antwort"
           placeholderTextColor="rgba(255,255,255,0.6)"
-          onFocus={() => setPaused(true)}
-          onBlur={() => setPaused(reply.trim().length > 0)}
+          onFocus={() => setFokus(true)}
+          onBlur={() => setFokus(false)}
           // Henrik: "Antworten auf Stories nicht per Enter absenden.
           // Stattdessen einen kleinen Senden-Button mit Pfeil verwenden."
           // Deshalb kein onSubmitEditing - der Pfeil daneben schickt ab.
@@ -536,14 +568,18 @@ export const StoryViewerScreen = ({
         <Druck
           onPress={() => {
             const next = !liked[current.id];
-            setLiked({ ...liked, [current.id]: next });
+            setLiked((prev) => ({ ...prev, [current.id]: next }));
             current.liked = next;
-            onNotice(next ? `Dir gefällt die Story von ${person?.name}` : 'Gefällt-mir entfernt');
-            aktion.storyLike(current.id, () => {
-              setLiked((prev) => ({ ...prev, [current.id]: !next }));
-              current.liked = !next;
-            });
+            onNotice(next ? `Dir gefällt die Story von ${person?.name ?? current.name}` : 'Gefällt-mir entfernt');
+            likeKette.current = likeKette.current.then(() =>
+              aktion.storyLike(current.id, next, () => {
+                setLiked((prev) => ({ ...prev, [current.id]: !next }));
+                current.liked = !next;
+              })
+            );
           }}
+          accessibilityLabel={liked[current.id] ? 'Gefällt mir entfernen' : 'Gefällt mir'}
+          testID="story-like"
           hitSlop={8}
         >
           <Ionicons
@@ -554,14 +590,12 @@ export const StoryViewerScreen = ({
         </Druck>
       </View>
       )}
+      </KeyboardAvoidingView>
 
       {ansichtenOffen && (
         <StoryAnsichtenSheet
           story={current}
-          onClose={() => {
-            setAnsichtenOffen(false);
-            setPaused(false);
-          }}
+          onClose={() => setAnsichtenOffen(false)}
           onOpenProfile={(userId) => {
             onClose();
             onOpenProfile?.(userId, current.id);
@@ -597,10 +631,7 @@ export const StoryViewerScreen = ({
             if (key === 'entfernen') return highlight.onEntfernen?.(current);
             if (key === 'loeschen') return highlight.onLoeschen?.();
           }}
-          onClose={() => {
-            setHighlightMenue(false);
-            setPaused(false);
-          }}
+          onClose={() => setHighlightMenue(false)}
         />
       ) : null}
 
@@ -608,10 +639,7 @@ export const StoryViewerScreen = ({
         <StoryOptionenSheet
           story={current}
           eigene={istEigene}
-          onClose={() => {
-            setOptionenOffen(false);
-            setPaused(false);
-          }}
+          onClose={() => setOptionenOffen(false)}
           onDelete={() => {
             onDelete?.(current);
             onClose();
@@ -630,6 +658,7 @@ const styles = themenStyles((colors) => ({
   weitere: { flexDirection: 'row', alignItems: 'center', gap: 6 },
 
   container: { flex: 1, backgroundColor: colors.black },
+  fuellt: { flex: 1 },
   bars: { flexDirection: 'row', gap: 4, paddingHorizontal: spacing.md, paddingTop: spacing.md },
   bar: { flex: 1, height: 2.5, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.3)', overflow: 'hidden' },
   fill: { height: '100%', backgroundColor: colors.white },

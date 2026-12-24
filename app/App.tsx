@@ -366,6 +366,23 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
   }, [daten.geladen]);
 
   /*
+   * Kasten 2.1: nach 24 Stunden verschwindet eine Story auch dann, wenn die App
+   * die ganze Zeit offen ist. Die Uhr steht auf dem nächsten Ablauf; im
+   * Hintergrund ruht sie, deshalb räumt auch die Rückkehr auf.
+   */
+  useEffect(() => {
+    const raeumen = () => storysAendern((prev) => StoryRegeln.laufende(prev, 'me') as Story[]);
+    const enden = [...stories, ...storiesVideos, ...storiesVideosAlle].map((s) => Date.parse(s.bis ?? '')).filter(Number.isFinite);
+    // setTimeout trägt höchstens rund 24,8 Tage; darüber feuerte es sofort.
+    const uhr = enden.length ? setTimeout(raeumen, Math.min(Math.max(Math.min(...enden) - Date.now(), 0) + 50, 2 ** 31 - 1)) : undefined;
+    const horcher = AppState.addEventListener('change', (z) => { if (z === 'active') raeumen(); });
+    return () => {
+      clearTimeout(uhr);
+      horcher.remove();
+    };
+  }, [stories, storiesVideos, storiesVideosAlle]);
+
+  /*
    * Nach jedem Neuladen: was in der Datenbank neu ist, kommt dazu.
    *
    * Die beiden Listen oben werden nur beim ersten Laden übernommen, damit
@@ -1430,7 +1447,8 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
      */
     const vonIhr = StoryRegeln.vonPerson(liste, story.userId);
     const start = story.own ? vonIhr[0] ?? story : vonIhr.find((s) => !s.viewed) ?? vonIhr[0] ?? story;
-    setOverlay({ kind: 'story', story: start, liste, bereich });
+    // Kasten 2.10: Stummgeschaltete laufen nicht von selbst mit.
+    setOverlay({ kind: 'story', story: start, liste: StoryRegeln.abspielliste(liste, start, profil.istStumm), bereich });
   };
 
   /**
@@ -1515,6 +1533,7 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
       mediaUri: uri,
       mediaType: mediaTyp,
       aufgenommen: new Date().toISOString(),
+      bis: new Date(Date.now() + 24 * 3600_000).toISOString(),
       inVideos: fertig.ziel.inVideos,
       inMessenger: fertig.ziel.inMessenger,
       overlays: fertig.overlays,
@@ -1609,7 +1628,7 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
       ? { ...vorhanden, preview: text, time: now() }
       : {
           id: chatId,
-          name: person.name,
+          name: person?.name ?? story.name,
           userId: story.userId,
           isGroup: false,
           preview: text,
@@ -1620,7 +1639,7 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
       vorhanden ? prev.map((c) => (c.id === chatId ? chat : c)) : [chat, ...prev]
     );
 
-    setNotice(`Antwort an ${person.name} gesendet`);
+    setNotice(`Antwort an ${person?.name ?? story.name} gesendet`);
     // Ohne die Nachricht als Zusatz: sie steht jetzt in der Datenbank und
     // kommt beim Oeffnen des Chats von dort — sonst staende sie doppelt da.
     oeffneChat(chat);
@@ -2691,7 +2710,7 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
           const basis = overlay.liste ?? (area === 'videos' ? storiesVideos : stories);
           return basis
             .map((s) => aktuell.find((a) => a.id === s.id) ?? (overlay.bereich ? undefined : s))
-            .filter((s): s is Story => Boolean(s));
+            .filter((s): s is Story => Boolean(s) && !StoryRegeln.abgelaufen(s));
         })()}
         onWeitere={() => setOverlay({ kind: 'camera', zielStory: true })}
         standbild={pruefStandbild}

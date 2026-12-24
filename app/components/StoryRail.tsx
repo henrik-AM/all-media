@@ -8,13 +8,17 @@ import { Avatar } from './Avatar';
 import { istVideo } from './Videoflaeche';
 import { useFarbthema, brandGradient, colors, sizes, spacing, storyGradient, themenStyles, typography } from '../constants/design';
 import { useDaten } from '../contexts/DatenContext';
+import { useProfil } from '../contexts/ProfilContext';
 import { Story } from '../types';
+
+const StoryRegeln = require('../../gemeinsam/story') as typeof import('../../gemeinsam/story');
 
 interface Props {
   stories: Story[];
   onPress: (story: Story) => void;
 }
 
+type RailStory = Story & { stumm?: boolean };
 const RING = sizes.storyRing;
 
 /**
@@ -44,10 +48,12 @@ const RING = sizes.storyRing;
 export const StoryRail = ({ stories, onPress }: Props) => {
   useFarbthema();
   const { users: alleNutzer } = useDaten();
+  const { istStumm } = useProfil();
 
   const gruppen = useMemo(() => {
-    const nachPerson = new Map<string, Story[]>();
-    for (const s of stories) {
+    const nachPerson = new Map<string, RailStory[]>();
+    // Kasten 2.10: Stummgeschaltete stehen ausgegraut am Ende.
+    for (const s of StoryRegeln.stummeAnsEnde(stories as RailStory[], istStumm)) {
       if (!nachPerson.has(s.userId)) nachPerson.set(s.userId, []);
       nachPerson.get(s.userId)!.push(s);
     }
@@ -58,18 +64,19 @@ export const StoryRail = ({ stories, onPress }: Props) => {
       return {
         story: ungesehen ?? eigene[eigene.length - 1],
         alleGesehen: !ungesehen,
+        stumm: Boolean(eigene[0].stumm),
         // Ein Vorschaubild hat die Kachel, sobald irgendeine der Storys eines
         // hat: eine Person mit Story soll nie wie eine ohne aussehen.
         bild: (ungesehen ?? eigene[eigene.length - 1]).mediaUri
           ?? eigene.find((s) => s.mediaUri)?.mediaUri,
       };
     });
-  }, [stories]);
+  }, [stories, istStumm]);
 
   return (
   <View style={styles.railWrap}>
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.rail}>
-      {gruppen.map(({ story, alleGesehen, bild }) => {
+      {gruppen.map(({ story, alleGesehen, bild, stumm }) => {
         const inner = RING - 7;
         // Der dritte Zustand: keine Story, kein Ring. Es gibt ihn nur bei der
         // eigenen Kachel — fremde stehen ohne Story gar nicht in der Leiste.
@@ -79,7 +86,7 @@ export const StoryRail = ({ stories, onPress }: Props) => {
          * für einen selbst, aber sie IST da) — dieselbe Regel wie
          * StoryRegeln.ringFuer, damit Leiste und Profilring übereinstimmen.
          */
-        const grau = !story.own && alleGesehen;
+        const grau = !story.own && (alleGesehen || stumm);
         /*
          * story.name ist der kurze Name UNTER dem Ring ("Anna", "Deine
          * Story"). Die Initialen im Kreis gehören aber zur Person, sonst
@@ -120,7 +127,8 @@ export const StoryRail = ({ stories, onPress }: Props) => {
           <Druck
             key={story.id}
             testID={`story-${story.id}`}
-            style={({ pressed }) => [styles.item, pressed && styles.itemPressed]}
+            style={({ pressed }) => [styles.item, stumm && styles.itemStumm, pressed && styles.itemPressed]}
+            accessibilityLabel={stumm ? `${vollerName}, stummgeschaltet` : undefined}
             onPress={() => onPress(story)}
           >
             {ohneStory || grau ? (
@@ -191,6 +199,7 @@ const styles = themenStyles((colors) => ({
     alignItems: 'center',
   },
   itemPressed: { opacity: 0.62 },
+  itemStumm: { opacity: 0.4 },
   ring: {
     width: RING,
     height: RING,

@@ -391,16 +391,15 @@
   function laufende(liste, kennungIch, jetzt) {
     const rest = (liste || []).filter((s) => !abgelaufen(s, jetzt));
     if (rest.length === (liste || []).length) return liste;
-    return rest.some((s) => s.own) ? rest : [platzhalter(kennungIch), ...rest];
+    return rest.some((s) => s.own) || !liste.some((s) => s.own) ? rest : [platzhalter(kennungIch), ...rest];
   }
 
   /**
    * Kasten 2.10: Storys stummgeschalteter Personen ans Ende, mit `stumm`.
    * Beim Zeichnen angewandt, damit Umschalten sofort wirkt.
    */
-  function stummeAnsEnde(liste, stumme) {
-    const menge = new Set(stumme || []);
-    const ist = (s) => !s.own && menge.has(s.userId);
+  function stummeAnsEnde(liste, istStumm) {
+    const ist = (s) => !s.own && istStumm(s.userId);
     return [
       ...(liste || []).filter((s) => !ist(s)),
       ...(liste || []).filter(ist).map((s) => Object.assign({}, s, { stumm: true })),
@@ -411,11 +410,10 @@
    * Durch welche Storys der Betrachter aus der Leiste blättert: Stumme laufen
    * nicht von selbst mit, angetippt nur die dieser Person.
    */
-  function abspielliste(liste, start, stumme) {
-    const menge = new Set(stumme || []);
-    return menge.has(start.userId) && !start.own
+  function abspielliste(liste, start, istStumm) {
+    return !start.own && istStumm(start.userId)
       ? vonPerson(liste, start.userId)
-      : (liste || []).filter((s) => s.own || !menge.has(s.userId));
+      : (liste || []).filter((s) => s.own || !istStumm(s.userId));
   }
 
   /** Die Storys einer Person, in Abspielreihenfolge. */
@@ -522,6 +520,26 @@
     return eigene ? 'Story gefällt dir' : 'Gefällt deine Story';
   }
 
+  /**
+   * Kasten 2.12: wer die eigene Story gesehen hat, Likes zuerst. Ein Like ohne
+   * Ansicht (Ansicht nicht übertragen) zählt mit, sonst fehlte die Person.
+   */
+  function ansichtenListe(ansichten, likes, ichId) {
+    const mag = new Set((likes || []).map((l) => l.user_id));
+    const gesehen = new Set((ansichten || []).map((a) => a.user_id));
+    const zeile = (z) => ({
+      id: z.user_id,
+      name: (z.profiles && z.profiles.name) || 'Unbekannt',
+      handle: (z.profiles && z.profiles.handle) || '',
+      zeit: z.viewed_at || null,
+      gefaellt: mag.has(z.user_id),
+    });
+    const alle = [...(likes || []).filter((l) => !gesehen.has(l.user_id)), ...(ansichten || [])]
+      .filter((z) => z.user_id !== ichId)
+      .map(zeile);
+    return [...alle.filter((z) => z.gefaellt), ...alle.filter((z) => !z.gefaellt)];
+  }
+
   /** Steht auf der Karte, wenn die Story abgelaufen oder gelöscht ist. */
   const STORY_NICHT_VERFUEGBAR = 'Story nicht mehr verfügbar';
 
@@ -578,5 +596,6 @@
     laufende,
     stummeAnsEnde,
     abspielliste,
+    ansichtenListe,
   };
 });

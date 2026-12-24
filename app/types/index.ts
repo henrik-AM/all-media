@@ -88,10 +88,10 @@ export interface Message {
   story?: { id: string; userId: string; mediaUri?: string; mediaType?: 'image' | 'video' };
   /**
    * Kasten 16 (Schema 75): gesetzt heisst, die Zeile ist keine geschriebene
-   * Nachricht, sondern ein Hinweis der Datenbank — bisher nur die
-   * Story-Markierung. Der Chat zeigt dafuer eine Karte statt einer Blase.
+   * Nachricht, sondern ein Hinweis der Datenbank, z. B. Story-Markierung
+   * oder Story-Like (Schema 188). Der Chat zeigt dafuer eine Karte statt einer Blase.
    */
-  hinweis?: 'story_markierung' | 'datenschutz_an' | 'datenschutz_aus';
+  hinweis?: 'story_markierung' | 'story_like' | 'datenschutz_an' | 'datenschutz_aus';
 
   /*
    * Die Nachrichten-Werkzeuge aus dem Handbuch, nachgetragen am 01.09.2026.
@@ -468,6 +468,8 @@ export interface Story {
    * Betrachter zeigte fuer jede Story „vor 2 Std.".
    */
   aufgenommen?: string;
+  /** Kasten 2.1: Ablauf (ISO). Fehlt bei Highlights, die laufen nicht ab. */
+  bis?: string;
   /** Kasten 11.4: Videos spielen im Betrachter ab, statt als Standbild. */
   mediaType?: 'image' | 'video';
   /** Kasten 11.5: das Ziel der Story. */

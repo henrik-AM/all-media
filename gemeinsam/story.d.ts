@@ -133,5 +133,10 @@ export function storyHinweisSatz(n: Hinweistraeger, eigene: boolean, name?: stri
 export function storyHinweisVorschau(n: Hinweistraeger, eigene: boolean): string;
 export function abgelaufen(s: { bis?: string } | null | undefined, jetzt?: number): boolean;
 export function laufende<T extends StoryEintrag>(liste: T[], kennungIch?: string, jetzt?: number): T[];
-export function stummeAnsEnde<T extends StoryEintrag>(liste: T[], stumme?: Iterable<string>): T[];
-export function abspielliste<T extends StoryEintrag>(liste: T[], start: T, stumme?: Iterable<string>): T[];
+export function stummeAnsEnde<T extends StoryEintrag>(liste: T[], istStumm: (userId: string) => boolean): T[];
+export function abspielliste<T extends StoryEintrag>(liste: T[], start: T, istStumm: (userId: string) => boolean): T[];
+export function ansichtenListe(
+  ansichten: any[],
+  likes: any[],
+  ichId: string
+): { id: string; name: string; handle: string; zeit: string | null; gefaellt: boolean }[];

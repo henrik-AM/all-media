@@ -36,16 +36,36 @@ export const useFotosAn = (chatId?: string) =>
 
 const bibliothek = () => require('expo-media-library') as typeof import('expo-media-library');
 
+const VERWEIGERT = 'All Media darf nicht in deine Fotos schreiben. Erlaube es in den Einstellungen deines Geräts unter All Media → Fotos.';
+async function zugriffErfragen() {
+  try { return (await bibliothek().requestPermissionsAsync(true)).granted; } catch (e: any) { console.warn('Fotos-Zugriff:', e?.message ?? e); return false; }
+}
+
+/**
+ * Ein Foto oder Video in die Galerie legen („Auf dem Gerät sichern“, Kasten 2.9).
+ * Bis zum 24.12.2026 öffnete sich nur das Teilen-Blatt, gesichert war nichts.
+ * Wirft mit einem Satz für den Nutzer.
+ */
+export async function mediumSichern(client: SupabaseClient | null, url: string, name: string): Promise<void> {
+  if (!(await zugriffErfragen())) throw new Error(VERWEIGERT);
+  // Eben selbst aufgenommen: liegt schon auf dem Gerät.
+  if (/^file:/i.test(url)) { await bibliothek().Asset.create(url); return; }
+  const { File, Paths } = require('expo-file-system') as typeof import('expo-file-system');
+  // Die Galerie erkennt den Typ an der Endung; die der Adresse stimmt eher als die angenommene.
+  const endung = /\.(jpe?g|png|webp|heic|gif|mp4|mov|m4v|webm)(?:\?|#|$)/i.exec(url)?.[1];
+  const ziel = new File(Paths.cache, endung ? name.replace(/\.\w+$/, `.${endung.toLowerCase()}`) : name);
+  const datei = await File.downloadFileAsync(client ? await frischeAdresse(client, url) : url, ziel, { idempotent: true });
+  try { await bibliothek().Asset.create(datei.uri); } finally { try { datei.delete(); } catch { /* Der Zwischenspeicher räumt sich selbst. */ } }
+}
+
 /** Wirft mit einem Satz für den Nutzer, wenn das Gerät den Zugriff verweigert. */
 export async function fotosSchalten(chatId: string, an: boolean): Promise<void> {
   const k = konto;
   if (!k) throw new Error('Dafür musst du angemeldet sein');
   if (an) {
-    let erlaubt = false;
-    try { erlaubt = (await bibliothek().requestPermissionsAsync(true)).granted; } catch (e: any) { console.warn('Fotos-Zugriff:', e?.message ?? e); }
-    if (!erlaubt) {
+    if (!(await zugriffErfragen())) {
       if (staende[chatId]) await speichern(k, LEER);
-      throw new Error('All Media darf nicht in deine Fotos schreiben. Erlaube es in den Einstellungen deines Geräts unter All Media → Fotos.');
+      throw new Error(VERWEIGERT);
     }
   }
   const neu = { ...staende };

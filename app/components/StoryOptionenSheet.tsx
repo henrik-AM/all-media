@@ -1,4 +1,3 @@
-import * as TeilenLinks from '../../gemeinsam/teilen-links';
 import React, { useContext, useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from './AppText';
@@ -14,7 +13,7 @@ import { useFarbthema, colors, radius, sizes, spacing, themenStyles, typography 
 import { useDaten } from '../contexts/DatenContext';
 import { useSupabase } from '../contexts/SupabaseContext';
 import { AuthContext } from '../contexts/AuthContext';
-import { useAktionen } from '../lib/useAktionen';
+import { GESICHERT, useAktionen } from '../lib/useAktionen';
 import * as Aktion from '../lib/aktionen';
 import { Story } from '../types';
 
@@ -45,6 +44,8 @@ export const StoryAnsichtenSheet = ({ story, onClose, onOpenProfile }: Ansichten
   const nutzerId = user?.id ?? '';
   const [seher, setSeher] = useState<Aktion.StorySeher[]>([]);
   const [laedt, setLaedt] = useState(true);
+  const [fehler, setFehler] = useState(false);
+  const herzen = seher.filter((s) => s.gefaellt).length;
 
   useEffect(() => {
     let gilt = true;
@@ -57,7 +58,9 @@ export const StoryAnsichtenSheet = ({ story, onClose, onOpenProfile }: Ansichten
         setLaedt(false);
       })
       .catch(() => {
-        if (gilt) setLaedt(false);
+        if (!gilt) return;
+        setFehler(true);
+        setLaedt(false);
       });
     return () => {
       gilt = false;
@@ -67,12 +70,14 @@ export const StoryAnsichtenSheet = ({ story, onClose, onOpenProfile }: Ansichten
   return (
     <SheetRahmen
       visible
-      title={laedt ? 'Ansichten' : `${seher.length} ${seher.length === 1 ? 'Ansicht' : 'Ansichten'}`}
+      title={laedt || fehler ? 'Ansichten' : `${seher.length} ${seher.length === 1 ? 'Ansicht' : 'Ansichten'}${herzen ? ` · ${herzen} Gefällt mir` : ''}`}
       onClose={onClose}
       hoch={seher.length > 5}
     >
       {laedt ? (
         <Text style={styles.hinweis}>Wird geladen …</Text>
+      ) : fehler ? (
+        <Text style={styles.hinweis}>Die Liste ließ sich nicht laden. Bitte versuch es noch einmal.</Text>
       ) : seher.length === 0 ? (
         <Text style={styles.hinweis}>Noch hat niemand deine Story gesehen.</Text>
       ) : (
@@ -94,6 +99,10 @@ export const StoryAnsichtenSheet = ({ story, onClose, onOpenProfile }: Ansichten
                 <Avatar id={v.id} name={name} size={sizes.avatarSm} />
                 <Text style={styles.label}>{name}</Text>
                 <Text style={styles.neben}>{person?.handle || v.handle}</Text>
+                {/* Kasten 2.12: wer geliked hat, trägt ein Herz. */}
+                {v.gefaellt ? (
+                  <Ionicons name="heart" size={18} color={colors.danger} accessibilityLabel="Gefällt deine Story" testID="ansicht-herz" />
+                ) : null}
               </Druck>
             );
           })}
@@ -116,7 +125,8 @@ interface OptionenProps {
 export const StoryOptionenSheet = ({ story, eigene, onClose, onDelete, onNotice }: OptionenProps) => {
   useFarbthema();
   const { users: alleNutzer } = useDaten();
-  const { stummSchalten } = useProfil();
+  const { stummSchalten, istStumm } = useProfil();
+  const stumm = istStumm(story.userId);
   const { supabase } = useSupabase();
   const { user } = useContext(AuthContext);
   const nutzerId = user?.id ?? '';
@@ -180,11 +190,14 @@ export const StoryOptionenSheet = ({ story, eigene, onClose, onDelete, onNotice 
         { key: 'loeschen', label: 'Story löschen', icon: 'trash-outline', gefahr: true },
       ]
     : [
-        { key: 'link', label: 'Link kopieren', icon: 'link-outline' },
         ...(darfSichern
           ? [{ key: 'sichern', label: 'Auf dem Gerät sichern', icon: 'bookmark-outline' as IconName }]
           : []),
-        { key: 'stumm', label: `${person?.name ?? 'Diese Person'} stummschalten`, icon: 'volume-mute-outline' as IconName },
+        {
+          key: 'stumm',
+          label: stumm ? 'Stummschaltung aufheben' : `${person?.name ?? story.name} stummschalten`,
+          icon: (stumm ? 'volume-high-outline' : 'volume-mute-outline') as IconName,
+        },
         { key: 'melden', label: 'Story melden', icon: 'shield-outline' as IconName, gefahr: true },
       ];
 
@@ -201,20 +214,16 @@ export const StoryOptionenSheet = ({ story, eigene, onClose, onDelete, onNotice 
         return onClose();
       }
       onClose();
-      medienSichern(story.mediaUri, `all-media-story-${story.id}.jpg`).then((ok) => {
-        if (ok) onNotice('Story gesichert');
+      medienSichern(story.mediaUri, `all-media-story-${story.id}.${story.mediaType === 'video' ? 'mp4' : 'jpg'}`).then((ok) => {
+        if (ok) onNotice(GESICHERT);
       });
       return;
     }
     if (key === 'sichtbar') return setSichtOffen(true);
     if (key === 'highlight') return setHighlightSchritt(true);
-    if (key === 'link') {
-      onNotice(TeilenLinks.storyLink(story.id) || TeilenLinks.TEXTE.storyFehlt);
-      return onClose();
-    }
     if (key === 'stumm') {
       const jetzt = stummSchalten(story.userId);
-      onNotice(jetzt ? `${person?.name} stummgeschaltet` : 'Stummschaltung aufgehoben');
+      onNotice(jetzt ? `${person?.name ?? story.name} stummgeschaltet` : 'Stummschaltung aufgehoben');
       return onClose();
     }
     setMelden(true);

@@ -3989,7 +3989,8 @@ function mitteilungText(m, namen, communityNamen, kanalCommunity = new Map()) {
   const name = namen.get(m.userId) || 'Jemand';
   const community = communityNamen.get(m.ziel?.id) || 'einer Community';
   return {
-    like: `${name} gefällt dein ${GEGENSTAND[m.ziel?.art] || 'Beitrag'}.`,
+    // Kasten 2.7: ohne Messenger-Kontakt kommt das Story-Like hier an.
+    like: m.ziel?.art === 'story' ? `${name} gefällt deine Story.` : `${name} gefällt dein ${GEGENSTAND[m.ziel?.art] || 'Beitrag'}.`,
     follow: `${name} folgt dir jetzt.`,
     profil_beitrag: `${name} hat ${m.ziel?.art === 'post' ? 'einen neuen Beitrag' : 'ein neues Video'} veröffentlicht.`,
     // Nachtrag 4.3d (Schema 92): Ziel 'comment' = Antwort auf einen Kommentar.
