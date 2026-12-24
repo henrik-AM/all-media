@@ -91,10 +91,10 @@ begin
                      where (b.user_id = p_eigner and b.blocked_user_id = p_betrachter)
                         or (b.user_id = p_betrachter and b.blocked_user_id = p_eigner))
     and public.sichtbar_fuer(p_eigner, 'standort', p_betrachter)
-    -- F1: Eltern-Konten sehen die Einstellung, nicht den Ort des Kindes.
-    and not (intern.standort_unter_18(p_eigner)
-             and exists (select 1 from public.konto_alter a
-                          where a.user_id = p_eigner and a.eltern_id = p_betrachter));
+    -- F1: Eltern-Konten sehen die Einstellung, nicht den Ort des Kindes. Gilt,
+    -- solange die Verknüpfung besteht, auch über den 18. Geburtstag hinaus.
+    and not exists (select 1 from public.konto_alter a
+                     where a.user_id = p_eigner and a.eltern_id = p_betrachter);
 end;
 $$;
 
@@ -102,8 +102,13 @@ revoke execute on function intern.standort_unter_18(uuid),
   intern.karte_standort_ende(uuid, timestamptz, timestamptz),
   intern.karte_standort_erlaubt(uuid, uuid) from public, anon, authenticated;
 
+/**
+ * p_konto nennt das Konto, für das der Client fragt: Beim Kontowechsel trägt er
+ * schon die neue Sitzung, während die Oberfläche noch das alte Konto zeigt.
+ * Stimmt es nicht, gibt es nichts.
+ */
 /** Mein eigener Stand, einschließlich dessen, was andere sehen könnten. */
-create or replace function public.karte_standort_stand()
+create or replace function public.karte_standort_stand(p_konto uuid)
 returns jsonb language plpgsql stable security definer set search_path = '' as $$
 declare
   ich  uuid := auth.uid();
@@ -111,7 +116,7 @@ declare
   ende timestamptz;
   da   boolean;
 begin
-  if ich is null or not public.konto_freigegeben() then
+  if ich is null or ich is distinct from p_konto or not public.konto_freigegeben() then
     raise exception 'Nicht angemeldet' using errcode = '42501';
   end if;
   select * into z from intern.karten_standorte s where s.user_id = ich;
@@ -128,13 +133,19 @@ begin
 end;
 $$;
 
-/** Freigabe beginnen oder ändern. Der bisherige Ort verfällt dabei immer. */
-create or replace function public.karte_standort_start(p_genau boolean, p_minuten integer)
+/**
+ * Freigabe beginnen oder ändern. Der bisherige Ort verfällt dabei immer.
+ * p_vorher ist die Freigabe, die der Client zuletzt sah (null: keine). Gilt sie
+ * nicht mehr, wurde inzwischen beendet oder woanders begonnen: ein verspäteter
+ * Aufruf schaltet dann nichts wieder ein.
+ */
+create or replace function public.karte_standort_start(p_konto uuid, p_vorher uuid, p_genau boolean, p_minuten integer)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
   ich uuid := auth.uid();
+  da  uuid;
 begin
-  if ich is null or not public.konto_freigegeben() then
+  if ich is null or ich is distinct from p_konto or not public.konto_freigegeben() then
     raise exception 'Nicht angemeldet' using errcode = '42501';
   end if;
   if p_genau is null or p_minuten not in (60, 480, 1440) then
@@ -143,12 +154,18 @@ begin
   if p_minuten is null and intern.standort_unter_18(ich) then
     raise exception 'Unter 18 geht das Teilen höchstens 24 Stunden am Stück.' using errcode = '42501';
   end if;
+  delete from intern.karten_standorte s
+   where s.user_id = ich and intern.karte_standort_ende(ich, s.beginn, s.bis) <= now();
+  select s.id into da from intern.karten_standorte s where s.user_id = ich for update;
+  if da is distinct from p_vorher then
+    raise exception 'Deine Freigabe hat sich inzwischen geändert. Bitte noch einmal.' using errcode = '55000';
+  end if;
   insert into intern.karten_standorte as s (user_id, genau, bis)
   values (ich, p_genau, now() + make_interval(mins => p_minuten))
   on conflict (user_id) do update
     set id = gen_random_uuid(), genau = excluded.genau, beginn = now(), bis = excluded.bis,
         lat = null, lng = null, geaendert = null;
-  return public.karte_standort_stand();
+  return public.karte_standort_stand(ich);
 end;
 $$;
 
@@ -190,41 +207,48 @@ begin
 end;
 $$;
 
-/** Beenden löscht die Zeile samt Ort. Geht immer, auch bei ruhendem Konto. */
-create or replace function public.karte_standort_beenden()
+/** Genau diese Freigabe beenden: löscht die Zeile samt Ort. Geht immer, auch bei ruhendem Konto. */
+create or replace function public.karte_standort_beenden(p_id uuid)
 returns boolean language plpgsql security definer set search_path = '' as $$
 begin
-  delete from intern.karten_standorte s where s.user_id = auth.uid();
+  delete from intern.karten_standorte s where s.user_id = auth.uid() and s.id = p_id;
   return found;
 end;
 $$;
 
-/** Die Orte meiner Kontakte, soweit ich sie sehen darf. */
-create or replace function public.karte_standorte_lesen()
-returns table (user_id uuid, lat double precision, lng double precision, genau boolean, vor_sekunden integer)
+/**
+ * Die Orte meiner Kontakte, soweit ich sie sehen darf. rest_sekunden steht nur
+ * da, wenn die Freigabe in den nächsten zwei Minuten endet: dann blendet der
+ * Client sie selbst pünktlich aus. Sonst geht das Ende niemanden etwas an.
+ */
+create or replace function public.karte_standorte_lesen(p_konto uuid)
+returns table (user_id uuid, lat double precision, lng double precision, genau boolean, vor_sekunden integer, rest_sekunden integer)
 language plpgsql stable security definer set search_path = '' as $$
 #variable_conflict use_column
 declare
   ich uuid := auth.uid();
 begin
-  if ich is null or not public.konto_freigegeben() then return; end if;
+  if ich is null or ich is distinct from p_konto or not public.konto_freigegeben() then return; end if;
   return query
-    select s.user_id, s.lat, s.lng, s.genau, floor(extract(epoch from now() - s.geaendert))::integer
+    select s.user_id, s.lat, s.lng, s.genau, floor(extract(epoch from now() - s.geaendert))::integer,
+           case when e.ende < now() + interval '2 minutes'
+                then floor(extract(epoch from e.ende - now()))::integer end
       from intern.karten_standorte s
+      cross join lateral (select least(intern.karte_standort_ende(s.user_id, s.beginn, s.bis),
+                                       s.geaendert + interval '24 hours') as ende) e
       join public.contacts k on k.user_id = ich and k.contact_id = s.user_id
-     where s.geaendert > now() - interval '24 hours'
-       and intern.karte_standort_ende(s.user_id, s.beginn, s.bis) > now()
+     where s.lat is not null and e.ende > now()
        and intern.karte_standort_erlaubt(s.user_id, ich)
      order by s.geaendert desc;
 end;
 $$;
 
-revoke execute on function public.karte_standort_stand(), public.karte_standort_start(boolean, integer),
+revoke execute on function public.karte_standort_stand(uuid), public.karte_standort_start(uuid, uuid, boolean, integer),
   public.karte_standort_schreiben(uuid, double precision, double precision),
-  public.karte_standort_beenden(), public.karte_standorte_lesen() from public, anon;
-grant execute on function public.karte_standort_stand(), public.karte_standort_start(boolean, integer),
+  public.karte_standort_beenden(uuid), public.karte_standorte_lesen(uuid) from public, anon;
+grant execute on function public.karte_standort_stand(uuid), public.karte_standort_start(uuid, uuid, boolean, integer),
   public.karte_standort_schreiben(uuid, double precision, double precision),
-  public.karte_standort_beenden(), public.karte_standorte_lesen() to authenticated;
+  public.karte_standort_beenden(uuid), public.karte_standorte_lesen(uuid) to authenticated;
 
 /** Abgelaufenes löschen, nicht nur verstecken. */
 create or replace function intern.karten_standorte_bereinigen()
@@ -246,7 +270,8 @@ select cron.schedule('all-media-karten-standorte-bereinigen', '* * * * *',
 -- ---------------------------------------------------------------- 3: Eltern und Auskunft
 
 -- Fassung aus Schema 106 plus 'standort': die Einstellung des Kindes, nie der
--- Ort und nicht, wer auf den Listen steht. Nur solange das Kind unter 18 ist.
+-- Ort und nicht, wer auf den Listen steht. Nur solange die Elternkontrolle
+-- besteht (bildschirmzeit_eltern_von): danach zeigt die App das Menü nicht mehr.
 create or replace function public.meine_kinder()
 returns jsonb
 language sql stable
@@ -265,7 +290,7 @@ as $$
                           and k.status = 'frei'
                           and (k.geburtsdatum is null
                                or public.alter_in_jahren(k.geburtsdatum) < k.mindestalter),
-           'standort', case when intern.standort_unter_18(k.user_id) then coalesce(
+           'standort', case when public.bildschirmzeit_eltern_von(k.user_id) = auth.uid() then coalesce(
              (select jsonb_build_object('aktiv', true, 'genau', s.genau,
                        'bis', intern.karte_standort_ende(s.user_id, s.beginn, s.bis))
                 from intern.karten_standorte s
@@ -330,7 +355,7 @@ delete from public.friend_pins;
 -- ---------------------------------------------------------------- 5: Datenschutz Fassung 7
 
 insert into public.rechtstext_fassungen (dokument, version, pruefsumme, art, gilt_ab) values
-  ('datenschutz', 7, 'ecdb57e04af9a273', 'kenntnis', '2026-12-24')
+  ('datenschutz', 7, 'c7b925ea90dcdb20', 'kenntnis', '2026-12-24')
 on conflict (dokument, version) do nothing;
 
 insert into public.einwilligungen (user_id, dokument, version, pruefsumme, art, durch, quelle)
@@ -349,7 +374,7 @@ select e.user_id, f.dokument, f.version, f.pruefsumme, f.art, e.user_id, 'altbes
 do $$
 begin
   if has_table_privilege('authenticated', 'intern.karten_standorte', 'select, insert, update, delete')
-     or has_function_privilege('anon', 'public.karte_standorte_lesen()', 'execute')
+     or has_function_privilege('anon', 'public.karte_standorte_lesen(uuid)', 'execute')
      or has_table_privilege('authenticated', 'public.friend_pins', 'insert') then
     raise exception 'Schema 186: Rechte zu weit';
   end if;

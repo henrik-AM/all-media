@@ -73,8 +73,8 @@ export const StandortTeilenSheet = ({ werSiehtEs, onSichtbarkeit, onGestartet, o
           </Druck>
         </Karte>
         <Hinweis>
-          Dein Ort wird nur aktualisiert, solange All Media auf diesem Gerät geöffnet ist. Gespeichert ist immer nur der letzte Ort, spätestens nach 24 Stunden ist er gelöscht.
-          {stand?.unter_18 ? ' Unter 18 geht das Teilen höchstens 24 Stunden am Stück. Ist ein Elternteil mit deinem Konto verknüpft, sieht es diese Einstellung, aber nicht deinen Ort.' : ''}
+          Dein Ort wird nur aktualisiert, solange All Media auf diesem Gerät geöffnet ist. Gespeichert ist immer nur der letzte Ort, nach spätestens 24 Stunden sieht ihn niemand mehr.
+          {stand?.unter_18 ? ' Unter 18 geht das Teilen höchstens 24 Stunden am Stück. Legt ein Elternteil deine Bildschirmzeit fest, sieht es diese Einstellung, aber nicht deinen Ort.' : ''}
         </Hinweis>
       </ScrollView>
     </SheetRahmen>

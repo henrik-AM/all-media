@@ -36,11 +36,12 @@ const als = (konto) => `reset role;
   select set_config('request.jwt.claims', json_build_object('sub', '${konto}', 'role', 'authenticated')::text, true);
   set local role authenticated;`;
 const chef = `reset role; select set_config('request.jwt.claim.sub', '', true); select set_config('request.jwt.claims', '', true);`;
-const n = `(select count(*) from public.karte_standorte_lesen() where user_id = '${a}')`;
+const n = `(select count(*) from public.karte_standorte_lesen('${b}') where user_id = '${a}')`;
 const sieht = (wann) => als(b) + pruefe(`Kontakt sieht den Ort (${wann})`, `${n} = 1`);
 const siehtNicht = (wann) => als(b) + pruefe(`Kein Ort: ${wann}`, `${n} = 0`);
 const id = "current_setting('probe.id')::uuid";
-const start = (genau, minuten) => `${als(a)} select set_config('probe.id', public.karte_standort_start(${genau}, ${minuten}) ->> 'id', true);`;
+const vorher = `(public.karte_standort_stand('${a}') ->> 'id')::uuid`;
+const start = (genau, minuten) => `${als(a)} select set_config('probe.id', public.karte_standort_start('${a}', ${vorher}, ${genau}, ${minuten}) ->> 'id', true);`;
 const schreibe = (la, ln) => `public.karte_standort_schreiben(${id}, ${la}, ${ln})`;
 const alter = (s, wert) => `${chef} update intern.karten_standorte set ${s} = ${wert} where user_id = '${a}';`;
 
@@ -57,7 +58,7 @@ delete from public.visibility_settings where user_id = '${a}' and bereich = 'sta
 delete from public.visibility_exceptions where user_id = '${a}' and bereich = 'standort';
 insert into public.contacts (user_id, contact_id, status) values ('${a}', '${b}', 'friend'), ('${b}', '${a}', 'friend')
   on conflict (user_id, contact_id) do update set status = 'friend';
-update public.konto_alter set geburtsdatum = '1990-01-01', eltern_id = null, status = 'frei' where user_id = '${a}';
+update public.konto_alter set geburtsdatum = '1990-01-01', eltern_id = null, mindestalter = 16, status = 'frei' where user_id = '${a}';
 delete from intern.karten_standorte where user_id in ('${a}', '${b}');
 
 ${pruefe('Keine Clientrechte an der Tabelle', "not has_table_privilege('authenticated', 'intern.karten_standorte', 'select,insert,update,delete')")}
@@ -69,7 +70,7 @@ ${pruefe('Nicht in Realtime', "not exists (select 1 from pg_publication_tables w
 ${pruefe('Bereinigung steht im Plan', "exists (select 1 from cron.job where jobname = 'all-media-karten-standorte-bereinigen')")}
 
 ${als(a)}
-${pruefe('Vorgabe aus', `not (public.karte_standort_stand() ->> 'aktiv')::boolean`)}
+${pruefe('Vorgabe aus', `not (public.karte_standort_stand('${a}') ->> 'aktiv')::boolean`)}
 ${pruefe('friend_pins bleibt für alte App-Stände lesbar', '(select count(*) from public.friend_pins) = 0')}
 ${lehntAb('friend_pins nicht mehr beschreibbar', `insert into public.friend_pins (user_id, x, y) values ('${a}', 1, 1)`, '42501')}
 ${siehtNicht('ohne Freigabe')}
@@ -78,10 +79,10 @@ ${siehtNicht('Freigabe ohne Ort')}
 ${als(a)}
 ${pruefe('Erster Ort', `${schreibe(50.123456, 8.654321)} = 'geschrieben'`)}
 ${sieht('genau')}
-${pruefe('Genau auf vier Stellen', `(select lat = 50.1235 and lng = 8.6543 and genau and vor_sekunden >= 0 from public.karte_standorte_lesen() where user_id = '${a}')`)}
+${pruefe('Genau auf vier Stellen', `(select lat = 50.1235 and lng = 8.6543 and genau and vor_sekunden >= 0 from public.karte_standorte_lesen('${b}') where user_id = '${a}')`)}
 ${lehntAb('Betrachter liest die Tabelle nicht direkt', 'perform 1 from intern.karten_standorte', '42501')}
 ${pruefe('Betrachter schreibt nicht in fremde Freigabe', `${schreibe(1, 1)} = 'aus'`)}
-${pruefe('Betrachter beendet nur Eigenes', 'not public.karte_standort_beenden()')}
+${pruefe('Betrachter beendet nur Eigenes', `not public.karte_standort_beenden(${id})`)}
 ${sieht('nach fremdem Beenden')}
 ${als(a)}
 ${lehntAb('Unmöglicher Ort', `perform ${schreibe(91, 8)}`, '22023')}
@@ -92,7 +93,7 @@ ${pruefe('Kaum bewegt: nichts geschrieben', `${schreibe(50.1236, 8.6543)} = 'unv
 ${pruefe('Merklich bewegt: geschrieben', `${schreibe(50.1335, 8.6543)} = 'geschrieben'`)}
 ${alter('geaendert', "now() - interval '5 minutes'")} ${als(a)}
 ${pruefe('Nach fünf Minuten auch ohne Bewegung', `${schreibe(50.1335, 8.6543)} = 'geschrieben'`)}
-${pruefe('Kein Verlauf: eine Zeile', `public.karte_standort_stand() ->> 'lat' = '50.1335'`)}
+${pruefe('Kein Verlauf: eine Zeile', `public.karte_standort_stand('${a}') ->> 'lat' = '50.1335'`)}
 
 ${chef} insert into public.visibility_settings (user_id, bereich, stufe) values ('${a}', 'standort', 'niemand')
   on conflict (user_id, bereich) do update set stufe = excluded.stufe;
@@ -137,7 +138,7 @@ ${alter('bis', "now() - interval '1 second'")}
 ${siehtNicht('Dauer abgelaufen')}
 ${als(a)}
 ${pruefe('Abgelaufen: Schreiben sagt aus', `${schreibe(50.4, 8.7)} = 'aus'`)}
-${pruefe('Abgelaufen: Stand aus', `not (public.karte_standort_stand() ->> 'aktiv')::boolean`)}
+${pruefe('Abgelaufen: Stand aus', `not (public.karte_standort_stand('${a}') ->> 'aktiv')::boolean`)}
 ${chef} select intern.karten_standorte_bereinigen();
 ${pruefe('Abgelaufene Freigabe gelöscht', `not exists (select 1 from intern.karten_standorte where user_id = '${a}')`)}
 
@@ -149,29 +150,42 @@ ${chef} ${pruefe('Ungefähr gerundet gespeichert', `(select lat = 50.1 and lng =
 ${als(a)}
 ${pruefe('Auskunft kennt den Ort', `public.meine_daten() -> 'standort_auf_der_karte' ->> 'lat' = '50.1'`)}
 ${pruefe('Auskunft ohne Prozentwerte', `not (public.meine_daten() ? 'angeheftete_freunde')`)}
-${pruefe('Beenden', 'public.karte_standort_beenden()')}
-${pruefe('Verspätetes Schreiben legt nichts an', `${schreibe(50.5, 8.7)} = 'aus' and not (public.karte_standort_stand() ->> 'aktiv')::boolean`)}
+${lehntAb('Start mit veralteter Freigabe', `perform public.karte_standort_start('${a}', gen_random_uuid(), true, 60)`, '55000')}
+${lehntAb('Start ohne Kenntnis der laufenden', `perform public.karte_standort_start('${a}', null, true, 60)`, '55000')}
+${lehntAb('Start für ein anderes Konto', `perform public.karte_standort_start('${b}', null, true, 60)`, '42501')}
+${lehntAb('Stand für ein anderes Konto', `perform public.karte_standort_stand('${b}')`, '42501')}
+${pruefe('Beenden einer fremden Kennung ändert nichts', "not public.karte_standort_beenden(gen_random_uuid())")}
+${sieht('nach falscher Kennung')}
+${pruefe('Orte nur für das eigene Konto', `not exists (select 1 from public.karte_standorte_lesen('${a}'))`)}
+${pruefe('Ende nicht verraten', `(select rest_sekunden is null from public.karte_standorte_lesen('${b}') where user_id = '${a}')`)}
+${alter('bis', "now() + interval '40 seconds'")} ${als(b)}
+${pruefe('Kurz vor Schluss mit Restzeit', `(select rest_sekunden between 38 and 40 from public.karte_standorte_lesen('${b}') where user_id = '${a}')`)}
+${als(a)}
+${pruefe('Beenden', `public.karte_standort_beenden(${id})`)}
+${lehntAb('Verspätete Änderung schaltet nicht wieder ein', `perform public.karte_standort_start('${a}', ${id}, true, 60)`, '55000')}
+${pruefe('Verspätetes Schreiben legt nichts an', `${schreibe(50.5, 8.7)} = 'aus' and not (public.karte_standort_stand('${a}') ->> 'aktiv')::boolean`)}
 ${siehtNicht('beendet')}
 
-${als(a)} ${lehntAb('Erfundene Dauer', 'perform public.karte_standort_start(false, 2000)', '22023')}
-${start(false, 'null')} ${pruefe('Ab 18 unbefristet', `public.karte_standort_stand() ->> 'bis' is null and ${schreibe(50.1, 8.7)} = 'geschrieben'`)}
+${als(a)} ${lehntAb('Erfundene Dauer', `perform public.karte_standort_start('${a}', null, false, 2000)`, '22023')}
+${start(false, 'null')} ${pruefe('Ab 18 unbefristet', `public.karte_standort_stand('${a}') ->> 'bis' is null and ${schreibe(50.1, 8.7)} = 'geschrieben'`)}
 ${sieht('ab 18 unbefristet')}
 ${alter('beginn', "now() - interval '23 hours'")} update public.konto_alter set geburtsdatum = current_date - interval '17 years' where user_id = '${a}';
 ${sieht('nachträglich unter 18, noch keine 24 Stunden')}
 ${alter('beginn', "now() - interval '24 hours 1 second'")}
 ${siehtNicht('nachträglich unter 18, 24 Stunden vorbei')}
-${als(a)} ${lehntAb('Unter 18 nicht unbefristet', 'perform public.karte_standort_start(false, null)', '42501')}
-${start(false, 1440)} ${pruefe('Unter 18 mit 24 Stunden', `(public.karte_standort_stand() ->> 'unter_18')::boolean and ${schreibe(50.1, 8.7)} = 'geschrieben'`)}
+${als(a)} ${lehntAb('Unter 18 nicht unbefristet', `perform public.karte_standort_start('${a}', null, false, null)`, '42501')}
+${start(false, 1440)} ${pruefe('Unter 18 mit 24 Stunden', `(public.karte_standort_stand('${a}') ->> 'unter_18')::boolean and ${schreibe(50.1, 8.7)} = 'geschrieben'`)}
 ${sieht('unter 18, Kontakt')}
-${chef} update public.konto_alter set eltern_id = '${b}' where user_id = '${a}';
+${chef} update public.konto_alter set eltern_id = '${b}', geburtsdatum = current_date - interval '14 years' where user_id = '${a}';
 ${siehtNicht('Elternteil, obwohl Kontakt')}
 ${pruefe('Elternteil sieht die Einstellung', `(select (k -> 'standort' ->> 'aktiv')::boolean and not (k -> 'standort' ->> 'genau')::boolean and k -> 'standort' ->> 'stufe' = 'alle' and k -> 'standort' ->> 'bis' is not null from jsonb_array_elements(public.meine_kinder()) k where k ->> 'id' = '${a}')`)}
 ${pruefe('Elternteil bekommt keinen Ort', `public.meine_kinder()::text !~ '"(lat|lng)"'`)}
 ${chef} update public.konto_alter set geburtsdatum = '1990-01-01' where user_id = '${a}';
-${als(b)} ${pruefe('Ab 18 sehen Eltern die Einstellung nicht mehr', `(select k -> 'standort' = 'null'::jsonb from jsonb_array_elements(public.meine_kinder()) k where k ->> 'id' = '${a}')`)}
+${siehtNicht('Elternteil auch nach dem 18. Geburtstag')}
+${pruefe('Ab 18 sehen Eltern die Einstellung nicht mehr', `(select k -> 'standort' = 'null'::jsonb from jsonb_array_elements(public.meine_kinder()) k where k ->> 'id' = '${a}')`)}
 ${chef} update public.konto_alter set eltern_id = null, geburtsdatum = null where user_id = '${a}';
 update public.profiles set geburtsdatum = null where id = '${a}';
-${als(a)} ${lehntAb('Ohne Geburtsdatum nicht unbefristet', 'perform public.karte_standort_start(false, null)', '42501')}
+${als(a)} ${lehntAb('Ohne Geburtsdatum nicht unbefristet', `perform public.karte_standort_start('${a}', null, false, null)`, '42501')}
 ${chef} ${pruefe('Fremdschlüssel löscht mit dem Konto', `(select confdeltype = 'c' from pg_constraint where conrelid = 'intern.karten_standorte'::regclass and contype = 'f')`)}
 do $$ begin raise exception '${marker}'; end $$;`;
   const ergebnis = await frage(sql, { erwarteterFehler: new RegExp(marker) });

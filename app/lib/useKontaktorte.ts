@@ -26,7 +26,7 @@ export function useKontaktorte(konto: string) {
     const nr = ++nummer.current;
     const um = Date.now();
     try {
-      const orte = await kontaktorteLaden(supabase);
+      const orte = await kontaktorteLaden(supabase, konto);
       if (nr !== nummer.current) return;
       setGeladen({ konto, um, orte: orte ?? [] });
       setFehler(false);
@@ -43,9 +43,18 @@ export function useKontaktorte(konto: string) {
     return () => { nummer.current++; clearInterval(takt); abo.remove(); };
   }, [laden]);
 
+  // Endet eine Freigabe gleich, verschwindet die Nadel pünktlich, auch ohne Netz.
+  useEffect(() => {
+    const enden = (geladen?.orte ?? []).flatMap((o) => (o.rest_sekunden == null ? [] : [geladen!.um + o.rest_sekunden * 1000]))
+      .filter((um) => um > Date.now());
+    if (!enden.length) return;
+    const uhr = setTimeout(() => setJetzt(Date.now()), Math.min(...enden) - Date.now() + 50);
+    return () => clearTimeout(uhr);
+  }, [geladen, jetzt]);
+
   const gilt = geladen && geladen.konto === konto && jetzt - geladen.um < UNBESTAETIGT_MS ? geladen : null;
   const orte: OrtJetzt[] = (gilt?.orte ?? [])
     .map((o) => ({ ...o, alter: o.vor_sekunden + Math.max(0, jetzt - gilt!.um) / 1000 }))
-    .filter((o) => o.alter < KartenStandort.HOECHSTALTER);
+    .filter((o) => o.alter < KartenStandort.HOECHSTALTER && (o.rest_sekunden == null || jetzt < gilt!.um + o.rest_sekunden * 1000));
   return { orte, geladen: !!gilt, fehler, jetzt };
 }

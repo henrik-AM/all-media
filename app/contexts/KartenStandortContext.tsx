@@ -52,7 +52,9 @@ export const KartenStandortProvider = ({ children }: { children: React.ReactNode
   /** Zählt jede Änderung der Freigabe und jeden Kontowechsel: späte Antworten gelten dann nicht mehr. */
   const lauf = useRef(0);
   const ortRef = useRef<Wert['ort']>(null);
-  const misst = useRef<number | null>(null);
+  const misst = useRef<string | null>(null);
+  /** Zählt jedes Verlassen des Vordergrunds: eine Messung von davor zählt danach nicht mehr. */
+  const pause = useRef(0);
 
   const ortSetzen = useCallback((neu: Wert['ort']) => { ortRef.current = neu; setOrt(neu); }, []);
   const uebernehmen = useCallback((s: K.EigenerStand) => {
@@ -67,7 +69,7 @@ export const KartenStandortProvider = ({ children }: { children: React.ReactNode
     if (!supabase || !konto) return;
     const nr = lauf.current;
     try {
-      const s = await K.standLaden(supabase);
+      const s = await K.standLaden(supabase, konto);
       if (nr === lauf.current) uebernehmen(s);
     } catch {
       if (nr === lauf.current) setFehlt(true);
@@ -93,9 +95,11 @@ export const KartenStandortProvider = ({ children }: { children: React.ReactNode
   const runde = useCallback(async () => {
     if (!supabase || !konto || !id || AppState.currentState !== 'active') return;
     const nr = lauf.current;
-    if (misst.current === nr) return;
-    misst.current = nr;
-    const gilt = () => nr === lauf.current && AppState.currentState === 'active';
+    const p = pause.current;
+    const marke = `${nr}:${p}`;
+    if (misst.current === marke) return;
+    misst.current = marke;
+    const gilt = () => nr === lauf.current && p === pause.current && AppState.currentState === 'active';
     try {
       if ((await K.geraetLesen(konto)) !== id) { if (gilt()) setOrtung('anderes_geraet'); return; }
       const erlaubt = await K.darfOrten(false).catch(() => false);
@@ -114,7 +118,7 @@ export const KartenStandortProvider = ({ children }: { children: React.ReactNode
     } catch {
       if (gilt()) setOrtung('netz');
     } finally {
-      if (misst.current === nr) misst.current = null;
+      if (misst.current === marke) misst.current = null;
     }
   }, [supabase, konto, id, genau, neuLaden, ortSetzen]);
 
@@ -124,7 +128,7 @@ export const KartenStandortProvider = ({ children }: { children: React.ReactNode
     void runde();
     const takt = setInterval(() => void runde(), TAKT_MS);
     const abo = AppState.addEventListener('change', (zustand) => {
-      if (zustand !== 'active') return;
+      if (zustand !== 'active') { pause.current++; return; }
       // Inzwischen kann sie abgelaufen oder woanders beendet sein.
       void neuLaden().then(runde);
     });
@@ -147,24 +151,28 @@ export const KartenStandortProvider = ({ children }: { children: React.ReactNode
         return 'All Media darf deinen Standort nicht verwenden. Erlaube es in den Einstellungen deines Geräts oder Browsers.';
       }
       if (nr !== lauf.current) return null;
-      const s = await K.freigabeStarten(supabase, wieGenau, minuten);
+      const s = await K.freigabeStarten(supabase, konto, id, wieGenau, minuten);
       if (s.id) await K.geraetMerken(konto, s.id);
       if (nr === lauf.current) uebernehmen(s);
       return null;
     } catch (e) {
       const code = (e as { code?: string })?.code;
       void neuLaden();
-      return code === '42501' || code === '22023'
+      return code === '42501' || code === '22023' || code === '55000'
         ? (e as Error).message
         : 'Das Teilen ließ sich nicht starten. Prüfe deine Verbindung und versuche es noch einmal.';
     }
-  }, [supabase, konto, uebernehmen, neuLaden]);
+  }, [supabase, konto, id, uebernehmen, neuLaden]);
 
   const beenden = useCallback(async () => {
     if (!supabase || !konto) return false;
     const nr = ++lauf.current;
     try {
-      await K.freigabeBeenden(supabase);
+      // Hat ein anderes Gerät inzwischen neu begonnen, ist trotzdem „aus“ gemeint.
+      if (!id || !(await K.freigabeBeenden(supabase, id))) {
+        const jetzt = await K.standLaden(supabase, konto);
+        if (jetzt.aktiv && jetzt.id) await K.freigabeBeenden(supabase, jetzt.id);
+      }
       void K.geraetVergessen(konto).catch(() => undefined);
       if (nr === lauf.current) uebernehmen({ aktiv: false, unter_18: !!stand?.unter_18 });
       return true;
@@ -172,7 +180,7 @@ export const KartenStandortProvider = ({ children }: { children: React.ReactNode
       void neuLaden();
       return false;
     }
-  }, [supabase, konto, stand, uebernehmen, neuLaden]);
+  }, [supabase, konto, id, stand, uebernehmen, neuLaden]);
 
   const wert = useMemo(() => ({ stand, fehlt, ortung, ort, neuLaden, starten, beenden }), [stand, fehlt, ortung, ort, neuLaden, starten, beenden]);
   return <Kontext.Provider value={wert}>{children}</Kontext.Provider>;
