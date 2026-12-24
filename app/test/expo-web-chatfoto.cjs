@@ -128,7 +128,7 @@ const GRUPPEN = {
       const vorKamera = (await sql(`select count(*)::int n from messages where chat_id='${ZWEI}'`))[0].n;
       await s.goto(`${BASIS}/?bereich=messenger&ansicht=camera`); await A.angemeldet(s);
       const [ka] = await Promise.all([s.waitForEvent('filechooser'), s.getByLabel('Aus der Galerie wählen').click()]); await ka.setFiles({ name: 'kamera.jpg', mimeType: 'image/jpeg', buffer: await jpeg(s, '#0000ff') });
-      await id(s, 'aktion-chat').click(); await id(s, 'teilen-person-' + DU).click(); await id(s, 'teilen-senden').click();
+      await id(s, 'medium-weiter').click(); await id(s, 'ziel-chat').click(); await id(s, 'teilen-person-' + DU).click(); await id(s, 'teilen-senden').click();
       const kam = await warteAuf(async () => (await sql(`select count(*)::int n from messages where chat_id='${ZWEI}'`))[0].n === vorKamera + 1 && letzte('messages', 'chat_id', ZWEI), 20000);
       pruefe('Kamera → Chat: verschlossene Datei gespeichert', !!kam && /\.amk\.jpg$/.test(kam.media_url || '') && Number(kam.krypto) === 2);
       await chatAuf(p, meinName); if (kam) pruefe('Kamera → Chat: Empfänger sieht das Foto', istBlau(await warteAuf(() => farbe(p, kam.id), 20000)));

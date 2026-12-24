@@ -66,8 +66,8 @@ const GRUPPEN = {
   async kamera(g) {
     const [ctx, s] = await start(g, 'messenger', 'camera');
     const [wahl] = await Promise.all([s.waitForEvent('filechooser'), s.getByLabel('Aus der Galerie wählen').click()]); await wahl.setFiles({ name: 'paket-e.png', mimeType: 'image/png', buffer: A.BILD });
-    await id(s, 'aktion-chat').waitFor(); pruefe('Nach der Galerie steht die Frage nach dem Ziel', await sichtbar(id(s, 'aktion-insight')) && await sichtbar(id(s, 'aktion-story')));
-    await id(s, 'aktion-chat').click(); pruefe('Chatziel zeigt die Kontakte', await warteAuf(() => sichtbar(text(s, ANNA)))); // Nicht abschicken: siehe OFFEN bei „anhang".
+    await id(s, 'medium-weiter').click(); await id(s, 'ziel-chat').waitFor(); pruefe('Nach „Weiter“ steht die Frage nach dem Ziel', await sichtbar(id(s, 'ziel-insight')) && await sichtbar(id(s, 'ziel-story')));
+    await id(s, 'ziel-chat').click(); pruefe('Chatziel zeigt die Kontakte', await warteAuf(() => sichtbar(text(s, ANNA)))); // Nicht abschicken: siehe OFFEN bei „anhang".
     return ctx;
   },
   async sammlung(g) {
