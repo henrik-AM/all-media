@@ -779,7 +779,7 @@ export const CameraScreen = ({
           </View>
         )}
 
-        <View style={quer ? styles.knoepfeQuer : styles.knoepfe}>
+        <View style={quer ? [styles.knoepfeQuer, { top: platzOben + (embedded ? 0 : spacing.sm) + 48 }] : styles.knoepfe}>
           <Druck style={styles.seite} onPress={() => void ausGalerie()} disabled={gesperrt} accessibilityLabel="Aus der Galerie wählen" testID="kamera-galerie">
             <Ionicons name="image-outline" size={22} color={colors.white} style={dreh} />
           </Druck>
@@ -854,7 +854,7 @@ const styles = themenStyles((colors) => ({
   modusTextAn: { color: '#0B0B0C' },
 
   knoepfe: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around' },
-  knoepfeQuer: { position: 'absolute', right: spacing.lg, top: 60, bottom: spacing.lg, width: 72, alignItems: 'center', justifyContent: 'space-evenly' },
+  knoepfeQuer: { position: 'absolute', right: spacing.lg, bottom: spacing.lg, width: 72, alignItems: 'center', justifyContent: 'space-evenly' },
   seite: { width: 46, height: 46, borderRadius: 23, backgroundColor: 'rgba(0,0,0,0.45)', alignItems: 'center', justifyContent: 'center' },
   ausloeser: { width: 70, height: 70, borderRadius: 35, borderWidth: 4, borderColor: '#FFFFFF', padding: 4 },
   ausloeserInnen: { flex: 1, borderRadius: 27, backgroundColor: '#FFFFFF' },

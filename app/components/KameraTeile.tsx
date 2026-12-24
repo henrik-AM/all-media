@@ -90,7 +90,7 @@ export const EinstellFeld = ({ zeilen, hoechstens, onZu }: { zeilen: Einstellung
         <View key={z.key} style={teile.zeile}>
           <Ionicons name={z.icon} size={18} color={WEISS} />
           <Text style={teile.zeileTitel}>{z.titel}</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={teile.wahlReihe}>
+          <ScrollView horizontal style={{ flex: 1 }} showsHorizontalScrollIndicator={false} contentContainerStyle={teile.wahlReihe}>
             {z.wahl.map((w) => (
               <Druck
                 key={w.key}
@@ -187,7 +187,7 @@ const teile = StyleSheet.create({
   feldKopf: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingBottom: spacing.xs },
   feldTitel: { ...typography.h3, color: WEISS },
   zeile: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, height: 44 },
-  zeileTitel: { ...typography.small, color: WEISS, width: 74 },
+  zeileTitel: { ...typography.small, color: WEISS, width: 74, flexShrink: 0 },
   wahlReihe: { gap: 6, alignItems: 'center' },
   wahl: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: radius.pill, backgroundColor: 'rgba(255,255,255,0.14)' },
   wahlAn: { backgroundColor: WEISS },

@@ -52,7 +52,7 @@ async function starten() {
     deno.on('exit', (code) => fail(new Error('Edge Function beendet: ' + code)));
     for (const strom of [deno.stdout, deno.stderr]) strom.on('data', (d) => { if (/Listening/.test(d)) { clearTimeout(uhr); ok(); } });
   });
-  browser = await chromium.launch({ args: ['--disable-background-networking'] });
+  browser = await chromium.launch({ args: ['--disable-background-networking', ...(process.env.CHROME_ARGS || '').split(' ').filter(Boolean)] });
 }
 const schliessen = () => Promise.all(browser.contexts().map((c) => c.close().catch(() => {})));
 /** Bild jeder offenen Seite, dazu Adresse und sichtbare testIDs. */
