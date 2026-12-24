@@ -259,6 +259,17 @@ export async function signiereMedien<T>(client: SupabaseClient | null, daten: T)
   return ersetze(daten, karte);
 }
 
+/**
+ * Eine schon unterschriebene Adresse erneuern, bevor eine Datei geöffnet wird:
+ * Bleibt eine Liste stundenlang offen, ist ihre Unterschrift abgelaufen. Solange
+ * sie gilt, kommt dieselbe Adresse aus dem Speicher zurück, ohne Anfrage.
+ */
+export async function frischeAdresse(client: SupabaseClient | null, adresse: string): Promise<string> {
+  const pfad = /^https?:/i.test(adresse) ? /\/(messages\/[A-Za-z0-9_-][A-Za-z0-9._-]*)(?:\?|$)/.exec(adresse)?.[1] : null;
+  if (!pfad) return adresse;
+  try { return (await signiereEine(client, pfad)) || adresse; } catch { return adresse; }
+}
+
 /** Eine einzelne Adresse unterschreiben — fuer frisch hochgeladene Dateien. */
 export async function signiereEine(
   client: SupabaseClient | null,

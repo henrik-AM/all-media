@@ -3,7 +3,7 @@
  * Abnahme Messenger-Feedback (Dezember 2026), Kasten 3: Öffnen, Finden, Suchen.
  * Zwei Konten, zwei Browser, lokale Supabase, Verlauf mit über 1000 Nachrichten.
  *
- *   npm run test:expo-web-chatlisten        (GROESSE=handy, NUR=dokumente|suche|listen|bild zum Eingrenzen)
+ *   npm run test:expo-web-chatlisten        (GROESSE=handy, NUR=dokumente|suche|listen|frisch|bild zum Eingrenzen)
  *
  * CORS und Endung bei Bunny prüft dieser Lauf NICHT (lokaler Speicher).
  */
@@ -216,6 +216,55 @@ const GRUPPEN = {
       await id(s, 'chat-eingabe').fill('Antwort'); await id(s, 'chat-senden').click();
       pruefe('Senden führt wieder ans Ende', !!(await warteAuf(() => sichtbar(text(s, 'Antwort')))) && !(await imBild(s, nadeln[8].id)));
       await A.bilder(`listen-ende-${g}`);
+      return o.ich;
+    } finally { await o.ab(); }
+  },
+
+  /** Was sich ändert, während Liste oder Chat offen sind (Gegenprüfung Runde 1). */
+  async frisch(g) {
+    const o = await aufbau(g), { s } = o;
+    try {
+      const pfad = `messages/${DU}-listen-f.jpg`; await fetch(`${SUPABASE}/storage/v1/object/media/${pfad}`, { method: 'POST', headers: { ...kopf, 'Content-Type': 'image/png', 'x-upsert': 'true' }, body: A.BILD });
+      const paket = require('../../gemeinsam/krypto').dokumentEinpacken(new Uint8Array(Buffer.from('Spät geöffnet')));
+      const dok = `messages/${DU}-listen-f.dok.jpg`; await fetch(`${SUPABASE}/storage/v1/object/media/${dok}`, { method: 'POST', headers: { ...kopf, 'Content-Type': 'image/jpeg', 'x-upsert': 'true' }, body: Buffer.from(paket) });
+      const url = (x) => `${SUPABASE}/storage/v1/object/public/media/${x}`;
+      const [nadel] = await fuellen('messages', 'chat_id', o.VIELE, 150);
+      await infoAuf(s, o.name); await zeile(s, 'Suchen').click(); await id(s, 'liste-suche').fill('nadel'); await id(s, 'liste-nachricht').click();
+      pruefe('Vorher: Treffer 1 von 1', !!(await warteAuf(async () => (await stand(s)) === '1 von 1', 15000)), await stand(s)); await s.waitForTimeout(3000);
+      await sql(`update messages set deleted_at=now(), text='' where id='${nadel.id}' returning id`);
+      pruefe('Offener Chat: die 100. Nachricht zurückgenommen, Treffer weg', !!(await warteAuf(async () => (await stand(s)) !== '1 von 1', 12000)), await stand(s));
+
+      const foto = async () => (await sql(`insert into messages(chat_id,sender_id,text,media_type,media_url) values('${o.VIELE}','${DU}','Foto','image','${url(pfad)}') returning id`))[0].id;
+      const zahl = (n) => warteAuf(async () => (await s.getByTestId('liste-foto').count()) === n, 12000);
+      const eins = await foto(); await infoAuf(s, o.name); await zeile(s, 'Medien, Links, Doks').click(); await id(s, 'chat-liste-medien').waitFor();
+      pruefe('Offene Liste: ein Foto', !!(await zahl(1))); await s.waitForTimeout(2500);
+      await foto(); pruefe('Offene Liste: neues Foto kommt dazu', !!(await zahl(2)));
+      await s.getByTestId('liste-foto').last().click(); await id(s, 'liste-vollbild').waitFor();
+      await sql(`update messages set deleted_at=now(), text='', media_url=null, media_type=null where id='${eins}' returning id`);
+      pruefe('ZURÜCKGENOMMENES FOTO SCHLIESST SICH UND VERSCHWINDET', !!(await warteAuf(async () => !(await sichtbar(id(s, 'liste-vollbild'))), 12000)) && !!(await zahl(1)));
+      // Die Frist setzt die Datenbank (mindestens 24 Stunden); hier kommt sie verkürzt an.
+      const kurz = new Date(Date.now() + 9000).toISOString(); let frist = null;
+      await s.route(/rest\/v1\/messages\?.*limit=500/, async (r) => { const a = await r.fetch(); await r.fulfill({ response: a, json: (await a.json()).map((n) => (n.id === frist ? { ...n, selbstloeschung_am: kurz } : n)) }); });
+      frist = randomUUID(); await sql(`insert into messages(id,chat_id,sender_id,text,media_type,media_url) values('${frist}','${o.VIELE}','${DU}','Foto','image','${url(pfad)}') returning id`); const kam = await zahl(2); pruefe('Selbstlöschendes Foto kommt und geht zur Frist', !!kam && !!(await zahl(1))); await s.unrouteAll(); await sql(`delete from messages where id='${frist}' returning id`);
+
+      await sql(`insert into messages(chat_id,sender_id,text,media_type,media_url,file_name,file_size) values('${o.VIELE}','${DU}','spaet.txt','file','${url(dok)}','spaet.txt',13) returning id`);
+      await id(s, 'reiter-doks').click(); await id(s, 'liste-dokument').waitFor(); let neuSigniert = 0;
+      s.on('request', (r) => { if (/object\/sign\/|medien.unterschreiben/.test(r.url())) neuSigniert++; });
+      await s.evaluate(() => { const echt = Date.now.bind(Date); Date.now = () => echt() + 5 * 3600e3; });
+      await id(s, 'liste-dokument').click();
+      pruefe('Nach Ablauf der Unterschrift: Dokument öffnet mit frischer Adresse', !!(await warteAuf(() => sichtbar(s.getByText('Spät geöffnet', { exact: false }).last()), 12000)) && neuSigniert > 0, `${neuSigniert} Unterschriften`);
+
+      // Der erste Abruf fällt aus: Der Sprung kommt trotzdem, sobald der Takt den Verlauf hat.
+      const [ziel] = await sql(`select id from messages where chat_id='${o.VIELE}' and text like 'Heu 77%' limit 1`);
+      await sql(`insert into message_stars(message_id,user_id) values('${ziel.id}','${ICH}') returning message_id`);
+      await infoAuf(s, o.name); await zeile(s, 'Mit Stern markiert').click(); await id(s, 'liste-nachricht').waitFor(); let aus = 0;
+      await s.route(/rest\/v1\/messages\?.*limit=500/, (r) => (aus++ ? r.continue() : r.abort()));
+      await id(s, 'liste-nachricht').click(); pruefe('Erster Abruf ausgefallen: Sprung kommt nach', !!(await warteAuf(() => imBild(s, ziel.id), 20000)) && aus > 0, `${aus} Abrufe`); await s.unrouteAll();
+
+      await infoAuf(s, o.name); await zeile(s, 'Chat leeren').click(); await s.getByText(/^(Leeren|Chat leeren)$/).filter({ visible: true }).last().click();
+      await warteAuf(async () => (await sql(`select geleert_bis from chat_members where chat_id='${o.VIELE}' and user_id='${ICH}'`))[0].geleert_bis, 8000);
+      await foto(); if (!(await sichtbar(id(s, 'info-liste')))) await id(s, 'chat-kopf-name').click(); await zeile(s, 'Medien, Links, Doks').click();
+      pruefe('NACH „CHAT LEEREN“: nur das danach gekommene Foto', !!(await zahl(1))); await A.bilder(`listen-geleert-${g}`);
       return o.ich;
     } finally { await o.ab(); }
   },

@@ -20,7 +20,7 @@ import { ladeNachrichten } from '../../lib/daten';
 import type { Merkzettel } from '../../lib/rueckweg';
 import { useScrollstelle } from '../../lib/scrollstelle';
 import * as Aktion from '../../lib/aktionen';
-import { reiterVon } from '../../lib/chatverlauf';
+import { nachLeeren, reiterVon } from '../../lib/chatverlauf';
 import type { ListenArt } from './ChatListeScreen';
 import { useChatsperre } from '../../lib/chatsperre';
 import { Chat, Message } from '../../types';
@@ -119,8 +119,7 @@ export const GroupSettingsScreen = ({ chat, onBack, onCall, onOpenMitglied, onVe
     [chat.memberIds, users, kontaktBilder, spitznamen, imMessenger]
   );
 
-  const geleert = geleerteChats.includes(chat.id);
-  const verlauf = geleert ? [] : geladen;
+  const verlauf = nachLeeren(geladen, geleerteChats[chat.id]);
   const medien = verlauf.filter((m) => reiterVon(m).length > 0);
   const mitStern = verlauf.filter((m) => markierte.includes(m.id));
   const stumm = chatStummAnzeige(chat.id, Boolean(chat.muted));

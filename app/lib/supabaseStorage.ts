@@ -198,6 +198,7 @@ export async function ladeHoch(
 
     const { data: sitzung } = await client.auth.getSession();
     const token = sitzung.session?.access_token;
+    const konto = sitzung.session?.user?.id;
     if (!token) throw new Error('Bitte erneut anmelden.');
     if (uploadIstAktiv()) throw new Error('Bitte das laufende Hochladen abwarten oder abbrechen.');
     const steuerung = new AbortController();
@@ -218,7 +219,8 @@ export async function ladeHoch(
       }
     } finally { uploadStandSetzen(null); }
     if (!wert?.url) throw new Error('Die Aufnahme konnte nicht bestätigt werden.');
-    if ((await client.auth.getSession()).data.session?.access_token !== token) throw new Error('Das Konto wurde gewechselt.');
+    // Das Konto zählt, nicht das Token: Es erneuert sich stündlich, auch während eines Uploads.
+    if ((await client.auth.getSession()).data.session?.user?.id !== konto) throw new Error('Das Konto wurde gewechselt.');
     return { success: true, error: null, url: wert.url, anzeige: wert.anzeige, sekunden: wert.sekunden };
   } catch (fehler: any) {
     // Sichtbar machen, nicht verschlucken: genau das Verschweigen hat

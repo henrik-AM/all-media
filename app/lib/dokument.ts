@@ -166,8 +166,20 @@ export function dokumenteVergessen() {
   geoeffnet.clear();
 }
 
+const oeffnetGerade = new Map<string, Promise<GeoeffnetesDokument>>();
+
 /** Laden, aufschließen bzw. auspacken und auf dem Gerät ablegen. Wirft mit einem Satz für den Nutzer. */
-export async function dokumentOeffnen(
+export function dokumentOeffnen(...wunsch: Parameters<typeof dokumentHolen>): Promise<GeoeffnetesDokument> {
+  // Schnell zu und wieder auf: derselbe Vorgang, sonst bliebe eine Klartext-Adresse ohne Eintrag übrig.
+  const key = [runde, wunsch[0], wunsch[3] ?? '', !!wunsch[4]].join('|');
+  const da = oeffnetGerade.get(key);
+  if (da) return da;
+  const neu = dokumentHolen(...wunsch).finally(() => oeffnetGerade.delete(key));
+  oeffnetGerade.set(key, neu);
+  return neu;
+}
+
+async function dokumentHolen(
   nachrichtId: string,
   adresse: string,
   sitzung: string | null | undefined,

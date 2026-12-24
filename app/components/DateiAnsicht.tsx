@@ -3,6 +3,8 @@ import { ActivityIndicator, Platform, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { colors, radius, sizes, spacing, themenStyles, typography, useFarbthema } from '../constants/design';
+import { useSupabase } from '../contexts/SupabaseContext';
+import { frischeAdresse } from '../lib/medien';
 import { DOKUMENT_NIE_UEBERTRAGEN, dokumentOeffnen, dokumentWeitergeben, GeoeffnetesDokument, oeffnenMit, sichererName } from '../lib/dokument';
 import { Text } from './AppText';
 import { DateiInhalt } from './DateiInhalt';
@@ -44,6 +46,7 @@ export function DateiAnsicht({ datei, onZu }: { datei: ChatDatei | null; onZu: (
 function Inhalt({ datei, onZu }: { datei: ChatDatei; onZu: () => void }) {
   useFarbthema();
   const insets = useSafeAreaInsets();
+  const { supabase } = useSupabase();
   const [offen, setOffen] = useState<GeoeffnetesDokument | null>(null);
   const [fehler, setFehler] = useState('');
   const [hinweis, setHinweis] = useState('');
@@ -57,7 +60,7 @@ function Inhalt({ datei, onZu }: { datei: ChatDatei; onZu: () => void }) {
     if (!adresse) return;
     let weg = false;
     setFehler('');
-    dokumentOeffnen(id, adresse, sitzung, name, !datei.adresse).then(
+    (async () => dokumentOeffnen(id, datei.adresse ? await frischeAdresse(supabase, datei.adresse) : adresse, sitzung, name, !datei.adresse))().then(
       (d) => { if (!weg) setOffen(d); },
       (e: any) => { if (!weg) setFehler(e?.message || 'Die Datei ließ sich nicht öffnen.'); }
     );

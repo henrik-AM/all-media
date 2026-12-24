@@ -228,8 +228,8 @@ interface ProfilWert {
   chatStummUmschalten: (chatId: string, serverWert?: boolean) => boolean;
   /** Was die Zeile „Benachrichtigungen“ zeigen soll (Wunsch bis der Server ihn kennt). */
   chatStummAnzeige: (chatId: string, serverWert: boolean) => boolean;
-  /** Geleerte Chats - ihre Nachrichten werden nicht mehr angezeigt. */
-  geleerteChats: string[];
+  /** Geleerte Chats und wann (ms) - Nachrichten von davor werden nicht mehr angezeigt. */
+  geleerteChats: Record<string, number>;
   chatLeeren: (chatId: string) => void;
 
   /* --- Weitere Optionen im Profil einer Person --- */
@@ -465,7 +465,9 @@ export const ProfilProvider = ({ children }: { children: React.ReactNode }) => {
   const [markierte, setMarkierte] = useState<string[]>([]);
   const [favoriten, setFavoriten] = useState<string[]>([]);
   const [chatStumm, setChatStumm] = useState<string[]>([]);
-  const [geleerteChats, setGeleerteChats] = useState<string[]>([]);
+  const [geleerteChats, setGeleerteChats] = useState<Record<string, number>>({});
+  const geleerteRef = useRef(geleerteChats);
+  geleerteRef.current = geleerteChats;
 
   /*
    * Wem man folgt - eine Liste fuer die ganze App, siehe ProfilWert.
@@ -1217,9 +1219,10 @@ export const ProfilProvider = ({ children }: { children: React.ReactNode }) => {
 
   const chatLeeren = useCallback(
     (chatId: string) => {
-      setGeleerteChats((prev) => (prev.includes(chatId) ? prev : [...prev, chatId]));
+      const vorher = geleerteRef.current[chatId];
+      setGeleerteChats((prev) => ({ ...prev, [chatId]: Date.now() }));
       schreiben('Das Leeren', (c, ich) => Aktion.chatLeeren(c, ich, chatId), () =>
-        setGeleerteChats((prev) => prev.filter((id) => id !== chatId))
+        setGeleerteChats(({ [chatId]: _weg, ...rest }) => (vorher === undefined ? rest : { ...rest, [chatId]: vorher }))
       );
     },
     [schreiben]

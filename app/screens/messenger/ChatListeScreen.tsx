@@ -15,12 +15,14 @@ import { useDaten } from '../../contexts/DatenContext';
 import { useEinstellungen } from '../../contexts/EinstellungenContext';
 import { useProfil } from '../../contexts/ProfilContext';
 import { useSupabase } from '../../contexts/SupabaseContext';
-import { aeltereLaden, aeltesteStelle, kurztext, linksAus, monatVon, Reiter, reiterTrifft, reiterVon, seiteLaden, treffer } from '../../lib/chatverlauf';
+import { aeltereLaden, aeltesteStelle, altesAbgleichen, kurztext, linksAus, monatVon, nachLeeren, Reiter, reiterTrifft, reiterVon, seiteLaden, treffer } from '../../lib/chatverlauf';
 import { oeffneLink } from '../../lib/links';
+import { frischeAdresse } from '../../lib/medien';
 import { useNetz } from '../../lib/medienwahl';
 import type { Merkzettel } from '../../lib/rueckweg';
 import { useScrollstelle } from '../../lib/scrollstelle';
 import { Chat, Message } from '../../types';
+import { beiAblauf, faelligeEntfernen } from '../../../gemeinsam/nachrichtenfrist';
 import * as Medienwahl from '../../../gemeinsam/medienwahl';
 
 const Krypto = require('../../../gemeinsam/krypto') as typeof import('../../../gemeinsam/krypto');
@@ -77,6 +79,9 @@ export const ChatListeScreen = ({ chat, kanal, art, merk, onBack, onZurNachricht
   const [vollbild, setVollbild] = useState<{ m: Message; uri: string } | null>(null);
   const [dokument, setDokument] = useState<{ m: Message; datei: ChatDatei } | null>(null);
 
+  const alleRef = useRef(alle);
+  alleRef.current = alle;
+
   // Erst das jüngste Fenster zeigen, dann der Rest des Verlaufs dazu.
   useEffect(() => {
     if (!supabase || !ichId) return;
@@ -100,13 +105,58 @@ export const ChatListeScreen = ({ chat, kanal, art, merk, onBack, onZurNachricht
     return () => { ab = true; };
   }, [supabase, ichId, chat.id, kanal, versuch]);
 
+  // Danach auf dem Laufenden bleiben: neue, bearbeitete und zurückgenommene Nachrichten.
+  useEffect(() => {
+    if (!supabase || !ichId || stand !== 'fertig') return;
+    let ab = false;
+    let laeuft = false;
+    let nochmal = false;
+    let vorher: string | null = null;
+    const ort = { chatId: chat.id, kanal };
+    const nachsehen = async () => {
+      if (laeuft) { nochmal = true; return; }
+      laeuft = true;
+      try {
+        const jung = await seiteLaden(supabase, ichId, ort);
+        if (ab) return;
+        setAlle((alt) => ChatAbgleich.nachrichtenAbgleichen(alt, jung));
+        const r = await altesAbgleichen(supabase, ichId, ort, alleRef.current, vorher, () => ab);
+        if (ab) return;
+        vorher = r.stand;
+        if (r.neu) setAlle(r.neu);
+      } catch (e: any) {
+        console.warn('Liste nachsehen:', e?.message ?? e);
+      } finally {
+        laeuft = false;
+        if (nochmal && !ab) { nochmal = false; void nachsehen(); }
+      }
+    };
+    const klingelAus = ChatAbgleich.klingelHoeren(supabase, ChatAbgleich.klingelThema(kanal ? 'kanal' : 'chat', chat.id), () => void nachsehen());
+    return () => { ab = true; klingelAus(); };
+  }, [supabase, ichId, chat.id, kanal, stand]);
+
+  // Selbstlöschende Nachrichten verschwinden zur Frist, auch ohne Netz.
+  useEffect(() => beiAblauf(alle, () => setAlle((alt) => faelligeEntfernen(alt, Date.now()))), [alle]);
+
+  // Was es nicht mehr gibt, bleibt auch nicht groß offen.
+  useEffect(() => {
+    if (stand !== 'fertig') return;
+    const fehlt = (m: Message) => !alle.some((x) => x.id === m.id && !x.zurueckgenommen);
+    const zuFoto = !!vollbild && fehlt(vollbild.m);
+    const zuDok = !!dokument && fehlt(dokument.m);
+    if (zuFoto) setVollbild(null);
+    if (zuDok) setDokument(null);
+    if (zuFoto || zuDok) onNotice('Diese Nachricht gibt es nicht mehr.');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [alle, stand]);
+
   const absender = (m: Message) => (m.senderId === 'me' ? 'Du' : users[m.senderId]?.name ?? '');
   const breite = Math.min(width, 900);
   const jeReihe = breite > 600 ? 5 : 3;
   const seite = Math.floor((breite - 2 * (jeReihe - 1)) / jeReihe);
 
   const reihen = useMemo<Reihe[]>(() => {
-    const da = geleerteChats.includes(chat.id) ? [] : alle;
+    const da = nachLeeren(alle, geleerteChats[chat.id]);
     const passend = art === 'suche' ? treffer(da, suche)
       : art === 'sterne' ? da.filter((m) => markierte.includes(m.id) && reiterTrifft(m, absender(m), suche)).reverse()
       : da.filter((m) => reiterVon(m).includes(reiter) && reiterTrifft(m, absender(m), suche)).reverse();
@@ -157,7 +207,7 @@ export const ChatListeScreen = ({ chat, kanal, art, merk, onBack, onZurNachricht
         </Druck>
       );
     }
-    const oeffnen = (uri: string) => setVollbild({ m, uri });
+    const oeffnen = (uri: string) => void frischeAdresse(supabase, uri).then((frisch) => setVollbild({ m, uri: frisch }));
     if (Krypto.istVerschlosseneDatei(m.mediaUrl) && laden(m, 'foto')) {
       return <Chatfoto key={m.id} id={m.id} adresse={m.mediaUrl} sitzung={m.mediaSitzung} style={stil} onOeffnen={oeffnen} onLongPress={() => zeigen(m)} />;
     }

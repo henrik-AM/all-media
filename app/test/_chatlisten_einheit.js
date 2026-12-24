@@ -49,6 +49,25 @@ const reihe = (von, bis) => Array.from({ length: bis - von }, (_, i) => m(von + 
   r = await V.aeltereLaden({}, 'ich', { chatId: 'c', kanal: false }, m(2 * F), (s) => s.some((x) => x.id === m(F + 3).id));
   gleich('Hört auf, sobald das Ziel da ist', [aufrufe.length, r.ende], [1, false]);
 
+  console.log('Änderungen im alten Teil');
+  let zeilen = [];
+  const kette = { from: () => kette, select: () => kette, eq: () => kette, gte: () => kette, lt: () => kette, order: () => kette, range: () => Promise.resolve({ data: zeilen, error: null }) };
+  const dbZeile = (x) => ({ id: x.id, edited_at: x.bearbeitet ? 'x' : null, deleted_at: x.zurueckgenommen ? 'x' : null });
+  const da = reihe(100, F + 200), ort = { chatId: 'c', kanal: false };
+  zeilen = reihe(100, 200).map(dbZeile);
+  let a = await V.altesAbgleichen(kette, 'ich', ort, da, null, () => false);
+  const basis = a.stand;
+  gleich('Unverändert: kein neuer Abruf', (await V.altesAbgleichen(kette, 'ich', ort, da, basis, () => false)).neu, undefined);
+  zeilen = zeilen.filter((z) => z.id !== m(150).id); seiten = [reihe(50, 200).filter((x) => x.text !== 'T150')];
+  a = await V.altesAbgleichen(kette, 'ich', ort, da, basis, () => false);
+  const mitDavor = [...reihe(0, 100), ...da];
+  gleich('Inzwischen davor geladene Seite bleibt, Gelöschtes geht, nichts doppelt', ids(a.neu(mitDavor)), ids(mitDavor.filter((x) => x.text !== 'T150')));
+  gleich('Inzwischen geleert: Altes kommt nicht zurück', ids(a.neu(reihe(F + 190, F + 200))), ids(reihe(F + 190, F + 200)));
+  gleich('Kurzer Verlauf: nichts zu tun', (await V.altesAbgleichen(kette, 'ich', ort, reihe(0, 10), null, () => false)).stand, null);
+  const drei = [m(1), m(2, { bearbeitet: true }), m(3, { zurueckgenommen: true })], alsStand = (l) => l.map((x) => { const z = dbZeile(x); return `${z.id};${z.edited_at ?? ''};${z.deleted_at ?? ''}`; }).join('|');
+  gleich('Stand passt, Rücknahme und Löschen fallen auf', [V.standPasst(alsStand(drei), [...drei, senden]), V.standPasst(alsStand([{ ...m(1), zurueckgenommen: true }, ...drei.slice(1)]), drei), V.standPasst(alsStand(drei.slice(1)), drei)], [true, false, false]);
+  gleich('Nach dem Leeren zählt nur Neues', [ids(V.nachLeeren(drei, Date.parse(zeit(2)))), V.nachLeeren(drei, undefined).length], [[m(3).id], 3]);
+
   console.log('Suche');
   const texte = [m(1, { text: 'Café am Fluss' }), m(2, { text: 'cafe' }), m(3, { text: '', media: 'file', datei: { name: 'Café.pdf' } }), m(4, { text: 'CAFE', zurueckgenommen: true }), m(5, { text: 'cafe', kuvertFehlt: true }), m(6, { text: 'Tee' })];
   gleich('Ohne Groß/klein und Akzente, auch Dateiname, jüngste zuerst', V.treffer(texte, ' CAFÉ ').map((x) => x.id), [m(3).id, m(2).id, m(1).id]);
@@ -74,6 +93,10 @@ const reihe = (von, bis) => Array.from({ length: bis - von }, (_, i) => m(von + 
   gleich('Sehr langer Text wird gekürzt', (() => { const t = D.textAus(b('x'.repeat(D.TEXT_ZEICHEN + 5))); return [t.text.length, t.gekuerzt]; })(), [D.TEXT_ZEICHEN, true]);
   const inhalt = b('Hallo'), paket = Krypto.dokumentEinpacken(inhalt);
   gleich('Behälter hin und zurück', Buffer.from(Krypto.dokumentAuspacken(paket)).toString(), 'Hallo');
+
+  let abrufe = 0; globalThis.fetch = async () => { abrufe++; return { ok: true, arrayBuffer: async () => paket.buffer.slice(paket.byteOffset, paket.byteOffset + paket.byteLength) }; };
+  const zwei = await Promise.all([D.dokumentOeffnen('n1', 'http://x/a.dok.jpg', null, 'a.txt'), D.dokumentOeffnen('n1', 'http://x/a.dok.jpg', null, 'a.txt')]);
+  gleich('Schnell zweimal geöffnet: ein Abruf, eine Adresse', [abrufe, zwei[0].uri === zwei[1].uri], [1, true]);
 
   console.log(`\n  ${ok} von ${alle} Prüfungen bestanden`);
   process.exit(ok === alle ? 0 : 1);

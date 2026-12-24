@@ -15,7 +15,7 @@ import { FlatList, NativeScrollEvent, NativeSyntheticEvent, Platform } from 'rea
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Message } from '../types';
 import type { Merkzettel } from './rueckweg';
-import { aelteresFenster, aeltereLaden, aeltesteStelle, altbestandStand, ChatOrt, stelleVon, treffer } from './chatverlauf';
+import { aelteresFenster, aeltereLaden, aeltesteStelle, altbestandStand, altesAbgleichen, ChatOrt, standPasst, stelleVon, treffer } from './chatverlauf';
 
 const ChatAbgleich = require('../../gemeinsam/chatabgleich') as typeof import('../../gemeinsam/chatabgleich');
 const FENSTER = ChatAbgleich.VERLAUF_FENSTER;
@@ -32,6 +32,7 @@ const messen = (v: Messbar | null | undefined) => new Promise<{ y: number; h: nu
 
 const warte = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 const NACHRICHT_WEG = 'Diese Nachricht gibt es nicht mehr.';
+const NACHRICHT_FERN = 'Die Nachricht ließ sich nicht laden. Bitte erneut versuchen.';
 
 export function useChatVerlauf({ client, ichId, ort, geladen, messages, messagesRef, setMessages, listRef, springeZu, merk, onNotice }: {
   client: SupabaseClient | null;
@@ -81,7 +82,7 @@ export function useChatVerlauf({ client, ichId, ort, geladen, messages, messages
   const altesRef = useRef<(() => Promise<void>) | null>(null);
   const lauf = useRef<Promise<void>>(Promise.resolve());
   const nachladen = useCallback((genug: (seite: Message[]) => boolean, schonDa: () => boolean): Promise<void> => {
-    const dran = async () => {
+    const dran = async (nochmal = true): Promise<void> => {
       if (!client || !ichId || weg.current || endeRef.current || schonDa()) return;
       const vor = aeltesteStelle(messagesRef.current);
       // Weniger als ein volles Fenster heißt: Davor gibt es nichts.
@@ -91,26 +92,30 @@ export function useChatVerlauf({ client, ichId, ort, geladen, messages, messages
       try {
         const r = await aeltereLaden(client, ichId, ort, vor, genug, () => weg.current);
         if (weg.current) return;
-        endeRef.current = r.ende;
-        setEnde(r.ende);
         if (r.nachrichten.length) {
           altStand.current = null;
           halten.current = true;
           setMessages((alt) => {
             const da = new Set(alt.map((m) => m.id));
+            // Der Anschluss fehlt: Der Chat wurde inzwischen geleert. Altes nicht zurückholen.
+            if (!da.has(vor.id)) return alt;
             return [...r.nachrichten.filter((m) => !da.has(m.id)), ...alt];
           });
           // Erst weiter, wenn die Liste sie wirklich hat.
           const erste = r.nachrichten[0].id;
           for (let i = 0; i < 40 && !weg.current && !messagesRef.current.some((m) => m.id === erste); i++) await warte(25);
+          if (weg.current) return;
+          if (!messagesRef.current.some((m) => m.id === erste)) return nochmal ? dran(false) : undefined;
           // Vergleichsstand für spätere Änderungen in diesem Teil.
           void altesRef.current?.();
         }
+        endeRef.current = r.ende;
+        setEnde(r.ende);
       } finally {
         if (!weg.current) setLaedt(false);
       }
     };
-    const neu = lauf.current.catch(() => {}).then(dran);
+    const neu = lauf.current.catch(() => {}).then(() => dran());
     lauf.current = neu;
     return neu;
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -191,16 +196,18 @@ export function useChatVerlauf({ client, ichId, ort, geladen, messages, messages
     if (!da()) {
       if (!client) return false;
       halten.current = true;
+      let stelle: Awaited<ReturnType<typeof stelleVon>> = null;
       try {
-        const stelle = await stelleVon(client, ort, id);
-        if (stelle) await nachladen((seite) => seite.some((m) => m.id === id) || ChatAbgleich.istAelter(seite[0], stelle), da);
+        stelle = await stelleVon(client, ort, id);
+        const ab = stelle;
+        if (ab) await nachladen((seite) => seite.some((m) => m.id === id) || ChatAbgleich.istAelter(seite[0], ab), da);
       } catch (e: any) {
         console.warn('Sprung zur Nachricht:', e?.message ?? e);
-        onNotice?.('Die Nachricht ließ sich nicht laden. Bitte erneut versuchen.');
+        onNotice?.(NACHRICHT_FERN);
         return false;
       }
       if (weg.current) return false;
-      if (!da()) { onNotice?.(NACHRICHT_WEG); return false; }
+      if (!da()) { onNotice?.(stelle && !endeRef.current ? NACHRICHT_FERN : NACHRICHT_WEG); return false; }
     }
     await hinrollen(id);
     return true;
@@ -346,34 +353,35 @@ export function useChatVerlauf({ client, ichId, ort, geladen, messages, messages
 
   /** Vom Takt gerufen, wenn sich im Chat etwas geändert haben kann. */
   const altesNachsehen = useCallback(async () => {
-    const liste = messagesRef.current;
-    if (!client || !ichId || aelteresFenster(liste) <= FENSTER) { altStand.current = null; return; }
-    const grenze = liste.filter((m) => m.zeitpunkt && !m.lokal).slice(-FENSTER)[0];
-    const von = aeltesteStelle(liste);
-    if (!grenze || !von) return;
+    if (!client || !ichId) return;
     try {
-      const stand = await altbestandStand(client, ort, von, { id: grenze.id, zeitpunkt: grenze.zeitpunkt! });
-      const vorher = altStand.current;
-      altStand.current = stand;
-      if (vorher === stand) return;
-      const da = new Set(stand.split('|').map((z) => z.slice(0, 36)));
-      if (vorher === null) {
-        // Erster Blick: Nur Verschwundenes fällt auf, der Text ist frisch geladen.
-        if (!weg.current) setMessages((alt) => alt.filter((m) => !m.zeitpunkt || !ChatAbgleich.istAelter(m, grenze as any) || m.zeitpunkt === grenze.zeitpunkt || da.has(m.id)));
-        return;
-      }
-      const r = await aeltereLaden(client, ichId, ort, { id: grenze.id, zeitpunkt: grenze.zeitpunkt! },
-        (seite) => !ChatAbgleich.istAelter({ ...von }, seite[0]), () => weg.current);
+      const r = await altesAbgleichen(client, ichId, ort, messagesRef.current, altStand.current, () => weg.current);
       if (weg.current) return;
-      setMessages((alt) => [...r.nachrichten, ...alt.filter((m) => !m.zeitpunkt || !ChatAbgleich.istAelter(m, grenze as any))]);
+      altStand.current = r.stand;
+      if (r.neu) setMessages(r.neu);
     } catch (e: any) { console.warn('Alten Verlauf nachsehen:', e?.message ?? e); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [client, ichId, ort.chatId, ort.kanal]);
 
+  /**
+   * Der Takt vergleicht nur die jüngsten Zeilen, `altesNachsehen` beginnt vor dem
+   * Fenster. Dazwischen fiele eine zurückgenommene Nachricht nicht auf.
+   */
+  const jungStand = useRef<string | null>(null);
+  const fensterGeaendert = useCallback(async () => {
+    const jung = messagesRef.current.filter((m) => m.zeitpunkt && !m.lokal).slice(-FENSTER);
+    if (!client || jung.length <= ChatAbgleich.STAND_ZEILEN) return false;
+    const neu = await altbestandStand(client, ort, { id: jung[0].id, zeitpunkt: jung[0].zeitpunkt! });
+    const vorher = jungStand.current;
+    jungStand.current = neu;
+    return vorher === null ? !standPasst(neu, jung) : vorher !== neu;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [client, ort.chatId, ort.kanal]);
+
   altesRef.current = altesNachsehen;
 
   return {
-    hervor, zeileMerken, laedt, zuNachricht, darfAnsEnde, loslassen, mehrDavor, davorLaden, altesNachsehen,
+    hervor, zeileMerken, laedt, zuNachricht, darfAnsEnde, loslassen, mehrDavor, davorLaden, altesNachsehen, fensterGeaendert,
     liste: { onScrollToIndexFailed: annaehern, onScroll: beiScroll, onScrollBeginDrag: beiZiehen, ...(Platform.OS === 'web' ? { onWheel: beiZiehen } : null) },
     suche: suche ? {
       text: suche.text, anzahl: gefunden.length, stelle, laedt, fehler: fehler && !ende,

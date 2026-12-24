@@ -395,7 +395,7 @@ export const ChatDetailScreen = ({
     client: supabase, ichId, ort: { chatId: chat.id, kanal: istKanal }, geladen,
     messages, messagesRef, setMessages, listRef, springeZu, merk, onNotice,
   });
-  const { hervor, zuNachricht, darfAnsEnde, loslassen, altesNachsehen } = verlauf;
+  const { hervor, zuNachricht, darfAnsEnde, loslassen, altesNachsehen, fensterGeaendert } = verlauf;
   const nachUnten = useCallback(() => { if (darfAnsEnde()) scrollToEnd(); }, [darfAnsEnde, scrollToEnd]);
 
   /*
@@ -466,13 +466,15 @@ export const ChatDetailScreen = ({
         const vorher = letzterStand;
         // Der Stand kennt nur die jüngsten Zeilen; klingelt es, kann es auch eine ältere sein.
         if (geklingelt && vorher !== null) void altesNachsehen();
-        if (vorher === stand) return;
+        if (vorher === stand && !(geklingelt && (await fensterGeaendert()))) return;
+        if (aus) return;
 
         const frisch = istKanal
           ? await ladeKanalNachrichten(supabase, ichId, chat.id)
           : await ladeNachrichten(supabase, chat.id, ichId);
         if (aus) return;
         letzterStand = stand; // Erst nach erfolgreichem Nachladen bestätigen.
+        setGeladen(true); // Fiel der erste Abruf aus, wartet der Sprung sonst für immer.
 
         // Ob eine fremde Nachricht dazukam, am letzten gezeichneten Stand
         // ablesen — der Rechenweg in setMessages laeuft unter React 18 nicht
@@ -523,7 +525,7 @@ export const ChatDetailScreen = ({
       horcher.remove();
       klingelAus();
     };
-  }, [supabase, ichId, chat.id, istKanal, nachUnten, altesNachsehen]);
+  }, [supabase, ichId, chat.id, istKanal, nachUnten, altesNachsehen, fensterGeaendert]);
 
   // Bis die Anfrage angenommen ist, bleibt es bei der einen Nachricht, die
   // schon mit der Anfrage rausging.

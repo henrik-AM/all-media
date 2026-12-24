@@ -26,7 +26,7 @@ import { useDaten } from '../../contexts/DatenContext';
 import { useSupabase } from '../../contexts/SupabaseContext';
 import { ladeNachrichten } from '../../lib/daten';
 import * as Aktion from '../../lib/aktionen';
-import { reiterVon } from '../../lib/chatverlauf';
+import { nachLeeren, reiterVon } from '../../lib/chatverlauf';
 import type { ListenArt } from './ChatListeScreen';
 import { useChatsperre } from '../../lib/chatsperre';
 import { useAktionen } from '../../lib/useAktionen';
@@ -321,10 +321,9 @@ export const ContactProfileScreen = ({
   // Kasten 1.3h: Pronomen und Links auch im Kontaktprofil.
   const pronomen = alleProfile[userId]?.pronomen;
   const links = alleProfile[userId]?.links ?? [];
-  const geleert = !!chat && geleerteChats.includes(chat.id);
   // Der geladene Verlauf plus das, was in dieser Sitzung dazukam.
   const zusammen = [...geladen, ...nachrichten.filter((m) => !geladen.some((g) => g.id === m.id))];
-  const verlauf = geleert ? [] : zusammen;
+  const verlauf = nachLeeren(zusammen, chat ? geleerteChats[chat.id] : undefined);
   const medien = verlauf.filter((m) => reiterVon(m).length > 0);
   const mitStern = verlauf.filter((m) => markierte.includes(m.id));
   /*

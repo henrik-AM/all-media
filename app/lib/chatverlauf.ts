@@ -12,8 +12,8 @@ import { ladeKanalNachrichten, ladeNachrichten, type Verlaufsstelle } from './da
 const ChatAbgleich = require('../../gemeinsam/chatabgleich') as typeof import('../../gemeinsam/chatabgleich');
 
 export interface ChatOrt { chatId: string; kanal: boolean }
-/** Mehr als 20.000 Nachrichten hält kein Telefon sinnvoll im Speicher. */
-export const SEITEN_GRENZE = 40;
+/** Notbremse bei 100.000 Nachrichten; davor wird immer der ganze Verlauf gelesen. */
+export const SEITEN_GRENZE = 200;
 
 export const seiteLaden = (client: SupabaseClient, ichId: string, ort: ChatOrt, vor?: Verlaufsstelle) =>
   ort.kanal
@@ -50,10 +50,6 @@ export async function aeltereLaden(
   return { nachrichten: alle, ende: false };
 }
 
-/** Der ganze Verlauf, für die Listen der Infoseiten. */
-export const verlaufLaden = (client: SupabaseClient, ichId: string, ort: ChatOrt, abbruch?: () => boolean) =>
-  aeltereLaden(client, ichId, ort, undefined, () => false, abbruch);
-
 /** Wann steht die Nachricht im Verlauf? null: gelöscht oder nicht (mehr) lesbar. */
 export async function stelleVon(client: SupabaseClient, ort: ChatOrt, id: string): Promise<Verlaufsstelle | null> {
   const { data, error } = ort.kanal
@@ -67,22 +63,66 @@ export async function stelleVon(client: SupabaseClient, ort: ChatOrt, id: string
  * Fingerabdruck der schon geladenen älteren Nachrichten: Bearbeiten und Löschen
  * dort sieht der Takt des Chats nicht, er schaut nur auf die jüngsten Zeilen.
  */
-export async function altbestandStand(client: SupabaseClient, ort: ChatOrt, von: Verlaufsstelle, vor: Verlaufsstelle): Promise<string> {
+export async function altbestandStand(client: SupabaseClient, ort: ChatOrt, von: Verlaufsstelle, vor?: Verlaufsstelle): Promise<string> {
   const teile: string[] = [];
   for (let ab = 0; ; ab += 1000) {
-    const { data, error } = await client
+    let abfrage = client
       .from(ort.kanal ? 'community_channel_messages' : 'messages')
       .select(ort.kanal ? 'id' : 'id, edited_at, deleted_at')
       .eq(ort.kanal ? 'channel_id' : 'chat_id', ort.chatId)
-      .gte('created_at', von.zeitpunkt)
-      .lt('created_at', vor.zeitpunkt)
-      .order('created_at').order('id')
-      .range(ab, ab + 999);
+      .gte('created_at', von.zeitpunkt);
+    if (vor) abfrage = abfrage.lt('created_at', vor.zeitpunkt);
+    const { data, error } = await abfrage.order('created_at').order('id').range(ab, ab + 999);
     if (error) throw error;
-    for (const z of (data ?? []) as any[]) teile.push(`${z.id}${z.edited_at ?? ''}${z.deleted_at ?? ''}`);
+    for (const z of (data ?? []) as any[]) teile.push(`${z.id};${z.edited_at ?? ''};${z.deleted_at ?? ''}`);
     if ((data ?? []).length < 1000) return teile.join('|');
   }
 }
+
+const ausDb = (m: Message) => !!m.zeitpunkt && !m.lokal;
+
+/** Zeigt `liste` dieselben Nachrichten, Bearbeitungen und Rücknahmen wie `stand`? */
+export function standPasst(stand: string, liste: Message[]): boolean {
+  const zeilen = stand ? stand.split('|').map((z) => z.split(';')) : [];
+  const da = new Map(liste.filter(ausDb).map((m) => [m.id, m]));
+  return zeilen.length === da.size && zeilen.every(([id, bearbeitet, zurueck]) => {
+    const m = da.get(id);
+    return !!m && !!m.zurueckgenommen === !!zurueck && (!!zurueck || !!m.bearbeitet === !!bearbeitet);
+  });
+}
+
+/**
+ * Den Teil vor dem jüngsten Fenster nachsehen. `vorher` ist der Stand vom
+ * letzten Mal; `neu` legt das Ergebnis in die dann aktuelle Liste. Ersetzt wird
+ * nur der wirklich gelesene Bereich: Was inzwischen davor dazukam, bleibt.
+ */
+export async function altesAbgleichen(
+  client: SupabaseClient, ichId: string, ort: ChatOrt, liste: Message[], vorher: string | null, abbruch: () => boolean
+): Promise<{ stand: string | null; neu?: (alt: Message[]) => Message[] }> {
+  const db = liste.filter(ausDb);
+  if (db.length <= ChatAbgleich.VERLAUF_FENSTER) return { stand: null };
+  const g = db[db.length - ChatAbgleich.VERLAUF_FENSTER];
+  const grenze = { id: g.id, zeitpunkt: g.zeitpunkt! };
+  const von = { id: db[0].id, zeitpunkt: db[0].zeitpunkt! };
+  const stand = await altbestandStand(client, ort, von, grenze);
+  if (vorher === stand) return { stand };
+  const davor = (m: Message) => ausDb(m) && ChatAbgleich.istAelter(m as Verlaufsstelle, von);
+  const imTeil = (m: Message) => ausDb(m) && !davor(m) && ChatAbgleich.istAelter(m as Verlaufsstelle, grenze);
+  if (vorher === null) {
+    // Erster Blick: Nur Verschwundenes fällt auf, der Text ist frisch geladen.
+    const da = new Set(stand.split('|').map((z) => z.slice(0, 36)));
+    return { stand, neu: (alt) => alt.filter((m) => !imTeil(m) || m.zeitpunkt === grenze.zeitpunkt || da.has(m.id)) };
+  }
+  const r = await aeltereLaden(client, ichId, ort, grenze, (seite) => !ChatAbgleich.istAelter(von, seite[0] as Verlaufsstelle), abbruch);
+  const frisch = r.nachrichten.filter((m) => !davor(m));
+  // Fehlt die Grenze, wurde der Chat inzwischen geleert: Dann gilt der neuere Stand.
+  return { stand, neu: (alt) => (alt.some((m) => m.id === grenze.id)
+    ? [...alt.filter(davor), ...frisch, ...alt.filter((m) => !davor(m) && !imTeil(m))] : alt) };
+}
+
+/** Nach „Chat leeren“ zählt nur, was danach kam. `seit` fehlt: nicht geleert. */
+export const nachLeeren = (liste: Message[], seit: number | undefined) =>
+  seit === undefined ? liste : liste.filter((m) => !!m.zeitpunkt && Date.parse(m.zeitpunkt) > seit);
 
 /* ------------------------------------------------------------------ */
 /* Suchen                                                               */
