@@ -457,7 +457,10 @@ async function teilB() {
     await seite.click(`[data-paction="mehr"][data-pid="${ID.post}"]`);
     await seite.click('[data-beitragopt="melden"]');
     await seite.waitForSelector('[data-mkat]', { timeout: 5000 });
-    pruefe('Beitrag: 14 Kategorien mit Erklärung (G15-6: + eigenes_gesicht)', (await seite.$$('[data-mkat] small')).length === 14);
+    // Diese alte Oberfläche wird seit 22.12.2026 nicht mehr ausgeliefert und filtert nicht nach Art.
+    // „Zu jung“ (nur Profil) weist die Prüfregel ab; die neue Website bietet es beim Beitrag nicht an.
+    pruefe('Beitrag: 15 Kategorien mit Erklärung', (await seite.$$('[data-mkat] small')).length === 15);
+    pruefe('Beitrag: „Zu jung“ wird abgewiesen', await seite.evaluate(() => !window.Meldung.kategorienFuer('post', true).some((k) => k.key === 'zu_jung')));
     await bild(seite, 'rs3-1-kategorien');
     await seite.click('[data-mkat="hass"]');
     pruefe('Häkchen nicht vorausgefüllt', (await seite.$eval('#meldenHaken', (e) => e.checked)) === false);

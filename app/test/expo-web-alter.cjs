@@ -113,7 +113,7 @@ const GRUPPEN = {
   }),
   // V3: einmal eintragen, danach fest
   datum: (g) => mitKonten(['a'], async ({ a }) => {
-    await sql(`delete from public.konto_alter where user_id='${a.id}' returning user_id`);
+    await sql(`update public.konto_alter set status='frei',geburtsdatum=null where user_id='${a.id}' returning user_id`);
     const ctx = await A.fenster(g), s = await ctx.newPage(); await A.anmelden(s, a); await einstellung(s);
     await id(s, 'alter-eingabe').fill('31.02.1990'); await id(s, 'alter-speichern').click(); pruefe('Unmögliches Datum wird abgelehnt', !!(await warteAuf(() => sichtbar(id(s, 'geheim-fehler')), 4000)));
     await id(s, 'alter-eingabe').fill('14031990'); await id(s, 'alter-speichern').click(); pruefe('Fragt vor dem Festschreiben nach', await warteAuf(async () => /14\.03\.1990 richtig/.test(await inhalt(s)))); await bild(s, `geburtsdatum-frage-${g}`);
@@ -124,7 +124,7 @@ const GRUPPEN = {
   }),
   // A5.2: Elternteil ohne Datum trägt es im Zustimmungsblatt ein
   eltern: (g) => mitKonten(['k', 'e'], async ({ k, e }) => {
-    await sql(`delete from public.konto_alter where user_id='${e.id}' returning user_id`);
+    await sql(`update public.konto_alter set status='frei',geburtsdatum=null where user_id='${e.id}' returning user_id`);
     await sql(`update public.konto_alter set status='wartet',geburtsdatum='${vor(12)}',mindestalter=16,eltern_id='${e.id}' where user_id='${k.id}' returning user_id`);
     const ctx = await A.fenster(g), s = await ctx.newPage(); await A.anmelden(s, e); await id(s, 'elternblatt-ja').click({ timeout: 40000 });
     pruefe('Ohne eigenes Datum keine Zustimmung', !!(await warteAuf(() => sichtbar(id(s, 'elternblatt-datum')))) && await stand(k) === 'wartet'); await bild(s, `eltern-ohne-datum-${g}`);
@@ -135,7 +135,7 @@ const GRUPPEN = {
   }),
   // A5.2: ein „Elternteil“ unter 18 darf nicht zustimmen und landet nicht in einer Schleife
   jungeltern: (g) => mitKonten(['k', 'e'], async ({ k, e }) => {
-    await sql(`delete from public.konto_alter where user_id='${e.id}' returning user_id`);
+    await sql(`update public.konto_alter set status='frei',geburtsdatum=null where user_id='${e.id}' returning user_id`);
     await sql(`update public.konto_alter set status='wartet',geburtsdatum='${vor(12)}',mindestalter=16,eltern_id='${e.id}' where user_id='${k.id}' returning user_id`);
     const ctx = await A.fenster(g), s = await ctx.newPage(); await A.anmelden(s, e); await id(s, 'elternblatt-ja').click({ timeout: 40000 });
     await id(s, 'elternblatt-datum').click(); await id(s, 'alter-eingabe').fill(tippform(vor(17))); await id(s, 'alter-speichern').click(); await id(s, 'alter-speichern').click(); await id(s, 'alter-datum').waitFor(); await id(s, 'blatt-zurueck').click();
@@ -143,6 +143,22 @@ const GRUPPEN = {
     await bild(s, `eltern-unter-18-${g}`); console.log('       Meldung:', await id(s, 'elternblatt-fehler').innerText({ timeout: 1000 }).catch(() => 'keine'));
     pruefe('Unter 18: keine Zustimmung', await stand(k) === 'wartet'); pruefe('Keine erneute Aufforderung zum Datum', !(await sichtbar(id(s, 'elternblatt-datum'))));
     await s.reload(); await A.angemeldet(s); await s.waitForTimeout(2500); pruefe('Nach Neuladen kein Blatt mehr, App bedienbar', !(await sichtbar(id(s, 'elternblatt-ja'))));
+    return ctx;
+  }),
+  // A4 (Schema 181): Altkonto mit der Zeile, die 181 anlegt
+  altkonto: (g) => mitKonten(['a', 'b', 'x'], async ({ a, b, x }) => {
+    await sql(`update public.konto_alter set status='ohne_datum',geburtsdatum=null where user_id in ('${a.id}','${b.id}') returning user_id`);
+    const sieht = async (wer, wen) => ((await wer.client.from('profiles').select('id').eq('id', wen.id)).data || []).length === 1;
+    pruefe('Ohne Datum: sieht andere nicht und wird nicht gesehen', !(await sieht(a, x)) && !(await sieht(x, a)));
+    const ctx = await A.fenster(g), s = await ctx.newPage(); await A.anmelden(s, a, { fertig: 'warten-konto-loeschen' });
+    const feld = s.getByLabel('Geburtsdatum', { exact: true }), weiter = s.getByText('Speichern', { exact: true });
+    pruefe('Sperrbildschirm mit Eingabe, Abmelden und Konto löschen', /Geburtsdatum fehlt[\s\S]*Abmelden/.test(await inhalt(s)) && await sichtbar(feld)); await bild(s, `altkonto-${g}`);
+    await feld.fill('31.02.1990'); await weiter.click(); await s.waitForTimeout(1500); pruefe('Unmögliches Datum öffnet nichts', await stand(a) === 'ohne_datum' && await sichtbar(feld));
+    await feld.fill('14031980'); await weiter.click(); pruefe('Mit Datum sofort wieder in der App', !!(await warteAuf(() => sichtbar(id(s, 'bereich-messenger')), 20000)) && await stand(a) === 'frei');
+    pruefe('Danach alles wieder sichtbar', await sieht(a, x) && await sieht(x, a));
+    const cb = await A.fenster(g), sb = await cb.newPage(); await A.anmelden(sb, b, { fertig: 'warten-konto-loeschen' });
+    await sb.getByLabel('Geburtsdatum', { exact: true }).fill(tippform(vor(14))); await sb.getByText('Speichern', { exact: true }).click();
+    pruefe('Mit 14: weiter zum Elternteil', !!(await warteAuf(async () => /Zustimmung nötig/.test(await inhalt(sb)), 8000)) && await stand(b) === 'wartet');
     return ctx;
   }),
   // Freies Konto kehrt zurück: offline und mit Netz bleibt alles offen, Getipptes bleibt stehen
