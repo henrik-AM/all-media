@@ -16,6 +16,6 @@ const merk = __dirname + '/../lokale-supabase/m23-2-alt.json';
 const auf = () => { const alt = sql(`select coalesce(json_agg(json_build_object('id',id,'bis',expires_at)),'[]') from stories where user_id in ('${P}','${T}') and expires_at>now() and coalesce(caption,'') not like 'Kasten 2%'`);
   if (JSON.parse(alt).length) { fs.writeFileSync(merk, alt); sql(`update stories set expires_at=now()-interval '1 second' where user_id in ('${P}','${T}') and expires_at>now()`); }
   sql(`insert into contacts(user_id,contact_id,status) values('${P}','${T}','friend'),('${T}','${P}','friend') on conflict (user_id,contact_id) do update set status='friend'`); };
-const zurueck = () => { weg(P); weg(T); if (fs.existsSync(merk)) { for (const x of JSON.parse(fs.readFileSync(merk))) sql(`update stories set expires_at='${x.bis}' where id='${x.id}'`); fs.unlinkSync(merk); } };
+const zurueck = () => { weg(P); weg(T); sql(`delete from contacts where (user_id='${P}' and contact_id='${T}') or (user_id='${T}' and contact_id='${P}')`); sql(`set session_replication_role=replica; delete from storage.objects where bucket_id='media' and (name like 'stories/${P}-k2-%' or name like 'stories/${T}-k2-%')`); if (fs.existsSync(merk)) { for (const x of JSON.parse(fs.readFileSync(merk))) sql(`update stories set expires_at='${x.bis}' where id='${x.id}'`); fs.unlinkSync(merk); } };
 module.exports = { sql, P, T, story, weg, auf, zurueck };
 if (require.main === module) { ({ auf, zurueck })[process.argv[2]](); console.log('ok'); }
