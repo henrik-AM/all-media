@@ -6,8 +6,8 @@
  *   gebündelt und je Sitzung gemerkt.
  * - Senden: Foto auf die Kante der gewählten Medienqualität verkleinern
  *   (expo-image-manipulator), Aufnahmestufe der Kamera (expo-camera).
- *   Mediathek-Videos bleiben unverändert: der iOS-Export liefert QuickTime,
- *   der Medienspeicher nimmt nur MP4.
+ *   Mediathek-Videos bleiben unverändert. QuickTime vom iPhone packt der
+ *   Server in MP4 um (web/server/mov.js).
  *
  * `lib/` kann keinen Kontext lesen; die Qualitätsstufe hinterlegt deshalb
  * EinstellungenContext hier (wie toeneSetzen/vibrationSetzen).
@@ -31,6 +31,18 @@ export function aktuelleVorgabe() {
 /** Aufnahmequalität für die Kamera in der App (expo-camera `videoQuality`). */
 export function videoQualitaet(): '480p' | '720p' | '1080p' | '2160p' {
   return aktuelleVorgabe().videoQualitaet;
+}
+
+/**
+ * OF Allein 1: Ohne Vorgabe nimmt das iPhone in HEVC auf; das spielt nicht jeder
+ * Browser ab. Bis 1080p deshalb H.264. Die Bitrate hält 60 Sekunden unter der
+ * Grenze von 50 MB (StoryRegeln.VIDEO_BYTES_HOECHSTENS); H.264 ohne Vorgabe
+ * wäre nach rund 25 Sekunden voll. In 4K bleibt es bei der Wahl des Geräts.
+ */
+export function iosAufnahme(): { codec: 'avc1'; bitrate: number } | null {
+  const stufe = videoQualitaet();
+  if (stufe === '2160p') return null;
+  return { codec: 'avc1', bitrate: stufe === '480p' ? 2_500_000 : stufe === '720p' ? 4_000_000 : 6_000_000 };
 }
 
 /**

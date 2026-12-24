@@ -1,4 +1,5 @@
-import React, { createContext, useContext, useMemo } from 'react';
+import React, { createContext, useContext, useEffect, useMemo } from 'react';
+import { AppState, Platform } from 'react-native';
 import { SupabaseClient, createClient } from '@supabase/supabase-js';
 import { websiteAuthOptionen } from '../lib/websiteAuth';
 import { sitzungsspeicher } from '../lib/sitzungsspeicher';
@@ -49,6 +50,24 @@ export function SupabaseProvider({ children }: { children: React.ReactNode }) {
       isConfigured: true,
     };
   }, []);
+
+  /*
+   * Die Anmeldung nur erneuern, solange die App vorn ist (OF Allein 1). Im
+   * Hintergrund lief der Takt weiter und griff bei gesperrtem iPhone in den
+   * Schluesselbund. Beim Zurueckkehren prueft startAutoRefresh sofort. Der
+   * Browser regelt das selbst (visibilitychange).
+   */
+  useEffect(() => {
+    const auth = value.supabase?.auth;
+    if (!auth || Platform.OS === 'web') return;
+    const takt = (zustand: string) => void (zustand === 'active' ? auth.startAutoRefresh() : auth.stopAutoRefresh());
+    // Startet die App im Hintergrund, kommt kein Wechsel. Den Takt setzt supabase-js erst nach initialize() auf.
+    void auth.initialize().then(() => {
+      if (AppState.currentState === 'background') takt('background');
+    });
+    const abo = AppState.addEventListener('change', takt);
+    return () => abo.remove();
+  }, [value]);
 
   return <SupabaseContext.Provider value={value}>{children}</SupabaseContext.Provider>;
 }

@@ -1,4 +1,4 @@
-import { videoQualitaet } from '../../lib/medienwahl';
+import { iosAufnahme, videoQualitaet } from '../../lib/medienwahl';
 import * as Reel from '../../../gemeinsam/reel';
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Linking, Platform, ScrollView, StyleSheet, View } from 'react-native';
@@ -314,10 +314,20 @@ export const CameraScreen = ({
          * hoher Auflösung erst beim Hochladen.
          */
         const beginn = Date.now();
-        const video = await kamera.current.recordAsync({
+        const grenzen = {
           maxDuration: zielVideo ? Reel.MAX_SEKUNDEN : StoryRegeln.VIDEO_SEKUNDEN_HOECHSTENS,
           maxFileSize: StoryRegeln.VIDEO_BYTES_HOECHSTENS,
-        });
+        };
+        const sicht = kamera.current;
+        const ios = Platform.OS === 'ios' ? iosAufnahme() : null;
+        let video;
+        try {
+          video = await sicht.recordAsync(ios ? { ...grenzen, codec: ios.codec } : grenzen);
+        } catch (e) {
+          // Kennt das Gerät H.264 hier nicht, scheitert schon der Start: dann ohne Vorgabe.
+          if (!ios || Date.now() - beginn > 1000) throw e;
+          video = await sicht.recordAsync(grenzen);
+        }
         if (video?.uri) uebernehmen(video.uri, { typ: 'video', sekunden: Math.min(zielVideo ? Reel.MAX_SEKUNDEN : StoryRegeln.VIDEO_SEKUNDEN_HOECHSTENS, (Date.now()-beginn)/1000) });
       } catch {
         onNotice('Die Aufnahme ist fehlgeschlagen');
@@ -471,6 +481,8 @@ export const CameraScreen = ({
                   mode={mode === 'photo' ? 'picture' : 'video'}
                   // E16-10 (Q53): Aufnahmestufe aus „Medienqualität“ (480p … höchste).
                   videoQuality={videoQualitaet()}
+                  // Wirkt auf iOS nur zusammen mit dem Codec in recordAsync.
+                  videoBitrate={Platform.OS === 'ios' ? iosAufnahme()?.bitrate : undefined}
                   onCameraReady={() => setKameraBereit(true)}
                 />
                 {/* Der Filter liegt schon ueber dem Sucher, nicht erst ueber

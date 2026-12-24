@@ -24,6 +24,17 @@
  * steht nur, aus wie vielen Stuecken er besteht; die Stuecke selbst liegen
  * daneben unter `<schluessel>.0`, `.1` und so fort.
  *
+ * GESPERRTES IPHONE (Henrik, 18.11.2026; OF Allein 1)
+ *
+ * Ohne Angabe sind Eintraege im Schluesselbund nur bei entsperrtem Geraet
+ * lesbar. Lief die App gesperrt weiter und erneuerte dabei die Anmeldung,
+ * scheiterte das Lesen mit „User interaction is not allowed" — und galt als
+ * „nicht angemeldet". Darum zweierlei: Neue Eintraege sind ab der ersten
+ * Entsperrung nach dem Neustart lesbar (AFTER_FIRST_UNLOCK). Und ist der
+ * Schluesselbund trotzdem zu, wird gewartet, bis die App wieder vorn ist,
+ * statt „nichts da" zu melden. Alte Eintraege wechseln beim naechsten
+ * Schreiben, bei der Sitzung also mit der naechsten Erneuerung.
+ *
  * IM BROWSER
  *
  * Die Expo-Fassung laeuft auch im Web, und dort gibt es keinen Schluesselbund.
@@ -31,11 +42,43 @@
  * — dasselbe, was supabase-js im Browser von sich aus benutzt.
  */
 
+import { AppState } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 /** Groesse eines Stuecks. Unter der Grenze von 2048 Byte, mit Luft nach oben. */
 const STUECK = 1800;
+
+const LESBAR: SecureStore.SecureStoreOptions = { keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK };
+
+/** Ist der Schluesselbund nur gerade zu (Geraet gesperrt), und nicht kaputt? */
+function istGesperrt(fehler: any): boolean {
+  return /interaction is not allowed/i.test(String(fehler?.message ?? fehler));
+}
+
+/** Warten, bis die App vorn ist. Vorn heisst entsperrt. */
+function bisVorn(): Promise<void> {
+  if (AppState.currentState === 'active') return new Promise((r) => setTimeout(r, 300));
+  return new Promise((r) => {
+    const abo = AppState.addEventListener('change', (zustand) => {
+      if (zustand !== 'active') return;
+      abo.remove();
+      r();
+    });
+  });
+}
+
+/** Bei gesperrtem Geraet spaeter noch einmal; jeder andere Fehler geht sofort weiter. */
+async function mitSchluesselbund<T>(tun: () => Promise<T>): Promise<T> {
+  for (let versuch = 1; ; versuch += 1) {
+    try {
+      return await tun();
+    } catch (fehler) {
+      if (!istGesperrt(fehler) || versuch >= 10) throw fehler;
+      await bisVorn();
+    }
+  }
+}
 
 let sicherVerfuegbar: boolean | null = null;
 
@@ -103,9 +146,9 @@ async function ausAltemSpeicher(schluessel: string, basis: string): Promise<stri
   try {
     const anzahl = Math.max(1, Math.ceil(alt.length / STUECK));
     for (let i = 0; i < anzahl; i += 1) {
-      await SecureStore.setItemAsync(`${basis}.${i}`, alt.slice(i * STUECK, (i + 1) * STUECK));
+      await SecureStore.setItemAsync(`${basis}.${i}`, alt.slice(i * STUECK, (i + 1) * STUECK), LESBAR);
     }
-    await SecureStore.setItemAsync(basis, String(anzahl));
+    await SecureStore.setItemAsync(basis, String(anzahl), LESBAR);
     await AsyncStorage.removeItem(schluessel);
   } catch (fehler: any) {
     console.error('Sitzung uebernehmen fehlgeschlagen:', fehler?.message ?? fehler);
@@ -119,22 +162,24 @@ export const sitzungsspeicher = {
 
     const basis = saeubere(schluessel);
     try {
-      const kopf = await SecureStore.getItemAsync(basis);
-      if (kopf === null) return ausAltemSpeicher(schluessel, basis);
+      return await mitSchluesselbund(async () => {
+        const kopf = await SecureStore.getItemAsync(basis);
+        if (kopf === null) return ausAltemSpeicher(schluessel, basis);
 
-      const anzahl = Number(kopf);
-      // Alte Eintraege ohne Stueckelung: der Wert steht direkt drin.
-      if (!Number.isInteger(anzahl) || anzahl < 1) return kopf;
+        const anzahl = Number(kopf);
+        // Alte Eintraege ohne Stueckelung: der Wert steht direkt drin.
+        if (!Number.isInteger(anzahl) || anzahl < 1) return kopf;
 
-      const teile: string[] = [];
-      for (let i = 0; i < anzahl; i += 1) {
-        const teil = await SecureStore.getItemAsync(`${basis}.${i}`);
-        // Ein fehlendes Stueck macht den ganzen Wert unbrauchbar. Dann lieber
-        // "nicht angemeldet" melden als eine halbe Sitzung zurueckgeben.
-        if (teil === null) return null;
-        teile.push(teil);
-      }
-      return teile.join('');
+        const teile: string[] = [];
+        for (let i = 0; i < anzahl; i += 1) {
+          const teil = await SecureStore.getItemAsync(`${basis}.${i}`);
+          // Ein fehlendes Stueck macht den ganzen Wert unbrauchbar. Dann lieber
+          // "nicht angemeldet" melden als eine halbe Sitzung zurueckgeben.
+          if (teil === null) return null;
+          teile.push(teil);
+        }
+        return teile.join('');
+      });
     } catch (fehler: any) {
       console.error('Sitzung lesen fehlgeschlagen:', fehler?.message ?? fehler);
       return null;
@@ -146,15 +191,18 @@ export const sitzungsspeicher = {
 
     const basis = saeubere(schluessel);
     try {
-      // Was vorher dalag, kann mehr Stuecke gehabt haben als das Neue.
-      const vorher = Number((await SecureStore.getItemAsync(basis)) ?? 0);
-      if (Number.isInteger(vorher) && vorher > 0) await alleStueckeLoeschen(basis, vorher);
-
-      const anzahl = Math.max(1, Math.ceil(wert.length / STUECK));
-      for (let i = 0; i < anzahl; i += 1) {
-        await SecureStore.setItemAsync(`${basis}.${i}`, wert.slice(i * STUECK, (i + 1) * STUECK));
-      }
-      await SecureStore.setItemAsync(basis, String(anzahl));
+      await mitSchluesselbund(async () => {
+        const vorher = Number((await SecureStore.getItemAsync(basis)) ?? 0);
+        const anzahl = Math.max(1, Math.ceil(wert.length / STUECK));
+        for (let i = 0; i < anzahl; i += 1) {
+          await SecureStore.setItemAsync(`${basis}.${i}`, wert.slice(i * STUECK, (i + 1) * STUECK), LESBAR);
+        }
+        await SecureStore.setItemAsync(basis, String(anzahl), LESBAR);
+        // Erst jetzt aufraeumen, was die alte Fassung mehr an Stuecken hatte.
+        for (let i = anzahl; Number.isInteger(vorher) && i < vorher; i += 1) {
+          await SecureStore.deleteItemAsync(`${basis}.${i}`).catch(() => {});
+        }
+      });
     } catch (fehler: any) {
       // Sichtbar machen, nicht verschlucken: eine nicht gespeicherte Sitzung
       // heisst, dass der naechste Start wieder bei der Anmeldung steht.
@@ -167,9 +215,11 @@ export const sitzungsspeicher = {
 
     const basis = saeubere(schluessel);
     try {
-      const anzahl = Number((await SecureStore.getItemAsync(basis)) ?? 0);
-      if (Number.isInteger(anzahl) && anzahl > 0) await alleStueckeLoeschen(basis, anzahl);
-      await SecureStore.deleteItemAsync(basis);
+      await mitSchluesselbund(async () => {
+        const anzahl = Number((await SecureStore.getItemAsync(basis)) ?? 0);
+        if (Number.isInteger(anzahl) && anzahl > 0) await alleStueckeLoeschen(basis, anzahl);
+        await SecureStore.deleteItemAsync(basis);
+      });
     } catch (fehler: any) {
       console.error('Sitzung loeschen fehlgeschlagen:', fehler?.message ?? fehler);
     }

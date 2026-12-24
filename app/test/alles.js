@@ -280,6 +280,8 @@ const LAEUFE = [
   ['af3-negativ', 'af3-negativ.js'],
   ['af5-reels', 'af5-reels.js'],
   ['bunny', '_bunny_einheit.js'],
+  ['mov-einheit', '_mov_einheit.js'],
+  ['sitzungsspeicher-einheit', '_sitzungsspeicher_einheit.js'],
   ['af-fix-vorher', 'af-fix-vorher.js'],
   ['af-fix-b3', 'af-fix-b3.js'],
   ['af-fix-b4', 'af-fix-b4.js'],

@@ -573,7 +573,7 @@ export function useAktionen(melden?: (text: string) => void): Aktionen {
           if (adresse && !/^https?:/i.test(adresse)) {
             const endung = felder.mediaTyp === 'video' ? 'mp4' : 'jpg';
             const upload = await ladeHoch(c, adresse, 'insights', `${i}-${Date.now()}.${endung}`);
-            if (!upload.success || !upload.url) throw new Error('Die Aufnahme ging nicht durch');
+            if (!upload.success || !upload.url) throw new Error(upload.error || 'Die Aufnahme ging nicht durch');
             adresse = upload.url;
           }
           return A.insightSenden(c, i, empfaenger, { ...felder, mediaUrl: adresse });
@@ -768,7 +768,7 @@ export function useAktionen(melden?: (text: string) => void): Aktionen {
           let adresse = audioUri;
           if (adresse && !/^https?:/i.test(adresse)) {
             const upload = await ladeHoch(c, adresse, 'ptt', `${i}-${Date.now()}.m4a`);
-            if (!upload.success || !upload.url) throw new Error('Die Aufnahme ging nicht durch');
+            if (!upload.success || !upload.url) throw new Error(upload.error || 'Die Aufnahme ging nicht durch');
             adresse = upload.url;
           }
           const zeile = await A.pttSenden(c, i, communityId, adresse, dauer, kanalId);
