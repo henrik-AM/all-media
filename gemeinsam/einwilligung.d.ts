@@ -14,6 +14,8 @@ export interface Kind {
   grenze_am: string | null;
   entschieden_am: string | null;
   widerrufbar: boolean;
+  /** Nur unter 18 (Schema 186): die Einstellung der Friend-Map, nie ein Ort. */
+  standort?: { aktiv: boolean; genau?: boolean; bis?: string | null; stufe: string } | null;
 }
 export const GRUENDE: Record<string, string>;
 export const KNOPF: string;

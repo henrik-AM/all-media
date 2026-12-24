@@ -198,7 +198,8 @@ const pruefe = (was, ok, zusatz = '') => {
   pruefe('Kein Plus/Minus mehr', !(await page.$('#zoomIn')) && !(await page.$('#zoomOut')));
   pruefe('Vollbild-Pfeil ist da', !!(await page.$('[data-mapfull]')));
   pruefe('Ansicht-Umschalter ist da', !!(await page.$('[data-mapstil]')));
-  pruefe('Standort-Freigabe ist da', !!(await page.$('#standortAn')));
+  pruefe('Standort-Sichtbarkeit ist da', !!(await page.$('#standortStufe')));
+  pruefe('Keine erfundenen Nadeln und kein Scheinschalter', !(await page.$('.map__pin, .map__me, #standortAn, [data-zoom]')));
 
   await page.click('[data-mapfull]');
   await page.waitForTimeout(500);
@@ -225,15 +226,6 @@ const pruefe = (was, ok, zusatz = '') => {
   await page.click(`[data-stilwahl="${andere[0]}"]`);
   await page.waitForTimeout(400);
   pruefe('Kartenansicht wechselt', vorherStil !== (await page.$eval('#map', (e) => e.className)));
-
-  // Kontakt antippen zoomt, statt wegzunavigieren
-  const reihe = await page.$('[data-zoom]');
-  if (reihe) {
-    await reihe.click();
-    await page.waitForTimeout(600);
-    pruefe('Kontakt-Tippen bleibt auf der Karte', !!(await page.$('#mapFlaeche')) && !(await page.$('.prof__stats')));
-    pruefe('Kontakt ist hervorgehoben', !!(await page.$('.map__pin.is-aktiv')));
-  }
 
   // ------------------------------------------------------ Kontakt + Gruppe
   console.log('\nKontakt hinzufuegen');

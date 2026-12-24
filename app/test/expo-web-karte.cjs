@@ -109,15 +109,9 @@ async function start(g) {
     return r.fulfill({ path: datei, contentType: datei.endsWith('.css') ? 'text/css' : 'application/javascript' });
   });
   await ctx.route(/tile\.openstreetmap\.org|arcgisonline\.com|opentopomap\.org/, (r) => (ECHT ? r.continue() : r.fulfill({ body: BLAU, contentType: 'image/png' })));
-  await ctx.route('**/rest/v1/friend_pins*', async (r) => {
-    const antwort = await r.fetch(); const zeilen = await antwort.json();
-    // Clara und David am selben Fleck, Anna gut 20 km daneben.
-    for (const z of zeilen) {
-      if (z.user_id === CLARA || z.user_id === DAVID) Object.assign(z, { x: 45, y: 55 });
-      if (z.user_id === ANNA) Object.assign(z, { x: 48, y: 57 });
-    }
-    return r.fulfill({ response: antwort, json: zeilen });
-  });
+  // Ausgedachte Orte: Clara und David am selben Fleck, Anna gut 20 km daneben. Wer was sieht, prüft _probe186.js.
+  await ctx.route('**/rest/v1/rpc/karte_standorte_lesen', (r) => r.fulfill({ json: [[CLARA, 50.81, 9.995], [DAVID, 50.81, 9.995], [ANNA, 50.654, 10.268]]
+    .map(([user_id, lat, lng]) => ({ user_id, lat, lng, genau: true, vor_sekunden: 300 })) }));
   await ctx.route('**/storage/v1/**', (r) => (/t=kaputt/.test(r.request().url()) ? r.fulfill({ status: 404, body: '' }) : /m23-11/.test(r.request().url()) && r.request().method() === 'GET' ? r.fulfill({ body: ROT, contentType: 'image/png' }) : r.fallback()));
   const s = await ctx.newPage();
   await s.addInitScript({ content: `(function(module){${fs.readFileSync(join(A.WURZEL, 'gemeinsam/karte.js'), 'utf8')}\n}).call(window);window.__karteTest=window.Karte;window.__bild='${A.SUPABASE}/storage/v1/object/public/media/avatars/m23-11.png'` });

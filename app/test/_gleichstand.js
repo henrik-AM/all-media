@@ -299,11 +299,6 @@ function vergleicheListen(name, ausWeb, ausApp, schluessel, felder) {
     ['ort', 'ort'],
     ['adresse', 'adresse'],
   ]);
-  vergleicheListen('Kartenpunkte', web.friends, app.friendPins, 'id', [
-    ['place', 'place'],
-    ['x', 'x'],
-    ['y', 'y'],
-  ]);
 
   console.log('\nEigener Zustand:');
   const webGefolgt = Object.entries(web.gefolgt || {})

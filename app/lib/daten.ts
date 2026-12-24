@@ -27,7 +27,6 @@ import {
   Comment,
   Community,
   Contact,
-  FriendPin,
   Hashtag,
   Insight,
   InsightStatus,
@@ -552,30 +551,6 @@ export async function ladeEigeneListen(client: SupabaseClient, ichId: string) {
     markierte: (sterne ?? []).map((s: any) => s.message_id) as string[],
     favoriten: (kontakte ?? []).map((k: any) => k.contact_id) as string[],
   };
-}
-
-/**
- * Die Nadeln auf der Karte.
- *
- * `ichId` ist nicht optional, auch wenn es hier nur einer Umbenennung dient:
- * die Bildschirme fuehren ihre Nutzer unter dem Schluessel `ICH`, und der
- * eigene Pin kam mit der echten Kennung. Er fand deshalb kein Profil und
- * stand am 03.09.2026 als „Unbekannt" in der Liste — mit leerem Namen, an
- * dem die App absturzte.
- */
-export async function ladeKartenpunkte(
-  client: SupabaseClient,
-  ichId?: string
-): Promise<FriendPin[]> {
-  const { data, error } = await client.from('friend_pins').select('user_id, x, y, place, updated_at');
-  if (error) throw error;
-  return (data ?? []).map((p: any) => ({
-    id: ichId && p.user_id === ichId ? ICH : p.user_id,
-    x: Number(p.x),
-    y: Number(p.y),
-    place: p.place ?? '',
-    when: zeitText(p.updated_at),
-  }));
 }
 
 // ============================================================================
@@ -2009,7 +1984,6 @@ export interface AlleDaten {
   hashtags: Hashtag[];
   sounds: Sound[];
   places: Place[];
-  friendPins: FriendPin[];
   mitteilungen: Mitteilung[];
   gefolgt: string[];
   /** Kasten 6.7 (E16-6): meine offenen Folgeanfragen (ich → X). */
@@ -2150,7 +2124,6 @@ export async function ladeAlles(client: SupabaseClient, ichId: string): Promise<
     hashtags,
     sounds,
     places,
-    friendPins,
     mitteilungen,
     folgeStand,
     folgeanfragen,
@@ -2172,7 +2145,6 @@ export async function ladeAlles(client: SupabaseClient, ichId: string): Promise<
     ladeHashtags(client),
     ladeSounds(client),
     ladeStandorte(client),
-    ladeKartenpunkte(client, ichId),
     ladeMitteilungen(client, ichId),
     ladeFolgeStand(client, ichId),
     // Nachsichtig: fehlt die Liste, bleibt sie leer statt das ganze Laden umzuwerfen.
@@ -2243,7 +2215,6 @@ export async function ladeAlles(client: SupabaseClient, ichId: string): Promise<
     hashtags,
     sounds,
     places,
-    friendPins,
     mitteilungen,
     gefolgt,
     angefragt,

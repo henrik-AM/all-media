@@ -44,6 +44,7 @@ import { Toast } from './components/Toast';
 import { CaptchaHost } from './components/CaptchaHost';
 import { BildschirmzeitSperre } from './components/BildschirmzeitSperre';
 import { BildschirmzeitProvider, useBildschirmzeit } from './contexts/BildschirmzeitContext';
+import { KartenStandortProvider } from './contexts/KartenStandortContext';
 import { Bildschirmzeit } from './lib/bildschirmzeit';
 import { tonModusSetzen } from './lib/tonModus';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -57,7 +58,6 @@ import { ContactsScreen } from './screens/messenger/ContactsScreen';
 import { ContactProfileScreen } from './screens/messenger/ContactProfileScreen';
 import { GroupSettingsScreen } from './screens/messenger/GroupSettingsScreen';
 import { FriendMapScreen } from './screens/messenger/FriendMapScreen';
-import { EditSelectedContactsScreen } from './screens/messenger/EditSelectedContactsScreen';
 import { AvatarViewerScreen } from './screens/AvatarViewerScreen';
 import { MessengerProfileScreen } from './screens/messenger/MessengerProfileScreen';
 import { StoryViewerScreen } from './screens/messenger/StoryViewerScreen';
@@ -183,7 +183,6 @@ type OverlayArt =
   | { kind: 'communityChatInfo'; chat: Chat }
   /** Kasten 28/14: das Plus unter Communitys → Chats — ein Profil suchen und anschreiben. */
   | { kind: 'neuerCommunityChat' }
-  | { kind: 'editSelectedContacts' }
   | { kind: 'avatarViewer'; userId: string; name: string; gruppe?: boolean }
   | { kind: 'followers'; userId: string }
   | { kind: 'following'; userId: string }
@@ -2929,15 +2928,6 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
     );
   }
 
-  if (overlay?.kind === 'editSelectedContacts') {
-    return (
-      <EditSelectedContactsScreen
-        onBack={() => setOverlay(overlay.zurueck ?? null)}
-        onNotice={setNotice}
-      />
-    );
-  }
-
   if (overlay?.kind === 'profilBearbeiten') {
     return (
       <ProfilBearbeitenScreen
@@ -2989,7 +2979,7 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
     // Gesperrter Bereich: nur er wird ersetzt, die Leisten bleiben.
     if (bzGesperrt && bzBereich) return <BildschirmzeitSperre bereich={bzBereich} onNotice={setNotice} />;
     if (area === 'messenger') {
-      if (sub === 'friendmap') return <FriendMapScreen onOpenProfile={openProfile} onEditSelectedContacts={() => setOverlay({ kind: 'editSelectedContacts' })} onNotice={setNotice} pruefStilOffen={pruefKarteStile} />;
+      if (sub === 'friendmap') return <FriendMapScreen onOpenProfile={openProfile} onNotice={setNotice} pruefStilOffen={pruefKarteStile} />;
       if (sub === 'camera') {
         return (
           <CameraScreen
@@ -3489,7 +3479,7 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
     }
     if (overlay?.kind === 'profile') return overlay.variant === 'kontakt';
     if (overlay) {
-      return area === 'messenger' && ['contacts', 'call', 'story', 'insights', 'editSelectedContacts'].includes(overlay.kind);
+      return area === 'messenger' && ['contacts', 'call', 'story', 'insights'].includes(overlay.kind);
     }
     return area === 'messenger';
   })(overlay);
@@ -3608,7 +3598,9 @@ const Root = () => {
         <View style={{ flex: 1 }}>
           {/* Kasten 22: Messung und Sperre der eigenen Bildschirmzeit. */}
           <BildschirmzeitProvider onNotice={setNotice}>
-            <Shell key={Platform.OS === 'web' ? user?.id : undefined} setNotice={setNotice} />
+            <KartenStandortProvider>
+              <Shell key={Platform.OS === 'web' ? user?.id : undefined} setNotice={setNotice} />
+            </KartenStandortProvider>
           </BildschirmzeitProvider>
           <Toast message={notice} onHide={hideNotice} />
         </View>

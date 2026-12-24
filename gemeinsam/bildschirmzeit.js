@@ -511,7 +511,6 @@
         case 'community':
           return 'communitys';
         case 'contacts':
-        case 'editSelectedContacts':
           return 'chats';
         // Kasten 1.3: die Seite „Profil bearbeiten“ gehört wie die
         // Einstellungen zu keinem Bereich und bleibt immer erreichbar.

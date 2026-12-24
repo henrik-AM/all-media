@@ -478,28 +478,6 @@ async function ladeStummgeschaltet(client, nutzerId) {
   return (data || []).map((m) => m.muted_user_id);
 }
 
-/**
- * Die Nadeln auf der Karte.
- *
- * Gegenstueck zu ladeKartenpunkte() in app/lib/daten.ts. Der eigene Pin kam
- * mit der echten Kennung, waehrend die Oberflaeche das eigene Profil unter
- * `me` fuehrt — er fand deshalb kein Profil und hiess „Unbekannt".
- */
-async function ladeKartenpunkte(client, nutzerId) {
-  if (!client) return [];
-  const { data, error } = await client
-    .from('friend_pins')
-    .select('user_id, x, y, place, updated_at');
-  if (error) throw error;
-  return (data || []).map((p) => ({
-    id: nutzerId && p.user_id === nutzerId ? 'me' : p.user_id,
-    x: Number(p.x),
-    y: Number(p.y),
-    place: p.place || '',
-    when: zeitText(p.updated_at),
-  }));
-}
-
 // ============================================================================
 // Chats
 // ============================================================================
@@ -1775,7 +1753,6 @@ async function bootstrapData(client, nutzerId, schluesselId = null) {
     hashtags,
     sounds,
     standorte,
-    kartenpunkte,
     folgen,
     blockiert,
     stumm,
@@ -1797,7 +1774,6 @@ async function bootstrapData(client, nutzerId, schluesselId = null) {
     ladeHashtags(client),
     ladeSounds(client),
     ladeStandorte(client),
-    ladeKartenpunkte(client, nutzerId),
     ladeFolgeStand(client, nutzerId),
     ladeBlockiert(client, nutzerId),
     ladeStummgeschaltet(client, nutzerId),
@@ -1859,7 +1835,6 @@ async function bootstrapData(client, nutzerId, schluesselId = null) {
     hashtags,
     sounds,
     places: standorte,
-    friends: kartenpunkte,
     gefolgt,
     angefragt,
     folgeanfragen,
@@ -2226,7 +2201,6 @@ module.exports = {
   ladeEinstellungen,
   ladeBlockiert,
   ladeStummgeschaltet,
-  ladeKartenpunkte,
   anfrageZustand,
   messengerAnfrageZustand,
   ladeChats,

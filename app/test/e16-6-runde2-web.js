@@ -86,29 +86,6 @@ const pruefe = (name, wahr, zusatz = '') => { n++; if (!wahr) fehler++; console.
     } else pruefe('R2-6 Klick: Kontakt vorhanden', false, 'kein Kontakt im Bestand');
 
     // ---------------------------------------------------------- Runde 3
-    // R3-1: Einschalten ohne Freigabeliste öffnet die Auswahl, speichert nichts.
-    const r31 = await page.evaluate(async () => {
-      const vorher = sicht('standort');
-      let gesendet = false;
-      const altApi = window.api;
-      window.api = async (pfad, body) => { if (pfad === '/api/sichtbarkeit/standort') gesendet = true; return altApi(pfad, body); };
-      sichtSofort('standort', { ...vorher, stufe: 'niemand', erlaubt: [], gesperrt: [] });
-      state.area = 'messenger';
-      renderFriendMap();
-      const box = document.querySelector('#standortAn');
-      if (!box) { window.api = altApi; return null; }
-      box.checked = true;
-      box.dispatchEvent(new Event('change', { bubbles: true }));
-      await new Promise((r) => setTimeout(r, 600));
-      const blatt = !!document.querySelector('.sheet [data-stufe]');
-      window.api = altApi;
-      sichtSofort('standort', vorher);
-      document.querySelectorAll('.sheet-backdrop, .sheet-wrap, .sheet__overlay').forEach((e) => e.remove());
-      return { blatt, gesendet, an: box.checked };
-    });
-    pruefe('R3-1 Einschalten ohne Liste öffnet die Auswahl', r31 && r31.blatt, JSON.stringify(r31));
-    pruefe('R3-1 … und speichert nichts', r31 && !r31.gesendet && !r31.an);
-
     // R3-3: Anrufbild nach Chat-Bereich (Messenger-Chat aus Videos geöffnet).
     const r33 = await page.evaluate(() => {
       const chat = (state.chats || []).find((c) => !c.isGroup && c.userId);

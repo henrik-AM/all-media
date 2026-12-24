@@ -114,7 +114,7 @@ export const KarteWeb = forwardRef<KartenSteuerung, KartenProps>(
     // Zaehlt jeden fertigen Aufbau der WebView, auch nach einem Neustart durch iOS.
     const [bereit, setBereit] = useState(0);
     // Wer auf einen Kontakt tippt, bevor die Karte steht, landet danach trotzdem bei ihm.
-    const vorgemerkt = useRef<[number, number] | null>(null);
+    const vorgemerkt = useRef<[number, number, boolean] | null>(null);
 
     /** Ein Aufruf an die Steuerung aus gemeinsam/karte.js; Argumente nur als Daten. */
     const rufen = (name: string, ...werte: unknown[]) =>
@@ -147,10 +147,10 @@ export const KarteWeb = forwardRef<KartenSteuerung, KartenProps>(
 
     useImperativeHandle(ref, () => ({
       zoomAuf: (pinId: string) => {
-        const pin = pins.find(p => p.id === pinId);
+        const pin = [...pins, ...(eigenerStandort ? [eigenerStandort] : [])].find(p => p.id === pinId);
         if (!pin) return;
-        if (bereit) rufen('zoomAuf', Number(pin.lat), Number(pin.lng));
-        else vorgemerkt.current = [Number(pin.lat), Number(pin.lng)];
+        if (bereit) rufen('zoomAuf', Number(pin.lat), Number(pin.lng), !!pin.ungefaehr);
+        else vorgemerkt.current = [Number(pin.lat), Number(pin.lng), !!pin.ungefaehr];
       },
       zuruecksetzen: () => rufen('startAnsicht'),
     }));

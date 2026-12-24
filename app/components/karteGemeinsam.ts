@@ -16,6 +16,10 @@ export interface Pin {
   /** Nur mit `personen`: das Bild in der Nadel und was darunter liegt. */
   bild?: string | null;
   initialen?: string;
+  /** Zweite Zeile unter dem Namen, z. B. „vor 5 Min.“ (Kasten 12). */
+  zusatz?: string;
+  /** Gerundeter Ort: gestrichelter Rand, und die Karte zoomt nicht bis auf die Straße. */
+  ungefaehr?: boolean;
 }
 
 export interface KartenSteuerung {
@@ -90,6 +94,8 @@ export function nadelDaten(p: Pin) {
     farbe: farbePruefen(p.farbe),
     bild: p.bild ?? null,
     initialen: String(p.initialen ?? ''),
+    zusatz: String(p.zusatz ?? ''),
+    ungefaehr: !!p.ungefaehr,
   };
 }
 

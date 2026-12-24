@@ -536,15 +536,6 @@ export interface Clip {
   reposted?: boolean;
 }
 
-/** Eintrag der Friend-Map. x/y sind Prozentwerte auf der Kartenflaeche. */
-export interface FriendPin {
-  id: string;
-  x: number;
-  y: number;
-  place: string;
-  when: string;
-}
-
 export interface Hashtag {
   tag: string;
   posts: number;

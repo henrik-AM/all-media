@@ -182,8 +182,10 @@ const GRUPPEN = {
 
   async wirksam(g) {
     await sauber(); await Testpaar.testpaarSichern();
-    const wort = randomUUID().slice(0, 8); const alte = await sql(`select * from friend_pins where user_id='${ICH}'`);
-    await sql(`insert into friend_pins(user_id,x,y,place) values('${ICH}',50,50,'M23 ${wort}') on conflict (user_id) do update set place=excluded.place returning user_id`);
+    const wort = randomUUID().slice(0, 8); const hatte = await sql(`select user_id from contacts where (user_id='${ICH}' and contact_id='${DU}') or (user_id='${DU}' and contact_id='${ICH}')`);
+    // Schema 186: ausgedachter Ort, und beide müssen sich als Kontakt haben.
+    await sql(`insert into contacts(user_id,contact_id,status) values('${ICH}','${DU}','friend'),('${DU}','${ICH}','friend') on conflict (user_id,contact_id) do update set status='friend' returning user_id`);
+    await sql(`insert into intern.karten_standorte(user_id,genau,lat,lng,geaendert) values('${ICH}',true,50.5,9.5,now()) on conflict (user_id) do update set lat=50.5,lng=9.5,geaendert=now() returning user_id`);
     const [m] = await sql(`insert into stories(user_id,caption,in_messenger,in_videos) values('${ICH}','M ${wort}',true,false) returning id`);
     const [v] = await sql(`insert into stories(user_id,caption,in_messenger,in_videos) values('${ICH}','V ${wort}',false,true) returning id`);
     const [ctx, s] = await start(g); const zwei = await A.fenster(g); const p = await zwei.newPage(); await A.anmelden(p, SIE);
@@ -194,7 +196,7 @@ const GRUPPEN = {
       await bis(async () => (await stufeDb(bereich)) === stufe);
       if (/bis_auf/.test(stufe)) { const l = stufe === 'alle_bis_auf' ? 'gesperrt' : 'erlaubt'; if (!(await listeDb(bereich, l))) { await id(s, 'sicht-person-' + DU).click(); await bis(async () => (await listeDb(bereich, l)) === 1); } }
     };
-    const siehtOrt = async () => { await oeffne(p, 'messenger', 'friendmap'); await id(p, 'friendmap-liste').waitFor(); await p.waitForTimeout(2500); return sichtbar(text(p, wort, false)); };
+    const siehtOrt = async () => { await oeffne(p, 'messenger', 'friendmap'); await id(p, 'friendmap-liste').waitFor(); await p.waitForTimeout(2500); return sichtbar(id(p, 'friendmap-liste').getByText(/^(gerade eben|vor \d+ Min\.)$/).first()); };
     /** Story-Link: zeigt den Betrachter oder die Meldung „nicht verfügbar“. */
     const siehtStory = async (p, sid) => { await p.goto(`${BASIS}/story/${sid}`); return bis(async () => (await sichtbar(id(p, 'story-betrachter'))) ? 'ja' : (await sichtbar(text(p, 'Diese Story ist nicht verfügbar.'))) ? 'nein' : null); };
     // Der Ring trägt die Kennung einer beliebigen Story des Kontos, darum alle eigenen.
@@ -216,7 +218,8 @@ const GRUPPEN = {
     } finally {
       if (!folgte) await sql(`delete from follows where follower_id='${DU}' and followee_id='${ICH}' returning follower_id`);
       await sql(`delete from stories where id in ('${m.id}','${v.id}') returning id`);
-      await sql(alte.length ? `update friend_pins set place='${(alte[0].place || '').replace(/'/g, "''")}' where user_id='${ICH}' returning user_id` : `delete from friend_pins where user_id='${ICH}' returning user_id`);
+      await sql(`delete from intern.karten_standorte where user_id='${ICH}' returning user_id`);
+      for (const [a, b] of [[ICH, DU], [DU, ICH]]) if (!hatte.some((k) => k.user_id === a)) await sql(`delete from contacts where user_id='${a}' and contact_id='${b}' returning user_id`);
       await sauber();
     }
     return ctx;

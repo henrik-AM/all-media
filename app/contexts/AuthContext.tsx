@@ -20,6 +20,7 @@
 
 import React, { createContext, useEffect, useState, useCallback } from 'react';
 import { vorKontowechsel } from '../../gemeinsam/live-standort';
+import { vorAbmelden } from '../lib/kartenStandort';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SupabaseClient } from '@supabase/supabase-js';
 import { AuthUser } from '../types';
@@ -472,6 +473,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     const weg = konten.find((k) => k.id === aktivId);
     if (weg) merken(weg);
     await vorKontowechsel();
+    await vorAbmelden(supabase, aktivId);
     await signOut(supabase);
     await sitzungVergessen(aktivId).catch(() => undefined);
     let rest = konten.filter((k) => k.id !== aktivId);

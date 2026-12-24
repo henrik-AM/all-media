@@ -188,6 +188,8 @@
     "test:k28-gruppe": "node test/k28-gruppe.js",
     "test:k28-anhaenge": "node test/k28-anhaenge.js",
     "test:karte": "node test/_karte_einheit.js",
+    "test:kartenstandort": "node test/_kartenstandort_einheit.js && node test/_probe186.js",
+    "test:expo-web-standort": "ALL_MEDIA_EXPO_WEB=1 bash ../scripts/lokale-supabase/pruefen-lokal.sh -- bash test/expo-web-m23-12.sh",
     "test:ortsuche-einheit": "node test/_ortsuche_einheit.js",
     "test:k28-anruf-ptt": "node test/k28-anruf-ptt.js",
     "test:k28-kommentare": "node test/k28-kommentare.js",

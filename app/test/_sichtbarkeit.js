@@ -283,31 +283,7 @@ async function anmelden(zugang) {
 
     await ausnahme('story', fremder.id, false);
 
-    console.log('\nStandort auf der Karte');
-
-    await stufe('standort', 'alle');
-    const { data: pinAn } = await fremder.client
-      .from('friend_pins')
-      .select('user_id')
-      .eq('user_id', eigner.id);
-    const hatPin = (pinAn || []).length > 0;
-
-    await stufe('standort', 'niemand');
-    const { data: pinAus } = await fremder.client
-      .from('friend_pins')
-      .select('user_id')
-      .eq('user_id', eigner.id);
-    pruefe('Bei „Niemand" ist die eigene Nadel fuer andere weg',
-      (pinAus || []).length === 0,
-      hatPin ? `${(pinAus || []).length} sichtbar` : 'kein Pin im Bestand');
-
-    const { data: pinSelbst } = await eigner.client
-      .from('friend_pins')
-      .select('user_id')
-      .eq('user_id', eigner.id);
-    pruefe('Man selbst sieht seine Nadel weiterhin',
-      !hatPin || (pinSelbst || []).length > 0,
-      hatPin ? '' : 'kein Pin im Bestand');
+    // Standort auf der Karte: _probe186.js (Schema 186), alle vier Stufen mit zwei Konten.
 
     console.log('\nWer darf kommentieren');
 

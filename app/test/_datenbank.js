@@ -153,7 +153,6 @@ async function main() {
   pruefe('Kontakte vorhanden',          (await zaehle(`contacts?${eigen}&select=contact_id`)) >= 3);
   pruefe('Chats vorhanden',             (await zaehle(`chat_members?${eigen}&select=chat_id`)) >= 3);
   pruefe('Mitteilungen vorhanden',      (await zaehle(`notifications?${eigen}&select=id`)) >= 1);
-  pruefe('Punkt auf der Freundeskarte', (await zaehle(`friend_pins?${eigen}&select=user_id`)) >= 1);
 
   // ------------------------------------------- Echte Medien statt Attrappe --
   //

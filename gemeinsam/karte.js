@@ -43,7 +43,10 @@
 
   /* Platzbedarf einer Nadel samt Name in Punkten. Was sich damit überdeckt,
      wird gestapelt — so liegt nie ein Name auf dem anderen. */
-  var MASS = { einzeln: 116, stapel: 136, hoehe: 70 };
+  var MASS = { einzeln: 116, stapel: 136, hoehe: 84 };
+
+  /* Straßenebene (Henrik, 07.09.2026). Ein auf 5 km gerundeter Ort bekäme dort eine falsche Hausnummer. */
+  var NAH = 16, NAH_UNGEFAEHR = 12;
 
   /** Position auf der Weltkarte, 0 bis 1 — unabhängig von der Zoomstufe. */
   function weltpunkt(lat, lng) {
@@ -149,6 +152,10 @@
     'overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:rgba(255,255,255,.95);color:#1a1d21;text-align:center;',
     'font:600 11.5px/17px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;box-shadow:0 1px 3px rgba(0,0,0,.25);}',
     '.karte-aktiv .karte-name{background:#1a1d21;color:#fff;}',
+    '.karte-name span{display:block;overflow:hidden;text-overflow:ellipsis;}',
+    '.karte-zusatz{font-weight:500;font-size:10px;line-height:12px;padding-bottom:2px;opacity:.8;}',
+    '.karte-zusatz:empty{display:none!important;}',
+    '.karte-ungefaehr .karte-bild:first-child{border-style:dashed;}',
     '.karte-nadel:focus{outline:none;}',
     '.karte-nadel:focus-visible .karte-bild:first-child{outline:3px solid #0a66ff;outline-offset:2px;}',
   ].join('');
@@ -377,6 +384,8 @@
       }
       var name = dok.createElement('div');
       name.className = 'karte-name';
+      name.appendChild(dok.createElement('span'));
+      name.appendChild(dok.createElement('span')).className = 'karte-zusatz';
       kasten.appendChild(bilder);
       kasten.appendChild(name);
       var breite = stapel ? MASS.stapel : MASS.einzeln;
@@ -388,7 +397,7 @@
       var da = { marker: marker, bilder: bilder, name: name, ids: gruppe.ids };
       function tippen() {
         if (stapel) stapelTippen(da.ids);
-        else if (ich && da.ids[0] === ich.id) map.setView(marker.getLatLng(), Math.max(16, map.getZoom()), { animate: true });
+        else if (ich && da.ids[0] === ich.id) map.setView(marker.getLatLng(), ich.ungefaehr ? NAH_UNGEFAEHR : Math.max(NAH, map.getZoom()), { animate: true });
         else melden({ type: 'pin', id: da.ids[0] });
       }
       marker.on('click', tippen);
@@ -412,8 +421,13 @@
         // Hinten schaut nur ein Rand hervor; angeschnittene Buchstaben wären unlesbar.
         kreisSetzen(dok, da.bilder.children[i], leute[i], i === 0);
       }
-      if (da.name.textContent !== titel) da.name.textContent = titel;
+      // Bei einem Stapel gälte „vor 5 Min.“ nur für den Vordersten: dort steht es in der Liste.
+      var zusatz = leute.length > 1 ? '' : vorn.zusatz;
+      if (da.name.firstChild.textContent !== titel) da.name.firstChild.textContent = titel;
+      if (da.name.lastChild.textContent !== zusatz) da.name.lastChild.textContent = zusatz;
       el.setAttribute('aria-label', titel);
+      el.setAttribute('aria-description', (vorn.ungefaehr && zusatz ? 'Ungefährer Ort, ' : '') + zusatz);
+      el.classList.toggle('karte-ungefaehr', leute.length === 1 && vorn.ungefaehr);
       el.classList.toggle('karte-aktiv', vorn.id === aktiv);
       el.classList.toggle('karte-ich', !!ich && vorn.id === ich.id);
       da.marker.setZIndexOffset(vorn.id === aktiv ? 1000 : 0);
@@ -542,6 +556,8 @@
         farbe: p.farbe || '#007AFF',
         bild: bildPruefen(p.bild),
         initialen: String(p.initialen == null ? '' : p.initialen).slice(0, 3),
+        zusatz: String(p.zusatz == null ? '' : p.zusatz),
+        ungefaehr: !!p.ungefaehr,
       };
     }
     function gueltig(p) { return isFinite(p.lat) && isFinite(p.lng); }
@@ -559,8 +575,7 @@
       stilSetzen: stilSetzen,
       zoomEin: function () { stufeWeiter(1); },
       zoomAus: function () { stufeWeiter(-1); },
-      /** Straßenebene (Henrik, 07.09.2026). */
-      zoomAuf: function (lat, lng) { map.setView([lat, naechsteKopie(lng)], Math.min(16, map.getMaxZoom()), { animate: true }); },
+      zoomAuf: function (lat, lng, ungefaehr) { map.setView([lat, naechsteKopie(lng)], Math.min(ungefaehr ? NAH_UNGEFAEHR : NAH, map.getMaxZoom()), { animate: true }); },
       startAnsicht: function () { map.setView([start.lat, naechsteKopie(start.lng)], start.zoom, { animate: true }); },
       groesse: function () { if (!tot) ohneRueckschwenk(function () { map.invalidateSize({ animate: false }); }); },
       entfernen: function () {

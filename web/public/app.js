@@ -164,7 +164,6 @@ const state = {
   hashtags: [],
   sounds: [],
   places: [],
-  friends: [],
   area: 'messenger',
   sub: { messenger: 'chats', videos: 'home', communities: 'home', settings: 'main' },
   filter: 'all',
@@ -248,7 +247,7 @@ function user(id) {
  * aber jeden Unsinn als CSS stehen. Darum wird gar nicht escaped, sondern
  * geprueft — durchgelassen wird ausschliesslich, was wirklich eine Farbe
  * ist: Hex, rgb()/rgba() und linear-gradient(). Alles andere faellt auf die
- * Standardfarbe zurueck. Vorbild ist farbeFuerNadel() weiter unten, das fuer
+ * Standardfarbe zurueck. Die Pruefung ist dieselbe wie frueher fuer
  * die Kartennadeln schon so arbeitet.
  */
 const FARBE_STANDARD = '#0a66ff';
@@ -263,30 +262,6 @@ function farbe(wert) {
   const verlauf = /^(linear|radial)-gradient\(\s*[#0-9a-z.,()%\s-]+\)$/i;
   if (hex.test(text) || rgb.test(text) || verlauf.test(text)) return text;
   return FARBE_STANDARD;
-}
-
-/*
- * Ein Bild als CSS-Hintergrund: `url(...)` — oder `none` (Paket 8, Entwurf
- * Sicherheitsprüfung 17.10.2026).
- *
- * Dieselbe Überlegung wie bei farbe(): Story- und Insight-Adressen schreibt
- * der Absender selbst in die Datenbank, und im Stil-Attribut hilft esc()
- * nicht gegen `x);"><meta http-equiv="refresh" …>` — so ließ sich jeder,
- * der die Storyleiste sah, auf eine fremde Seite umleiten. Durchgelassen
- * wird nur, was wirklich eine Bildadresse ist, und ohne ein einziges
- * Zeichen, mit dem man url() oder das Attribut verlässt.
- */
-function bildUrl(adresse) {
-  const a = String(adresse == null ? '' : adresse).trim();
-  const form = /^(https:\/\/|http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\/|\/(?!\/)|blob:|data:image\/(jpeg|png|webp|gif);base64,)/;
-  if (!form.test(a)) return 'none';
-  if (/[\s"'()<>\\`]/.test(a)) return 'none';
-  return `url(${a})`;
-}
-
-function farbeFuerNadel(farbe) {
-  const treffer = String(farbe || '').match(/#[0-9a-f]{3,8}\b|\brgba?\([^)]+\)/i);
-  return treffer ? treffer[0] : '#0a66ff';
 }
 
 function avatarOf(chat, size = 54, messenger = istMessengerChat(chat)) {
@@ -1708,9 +1683,6 @@ function render() {
     const bzSt = bzStatus(bzB);
     if (bzB && !bzSt.offen) return renderBzSperre(bzB, bzSt);
   }
-
-  // Ausgewählte Kontakte für Standortfreigabe bearbeiten
-  if (state.ausgewaehlteKontakteEdit) return renderAusgewaehlteKontakte();
 
   /*
    * Die Seite hinter einer Playlist bzw. einem Highlight. Sie steht ganz
@@ -10503,26 +10475,6 @@ async function einstellungenHolen() {
  * welche Stufe wo steht, sagt `Sichtbarkeit.stufenFuer(bereich)`.
  */
 
-/*
- * Der Standort auf der Friend-Map. Beide lesen dieselbe Sichtbarkeit wie die
- * Einstellungen; `state.standort` mit eigenen drei Stufen gibt es nicht mehr.
- */
-function standortAn() {
-  // Gegenprüfung R2-3: „Niemand bis auf“ ohne Personen zählt als aus.
-  const s = sicht('standort');
-  return window.Sichtbarkeit.teiltMitJemandem(s.stufe, s.erlaubt);
-}
-
-function standortText() {
-  const stufe = sicht('standort').stufe;
-  return {
-    niemand: 'Dein Standort bleibt privat',
-    niemand_bis_auf: 'Nur wen du freigibst',
-    alle_bis_auf: 'Alle deine Kontakte bis auf die, die du ausnimmst',
-    alle: 'Alle deine Kontakte sehen dich',
-  }[stufe] || 'Alle deine Kontakte sehen dich';
-}
-
 /** Stufe und Ausnahmen zu einem Bereich — ohne Eintrag gilt „alle". */
 function sicht(bereich) {
   const roh = state.sichtbarkeit?.[bereich];
@@ -13603,26 +13555,8 @@ const KARTEN_STILE = [
 function renderFriendMap() {
   if (!state.karte) state.karte = { aktiv: null, mapInstance: null, markers: {} };
 
-  const percentToCoords = (x, y) => {
-    const lat = 55.1 - ((y / 100) * (55.1 - 47.3));
-    const lng = 5.9 + ((x / 100) * (15.0 - 5.9));
-    return [lat, lng];
-  };
-
   const stil = KARTEN_STILE.find((s) => s.key === state.karteStil) || KARTEN_STILE[0];
   const voll = state.karteVollbild;
-
-  /*
-   * Henrik, 07.09.2026: "„In deiner Nähe" soll nur Personen mit einsehbarem
-   * Standort zeigen."
-   *
-   * Wer einsehbar ist, entscheidet die Datenbank (Regel „Pins lesen", Schema
-   * 19) — was der Server liefert, ist bereits gefiltert. Zwei Eintraege kamen
-   * trotzdem durch: der eigene Pin (er kommt als `me`) stand als Person in
-   * der eigenen Naehe, und Nadeln ohne geladenes Profil standen namenlos da.
-   * Gegenstueck in app/screens/messenger/FriendMapScreen.tsx.
-   */
-  const nadeln = (state.friends || []).filter((f) => f.id !== 'me' && state.users[f.id]);
 
   main.innerHTML = `
     <div class="scroll">
@@ -13657,58 +13591,21 @@ function renderFriendMap() {
       </div>
 
       ${/*
-          Hier standen bis zum 03.09.2026 drei eigene Stufen — „Niemand /
-          Alle Kontakte / Ausgewählte" — in `state.standort`, das nichts
-          speicherte. Unter Einstellungen → Messenger → Standort-Sichtbarkeit
-          standen zur selben Sache vier Stufen mit Ausnahmeliste, und die
-          gingen in die Datenbank. Zwei Wahlen für dieselbe Frage, die
-          voneinander nichts wussten.
-
-          Jetzt ist es eine Einstellung, an zwei Orten bedienbar:
-          `visibility_settings` mit Bereich `standort`.
+          Messenger-Feedback (Dezember 2026) Kasten 12: Hier standen erfundene
+          Nadeln aus Prozentwerten, ein fester eigener Punkt in Berlin und ein
+          Schalter, der keinen Ort teilte. Echte Standorte gibt es nur in der
+          App und der Website aus der App (Schema 186); diese alte Fassung ist
+          Rückfall und zeigt nur die Karte und die Einstellung.
         */ ''}
       ${voll ? '' : `
       <div class="standort">
-        <div class="standort__kopf">
-          <span class="standort__icon">${ICONS.mapPin}</span>
-          <div class="standort__text">
-            <div class="standort__titel">Deinen Standort teilen</div>
-            <div class="standort__sub">${esc(standortText())}</div>
-          </div>
-          <label class="schalter">
-            <input type="checkbox" id="standortAn" aria-label="Deinen Standort teilen" ${standortAn() ? 'checked' : ''} />
-            <span></span>
-          </label>
-        </div>
         <button class="standort__stufe" id="standortStufe">
           <span class="standort__stufeLabel">Sichtbar für</span>
           <span class="standort__stufeWert">${esc(sichtText('standort'))}</span>
           <span class="row__chevron">${ICONS.chevron}</span>
         </button>
       </div>
-
-      <div class="listhead">In deiner Nähe</div>
-      ${
-        nadeln.length
-          ? ''
-          : '<div class="sheet__hint">Gerade gibt niemand aus deinen Kontakten seinen Standort für dich frei.</div>'
-      }
-      <ul class="rows">
-        ${nadeln
-          .map((f) => {
-            const u = user(f.id);
-            // Kasten 28/7.11: die Freundeskarte gehört zum Messenger — mein Kontaktbild (wie FriendMapScreen).
-            return `<li><div class="row ${state.karte.aktiv === f.id ? 'is-aktiv' : ''}" data-zoom="${f.id}">
-              ${avatarForUser(f.id, 44, true)}
-              <div class="row__body">
-                <div class="row__name">${esc(u.name)}</div>
-                <div class="row__bottom"><span class="row__preview">${esc(f.place)} · ${esc(f.when)}</span></div>
-              </div>
-              <button class="iconbtn" data-friend-profil="${f.id}" aria-label="Profil von ${esc(u.name)}">${ICONS.person || ICONS.chevron}</button>
-            </div></li>`;
-          })
-          .join('')}
-      </ul>
+      <div class="sheet__hint">Standorte teilst und siehst du in der App.</div>
       `}
     </div>`;
 
@@ -13747,61 +13644,6 @@ function renderFriendMap() {
       state.karte.mitte = map.getCenter();
       state.karte.zoom = map.getZoom();
     });
-
-    nadeln.forEach((f) => {
-      const u = user(f.id);
-      const [lat, lng] = percentToCoords(f.x, f.y);
-      const isActive = state.karte.aktiv === f.id;
-      const marker = L.circleMarker([lat, lng], {
-        radius: isActive ? 12 : 8,
-        fillColor: isActive ? '#ff3b30' : farbeFuerNadel(u.color),
-        // Weisser Rand: die Nutzerfarben sind kraeftig, aber auf einer
-        // Satellitenkachel geht jede von ihnen ohne Absetzung unter.
-        color: '#fff',
-        weight: 2.5,
-        opacity: 1,
-        fillOpacity: 1,
-        // Der Test und das Vollbild greifen die Nadeln ueber diese Klassen.
-        className: `map__pin${isActive ? ' is-aktiv' : ''}`,
-      })
-        .bindPopup(`<div style="text-align: center; font-weight: 600;">${esc(u.name)}</div>`)
-        .addTo(map);
-
-      marker.on('click', () => {
-        state.karte.aktiv = f.id;
-        renderFriendMap();
-      });
-
-      state.karte.markers[f.id] = marker;
-    });
-
-    // Henrik: "Standort ausschalten wird nicht beachtet - der Nutzer wird noch
-    // angezeigt." Die eigene Nadel haengt an der Sichtbarkeitsstufe: steht
-    // sie auf "Niemand", ist die Nadel weg.
-    if (standortAn()) {
-      const ort = state.karte.eigenerOrt || [52.52, 13.405];
-      // Zwei Kreise: der weite blasse Ring hebt die eigene Nadel von den
-      // Kontakten ab. Mit nur einem Punkt war sie von einem blauen Kontakt
-      // nicht zu unterscheiden.
-      L.circleMarker(ort, {
-        radius: 18,
-        fillColor: '#0a84ff',
-        stroke: false,
-        fillOpacity: 0.2,
-        interactive: false,
-      }).addTo(map);
-      L.circleMarker(ort, {
-        radius: 8,
-        fillColor: '#0a84ff',
-        color: '#fff',
-        weight: 3,
-        opacity: 1,
-        fillOpacity: 1,
-        className: 'map__me',
-      })
-        .bindPopup('<div style="text-align:center;font-weight:600;">Du</div>')
-        .addTo(map);
-    }
   }, 0);
 
   main.querySelector('[data-mapfull]').addEventListener('click', () => {
@@ -13821,137 +13663,10 @@ function renderFriendMap() {
     })
   );
 
-  if (!voll) {
-    /*
-     * Der Schalter ist die schnelle Geste: aus heisst „Niemand", an holt die
-     * weiteste Stufe zurueck. Er ist kein zweiter Speicher — sonst stuende
-     * der Schalter auf „an" und die Stufe auf „Niemand", und beide haetten
-     * recht.
-     */
-    /*
-     * Henrik, 07.09.2026: "„Standort teilen" + alle „Sichtbar für"-Optionen
-     * zeitverzögert/buggy."
-     *
-     * Der Weg war: speichern, den ganzen Sichtbarkeitsbestand neu holen, dann
-     * die Seite neu zeichnen. Erst danach stimmte die Beschriftung unter dem
-     * Schalter. Bis dahin — zwei Anfragen ueber das Netz — stand dort noch
-     * der alte Text, und wer in der Zeit ein zweites Mal umlegte, sah beides
-     * hin und her springen.
-     *
-     * Jetzt wird die Anzeige sofort auf den neuen Stand gesetzt und erst
-     * danach gespeichert. Geht das Speichern schief, wird zurueckgenommen.
-     */
-    $('#standortAn').addEventListener('change', async (e) => {
-      const an = e.target.checked;
-      const vorher = sicht('standort');
-      // Gegenprüfung R1-12/R3-1: Einschalten öffnet nichts von selbst — mit
-      // Freigabeliste genau diese Personen, sonst erst die Auswahl.
-      const neueStufe = an ? window.Sichtbarkeit.stufeBeimEinschalten(vorher.erlaubt) : 'niemand';
-      if (!neueStufe) {
-        e.target.checked = false;
-        return openSichtbarkeit({ label: 'Standort sichtbar für', sichtbar: 'standort' });
-      }
-      sichtSofort('standort', { ...vorher, stufe: neueStufe });
-      toast(an ? 'Standort wird geteilt' : 'Standort ist aus');
-      renderFriendMap();
-
-      const r = await api('/api/sichtbarkeit/standort', { stufe: neueStufe });
-      if (!r?.ok) {
-        sichtSofort('standort', vorher);
-        renderFriendMap();
-        return toast(r?.error || 'Nicht gespeichert');
-      }
-      await sichtbarkeitNeuLaden();
-      renderFriendMap();
-    });
-
-    // Dasselbe Blatt wie in den Einstellungen: vier Stufen plus Ausnahmen.
-    $('#standortStufe')?.addEventListener('click', () =>
-      openSichtbarkeit({ label: 'Standort sichtbar für', sichtbar: 'standort' })
-    );
-  }
-
-  main.querySelectorAll('[data-zoom]').forEach((el) =>
-    el.addEventListener('click', (e) => {
-      if (e.target.closest('[data-friend-profil]')) return;
-      const id = el.dataset.zoom;
-      state.karte.aktiv = id;
-      const f = nadeln.find((x) => x.id === id);
-      if (f) {
-        const [lat, lng] = percentToCoords(f.x, f.y);
-        /*
-         * Henrik, 07.09.2026: "Kontakt in „In deiner Nähe" antippen → soll
-         * zur Karte hochscrollen + nah heranzoomen (Straßenebene)."
-         *
-         * Der Ausschnitt wird in `state` gesetzt und NICHT ueber
-         * `mapInstance.setView`. Grund: gleich danach zeichnet
-         * renderFriendMap() neu, baut die Karte ab und aus `state.karte.mitte`
-         * wieder auf. Ein setView mit `animate: true` meldet seinen neuen
-         * Stand erst beim `moveend` — also nach dem Neuaufbau. Der frisch
-         * gesetzte Ausschnitt wurde damit jedes Mal vom alten ueberschrieben,
-         * und der Sprung zum Kontakt passierte sichtbar gar nicht.
-         *
-         * Zoomstufe 16 statt 10: bei 10 sieht man das halbe Bundesland.
-         */
-        state.karte.mitte = [lat, lng];
-        state.karte.zoom = 16;
-      }
-      renderFriendMap();
-      const blatt = main.querySelector('.scroll');
-      if (blatt) blatt.scrollTo({ top: 0, behavior: 'smooth' });
-    })
+  // Dasselbe Blatt wie in den Einstellungen: vier Stufen plus Ausnahmen.
+  $('#standortStufe')?.addEventListener('click', () =>
+    openSichtbarkeit({ label: 'Standort sichtbar für', sichtbar: 'standort' })
   );
-  main.querySelectorAll('[data-friend-profil]').forEach((el) =>
-    el.addEventListener('click', () => openProfile(el.dataset.friendProfil, 'kontakt'))
-  );
-}
-
-/* Ausgewählte Kontakte für Standortfreigabe verwalten */
-function renderAusgewaehlteKontakte() {
-  if (!state.standortAusgewaehlt) state.standortAusgewaehlt = [];
-
-  main.innerHTML = `
-    <div class="scroll">
-      <div class="profil__kopf">
-        <button class="zurueck-pfeil" id="zurueckVonAusgewaehlt" aria-label="Zurück">${ICONS.chevron}</button>
-        <h1 class="profil__titel">Standort teilen mit</h1>
-      </div>
-
-      <ul class="rows">
-        ${state.friends
-          .map((f) => {
-            const u = user(f.id);
-            const ist = state.standortAusgewaehlt.includes(f.id);
-            return `<li><label class="row" style="cursor: pointer;">
-              <input type="checkbox" class="checkAusgewaehlt" data-id="${f.id}" ${ist ? 'checked' : ''} style="width: 18px; height: 18px;" />
-              ${avatarForUser(f.id, 44, true)}
-              <div class="row__body">
-                <div class="row__name">${esc(u.name)}</div>
-              </div>
-            </label></li>`;
-          })
-          .join('')}
-      </ul>
-    </div>`;
-
-  const zurueckBtn = $('#zurueckVonAusgewaehlt');
-  if (zurueckBtn) {
-    zurueckBtn.addEventListener('click', () => {
-      state.ausgewaehlteKontakteEdit = false;
-      render();
-    });
-  }
-
-  main.querySelectorAll('.checkAusgewaehlt').forEach((ch) => {
-    ch.addEventListener('change', (e) => {
-      const id = e.target.dataset.id;
-      if (e.target.checked) {
-        if (!state.standortAusgewaehlt.includes(id)) state.standortAusgewaehlt.push(id);
-      } else {
-        state.standortAusgewaehlt = state.standortAusgewaehlt.filter((x) => x !== id);
-      }
-    });
-  });
 }
 
 /* ---------------------------------------------------- Messenger: Kamera */

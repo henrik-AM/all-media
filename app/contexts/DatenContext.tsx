@@ -69,7 +69,6 @@ const LEER: AlleDaten = {
   hashtags: [],
   sounds: [],
   places: [],
-  friendPins: [],
   mitteilungen: [],
   gefolgt: [],
   angefragt: [],

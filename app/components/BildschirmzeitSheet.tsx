@@ -38,6 +38,8 @@ import { useEinstellungen } from '../contexts/EinstellungenContext';
 import { useSupabase } from '../contexts/SupabaseContext';
 
 const Einwilligung = require('../../gemeinsam/einwilligung') as typeof import('../../gemeinsam/einwilligung');
+const KartenStandort = require('../../gemeinsam/karten-standort') as typeof import('../../gemeinsam/karten-standort');
+const Sichtbarkeit = require('../../gemeinsam/sichtbarkeit') as typeof import('../../gemeinsam/sichtbarkeit');
 const Mitteilung = require('../../gemeinsam/mitteilungseinstellungen') as typeof import('../../gemeinsam/mitteilungseinstellungen');
 import {
   Bildschirmzeit,
@@ -798,6 +800,16 @@ export const BildschirmzeitSheet = ({ ansicht, onClose }: Props) => {
             if (!e) return null;
             return (
               <>
+                {/* Messenger-Feedback (Dezember 2026) Kasten 12, F1: Eltern sehen die Einstellung, nie den Ort. */}
+                {!!e.standort && (
+                  <>
+                    {kopf('Standort auf der Friend-Map')}
+                    <Text style={styles.hinweis} testID="bz-kind-standort">
+                      {KartenStandort.elternText(e.standort, Sichtbarkeit.stufeName(e.standort.stufe))}
+                    </Text>
+                    {hinweis('Den Ort selbst siehst du nicht. Unter 18 geht das Teilen höchstens 24 Stunden am Stück.')}
+                  </>
+                )}
                 {kopf('Zustimmung')}
                 {zeile(Einwilligung.standText(e), e.entschieden_am ? Einwilligung.datum(e.entschieden_am) : '')}
                 {e.widerrufbar && widerrufFrage && <Text style={styles.hinweis}>{Einwilligung.widerrufHinweis(e)}</Text>}
