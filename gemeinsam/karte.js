@@ -263,6 +263,8 @@
       // Ohne Übergang: setMinZoom() zoomt mit Bewegung, und so lange wäre der Rand offen.
       map.options.minZoom = mindestZoom(g.x, g.y);
       if (map._animatingZoom) anhalten();
+      // Leaflet rechnet die Ziehgrenzen nur beim Aufsetzen des Fingers aus: für den neuen Rahmen gälten die alten.
+      if (map.dragging && map.dragging.moving()) map.dragging._draggable.finishDrag(true);
       var zoom = Math.max(map.getZoom(), map.options.minZoom);
       var mitte = map._limitCenter(map.getCenter(), zoom, welt);
       if (zoom !== map.getZoom() || !mitte.equals(map.getCenter())) map.setView(mitte, zoom, { animate: false });
@@ -319,7 +321,10 @@
       var ziel = trennZoom(leute, Math.min(map.getZoom(), max), max, map.getCenter().lng);
       if (ziel === null) { melden({ type: 'stapel', ids: ids }); return; }
       var ecken = L.latLngBounds(leute.map(function (p) { return [p.lat, naechsteKopie(p.lng)]; }));
-      var passend = map.getBoundsZoom(ecken, false, L.point(MASS.stapel + 24, MASS.hoehe * 2));
+      var g = map.getSize();
+      // Ein flacher Rahmen hat keinen Platz für beide: dann lieber die Liste als zwei Nadeln außerhalb des Bildes.
+      if (ziel > map.getBoundsZoom(ecken, false, L.point(48, 48))) { melden({ type: 'stapel', ids: ids }); return; }
+      var passend = map.getBoundsZoom(ecken, false, L.point(Math.min(MASS.stapel + 24, g.x / 2), Math.min(MASS.hoehe * 2, g.y / 2)));
       map.setView(ecken.getCenter(), Math.min(max, Math.max(ziel, passend)), { animate: true });
     }
 
@@ -483,7 +488,10 @@
         if (tot) return;
         rest = 0;
         // Erst Finger und Bewegung beenden: Leaflet meldet sonst mitten im Abbau noch ein Ende.
-        if (map.touchZoom && map.touchZoom._zooming) map.touchZoom._onTouchEnd();
+        var zwei = map.touchZoom;
+        if (zwei && zwei._zooming) zwei._onTouchEnd();
+        // Ohne Fingerbewegung lässt Leaflet diese Lauscher stehen; sie hielten die alte Karte im Speicher.
+        if (zwei) L.DomEvent.off(dok, 'touchmove', zwei._onTouchMove, zwei).off(dok, 'touchend touchcancel', zwei._onTouchEnd, zwei);
         anhalten();
         tot = true;
         if (geplant) fenster.cancelAnimationFrame(geplant);

@@ -33,6 +33,8 @@ export const KarteWeb = forwardRef<KartenSteuerung, KartenProps>(
     const behaelter = useRef<HTMLDivElement | null>(null);
     const griff = useRef<KartenGriff | null>(null);
     const [bereit, setBereit] = useState(0);
+    // Wie in der App: ein Tipp vor dem Aufbau wird nachgeholt.
+    const vorgemerkt = useRef<[number, number] | null>(null);
     const [fehler, setFehler] = useState('');
     const [stilIndex, setStilIndex] = useState(stilStart);
     const rueckruf = useRef({ onPinPress, onStapel });
@@ -84,10 +86,18 @@ export const KarteWeb = forwardRef<KartenSteuerung, KartenProps>(
       griff.current?.stilSetzen(KARTEN_STILE[stilIndex]);
     }, [bereit, stilIndex]);
 
+    useEffect(() => {
+      if (!griff.current || !vorgemerkt.current) return;
+      griff.current.zoomAuf(...vorgemerkt.current);
+      vorgemerkt.current = null;
+    }, [bereit]);
+
     useImperativeHandle(ref, () => ({
       zoomAuf: (pinId: string) => {
         const pin = pins.find(p => p.id === pinId);
-        if (pin) griff.current?.zoomAuf(Number(pin.lat), Number(pin.lng));
+        if (!pin) return;
+        if (griff.current) griff.current.zoomAuf(Number(pin.lat), Number(pin.lng));
+        else vorgemerkt.current = [Number(pin.lat), Number(pin.lng)];
       },
       zuruecksetzen: () => griff.current?.startAnsicht(),
     }));
