@@ -365,6 +365,21 @@ const GRUND_RASTER: RasterEintrag[] = [
   'video', 'image', 'video', 'image', 'video', 'image',
 ].map((kind, i) => ({ id: `me_g${i}`, kind: kind as 'image' | 'video' }));
 
+/**
+ * Neue Werte ins Profil übernehmen. Das kleine Blatt kennt nur `link`: es
+ * ersetzt den ersten der Links (dieselbe Regel wie der Trigger in Schema 88),
+ * die übrigen bleiben.
+ */
+const profilZusammen = (vorher: EigenesProfil, werte: Partial<EigenesProfil>): EigenesProfil => {
+  const neu = { ...vorher, ...werte };
+  if (werte.link !== undefined && werte.links === undefined) {
+    const einzel = werte.link.trim();
+    const rest = (vorher.links ?? []).slice(1);
+    neu.links = einzel ? [{ url: einzel, titel: '' }, ...rest] : [];
+  }
+  return neu;
+};
+
 const ProfilContext = createContext<ProfilWert | null>(null);
 
 export const useProfil = () => {
@@ -526,15 +541,7 @@ export const ProfilProvider = ({ children }: { children: React.ReactNode }) => {
     (werte: Partial<EigenesProfil>) => {
       const vorherStand = eigenesProfil;
       setEigenesProfil((vorher) => {
-        const neu = { ...vorher, ...werte };
-        // Das kleine Blatt kennt nur `link`: es ersetzt den ersten der Links
-        // (dieselbe Regel wie der Trigger in Schema 88), die übrigen bleiben.
-        if (werte.link !== undefined && werte.links === undefined) {
-          const einzel = werte.link.trim();
-          const rest = (vorher.links ?? []).slice(1);
-          neu.links = einzel ? [{ url: einzel, titel: '' }, ...rest] : [];
-        }
-        return neu;
+        return profilZusammen(vorher, werte);
       });
 
       /*
@@ -569,7 +576,7 @@ export const ProfilProvider = ({ children }: { children: React.ReactNode }) => {
       } catch (e: any) {
         return e?.message ?? 'Das Profil ließ sich nicht speichern';
       }
-      setEigenesProfil((vorher) => ({ ...vorher, ...felder }));
+      setEigenesProfil((vorher) => profilZusammen(vorher, felder));
       return null;
     },
     [supabase, daten.ichId]

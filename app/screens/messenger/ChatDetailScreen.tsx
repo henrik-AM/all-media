@@ -51,6 +51,7 @@ import { useEinstellungen } from '../../contexts/EinstellungenContext';
 import { Community, Chat, Contact, Message } from '../../types';
 import { haptic } from '../../lib/haptics';
 import { nachrichtTon } from '../../lib/toene';
+import { useErsteNachrichtFrei } from '../../lib/ersteNachricht';
 // Dieselbe mm:ss-Schreibweise wie im Anrufbildschirm — sonst stuende im Chat
 // eine andere Dauer als waehrend des Gespraechs.
 // Kasten 5: der Satz zum Anrufeintrag, gleich mit der Website.
@@ -560,8 +561,14 @@ export const ChatDetailScreen = ({
    */
   const nurMarkierung = messages.length > 0 && messages.every((m) => m.hinweis === 'story_markierung');
 
+  // F-04: vor der Annahme ist genau eine Textnachricht frei (lib/ersteNachricht.ts).
+  const wartet = chat.requestState === 'pending';
+  const ersteFrei =
+    useErsteNachrichtFrei(chat.id, ichId, wartet) &&
+    !messages.some((m) => m.senderId === CURRENT_USER_ID || m.senderId === ichId);
+
   const gesperrt =
-    chat.requestState === 'pending' ||
+    (wartet && !ersteFrei) ||
     chat.requestState === 'declined' ||
     blockiert ||
     dmGesperrt;
@@ -1550,13 +1557,15 @@ export const ChatDetailScreen = ({
   };
 
   const wennFrei = (weiter: () => void) => {
-    if (!gesperrt) return weiter();
+    if (!gesperrt && !wartet) return weiter();
     onNotice?.(
       blockiert
         ? 'Diese Person ist blockiert'
         : dmGesperrt
           ? `${chat.name} empfängt keine Nachrichten`
-          : 'Warte, bis die Anfrage angenommen wurde'
+          : ersteFrei
+            ? 'Vor der Annahme geht nur eine Textnachricht'
+            : 'Warte, bis die Anfrage angenommen wurde'
     );
   };
 
@@ -1721,7 +1730,9 @@ export const ChatDetailScreen = ({
             <Text style={styles.anfrageText}>
               {nurMarkierung
                 ? StoryRegeln.markierungAnfrageText(true, chat.name)
-                : `Deine Anfrage läuft noch. Weitere Nachrichten sind möglich, sobald ${chat.name} sie angenommen hat.`}
+                : ersteFrei
+                  ? `Schreib ${chat.name} eine erste Nachricht. Weitere sind möglich, sobald deine Anfrage angenommen ist.`
+                  : `Deine Anfrage läuft noch. Weitere Nachrichten sind möglich, sobald ${chat.name} sie angenommen hat.`}
             </Text>
           </View>
         )}

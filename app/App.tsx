@@ -1612,12 +1612,14 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
         bio: profil.eigenesProfil.bio,
         link: profil.eigenesProfil.link,
       },
-      absenden: (werte) => {
-        profil.profilSpeichern({
+      // F-02: erst nach dem Speichern melden; ein Fehler bleibt im Blatt stehen.
+      absenden: async (werte) => {
+        const fehler = await profil.profilSpeichernWarten({
           name: werte.name?.trim() || profil.eigenesProfil.name,
           bio: werte.bio ?? profil.eigenesProfil.bio,
           link: werte.link ?? profil.eigenesProfil.link,
         });
+        if (fehler) return fehler;
         setFormular(null);
         setNotice('Profil gespeichert');
         return null;

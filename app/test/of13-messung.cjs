@@ -29,6 +29,8 @@ const GRUPPEN = {
       pruefe('F-02 Biografie steht in der Datenbank', await warteAuf(async () => (await sql(`select bio from profiles where id='${ICH}'`))[0].bio === neu));
       await oeffne(s, 'messenger', 'profile'); pruefe('F-02 und nach Neuladen im Messenger-Profil', await warteAuf(() => sichtbar(text(s, neu))));
       await text(s, 'Profil bearbeiten').click(); await id(s, 'profil-weitere-einstellungen').click(); pruefe('F-02 „Weitere Bearbeitungen“ öffnet die große Seite', await warteAuf(() => sichtbar(id(s, 'profilseite')))); await bild(s, 'f02-seite');
+      await oeffne(s, 'messenger', 'profile'); await text(s, 'Profil bearbeiten').click(); await s.route(/rest\/v1\/profiles/, (r) => (r.request().method() === 'PATCH' ? r.fulfill({ status: 403, contentType: 'application/json', body: '{"code":"42501","message":"permission denied for function telefonbuch_schluessel"}' }) : r.fallback()));
+      await id(s, 'formular-bio').fill('OF13 geht nicht'); await id(s, 'formular-absenden').click(); await s.waitForTimeout(1200); await bild(s, 'f02-fehler'); pruefe('F-02 Fehlgeschlagen: Blatt bleibt offen, keine Erfolgsmeldung', await sichtbar(id(s, 'formular-bio')) && !(await sichtbar(s.getByText('Profil gespeichert'))));
     } finally { await sql(`update profiles set bio=${alt.bio === null ? 'null' : `'${alt.bio.replace(/'/g, "''")}'`} where id='${ICH}' returning id`); }
     return ctx;
   },
@@ -55,7 +57,7 @@ const GRUPPEN = {
       await s.getByPlaceholder('Telefonnummer').fill(phone); await bild(s, 'f04-blatt'); await text(s, 'Anfrage senden').click(); await id(s, 'chat-eingabe').waitFor(); await s.waitForTimeout(1500);
       pruefe('F-04 ohne Nachricht: man landet im Chat', true); const [c] = await chatZeile(); console.log('  DB', JSON.stringify(c)); await bild(s, 'f04-chat');
       const frei = await id(s, 'chat-eingabe').isEditable(); pruefe('F-04 Schreibfeld ist offen für die erste Nachricht', frei, await id(s, 'chat-eingabe').getAttribute('placeholder'));
-      if (frei) { await id(s, 'chat-eingabe').fill('OF13 erste'); await id(s, 'chat-senden').click(); pruefe('F-04 erste Nachricht gespeichert', await warteAuf(async () => (await chatZeile())[0]?.n === 1)); await s.waitForTimeout(1200); pruefe('F-04 danach gesperrt bis zur Annahme', !(await id(s, 'chat-eingabe').isEditable())); }
+      if (frei) { await id(s, 'chat-anhang').click(); pruefe('F-04 Anhang vor der Annahme mit Grund gesperrt', await warteAuf(() => sichtbar(s.getByText('Vor der Annahme geht nur eine Textnachricht')))); await id(s, 'chat-eingabe').fill('OF13 erste'); await id(s, 'chat-senden').click(); pruefe('F-04 erste Nachricht gespeichert', await warteAuf(async () => (await chatZeile())[0]?.n === 1)); await s.waitForTimeout(1200); pruefe('F-04 danach gesperrt bis zur Annahme', !(await id(s, 'chat-eingabe').isEditable()));  await bild(s, 'f04-danach'); await oeffne(s, 'messenger', 'chats'); await id(s, 'chat-' + (await sql(`select a.chat_id from chat_members a join chat_members b on b.chat_id=a.chat_id and b.user_id='${PARTNER}' join chats c on c.id=a.chat_id where a.user_id='${ICH}' and c.anfrage_zustand='wartet' limit 1`))[0].chat_id).click(); await id(s, 'chat-eingabe').waitFor(); await s.waitForTimeout(1500); pruefe('F-04 nach Neuladen weiter gesperrt', !(await id(s, 'chat-eingabe').isEditable())); await bild(s, 'f04-neu'); }
     } finally { await nichts(); }
     return ctx;
   },
