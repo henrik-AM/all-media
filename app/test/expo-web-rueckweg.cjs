@@ -65,8 +65,10 @@ const GRUPPEN = {
     try {
       for (const [name, knopf, offen, zu] of ziele) {
         await zurInfo(s);
-        const soll = await rolleAuf(s, name === 'gemeinsame Gruppe' ? 4000 : 90);
-        await knopf().click();
+        const gerollt = await rolleAuf(s, { 'gemeinsame Gruppe': 4000, Story: 20 }[name] ?? 90);
+        // Playwright rollt vor dem Tipp selbst, wenn der Knopf verdeckt ist: es zählt die Stelle beim Tipp.
+        await s.evaluate(() => { window.__tipp = null; document.addEventListener('pointerdown', () => { const f = [...document.querySelectorAll('div')].filter((e) => /auto|scroll/.test(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight + 20 && e.clientHeight > 200 && e.getBoundingClientRect().width > 0).sort((x, y) => y.clientHeight * y.clientWidth - x.clientHeight * x.clientWidth)[0]; window.__tipp = Math.round(f.scrollTop); }, { capture: true, once: true }); });
+        await knopf().click(); const soll = await s.evaluate(() => window.__tipp); if (soll !== gerollt) console.log(`       Playwright hat vor dem Tipp gerollt: ${gerollt} → ${soll}`);
         if (!(await offen())) { pruefe(`${name} öffnet sich`, false); continue; }
         await zu(s);
         const zurueck = await beiInfo(s);
