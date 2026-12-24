@@ -347,11 +347,6 @@ begin
   limit 1
   on conflict do nothing;
 
-  -- --- Eigener Punkt auf der Freundeskarte -------------------------------
-  insert into public.friend_pins (user_id, x, y, place)
-  values (ziel, 48, 40, 'Hamburg')
-  on conflict (user_id) do nothing;
-
   -- --- Profiltexte -------------------------------------------------------
   -- Nur füllen, was leer ist. Wer sein Profil schon selbst geschrieben hat,
   -- bekommt es nicht überschrieben.

@@ -18,7 +18,7 @@
     text: 'Text', created_at: 'Erstellt am', title: 'Titel', description: 'Beschreibung', email: 'E-Mail',
     angelegt: 'Konto angelegt', letzte_anmeldung: 'Letzte Anmeldung', name: 'Name', username: 'Benutzername',
     display_name: 'Anzeigename', bio: 'Profilinfo', media_url: 'Medium', avatar_url: 'Profilbild',
-    thumbnail_url: 'Vorschaubild', medien: 'Medien', url: 'Adresse'
+    thumbnail_url: 'Vorschaubild', standort_auf_der_karte: 'Standort auf der Friend-Map', medien: 'Medien', url: 'Adresse'
   };
   const SORTIERUNG = ['konto', 'profil', 'einstellungen', 'eigene_nachrichten', 'community_nachrichten', 'beitraege', 'storys'];
   const MEDIENFELDER = new Set(['media_url', 'avatar_url', 'thumbnail_url', 'bild_url', 'audio_url', 'video_url', 'datei_url']);

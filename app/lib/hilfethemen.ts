@@ -71,7 +71,13 @@ export const KAPITEL: Kapitel[] = [
         titel: 'Live-Standort',
         erklaerung: 'Eine befristete Live-Freigabe teilt deinen Standort im geöffneten Messenger-Einzelchat.',
         loesung: 'Prüfe die Standortberechtigung und halte den Chat geöffnet. Du kannst die Freigabe dort vorzeitig beenden.',
-        suchwoerter: 'Karte GPS Ortung Standort teilen Friend-Map',
+        suchwoerter: 'GPS Ortung Standort teilen Chat',
+      },
+      {
+        titel: 'Standort auf der Friend-Map',
+        erklaerung: 'Deine Kontakte sehen dich nur, wenn du das Teilen einschaltest. Der Ort wird bei geöffneter App aktualisiert und verschwindet spätestens nach 24 Stunden.',
+        loesung: 'Messenger → Friend-Map → „Deinen Standort teilen“. Prüfe die Standortberechtigung und unter „Sichtbar für“, wer dich sehen darf.',
+        suchwoerter: 'Karte Freundeskarte Standort ungefähr genau Dauer Kontakte',
       },
       {
         titel: 'Sprach- und Videoanrufe',

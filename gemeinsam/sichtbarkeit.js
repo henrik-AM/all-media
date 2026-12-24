@@ -157,7 +157,7 @@
     },
     standort: {
       titel: 'Standort-Sichtbarkeit',
-      info: 'Wer deinen Standort auf der Freundeskarte sieht. Die Datenbank hält sich an diese Auswahl. Einen echten Live-Standort teilt All Media noch nicht: Er kommt mit dem eigenen Server. Bis dahin zeigt die Karte keine echten Orte.',
+      info: 'Wer deinen Standort auf der Friend-Map und deinen Live-Standort im Chat sieht. In jedem Fall nur Personen, mit denen du gegenseitig als Kontakt verbunden bist. Geteilt wird erst, wenn du es auf der Friend-Map oder im Chat einschaltest.',
     },
     story: {
       titel: 'Story-Sichtbarkeit',

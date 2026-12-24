@@ -55,7 +55,7 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "All Media verwendet deinen Standort, wenn du ihn im Einzelchat live teilst."
+          "locationWhenInUsePermission": "All Media verwendet deinen Standort, wenn du ihn im Einzelchat oder auf der Friend-Map teilst."
         }
       ],
       "expo-secure-store",

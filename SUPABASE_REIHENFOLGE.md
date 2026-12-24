@@ -920,3 +920,7 @@ Nach Schema 162 anwenden. Fügt die Ablaufzeit nur für neu versendete Nachricht
 ## Nachtrag 24.12.2026: Schema 183 (Dokumente im Chat)
 
 - `SUPABASE_SCHEMA_183_chatdokumente.sql` — `medien_objekte_typ_check` nimmt neben `.amk.jpg` auch `messages/….dok.jpg` als `application/octet-stream` bis 10 MB an (offene Dokumente aus Gruppen und Unterthemen im Behälter AMD1). Ersetzt den Constraint aus 175. Keine neue Tabelle, Funktion oder Rechte. **Vor Server und App ausliefern.** Wer 115 oder 175 neu einspielt, muss 183 nachziehen.
+
+## Nachtrag 24.12.2026: Schema 186 (Messenger-Feedback Dezember 2026, Kasten 12)
+
+- `SUPABASE_SCHEMA_186_karten_standorte.sql` — echte Standorte auf der Friend-Map: `intern.karten_standorte` (eine Zeile je laufender Freigabe, kein Clientrecht, kein Realtime), `karte_standort_stand/_start/_schreiben/_beenden()`, `karte_standorte_lesen()`, Minutenjob zum Löschen. Nur gegenseitige Kontakte; unter 18 (oder ohne Geburtsdatum) höchstens 24 Stunden. `meine_kinder()` um die Einstellung des Kindes ergänzt (**106 neu eingespielt → 186 nachziehen**), `intern.datenauskunft()`, `zuruecksetzen()` und `starter_inhalte()` am Anker geändert (**47/62/85/87/88/139/167/173/174/178 neu eingespielt → 186 nachziehen**). `friend_pins` geleert und nur noch lesbar; die Tabelle darf weg, sobald kein App-Stand vor dem 24.12.2026 mehr läuft. Datenschutz Fassung 7. Nach 184, zusammen mit dem Code ausliefern.
