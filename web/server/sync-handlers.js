@@ -1714,65 +1714,16 @@ const handleCreateStoryBearbeitet = handler('Story anlegen', async (client, nutz
 });
 
 /*
- * Herz an einer Story — und die Nachricht darueber an die Person.
- *
- * Henrik am 18.09.2026: „Story-Like wird nicht im Chat angezeigt." Bis dahin
- * schrieb dieser Handler eine Zeile nach `story_likes` und sonst nirgendwohin.
- * Die Person, deren Story geliked wurde, erfuhr davon nichts.
- *
- * Die Nachricht traegt `reply_to_story`, zeigt im Chat also die Vorschau der
- * Story statt eines Satzes ohne Bezug.
- *
- * Beim Zuruecknehmen des Herzens bleibt die Nachricht stehen: sie war heraus.
- * An der eigenen Story entsteht keine — es gaebe keinen Chat dafuer.
+ * Herz an einer Story. Was daraus wird, entscheidet die Datenbank (Schema 188):
+ * der Hinweis „XY gefällt deine Story“ im Chat oder, ohne Messenger-Kontakt,
+ * die Mitteilung; Zurücknehmen entfernt beides. `an` ist der gewünschte
+ * Zustand, ohne ihn wird umgeschaltet (alter Browser-Stand).
  *
  * Gleiche Regel in app/lib/aktionen.ts (storyLike).
  */
-const handleLikeStory = handler('Story-Like', async (client, nutzerId, storyId) => {
-  const gesetzt = await umschalten(client, 'story_likes', {
-    story_id: storyId,
-    user_id: nutzerId,
-  });
-  if (!gesetzt) return { ok: true, geliked: gesetzt };
-
-  const { data: story } = await client
-    .from('stories')
-    .select('id, user_id')
-    .eq('id', storyId)
-    .maybeSingle();
-  if (!story || story.user_id === nutzerId) return { ok: true, geliked: gesetzt };
-
-  /*
-   * Das Herz darf am Chat scheitern, ohne das Like mitzunehmen: die
-   * Gegenseite kann Nachrichten abgestellt haben (Schema 22). Das Like
-   * gehoert der Story, nicht dem Chat.
-   */
-  try {
-    const chatId = await chatMit(client, nutzerId, story.user_id);
-    /*
-     * Das Herz ist eine Nachricht wie jede andere (AR-05, 16.10.2026). In
-     * einem Chat, in dem verschluesselt werden muss, schreibt dieser Server
-     * es nicht offen hinein — er hat keinen Schluessel. Er gibt den Chat
-     * zurueck, und der Browser schickt das Herz verschlossen ueber den
-     * Antwortweg nach (public/app.js, storyHerzNachsenden). Die App
-     * verschluesselt es ohnehin (aktionen.ts, storyLike → nachrichtSenden).
-     */
-    const fakten = await kryptoFakten(client, chatId, nutzerId, { knapp: true });
-    const weg = Krypto.sendeweg({ ...fakten, meiner: null });
-    if (weg.art !== 'offen') {
-      // Zweierchat mit drittem Mitglied: gar kein Herz (siehe handleSendMessage).
-      if (Krypto.zuVieleMitglieder(fakten)) return { ok: true, geliked: gesetzt };
-      return { ok: true, geliked: gesetzt, herzChatId: chatId };
-    }
-    const { error } = await client
-      .from('messages')
-      .insert({ chat_id: chatId, sender_id: nutzerId, text: '\u2764\ufe0f', reply_to_story: storyId });
-    if (error) throw error;
-  } catch (fehler) {
-    console.warn('Herz an der Story kam nicht in den Chat:', fehler?.message || fehler);
-  }
-
-  return { ok: true, geliked: gesetzt };
+const handleLikeStory = handler('Story-Like', async (client, nutzerId, storyId, an) => {
+  const geliked = await umschalten(client, 'story_likes', { story_id: storyId, user_id: nutzerId }, an);
+  return { ok: true, geliked };
 });
 
 const handleViewStory = handler('Story gesehen', async (client, nutzerId, storyId) => {

@@ -3557,55 +3557,30 @@ app.get('/api/stories/:id/ansichten', route(async (req) => {
     .maybeSingle();
   if (!eigene) return { ok: false, error: 'Das ist nicht deine Story' };
 
-  const { data, error } = await req.db
-    .from('story_views')
-    .select('user_id, viewed_at')
-    .eq('story_id', req.params.id)
-    .order('viewed_at', { ascending: false });
+  const profil = 'profiles!user_id(id, name, handle, initials, color)';
+  const [ansichten, likes] = await Promise.all([
+    req.db.from('story_views').select(`user_id, viewed_at, ${profil}`).eq('story_id', req.params.id).order('viewed_at', { ascending: false }),
+    req.db.from('story_likes').select(`user_id, ${profil}`).eq('story_id', req.params.id),
+  ]);
+  const error = ansichten.error || likes.error;
   if (error) return { ok: false, error: syncHandlers.fuerMenschen(error) };
-
-  const ids = (data || []).map((z) => z.user_id).filter((id) => id !== req.nutzerId);
-  if (ids.length === 0) return { ok: true, seher: [] };
-
-  const { data: profile } = await req.db
-    .from('profiles')
-    .select('id, name, handle, initials, color')
-    .in('id', ids);
-  const nach = new Map((profile || []).map((p) => [p.id, p]));
-
+  const nach = new Map([...ansichten.data, ...likes.data].map((z) => [z.user_id, z.profiles || {}]));
   return {
     ok: true,
-    seher: ids
-      .filter((id) => nach.has(id))
-      .map((id) => {
-        const p = nach.get(id);
-        const zeile = (data || []).find((z) => z.user_id === id);
-        return {
-          id,
-          name: p.name || '',
-          handle: p.handle || '',
-          initials: p.initials || '',
-          color: p.color || '',
-          zeit: zeile?.viewed_at || null,
-        };
-      }),
+    seher: StoryRegeln.ansichtenListe(ansichten.data, likes.data, req.nutzerId).map((v) => ({
+      ...v,
+      initials: nach.get(v.id)?.initials || '',
+      color: nach.get(v.id)?.color || '',
+    })),
   };
 }));
 
 app.post('/api/stories/:id/like', route(async (req) => {
-  const e = await syncHandlers.handleLikeStory(req.db, req.nutzerId, req.params.id);
+  const an = typeof req.body?.an === 'boolean' ? req.body.an : undefined;
+  const e = await syncHandlers.handleLikeStory(req.db, req.nutzerId, req.params.id, an);
   if (!e || e.ok === false) return antwort(e);
-  /*
-   * ladeStorys() liefert seit dem 07.09.2026 zwei Listen (Messenger und
-   * Videos). Gesucht wird in beiden: geliked werden kann eine Story aus
-   * jedem der beiden Bereiche.
-   */
-  const listen = await supabaseApi.ladeStorys(req.db, req.nutzerId);
-  const alle = [...listen.messenger, ...listen.videos];
-  const story = alle.find((s) => s.id === req.params.id) || { ok: true };
-  // Das Herz muss verschluesselt nachgeschickt werden (AR-05) — der Browser
-  // erledigt das, siehe handleLikeStory.
-  return e.herzChatId ? { ...story, herzChatId: e.herzChatId } : story;
+  // `liked` liest ein Browser mit älterem Stand.
+  return { ok: true, geliked: e.geliked, liked: e.geliked };
 }));
 
 /*

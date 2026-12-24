@@ -677,8 +677,8 @@ async function ladeChats(client, nutzerId, bereich = 'messenger', schluesselId =
             : // Kasten 16: die Story-Markierung hat keinen Text (Schema 75)
               // — ohne diesen Zweig stuende in der Liste eine leere Zeile.
               // Gleiche Regel in app/lib/daten.ts (ladeChats).
-              StoryRegeln.istMarkierungsHinweis(vorschau)
-              ? StoryRegeln.markierungVorschau(vorschau.sender_id === nutzerId)
+              StoryRegeln.istStoryHinweis(vorschau)
+              ? StoryRegeln.storyHinweisVorschau(vorschau, vorschau.sender_id === nutzerId)
               : Chatblase.geteiltVorschau(vorschau, geteiltSichtbar) ?? vorschau.text
           : '',
         /*
@@ -1035,7 +1035,9 @@ async function ladeStorys(client, nutzerId) {
       .limit(300);
   const basis = 'id, user_id, media_url, media_type, caption, created_at, expires_at, in_videos';
   const name = 'profiles!stories_user_id_fkey(name)';
-  let { data, error } = await abfrage(`${basis}, in_messenger, overlays, ${name}`);
+  // Schema 188: Beispielstorys aus Highlights sind lesbar, gehören aber nicht in die Leiste.
+  let { data, error } = await abfrage(`${basis}, in_messenger, overlays, ${name}`).is('in_leiste', true);
+  if (error && spalteFehlt(error)) ({ data, error } = await abfrage(`${basis}, in_messenger, overlays, ${name}`));
   if (error && spalteFehlt(error)) ({ data, error } = await abfrage(`${basis}, ${name}`));
   if (error) throw error;
 

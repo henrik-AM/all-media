@@ -130,7 +130,7 @@ function client(db) {
   pruefe('Für falschen Chat verschlossen: abgelehnt', e.ok === false);
   const nVorher = db.messages.length;
   e = await S.handleLikeStory(c, A, 's1');
-  pruefe('Story-Herz: Server schreibt kein Klartext-Herz, gibt Chat zurück', e.ok && e.herzChatId === 'zwei' && db.messages.length === nVorher, JSON.stringify(e));
+  pruefe('Story-Herz: Server schreibt keine Nachricht, den Hinweis legt die Datenbank an (Schema 188)', e.ok && e.geliked === true && !e.herzChatId && db.messages.length === nVorher, JSON.stringify(e));
 
   console.log(`\n${ok} von ${ok + fehl} Pruefungen bestanden.`);
   process.exit(fehl ? 1 : 0);

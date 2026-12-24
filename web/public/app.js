@@ -3020,10 +3020,51 @@ function alleStorys() {
  *
  * Gleiche Regel in app/components/StoryRail.tsx.
  */
+const istStummeStory = (id) => (state.stummgeschaltet || []).includes(id);
+
+/** Nach dem Umschalten: Liste im Speicher und Storyleisten nachziehen. */
+function stummMerken(id, stumm) {
+  state.stummgeschaltet = (state.stummgeschaltet || []).filter((x) => x !== id);
+  if (stumm) state.stummgeschaltet.push(id);
+  storyLeistenNeu();
+}
+
+function storyLeistenNeu() {
+  document.querySelectorAll('.storyrail').forEach((alt) => {
+    const wo = alt.dataset.storybereich;
+    const halter = document.createElement('div');
+    halter.innerHTML = storyRail(wo === 'videos' ? state.storiesVideos : state.stories, wo);
+    const links = alt.scrollLeft;
+    alt.replaceChildren(...halter.firstElementChild.childNodes);
+    alt.scrollLeft = links;
+    bindStoryRail(alt);
+  });
+}
+
+/**
+ * Kasten 2.1: nach 24 Stunden verschwindet eine Story auch bei offener Seite.
+ * Gleiche Regel wie in App.tsx (gemeinsam/story.js, laufende).
+ */
+function storysRaeumen() {
+  let neu = false;
+  for (const feld of ['stories', 'storiesVideos', 'storiesVideosAlle']) {
+    if (!state[feld]) continue;
+    const rest = window.StoryRegeln.laufende(state[feld], 'me');
+    if (rest !== state[feld]) neu = true;
+    state[feld] = rest;
+  }
+  if (neu) storyLeistenNeu();
+}
+setInterval(storysRaeumen, 15_000);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') storysRaeumen();
+});
+
 function storyRail(liste, bereich) {
   const wo = bereich || (liste && liste === state.storiesVideos ? 'videos' : 'messenger');
   const nachPerson = new Map();
-  for (const s of liste || state.stories) {
+  // Kasten 2.10: Stummgeschaltete stehen ausgegraut am Ende.
+  for (const s of window.StoryRegeln.stummeAnsEnde(liste || state.stories, istStummeStory)) {
     if (!nachPerson.has(s.userId)) nachPerson.set(s.userId, []);
     nachPerson.get(s.userId).push(s);
   }
@@ -3084,10 +3125,10 @@ function storyItem(storys, wo = 'messenger') {
    * zweite liess sich aus der Leiste nicht mehr anlegen (Kasten 11.4).
    * Gleiche Regel in app/components/StoryRail.tsx.
    */
-  const grau = !s.own && !ungesehen;
+  const grau = !s.own && (!ungesehen || s.stumm);
   return `
-    <div class="story">
-      <button class="story" data-story="${s.id}" style="width:100%">
+    <div class="story${s.stumm ? ' is-stumm' : ''}">
+      <button class="story" data-story="${s.id}" style="width:100%"${s.stumm ? ` aria-label="${esc(u.name)}, stummgeschaltet"` : ''}>
         <div class="story__ring ${grau ? 'is-viewed' : ''}">${kern}</div>
         <div class="story__name">${esc(s.name)}</div>
       </button>
@@ -3099,8 +3140,8 @@ function storyItem(storys, wo = 'messenger') {
     </div>`;
 }
 
-function bindStoryRail() {
-  main.querySelectorAll('[data-story]').forEach((el) =>
+function bindStoryRail(wurzel = main) {
+  wurzel.querySelectorAll('[data-story]').forEach((el) =>
     el.addEventListener('click', () => {
       const s = alleStorys().find((x) => x.id === el.dataset.story);
       const bereich = el.closest('[data-storybereich]')?.dataset.storybereich || 'messenger';
@@ -3116,7 +3157,7 @@ function bindStoryRail() {
       openStory(s.id, { bereich });
     })
   );
-  main.querySelectorAll('[data-story-weitere]').forEach((el) =>
+  wurzel.querySelectorAll('[data-story-weitere]').forEach((el) =>
     el.addEventListener('click', (e) => {
       e.stopPropagation();
       const bereich = el.closest('[data-storybereich]')?.dataset.storybereich || 'messenger';
@@ -5573,8 +5614,8 @@ function openChatMedien(chat, liste, titel) {
   // Kasten 16: die Story-Markierung hat keinen Text — sonst stuende sie als
   // „Foto“ da. Gleiche Regel in ContactProfileScreen der App.
   const beschreibung = (m) =>
-    window.StoryRegeln.istMarkierungsHinweis(m)
-      ? window.StoryRegeln.markierungVorschau(m.from === 'me')
+    window.StoryRegeln.istStoryHinweis(m)
+      ? window.StoryRegeln.storyHinweisVorschau(m, m.from === 'me')
       : m.geteilt
       ? m.geteilt.weg
         ? window.Chatblase.GETEILT_WEG
@@ -16110,8 +16151,8 @@ function openErstellen(bereich) {
  * Schema 102). Ein Melden-Blatt für alles, was sich melden lässt:
  *
  *   1. Kategorie (gemeinsam/meldung.js, Schlüssel wie Schema 102)
- *   2. Begründung (ab 10 Zeichen, außer bei Kindesmissbrauch) und das
- *      Häkchen „nach bestem Wissen und Gewissen" — nie vorausgefüllt
+ *   2. Begründung (ab 10 Zeichen, außer bei Kindesmissbrauch); über „Senden"
+ *      steht fest, was man damit bestätigt (Henrik, 23.12.2026)
  *   3. Senden → Eingangsbestätigung im Blatt
  *
  * Fehler stehen IM Blatt (#meldenFehler), nicht als Toast dahinter.
@@ -16136,7 +16177,6 @@ function openMeldenBlatt(ziel, danach) {
     schritt: art === 'problem' ? 'details' : 'kategorie',
     kat: null,
     text: '',
-    haken: false,
     sendet: false,
     alterWeg: false,
   };
@@ -16214,14 +16254,9 @@ function openMeldenBlatt(ziel, danach) {
           <label class="melden__label" for="meldenText">${art === 'problem' ? 'Was ist passiert?' : 'Was ist daran nicht in Ordnung?'}</label>
           <textarea class="feld__eingabe feld__eingabe--mehrzeilig melden__text" id="meldenText" rows="4" maxlength="${M.MAX_BEGRUENDUNG}" placeholder="${esc(M.platzhalter(art, z.kat))}">${esc(z.text)}</textarea>
           <div class="melden__zaehler" id="meldenZaehler">${esc(M.zaehlerText(z.text, katFuerText))}</div>
-          ${
-            art === 'problem'
-              ? ''
-              : `<label class="melden__haken"><input type="checkbox" id="meldenHaken"${z.haken ? ' checked' : ''} /><span>${esc(M.GUTGLAEUBIG)}</span></label>`
-          }
           <p class="melden__fehler" id="meldenFehler" role="alert" hidden></p>`;
         fuss.hidden = false;
-        fuss.innerHTML = `<button class="prof__btn is-primary" id="meldenSenden">Senden</button>`;
+        fuss.innerHTML = `${art === 'problem' ? '' : `<p class="melden__bestaetigung" data-testid="melden-bestaetigt">${esc(M.GUTGLAEUBIG)}</p>`}<button class="prof__btn is-primary" id="meldenSenden">Senden</button>`;
 
         body.querySelector('[data-mkat-aendern]')?.addEventListener('click', () => {
           z.schritt = 'kategorie';
@@ -16231,10 +16266,6 @@ function openMeldenBlatt(ziel, danach) {
         feld.addEventListener('input', () => {
           z.text = feld.value;
           body.querySelector('#meldenZaehler').textContent = M.zaehlerText(z.text, katFuerText);
-          fehler('');
-        });
-        body.querySelector('#meldenHaken')?.addEventListener('change', (e) => {
-          z.haken = e.target.checked;
           fehler('');
         });
         fuss.querySelector('#meldenSenden').addEventListener('click', senden);
@@ -16247,7 +16278,7 @@ function openMeldenBlatt(ziel, danach) {
           ziel: ziel.id || null,
           kategorie: art === 'problem' ? 'problem' : z.kat,
           begruendung: z.text,
-          gutglaeubig: z.haken === true,
+          gutglaeubig: true,
         };
         const grund = M.pruefen(eingabe);
         if (grund) return fehler(M.grundText(grund));
@@ -17467,7 +17498,10 @@ function openProfilOptionen(profile, aktualisiert) {
           close();
           const daten = await senden(was);
           if (!daten) return;
-          if (was === 'stumm') return toast(daten.muted ? `${profile.name} stummgeschaltet` : 'Stummschaltung aufgehoben');
+          if (was === 'stumm') {
+            stummMerken(profile.id, daten.muted);
+            return toast(daten.muted ? `${profile.name} stummgeschaltet` : 'Stummschaltung aufgehoben');
+          }
           toast(daten.blocked ? `${profile.name} blockiert` : 'Blockierung aufgehoben');
           render();
         })
@@ -18212,16 +18246,22 @@ async function openStoryAnsichten(story, danach) {
    * nicht mit den Zuschauern.
    */
   let seher = [];
+  let fehlt = true;
   try {
     const r = await fetch(`/api/stories/${encodeURIComponent(story.id)}/ansichten`);
     const daten = await r.json().catch(() => ({}));
-    if (daten.ok) seher = daten.seher || [];
+    if (daten.ok) {
+      seher = daten.seher || [];
+      fehlt = false;
+    }
   } catch (fehler) {
     console.error('Story-Ansichten fehlgeschlagen:', fehler);
   }
 
+  // Kasten 2.12: wer geliked hat, trägt ein Herz und steht oben.
+  const herzen = seher.filter((v) => v.gefaellt).length;
   openSheet(
-    `${seher.length} ${seher.length === 1 ? 'Ansicht' : 'Ansichten'}`,
+    fehlt ? 'Ansichten' : `${seher.length} ${seher.length === 1 ? 'Ansicht' : 'Ansichten'}${herzen ? ` · ${herzen} Gefällt mir` : ''}`,
     `<div class="sheet__body">
        ${
          seher.length
@@ -18237,10 +18277,11 @@ async function openStoryAnsichten(story, danach) {
                      : `<span class="avatar avatar--36" style="background:${farbe(u.color)}">${esc(u.initials || '')}</span>`}
                    <span class="item__label">${esc(u.name || 'Unbekannt')}</span>
                    <span class="item__value">${esc(u.handle || '')}</span>
+                   ${v.gefaellt ? `<span class="ansicht__herz" data-testid="ansicht-herz" role="img" aria-label="Gefällt deine Story">${ICONS.heart}</span>` : ''}
                  </button>`;
                })
                .join('')
-           : `<div class="sheet__hint">Noch hat niemand deine Story gesehen.</div>`
+           : `<div class="sheet__hint">${fehlt ? 'Die Liste ließ sich nicht laden. Bitte versuch es noch einmal.' : 'Noch hat niemand deine Story gesehen.'}</div>`
        }
      </div>`,
     (sheet, close) => {
@@ -18291,9 +18332,12 @@ async function openStoryOptionen(story, danach) {
         { key: 'loeschen', label: 'Story löschen', icon: 'trash', gefahr: true },
       ]
     : [
-        { key: 'link', label: 'Link kopieren', icon: 'bookmark' },
         ...(darfSichern ? [{ key: 'sichern', label: 'Auf dem Gerät sichern', icon: 'bookmark' }] : []),
-        { key: 'stumm', label: `${user(story.userId).name} stummschalten`, icon: 'mute' },
+        {
+          key: 'stumm',
+          label: istStummeStory(story.userId) ? 'Stummschaltung aufheben' : `${user(story.userId).name} stummschalten`,
+          icon: 'mute',
+        },
         { key: 'melden', label: 'Story melden', icon: 'shield', gefahr: true },
       ];
 
@@ -18347,18 +18391,6 @@ async function openStoryOptionen(story, danach) {
             return openEinstellung({ label: 'Story-Sichtbarkeit', icon: 'eye', sichtbar: 'story' });
           }
 
-          if (was === 'link') {
-            const adresse = TeilenLinks.storyLink(story.id);
-            if (!adresse) return toast(TeilenLinks.TEXTE.storyFehlt);
-            try {
-              await navigator.clipboard.writeText(adresse);
-              toast('Link kopiert');
-            } catch {
-              toast(adresse);
-            }
-            return danach?.();
-          }
-
           if (was === 'stumm') {
             const res = await fetch(`/api/profile/${story.userId}/stumm`, {
               method: 'POST',
@@ -18366,6 +18398,11 @@ async function openStoryOptionen(story, danach) {
               body: '{}',
             });
             const daten = await res.json();
+            if (!res.ok || daten.ok === false) {
+              toast(daten.error || 'Das Stummschalten hat nicht geklappt');
+              return danach?.();
+            }
+            stummMerken(story.userId, daten.muted);
             toast(daten.muted ? `${user(story.userId).name} stummgeschaltet` : 'Stummschaltung aufgehoben');
             return danach?.();
           }
@@ -24788,11 +24825,12 @@ function messageBubble(m, chat, i, absender) {
    * öffnet. Gleiche Karte in der App (renderMessage in ChatDetailScreen.tsx),
    * der Satz steht in gemeinsam/story.js.
    */
-  if (window.StoryRegeln.istMarkierungsHinweis(m)) {
+  if (window.StoryRegeln.istStoryHinweis(m)) {
+    const like = window.StoryRegeln.istLikeHinweis(m);
     // Immer das Gegenüber: beim Absender die markierte Person, beim
     // Empfänger die, die markiert hat. `user()` gäbe für Unbekannte „?“.
     const gegenueber = state.users[out ? chat.userId : m.from]?.name || chat.name;
-    const satz = window.StoryRegeln.markierungSatz(out, gegenueber);
+    const satz = window.StoryRegeln.storyHinweisSatz(m, out, gegenueber);
     const s = m.story;
     const istVid = s && (s.mediaType === 'video' || (s.mediaUri && istVideoAdresse(s.mediaUri)));
     const vorschau = !s
@@ -24811,8 +24849,8 @@ function messageBubble(m, chat, i, absender) {
     const tag = s ? 'button' : 'div';
     return `<${tag} class="msg__hinweis${s ? '' : ' msg__hinweis--weg'}" data-msgid="${esc(m.id)}"${
       s ? ` data-hinweisstory="${esc(s.id)}"` : ''
-    } data-testid="story-markierung-karte">
-              <span class="msg__hinweisSatz">${esc(satz)}</span>
+    } data-testid="${like ? 'story-like-karte' : 'story-markierung-karte'}">
+              <span class="msg__hinweisSatz">${like ? `<span class="msg__hinweisHerz">${ICONS.heart}</span>` : ""}${esc(satz)}</span>
               ${vorschau}
               <span class="msg__hinweisZeit">${m.stern ? `${ICONS.star} ` : ''}${esc(m.time || '')}</span>
             </${tag}>`;
@@ -25254,7 +25292,7 @@ function openNachrichtMenue(m, chat) {
    * hat dich markiert“ wäre im fremden Chat falsch. Gleiche Regel im
    * NachrichtSheet der App (`hinweis`).
    */
-  const hinweis = window.StoryRegeln.istMarkierungsHinweis(m);
+  const hinweis = window.StoryRegeln.istStoryHinweis(m);
   const punkte = [
     ...(hinweis
       ? []
@@ -25528,21 +25566,6 @@ async function storyAntwortSenden(storyId, text) {
     return { ok: false, error: fehler.message };
   }
   return api(`/api/stories/${storyId}/reply`, { chatId: vorab.chatId, ...koerper });
-}
-
-/*
- * Das Herz an einer Story verschlossen nachschicken — der Server hat es
- * nicht offen geschrieben, weil der Chat Verschluesselung verlangt
- * (handleLikeStory). Wie in der App (storyLike) bleibt das Like stehen, auch
- * wenn das Herz nicht in den Chat kommt; ein Klartext-Herz gibt es nicht.
- */
-async function storyHerzNachsenden(storyId) {
-  try {
-    const r = await storyAntwortSenden(storyId, '\u2764\ufe0f');
-    if (!r?.ok) console.warn('Herz an der Story kam nicht in den Chat:', r?.error);
-  } catch (fehler) {
-    console.warn('Herz an der Story kam nicht in den Chat:', fehler.message);
-  }
 }
 
 async function sendMessage(chat) {
@@ -25826,6 +25849,9 @@ function openStory(storyId, { bereich, ersatz, liste: eigeneListe, highlight = n
     }
     list = storyListeFuer(wo);
     if (!list.some((x) => x.id === storyId)) list = storyListeFuer('alle');
+    // Kasten 2.10: Stummgeschaltete laufen nicht von selbst mit.
+    const start = list.find((x) => x.id === storyId);
+    if (start) list = StoryRegeln.abspielliste(list, start, istStummeStory);
   }
   /*
    * Kasten 16: aus einer Markierungs-Karte im Chat. Steht die Story in
@@ -25969,6 +25995,9 @@ function openStory(storyId, { bereich, ersatz, liste: eigeneListe, highlight = n
     overlay.querySelector('.viewer').classList.add('is-paused');
   };
   const resume = () => {
+    // Ein Entwurf hält die Story an, auch wenn ein Blatt zugeht oder ein Wisch zurückfedert.
+    const feld = $('#storyReply');
+    if (feld && (feld.value.trim() || document.activeElement === feld)) return;
     paused = false;
     if (video) video.play().catch(() => {});
     overlay.querySelector('.viewer')?.classList.remove('is-paused');
@@ -25991,7 +26020,10 @@ function openStory(storyId, { bereich, ersatz, liste: eigeneListe, highlight = n
     weg = true;
     stop();
     markSeen();
-    const next = list[idx + step];
+    // Inzwischen abgelaufene überspringen; ein Highlight läuft nicht ab.
+    let n = idx + step;
+    while (list[n] && StoryRegeln.abgelaufen(list[n])) n += step;
+    const next = list[n];
     if (next) openStory(next.id, { bereich: wo, ...weiter });
     else {
       closeOverlay();
@@ -26001,8 +26033,13 @@ function openStory(storyId, { bereich, ersatz, liste: eigeneListe, highlight = n
 
   stop();
   storyTimer = setInterval(() => {
-    if (paused) return;
     if (!$('#storyFill')) return stop();
+    // Kasten 2.1: läuft sie ab, während man sie ansieht, geht es weiter — auch aus der Pause.
+    if (StoryRegeln.abgelaufen(s)) {
+      go(1);
+      return storysRaeumen();
+    }
+    if (paused) return;
     // Beim Video zaehlt die Stelle im Film, nicht die Uhr — puffert es oder
     // laedt es noch, bleibt der Balken stehen (vorher lief er bis zum Laden
     // nach der Uhr und sprang dann zurueck).
@@ -26117,8 +26154,41 @@ function openStory(storyId, { bereich, ersatz, liste: eigeneListe, highlight = n
   betrachter.addEventListener('touchend', ziehEnde);
   betrachter.addEventListener('touchcancel', ziehEnde);
 
+  /*
+   * Kasten 2.4: bei offener Tastatur schließt ein Tipp aufs Bild nur sie.
+   * Gemerkt beim Aufsetzen, weil der Browser das Feld danach schon verlässt.
+   */
+  let tippte = false;
+  const buehne = overlay.querySelector('.viewer__stage');
+  buehne.addEventListener('pointerdown', () => { tippte = Boolean($('#storyReply')) && document.activeElement === $('#storyReply'); }, { capture: true });
+  buehne.addEventListener('click', (e) => {
+    if (!tippte) return;
+    tippte = false;
+    e.stopPropagation();
+    $('#storyReply')?.blur();
+  }, { capture: true });
   $('#storyPrev').addEventListener('click', () => go(-1));
   $('#storyNext').addEventListener('click', () => go(1));
+
+  /*
+   * Kasten 2.3: Handy-Browser verkleinern beim Tippen nur den sichtbaren
+   * Ausschnitt; ohne den Abstand läge das Feld unter der Tastatur. Gleiche
+   * Rechnung in app/lib/browserTastatur.ts.
+   */
+  const sicht = window.visualViewport;
+  const tastatur = () => {
+    if (!betrachter.isConnected) {
+      sicht.removeEventListener('resize', tastatur);
+      sicht.removeEventListener('scroll', tastatur);
+      return;
+    }
+    const rest = Math.round(window.innerHeight - sicht.height - sicht.offsetTop);
+    betrachter.style.paddingBottom = sicht.scale <= 1.05 && rest > 100 ? `${rest}px` : '';
+  };
+  if (sicht) {
+    sicht.addEventListener('resize', tastatur);
+    sicht.addEventListener('scroll', tastatur);
+  }
 
   // Die Zeit anhalten, solange ein Blatt offen ist - sonst laeuft die Story
   // im Hintergrund weiter. Genau das war schon beim Antworten das Problem.
@@ -26203,14 +26273,15 @@ function openStory(storyId, { bereich, ersatz, liste: eigeneListe, highlight = n
   }
 
   $('#storyLike').addEventListener('click', async (e) => {
+    // Der gewünschte Zustand geht mit: zweimal schnell getippt bleibt eindeutig.
     const btn = e.currentTarget;
-    const res = await fetch(`/api/stories/${s.id}/like`, { method: 'POST' });
-    const updated = await res.json();
-    s.liked = updated.liked;
+    if (btn.disabled) return;
+    btn.disabled = true;
+    const updated = await api(`/api/stories/${s.id}/like`, { an: !s.liked });
+    btn.disabled = false;
+    if (!updated || updated.ok === false) return toast(updated?.error || 'Das Like hat nicht geklappt');
+    s.liked = updated.geliked;
     btn.classList.toggle('is-liked', s.liked);
-    // AR-05: in einem verschluesselten Chat schickt der Server das Herz nicht
-    // offen — es geht verschlossen ueber den Antwortweg hinterher.
-    if (updated.herzChatId) storyHerzNachsenden(s.id);
     toast(s.liked ? `Dir gefällt die Story von ${u.name}` : 'Gefällt-mir entfernt');
   });
 

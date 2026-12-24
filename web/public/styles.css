@@ -5257,8 +5257,12 @@ body.ist-abgemeldet .ptr-indicator {
 .melden__label { display: block; padding: 4px 16px 6px; font-size: 0.78125rem; color: var(--text-2); font-weight: 500; }
 .melden__text { display: block; width: calc(100% - 32px); margin: 0 16px; min-height: 96px; box-sizing: border-box; }
 .melden__zaehler { padding: 4px 16px 0; font-size: 0.78125rem; color: var(--text-3); }
-.melden__haken { display: flex; align-items: center; gap: 10px; padding: 14px 16px; font-size: 0.9375rem; color: var(--text); cursor: pointer; }
-.melden__haken input { width: 20px; height: 20px; accent-color: var(--brand); flex: none; }
+.melden__bestaetigung { margin: 0 0 10px; font-size: 0.8125rem; color: var(--text-2); text-align: center; }
+/* Messenger-Feedback Dezember 2026, Kasten 2: Storys */
+.story.is-stumm { opacity: .4; }
+.ansicht__herz { flex: none; color: var(--danger); }
+.ansicht__herz svg, .msg__hinweisHerz svg { width: 16px; height: 16px; fill: currentColor; display: block; }
+.msg__hinweisHerz { display: inline-block; vertical-align: -3px; margin-right: 5px; color: var(--danger); }
 .melden__fehler { margin: 4px 16px 0; font-size: 0.78125rem; font-weight: 600; color: var(--danger); }
 .melden__fertig { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 28px 24px; text-align: center; }
 .melden__fertig p { margin: 0; font-size: 0.9375rem; line-height: 1.5; color: var(--text); }
