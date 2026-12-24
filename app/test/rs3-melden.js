@@ -72,7 +72,7 @@ function teilA() {
   const blatt = lies('app/components/MeldenSheet.tsx');
   pruefe('MeldenSheet prüft wie die Datenbank (Meldung.pruefen)', /Meldung\.pruefen\(eingabe\)/.test(blatt));
   pruefe('MeldenSheet sendet über Aktion.inhaltMelden', /Aktion\.inhaltMelden\(supabase, ichId/.test(blatt));
-  pruefe('Häkchen nicht vorausgefüllt (useState(false))', /const \[haken, setHaken\] = useState\(false\)/.test(blatt));
+  pruefe('Bestätigungssatz über „Senden“ statt Häkchen, gutglaeubig fest', /testID="melden-bestaetigt">\{Meldung\.GUTGLAEUBIG\}/.test(blatt) && /gutglaeubig: true,/.test(blatt) && fehltIn('app/components/MeldenSheet.tsx', /checkbox/));
   pruefe('Fehler im Blatt (testID melden-fehler), kein onNotice', /testID="melden-fehler"/.test(blatt) && fehltIn('app/components/MeldenSheet.tsx', /onNotice/));
   pruefe('Eingangsbestätigung im Blatt', /Meldung\.eingangText\(art, alterWeg\)/.test(blatt));
   pruefe('„kommt mit dem nächsten Update" bei grund update', /r\.grund === 'update' \? Meldung\.updateText\(art\)/.test(blatt));
@@ -211,7 +211,7 @@ async function teilL() {
   };
   const ExpoCrypto = { getRandomBytes: (n) => new Uint8Array(crypto.randomBytes(n)), randomUUID: () => crypto.randomUUID() };
   const KryptoApp = laden('krypto.ts', { 'expo-secure-store': SecureStore, 'expo-crypto': ExpoCrypto, './kontenspeicher': { gespeicherteKonten: async () => [] }, './kryptofach': laden('kryptofach.ts', { 'expo-secure-store': SecureStore }) });
-  const A = laden('aktionen.ts', { './medien': { signiereMedien: async (x) => x }, './krypto': KryptoApp, './impressionen': {}, './captcha': nichtGebraucht('./captcha'), './chatfoto': nichtGebraucht('./chatfoto'), '../constants/supabase': { SUPABASE_CONFIG: { url: 'http://pruef.invalid', anonKey: 'pruef' } } });
+  const A = laden('aktionen.ts', { './medien': { signiereMedien: async (x) => x }, './krypto': KryptoApp, './impressionen': {}, './captcha': nichtGebraucht('./captcha'), './chatfoto': nichtGebraucht('./chatfoto'), './dokument': nichtGebraucht('./dokument'), '../constants/supabase': { SUPABASE_CONFIG: { url: 'http://pruef.invalid', anonKey: 'pruef' } } });
 
   const ZIEL = '11111111-1111-4111-8111-111111111111';
   const ok = { art: 'post', ziel: ZIEL, kategorie: 'hass', begruendung: 'Hetze gegen Geflüchtete', gutglaeubig: true };
@@ -229,7 +229,7 @@ async function teilL() {
   // 3) Eingabe falsch → gar kein Aufruf
   c = attrappenClient();
   r = await A.inhaltMelden(c, 'ich', { ...ok, gutglaeubig: false });
-  pruefe('ohne Häkchen: kein Aufruf, grund gutglaeubig', r.ok === false && r.grund === 'gutglaeubig' && c.aufrufe.length === 0);
+  pruefe('ohne Bestätigung: kein Aufruf, grund gutglaeubig', r.ok === false && r.grund === 'gutglaeubig' && c.aufrufe.length === 0);
   // 4) Schema 102 fehlt → alter Weg
   c = attrappenClient({ 'rpc:inhalt_melden': { data: null, error: { code: 'PGRST202', message: 'Could not find the function public.inhalt_melden' } }, 'insert:reports': { data: null, error: null } });
   r = await A.inhaltMelden(c, 'ich', ok);
@@ -463,18 +463,18 @@ async function teilB() {
     pruefe('Beitrag: „Zu jung“ wird abgewiesen', await seite.evaluate(() => !window.Meldung.kategorienFuer('post', true).some((k) => k.key === 'zu_jung')));
     await bild(seite, 'rs3-1-kategorien');
     await seite.click('[data-mkat="hass"]');
-    pruefe('Häkchen nicht vorausgefüllt', (await seite.$eval('#meldenHaken', (e) => e.checked)) === false);
+    // Kasten 2.11 (Henrik, 23.12.2026): fester Satz über „Senden“ statt Häkchen.
+    pruefe('Bestätigungssatz direkt über „Senden“, kein Häkchen', await seite.evaluate(() => {
+      const satz = document.querySelector('.melden__bestaetigung');
+      return satz?.textContent === window.Meldung.GUTGLAEUBIG && satz.nextElementSibling?.id === 'meldenSenden' && !document.querySelector('.melden input[type=checkbox], [data-melden-fuss] input');
+    }));
     await seite.click('#meldenSenden');
     const f1 = await seite.$eval('#meldenFehler', (e) => (e.hidden ? '' : e.textContent));
     pruefe('ohne Begründung: Fehler IM Blatt', /mindestens 10 Zeichen/.test(f1) && (await imBlatt(seite, '#meldenFehler')), f1);
     pruefe('… und nichts gesendet', !meldenBody(aufrufe));
     await seite.fill('#meldenText', 'Hetze gegen Geflüchtete');
     pruefe('Zähler läuft mit', /reicht/.test(await seite.textContent('#meldenZaehler')));
-    await seite.click('#meldenSenden');
-    const f2 = await seite.$eval('#meldenFehler', (e) => (e.hidden ? '' : e.textContent));
-    pruefe('ohne Häkchen: Fehler IM Blatt', /bestem Wissen/.test(f2), f2);
     await bild(seite, 'rs3-2-pflichtfelder');
-    await seite.check('#meldenHaken');
     await seite.click('#meldenSenden');
     await seite.waitForSelector('[data-melden-bestaetigung]', { timeout: 5000 }).catch(() => {});
     const b1 = meldenBody(aufrufe);
@@ -491,7 +491,6 @@ async function teilB() {
     pruefe('Kindesmissbrauch: nicht beschreiben, nicht weiterleiten/speichern', /Beschreib den Inhalt nicht/.test(km) && /speichere/.test(km));
     pruefe('Kindesmissbrauch: Beschwerdestelle und 110', !!(await seite.$('a[href="https://www.internet-beschwerdestelle.de"]')) && !!(await seite.$('a[href="tel:110"]')));
     await bild(seite, 'rs3-4-kindesmissbrauch');
-    await seite.check('#meldenHaken');
     await seite.click('#meldenSenden');
     await seite.waitForSelector('[data-melden-bestaetigung]', { timeout: 5000 }).catch(() => {});
     const b2 = meldenBody(aufrufe);
@@ -514,7 +513,6 @@ async function teilB() {
     await seite.click(`[data-kmelden="${ID.kommentar}"]`);
     await seite.click('[data-mkat="mobbing"]');
     await seite.fill('#meldenText', 'Beleidigt mich unter meinem Foto');
-    await seite.check('#meldenHaken');
     await seite.click('#meldenSenden');
     await seite.waitForSelector('[data-melden-bestaetigung]', { timeout: 5000 }).catch(() => {});
     const b3 = meldenBody(aufrufe);
@@ -529,7 +527,6 @@ async function teilB() {
     await seite.click('[data-storyopt="melden"]');
     await seite.click('[data-mkat="sexuell"]');
     await seite.fill('#meldenText', 'Nacktbild in der Story');
-    await seite.check('#meldenHaken');
     await seite.click('#meldenSenden');
     await seite.waitForSelector('[data-melden-bestaetigung]', { timeout: 5000 }).catch(() => {});
     const b4 = meldenBody(aufrufe);
@@ -543,7 +540,6 @@ async function teilB() {
     await seite.click('[data-popt="melden"]');
     await seite.click('[data-mkat="betrug_spam"]');
     await seite.fill('#meldenText', 'Gefälschtes Konto einer Firma');
-    await seite.check('#meldenHaken');
     await seite.click('#meldenSenden');
     await seite.waitForSelector('[data-melden-bestaetigung]', { timeout: 5000 }).catch(() => {});
     const b5 = meldenBody(aufrufe);
@@ -566,7 +562,6 @@ async function teilB() {
     await seite.click('[data-mkat="gewalt_drohung"]');
     pruefe('Nachricht: Hinweis, dass nur diese eine Nachricht mitgeht', /genau dieser einen Nachricht/.test(await seite.textContent('[data-melden]')));
     await seite.fill('#meldenText', 'Sie droht mir mit Gewalt');
-    await seite.check('#meldenHaken');
     await bild(seite, 'rs3-7-nachricht');
     // Inzwischen bearbeitet: der Beleg muss die AKTUELLE Fassung tragen (Fund 30).
     nachrichtJetzt = 'Ich weiß, wo du wohnst. (bearbeitet)';
@@ -585,11 +580,10 @@ async function teilB() {
     await seite.click('[data-chatopt-aktion="melden"]');
     await seite.click('[data-mkat="mobbing"]');
     await seite.fill('#meldenText', 'Schreibt mir ständig Beleidigungen');
-    await seite.check('#meldenHaken');
     await seite.click('#meldenSenden');
     await seite.waitForSelector('[data-melden-bestaetigung]', { timeout: 5000 }).catch(() => {});
     const b7 = meldenBody(aufrufe, '/api/chats/chat-anna/melden');
-    pruefe('Chat melden: /api/chats/:id/melden mit Kategorie, Begründung, Häkchen', b7 && b7.art === 'user' && b7.kategorie === 'mobbing' && b7.gutglaeubig === true && b7.begruendung.length >= 10, JSON.stringify(b7));
+    pruefe('Chat melden: /api/chats/:id/melden mit Kategorie, Begründung, Bestätigung', b7 && b7.art === 'user' && b7.kategorie === 'mobbing' && b7.gutglaeubig === true && b7.begruendung.length >= 10, JSON.stringify(b7));
     await seite.click('#meldenFertig').catch(() => {});
     await seite.keyboard.press('Escape');
 
@@ -601,7 +595,6 @@ async function teilB() {
     await seite.click('#commMelden');
     await seite.click('[data-mkat="hass"]');
     await seite.fill('#meldenText', 'Die Gruppe hetzt gegen Juden');
-    await seite.check('#meldenHaken');
     await seite.click('#meldenSenden');
     await seite.waitForTimeout(500);
     const f3 = await seite.$eval('#meldenFehler', (e) => (e.hidden ? '' : e.textContent)).catch(() => '');
@@ -628,7 +621,6 @@ async function teilB() {
     await seite.click('[data-kanalmelden]');
     await seite.click('[data-mkat="mobbing"]');
     await seite.fill('#meldenText', 'Beleidigt alle im Unterthema');
-    await seite.check('#meldenHaken');
     await seite.click('#meldenSenden');
     await seite.waitForSelector('[data-melden-bestaetigung]', { timeout: 5000 }).catch(() => {});
     const b9 = meldenBody(aufrufe);
@@ -643,7 +635,7 @@ async function teilB() {
     await bild(seite, 'rs3-9-einstellungen');
     await seite.click('[data-setting="Problem melden"]');
     await seite.waitForSelector('#meldenText', { timeout: 5000 });
-    pruefe('Problem: ohne Kategorie und ohne Häkchen', !(await seite.$('[data-mkat]')) && !(await seite.$('#meldenHaken')));
+    pruefe('Problem: ohne Kategorie und ohne Bestätigungssatz', !(await seite.$('[data-mkat]')) && !(await seite.$('.melden__bestaetigung')));
     await seite.fill('#meldenText', 'Videos laden nicht im WLAN');
     await seite.click('#meldenSenden');
     await seite.waitForSelector('[data-melden-bestaetigung]', { timeout: 5000 }).catch(() => {});

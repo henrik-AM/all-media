@@ -238,7 +238,6 @@ const ZIEL = process.env.ZIEL || 'http://localhost:3000/';
     if (!(await page.$('[data-mkat]'))) throw new Error('kein Melden-Blatt mit Gründen');
     await page.click('[data-mkat="betrug_spam"]');
     await page.fill('#meldenText', 'Unerwünschte Werbung im Chat');
-    if (await page.$('#meldenHaken')) await page.check('#meldenHaken');
     await page.click('#meldenSenden');
     await page.waitForSelector('[data-melden-bestaetigung]', { timeout: 10000 }).catch(() => {});
     const text = (await page.textContent('[data-melden-bestaetigung]').catch(() => '')) || '';

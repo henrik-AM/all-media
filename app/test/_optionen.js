@@ -178,7 +178,6 @@ const ZIEL = process.env.ZIEL || 'http://localhost:3000/';
     await page.waitForSelector('[data-mkat="betrug_spam"]');
     await page.click('[data-mkat="betrug_spam"]');
     await page.fill('#meldenText', 'Prüflauf: Werbung für ein Gewinnspiel');
-    await page.check('#meldenHaken');
     await page.click('#meldenSenden');
     await page.waitForSelector('[data-melden-bestaetigung]', { timeout: 10000 }).catch(() => {});
     const t = await page.$eval('[data-melden-bestaetigung]', (e) => e.textContent).catch(() => '');

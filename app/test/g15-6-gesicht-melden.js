@@ -136,7 +136,6 @@ async function meldenAbsenden(p, name) {
   await p.getByTestId('melden-kategorie-eigenes_gesicht').click();
   await p.getByText(`Grund:`, { exact: false }).waitFor();
   await p.getByTestId('melden-text').fill(BEGR);
-  await p.getByTestId('melden-haken').click();
   await bild(p, name + '-details');
   await p.getByTestId('melden-senden').click();
   await p.getByTestId('melden-bestaetigung').waitFor({ timeout: 20000 });

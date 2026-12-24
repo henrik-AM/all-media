@@ -45,7 +45,7 @@ const NAME = ios ? 'David König' : 'Anna Schmidt', KOPF = new RegExp('^' + NAME
     for (let n = 0; n < 12 && !u.elemente().some((e) => /^Zu jung für All Media/.test(`${e.text || e.info || ''}`) && (ios ? e.f.y < 760 : e.y < 2000)); n++) { ios ? u.scroll(200, 700, 200, 500) : u.sh('input', 'swipe', '540', '1900', '540', '1400', '300'); await u.warte(400); }
     bild('melden-grund'); await tipp(/^Zu jung für All Media/); ok('Meldegrund wählbar', await text(/Grund:/)); bild('melden-details');
     if (ios) { await u.tipp('Text', (e) => /TextArea|TextField/.test(e.typ), 30); await require('../g15-4/ios-tippen.cjs').tippen('Wirkt sehr jung'); } else { await u.tipp('melden-text'); await u.text('Wirkt sehr jung'); tastaturWeg(); await u.warte(600); } if (ios) { u.scroll(200, 440, 200, 250); await u.warte(600); }
-    if (ios) await tipp(/bestem Wissen und Gewissen/); else await u.tipp('melden-haken'); bild('melden-ausgefuellt'); if (ios) await tipp(/^Senden$/); else await u.tipp('melden-senden');
+    bild('melden-ausgefuellt'); if (ios) await tipp(/^Senden$/); else await u.tipp('melden-senden');
     ok('Meldung gespeichert', !!(await db(async () => (await frage(`select 1 from public.reports where reported_by='${ich.id}' and kategorie='zu_jung' and target_type='user'`))[0])));
     // A12: Datum berichtigen, Tastatur offen
     eltern = await W.anlegen(frage, 'ne'); await frage(`update public.profiles set phone='${nr}' where id='${eltern.id}' returning id`);

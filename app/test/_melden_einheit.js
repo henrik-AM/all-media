@@ -106,8 +106,8 @@ pruefe('10 Zeichen gehen durch', Meldung.pruefen({ ...basis, begruendung: '12345
 pruefe('Leerzeichen zählen nicht (btrim)', Meldung.pruefen({ ...basis, begruendung: '   12345678   ' }) === 'begruendung');
 pruefe('Emoji zählt ein Zeichen wie Postgres length()', Meldung.zeichen('😀😀😀😀😀') === 5 && Meldung.pruefen({ ...basis, begruendung: '😀😀😀😀😀😀😀😀😀' }) === 'begruendung');
 pruefe('Kindesmissbrauch ohne Begründung geht durch', Meldung.pruefen({ ...basis, kategorie: 'kindesmissbrauch', begruendung: '' }) === null);
-pruefe('Häkchen fehlt → gutglaeubig', Meldung.pruefen({ ...basis, gutglaeubig: false }) === 'gutglaeubig');
-pruefe('Häkchen muss true sein, nicht „ja"', Meldung.pruefen({ ...basis, gutglaeubig: 'ja' }) === 'gutglaeubig');
+pruefe('Bestätigung fehlt → gutglaeubig', Meldung.pruefen({ ...basis, gutglaeubig: false }) === 'gutglaeubig');
+pruefe('Bestätigung muss true sein, nicht „ja"', Meldung.pruefen({ ...basis, gutglaeubig: 'ja' }) === 'gutglaeubig');
 pruefe('ohne Ziel → ziel', Meldung.pruefen({ ...basis, ziel: null }) === 'ziel');
 pruefe('Problem: ohne Kategorie, ohne Häkchen, ohne Ziel', Meldung.pruefen({ art: 'problem', begruendung: 'Die App stürzt ab' }) === null);
 pruefe('Problem: Begründung trotzdem Pflicht', Meldung.pruefen({ art: 'problem', begruendung: 'kurz' }) === 'begruendung');

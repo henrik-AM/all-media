@@ -331,7 +331,6 @@ require('./_fixtures').bereiteFixturesVor();
     if (kategorien < 3) throw new Error('nur ' + kategorien + ' Kategorien');
     await page.click('[data-mkat="betrug_spam"]');
     await page.fill('#meldenText', 'Prüflauf: wirbt in jeder Nachricht');
-    await page.check('#meldenHaken');
     await page.click('#meldenSenden');
     await page.waitForSelector('[data-melden-bestaetigung]', { timeout: 10000 }).catch(() => {});
     const hinweis = await page.$eval('[data-melden-bestaetigung]', (e) => e.textContent).catch(() => '');

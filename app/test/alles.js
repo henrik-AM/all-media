@@ -324,6 +324,7 @@ const LAEUFE = [
   // Kasten 12: Regeln der Freigabe offline, Rechte in verworfener Transaktion; Bedienung: test:expo-web-standort.
   ['kartenstandort', '_kartenstandort_einheit.js'],
   ['probe186', '_probe186.js'],
+  ['probe188', '_probe188.js'],
   ['k28-communitys', 'k28-communitys.js'],
   ['k28-kopf-offline', 'k28-kopf-offline.js'],
   ['k28-filter-offline', 'k28-filter-offline.js'],

@@ -769,7 +769,7 @@ const pruefe = (name, wahr, zusatz = '') => {
     });
     if (!story) return false;
 
-    const gesetzt = await app('storyLike', story.id);
+    const gesetzt = await app('storyLike', story.id, true);
     const drin = await seite.evaluate(async (id) => {
       const client = await window.Anmeldung.aufbauen();
       const ich = window.Anmeldung.nutzer().id;
@@ -781,7 +781,7 @@ const pruefe = (name, wahr, zusatz = '') => {
       return count;
     }, story.id);
 
-    await app('storyLike', story.id);
+    await app('storyLike', story.id, false);
     return gesetzt === true && drin === 1;
   })());
 

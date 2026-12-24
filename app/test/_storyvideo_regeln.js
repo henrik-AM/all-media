@@ -53,6 +53,26 @@ pruefe('Dauer Video = Länge', S.storyDauer('video', 12.5) === 12500);
 pruefe('Dauer Video gekappt', S.storyDauer('video', 300) === 60000);
 pruefe('Dauer Video unbekannt = Obergrenze', S.storyDauer('video', Infinity) === 60000 && S.storyDauer('video', NaN) === 60000);
 
+console.log('\nAblauf, Stumme, Like-Hinweis (Messenger-Feedback Dezember 2026, Kasten 2)');
+{
+  const jetzt = Date.parse('2026-12-24T12:00:00Z'); const um = (h) => new Date(jetzt + h * 3600e3).toISOString();
+  const s1 = { id: 'a1', userId: 'a', bis: um(1) }, s2 = { id: 'b1', userId: 'b', bis: um(-1) }, hl = { id: 'h', userId: 'a' };
+  const ich = { id: 'm', userId: 'me', own: true, bis: um(-1) };
+  const alle = [s1, hl]; const nur = (l) => l.map((x) => x.id).join();
+  pruefe('Nichts abgelaufen: dieselbe Liste', S.laufende(alle, 'me', jetzt) === alle);
+  pruefe('Abgelaufene fällt heraus, ohne Ablauf bleibt', nur(S.laufende([s1, s2, hl], 'me', jetzt)) === 'a1,h');
+  pruefe('Letzte eigene abgelaufen: wieder der Platzhalter', nur(S.laufende([ich, s1], 'me', jetzt)) === 'eigene,a1');
+  pruefe('Genau zum Ablauf ist sie weg', S.abgelaufen({ bis: um(0) }, jetzt) && !S.abgelaufen({ bis: um(0.001) }, jetzt));
+  const st = (id) => id === 'a'; const reihe = [ich, s1, s2];
+  pruefe('Stumme ans Ende, eigene vorn', nur(S.stummeAnsEnde(reihe, st)) === 'm,b1,a1' && S.stummeAnsEnde(reihe, st)[2].stumm === true && !s1.stumm);
+  pruefe('Stumme laufen nicht mit, angetippt nur sie', nur(S.abspielliste(reihe, s2, st)) === 'm,b1' && nur(S.abspielliste(reihe, s1, st)) === 'a1');
+  const l = { hinweis: 'story_like' }, m = { hinweis: 'story_markierung' };
+  pruefe('Like-Satz beim Empfänger und Absender', S.storyHinweisSatz(l, false, 'Anna') === 'Anna gefällt deine Story' && S.storyHinweisSatz(l, true, 'Anna') === 'Dir gefällt die Story von Anna');
+  pruefe('Markierung behält ihren Satz', S.storyHinweisSatz(m, false, 'Anna') === S.markierungSatz(false, 'Anna') && S.istStoryHinweis(m) && !S.istLikeHinweis(m));
+  const liste = S.ansichtenListe([{ user_id: 'x', viewed_at: 't' }, { user_id: 'y' }, { user_id: 'ich' }], [{ user_id: 'y' }, { user_id: 'z' }], 'ich');
+  pruefe('Ansichten: Likes zuerst, auch ohne Ansicht, ohne mich', liste.map((v) => v.id + v.gefaellt).join() === 'ztrue,ytrue,xfalse');
+}
+
 console.log('\nBenutzen beide Seiten die Regeln?');
 const web = lies('web', 'public', 'app.js');
 const server = lies('web', 'server', 'app.js') + lies('web', 'server', 'medien.js');

@@ -68,25 +68,25 @@ pruefe('NACHRICHT_SPALTEN holt hinweis', /' hinweis,'/.test(SPALTEN));
 pruefe('App: ladeNachrichten setzt hinweis', /hinweis: \(n\.hinweis \?\? undefined\)/.test(DATEN));
 pruefe('Website-Server: setzt hinweis', /hinweis: n\.hinweis \?\? undefined/.test(API));
 pruefe('App: Chatliste nennt die Markierung statt leerer Zeile',
-  /StoryRegeln\.markierungVorschau\(vorschau\.sender_id === ichId\)/.test(DATEN));
+  /StoryRegeln\.storyHinweisVorschau\(vorschau, vorschau\.sender_id === ichId\)/.test(DATEN));
 pruefe('Website-Server: Chatliste nennt die Markierung',
-  /StoryRegeln\.markierungVorschau\(vorschau\.sender_id === nutzerId\)/.test(API));
+  /StoryRegeln\.storyHinweisVorschau\(vorschau, vorschau\.sender_id === nutzerId\)/.test(API));
 pruefe('Story-Einbettung trägt mediaType (Standbild/Video)',
   /mediaType: n\.stories\.media_type === 'video'/.test(DATEN) && /mediaType: n\.stories\.media_type === 'video'/.test(API));
 
 console.log('\n16.4  Karte statt Blase');
-pruefe('App: eigene Karte für story_markierung', /item\.hinweis === 'story_markierung'/.test(CHAT) && /testID="story-markierung-karte"/.test(CHAT));
+pruefe('App: eigene Karte für story_markierung', /StoryRegeln\.istStoryHinweis\(item\)/.test(CHAT) && /'story-markierung-karte'/.test(CHAT));
 pruefe('App: Karte ohne Story ist nicht antippbar', /disabled=\{!s\}/.test(CHAT));
 pruefe('App: Karte öffnet die Story über onOpenStory', /onOpenStory\(s\)/.test(CHAT) && /onOpenStory=\{\(s\) =>/.test(APP));
 pruefe('App: Schließen der Story führt zurück in den Chat', /setOverlay\(overlay\.zurueck \?\? null\)/.test(APP));
 pruefe('App: Menü ohne Antworten/Zitieren/Weiterleiten bei Hinweisen',
   /hinweis=\{!!gewaehlt\?\.hinweis\}/.test(CHAT) && /\.\.\.\(hinweis\s*\?\s*\[\]/.test(MENUE));
 pruefe('Website: eigene Karte für story_markierung',
-  /istMarkierungsHinweis\(m\)\) \{/.test(WEB) && /data-testid="story-markierung-karte"/.test(WEB));
+  /istStoryHinweis\(m\)\) \{/.test(WEB) && /'story-markierung-karte'/.test(WEB));
 pruefe('Website: Karte öffnet die Story mit Ersatz aus der Einbettung',
   /openStory\(m\.story\.id, \{ ersatz: m\.story \}\)/.test(WEB) && /function openStory\(storyId, \{ bereich, ersatz[,}]/.test(WEB));
 pruefe('Website: Menü ohne Antworten/Zitieren/Weiterleiten bei Hinweisen',
-  /const hinweis = window\.StoryRegeln\.istMarkierungsHinweis\(m\);/.test(WEB));
+  /const hinweis = window\.StoryRegeln\.istStoryHinweis\(m\);/.test(WEB));
 pruefe('Website: CSS für die Karte', CSS.includes('.msg__hinweis {'));
 
 console.log('\n16  Chat-Anfrage mit Markierung');

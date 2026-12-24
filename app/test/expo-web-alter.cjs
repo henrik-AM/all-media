@@ -54,7 +54,7 @@ const GRUPPEN = {
     await sx.goto(`${BASIS}/?profil=${encodeURIComponent(handle.slice(1))}`);
     await sx.getByLabel('Profiloptionen').filter({ visible: true }).first().click(); await text(sx, 'Profil melden').click();
     await id(sx, 'melden-kategorie-zu_jung').scrollIntoViewIfNeeded(); await bild(sx, `melden-${g}`); await id(sx, 'melden-kategorie-zu_jung').click();
-    await id(sx, 'melden-text').fill('Das Kind geht in die 5. Klasse meines Sohnes.'); await id(sx, 'melden-haken').click(); await id(sx, 'melden-senden').click();
+    await id(sx, 'melden-text').fill('Das Kind geht in die 5. Klasse meines Sohnes.'); await id(sx, 'melden-senden').click();
     await id(sx, 'melden-bestaetigung').waitFor();
     pruefe('Meldung gespeichert, Konto läuft weiter', (await sql(`select kategorie from public.reports where ziel_profil='${k.id}'`))[0]?.kategorie === 'zu_jung' && await stand(k) === 'frei');
 

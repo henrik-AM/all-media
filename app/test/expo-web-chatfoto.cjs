@@ -135,7 +135,7 @@ const GRUPPEN = {
 
       // 5. Melden: ein unbeteiligter Moderator öffnet genau dieses Foto
       await chatAuf(p, meinName); await warteAuf(() => farbe(p, z.id)); await lang(p, id(p, 'nachricht-' + z.id).locator('img').last()); await text(p, 'Melden').click();
-      await id(p, 'melden-kategorie-sexuell').click(); await id(p, 'melden-text').fill('Prüfmeldung Chat-Foto ' + z.id.slice(0, 8) + ': bitte ansehen.'); await id(p, 'melden-haken').click(); await id(p, 'melden-senden').click();
+      await id(p, 'melden-kategorie-sexuell').click(); await id(p, 'melden-text').fill('Prüfmeldung Chat-Foto ' + z.id.slice(0, 8) + ': bitte ansehen.'); await id(p, 'melden-senden').click();
       await id(p, 'melden-bestaetigung').waitFor();
       const [m] = await sql(`select id, beleg->>'medien' medien, (beleg->>'sitzung') is not null schluessel from reports where target_id='${z.id}'`);
       pruefe('Meldung trägt Foto und Schlüssel', m?.schluessel === true && /\.amk\.jpg$/.test(m.medien || ''));
