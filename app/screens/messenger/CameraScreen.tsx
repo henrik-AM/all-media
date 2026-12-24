@@ -1,7 +1,7 @@
 import { aktuelleVorgabe, iosAufnahme, videoQualitaet } from '../../lib/medienwahl';
 import * as Reel from '../../../gemeinsam/reel';
 import React, { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
-import { ActivityIndicator, Linking, PanResponder, Platform, View, type GestureResponderEvent } from 'react-native';
+import { ActivityIndicator, Linking, PanResponder, Platform, StatusBar, View, type GestureResponderEvent } from 'react-native';
 import { webVideoStarten, type WebAufnahme } from '../../lib/webVideoAufnahme';
 import { webKameraLesen, webKameraStellen, webVorne, type WebKamera } from '../../lib/webKamera';
 import { fotoAufbereiten } from '../../lib/aufnahmeBild';
@@ -652,6 +652,8 @@ export const CameraScreen = ({
       style={styles.container}
       onLayout={(e) => setBuehne({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}
     >
+      {/* Uhrzeit und Akku stehen auf dem Kamerabild. */}
+      <StatusBar barStyle="light-content" />
       {/* Das Bild: liegt hinter allem und reicht bis an die Ränder. */}
       <View style={[styles.bild, { left: bild.x, top: bild.y, width: bild.w, height: bild.h }]} testID="kamera-bild">
         {kameraAn && !umbau && bild.w > 0 && (
