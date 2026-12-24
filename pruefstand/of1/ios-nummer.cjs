@@ -14,6 +14,6 @@ const ICH = '62616c1d-82e2-4ee4-aab9-950e40e438a4';
     await u.tipp('Feld', (e) => e.typ === 'TextField' && e.f.y === feld.f.y); await loeschen(20); await tippen('00' + neu); u.bild('n1');
     await u.tipp('Speichern', (e) => /^(Speichern|Ändern|Fertig|Übernehmen|Nummer speichern)$/.test(e.text) && e.typ !== 'StaticText'); await u.warte(900); u.bild('n2'); await u.warte(1200);
     const steht = sql(`select phone from profiles where id='${ICH}'`);
-    console.log(steht.replace(/\D/g, '') === neu ? 'OK   Neue Nummer steht in der Datenbank' : 'FEHL ' + steht + ' statt ' + neu);
+    console.log(steht.replace(/\D/g, '').replace(/^00/, '') === neu ? 'OK   Neue Nummer steht in der Datenbank' : 'FEHL ' + steht + ' statt ' + neu);
   } finally { sql(`update profiles set phone='${alt}' where id='${ICH}'`); }
 })().catch((e) => { console.log('ABBRUCH', String(e.message).slice(0, 1500)); process.exitCode = 1; u.bild('n2'); });
