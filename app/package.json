@@ -114,6 +114,7 @@
     "test:kanal": "node test/_kanal.js",
     "test:krypto": "node test/_krypto.js",
     "test:krypto-einheit": "node test/_krypto_einheit.js",
+    "test:chatlisten-einheit": "node test/_chatlisten_einheit.js",
     "test:krypto-app": "node test/_krypto_app_einheit.js",
     "test:krypto-web": "node test/_krypto_web_einheit.js",
     "test:krypto-server": "node test/_krypto_server_einheit.js",

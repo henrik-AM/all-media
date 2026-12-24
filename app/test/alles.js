@@ -225,6 +225,8 @@ const LAEUFE = [
   // Absenderprüfung, Schlüssel je Konto — App, Browser und Server, ohne Netz.
   ['krypto-einheit', '_krypto_einheit.js'],
   ['krypto-app', '_krypto_app_einheit.js'],
+  // Messenger-Feedback (Dezember 2026) Kasten 3: Suche, Reiter, Nachladen, Dokumente — ohne Netz.
+  ['chatlisten-einheit', '_chatlisten_einheit.js'],
   ['krypto-web', '_krypto_web_einheit.js'],
   ['krypto-server', '_krypto_server_einheit.js'],
   // Paket 8 (Sicherheit/OWASP, 20.11.2026): Fehlertexte, Logs, Konto-Bremse,

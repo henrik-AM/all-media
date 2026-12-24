@@ -174,7 +174,7 @@ const GRUPPEN = {
           ('${ort}','${DU}','Foto','image','${bild}',null,null,'2025-03-05T10:00:00Z'),('${ort}','${ICH}','Foto','image','${bild}',null,null,now()-interval '3 hours'),
           ('${ort}','${DU}','Video','video','${video}',null,null,now()-interval '2 hours'),('${ort}','${DU}','März.pdf','file',null,'März.pdf',99,'2025-03-06T10:00:00Z'),
           ('${ort}','${ICH}','Rechnung.pdf','file',null,'Rechnung.pdf',99,now()-interval '1 hour'),('${ort}','${DU}','Rezept: https://example.org/kuchen. Mail an a@b.de',null,null,null,null,now()-interval '50 minutes') returning id`);
-        if (clip) await sql(`insert into ${tab}(${sp},sender_id,text,shared_post_id,created_at) values('${ort}','${DU}','','${clip.id}',now()-interval '40 minutes') returning id`);
+        if (clip) await sql(`insert into ${tab}(${sp},sender_id,text,shared_post_id,created_at) values('${ort}','${DU}','Schau mal','${clip.id}',now()-interval '40 minutes') returning id`);
         const [alt] = await sql(`select id from ${tab} where ${sp}='${ort}' and file_name='März.pdf'`);
         await fuellen(tab, sp, ort, 620);
         if (wo === 'Gruppe') { await infoAuf(s, o.name); await zeile(s, 'Medien, Links, Doks').click(); } else { await o.kanalAuf(s); await id(s, 'chat-suche-auf').click(); await id(s, 'chat-suche-medien').click(); }
