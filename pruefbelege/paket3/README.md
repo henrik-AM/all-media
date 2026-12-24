@@ -32,3 +32,10 @@ Basis `origin/main` und beide Live-Website-Adressen: `5ad787f6`.
 - `bz-neuladen` 34/34 (Zugriff entzogen), `spende-vorgemerkt-bilder` 6/6 (Karte nach eigener Vormerkung).
 - Website mit verzögerten Antworten: verlassene Ortsseite kommt nicht zurück; späte Summe von Stream A erscheint nicht in Stream B.
 - App: Tageslimit gespeichert und sofort übernommen; nach Entzug der Elternschaft fällt das offene Blatt mit Grund auf die Kinderliste zurück (`ios-zugriff-entzogen-r2.png`).
+
+### Nach Codex-Runde 3 (alle 5 Befunde bestätigt und behoben, danach keine Gegenprüfung mehr)
+
+- `bz-neuladen` 38/38, `live-spenden-bilder` 9/9, `spende-vorgemerkt-bilder` 7/7; mit dem alten `app.js` wird `bz-neuladen` rot. `_attrappe.js` wartet jetzt auf asynchrone Antworten.
+- Website: Foto hochgeladen, Ortsabruf ausgefallen, „Alle Fotos“ erneut geöffnet: neues Foto ist dabei (1 → 2).
+- App: „Werktags“ 7 s lang beim Speichern festgehalten, inzwischen „Am Wochenende“ gedreht: Feld und Entwurf bleiben (`ios-entwurf-bleibt-r3.png`).
+- App: Analyse offen, gestern wächst in der Datenbank: Gesamt 40 Min. → 1 Std. (`ios-analyse-gestern-r3.png`).
