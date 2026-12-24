@@ -58,13 +58,19 @@ const reihe = (von, bis) => Array.from({ length: bis - von }, (_, i) => m(von + 
   let a = await V.altesAbgleichen(kette, 'ich', ort, da, null, () => false);
   const basis = a.stand;
   gleich('Unverändert: kein neuer Abruf', (await V.altesAbgleichen(kette, 'ich', ort, da, basis, () => false)).neu, undefined);
-  zeilen = zeilen.filter((z) => z.id !== m(150).id); seiten = [reihe(50, 200).filter((x) => x.text !== 'T150')];
-  a = await V.altesAbgleichen(kette, 'ich', ort, da, basis, () => false);
-  const mitDavor = [...reihe(0, 100), ...da];
-  gleich('Inzwischen davor geladene Seite bleibt, Gelöschtes geht, nichts doppelt', ids(a.neu(mitDavor)), ids(mitDavor.filter((x) => x.text !== 'T150')));
+  aufrufe.length = 0; zeilen = reihe(100, 201).map(dbZeile);
+  gleich('Neue Nachricht verschiebt das Fenster: nichts nachgeladen', [(await V.altesAbgleichen(kette, 'ich', ort, [...da, m(F + 200)], basis, () => false)).neu, aufrufe.length], [undefined, 0]);
+  zeilen = reihe(100, 200).filter((x) => x.text !== 'T150').map((x) => dbZeile(x.text === 'T160' ? { ...x, zurueckgenommen: true } : x));
+  const weg160 = m(160, { zurueckgenommen: true, text: '' });
+  for (const [wann, vor] of [['beim ersten Blick', null], ['später', basis]]) {
+    seiten = [reihe(50, 161).map((x) => (x.id === weg160.id ? weg160 : x))];
+    a = await V.altesAbgleichen(kette, 'ich', ort, da, vor, () => false);
+    const mitDavor = [...reihe(0, 100), ...da];
+    gleich(`Rücknahme und Löschen ${wann}: am Platz ersetzt, davor Geladenes bleibt`, a.neu(mitDavor).map((x) => x.id + x.text), mitDavor.filter((x) => x.text !== 'T150').map((x) => x.id + (x.text === 'T160' ? '' : x.text)));
+  }
   gleich('Inzwischen geleert: Altes kommt nicht zurück', ids(a.neu(reihe(F + 190, F + 200))), ids(reihe(F + 190, F + 200)));
   gleich('Kurzer Verlauf: nichts zu tun', (await V.altesAbgleichen(kette, 'ich', ort, reihe(0, 10), null, () => false)).stand, null);
-  const drei = [m(1), m(2, { bearbeitet: true }), m(3, { zurueckgenommen: true })], alsStand = (l) => l.map((x) => { const z = dbZeile(x); return `${z.id};${z.edited_at ?? ''};${z.deleted_at ?? ''}`; }).join('|');
+  const drei = [m(1), m(2, { bearbeitet: true }), m(3, { zurueckgenommen: true })], alsStand = (l) => new Map(l.map((x) => { const z = dbZeile(x); return [z.id, { bearbeitet: z.edited_at ?? '', zurueck: z.deleted_at ?? '' }]; }));
   gleich('Stand passt, Rücknahme und Löschen fallen auf', [V.standPasst(alsStand(drei), [...drei, senden]), V.standPasst(alsStand([{ ...m(1), zurueckgenommen: true }, ...drei.slice(1)]), drei), V.standPasst(alsStand(drei.slice(1)), drei)], [true, false, false]);
   gleich('Nach dem Leeren zählt nur Neues', [ids(V.nachLeeren(drei, Date.parse(zeit(2)))), V.nachLeeren(drei, undefined).length], [[m(3).id], 3]);
 

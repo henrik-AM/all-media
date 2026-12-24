@@ -254,6 +254,27 @@ const GRUPPEN = {
       await id(s, 'liste-dokument').click();
       pruefe('Nach Ablauf der Unterschrift: Dokument öffnet mit frischer Adresse', !!(await warteAuf(() => sichtbar(s.getByText('Spät geöffnet', { exact: false }).last()), 12000)) && neuSigniert > 0, `${neuSigniert} Unterschriften`);
 
+      // Runde 2: Rücknahme bei offenem Dokument im Chat, gescheiterter Abruf danach, gewählter Treffer weg.
+      const [spaet] = await sql(`select id from messages where chat_id='${o.VIELE}' and file_name='spaet.txt'`);
+      await chatAuf(s, o.name); await id(s, 'chat-dokument').click(); await id(s, 'datei-ansicht').waitFor(); await s.waitForTimeout(2500); let fehl = 0;
+      await s.route(/rest\/v1\/messages\?.*limit=500/, (r) => (fehl++ ? r.continue() : r.abort()));
+      await sql(`update messages set deleted_at=now(), text='', media_url=null, media_type=null, file_name=null where id='${spaet.id}' returning id`);
+      pruefe('Offenes Dokument im Chat schließt sich nach Rücknahme, auch wenn der erste Abruf scheitert', !!(await warteAuf(async () => !(await sichtbar(id(s, 'datei-ansicht'))), 25000)) && fehl > 1, `${fehl} Abrufe`); await s.unrouteAll();
+      const heu = await sql(`select id from messages where chat_id='${o.VIELE}' and text ~ '^Heu (60|61|62)( |$)' order by created_at desc`);
+      await sql(`update messages set text='Stroh '||text where id in (${heu.map((h) => `'${h.id}'`)}) returning id`);
+      await chatAuf(s, o.name); await id(s, 'chat-kopf-name').click(); await id(s, 'info-liste').waitFor(); await zeile(s, 'Suchen').click(); await id(s, 'liste-suche').fill('stroh');
+      await warteAuf(async () => (await s.getByTestId('liste-nachricht').count()) === 3); await s.getByTestId('liste-nachricht').nth(1).click();
+      await warteAuf(async () => (await stand(s)) === '2 von 3', 15000); await s.waitForTimeout(2500); fehl = 0;
+      await s.route(/rest\/v1\/messages\?.*limit=500/, (r) => (fehl++ ? r.continue() : r.abort()));
+      await sql(`update messages set deleted_at=now(), text='' where id='${heu[1].id}' returning id`);
+      pruefe('Gewählter Treffer zurückgenommen: weiter zum nächsten, im Bild', !!(await warteAuf(async () => (await stand(s)) === '2 von 2', 25000)) && !!(await warteAuf(() => imBild(s, heu[2].id), 8000)) && fehl > 1, `${await stand(s)}, ${fehl} Abrufe`); await s.unrouteAll();
+
+      // Der alte Server-Weg legte die offene Datei in den verschlossenen Chat.
+      const [offen] = await sql(`insert into messages(chat_id,sender_id,text,media_type,media_url,file_name,file_size) values('${o.VIELE}','${ICH}','alt.txt','file','${url(dok)}','alt.txt',13) returning id`).catch(async () => sql(`insert into messages(chat_id,sender_id,text,media_type,media_url,file_name,file_size) values('${o.VIELE}','${DU}','alt.txt','file','${url(dok)}','alt.txt',13) returning id`));
+      const token = await s.evaluate(() => { for (const k of Object.keys(localStorage)) { try { const w = JSON.parse(localStorage[k]); if (w?.access_token) return w.access_token; } catch {} } return null; });
+      const antwort = await fetch(`${BASIS}/api/messages/${o.VIELE}/${offen.id}/weiterleiten`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: new URL(BASIS).origin, Authorization: `Bearer ${token}` }, body: JSON.stringify({ chatIds: [o.ZWEI], ziele: [{ chatId: o.ZWEI, krypto: 2, nachrichtId: randomUUID(), gesendetAm: new Date().toISOString(), chiffre: 'x', kryptoNonce: 'x', kuverts: [{}] }] }) }).then((r) => r.text());
+      pruefe('Alter Weiterleiten-Weg: offenes Dokument geht nicht in den Zweierchat', /Dokumente lassen sich hier nicht/.test(antwort) && !(await sql(`select id from messages where chat_id='${o.ZWEI}'`)).length, antwort.slice(0, 120));
+
       // Der erste Abruf fällt aus: Der Sprung kommt trotzdem, sobald der Takt den Verlauf hat.
       const [ziel] = await sql(`select id from messages where chat_id='${o.VIELE}' and text like 'Heu 77%' limit 1`);
       await sql(`insert into message_stars(message_id,user_id) values('${ziel.id}','${ICH}') returning message_id`);
@@ -261,7 +282,7 @@ const GRUPPEN = {
       await s.route(/rest\/v1\/messages\?.*limit=500/, (r) => (aus++ ? r.continue() : r.abort()));
       await id(s, 'liste-nachricht').click(); pruefe('Erster Abruf ausgefallen: Sprung kommt nach', !!(await warteAuf(() => imBild(s, ziel.id), 20000)) && aus > 0, `${aus} Abrufe`); await s.unrouteAll();
 
-      await infoAuf(s, o.name); await zeile(s, 'Chat leeren').click(); await s.getByText(/^(Leeren|Chat leeren)$/).filter({ visible: true }).last().click();
+      await infoAuf(s, o.name); await zeile(s, 'Chat leeren').click();
       await warteAuf(async () => (await sql(`select geleert_bis from chat_members where chat_id='${o.VIELE}' and user_id='${ICH}'`))[0].geleert_bis, 8000);
       await foto(); if (!(await sichtbar(id(s, 'info-liste')))) await id(s, 'chat-kopf-name').click(); await zeile(s, 'Medien, Links, Doks').click();
       pruefe('NACH „CHAT LEEREN“: nur das danach gekommene Foto', !!(await zahl(1))); await A.bilder(`listen-geleert-${g}`);

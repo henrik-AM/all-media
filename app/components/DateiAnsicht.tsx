@@ -60,8 +60,12 @@ function Inhalt({ datei, onZu }: { datei: ChatDatei; onZu: () => void }) {
     if (!adresse) return;
     let weg = false;
     setFehler('');
-    (async () => dokumentOeffnen(id, datei.adresse ? await frischeAdresse(supabase, datei.adresse) : adresse, sitzung, name, !datei.adresse))().then(
-      (d) => { if (!weg) setOffen(d); },
+    (async () => {
+      const frisch = datei.adresse ? await frischeAdresse(supabase, datei.adresse) : adresse;
+      // Inzwischen zu (auch durch Kontowechsel): gar nicht erst laden und nichts ablegen.
+      return weg ? null : dokumentOeffnen(id, frisch, sitzung, name, !datei.adresse);
+    })().then(
+      (d) => { if (!weg && d) setOffen(d); },
       (e: any) => { if (!weg) setFehler(e?.message || 'Die Datei ließ sich nicht öffnen.'); }
     );
     return () => { weg = true; };

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, AppState, FlatList, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Text, TextInput } from '../../components/AppText';
@@ -15,9 +15,10 @@ import { useDaten } from '../../contexts/DatenContext';
 import { useEinstellungen } from '../../contexts/EinstellungenContext';
 import { useProfil } from '../../contexts/ProfilContext';
 import { useSupabase } from '../../contexts/SupabaseContext';
-import { aeltereLaden, aeltesteStelle, altesAbgleichen, kurztext, linksAus, monatVon, nachLeeren, Reiter, reiterTrifft, reiterVon, seiteLaden, treffer } from '../../lib/chatverlauf';
+import { aeltereLaden, aeltesteStelle, altesAbgleichen, kurztext, linksAus, monatVon, nachLeeren, Reiter, reiterTrifft, reiterVon, seiteLaden, treffer, type Verlaufsstand } from '../../lib/chatverlauf';
 import { oeffneLink } from '../../lib/links';
 import { frischeAdresse } from '../../lib/medien';
+import { useMitNachrichtZu } from '../../lib/useChatVerlauf';
 import { useNetz } from '../../lib/medienwahl';
 import type { Merkzettel } from '../../lib/rueckweg';
 import { useScrollstelle } from '../../lib/scrollstelle';
@@ -27,6 +28,8 @@ import * as Medienwahl from '../../../gemeinsam/medienwahl';
 
 const Krypto = require('../../../gemeinsam/krypto') as typeof import('../../../gemeinsam/krypto');
 const ChatAbgleich = require('../../../gemeinsam/chatabgleich') as typeof import('../../../gemeinsam/chatabgleich');
+
+const NACHSEHEN_MS = 15000;
 
 export type ListenArt = 'medien' | 'sterne' | 'suche';
 const TITEL: Record<ListenArt, string> = { medien: 'Medien, Links, Doks', sterne: 'Mit Stern markiert', suche: 'Im Chat suchen' };
@@ -111,11 +114,16 @@ export const ChatListeScreen = ({ chat, kanal, art, merk, onBack, onZurNachricht
     let ab = false;
     let laeuft = false;
     let nochmal = false;
-    let vorher: string | null = null;
+    let vorher: Verlaufsstand | null = null;
+    let klingelDa = false;
+    let ausstehend = false;
+    let zuletzt = Date.now();
     const ort = { chatId: chat.id, kanal };
     const nachsehen = async () => {
       if (laeuft) { nochmal = true; return; }
       laeuft = true;
+      ausstehend = true;
+      zuletzt = Date.now();
       try {
         const jung = await seiteLaden(supabase, ichId, ort);
         if (ab) return;
@@ -124,6 +132,7 @@ export const ChatListeScreen = ({ chat, kanal, art, merk, onBack, onZurNachricht
         if (ab) return;
         vorher = r.stand;
         if (r.neu) setAlle(r.neu);
+        ausstehend = false;
       } catch (e: any) {
         console.warn('Liste nachsehen:', e?.message ?? e);
       } finally {
@@ -131,24 +140,18 @@ export const ChatListeScreen = ({ chat, kanal, art, merk, onBack, onZurNachricht
         if (nochmal && !ab) { nochmal = false; void nachsehen(); }
       }
     };
-    const klingelAus = ChatAbgleich.klingelHoeren(supabase, ChatAbgleich.klingelThema(kanal ? 'kanal' : 'chat', chat.id), () => void nachsehen());
-    return () => { ab = true; klingelAus(); };
+    const klingelAus = ChatAbgleich.klingelHoeren(supabase, ChatAbgleich.klingelThema(kanal ? 'kanal' : 'chat', chat.id), () => void nachsehen(), (da) => { klingelDa = da; });
+    // Ohne Klingel oder nach einem Fehler sieht die Liste selbst nach.
+    const uhr = setInterval(() => {
+      if (AppState.currentState === 'active' && (ausstehend || !klingelDa) && Date.now() - zuletzt >= NACHSEHEN_MS) void nachsehen();
+    }, 5000);
+    return () => { ab = true; clearInterval(uhr); klingelAus(); };
   }, [supabase, ichId, chat.id, kanal, stand]);
 
   // Selbstlöschende Nachrichten verschwinden zur Frist, auch ohne Netz.
   useEffect(() => beiAblauf(alle, () => setAlle((alt) => faelligeEntfernen(alt, Date.now()))), [alle]);
 
-  // Was es nicht mehr gibt, bleibt auch nicht groß offen.
-  useEffect(() => {
-    if (stand !== 'fertig') return;
-    const fehlt = (m: Message) => !alle.some((x) => x.id === m.id && !x.zurueckgenommen);
-    const zuFoto = !!vollbild && fehlt(vollbild.m);
-    const zuDok = !!dokument && fehlt(dokument.m);
-    if (zuFoto) setVollbild(null);
-    if (zuDok) setDokument(null);
-    if (zuFoto || zuDok) onNotice('Diese Nachricht gibt es nicht mehr.');
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [alle, stand]);
+  useMitNachrichtZu(dokument?.m.id ?? vollbild?.m.id, alle, () => { setDokument(null); setVollbild(null); onNotice('Diese Nachricht gibt es nicht mehr.'); });
 
   const absender = (m: Message) => (m.senderId === 'me' ? 'Du' : users[m.senderId]?.name ?? '');
   const breite = Math.min(width, 900);

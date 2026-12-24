@@ -2814,6 +2814,10 @@ const handleNachrichtWeiterleiten = handler(
           return { ok: false, fehler: Krypto.MELDUNG_NICHT_VERSCHLUESSELT };
         }
         if (krypto === 2 && (!Number.isFinite(Date.parse(ziel.gesendetAm)) || Math.abs(Date.now() - Date.parse(ziel.gesendetAm)) > 300000)) return { ok: false, fehler: Krypto.MELDUNG_SENDEZEIT };
+        // Die Datei läge offen im verschlossenen Chat (Kasten 3, Dezember 2026). Die App lädt sie je Ziel neu hoch.
+        if (data.media_type === 'file' && data.media_url) {
+          return { ok: false, fehler: 'Dokumente lassen sich hier nicht in einen verschlüsselten Chat weiterleiten. Bitte lade die Seite neu oder nimm die App.' };
+        }
         plan.push({ chatId, krypto, ziel });
         continue;
       }

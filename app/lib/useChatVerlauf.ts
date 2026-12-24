@@ -15,7 +15,7 @@ import { FlatList, NativeScrollEvent, NativeSyntheticEvent, Platform } from 'rea
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Message } from '../types';
 import type { Merkzettel } from './rueckweg';
-import { aelteresFenster, aeltereLaden, aeltesteStelle, altbestandStand, altesAbgleichen, ChatOrt, standPasst, stelleVon, treffer } from './chatverlauf';
+import { aelteresFenster, aeltereLaden, aeltesteStelle, altbestandStand, altesAbgleichen, ChatOrt, standPasst, stelleVon, treffer, type Verlaufsstand } from './chatverlauf';
 
 const ChatAbgleich = require('../../gemeinsam/chatabgleich') as typeof import('../../gemeinsam/chatabgleich');
 const FENSTER = ChatAbgleich.VERLAUF_FENSTER;
@@ -33,6 +33,19 @@ const messen = (v: Messbar | null | undefined) => new Promise<{ y: number; h: nu
 const warte = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 const NACHRICHT_WEG = 'Diese Nachricht gibt es nicht mehr.';
 const NACHRICHT_FERN = 'Die Nachricht ließ sich nicht laden. Bitte erneut versuchen.';
+
+/** Ein groß geöffnetes Foto oder Dokument schließt sich, wenn seine Nachricht zurückgenommen wird oder verschwindet. */
+export function useMitNachrichtZu(id: string | undefined, nachrichten: Message[], zu: () => void) {
+  // Eben Gesendetes wechselt noch seine Kennung: Erst was aus der Datenbank kam, kann verschwinden.
+  const gesehen = useRef<string | null>(null);
+  useEffect(() => {
+    if (!id) { gesehen.current = null; return; }
+    const m = nachrichten.find((x) => x.id === id);
+    if (m && !m.zurueckgenommen) { if (m.zeitpunkt && !m.lokal) gesehen.current = id; return; }
+    if (m || gesehen.current === id) zu();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, nachrichten]);
+}
 
 export function useChatVerlauf({ client, ichId, ort, geladen, messages, messagesRef, setMessages, listRef, springeZu, merk, onNotice }: {
   client: SupabaseClient | null;
@@ -78,8 +91,8 @@ export function useChatVerlauf({ client, ichId, ort, geladen, messages, messages
   /* ---------------------------------------------------------- Nachladen -- */
 
   // Immer nur ein Lauf: Zwei gleichzeitig holten dieselben Seiten doppelt.
-  const altStand = useRef<string | null>(null);
-  const altesRef = useRef<(() => Promise<void>) | null>(null);
+  const altStand = useRef<Verlaufsstand | null>(null);
+  const altesRef = useRef<(() => Promise<boolean>) | null>(null);
   const lauf = useRef<Promise<void>>(Promise.resolve());
   const nachladen = useCallback((genug: (seite: Message[]) => boolean, schonDa: () => boolean): Promise<void> => {
     const dran = async (nochmal = true): Promise<void> => {
@@ -266,6 +279,17 @@ export function useChatVerlauf({ client, ichId, ort, geladen, messages, messages
     setSuche((s) => (s ? { ...s, id: ziel.id } : s));
     void hinrollen(ziel.id);
   }, [hinrollen]);
+  // Der gewählte Treffer wurde zurückgenommen oder gelöscht: weiter zum nächsten an dieser Stelle.
+  const zuletzt = useRef({ id: '', platz: -1 });
+  useEffect(() => {
+    const id = suche?.id;
+    if (!id) return;
+    if (stelle >= 0) { zuletzt.current = { id, platz: stelle }; return; }
+    if (zuletzt.current.id !== id) return; // noch gar nicht geladen
+    const ziel = gefunden[Math.min(zuletzt.current.platz, gefunden.length - 1)];
+    setSuche((s) => (s && s.id === id ? { ...s, id: ziel?.id ?? null } : s));
+    if (ziel) void hinrollen(ziel.id);
+  }, [suche?.id, stelle, gefunden, hinrollen]);
   const sucheZu = useCallback(() => setSuche(null), []);
 
   // Zurück aus Profil oder Story: dieselbe Suche am selben Treffer.
@@ -351,30 +375,33 @@ export function useChatVerlauf({ client, ichId, ort, geladen, messages, messages
 
   /* ----------------------------------- Bearbeitet oder gelöscht im Alten -- */
 
-  /** Vom Takt gerufen, wenn sich im Chat etwas geändert haben kann. */
-  const altesNachsehen = useCallback(async () => {
-    if (!client || !ichId) return;
+  /** Vom Takt gerufen, wenn sich im Chat etwas geändert haben kann. false: später noch einmal. */
+  const altesNachsehen = useCallback(async (): Promise<boolean> => {
+    if (!client || !ichId) return true;
     try {
       const r = await altesAbgleichen(client, ichId, ort, messagesRef.current, altStand.current, () => weg.current);
-      if (weg.current) return;
+      if (weg.current) return true;
       altStand.current = r.stand;
       if (r.neu) setMessages(r.neu);
-    } catch (e: any) { console.warn('Alten Verlauf nachsehen:', e?.message ?? e); }
+      return true;
+    } catch (e: any) { console.warn('Alten Verlauf nachsehen:', e?.message ?? e); return false; }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [client, ichId, ort.chatId, ort.kanal]);
 
   /**
    * Der Takt vergleicht nur die jüngsten Zeilen, `altesNachsehen` beginnt vor dem
-   * Fenster. Dazwischen fiele eine zurückgenommene Nachricht nicht auf.
+   * Fenster. Dazwischen fiele eine zurückgenommene Nachricht nicht auf. Gibt eine
+   * Funktion zurück, wenn neu geladen werden muss; sie merkt sich den Stand danach.
    */
-  const jungStand = useRef<string | null>(null);
-  const fensterGeaendert = useCallback(async () => {
+  const jungStand = useRef<Verlaufsstand | null>(null);
+  const fensterGeaendert = useCallback(async (): Promise<(() => void) | null> => {
     const jung = messagesRef.current.filter((m) => m.zeitpunkt && !m.lokal).slice(-FENSTER);
-    if (!client || jung.length <= ChatAbgleich.STAND_ZEILEN) return false;
+    if (!client || jung.length <= ChatAbgleich.STAND_ZEILEN) return null;
     const neu = await altbestandStand(client, ort, { id: jung[0].id, zeitpunkt: jung[0].zeitpunkt! });
-    const vorher = jungStand.current;
-    jungStand.current = neu;
-    return vorher === null ? !standPasst(neu, jung) : vorher !== neu;
+    const merken = () => { jungStand.current = neu; };
+    if (!standPasst(neu, jung, jungStand.current)) return merken;
+    merken();
+    return null;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [client, ort.chatId, ort.kanal]);
 

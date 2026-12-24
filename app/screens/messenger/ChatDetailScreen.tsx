@@ -32,7 +32,7 @@ import { useDaten } from '../../contexts/DatenContext';
 import { useSupabase } from '../../contexts/SupabaseContext';
 import { ICH as CURRENT_USER_ID, chatZeit, ladeChatStand, ladeChatZustand, ladeKanalNachrichten, ladeNachrichten } from '../../lib/daten';
 import { ChatSuchleiste } from '../../components/ChatSuchleiste';
-import { Sprungbitte, useChatVerlauf } from '../../lib/useChatVerlauf';
+import { useMitNachrichtZu, Sprungbitte, useChatVerlauf } from '../../lib/useChatVerlauf';
 import type { Merkzettel } from '../../lib/rueckweg';
 import { AnhangSheet } from '../../components/AnhangSheet';
 import { LiveStandortChat } from '../../components/LiveStandortChat';
@@ -257,6 +257,7 @@ export const ChatDetailScreen = ({
   const [vollbild, setVollbild] = useState<{ id: string; uri: string } | null>(null);
   /** Das geöffnete Dokument (Kasten 3, Dezember 2026). */
   const [dokument, setDokument] = useState<ChatDatei | null>(null);
+  useMitNachrichtZu(dokument?.id ?? vollbild?.id, messages, () => { setDokument(null); setVollbild(null); });
 
   /*
    * Der Verlauf kommt aus der Datenbank, nicht aus einer Liste im Quelltext.
@@ -431,6 +432,8 @@ export const ChatDetailScreen = ({
     let schluesselPause = 4000;
     let klingelDa = false;
     let letzteAbfrage = 0;
+    /** Eine Klingel ist noch nicht verarbeitet (Abruf gescheitert): Der nächste Takt holt sie nach. */
+    let ausstehend = false;
 
     const nachsehen = async (geklingelt = false) => {
       if (aus || AppState.currentState !== 'active') return;
@@ -440,9 +443,11 @@ export const ChatDetailScreen = ({
         if (geklingelt) nochmal = true;
         return;
       }
+      if (ausstehend) geklingelt = true;
       if (!geklingelt && !ChatAbgleich.faellig('chat', klingelDa && !ChatAbgleich.offeneKuvertIds(messagesRef.current).length, letzteAbfrage, Date.now())) return;
       laeuft = true;
       letzteAbfrage = Date.now();
+      ausstehend = geklingelt;
       try {
         const kuvertIds = istKanal ? [] : ChatAbgleich.offeneKuvertIds(messagesRef.current);
         if (kuvertIds.length && !erfolgreicheSchluesselId && Date.now() >= schluesselVersuchAb) {
@@ -465,15 +470,18 @@ export const ChatDetailScreen = ({
         const stand = JSON.stringify(staende);
         const vorher = letzterStand;
         // Der Stand kennt nur die jüngsten Zeilen; klingelt es, kann es auch eine ältere sein.
-        if (geklingelt && vorher !== null) void altesNachsehen();
-        if (vorher === stand && !(geklingelt && (await fensterGeaendert()))) return;
+        const altesOk = geklingelt && vorher !== null ? await altesNachsehen() : true;
+        const merken = geklingelt && vorher === stand ? await fensterGeaendert() : null;
         if (aus) return;
+        if (vorher === stand && !merken) { ausstehend = !altesOk; return; }
 
         const frisch = istKanal
           ? await ladeKanalNachrichten(supabase, ichId, chat.id)
           : await ladeNachrichten(supabase, chat.id, ichId);
         if (aus) return;
         letzterStand = stand; // Erst nach erfolgreichem Nachladen bestätigen.
+        merken?.();
+        ausstehend = !altesOk;
         setGeladen(true); // Fiel der erste Abruf aus, wartet der Sprung sonst für immer.
 
         // Ob eine fremde Nachricht dazukam, am letzten gezeichneten Stand

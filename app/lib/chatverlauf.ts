@@ -59,12 +59,15 @@ export async function stelleVon(client: SupabaseClient, ort: ChatOrt, id: string
   return data ? { id: (data as any).id, zeitpunkt: (data as any).created_at } : null;
 }
 
+/** Je Nachricht, wann sie bearbeitet und zurückgenommen wurde. */
+export type Verlaufsstand = Map<string, { bearbeitet: string; zurueck: string }>;
+
 /**
- * Fingerabdruck der schon geladenen älteren Nachrichten: Bearbeiten und Löschen
- * dort sieht der Takt des Chats nicht, er schaut nur auf die jüngsten Zeilen.
+ * Was die Datenbank zwischen `von` und `vor` kennt, ohne Inhalte: Bearbeiten und
+ * Löschen dort sieht der Takt des Chats nicht, er schaut nur auf die jüngsten Zeilen.
  */
-export async function altbestandStand(client: SupabaseClient, ort: ChatOrt, von: Verlaufsstelle, vor?: Verlaufsstelle): Promise<string> {
-  const teile: string[] = [];
+export async function altbestandStand(client: SupabaseClient, ort: ChatOrt, von: Verlaufsstelle, vor?: Verlaufsstelle): Promise<Verlaufsstand> {
+  const stand: Verlaufsstand = new Map();
   for (let ab = 0; ; ab += 1000) {
     let abfrage = client
       .from(ort.kanal ? 'community_channel_messages' : 'messages')
@@ -74,50 +77,56 @@ export async function altbestandStand(client: SupabaseClient, ort: ChatOrt, von:
     if (vor) abfrage = abfrage.lt('created_at', vor.zeitpunkt);
     const { data, error } = await abfrage.order('created_at').order('id').range(ab, ab + 999);
     if (error) throw error;
-    for (const z of (data ?? []) as any[]) teile.push(`${z.id};${z.edited_at ?? ''};${z.deleted_at ?? ''}`);
-    if ((data ?? []).length < 1000) return teile.join('|');
+    for (const z of (data ?? []) as any[]) stand.set(z.id, { bearbeitet: z.edited_at ?? '', zurueck: z.deleted_at ?? '' });
+    if ((data ?? []).length < 1000) return stand;
   }
 }
 
 const ausDb = (m: Message) => !!m.zeitpunkt && !m.lokal;
 
+/** Zeigt `m` etwas anderes, als die Datenbank kennt? `vorher`: der zuletzt verarbeitete Stand. */
+const veraltet = (m: Message, neu: Verlaufsstand, vorher: Verlaufsstand | null) => {
+  const z = neu.get(m.id);
+  if (!z) return false;
+  if (!!z.zurueck !== !!m.zurueckgenommen) return true;
+  if (z.zurueck) return false;
+  const alt = vorher?.get(m.id);
+  return !!z.bearbeitet !== !!m.bearbeitet || (!!alt && alt.bearbeitet !== z.bearbeitet);
+};
+
 /** Zeigt `liste` dieselben Nachrichten, Bearbeitungen und Rücknahmen wie `stand`? */
-export function standPasst(stand: string, liste: Message[]): boolean {
-  const zeilen = stand ? stand.split('|').map((z) => z.split(';')) : [];
-  const da = new Map(liste.filter(ausDb).map((m) => [m.id, m]));
-  return zeilen.length === da.size && zeilen.every(([id, bearbeitet, zurueck]) => {
-    const m = da.get(id);
-    return !!m && !!m.zurueckgenommen === !!zurueck && (!!zurueck || !!m.bearbeitet === !!bearbeitet);
-  });
+export function standPasst(stand: Verlaufsstand, liste: Message[], vorher: Verlaufsstand | null = null): boolean {
+  const da = liste.filter(ausDb);
+  return stand.size === da.length && da.every((m) => stand.has(m.id) && !veraltet(m, stand, vorher));
 }
 
 /**
- * Den Teil vor dem jüngsten Fenster nachsehen. `vorher` ist der Stand vom
- * letzten Mal; `neu` legt das Ergebnis in die dann aktuelle Liste. Ersetzt wird
- * nur der wirklich gelesene Bereich: Was inzwischen davor dazukam, bleibt.
+ * Den Teil vor dem jüngsten Fenster nachsehen. `vorher` ist der Stand vom letzten
+ * Mal; `neu` ändert die dann aktuelle Liste: Verschwundenes geht, Geändertes wird
+ * an seinem Platz ersetzt. Hinzu kommt nichts, darum kann auch Geleertes nicht
+ * zurückkehren. Geladen wird nur die Strecke, auf der sich etwas geändert hat.
  */
 export async function altesAbgleichen(
-  client: SupabaseClient, ichId: string, ort: ChatOrt, liste: Message[], vorher: string | null, abbruch: () => boolean
-): Promise<{ stand: string | null; neu?: (alt: Message[]) => Message[] }> {
+  client: SupabaseClient, ichId: string, ort: ChatOrt, liste: Message[], vorher: Verlaufsstand | null, abbruch: () => boolean
+): Promise<{ stand: Verlaufsstand | null; neu?: (alt: Message[]) => Message[] }> {
   const db = liste.filter(ausDb);
-  if (db.length <= ChatAbgleich.VERLAUF_FENSTER) return { stand: null };
-  const g = db[db.length - ChatAbgleich.VERLAUF_FENSTER];
-  const grenze = { id: g.id, zeitpunkt: g.zeitpunkt! };
-  const von = { id: db[0].id, zeitpunkt: db[0].zeitpunkt! };
-  const stand = await altbestandStand(client, ort, von, grenze);
-  if (vorher === stand) return { stand };
-  const davor = (m: Message) => ausDb(m) && ChatAbgleich.istAelter(m as Verlaufsstelle, von);
-  const imTeil = (m: Message) => ausDb(m) && !davor(m) && ChatAbgleich.istAelter(m as Verlaufsstelle, grenze);
-  if (vorher === null) {
-    // Erster Blick: Nur Verschwundenes fällt auf, der Text ist frisch geladen.
-    const da = new Set(stand.split('|').map((z) => z.slice(0, 36)));
-    return { stand, neu: (alt) => alt.filter((m) => !imTeil(m) || m.zeitpunkt === grenze.zeitpunkt || da.has(m.id)) };
+  const grenze = db.length - ChatAbgleich.VERLAUF_FENSTER;
+  if (grenze <= 0) return { stand: null };
+  const stelle = (m: Message): Verlaufsstelle => ({ id: m.id, zeitpunkt: m.zeitpunkt! });
+  const stand = await altbestandStand(client, ort, stelle(db[0]), stelle(db[grenze]));
+  // Zeitgleich mit der Grenze: gehört schon zum jüngsten Fenster.
+  const teil = db.slice(0, grenze).filter((m) => m.zeitpunkt !== db[grenze].zeitpunkt);
+  const weg = new Set(teil.filter((m) => !stand.has(m.id)).map((m) => m.id));
+  const alt = teil.filter((m) => veraltet(m, stand, vorher));
+  const frisch = new Map<string, Message>();
+  if (alt.length) {
+    const danach = db[db.indexOf(alt[alt.length - 1]) + 1];
+    const r = await aeltereLaden(client, ichId, ort, stelle(danach), (seite) => !ChatAbgleich.istAelter(stelle(alt[0]), seite[0] as Verlaufsstelle), abbruch);
+    for (const m of r.nachrichten) frisch.set(m.id, m);
   }
-  const r = await aeltereLaden(client, ichId, ort, grenze, (seite) => !ChatAbgleich.istAelter(von, seite[0] as Verlaufsstelle), abbruch);
-  const frisch = r.nachrichten.filter((m) => !davor(m));
-  // Fehlt die Grenze, wurde der Chat inzwischen geleert: Dann gilt der neuere Stand.
-  return { stand, neu: (alt) => (alt.some((m) => m.id === grenze.id)
-    ? [...alt.filter(davor), ...frisch, ...alt.filter((m) => !davor(m) && !imTeil(m))] : alt) };
+  if (!weg.size && !frisch.size) return { stand };
+  const geaendert = new Set(alt.map((m) => m.id));
+  return { stand, neu: (jetzt) => jetzt.filter((m) => !weg.has(m.id)).map((m) => (geaendert.has(m.id) && frisch.get(m.id)) || m) };
 }
 
 /** Nach „Chat leeren“ zählt nur, was danach kam. `seit` fehlt: nicht geleert. */
