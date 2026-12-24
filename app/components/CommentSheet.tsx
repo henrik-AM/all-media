@@ -89,6 +89,9 @@ export const CommentSheet = ({ targetId, onClose, onCountChange, springeZu }: Pr
   // Für das Löschen nach der Rückfrage: der Stand von dann, nicht der vom Tippen.
   const aktuell = useRef(comments);
   aktuell.current = comments;
+  /** Beim Laden war die Grenze erreicht; die Listenlänge ist dann nicht die Gesamtzahl. */
+  const vielleichtMehr = useRef(false);
+  const zaehlung = useRef(0);
   const offenesZiel = useRef(targetId);
   offenesZiel.current = targetId;
   const faeden = useMemo(() => Kommentar.faeden(comments), [comments]);
@@ -135,6 +138,7 @@ export const CommentSheet = ({ targetId, onClose, onCountChange, springeZu }: Pr
     ladeKommentare(supabase, ichId, targetId)
       .then((geladen) => {
         if (abgebrochen) return;
+        vielleichtMehr.current = geladen.length >= 200;
         setComments(geladen);
         if (!springeZu) return;
         const ziel = geladen.find((c) => c.id === springeZu);
@@ -181,15 +185,16 @@ export const CommentSheet = ({ targetId, onClose, onCountChange, springeZu }: Pr
     setComments(neu);
   };
 
-  /** Das Blatt lädt höchstens 200 Kommentare; darüber zählt die Datenbank. */
+  /** Das Blatt lädt höchstens 200 Kommentare; waren es so viele, zählt die Datenbank. */
   const zahlMelden = (beitrag: string, geladen: number) => {
-    if (geladen < 199 || !supabase) return onCountChange?.(beitrag, geladen);
+    const nr = ++zaehlung.current;
+    if (!vielleichtMehr.current || !supabase) return onCountChange?.(beitrag, geladen);
     void supabase
       .from('comments')
       .select('id', { count: 'exact', head: true })
       .eq('post_id', beitrag)
       .then(({ count }) => {
-        if (count !== null) onCountChange?.(beitrag, count);
+        if (count !== null && nr === zaehlung.current) onCountChange?.(beitrag, count);
       });
   };
 
@@ -216,7 +221,9 @@ export const CommentSheet = ({ targetId, onClose, onCountChange, springeZu }: Pr
     setHinweis('');
     setDraft('');
 
-    const ziel = antwort ? Kommentar.antwortZiel(antwort) : null;
+    // Bezug aus dem Stand von jetzt: Wird die Wurzel gelöscht, ist die Antwort selbst eine.
+    const bezug = antwort && aktuell.current.find((c) => c.id === antwort.id);
+    const ziel = bezug ? Kommentar.antwortZiel(bezug) : null;
     let data;
     try {
       data = await Aktion.kommentarAnlegen(supabase, ichId, targetId, text, ziel);

@@ -4,7 +4,8 @@
 const { execFileSync } = require('node:child_process');
 const u = require('./ios-ui.cjs');
 const sql = (s) => execFileSync('docker', ['exec', '-i', 'supabase_db_lokale-supabase', 'psql', '-U', 'postgres', '-d', 'postgres', '-qAt'], { input: s, encoding: 'utf8' }).trim();
-const ICH = '62616c1d-82e2-4ee4-aab9-950e40e438a4', DU = '3baafacd-bbdb-40fb-8ef4-a4e365ae00c4';
+const { konten } = require('../../app/test/_kontenpool');
+const ICH = konten().pruefId, DU = konten().partnerId;
 const zahl = (t) => Number(sql(`select count(*) from comments where text='${t}'`));
 const ok = (n, w) => { console.log((w ? 'OK   ' : 'FEHL ') + n); if (!w) process.exitCode = 1; };
 const raeumen = () => sql("delete from comments where text in ('OF1 fremder','OF1 eigener')");

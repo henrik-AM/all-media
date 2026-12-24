@@ -131,9 +131,9 @@ async function ablegen(basis: string, wert: string) {
   if (vorher) await stueckeLoeschen(vorher.ort, vorher.anzahl);
 }
 
-/** Schreiben und Loeschen nacheinander: Was gewartet hat, darf nichts Neueres ersetzen. */
+/** Alles nacheinander: Was gewartet hat, darf nichts Neueres ersetzen, und Lesen trifft nie auf halb Geschriebenes. */
 let schlange: Promise<unknown> = Promise.resolve();
-function nacheinander(tun: () => Promise<void>): Promise<void> {
+function nacheinander<T>(tun: () => Promise<T>): Promise<T> {
   const lauf = schlange.then(tun);
   schlange = lauf.catch(() => {});
   return lauf;
@@ -184,7 +184,7 @@ export const sitzungsspeicher = {
 
     const basis = saeubere(schluessel);
     try {
-      return await mitSchluesselbund(async () => {
+      return await nacheinander(() => mitSchluesselbund(async () => {
         const kopf = await SecureStore.getItemAsync(basis);
         if (kopf === null) return ausAltemSpeicher(schluessel, basis);
 
@@ -201,7 +201,7 @@ export const sitzungsspeicher = {
           teile.push(teil);
         }
         return teile.join('');
-      });
+      }));
     } catch (fehler: any) {
       console.error('Sitzung lesen fehlgeschlagen:', fehler?.message ?? fehler);
       return null;

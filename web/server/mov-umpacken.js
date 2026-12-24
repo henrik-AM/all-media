@@ -25,7 +25,15 @@ async function umpacken(inhalt) {
   const bild = await eingabe.getPrimaryVideoTrack();
   if (!bild) throw new Satz('Die Datei enthält kein lesbares Video.');
   if (!['avc', 'hevc'].includes(await bild.getCodec())) throw new Satz('Dieses Videoformat geht nicht. Erlaubt sind Videos in H.264 oder HEVC.');
-  const ton = await eingabe.getPrimaryAudioTrack();
+  /*
+   * Nur AAC: So nimmt das iPhone auf (neben Raumklang als zweiter Spur), und
+   * das spielt überall. Unkomprimierter Ton würde Lücken mit Stille füllen
+   * und die Ausgabe an der Größenprüfung vorbei wachsen lassen.
+   */
+  const toene = await eingabe.getAudioTracks();
+  const arten = await Promise.all(toene.map((spur) => spur.getCodec()));
+  const ton = toene[arten.indexOf('aac')] ?? null;
+  if (toene.length && !ton) throw new Satz('Der Ton dieses Videos geht nicht. Bitte ein anderes wählen.');
   await groessePruefen([bild, ton].filter(Boolean), inhalt.byteLength);
   const ausgabe = new M.Output({ format: new M.Mp4OutputFormat({ fastStart: 'in-memory' }), target: new M.BufferTarget() });
   const lauf = await M.Conversion.init({

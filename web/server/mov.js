@@ -28,13 +28,17 @@ let aktiv = 0;
 /** Feste eigene Sätze; nur sie dürfen beim Nutzer ankommen. */
 class MovFehler extends Error {}
 
-/** @param {Buffer} inhalt  @returns {Promise<Buffer>} */
-async function movZuMp4(inhalt, zeitMs = ZEIT_MS) {
+/** Bei Abbruch über `signal` ist der Platz sofort wieder frei.
+ *  @param {Buffer} inhalt  @returns {Promise<Buffer>} */
+async function movZuMp4(inhalt, { zeitMs = ZEIT_MS, signal } = {}) {
   if (aktiv >= MAX_GLEICHZEITIG) throw new MovFehler('Gerade werden viele Videos verarbeitet. Bitte gleich erneut versuchen.');
   aktiv++;
-  let faden, uhr;
+  let faden, uhr, abbruch;
   try {
     const antwort = await new Promise((ja, nein) => {
+      abbruch = () => nein(new MovFehler('Hochladen abgebrochen.'));
+      if (signal?.aborted) return abbruch();
+      signal?.addEventListener('abort', abbruch, { once: true });
       faden = new Worker(path.join(__dirname, 'mov-umpacken.js'), {
         workerData: inhalt,
         env: {}, // Der Faden braucht keine Schlüssel.
@@ -54,6 +58,7 @@ async function movZuMp4(inhalt, zeitMs = ZEIT_MS) {
     throw new MovFehler(KAPUTT);
   } finally {
     clearTimeout(uhr);
+    signal?.removeEventListener('abort', abbruch);
     await faden?.terminate().catch(() => {});
     aktiv--;
   }

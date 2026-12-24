@@ -46,7 +46,13 @@ function sql() {
   const nur42501 = (t) => t.replaceAll('insufficient_privilege or check_violation or raise_exception', 'insufficient_privilege');
   s += als(A, nur42501(deny('Vorher: Nummer ändern scheitert (42501)', nummer('+4915555182011')) + deny('Vorher: sechzigmal Name ändern scheitert (42501)', viele)));
 
+  // Meldung von früher ohne Text, wie sie vor 182 entstand; eine entschiedene bleibt unberührt.
+  const alt = (i, status) => `set local session_replication_role=replica;insert into public.comments(id,post_id,user_id,text) values('${id(i)}','${id(20)}','${K}','Früher ${i}');set local session_replication_role=origin;insert into public.reports(id,reported_by,target_type,target_id,reason) values('${id(i + 10)}','${D}','comment','${id(i)}','alt ${i}');update public.reports set status='${status}',beleg='{"weg":"alt"}' where id='${id(i + 10)}';`;
+  s += `drop trigger if exists meldung_vorbelegen_text on public.reports;select set_config('request.jwt.claims','{"sub":"${D}","role":"authenticated"}',true);insert into public.posts(id,user_id,kind,description) values('${id(20)}','${A}','post','Früher 182');` + alt(21, 'eingegangen') + alt(22, 'erledigt') + `select set_config('request.jwt.claims','{}',true);`;
+
   s += datei(182) + '\n' + datei(182) + '\n'; // zweimal: idempotent
+  s += admin(check('Offene Meldung von früher bekommt den Text', `(select beleg->>'text' from public.reports where id='${id(31)}')='Früher 21'`) + check('Entschiedene Meldung bleibt unberührt', `(select not beleg ? 'text' from public.reports where id='${id(32)}')`));
+  s += als(D, deny('Gelöschten Kommentar melden geht nicht', `insert into public.reports(reported_by,target_type,target_id,reason) values('${D}','comment','${id(99)}','weg')`).replace('insufficient_privilege or', 'invalid_parameter_value or'));
 
   s += als(A, `${nummer('+4915555182012')};` + `get diagnostics n=row_count;` + check('Nummer ändern geht', 'n=1') +
     `${viele};` + check('Sechzigmal Name ändern geht', `(select name from public.profiles where id='${A}')='Probe a 60'`) +
@@ -68,7 +74,7 @@ function sql() {
   s += als(M, check('Kommentar gemeldet', `(public.inhalt_melden('comment','${W}','hass','Probe 182 Beleidigung',true)->>'ok')::boolean`));
   s += als(D, `insert into public.reports(reported_by,target_type,target_id,reason) values('${D}','comment','${F}','Probe 182 alt');`);
   s += admin(check('Direkte Meldung hält den Text gleich fest', `(select beleg->>'text'='Fremder 182' and beleg->>'weg'='alt' from public.reports where target_id='${F}')`) +
-    `update public.reports set beleg='{"weg":"alt"}' where target_id='${F}';` + check('Meldung von früher: ohne Text', `(select not beleg ? 'text' from public.reports where target_id='${F}')`) + `update public.comments set moderiert_am=now() where id='${G}';`);
+`update public.comments set moderiert_am=now() where id='${G}';`);
 
   const loeschen = (i) => `delete from public.comments where id='${i}';get diagnostics n=row_count;`;
   s += als(D, loeschen(W) + check('Drittes Konto löscht nichts', 'n=0') + loeschen(R1) + check('Eigenen Kommentar löschen geht weiter', 'n=1'));
@@ -79,7 +85,7 @@ function sql() {
     `update public.comments set text='umgeschrieben' where id='${G}';get diagnostics n=row_count;` + check('Fremde Kommentare bleiben unveränderbar', 'n=0'));
   s += admin(check('Antwort bleibt als eigener Kommentar', `(select reply_to is null and antwort_an is null from public.comments where id='${R2}')`) +
     check('Meldung behält den Text', `(select beleg->>'text' from public.reports where target_id='${W}')='Wurzel 182' and (select ziel_profil from public.reports where target_id='${W}')='${K}'`) +
-    check('Meldung von früher bekommt den Text beim Löschen', `(select beleg->>'text' from public.reports where target_id='${F}')='Fremder 182'`) +
+    check('Direkte Meldung behält den Text nach dem Löschen', `(select beleg->>'text' from public.reports where target_id='${F}')='Fremder 182'`) +
     `perform set_config('probe.m',(select id::text from public.reports where target_id='${W}'),true);update public.reports set reported_by='${D}' where target_id='${W}';`);
   s += als(M, check('Meldung lässt sich nach dem Löschen entscheiden', `(public.meldung_entscheiden(current_setting('probe.m')::uuid,'warnen','Der Kommentar war beleidigend.','regeln')->>'ok')::boolean`));
 

@@ -63,15 +63,20 @@ const fehlerVon = (p) => p.then(() => null, (e) => e);
   const start = Date.now();
   let laengste = 0; let zuletzt = Date.now();
   const puls = setInterval(() => { laengste = Math.max(laengste, Date.now() - zuletzt); zuletzt = Date.now(); }, 10);
-  const riesig = await fehlerVon(movZuMp4(gebaut((setzen) => { setzen('stts', 12, ALLE); setzen('stsz', 8, 1); setzen('stsz', 12, ALLE); setzen('stsc', 28, ALLE); setzen('stco', 12, 0); setzen('stco', 16, 0); }), 4000));
+  const riesig = await fehlerVon(movZuMp4(gebaut((setzen) => { setzen('stts', 12, ALLE); setzen('stsz', 8, 1); setzen('stsz', 12, ALLE); setzen('stsc', 28, ALLE); setzen('stco', 12, 0); setzen('stco', 16, 0); }), { zeitMs: 4000 }));
   pruefe('Tabellen mit 4 Milliarden Einträgen: fester Satz', riesig instanceof MovFehler, String(riesig));
   const doppelt = await fehlerVon(movZuMp4(gebaut((setzen) => { setzen('stsz', 8, 1300); setzen('stco', 12, 36); setzen('stco', 16, 36); })));
   pruefe('Mehr Bilddaten, als die Datei lang ist: abgelehnt', doppelt instanceof MovFehler, String(doppelt));
   clearInterval(puls);
   pruefe('Der Server antwortet dabei weiter', laengste < 500, `${laengste} ms`);
   pruefe('Ende nach spätestens der Zeitgrenze', Date.now() - start < 8000, `${Date.now() - start} ms`);
-  const zeit = await fehlerVon(movZuMp4(mov, 1));
+  const zeit = await fehlerVon(movZuMp4(mov, { zeitMs: 1 }));
   pruefe('Zeitgrenze greift', /rechtzeitig/.test(String(zeit)), String(zeit));
+  const roh = Buffer.from(mov); roh.write('sowt', roh.indexOf('mp4a'), 'latin1');
+  const pcm = await fehlerVon(movZuMp4(roh));
+  pruefe('Unkomprimierter Ton: fester Satz', /Der Ton dieses Videos/.test(String(pcm)), String(pcm));
+  const ab = new AbortController(); const dauer = [movZuMp4(mov, { signal: ab.signal }), movZuMp4(mov, { signal: ab.signal })].map(fehlerVon); ab.abort();
+  pruefe('Abbruch beendet beide sofort', (await Promise.all(dauer)).every((e) => /abgebrochen/.test(String(e))));
   pruefe('Danach geht es normal weiter', (await fehlerVon(movZuMp4(mov))) === null);
 
   // Der ganze Weg bis vor den Speicher: was medien.js ablegen will.

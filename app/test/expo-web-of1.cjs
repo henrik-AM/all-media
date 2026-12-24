@@ -82,12 +82,25 @@ const GRUPPEN = {
       pruefe('Gesendetes erscheint, Gelöschtes kommt nicht zurück', await warteAuf(() => sichtbar(text(s, wort + ' langsam', false))) && !(await sichtbar(id(s, 'kommentar-loeschen-' + u))) && (await sichtbar(text(s, '2 Kommentare'))));
       await ctx.unroute('**/rest/v1/comments*', halt);
 
+      // Auf eine Antwort schreiben und dabei deren Wurzel löschen: Der Entwurf geht trotzdem durch.
+      const wz = await kommentar(meiner, DU, wort + ' Wurzel zwei'); const an = await kommentar(meiner, DU, wort + ' Antwort zwei', wz);
+      await oeffnen(s, meiner); await text(s, '1 Antwort ansehen', false).click();
+      await id(s, 'kommentar-antworten-' + an).click(); await id(s, 'kommentar-eingabe').fill(wort + ' verspaetet');
+      await id(s, 'kommentar-loeschen-' + wz).click(); await warteAuf(async () => !(await da(wz)));
+      await id(s, 'kommentar-senden').click();
+      pruefe('Antwort nach gelöschter Wurzel hängt an der Antwort', await warteAuf(async () => (await sql(`select reply_to from comments where post_id='${meiner}' and text like '%verspaetet'`))[0]?.reply_to === an));
+      await sql(`delete from comments where post_id='${meiner}' and (id='${an}' or text like '%verspaetet') returning id`);
+
       // Mehr als 200: Das Blatt lädt 200, am Beitrag muss die ganze Zahl stehen.
-      await sql(`insert into comments(post_id,user_id,text) select '${meiner}','${DU}','${wort} viele '||i from generate_series(1,230) i returning id`);
+      await sql(`insert into comments(post_id,user_id,text,created_at) select '${meiner}','${DU}','${wort} viele '||i,now()-interval '1 hour'+i*interval '1 second' from generate_series(1,230) i returning id`);
       await oeffnen(s, meiner);
       const weg = await kommentar(meiner, DU, wort + ' viele zuerst'); await sql(`update comments set created_at=now()-interval '1 day' where id='${weg}' returning id`);
       await oeffnen(s, meiner); await id(s, 'kommentar-loeschen-' + weg).click();
       pruefe('Über 200 Kommentare: Zähler am Beitrag stimmt', await warteAuf(async () => (await sql(`select count(*)::int n from comments where post_id='${meiner}'`))[0].n === 232) && await warteAuf(async () => /\b232\b/.test(await s.locator('#root').innerText())));
+      const mehr = await sql(`select id from comments where post_id='${meiner}' and text like '${wort} viele%' order by created_at,id limit 40`);
+      await sql(`delete from comments where id in (${mehr.slice(0, 29).map((k) => `'${k.id}'`).join()}) returning id`); // 203 übrig
+      await oeffnen(s, meiner); for (const k of mehr.slice(29, 32)) { await id(s, 'kommentar-loeschen-' + k.id).click(); await warteAuf(async () => !(await da(k.id))); await s.waitForTimeout(300); }
+      pruefe('Auch nach drei Löschungen in Folge stimmt der Zähler', (await sql(`select count(*)::int n from comments where post_id='${meiner}'`))[0].n === 200 && await warteAuf(async () => /\b200\b/.test(await s.locator('#root').innerText())));
       await sql(`delete from comments where post_id='${meiner}' and text like '${wort} viele%' returning id`);
       await oeffnen(s, meiner); await id(s, 'kommentar-loeschen-' + r).waitFor();
 

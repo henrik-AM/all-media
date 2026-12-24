@@ -282,7 +282,7 @@ async function hochladenVideo(client, nutzerId, ordner, mime, inhalt, optionen) 
    */
   if (inhalt.toString('latin1', 4, 12) === 'ftypqt  ') {
     const { movZuMp4, MovFehler } = require('./mov');
-    try { inhalt = await movZuMp4(inhalt); typ = 'video/mp4'; }
+    try { inhalt = await movZuMp4(inhalt, { signal: optionen?.signal }); typ = 'video/mp4'; }
     catch (e) { if (e instanceof MovFehler) return { ok: false, error: e.message }; throw e; }
   } else if (typ === 'video/quicktime' && Bunny.inhaltPruefen(ordner, 'video/mp4', inhalt) === null) {
     typ = 'video/mp4'; // heißt nur .mov, ist aber schon MP4

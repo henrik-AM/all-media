@@ -91,6 +91,11 @@ const alt = (g, wert) => { const n = Math.ceil(wert.length / 1800); for (let i =
   await g.speicher.setItem('sb', 'neu');
   pruefe('Schreibfehler zu Beginn: alte Anmeldung bleibt', (await g.speicher.getItem('sb')) === LANG);
 
+  g = geraet();
+  await g.speicher.setItem('sb', LANG);
+  const [mitten] = await Promise.all([g.speicher.getItem('sb'), g.speicher.setItem('sb', LANG + '4')]);
+  pruefe('Lesen während des Schreibens: ganze Anmeldung', mitten === LANG && (await g.speicher.getItem('sb')) === LANG + '4', String(mitten).length);
+
   // Abbruch an jeder Stelle: Danach gilt die alte oder die neue Anmeldung, nie ein Gemisch.
   const NEU = 'y'.repeat(4200) + 'neu';
   for (const [name, vorbereiten] of [['alte Fassung', (x) => alt(x, LANG)], ['neue Fassung', (x) => x.speicher.setItem('sb', LANG)]]) {

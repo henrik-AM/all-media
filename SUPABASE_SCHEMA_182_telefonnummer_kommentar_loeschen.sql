@@ -79,33 +79,14 @@ create policy "Kommentar unter eigenem Beitrag loeschen" on public.comments
 
 /*
  * Eine Meldung bleibt Beleg, auch wenn der Kommentar gelöscht wird.
- * inhalt_melden() hält den Text schon beim Melden fest. Ältere, direkt
- * eingetragene Meldungen haben nur {"weg":"alt"} ohne Text; sie bekommen ihn
- * hier, unmittelbar vor dem Löschen.
- */
-create or replace function intern.gemeldeten_kommentar_festhalten()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
-begin
-  update public.reports r
-     set beleg = r.beleg || jsonb_build_object('text', old.text, 'beitrag', old.post_id, 'erstellt', old.created_at)
-   where r.target_type = 'comment' and r.target_id = old.id and not (r.beleg ? 'text');
-  return old;
-end $$;
-revoke all on function intern.gemeldeten_kommentar_festhalten() from public, anon, authenticated;
-
-drop trigger if exists gemeldeten_kommentar_festhalten on public.comments;
-create trigger gemeldeten_kommentar_festhalten before delete on public.comments
-  for each row execute function intern.gemeldeten_kommentar_festhalten();
-
-/*
- * Neue Meldungen auf dem alten Weg (direktes INSERT) bekommen den Text gleich
- * beim Melden. Die Sperre lässt ein gleichzeitiges Löschen warten: Entweder
- * steht der Text schon hier, oder der Kommentar war vorher weg. Läuft nach
- * meldung_vorbelegen (Schema 178), das den Beleg setzt (Reihenfolge = Name).
+ * inhalt_melden() hält den Text schon beim Melden fest. Der alte Weg (direktes
+ * INSERT) schrieb nur {"weg":"alt"}; er bekommt den Text jetzt auch gleich.
+ *
+ * Die Sperre lässt ein gleichzeitiges Löschen warten: Entweder steht der Text
+ * hier, oder der Kommentar war vorher weg, dann gibt es nichts zu melden.
+ * Läuft nach meldung_vorbelegen (Schema 178), das den Beleg setzt
+ * (Reihenfolge = Name). Beim Löschen selbst wird keine Meldung angefasst,
+ * sonst sperrten Löschen und Moderation gegenläufig.
  */
 create or replace function intern.meldung_kommentartext()
 returns trigger
@@ -118,10 +99,11 @@ declare
 begin
   if new.target_type = 'comment' and not (coalesce(new.beleg, '{}'::jsonb) ? 'text') then
     select * into k from public.comments c where c.id = new.target_id for share;
-    if found then
-      new.beleg := coalesce(new.beleg, '{}'::jsonb)
-        || jsonb_build_object('text', k.text, 'beitrag', k.post_id, 'erstellt', k.created_at);
+    if not found then
+      raise exception 'Dieser Kommentar ist nicht mehr da' using errcode = '22023';
     end if;
+    new.beleg := coalesce(new.beleg, '{}'::jsonb)
+      || jsonb_build_object('text', k.text, 'beitrag', k.post_id, 'erstellt', k.created_at);
   end if;
   return new;
 end $$;
@@ -130,6 +112,13 @@ revoke all on function intern.meldung_kommentartext() from public, anon, authent
 drop trigger if exists meldung_vorbelegen_text on public.reports;
 create trigger meldung_vorbelegen_text before insert on public.reports
   for each row execute function intern.meldung_kommentartext();
+
+-- Offene Meldungen von früher einmal nachtragen, solange der Kommentar noch da ist.
+update public.reports r
+   set beleg = r.beleg || jsonb_build_object('text', k.text, 'beitrag', k.post_id, 'erstellt', k.created_at)
+  from public.comments k
+ where r.target_type = 'comment' and r.target_id = k.id and r.status = 'eingegangen'
+   and r.beleg ->> 'weg' = 'alt' and not (r.beleg ? 'text');
 
 -- ---------------------------------------------------------------------
 --  Selbstprüfung

@@ -3,7 +3,7 @@ const { execFileSync } = require('node:child_process');
 const u = require('./ios-ui.cjs');
 const { loeschen, tippen } = require('./ios-tippen.cjs');
 const sql = (s) => execFileSync('docker', ['exec', '-i', 'supabase_db_lokale-supabase', 'psql', '-U', 'postgres', '-d', 'postgres', '-qAt'], { input: s, encoding: 'utf8' }).trim();
-const ICH = '62616c1d-82e2-4ee4-aab9-950e40e438a4';
+const ICH = require('../../app/test/_kontenpool').konten().pruefId;
 (async () => {
   const alt = sql(`select phone from profiles where id='${ICH}'`), neu = '4915550182' + (100 + Math.floor(Math.random() * 900));
   try {
