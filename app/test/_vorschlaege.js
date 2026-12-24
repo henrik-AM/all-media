@@ -423,8 +423,8 @@ const alsKonto = (uid) => `
         pruefe('12 einseitig im Adressbuch: @ida „Aus deinen Kontakten"', hat('tb_einseitig', id['@ida'])?.grund === 'Aus deinen Kontakten', hat('tb_einseitig', id['@ida'])?.grund);
         pruefe('12 @ida sieht P „Aus deinen Kontakten"', hat('ida_sieht_tb', P.id)?.grund === 'Aus deinen Kontakten', hat('ida_sieht_tb', P.id)?.grund);
         pruefe('12 Antwort enthält keine Telefonnummer', !JSON.stringify(erg.tb_einseitig || []).includes('9900011'));
-        // Gegenprobe: wirklich nichts geblieben
-        const rest = await sql(`select (select count(*) from public.konto_alter where user_id = '${id['@ida']}') a,
+        // Gegenprobe: wirklich nichts geblieben. Seit Schema 181 hat @ida dauerhaft eine Zeile, aber ohne Datum.
+        const rest = await sql(`select (select count(*) from public.konto_alter where user_id = '${id['@ida']}' and geburtsdatum is not null) a,
                                        (select count(*) from public.contacts where user_id = '${id['@clara']}' and contact_id = '${P.id}') b,
                                        (select count(*) from public.telefonbuch where user_id in ('${P.id}', '${id['@ida']}')) c`);
         const z = (JSON.parse(rest.text)[0]) || {};
