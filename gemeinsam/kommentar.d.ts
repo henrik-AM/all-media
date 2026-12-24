@@ -31,6 +31,8 @@ export function antwortZiel(
 export function vorbelegung(handle: string | null | undefined, eigen?: boolean): string;
 /** Wurzeln mit ihren Antworten; verwaiste Antworten stehen oben. */
 export function faeden<T extends FadenKommentar>(liste: T[]): { kommentar: T; antworten: T[] }[];
+/** Die Liste ohne diesen Kommentar; seine Antworten bleiben als eigene Kommentare. */
+export function ohneKommentar<T extends FadenKommentar & { antwortAn?: string | null }>(liste: T[], id: string): T[];
 /** „N Antworten ansehen" / „Antworten ausblenden" / leer. */
 export function klappText(anzahl: number, offen: boolean): string;
 /** „Antwort an Name". */

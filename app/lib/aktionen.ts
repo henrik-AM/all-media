@@ -2567,17 +2567,20 @@ export async function kommentarAnlegen(
   return { ...(data as { id: string; created_at: string }), ...(ohneFaden ? { ohneFaden } : {}) };
 }
 
-/** Einen eigenen Kommentar loeschen. */
+/**
+ * Einen Kommentar löschen: den eigenen oder einen fremden unter dem eigenen
+ * Beitrag (OF Allein 1). Wer darf, entscheidet die Datenbank (Regeln auf
+ * comments, Schema 19 und 182).
+ */
 export async function kommentarLoeschen(
   client: SupabaseClient,
-  ichId: string,
+  _ichId: string,
   kommentarId: string
 ) {
   const { data, error } = await client
     .from('comments')
     .delete()
     .eq('id', kommentarId)
-    .eq('user_id', ichId)
     .select('id');
   if (error) throw error;
   // Abgelehntes DELETE trifft still null Zeilen — nicht als Erfolg melden.

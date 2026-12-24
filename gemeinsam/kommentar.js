@@ -126,6 +126,21 @@
     });
   }
 
+  /**
+   * Die Liste nach dem Löschen eines Kommentars. Seine Antworten bleiben als
+   * eigene Kommentare stehen, ihr Bezug fällt weg — wie in der Datenbank
+   * (Schema 158, on delete set null).
+   */
+  function ohneKommentar(liste, id) {
+    return (Array.isArray(liste) ? liste : [])
+      .filter(function (k) { return k && k.id !== id; })
+      .map(function (k) {
+        if (k.antwortAuf === id) return Object.assign({}, k, { antwortAuf: null, antwortAn: null });
+        if (k.antwortAn === id) return Object.assign({}, k, { antwortAn: null });
+        return k;
+      });
+  }
+
   /** Der Klappknopf unter einem Kommentar mit Antworten. */
   function klappText(anzahl, offen) {
     var n = Number(anzahl) || 0;
@@ -228,6 +243,7 @@
     antwortZiel: antwortZiel,
     vorbelegung: vorbelegung,
     faeden: faeden,
+    ohneKommentar: ohneKommentar,
     klappText: klappText,
     leistenText: leistenText,
     PLATZHALTER_ANTWORT: PLATZHALTER_ANTWORT,

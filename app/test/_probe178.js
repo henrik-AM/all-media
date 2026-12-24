@@ -52,7 +52,7 @@ function sql() {
     deny('V3: guardian_id nicht änderbar', `update public.profiles set guardian_id='${E}' where id='${X}'`) +
     // Unabhängig von 178 scheitert ein Profil-Update sporadisch am Ausdrucksindex aus Schema 87
     // (telefonbuch_schluessel, 42501). Hier zählt nur, dass spalten_fest andere Spalten durchlässt.
-    `begin update public.profiles set name='Probe x neu' where id='${X}';exception when insufficient_privilege then if sqlerrm not like '%telefonbuch_schluessel%' then raise;end if;end;` + check('V3: Andere Spalten bleiben änderbar', 'true') +
+    `update public.profiles set name='Probe x neu' where id='${X}';` + check('V3: Andere Spalten bleiben änderbar', 'true') +
     deny('V2: guardian_status für andere nicht lesbar', `perform guardian_status from public.profiles where id='${K}'`));
   s += admin(`update public.profiles set geburtsdatum=${JAHRE(12)} where id='${X}';` + check('V3: Altspalte macht niemanden minderjährig', `not public.ist_minderjaehrig('${X}')`) +
     `update public.profiles set geburtsdatum='1980-01-01' where id='${W}';` + check('V3: Altspalte macht kein Kind volljährig', `public.ist_minderjaehrig('${W}')`) + `update public.profiles set geburtsdatum=null where id in ('${X}','${W}');`);

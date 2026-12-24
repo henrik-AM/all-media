@@ -23,6 +23,7 @@ import { ICH as CURRENT_USER_ID, ladeKommentare } from '../lib/daten';
 import { useZiehenZumSchliessen } from '../lib/ziehen';
 import { Comment } from '../types';
 import * as Aktion from '../lib/aktionen';
+import { Alert } from '../lib/rueckfrage';
 import { useAktionen } from '../lib/useAktionen';
 
 import { FarbfilterSchicht } from './Farbfilter';
@@ -65,6 +66,13 @@ export const CommentSheet = ({ targetId, onClose, onCountChange, springeZu }: Pr
    * Website (commentRow, data-kmelden).
    */
   const [meldeKommentar, setMeldeKommentar] = useState<string | null>(null);
+  /*
+   * OF Allein 1 (24.12.2026): löschen direkt am Kommentar — eigene überall,
+   * fremde nur unter dem eigenen Beitrag. Die Regel sitzt in der Datenbank
+   * (Schema 182); `meinBeitrag` entscheidet nur, ob der Knopf erscheint.
+   */
+  const [meinBeitrag, setMeinBeitrag] = useState(false);
+  const loescht = useRef(false);
   const [draft, setDraft] = useState('');
   /*
    * Nachtrag 4.3b (Henrik, 11.10.2026): auf einen Kommentar antworten — per
@@ -78,6 +86,11 @@ export const CommentSheet = ({ targetId, onClose, onCountChange, springeZu }: Pr
   const [markiert, setMarkiert] = useState<string | null>(null);
   const liste = useRef<FlatList<{ kommentar: Comment; antworten: Comment[] }>>(null);
   const feldRef = useRef<TextInputInstance>(null);
+  // Für das Löschen nach der Rückfrage: der Stand von dann, nicht der vom Tippen.
+  const aktuell = useRef(comments);
+  aktuell.current = comments;
+  const offenesZiel = useRef(targetId);
+  offenesZiel.current = targetId;
   const faeden = useMemo(() => Kommentar.faeden(comments), [comments]);
   const insets = useSafeAreaInsets();
   /*
@@ -110,6 +123,15 @@ export const CommentSheet = ({ targetId, onClose, onCountChange, springeZu }: Pr
     setHinweis('');
     setAntwort(null);
     setOffen(new Set());
+    setMeinBeitrag(false);
+    void supabase
+      .from('posts')
+      .select('user_id')
+      .eq('id', targetId)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (!abgebrochen) setMeinBeitrag(data?.user_id === ichId);
+      });
     ladeKommentare(supabase, ichId, targetId)
       .then((geladen) => {
         if (abgebrochen) return;
@@ -208,6 +230,48 @@ export const CommentSheet = ({ targetId, onClose, onCountChange, springeZu }: Pr
     onCountChange?.(targetId, next.length);
   };
 
+  const antwortAbbrechen = () => {
+    if (!antwort) return;
+    const vor = Kommentar.vorbelegung(
+      alleNutzer[antwort.userId]?.handle,
+      antwort.userId === CURRENT_USER_ID
+    );
+    setAntwort(null);
+    if (vor) setDraft((d) => (d.startsWith(vor) ? d.slice(vor.length) : d));
+  };
+
+  const loeschen = (k: Comment) => {
+    if (!supabase || !ichId || !targetId || loescht.current) return;
+    const beitrag = targetId;
+    Alert.alert('Kommentar löschen?', 'Der Kommentar verschwindet für alle.', [
+      { text: 'Abbrechen', style: 'cancel' },
+      {
+        text: 'Löschen',
+        style: 'destructive',
+        onPress: async () => {
+          if (loescht.current) return;
+          loescht.current = true;
+          setHinweis('');
+          try {
+            await Aktion.kommentarLoeschen(supabase, ichId, k.id);
+          } catch (e: any) {
+            console.error('Kommentar löschen fehlgeschlagen:', e?.message ?? e);
+            setHinweis('Der Kommentar ließ sich nicht löschen. Versuch es noch einmal.');
+            return;
+          } finally {
+            loescht.current = false;
+          }
+          if (offenesZiel.current !== beitrag) return;
+          // Antworten bleiben stehen, wie in der Datenbank (Schema 158).
+          const rest = Kommentar.ohneKommentar(aktuell.current, k.id);
+          setComments(rest);
+          if (antwort?.id === k.id) antwortAbbrechen();
+          onCountChange?.(beitrag, rest.length);
+        },
+      },
+    ]);
+  };
+
   /** „Antworten" unter dem Kommentar oder nach rechts gezogen. */
   const antworten = (k: Comment) => {
     const eigen = k.userId === CURRENT_USER_ID;
@@ -275,6 +339,21 @@ export const CommentSheet = ({ targetId, onClose, onCountChange, springeZu }: Pr
                 testID={`kommentar-melden-${item.id}`}
               >
                 <Text style={styles.meldenKnopf}>Melden</Text>
+              </Druck>
+            )}
+            {(meinBeitrag || item.userId === CURRENT_USER_ID || item.userId === ichId) && (
+              <Druck
+                onPress={() => loeschen(item)}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel={
+                  item.userId === CURRENT_USER_ID || item.userId === ichId
+                    ? 'Eigenen Kommentar löschen'
+                    : `Kommentar von ${author?.name ?? 'jemandem'} löschen`
+                }
+                testID={`kommentar-loeschen-${item.id}`}
+              >
+                <Text style={styles.meldenKnopf}>Löschen</Text>
               </Druck>
             )}
           </View>
@@ -350,7 +429,7 @@ export const CommentSheet = ({ targetId, onClose, onCountChange, springeZu }: Pr
           renderItem={renderFaden}
           keyExtractor={(item) => item.kommentar.id}
           ref={liste}
-          extraData={[offen, markiert]}
+          extraData={[offen, markiert, meinBeitrag]}
           onScrollToIndexFailed={() => {}}
           style={styles.list}
           keyboardShouldPersistTaps="handled"
@@ -384,14 +463,7 @@ export const CommentSheet = ({ targetId, onClose, onCountChange, springeZu }: Pr
             </Text>
             <Druck
               hitSlop={8}
-              onPress={() => {
-                const vor = Kommentar.vorbelegung(
-                  alleNutzer[antwort.userId]?.handle,
-                  antwort.userId === CURRENT_USER_ID
-                );
-                setAntwort(null);
-                if (vor) setDraft((d) => (d.startsWith(vor) ? d.slice(vor.length) : d));
-              }}
+              onPress={antwortAbbrechen}
               accessibilityLabel="Antworten abbrechen"
             >
               <Ionicons name="close" size={18} color={colors.text2} />

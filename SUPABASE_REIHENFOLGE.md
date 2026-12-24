@@ -906,3 +906,8 @@ Nach Schema 162 anwenden. Fügt die Ablaufzeit nur für neu versendete Nachricht
 ## Nachtrag 23.12.2026: Schema 180 (Karussellbelege, vorgemerkte Uploads)
 
 - `SUPABASE_SCHEMA_180_karussellbeleg_upload_vormerkung.sql` — Auslöser `meldung_vorbelegen_medien` (reports, läuft nach `meldung_vorbelegen`) hält alle Dateien des Beitrags in `beleg.medien_alle` fest; Spalte `medien_loeschauftraege.hochladen_bis`; `medien_upload_vormerken(text)` und `medien_upload_abschliessen(…)` (nur `service_role`). Ersetzt `bunny_medium_referenziert`, `gemeldetes_medium`, `medien_loeschauftraege_holen` und `intern.medium_ist_beleg` (177). **Vor dem Server ausliefern.** Unabhängig von 178/179 (Zweig `claude/g15-rest`), Reihenfolge egal. Wer 102, 115, 133, 175 oder 177 neu einspielt, muss 180 nachziehen. Probe `app/test/_probe180.js` 30/30.
+
+## Nachtrag 24.12.2026: Schema 182 (OF Allein 1 – Telefonnummer ändern, Kommentar löschen)
+
+- `SUPABASE_SCHEMA_182_telefonnummer_kommentar_loeschen.sql` legt `profiles_telefonbuch_idx` auf `intern.telefonbuch_schluessel()` um (vorher `public.…` aus 87, dort ohne EXECUTE für `authenticated` → 42501 beim Ändern der Nummer). Passt in `personen_vorschlaege()` (87) nur den Vergleichsausdruck an, per Ersetzung in der geltenden Fassung. Neue Regel `"Kommentar unter eigenem Beitrag loeschen"` auf `comments` neben der aus 19; Auslöser `gemeldeten_kommentar_festhalten` hält den Text alter Meldungen vor dem Löschen fest.
+- Nach 181. **87 neu eingespielt → 182 nachziehen** (sonst vergleicht `personen_vorschlaege()` ohne Index). Probe: `app/test/_probe182.js`.
