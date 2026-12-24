@@ -110,7 +110,8 @@ async function start(g) {
   });
   await ctx.route(/tile\.openstreetmap\.org|arcgisonline\.com|opentopomap\.org/, (r) => (ECHT ? r.continue() : r.fulfill({ body: BLAU, contentType: 'image/png' })));
   // Ausgedachte Orte: Clara und David am selben Fleck, Anna gut 20 km daneben. Wer was sieht, prüft _probe186.js.
-  await ctx.route('**/rest/v1/rpc/karte_standorte_lesen', (r) => r.fulfill({ json: [[CLARA, 50.81, 9.995], [DAVID, 50.81, 9.995], [ANNA, 50.654, 10.268]]
+  await ctx.route('**/rest/v1/rpc/karte_standorte_lesen', (r) => r.fulfill({ json: [[CLARA, 50.81, 9.995], [DAVID, 50.81, 9.995], [ANNA, 50.654, 10.268],
+    ...[[2, 53.384, 11.542], [5, 49.484, 7.538], [6, 48.704, 11.178]].map(([nr, lat, lng]) => [ANNA.slice(0, -1) + nr, lat, lng])]
     .map(([user_id, lat, lng]) => ({ user_id, lat, lng, genau: true, vor_sekunden: 300 })) }));
   await ctx.route('**/storage/v1/**', (r) => (/t=kaputt/.test(r.request().url()) ? r.fulfill({ status: 404, body: '' }) : /m23-11/.test(r.request().url()) && r.request().method() === 'GET' ? r.fulfill({ body: ROT, contentType: 'image/png' }) : r.fallback()));
   const s = await ctx.newPage();
@@ -234,7 +235,7 @@ const GRUPPEN = {
       const quelle = () => nadel(s, 'Anna Schmidt').locator('img').evaluateAll((l) => l.map((i) => i.src).join());
       pruefe('Mein eigenes Kontaktbild steckt in der Nadel, nicht das Profilbild', foto && /\/m23-11\.png/.test(await quelle()), await quelle());
       const name = await nadel(s, 'Anna Schmidt').locator('.karte-name').innerText();
-      pruefe('Darunter steht der Name', name === 'Anna Schmidt', name);
+      pruefe('Darunter stehen Name und Alter des Orts', name === 'Anna Schmidt\nvor 5 Min.', JSON.stringify(name));
       await bild(s, `nadel-${g}`);
       await s.waitForTimeout(3000);
       pruefe('Drei Sekunden später steht der Ausschnitt noch', (await stufe(s)) > 15.5 && (await nadel(s, 'Anna Schmidt').count()) === 1);

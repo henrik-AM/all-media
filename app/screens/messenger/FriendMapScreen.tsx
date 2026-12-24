@@ -189,7 +189,7 @@ export const FriendMapScreen = ({ onOpenProfile, onNotice, pruefStilOffen }: Pro
 
   /** Eine Person mit Ort — in der Liste und im Blatt eines Stapels gleich. */
   const zeile = (id: string, onPress: () => void) => (
-    <Druck key={id} style={[styles.row, aktiv === id && styles.rowAktiv]} onPress={onPress}>
+    <Druck key={id} style={[styles.row, aktiv === id && styles.rowAktiv]} onPress={onPress} testID={`friendmap-zeile-${id}`}>
       <Avatar id={id} name={id === ICH ? alleNutzer[ICH]?.name ?? 'Du' : nameVon(id)} size={44} />
       <View style={styles.rowBody}>
         <Text style={styles.rowName}>{id === ICH ? 'Du' : nameVon(id)}</Text>
@@ -244,8 +244,9 @@ export const FriendMapScreen = ({ onOpenProfile, onNotice, pruefStilOffen }: Pro
         />
         {/* 12.1: Ohne Freigabe steht hier nichts Erfundenes, sondern der Weg dorthin. */}
         {!!stand && !an && (vollbild || flaeche * 0.5 > 200) && (
-          <View style={[styles.aus, vollbild && styles.ausVoll]} testID="friendmap-aus">
-            <Text style={styles.ausText}>Dein Standort ist aus.</Text>
+          <View style={[styles.aus, vollbild && styles.ausVoll]} pointerEvents="box-none" testID="friendmap-aus">
+            {/* Nur der Knopf fängt Finger und Mausrad ab, sonst bliebe hier die Karte stehen. */}
+            <Text style={styles.ausText} pointerEvents="none">Dein Standort ist aus.</Text>
             <Druck style={styles.ausKnopf} onPress={() => setTeilenOffen(true)} accessibilityRole="button" testID="friendmap-teilen">
               <Text style={styles.ausKnopfText}>Teilen</Text>
             </Druck>

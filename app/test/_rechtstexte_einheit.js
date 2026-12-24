@@ -86,7 +86,7 @@ console.log('\n2. Zustimmung');
 const z = R.zustimmungsDaten(new Date('2026-10-24T12:00:00Z'));
 pruefe('Zeitpunkt, Pflicht-Dokumente und Kenntnisnahme mit Fassung',
   z.zustimmung_am === '2026-10-24T12:00:00.000Z' && z.zustimmung_nutzungsbedingungen === '1' &&
-  z.zustimmung_community_richtlinien === '1' && z.kenntnis_datenschutz === '6');
+  z.zustimmung_community_richtlinien === '1' && z.kenntnis_datenschutz === '7');
 pruefe('nur Zeichenketten (signUp-Metadaten)', Object.values(z).every((w) => typeof w === 'string'));
 
 console.log('\n3. App und Website gleichauf');

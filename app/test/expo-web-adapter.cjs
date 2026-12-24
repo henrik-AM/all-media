@@ -146,5 +146,18 @@ async function laufen(gruppen) {
   await beenden(); setTimeout(() => process.exit(), 500).unref();
 }
 
+/** Karte offline: Leaflet aus node-seitigem Bestand (wie live von derselben Herkunft), leere Kacheln. */
+async function karteOertlich(ctx) {
+  await ctx.route((u) => u.href.startsWith(BASIS) && u.pathname.endsWith('.js') && !u.pathname.startsWith('/lib/'), async (r) => {
+    const a = await r.fetch(), t = await a.text();
+    return r.fulfill({ status: a.status(), contentType: 'application/javascript', body: t.replace(/(`\$\{[^}]{1,60}\}|[\w$.]{1,40}\+")(?=\/lib\/leaflet-1\.9\.4\/)/g, (m) => (m[0] === '`' ? '`' : '"') + BASIS) });
+  });
+  await ctx.route('**/lib/leaflet-1.9.4/**', (r) => {
+    const datei = join(WURZEL, 'web/public/lib/leaflet-1.9.4', r.request().url().split('/').pop());
+    return r.fulfill({ path: datei, contentType: datei.endsWith('.css') ? 'text/css' : 'application/javascript' });
+  });
+  await ctx.route(/tile\.openstreetmap\.org|arcgisonline\.com|opentopomap\.org/, (r) => r.fulfill({ body: BILD, contentType: 'image/png' }));
+}
+
 module.exports = { BASIS, SUPABASE, WURZEL, BILD, KONTO, GROESSEN, starten, schliessen, bilder, sql, pruefe, warteAuf, laufen, beenden, fenster, id, idBeginn, text,
-  angemeldet, anmelden, bereich, chatOeffnen, aktivesKonto };
+  karteOertlich, angemeldet, anmelden, bereich, chatOeffnen, aktivesKonto };
