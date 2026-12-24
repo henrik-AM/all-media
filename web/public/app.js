@@ -264,6 +264,25 @@ function farbe(wert) {
   return FARBE_STANDARD;
 }
 
+/*
+ * Ein Bild als CSS-Hintergrund: `url(...)` — oder `none` (Paket 8, Entwurf
+ * Sicherheitsprüfung 17.10.2026).
+ *
+ * Dieselbe Überlegung wie bei farbe(): Story- und Insight-Adressen schreibt
+ * der Absender selbst in die Datenbank, und im Stil-Attribut hilft esc()
+ * nicht gegen `x);"><meta http-equiv="refresh" …>` — so ließ sich jeder,
+ * der die Storyleiste sah, auf eine fremde Seite umleiten. Durchgelassen
+ * wird nur, was wirklich eine Bildadresse ist, und ohne ein einziges
+ * Zeichen, mit dem man url() oder das Attribut verlässt.
+ */
+function bildUrl(adresse) {
+  const a = String(adresse == null ? '' : adresse).trim();
+  const form = /^(https:\/\/|http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\/|\/(?!\/)|blob:|data:image\/(jpeg|png|webp|gif);base64,)/;
+  if (!form.test(a)) return 'none';
+  if (/[\s"'()<>\\`]/.test(a)) return 'none';
+  return `url(${a})`;
+}
+
 function avatarOf(chat, size = 54, messenger = istMessengerChat(chat)) {
   if (chat.isGroup) {
     return `<div class="avatar avatar--${size}" style="background:linear-gradient(135deg,#7E93C4,#4A6699)">${ICONS.people}</div>`

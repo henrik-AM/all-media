@@ -195,7 +195,7 @@ do $$ begin raise exception '${marker}'; end $$;`;
   const ergebnis = await frage(sql, { erwarteterFehler: new RegExp(marker) });
   assert.match(ergebnis?.message || '', new RegExp(marker));
   const rest = await frage(`select count(*)::int as anzahl from pg_proc where proname = 'karte_standort_stand'`);
-  console.log(`Schema 186: ${anzahl}/${anzahl} Prüfungen, Transaktion verworfen (Funktionen vorher schon da: ${rest[0].anzahl ? 'ja' : 'nein'}).`);
+  console.log(`${anzahl} von ${anzahl} Prüfungen bestanden (Schema 186), Transaktion verworfen (Funktionen vorher schon da: ${rest[0].anzahl ? 'ja' : 'nein'}).`);
 }
 
 main().catch((e) => { console.error(e.message); process.exitCode = 1; });
