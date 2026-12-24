@@ -6,6 +6,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Druck } from '../../components/Druck';
 import { Avatar } from '../../components/Avatar';
 import { useFarbthema, colors, radius, spacing, themenStyles, typography } from '../../constants/design';
+import { useScrollstelle } from '../../lib/scrollstelle';
+import type { Merkzettel } from '../../lib/rueckweg';
 import { Community } from '../../types';
 import type { MitgliedZeile } from '../../lib/aktionen';
 
@@ -19,6 +21,7 @@ interface Props {
   entscheiden: (communityId: string, userId: string, annehmen: boolean) => Promise<string | null>;
   /** Nach Annehmen/Ablehnen: Zahl und offene Anfragen neu laden. */
   onGeaendert: () => void;
+  merk?: Merkzettel;
 }
 
 /**
@@ -31,8 +34,9 @@ interface Props {
  * entscheidet über sie (Kasten 15.2). Gleiche Seite auf der Website:
  * renderCommunityMitglieder.
  */
-export const CommunityMitgliederScreen = ({ community, onBack, onOpenProfile, laden, entscheiden, onGeaendert }: Props) => {
+export const CommunityMitgliederScreen = ({ community, onBack, onOpenProfile, laden, entscheiden, onGeaendert, merk }: Props) => {
   useFarbthema();
+  const scrollstelle = useScrollstelle(merk);
   const insets = useSafeAreaInsets();
   const sichtbar = Beitritt.listeSichtbar(community);
   const [mitglieder, setMitglieder] = useState<MitgliedZeile[] | null>(sichtbar ? null : []);
@@ -99,7 +103,7 @@ export const CommunityMitgliederScreen = ({ community, onBack, onOpenProfile, la
         </View>
       </View>
 
-      <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + spacing.xl }}>
+      <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + spacing.xl }} {...scrollstelle}>
         {!!fehler && <Text style={styles.fehler}>{fehler}</Text>}
 
         {!sichtbar ? (

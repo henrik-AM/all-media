@@ -62,7 +62,10 @@ const ZURUECK_FRIST = 1000;
  */
 export function useBrowserNavigation<T>(
   ansicht: BrowserAnsicht<T>,
-  anwenden: (ansicht: BrowserAnsicht<T>) => void,
+  /** Zeigt den Stand und gibt zurück, was wirklich gezeigt wird (verlassene Gruppen fallen weg). */
+  anwenden: (ansicht: BrowserAnsicht<T>) => BrowserAnsicht<T>,
+  /** Gesetzt, wenn ein Pfeil den Bereich gewechselt hat — die Leiste geht immer vorwärts. */
+  zurueckGemeint: { current: boolean },
 ) {
   // Persönliche Inhalte bleiben im Arbeitsspeicher dieser Sitzung.
   const durchlauf = useRef(Math.random().toString(36));
@@ -78,20 +81,46 @@ export function useBrowserNavigation<T>(
   aktuell.current = ansicht;
   anwendenRef.current = anwenden;
 
+  /**
+   * Wie viele Einträge zurück diese Ansicht liegt; 0 heißt: ein neuer Schritt.
+   * Eine Vollbildansicht ist an ihrer Nummer eindeutig. Alles andere kann man
+   * auch vorwärts noch einmal öffnen (Messenger → Videos → Messenger), darum
+   * zählt es nur als zurück, wenn Vollbildansichten zugingen oder ein Pfeil es sagt.
+   */
+  const schritteZurueck = (hier: Eintrag<T>, stand: BrowserAnsicht<T>) => {
+    const ziel = schluesselVon(stand);
+    const vollbild = (a: BrowserAnsicht<T>) => a.overlaySchluessel.startsWith('#');
+    const frei = vollbild(stand) || zurueckGemeint.current;
+    let von = hier;
+    for (let n = 1; ; n += 1) {
+      if (!frei && !(vollbild(von.stand) && von.stand.area === stand.area && von.stand.sub === stand.sub)) return 0;
+      const davor = eintraege.current.get(von.vorher);
+      if (!davor) return 0;
+      if (schluesselVon(davor.stand) === ziel) return n;
+      von = davor;
+    }
+  };
+  /** Der Link ist geöffnet und wieder verlassen: Neuladen soll ihn nicht noch einmal öffnen. */
+  const linkAbloesen = (stand: BrowserAnsicht<T>) => {
+    if (browserZiel()) history.replaceState(history.state, '', ansichtPfad(stand));
+  };
+
   const abgleichen = useRef(() => {
     if (unterwegs.current) return; // danach noch einmal, siehe `angekommen`
     const stand = aktuell.current;
     const hier = eintraege.current.get(stelle.current);
     if (hier && schluesselVon(hier.stand) === schluesselVon(stand)) {
       hier.stand = stand;
+      zurueckGemeint.current = false;
       return;
     }
-    const davor = hier && eintraege.current.get(hier.vorher);
-    if (hier && davor && schluesselVon(davor.stand) === schluesselVon(stand)) {
-      davor.stand = stand;
-      stelle.current = hier.vorher;
+    const schritte = hier ? schritteZurueck(hier, stand) : 0;
+    zurueckGemeint.current = false;
+    if (schritte) {
+      for (let i = 0; i < schritte; i += 1) stelle.current = eintraege.current.get(stelle.current)!.vorher;
+      eintraege.current.get(stelle.current)!.stand = stand;
       unterwegs.current = setTimeout(angekommen.current, ZURUECK_FRIST);
-      history.back();
+      history.go(-schritte);
       return;
     }
     const erster = nummer.current === 0;
@@ -110,6 +139,8 @@ export function useBrowserNavigation<T>(
   const angekommen = useRef(() => {
     if (unterwegs.current) clearTimeout(unterwegs.current);
     unterwegs.current = null;
+    const hier = eintraege.current.get(stelle.current);
+    if (hier) linkAbloesen(hier.stand);
     // Inzwischen kann weitergetippt worden sein.
     abgleichen.current();
   });
@@ -130,9 +161,11 @@ export function useBrowserNavigation<T>(
         davor: null,
         settingsVon: null,
       };
-      if (!eintrag) eintraege.current.set(nr, { stand: ziel, vorher: -1 });
+      const gezeigt = anwendenRef.current(ziel);
+      if (eintrag) eintrag.stand = gezeigt;
+      else eintraege.current.set(nr, { stand: gezeigt, vorher: -1 });
       stelle.current = nr;
-      anwendenRef.current(ziel);
+      if (eigen) linkAbloesen(gezeigt);
     };
     window.addEventListener('popstate', zurueck);
     return () => {

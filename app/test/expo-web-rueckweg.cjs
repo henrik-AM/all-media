@@ -276,6 +276,71 @@ const GRUPPEN = {
     }
     return ctx;
   },
+  /** Befunde der Gegenprüfung (Runde 1): Kette, Bereichswechsel, Verlassen, Sperre, Link, kürzerer Inhalt. */
+  async gegenpruefung(g) {
+    const [ctx, s] = await start(g); const wort = 'RW ' + Date.now().toString(36);
+    const anna = (await sql(`select id from profiles where handle='@anna'`))[0].id;
+    const chat = async (name, gruppe, bereich = 'messenger') => {
+      const c = (await sql(`insert into chats(name,is_group,created_by,bereich,anfrage_zustand,messenger_anfrage) values ('${name}',${gruppe},'${ICH}','${bereich}','angenommen','${gruppe ? 'keine' : 'angenommen'}') returning id`))[0].id;
+      await sql(`insert into chat_members(chat_id,user_id) values ('${c}','${ICH}'),('${c}','${anna}') returning chat_id`); await sql(`insert into messages(chat_id,sender_id,text) values ('${c}','${anna}','${wort}') returning id`); return c;
+    };
+    const infoAuf = async (name) => { await oeffne(s, 'messenger', 'chats'); await A.chatOeffnen(s, name); await text(s, name).click(); if (!(await bald(text(s, 'Gruppeninfo')))) throw new Error('Gruppeninfo geht nicht auf'); };
+    const mitglied = async () => { const m = s.getByLabel(/^Anna Schmidt/).filter({ visible: true }).last(); await (await da(m) ? m : text(s, ANNA)).click(); };
+    const liste = () => warteAuf(async () => !(await da(id(s, 'chat-eingabe'))) && !(await da(text(s, 'Gruppeninfo'))) && await idBeginn(s, 'chat-').count() > 3);
+    const imChat = (name) => warteAuf(async () => await da(id(s, 'chat-eingabe')) && (await id(s, 'chat-kopf-name').filter({ visible: true }).last().innerText()) === name);
+    const angelegt = [];
+    try {
+      // 1: Gruppe → Info → Mitglied → dieselbe Gruppe: jeder Schritt einzeln.
+      for (const [wie, zu] of [['Pfeil', pfeil], ['Browser', (x) => x.goBack()]]) {
+        await infoAuf(GRUPPE); await mitglied(); await beiInfo(s); await text(s, GRUPPE).click(); await bald(id(s, 'chat-eingabe'));
+        const ist = []; await zu(s); ist.push(await beiInfo(s)); await zu(s); ist.push(await bald(text(s, 'Gruppeninfo'))); await zu(s); ist.push(await imChat(GRUPPE)); await zu(s); ist.push(await liste());
+        pruefe(`Gruppe → Info → Mitglied → dieselbe Gruppe, ${wie}: einzeln zurück`, ist.every(Boolean), ist.join());
+      }
+      // 4: Sperre schalten → Mitglied → zurück.
+      await infoAuf(GRUPPE); const schalter = () => s.getByLabel('Chat sperren').filter({ visible: true }).last(); const stand = () => schalter().evaluate((e) => getComputedStyle(e.firstElementChild).backgroundColor);
+      const gid = (await sql(`select c.id from chats c join chat_members m on m.chat_id=c.id where c.name='${GRUPPE}' and m.user_id='${ICH}'`))[0].id;
+      const altDb = (await sql(`select is_locked from chat_members where chat_id='${gid}' and user_id='${ICH}'`))[0].is_locked; await s.waitForTimeout(500); const alt = await stand(); await schalter().click(); await s.waitForTimeout(700); const neu = await stand(); await mitglied(); await beiInfo(s); await pfeil(s); await bald(text(s, 'Gruppeninfo'));
+      pruefe('Gruppeninfo: „Chat sperren“ bleibt nach Mitglied → Zurück', alt !== neu && await warteAuf(async () => (await stand()) === neu, 3000), `${alt} → ${neu} → ${await stand()}`);
+      await sql(`update chat_members set is_locked=${altDb} where chat_id='${gid}' and user_id='${ICH}' returning chat_id`);
+      // 3: Gruppe verlassen → Browser-Zurück und Vorwärts zeigen sie nicht mehr.
+      const weg = wort + ' weg'; angelegt.push(await chat(weg, true)); await infoAuf(weg); await text(s, 'Gruppe verlassen').click(); await s.waitForTimeout(400); await text(s, 'Gruppe verlassen').click();
+      pruefe('Gruppe verlassen führt in die Chatliste', await liste());
+      const nie = []; for (const [n, f] of [['vor', 'goForward'], ['vor', 'goForward'], ['zurück', 'goBack'], ['zurück', 'goBack']]) { await s[f]().catch(() => {}); await s.waitForTimeout(500); if (await da(text(s, 'Gruppeninfo')) || await da(text(s, weg))) nie.push(n); }
+      pruefe('Browser-Vorwärts und -Zurück öffnen die verlassene Gruppe nicht', !nie.length, nie.join());
+      // 2: Community-Chat-Info → Messenger-Chat: Zurück in die Info, der Kopf führt in die Kontaktinfo.
+      const cc = await chat(ANNA, false, 'community'); angelegt.push(cc);
+      await oeffne(s, 'communities', 'chats'); await id(s, 'chat-' + cc).click(); await bald(id(s, 'chat-eingabe')); await text(s, ANNA).click(); await bald(text(s, 'Chat-Info')); await text(s, 'Zum Messenger-Chat').click();
+      const drin = await bald(id(s, 'chat-eingabe')); await text(s, ANNA).click(); const kontakt = await beiInfo(s); await pfeil(s); await bald(id(s, 'chat-eingabe')); await pfeil(s);
+      pruefe('Community-Chat-Info → Messenger-Chat → Kontaktinfo → zurück → zurück in die Chat-Info', drin && kontakt && await bald(text(s, 'Chat-Info')), JSON.stringify({ drin, kontakt }));
+      // 9: Der Inhalt ist kürzer geworden: ans Ende statt nach oben.
+      const fenster = s.viewportSize(); await zurInfo(s); const tief = await rolleAuf(s, 9000); await text(s, GRUPPE).click(); await bald(id(s, 'chat-eingabe'));
+      await s.setViewportSize({ width: fenster.width, height: fenster.height + 250 }); await id(s, 'chat-zurueck').click(); await beiInfo(s); await s.waitForTimeout(2200);
+      const [y, max] = await s.evaluate(() => { const f = [...document.querySelectorAll('div')].filter((e) => /auto|scroll/.test(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight + 20 && e.clientHeight > 200 && e.getBoundingClientRect().width > 0).sort((p, q) => q.clientHeight * q.clientWidth - p.clientHeight * p.clientWidth)[0]; return [Math.round(f.scrollTop), f.scrollHeight - f.clientHeight]; });
+      pruefe(`Kontaktinfo inzwischen kürzer (${tief} → ${max}): am Ende statt oben`, max < tief - 50 && Math.abs(y - max) <= 2, `steht bei ${y}`); await s.setViewportSize(fenster);
+    } finally { if (angelegt.length) await sql(`delete from chats where id in (${angelegt.map((c) => `'${c}'`).join()}) returning id`); }
+    // 5: Mitgliederliste ist ein eigener Schritt im Browser.
+    await oeffne(s, 'communities', 'home'); await text(s, 'Design Systeme').click(); await id(s, 'community-mitglieder').click(); const m = s.locator('[aria-label$=" öffnen"]:not([aria-disabled="true"])').filter({ visible: true }).filter({ hasText: '@' }).first(); await m.waitFor(); await m.click(); await id(s, 'profil-folgen').waitFor();
+    await s.goBack(); const inListe = await bald(s.getByLabel('Zurück zur Community')); await s.goBack(); const inCommunity = await bald(id(s, 'community-mitglieder')) && !(await da(s.getByLabel('Zurück zur Community'))); await s.goBack();
+    pruefe('Community → Mitglieder → Profil: Browser-Zurück einzeln', inListe && inCommunity && await warteAuf(async () => !(await da(id(s, 'community-mitglieder')))), `${inListe},${inCommunity}`);
+    // 6: Mein Verlauf → Beitrag, zurück, vor, zurück.
+    const b = (await sql(`select p.id from posts p join profiles r on r.id=p.user_id where r.handle='@anna' and p.kind='post' limit 1`))[0].id;
+    const neuL = await sql(`insert into post_likes(user_id, post_id) values ('${ICH}','${b}') on conflict do nothing returning post_id`);
+    try {
+      await oeffne(s, 'messenger', 'chats'); await A.bereich(s, 'settings'); const zeile = s.getByRole('button', { name: /^Mein Verlauf/ }).first(); await zeile.scrollIntoViewIfNeeded(); await zeile.click();
+      const e = () => s.locator('[role="dialog"]').getByText(/Oben angekommen/).filter({ visible: true }).first(); await e().waitFor(); await e().click(); await warteAuf(async () => !(await da(id(s, 'einstellungen-oberthema')))); await s.waitForTimeout(400);
+      await s.goBack(); const eins = await bald(e()); await s.goForward(); const vor = await warteAuf(async () => !(await da(id(s, 'einstellungen-oberthema')))); await s.waitForTimeout(400); await s.goBack();
+      pruefe('Mein Verlauf → Beitrag → zurück → vor → zurück: Liste wieder offen', eins && vor && await bald(e()), `${eins},${vor}`);
+    } finally { if (neuL.length) await sql(`delete from post_likes where user_id='${ICH}' and post_id='${b}' returning post_id`); }
+    // 7: Die Leiste geht vorwärts, auch zurück in den Bereich von eben.
+    await oeffne(s, 'messenger', 'chats'); await A.bereich(s, 'videos'); await s.waitForTimeout(400); await A.bereich(s, 'messenger'); await s.waitForTimeout(400); await s.goBack(); await s.waitForTimeout(500); const in1 = await s.evaluate(() => location.search); await s.goBack(); await s.waitForTimeout(500);
+    pruefe('Messenger → Videos → Messenger: Browser-Zurück führt zu Videos, dann Messenger', /bereich=videos/.test(in1) && /bereich=messenger/.test(await s.evaluate(() => location.search)), in1);
+    // 8: Geteilter Link → Pfeil → Neuladen.
+    for (const [wie, zu] of [['Pfeil', pfeil], ['Browser', (x) => x.goBack()]]) {
+      await s.goto(`${BASIS}/?beitrag=${b}`); await bald(id(s, 'feed-zurueck')); await zu(s); const zu1 = await warteAuf(async () => !(await da(id(s, 'feed-zurueck')))); await s.waitForTimeout(400); const url = s.url(); await s.reload(); await A.angemeldet(s); await s.waitForTimeout(2000);
+      pruefe(`Beitragslink → ${wie} → Neuladen öffnet ihn nicht noch einmal`, zu1 && !/beitrag=/.test(url) && !(await da(id(s, 'feed-zurueck'))), url);
+    }
+    return ctx;
+  },
   /** 1.4 — gemessen: Mitte des Namens gegen Mitte des Kopfes. */
   async chatkopf(g) {
     const [ctx, s] = await start(g, 'messenger', 'chats');

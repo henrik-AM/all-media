@@ -3,7 +3,7 @@ import type { MitteilungsBereich as HinweisBereich } from '../gemeinsam/mitteilu
 import { nachrichtTon } from './lib/toene';
 import { mitteilungVibrieren } from './lib/haptics';
 import React, { useEffect, useCallback, useContext, useMemo, useRef, useState } from 'react';
-import { AppState, Platform, StatusBar, StyleSheet, View } from 'react-native';
+import { AppState, BackHandler, Platform, StatusBar, StyleSheet, View } from 'react-native';
 import { Modal } from './components/SperrModal';
 import { BrowserRahmen } from './components/BrowserRahmen';
 import { browserTab, browserZiel, browserZielEntfernen, useBrowserNavigation } from './lib/browserNavigation';
@@ -78,7 +78,7 @@ import { ExplorerScreen, ExplorerZiel } from './screens/videos/ExplorerScreen';
 import { LivestreamScreen } from './screens/videos/LivestreamScreen';
 import { ProfilTab, VideoProfileScreen } from './screens/videos/VideoProfileScreen';
 import * as Rueckkehr from './lib/rueckkehr';
-import { chatInKette, kette, naechsteAnsicht, zurueckVor, type EinstellungenMerkzettel, type Merkzettel } from './lib/rueckweg';
+import { chatInKette, kette, naechsteAnsicht, ohneChats, zurueckVor, type EinstellungenMerkzettel, type Merkzettel } from './lib/rueckweg';
 import type { FeedMerkzettel } from './lib/rueckweg';
 import { ProfilbildKopf, ProfilbildSheet, WeitereEinstellungenHinweis } from './components/ProfilbildWahl';
 import { VideoSearchScreen } from './screens/videos/VideoSearchScreen';
@@ -211,6 +211,10 @@ const beitragTiefe = (b: BeitragDavor | null): number => {
   return n;
 };
 
+/** Woran der Browserverlauf eine Ansicht wiedererkennt. */
+const ansichtNr = (overlay: Overlay, beitrag: string | null, davor: BeitragDavor | null) =>
+  overlay ? `#${overlay.merk?.nr}` : beitrag ? `${beitrag}@${beitragTiefe(davor)}` : '';
+
 type Sheet = 'new' | 'group' | 'contact' | 'konto' | 'mitteilungen' | 'erstellen' | null;
 
 /** Ein offenes Formular-Blatt aus dem Erstellen-Menü. */
@@ -283,6 +287,10 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
       setOverlayStand((prev) => (typeof next === 'function' ? next(prev) : naechsteAnsicht(prev, next))),
     []
   );
+  /** Verlassene Gruppen und gelöschte Chats: der Rückweg überspringt sie. */
+  const verlasseneChats = useRef(new Set<string>());
+  /** Ein Zurück-Pfeil hat den Bereich gewechselt (siehe browserNavigation.web). */
+  const zurueckGemeint = useRef(false);
   const [sheet, setSheet] = useState<Sheet>(null);
   /*
    * Chats, Kontakte und Storys liegen in der Schale, damit eine Aenderung an
@@ -832,8 +840,10 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
     chatId ? [...(extraNachrichten[chatId] ?? [])] : [];
 
   /** Chat oeffnen und dabei alles mitgeben, was frueher hineingeteilt wurde. */
-  const oeffneChat = (chat: Chat, zusatz?: Message[], kanalCommunity?: Community) =>
+  const oeffneChat = (chat: Chat, zusatz?: Message[], kanalCommunity?: Community) => {
+    verlasseneChats.current.delete(chat.id); // wieder beigetreten
     setOverlay({ kind: 'chat', chat, extra: [...(extraNachrichten[chat.id] ?? []), ...(zusatz ?? [])], kanalCommunity });
+  };
 
   /**
    * Einen Chat mit dieser Person öffnen — und ihn dabei wirklich anlegen.
@@ -1194,9 +1204,10 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
   /** Chat verlassen — die Unterhaltung bleibt beim Gegenueber stehen. */
   const chatLoeschen = (chat: Chat) => {
     const vorher = chats;
+    verlasseneChats.current.add(chat.id);
     setChats((prev) => prev.filter((c) => c.id !== chat.id));
     setNotice('Chat gelöscht');
-    aktion.chatVerlassen(chat.id, () => setChats(vorher));
+    aktion.chatVerlassen(chat.id, () => { verlasseneChats.current.delete(chat.id); setChats(vorher); });
   };
 
   /**
@@ -1714,11 +1725,12 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
 
   /** Eine frühere Stelle wieder öffnen — für den Pfeil am Beitrag und das Zurück des Browsers. */
   const stelleOeffnen = (stelle: BeitragDavor) => {
+    zurueckGemeint.current = true;
     setArea(stelle.area);
     setSubs((prev) => ({ ...prev, [stelle.area]: stelle.sub }));
     // Die Ansicht aus der offenen Kette nehmen: dort steht ihr neuester Stand.
     const nr = stelle.overlay?.merk?.nr;
-    setOverlay((prev) => kette(prev).find((o) => nr && o.merk?.nr === nr) ?? stelle.overlay);
+    setOverlay((prev) => ohneChats(kette(prev).find((o) => nr && o.merk?.nr === nr) ?? stelle.overlay, verlasseneChats.current));
     setEinzelZiel(stelle.beitrag);
     setStartBeitrag(stelle.beitrag);
     setBeitragDavor(stelle.davor);
@@ -1731,22 +1743,56 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
     area, sub, overlay, beitrag: einzelZiel, davor: beitragDavor, settingsVon: settingsVonBereich,
     // Die Ansicht selbst, nicht ihr Inhalt: dasselbe Profil kann zweimal in
     // der Kette stehen, und eine Story blättert weiter, ohne ein Schritt zu sein.
-    overlaySchluessel: overlay ? `#${overlay.merk?.nr}` : einzelZiel ? `${einzelZiel}@${beitragTiefe(beitragDavor)}` : '',
+    overlaySchluessel: ansichtNr(overlay, einzelZiel, beitragDavor),
   }, (ansicht) => {
     setSheet(null);
     setFormular(null);
     setErstellen(null);
     setTeilenZiel(null);
-    stelleOeffnen(ansicht);
-  });
+    const offen = ohneChats(ansicht.overlay, verlasseneChats.current);
+    const gezeigt = offen === ansicht.overlay ? ansicht : { ...ansicht, overlay: offen, overlaySchluessel: ansichtNr(offen, ansicht.beitrag, ansicht.davor) };
+    stelleOeffnen(gezeigt);
+    return gezeigt;
+  }, zurueckGemeint);
 
-  useBrowserTasten((taste) => {
-    if (taste !== 'Escape' || document.querySelector('[role="dialog"][aria-modal="true"]')) return false;
+  const einSchrittZurueck = () => {
     if (overlay) setOverlay(overlay.zurueck ?? null);
     else if (beitragZurueck) beitragZurueck();
     else return false;
     return true;
+  };
+  const settingsZurueck = (bereich: AreaKey) => {
+    zurueckGemeint.current = true;
+    setArea(bereich);
+    setSubs((prev) => ({ ...prev, [bereich]: 'profile' }));
+    setSettingsVonBereich(null);
+    setSettingsSprung(null);
+  };
+
+  useBrowserTasten((taste) => {
+    if (taste !== 'Escape' || document.querySelector('[role="dialog"][aria-modal="true"]')) return false;
+    return einSchrittZurueck();
   });
+
+  /*
+   * Die Zurück-Taste von Android geht denselben Schritt wie der Pfeil. Ohne
+   * Rückweg bleibt es beim Verhalten des Systems. Offene Blätter sind Modale
+   * und fangen die Taste selbst ab.
+   */
+  const systemZurueck = useRef<() => boolean>(() => false);
+  systemZurueck.current = () => {
+    // Anruf und Livestream beendet nur ihr eigener Knopf.
+    if (overlay?.kind === 'call' || overlay?.kind === 'livestream') return true;
+    if (einSchrittZurueck()) return true;
+    if (area !== 'settings' || !settingsVonBereich) return false;
+    settingsZurueck(settingsVonBereich);
+    return true;
+  };
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    const abo = BackHandler.addEventListener('hardwareBackPress', () => systemZurueck.current());
+    return () => abo.remove();
+  }, []);
 
   /** Eine Mitteilung fuehrt dorthin, wo sie herkommt. */
   const mitteilungOeffnen = (ziel: MitteilungsZiel, text = '') => {
@@ -2188,7 +2234,8 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
           );
         }}
         onCamera={() => setOverlay({ kind: 'camera', zielChat: overlay.chat })}
-        onOpenProfile={openProfile}
+        // Auch der Messenger-Chat, den man aus den Communitys erreicht, führt in die Kontaktinfo.
+        onOpenProfile={(userId) => (imMessenger ? setOverlay({ kind: 'profile', userId, variant: 'kontakt' }) : openProfile(userId))}
         // Kasten 28/7.9: echte Gruppeninfo statt des Hinweises „Gruppeneinstellungen: X“.
         onOpenGroupSettings={() => setOverlay({ kind: 'gruppe', chat: overlay.chat })}
         // Kasten 28/12.1: Name im Community-Einzelchat → Chat-Einstellungen.
@@ -2279,6 +2326,7 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
           setOverlay({ kind: 'profile', userId, variant: ziel })
         }
         onVerlassen={() => {
+          verlasseneChats.current.add(g.id);
           setChats((prev) => prev.filter((c) => c.id !== g.id));
           setOverlay(null);
         }}
@@ -2596,7 +2644,8 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
           optionenOffenStart={overlay.optionen}
           key={overlay.merk?.nr}
           merk={overlay.merk}
-          mitgliederOffenStart={overlay.merk?.mitglieder ?? overlay.mitglieder}
+          mitgliederOffen={overlay.mitglieder}
+          onMitglieder={() => setOverlay({ kind: 'community', communityId: community.id, mitglieder: true })}
           onBeitreten={async () => {
             // Kasten 28/15.1: die Meldung sagt, was wirklich passiert ist —
             // bei einer privaten Community läuft eine Anfrage.
@@ -2939,12 +2988,7 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
          */
         onBack={
           settingsVonBereich
-            ? () => {
-                setArea(settingsVonBereich);
-                setSubs((prev) => ({ ...prev, [settingsVonBereich]: 'profile' }));
-                setSettingsVonBereich(null);
-                setSettingsSprung(null);
-              }
+            ? () => settingsZurueck(settingsVonBereich)
             : undefined
         }
       />

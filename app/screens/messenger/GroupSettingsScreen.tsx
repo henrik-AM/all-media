@@ -79,6 +79,14 @@ export const GroupSettingsScreen = ({ chat, onBack, onCall, onOpenMitglied, onVe
   const [geladen, setGeladen] = useState<Message[]>([]);
   const [gesperrt, setGesperrt] = useState(Boolean(chat.gesperrt));
   const [verlaesst, setVerlaesst] = useState(false);
+  // Beim Zurückkommen kann `chat` älter sein als der Schalter: der Stand steht in der Datenbank.
+  useEffect(() => {
+    if (!supabase || !ichId) return;
+    let gilt = true;
+    supabase.from('chat_members').select('is_locked').eq('chat_id', chat.id).eq('user_id', ichId).maybeSingle()
+      .then(({ data, error }: any) => { if (gilt && !error && data) setGesperrt(Boolean(data.is_locked)); });
+    return () => { gilt = false; };
+  }, [supabase, ichId, chat.id]);
 
   // Der Verlauf für Medien, Markiertes und die Suche — wie im Kontaktprofil.
   useEffect(() => {

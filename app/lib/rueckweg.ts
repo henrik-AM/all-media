@@ -19,8 +19,6 @@ export interface Merkzettel {
   y?: number;
   /** Zuletzt gewählter Reiter im Profil. */
   tab?: string;
-  /** Community: stand die Mitgliederliste offen? */
-  mitglieder?: boolean;
 }
 
 /** Dasselbe für die Einstellungen — sie sind ein Bereich, keine Vollbildansicht. */
@@ -65,8 +63,10 @@ export function ansichtSchluessel(a: MitRueckweg | null): string {
       : o.kind === 'camera'
         ? o.zielChat?.id ?? o.zielBeitrag ?? ''
         : o.userId ?? o.chat?.id ?? o.communityId ?? o.story?.id ?? o.clipId ?? '';
+  // Die Mitgliederliste einer Community ist ein eigener Schritt.
+  const teil = o.kind === 'community' && o.mitglieder ? 'mitglieder' : '';
   // Kontaktinfo und öffentliches Profil derselben Person sind zwei Ansichten.
-  return [o.kind, inhalt, o.variant].filter(Boolean).join('/');
+  return [o.kind, inhalt, o.variant, teil].filter(Boolean).join('/');
 }
 
 /** Die Ansicht selbst und alle, zu denen Zurück der Reihe nach führt. */
@@ -82,17 +82,23 @@ export function kette<A extends MitRueckweg>(a: A | null | undefined): A[] {
  * - `null` schließt alles (Bereichswechsel, Gruppe verlassen, Story gepostet).
  * - Eine Ansicht, die schon einen Rückweg trägt, kommt aus der Kette: zurück.
  * - Sonst geht es vorwärts, und die jetzige Ansicht wird der Rückweg.
- * - Derselbe Chat steht nie zweimal in der Kette: „Nachricht“ in der
- *   Kontaktinfo führt in den Chat zurück, aus dem sie geöffnet wurde.
+ * - „Nachricht“ in Info oder Profil einer Person führt in den Chat zurück,
+ *   aus dem man kam. Liegt etwas anderes dazwischen (Gruppe → Mitglied →
+ *   gemeinsame Gruppe), ist derselbe Chat ein neuer Schritt.
  * - Doppelt angetippt öffnet nicht zweimal.
  */
 export function naechsteAnsicht<A extends MitRueckweg>(jetzt: A | null, next: A | null): A | null {
   if (!next) return null;
   if ('zurueck' in next) return next.merk ? next : { ...next, merk: neuerZettel() };
   const schluessel = ansichtSchluessel(next);
+  const person = (next as any).chat?.userId;
+  const offen = kette(jetzt);
+  const chatStelle = offen.findIndex((o) => ansichtSchluessel(o) === schluessel);
+  const nurDiePerson = offen.slice(0, Math.max(0, chatStelle)).every((o: any) =>
+    (o.kind === 'profile' && o.userId === person) || (o.kind === 'communityChatInfo' && o.chat?.userId === person));
   const schonOffen =
     next.kind === 'chat'
-      ? kette(jetzt).find((o) => ansichtSchluessel(o) === schluessel)
+      ? chatStelle >= 0 && nurDiePerson ? offen[chatStelle] : undefined
       : ansichtSchluessel(jetzt) === schluessel
         ? jetzt
         : undefined;
@@ -118,4 +124,13 @@ export function chatInKette<A extends MitRueckweg>(a: A | null, chatId: string, 
   const chat = (a as any).chat;
   const neu = chat?.id === chatId ? { ...a, chat: { ...chat, ...werte } } : a;
   return zurueck === a.zurueck ? neu : { ...neu, zurueck };
+}
+
+/** Die Kette ohne verlassene Gruppen und gelöschte Chats — auch der Browserverlauf darf sie nicht wieder öffnen. */
+export function ohneChats<A extends MitRueckweg>(a: A | null, weg: ReadonlySet<string>): A | null {
+  if (!a || !weg.size) return a;
+  const zurueck = ohneChats((a.zurueck as A | null | undefined) ?? null, weg);
+  const id = (a as any).chat?.id;
+  if (id && weg.has(id)) return zurueck;
+  return zurueck === (a.zurueck ?? null) ? a : { ...a, zurueck: zurueck ?? undefined };
 }

@@ -633,7 +633,6 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
   useEffect(() => {
     if (!start.liste) return;
     const { art, thema } = start.liste;
-    if (merk) merk.liste = null;
     const punkt = SECTIONS.flatMap((s) => s.items).find((i) => i.liste === art);
     if (!punkt) return;
     setBlattThema(thema);
@@ -642,8 +641,9 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   /** Vor dem Weitergehen aus einer Liste: Zurück öffnet sie wieder. */
+  const verlaesstListe = useRef(false);
   const listeVerlassen = () => {
-    if (merk) merk.liste = offen?.liste ? { art: offen.liste, thema: blattThema } : null;
+    verlaesstListe.current = Boolean(offen?.liste);
     setOffen(null);
   };
   // Kasten 24: das Blatt „Feed steuern".
@@ -1009,6 +1009,14 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
   };
   /** Kasten E16-1.4: Oberthema des gerade geöffneten Blatts (über dessen Titel). */
   const [blattThema, setBlattThema] = useState<string | null>(null);
+  // Der Merkzettel folgt der offenen Liste; nur selbst schließen vergisst sie.
+  // So stimmt er auch, wenn der Browser vor und zurück geht.
+  useEffect(() => {
+    if (!merk) return;
+    if (offen?.liste) merk.liste = { art: offen.liste, thema: blattThema };
+    else if (!verlaesstListe.current) merk.liste = null;
+    verlaesstListe.current = false;
+  }, [merk, offen, blattThema]);
   const themaVon = (pruef: (i: Item) => boolean) => SECTIONS.find((sec) => sec.items.some(pruef))?.title ?? null;
   const [banne, setBanne] = useState<
     { id: string; bereich: string; grund: string; von: string; laeuft: boolean }[]

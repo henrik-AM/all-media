@@ -51,7 +51,9 @@ interface Props {
    */
   optionenOffenStart?: boolean;
   /** Kasten 28/9: die Mitgliederseite gleich offen (Prüfschalter, Mitteilung „möchte beitreten"). */
-  mitgliederOffenStart?: boolean;
+  /** Die Mitgliederliste ist ein eigener Schritt im Rückweg (Kasten M23-1). */
+  mitgliederOffen?: boolean;
+  onMitglieder: () => void;
   onOpenProfile: (userId: string) => void;
   mitgliederLaden: (
     communityId: string
@@ -90,7 +92,8 @@ export const CommunityDetailScreen = ({
   onNeuesUnterthema,
   onNotice,
   optionenOffenStart,
-  mitgliederOffenStart,
+  mitgliederOffen,
+  onMitglieder,
   onOpenProfile,
   mitgliederLaden,
   anfrageEntscheiden,
@@ -105,7 +108,6 @@ export const CommunityDetailScreen = ({
   const [optionenOffen, setOptionenOffen] = useState(Boolean(optionenOffenStart));
   // Kasten RS 3: eine fremde Community melden (art 'community', Schema 102).
   const [melden, setMelden] = useState(false);
-  const [mitgliederOffen, setMitgliederOffen] = useState(Boolean(mitgliederOffenStart));
   const zustand = Beitritt.zustand(community);
   const inhaltSichtbar = Beitritt.inhaltSichtbar(community);
 
@@ -140,15 +142,9 @@ export const CommunityDetailScreen = ({
     return (
       <CommunityMitgliederScreen
         community={community}
-        onBack={() => {
-          if (merk) merk.mitglieder = false;
-          setMitgliederOffen(false);
-        }}
-        onOpenProfile={(userId) => {
-          // Kasten M23-1: Zurück aus dem Profil führt wieder in diese Liste.
-          if (merk) merk.mitglieder = true;
-          onOpenProfile(userId);
-        }}
+        onBack={onBack}
+        merk={merk}
+        onOpenProfile={onOpenProfile}
         laden={mitgliederLaden}
         entscheiden={anfrageEntscheiden}
         onGeaendert={onMitgliederGeaendert}
@@ -192,7 +188,7 @@ export const CommunityDetailScreen = ({
           */}
           <Druck
             style={styles.titel}
-            onPress={() => setMitgliederOffen(true)}
+            onPress={onMitglieder}
             accessibilityRole="button"
             accessibilityLabel="Mitglieder anzeigen"
             testID="community-mitglieder"
@@ -248,7 +244,7 @@ export const CommunityDetailScreen = ({
 
         {/* Kasten 28/15.2: wer die Community angelegt hat, sieht wartende Anfragen gleich hier. */}
         {community.eigen && (community.offeneAnfragen ?? 0) > 0 && (
-          <Druck style={styles.anfragen} onPress={() => setMitgliederOffen(true)} accessibilityRole="button">
+          <Druck style={styles.anfragen} onPress={onMitglieder} accessibilityRole="button">
             <Ionicons name="person-add-outline" size={18} color={colors.brand} />
             <Text style={styles.anfragenText}>
               {Beitritt.ANFRAGEN} ({community.offeneAnfragen})

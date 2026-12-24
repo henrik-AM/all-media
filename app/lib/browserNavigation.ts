@@ -19,5 +19,6 @@ export const browserZiel = (): BrowserZiel | null => null;
 export const browserZielEntfernen = (_ziel: BrowserZiel) => {};
 export function useBrowserNavigation<T>(
   _ansicht: BrowserAnsicht<T>,
-  _anwenden: (ansicht: BrowserAnsicht<T>) => void,
+  _anwenden: (ansicht: BrowserAnsicht<T>) => BrowserAnsicht<T>,
+  _zurueckGemeint: { current: boolean },
 ) {}
