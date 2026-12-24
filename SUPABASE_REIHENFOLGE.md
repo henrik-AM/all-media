@@ -911,3 +911,7 @@ Nach Schema 162 anwenden. Fügt die Ablaufzeit nur für neu versendete Nachricht
 
 - `SUPABASE_SCHEMA_182_telefonnummer_kommentar_loeschen.sql` legt `profiles_telefonbuch_idx` auf `intern.telefonbuch_schluessel()` um (vorher `public.…` aus 87, dort ohne EXECUTE für `authenticated` → 42501 beim Ändern der Nummer). Passt in `personen_vorschlaege()` (87) nur den Vergleichsausdruck an, per Ersetzung in der geltenden Fassung. Neue Regel `"Kommentar unter eigenem Beitrag loeschen"` auf `comments` neben der aus 19; Auslöser `gemeldeten_kommentar_festhalten` hält den Text alter Meldungen vor dem Löschen fest.
 - Nach 181. **87 neu eingespielt → 182 nachziehen** (sonst vergleicht `personen_vorschlaege()` ohne Index). Probe: `app/test/_probe182.js`.
+
+## Nachtrag 24.12.2026: Schema 184 (Spendensumme im Livestream)
+
+- `SUPABASE_SCHEMA_184_stream_spendenstand.sql` — neue Funktion `stream_spendenstand(uuid)` (nur `authenticated`): vorgemerkte Summe eines lesbaren Livestreams in Cent, keine Spender. Teilindex `donations_stream_vorgemerkt_idx`. Keine neue Tabelle, keine Doppelung. Braucht 153 (`beitrag_lesbar`) und 72 (`zahlungsstatus`). **Vor App und Server ausliefern.** Probe `app/test/_probe184.js`.

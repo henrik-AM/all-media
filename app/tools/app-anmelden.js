@@ -68,12 +68,8 @@ async function main() {
     process.exit(1);
   }
 
+  // tokenHolen wirft bei jeder Ablehnung selbst, mit Konto und Grund.
   const antwort = await tokenHolen(MAIL, PASS);
-
-  if (!antwort.access_token) {
-    console.error(`Anmeldung als ${MAIL} fehlgeschlagen: ${antwort.error_description || antwort.msg}`);
-    process.exit(1);
-  }
   console.log(`  Angemeldet als ${MAIL}`);
 
   const geraet = pruefgeraet();
@@ -131,4 +127,4 @@ async function main() {
   console.log('  Expo Go beendet — beim naechsten Start ist die App angemeldet.');
 }
 
-main().catch((e) => { console.error(e); process.exit(1); });
+main().catch((e) => { console.error(e?.message || e); process.exit(1); });
