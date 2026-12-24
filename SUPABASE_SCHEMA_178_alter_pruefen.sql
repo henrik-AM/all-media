@@ -100,6 +100,8 @@ create table if not exists public.alter_pruefungen (
   ergebnis      text check (ergebnis in ('bestaetigt', 'zu_jung')),
   erledigt_am   timestamptz
 );
+-- Wer pausiert hat, steht fest hier: reports.entschieden_von wird bei einem Widerspruch geleert (Codex 1.2).
+alter table public.alter_pruefungen add column if not exists pausiert_von uuid references auth.users(id) on delete set null;
 create unique index if not exists alter_pruefungen_offen_idx
   on public.alter_pruefungen (user_id) where ergebnis is null;
 create index if not exists alter_pruefungen_meldung_idx on public.alter_pruefungen (meldung_id);
@@ -552,9 +554,9 @@ begin
     select r.ziel_profil, g.land, g.mindestalter, 'frei'
       from public.altersgrenze_fuer((select phone from public.profiles where id = r.ziel_profil)) g
     on conflict (user_id) do nothing;
-    insert into public.alter_pruefungen (user_id, meldung_id, vorher, begruendung)
-    select k.user_id, p_id, k.status, begr from public.konto_alter k
-     where k.user_id = r.ziel_profil and k.status <> 'alter_pruefen';
+    insert into public.alter_pruefungen (user_id, meldung_id, vorher, begruendung, pausiert_von)
+    select k.user_id, p_id, k.status, begr, ich from public.konto_alter k
+     where k.user_id = r.ziel_profil and k.status <> 'alter_pruefen' for update;
     update public.konto_alter set status = 'alter_pruefen' where user_id = r.ziel_profil;
   end if;
 
@@ -651,6 +653,7 @@ declare
   ich    uuid := auth.uid();
   k      public.konto_alter;
   grenze public.altersgrenzen;
+  unten  public.altersgrenzen;
   jahre  int := public.alter_in_jahren(p_datum);
   eltern uuid;
 begin
@@ -670,9 +673,12 @@ begin
     return jsonb_build_object('ok', false, 'meldung',
       'Damit können wir das Konto nicht von selbst öffnen. Schreib uns stattdessen, warum dein Alter stimmt.');
   end if;
-  if grenze.untergrenze is not null and jahre < grenze.untergrenze then
+  -- Auch die absolute Untergrenze überlebt einen Wechsel der Vorwahl.
+  select * into unten from public.altersgrenzen
+   where land in (grenze.land, k.land) and untergrenze is not null order by untergrenze desc limit 1;
+  if jahre < unten.untergrenze then
     return jsonb_build_object('ok', false, 'meldung',
-      format('In %s ist All Media erst ab %s Jahren erlaubt. Dein Konto bleibt gesperrt.', grenze.name, grenze.untergrenze));
+      format('In %s ist All Media erst ab %s Jahren erlaubt. Dein Konto bleibt gesperrt.', unten.name, unten.untergrenze));
   end if;
   eltern := public.profil_zu_nummer(p_eltern);
   if not public.eltern_geeignet(eltern, ich) then eltern := null; end if;
@@ -703,7 +709,7 @@ begin
             'geprueft', a.geprueft_text,
             'alter_angegeben', public.alter_in_jahren(k.geburtsdatum),
             'mindestalter', k.mindestalter,
-            'entschieden_von_mir', r.entschieden_von is not distinct from auth.uid())
+            'entschieden_von_mir', coalesce(a.pausiert_von, r.entschieden_von) is not distinct from auth.uid())
             order by (a.antwort is not null and a.geprueft_am is null) desc, a.seit), '[]'::jsonb)
             from public.alter_pruefungen a
             join public.konto_alter k on k.user_id = a.user_id
@@ -740,7 +746,7 @@ begin
     if a.antwort is null or a.geprueft_am is not null then
       return jsonb_build_object('ok', false, 'grund', 'ohne_stellungnahme');
     end if;
-    if exists (select 1 from public.reports where id = a.meldung_id and entschieden_von = ich) then
+    if a.pausiert_von = ich or exists (select 1 from public.reports where id = a.meldung_id and entschieden_von = ich) then
       return jsonb_build_object('ok', false, 'grund', 'zweitpruefung');
     end if;
     update public.alter_pruefungen set geprueft_text = left(begr, 2000), geprueft_am = now() where id = a.id;
@@ -750,7 +756,7 @@ begin
      where id = a.id;
     update public.konto_alter set status = a.vorher where user_id = a.user_id and status = 'alter_pruefen';
     perform public.rechtsmitteilung(a.user_id,
-      'Dein Alter ist geklärt, dein Konto ist wieder offen. Begründung: ' || begr, a.meldung_id);
+      'Dein Alter ist geklärt, dein Konto ist wieder offen. Mehr dazu unter Kontostatus. Begründung: ' || begr, a.meldung_id);
   end if;
   insert into public.moderation_protokoll (wer, was, meldung_id, daten)
   values (ich, 'alter_' || p_ergebnis, a.meldung_id, jsonb_build_object('pruefung', a.id, 'begruendung', left(begr, 2000)));
@@ -889,7 +895,11 @@ begin
 
   update public.konto_alter
      set eltern_id = eltern, status = 'wartet', angefragt_am = now(), entschieden_am = null
-   where user_id = ich;
+   where user_id = ich and status in ('wartet', 'abgelehnt');
+  -- Inzwischen pausiert oder freigegeben: nichts überschreiben.
+  if not found then
+    return jsonb_build_object('ok', false, 'meldung', 'Dein Konto braucht keine Zustimmung.');
+  end if;
 
   return jsonb_build_object('ok', true);
 end;
@@ -977,7 +987,7 @@ declare
   jahre  int := public.alter_in_jahren(p_datum);
   eltern uuid;
 begin
-  select * into k from public.konto_alter where user_id = ich;
+  select * into k from public.konto_alter where user_id = ich for update;
   -- Konten von vor Schema 52 haben keine Zeile oder eine ohne Datum: einmal eintragen.
   if ich is null or not intern.sitzung_gueltig()
      or (k.user_id is not null and (k.geburtsdatum is not null or k.status not in ('ohne_datum', 'frei'))) then
@@ -1008,7 +1018,10 @@ begin
          status = case when jahre < grenze.mindestalter then 'wartet' else 'frei' end,
          eltern_id = eltern,
          angefragt_am = case when eltern is not null then now() end
-   where user_id = ich;
+   where user_id = ich and geburtsdatum is null and status in ('ohne_datum', 'frei');
+  if not found then
+    return jsonb_build_object('ok', false, 'meldung', 'Das Geburtsdatum steht schon fest.');
+  end if;
 
   return jsonb_build_object('ok', true, 'stand', public.konto_stand(ich));
 end;

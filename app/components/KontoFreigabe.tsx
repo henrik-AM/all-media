@@ -24,6 +24,7 @@ import {
   geburtsdatumNachtragen,
   kontostandLaden,
 } from '../lib/registrierung';
+import { sitzungsspeicher } from '../lib/sitzungsspeicher';
 import { useFarbthema, colors, radius, spacing, themenStyles, typography } from '../constants/design';
 
 import { FarbfilterSchicht } from './Farbfilter';
@@ -60,7 +61,19 @@ export const KontoFreigabe = ({ children }: { children: React.ReactNode }) => {
     const neu = await kontostandLaden(supabase);
     // Ein Netzfehler sperrt niemanden aus; die Datenbank tut es ohnehin.
     // Der letzte bekannte Stand bleibt stehen, sonst öffnete ein Funkloch die leere App.
-    setStand((alt) => neu ?? alt ?? { stand: 'frei' });
+    // Nach einem Kaltstart ohne Netz gilt der zuletzt gemerkte Sperrstand dieses Kontos.
+    const merk = `all-media.kontostand.${user.id}`;
+    if (neu) {
+      setStand(neu);
+      // Nur was die Sperre zeigt; kein Geburtsdatum aufs Gerät.
+      const { geburtsdatum: _datum, ...rest } = neu;
+      const sperrt = neu.stand !== 'frei' && neu.stand !== 'abgemeldet';
+      await (sperrt ? sitzungsspeicher.setItem(merk, JSON.stringify(rest)) : sitzungsspeicher.removeItem(merk)).catch(() => {});
+      return;
+    }
+    let gemerkt: Kontostand | null = null;
+    try { gemerkt = JSON.parse((await sitzungsspeicher.getItem(merk)) || 'null'); } catch { /* unlesbar: wie nicht gemerkt */ }
+    setStand((alt) => alt ?? gemerkt ?? { stand: 'frei' });
   }, [supabase, user?.id]);
 
   useEffect(() => {

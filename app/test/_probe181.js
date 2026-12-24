@@ -10,7 +10,7 @@ const path = require('node:path');
 const root = path.resolve(__dirname, '../..');
 const PRAEFIX = 'cf181181-0000-4000-8000-';
 const id = (n) => PRAEFIX + String(n).padStart(12, '0');
-const A = id(1), N = id(2), B = id(3);
+const A = id(1), N = id(2), B = id(3), F = id(4);
 const checks = [];
 
 const check = (n, e) => { checks.push(n); return `perform pg_temp.pruefe('${n}',(${e}));`; };
@@ -37,7 +37,10 @@ function sql() {
   s += datei(178) + '\n';
   s += 'reset role;' + konto(A, 'a', '+4915555181001') + konto(N, 'n', '+4915555181002') + konto(B, 'b', '+4915555181003');
   s += `delete from public.konto_alter where user_id in ('${A}','${N}');` + admin(check('Vorher: Altkonto ohne Zeile ist frei', `public.konto_stand('${A}')='frei'`));
+  // Codex 1.4: freie Zeile ohne Datum (abgeschlossene Prüfung vor 181) und laufende Prüfung.
+  s += konto(F, 'f', '+4915555181004', null) + `insert into public.alter_pruefungen(user_id,vorher,begruendung) values('${F}','frei','Probe 181');`;
   s += datei(181) + '\n' + datei(181) + '\n';
+  s += admin(check('Freie Zeile ohne Datum ruht', `public.konto_stand('${F}')='ohne_datum'`) + check('Laufende Prüfung endet in der Datumsfrage', `(select vorher='ohne_datum' from public.alter_pruefungen where user_id='${F}')`));
   s += admin(check('Altkonto bekommt eine Zeile und ruht', `(select status from public.konto_alter where user_id='${A}')='ohne_datum' and public.konto_stand('${A}')='ohne_datum'`) +
     check('Beispielprofile bleiben frei', `(select count(*) from auth.users where email like '%@beispiel.all-media.app')>0 and not exists(select 1 from auth.users where email like '%@beispiel.all-media.app' and public.konto_stand(id)<>'frei')`) +
     check('Kein Konto ohne Zeile übrig', `not exists(select 1 from public.profiles p join auth.users u on u.id=p.id where not exists(select 1 from public.konto_alter k where k.user_id=p.id))`) +

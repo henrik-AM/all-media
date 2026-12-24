@@ -19,7 +19,15 @@ select p.id, g.land, g.mindestalter,
   join auth.users u on u.id = p.id
  cross join lateral public.altersgrenze_fuer(p.phone) g
  where not public.ist_testkonto(p.id)
-on conflict (user_id) do nothing;
+-- Auch eine schon vorhandene freie Zeile ohne Datum (abgeschlossene Altersprüfung) wird gefragt.
+on conflict (user_id) do update set status = 'ohne_datum'
+ where konto_alter.geburtsdatum is null and konto_alter.status = 'frei' and excluded.status = 'ohne_datum';
+
+-- Läuft gerade eine Prüfung, führt auch ihr Ende zur Datumsfrage statt zu „frei“.
+update public.alter_pruefungen a set vorher = 'ohne_datum'
+  from public.konto_alter k join auth.users u on u.id = k.user_id
+ where a.user_id = k.user_id and a.ergebnis is null and a.vorher = 'frei' and k.geburtsdatum is null
+   and u.email not like '%@beispiel.all-media.app' and not public.ist_testkonto(k.user_id);
 
 -- Eine fehlende Zeile heißt ab jetzt „nicht gefragt“, nicht mehr „frei“.
 CREATE OR REPLACE FUNCTION public.konto_stand(p_user uuid)

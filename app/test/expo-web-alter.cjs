@@ -174,6 +174,11 @@ const GRUPPEN = {
     await sql(`insert into public.alter_pruefungen(user_id,vorher,begruendung) values('${a.id}','frei','Prüflauf Funkloch') returning id`); await sql(`update public.konto_alter set status='alter_pruefen' where user_id='${a.id}' returning user_id`); await zurueck();
     await ctx.unroute('**/rpc/mein_kontostand'); await ctx.route('**/rpc/mein_kontostand', (r) => r.abort()); await zurueck();
     pruefe('Ruhendes Konto: Funkloch öffnet die App nicht', await sichtbar(id(s, 'alterspruefung')));
+    // Codex 1.5: Kaltstart ohne Netz zeigt weiter den Sperrbildschirm, nicht die leere App.
+    await s.reload(); pruefe('Kaltstart ohne Netz: bleibt gesperrt', !!(await warteAuf(() => sichtbar(id(s, 'alterspruefung')), 30000)) && !(await sichtbar(id(s, 'bereich-messenger'))));
+    pruefe('Gemerkt wird kein Geburtsdatum', await s.evaluate(() => { const w = Object.entries(localStorage).filter(([k]) => k.includes('kontostand')); return w.length === 1 && !/geburtsdatum/.test(w[0][1]); }));
+    await sql(`update public.konto_alter set status='frei' where user_id='${a.id}' returning user_id`); await ctx.unroute('**/rpc/mein_kontostand');
+    pruefe('Mit Netz und Freigabe wieder offen, Merker weg', !!(await warteAuf(() => sichtbar(id(s, 'bereich-messenger')), 40000)) && await s.evaluate(() => !Object.keys(localStorage).some((k) => k.includes('kontostand'))));
     return ctx;
   }),
 };
