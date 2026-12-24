@@ -37,7 +37,8 @@ interface Props {
    * soll.
    */
   tippbar?: boolean;
-  accessibilityLabel?: string;
+  /** Beschriftung ohne Story. Mit Ring heißt es immer „Story von …“, denn dann öffnet der Tipp die Story. */
+  labelOhneStory?: string;
   /** Gruppenbild (Chatliste) — Gruppen haben keine Story, also nie ein Ring. */
   group?: boolean;
   /**
@@ -56,7 +57,7 @@ export const StoryAvatar = ({
   style,
   onPressOhneStory,
   tippbar = true,
-  accessibilityLabel,
+  labelOhneStory,
   group,
   ringId,
 }: Props) => {
@@ -109,7 +110,7 @@ export const StoryAvatar = ({
       onPress={tippen}
       hitSlop={4}
       accessibilityLabel={
-        accessibilityLabel ?? (mitRing ? `Story von ${name} ansehen` : `Profil von ${name}`)
+        mitRing ? `Story von ${name} ansehen` : labelOhneStory ?? `Profil von ${name}`
       }
     >
       {inhalt}

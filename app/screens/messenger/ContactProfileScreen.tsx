@@ -377,7 +377,7 @@ export const ContactProfileScreen = ({
         <View style={styles.kopf}>
           {/* Kasten 11.1: Ring im Kontaktprofil (Messenger-Storys). */}
           <StoryAvatar id={person.id} name={name} size={112} bereich={imMessenger ? 'messenger' : 'videos'}
-            onPressOhneStory={onProfilbild} accessibilityLabel={onProfilbild ? `Profilbild von ${name} ansehen` : undefined} />
+            onPressOhneStory={onProfilbild} labelOhneStory={onProfilbild ? `Profilbild von ${name} ansehen` : undefined} />
           <NameMitPronomen name={name} pronomen={pronomen} style={styles.name} zentriert />
           {imMessenger && !!person.phone && <Text style={styles.nummer}>{person.phone}</Text>}
           {!imMessenger && <Text style={styles.nummer}>{person.handle}</Text>}

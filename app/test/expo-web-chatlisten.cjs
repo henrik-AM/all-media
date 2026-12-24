@@ -231,8 +231,19 @@ const GRUPPEN = {
       await id(s, 'profilbild-zu').click(); pruefe('Schließen führt in die Info', !!(await warteAuf(() => sichtbar(id(s, 'info-liste')))));
       await chatAuf(s, o.partner); await id(s, 'chat-kopf-bild').click(); pruefe('Chatkopf: Bild öffnet groß', !!(await warteAuf(() => sichtbar(id(s, 'profilbild-foto'))))); 
       await infoAuf(s, o.name); await id(s, 'info-profilbild').click(); pruefe('Gruppe: Bild öffnet groß', !!(await warteAuf(() => sichtbar(id(s, 'profilbild-gross')))));
-      const [alt] = await sql(`select value from user_settings where user_id='${DU}' and key='profilbildMessenger'`).catch(() => []);
-      console.log('       Sichtbarkeitsschlüssel vorher:', JSON.stringify(alt ?? null));
+      // Zweites Konto sperrt sein Bild im Messenger: Auch groß bleibt es weg.
+      const [alt] = await sql(`select stufe from visibility_settings where user_id='${DU}' and bereich='profilbild_messenger'`);
+      const stufe = (wert) => sql(`insert into visibility_settings(user_id,bereich,stufe) values('${DU}','profilbild_messenger','${wert}') on conflict(user_id,bereich) do update set stufe=excluded.stufe returning stufe`);
+      try {
+        await stufe('niemand');
+        await s.reload(); await chatAuf(s, o.partner); await id(s, 'chat-kopf-bild').click();
+        pruefe('Gesperrt: Chatkopf zeigt groß nur die Initialen', !!(await warteAuf(() => sichtbar(id(s, 'profilbild-gross')))) && (await s.waitForTimeout(2500), !(await sichtbar(id(s, 'profilbild-foto')))));
+        await A.bilder(`listen-gesperrt-${g}`); await id(s, 'profilbild-zu').click();
+        await infoAuf(s, o.partner); await s.getByLabel(`Profilbild von ${o.partner} ansehen`).filter({ visible: true }).last().click();
+        pruefe('Gesperrt: Kontaktinfo zeigt groß nur die Initialen', !!(await warteAuf(() => sichtbar(id(s, 'profilbild-gross')))) && (await s.waitForTimeout(1500), !(await sichtbar(id(s, 'profilbild-foto')))));
+      } finally {
+        if (alt) await stufe(alt.stufe); else await sql(`delete from visibility_settings where user_id='${DU}' and bereich='profilbild_messenger' returning bereich`);
+      }
       return o.ich;
     } finally { await sql(`update profiles set avatar_url=${vor.avatar_url ? `'${vor.avatar_url}'` : 'null'} where id='${DU}' returning id`); await o.ab(); }
   },
