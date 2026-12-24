@@ -106,6 +106,8 @@ interface Props {
   merk?: Merkzettel;
   /** Medien, Links, Doks dieses Unterthemas — es hat keine Infoseite. */
   onOpenMedien?: () => void;
+  /** Das Bild im Kopf groß. */
+  onProfilbild?: () => void;
   onBack: () => void;
   onCall: (kind: 'audio' | 'video') => void;
   onCamera: () => void;
@@ -164,6 +166,7 @@ export const ChatDetailScreen = ({
   springeZu,
   merk,
   onOpenMedien,
+  onProfilbild,
   onBack,
   onCall,
   onCamera,
@@ -1655,7 +1658,9 @@ export const ChatDetailScreen = ({
         <Druck testID="chat-zurueck" style={styles.headerBack} onPress={onBack} hitSlop={6} accessibilityLabel="Zurück">
           <Ionicons name="arrow-back" size={22} color={colors.text} />
         </Druck>
-        <Avatar id={chat.userId ?? chat.id} name={chat.name} size={sizes.avatarSm} group={chat.isGroup} />
+        <Druck onPress={onProfilbild} disabled={!onProfilbild} hitSlop={4} accessibilityRole="imagebutton" accessibilityLabel={`Profilbild von ${chat.name} vergrößern`} testID="chat-kopf-bild">
+          <Avatar id={chat.userId ?? chat.id} name={chat.name} size={sizes.avatarSm} group={chat.isGroup} />
+        </Druck>
         <Druck
           style={styles.headerBody}
           onPress={() => {

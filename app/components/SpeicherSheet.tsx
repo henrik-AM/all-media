@@ -26,8 +26,8 @@ import * as Medienwahl from '../../gemeinsam/medienwahl';
  */
 type Uebersicht = {
   stand: string;
-  eigene: { anzahl: number; bytes: number; bereiche: { ordner: string; name: string; anzahl: number; bytes: number }[]; arten: Record<'foto' | 'video' | 'ton', { anzahl: number; bytes: number }> };
-  chats: { chatId: string; quelle: 'chat' | 'kanal'; anzahl: number; bytes: number; eigeneBytes: number; fotos: number; videos: number }[];
+  eigene: { anzahl: number; bytes: number; bereiche: { ordner: string; name: string; anzahl: number; bytes: number }[]; arten: Record<'foto' | 'video' | 'ton' | 'dokument', { anzahl: number; bytes: number }> };
+  chats: { chatId: string; quelle: 'chat' | 'kanal'; anzahl: number; bytes: number; eigeneBytes: number; fotos: number; videos: number; dokumente?: number }[];
   dateien: Datei[];
   unbenutzt: { pfad: string; bytes: number; art: 'foto' | 'video' }[];
   ohneGroesse: number;
@@ -44,7 +44,7 @@ type Uebersicht = {
  */
 const EIGENE_AUFNAHMEN = /^(ImagePicker|Camera|DocumentPicker)$/i;
 
-type Datei = { nachrichtId: string; chatId: string; quelle: 'chat' | 'kanal'; eigen: boolean; loeschbar: boolean; art: 'foto' | 'video'; bytes: number; wann: string; anzeige: string | null };
+type Datei = { nachrichtId: string; chatId: string; quelle: 'chat' | 'kanal'; eigen: boolean; loeschbar: boolean; art: 'foto' | 'video' | 'dokument'; bytes: number; wann: string; anzeige: string | null };
 
 /** Größe des App-Zwischenspeichers, rekursiv; `eigene` = Aufnahmen, die beim Leeren bleiben. */
 function cacheMessen(): { bytes: number; dateien: number; eigene: number } {
@@ -78,9 +78,12 @@ function cacheLeeren(): number {
   return fehlgeschlagen;
 }
 
-const ARTEN_TEXT: Record<'foto' | 'video' | 'ton', string> = { foto: 'Fotos', video: 'Videos', ton: 'Sprachaufnahmen' };
+const ARTEN_TEXT: Record<'foto' | 'video' | 'ton' | 'dokument', string> = { foto: 'Fotos', video: 'Videos', ton: 'Sprachaufnahmen' };
 
-export const SpeicherSheet = ({ onClose }: { onClose: () => void }) => {
+export const SpeicherSheet = ({ onClose, onOpenNachricht }: {
+  onClose: () => void;
+  onOpenNachricht?: (chatId: string, quelle: 'chat' | 'kanal', nachrichtId: string) => void;
+}) => {
   useFarbthema();
   // Meldungen stehen im Blatt: SheetRahmen ist ein eigenes Modal, der Toast aus
   // App.tsx läge darunter und bliebe unsichtbar (Simulator 13.12.2026).
@@ -99,7 +102,7 @@ export const SpeicherSheet = ({ onClose }: { onClose: () => void }) => {
   const [laeuft, setLaeuft] = useState<string | null>(null);
   // Gezielt aufräumen: Dateien eines Chats und/oder einer Medienart.
   const [filterChat, setFilterChat] = useState<string | null>(null);
-  const [filterArt, setFilterArt] = useState<'alle' | 'foto' | 'video'>('alle');
+  const [filterArt, setFilterArt] = useState<'alle' | 'foto' | 'video' | 'dokument'>('alle');
   // Vorschau = ganze Datei: nur zeigen, wenn die Auto-Download-Regel ein fremdes
   // Foto dieser Größe jetzt laden würde (Mobilfunk, Grenze, Datensparmodus).
   const netzArt = useNetz();
@@ -251,7 +254,7 @@ export const SpeicherSheet = ({ onClose }: { onClose: () => void }) => {
                   <Text style={styles.wert}>{Medienwahl.groesse(b.bytes)} · {b.anzahl}</Text>
                 </View>
               ))}
-              {(Object.keys(daten.eigene.arten) as ('foto' | 'video' | 'ton')[]).filter((a) => daten.eigene.arten[a].anzahl > 0).map((a) => (
+              {(Object.keys(daten.eigene.arten) as ('foto' | 'video' | 'ton' | 'dokument')[]).filter((a) => daten.eigene.arten[a].anzahl > 0).map((a) => (
                 <View key={a} style={styles.zeile}>
                   <Text style={styles.unterLabel}>davon {ARTEN_TEXT[a]}</Text>
                   <Text style={styles.wert}>{Medienwahl.groesse(daten.eigene.arten[a].bytes)}</Text>
@@ -294,9 +297,9 @@ export const SpeicherSheet = ({ onClose }: { onClose: () => void }) => {
                 <>
                   <Gruppentitel>{filterChat ? `Dateien in „${chatName(filterChat)}“` : `Große Dateien (ab ${Medienwahl.groesse(Medienwahl.GROSS_AB)})`}</Gruppentitel>
                   <View style={styles.chips}>
-                    {(['alle', 'foto', 'video'] as const).map((a) => (
+                    {(['alle', 'foto', 'video', 'dokument'] as const).map((a) => (
                       <Druck key={a} onPress={() => setFilterArt(a)} style={[styles.chip, filterArt === a && styles.chipAn]} accessibilityRole="button" accessibilityState={{ selected: filterArt === a }} testID={`speicher-filter-${a}`}>
-                        <Text style={[styles.chipText, filterArt === a && styles.chipTextAn]}>{a === 'alle' ? 'Alle' : a === 'foto' ? 'Fotos' : 'Videos'}</Text>
+                        <Text style={[styles.chipText, filterArt === a && styles.chipTextAn]}>{a === 'alle' ? 'Alle' : a === 'foto' ? 'Fotos' : a === 'video' ? 'Videos' : 'Dokumente'}</Text>
                       </Druck>
                     ))}
                     {filterChat && (
@@ -309,11 +312,14 @@ export const SpeicherSheet = ({ onClose }: { onClose: () => void }) => {
                     {liste.length === 0 && <Text style={styles.leer}>{filterChat ? 'Keine passenden Dateien in diesem Chat.' : 'Keine Datei ist so groß.'}</Text>}
                     {liste.map((g) => (
                       <View key={g.nachrichtId} style={styles.zeile} testID="speicher-gross">
+                        {/* Kasten 3 (Dezember 2026): antippen führt zur Nachricht im Chat. Erst das Blatt zu, sonst läge es darüber. */}
+                        <Druck style={styles.antippen} onPress={() => { onClose(); onOpenNachricht?.(g.chatId, g.quelle, g.nachrichtId); }}
+                          accessibilityRole="button" accessibilityLabel={`${Medienwahl.platzhalter(g.art, g.bytes)}, im Chat zeigen`} testID="speicher-oeffnen">
                         {g.art === 'foto' && g.anzeige && vorschauErlaubt(g.bytes) ? (
                           <Image source={{ uri: g.anzeige }} style={styles.vorschau} />
                         ) : (
                           <View style={[styles.vorschau, styles.vorschauLeer]}>
-                            <Ionicons name={g.art === 'video' ? 'videocam-outline' : 'image-outline'} size={20} color={colors.text2} />
+                            <Ionicons name={g.art === 'video' ? 'videocam-outline' : g.art === 'dokument' ? 'document-text-outline' : 'image-outline'} size={20} color={colors.text2} />
                           </View>
                         )}
                         <View style={styles.text}>
@@ -322,6 +328,7 @@ export const SpeicherSheet = ({ onClose }: { onClose: () => void }) => {
                             {chatName(g.chatId)} · {new Date(g.wann).toLocaleDateString('de-DE')}{g.eigen ? (g.loeschbar ? '' : ' · im Unterthema nicht löschbar') : ' · nur der Absender kann löschen'}
                           </Text>
                         </View>
+                        </Druck>
                         {g.loeschbar && (
                           laeuft === g.nachrichtId ? <ActivityIndicator color={colors.danger} /> : (
                             <Druck onPress={() => endgueltig(g)} accessibilityRole="button" accessibilityLabel="Endgültig löschen" testID="speicher-endgueltig" hitSlop={8}>
@@ -377,6 +384,7 @@ const styles = themenStyles((farben) => ({
   inhalt: { paddingBottom: spacing.xl },
   zeile: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: 11, minHeight: 48 },
   text: { flex: 1, minWidth: 0 },
+  antippen: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   label: { ...typography.body, color: farben.text, flexShrink: 1 },
   // Label direkt in der Zeile: nimmt den Platz, der Wert steht rechts.
   links: { flex: 1 },

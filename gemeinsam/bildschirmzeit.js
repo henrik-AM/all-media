@@ -490,6 +490,7 @@
     if (overlay) {
       switch (overlay) {
         case 'chat':
+        case 'chatListe':
           return area === 'communities' ? 'communitys' : 'chats';
         case 'call':
           return 'anrufe';

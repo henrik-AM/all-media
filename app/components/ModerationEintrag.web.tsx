@@ -11,7 +11,8 @@ import { webApi } from '../lib/webApi';
 import { SUPABASE_CONFIG } from '../constants/supabase';
 import { colors, spacing, themenStyles, useFarbthema } from '../constants/design';
 import * as Meldung from '../../gemeinsam/meldung';
-import { belegPruefen, dateiOeffnen } from '../../gemeinsam/krypto';
+import { belegPruefen, dateiOeffnen, dokumentAuspacken } from '../../gemeinsam/krypto';
+import { sichererName } from '../lib/dokument';
 
 interface Beleg {
   medium?: boolean;
@@ -409,7 +410,22 @@ function BelegAnsicht({ meldung: m, client, mediumErlaubt = false }: {
       const lokal = /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(SUPABASE_CONFIG.url);
       if (antwort.url && (/^https:\/\//.test(antwort.url)
         || (lokal && antwort.url.startsWith(SUPABASE_CONFIG.url + '/storage/v1/object/sign/')))) {
-        if (!antwort.nachricht) setMedium(antwort);
+        if (antwort.typ === 'dokument') {
+          // Ein Dokument (Kasten 3, Dezember 2026) wird hier nie angezeigt, nur zum Herunterladen angeboten.
+          if (antwort.nachricht && !b.sitzung) setFehler(Meldung.MEDIUM.ohneSchluessel);
+          else {
+            const datei = await fetch(antwort.url);
+            if (!datei.ok) throw new Error('Medium nicht abrufbar');
+            const roh = new Uint8Array(await datei.arrayBuffer());
+            const klar = antwort.nachricht ? dateiOeffnen(roh, b.sitzung!, antwort.nachricht) : dokumentAuspacken(roh);
+            if (!klar) setFehler(Meldung.MEDIUM.falscherSchluessel);
+            else {
+              const url = URL.createObjectURL(new Blob([klar as unknown as BlobPart], { type: 'application/octet-stream' }));
+              setMedium({ ...antwort, url });
+              setTimeout(() => { URL.revokeObjectURL(url); setMedium(null); }, Meldung.MEDIUM.sekunden * 1000);
+            }
+          }
+        } else if (!antwort.nachricht) setMedium(antwort);
         // Foto aus einem Zweierchat: öffnen mit dem Schlüssel, den die meldende Person freigegeben hat.
         else if (!b.sitzung) setFehler(Meldung.MEDIUM.ohneSchluessel);
         else {
@@ -445,7 +461,9 @@ function BelegAnsicht({ meldung: m, client, mediumErlaubt = false }: {
       <button type="button" disabled={laedt || nr >= anzahl - 1} onClick={() => void zeigen(nr + 1)}>Weiter</button>
     </nav>}
     {fehler && <p role="alert">{fehler}</p>}
-    {medium?.url && (medium.typ === 'video'
+    {medium?.url && (medium.typ === 'dokument'
+      ? <p><a href={medium.url} download={sichererName(b.datei)}>Dokument „{sichererName(b.datei)}“ herunterladen</a><br />{Meldung.MEDIUM.dokument}</p>
+      : medium.typ === 'video'
       ? <video src={medium.url} controls playsInline controlsList="nodownload" preload="metadata" style={medienstil} />
       : <img src={medium.url} alt="Gemeldetes Bild" referrerPolicy="no-referrer" style={medienstil} />)}
   </section>;

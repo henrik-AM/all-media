@@ -3,14 +3,13 @@ import { NachrichtenfristSheet } from '../../components/NachrichtenfristSheet';
 import { TITEL as FRIST_TITEL, anzeigen as fristAnzeigen } from '../../../gemeinsam/nachrichtenfrist';
 import React, { useEffect, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import { Text, TextInput } from '../../components/AppText';
+import { Text } from '../../components/AppText';
 import { Schalter } from '../../components/Schalter';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Druck } from '../../components/Druck';
 import { Avatar } from '../../components/Avatar';
 import { EinstellungSheet, ListenZeile } from '../../components/EinstellungSheet';
-import { SheetRahmen } from '../../components/SheetRahmen';
 import { ActionSheet } from '../../components/ActionSheet';
 import { useFarbthema, colors, radius, spacing, themenStyles, typography } from '../../constants/design';
 import { useDaten } from '../../contexts/DatenContext';
@@ -21,6 +20,8 @@ import { ladeNachrichten } from '../../lib/daten';
 import type { Merkzettel } from '../../lib/rueckweg';
 import { useScrollstelle } from '../../lib/scrollstelle';
 import * as Aktion from '../../lib/aktionen';
+import { reiterVon } from '../../lib/chatverlauf';
+import type { ListenArt } from './ChatListeScreen';
 import { useChatsperre } from '../../lib/chatsperre';
 import { Chat, Message } from '../../types';
 
@@ -39,11 +40,13 @@ interface Props {
   /** Nach dem Verlassen: zurück in die Chatliste. */
   onVerlassen: () => void;
   onNotice: (message: string) => void;
+  /** Kasten 3 (Dezember 2026): Medien, Sterne oder Suche dieses Chats als eigene Ansicht. */
+  onOpenListe: (art: ListenArt) => void;
+  onProfilbild: () => void;
 }
 
 type Offen =
   | { art: 'liste'; titel: string; zeilen: ListenZeile[]; leer: string }
-  | { art: 'suche' }
   | { art: 'verlassen' }
   | null;
 
@@ -64,7 +67,7 @@ type Offen =
  *
  * Gleicher Aufbau auf der Website: openGruppenInfo in web/public/app.js.
  */
-export const GroupSettingsScreen = ({ chat, onBack, onCall, onOpenMitglied, onVerlassen, onNotice, merk }: Props) => {
+export const GroupSettingsScreen = ({ chat, onBack, onCall, onOpenMitglied, onVerlassen, onNotice, onOpenListe, onProfilbild, merk }: Props) => {
   useFarbthema();
   const scrollstelle = useScrollstelle(merk);
   const { users, contacts, kontaktBilder, ichId, chatsNeuLaden } = useDaten();
@@ -76,7 +79,6 @@ export const GroupSettingsScreen = ({ chat, onBack, onCall, onOpenMitglied, onVe
   const { einstellungen } = useEinstellungen();
   const [fristOffen, setFristOffen] = useState(false);
   const [offen, setOffen] = useState<Offen>(null);
-  const [suche, setSuche] = useState('');
   const [geladen, setGeladen] = useState<Message[]>([]);
   const [gesperrt, sperreUmlegen] = useChatsperre(chat.id, ichId, Boolean(chat.gesperrt), onNotice);
   const [verlaesst, setVerlaesst] = useState(false);
@@ -119,16 +121,12 @@ export const GroupSettingsScreen = ({ chat, onBack, onCall, onOpenMitglied, onVe
 
   const geleert = geleerteChats.includes(chat.id);
   const verlauf = geleert ? [] : geladen;
-  const medien = verlauf.filter((m) => m.media || m.geteilt || m.standort || m.kontakt);
+  const medien = verlauf.filter((m) => reiterVon(m).length > 0);
   const mitStern = verlauf.filter((m) => markierte.includes(m.id));
   const stumm = chatStummAnzeige(chat.id, Boolean(chat.muted));
-  const beschreibung = (m: Message) =>
-    m.geteilt
-      ? m.geteilt.weg ? 'Beitrag nicht mehr verfügbar' : `${m.geteilt.autor}: ${m.geteilt.titel || m.geteilt.beschreibung || ''}`
-      : m.standort ? m.standort.name : m.kontakt ? m.kontakt.name : m.text || 'Foto';
-  const treffer = suche.trim()
-    ? verlauf.filter((m) => (m.text ?? '').toLowerCase().includes(suche.trim().toLowerCase()))
-    : [];
+  // Geladen ist hier nur das jüngste Fenster; die Liste selbst holt den ganzen Verlauf.
+  const anzahl = (n: number) => (geladen.length >= 500 ? `${n}+` : String(n));
+  const liste_ = onOpenListe;
 
   const zeile = (label: string, neben: string, onPress: () => void, art?: 'gefahr') => (
     <Druck
@@ -173,7 +171,9 @@ export const GroupSettingsScreen = ({ chat, onBack, onCall, onOpenMitglied, onVe
 
       <ScrollView contentContainerStyle={{ paddingBottom: spacing.xl + insets.bottom }} testID="info-liste" {...scrollstelle}>
         <View style={styles.kopf}>
-          <Avatar id={chat.id} name={chat.name} size={112} group />
+          <Druck onPress={onProfilbild} accessibilityRole="imagebutton" accessibilityLabel={`Gruppenbild von ${chat.name} vergrößern`} testID="info-profilbild">
+            <Avatar id={chat.id} name={chat.name} size={112} group />
+          </Druck>
           <Text style={styles.name} numberOfLines={2}>{chat.name}</Text>
           <Text style={styles.anzahl} testID="gruppe-anzahl">{Gruppe.anzahlText(chat.memberIds)}</Text>
         </View>
@@ -187,29 +187,15 @@ export const GroupSettingsScreen = ({ chat, onBack, onCall, onOpenMitglied, onVe
             <Ionicons name="videocam-outline" size={21} color={colors.brand} />
             <Text style={styles.aktionText}>Videoanruf</Text>
           </Druck>
-          <Druck style={styles.aktion} onPress={() => setOffen({ art: 'suche' })} accessibilityLabel="Suchen">
+          <Druck style={styles.aktion} onPress={() => liste_('suche')} accessibilityLabel="Suchen">
             <Ionicons name="search-outline" size={21} color={colors.brand} />
             <Text style={styles.aktionText}>Suchen</Text>
           </Druck>
         </View>
 
         <View style={styles.liste}>
-          {zeile('Medien, Links, Doks', String(medien.length), () =>
-            setOffen({
-              art: 'liste',
-              titel: 'Medien, Links, Doks',
-              zeilen: medien.map((m) => ({ text: beschreibung(m), neben: m.time })),
-              leer: 'In dieser Gruppe liegen noch keine Medien.',
-            })
-          )}
-          {zeile('Mit Stern markiert', String(mitStern.length), () =>
-            setOffen({
-              art: 'liste',
-              titel: 'Mit Stern markiert',
-              zeilen: mitStern.map((m) => ({ text: beschreibung(m), neben: m.time })),
-              leer: 'Noch nichts markiert. Halte eine Nachricht im Chat gedrückt, um sie zu markieren.',
-            })
-          )}
+          {zeile('Medien, Links, Doks', anzahl(medien.length), () => liste_('medien'))}
+          {zeile('Mit Stern markiert', anzahl(mitStern.length), () => liste_('sterne'))}
         </View>
 
         <View style={styles.liste}>
@@ -283,34 +269,6 @@ export const GroupSettingsScreen = ({ chat, onBack, onCall, onOpenMitglied, onVe
         onClose={() => setOffen(null)}
       />
 
-      {offen?.art === 'suche' && (
-        <SheetRahmen visible title="In der Gruppe suchen" onClose={() => { setSuche(''); setOffen(null); }} hoch>
-          <View style={styles.sucheFeld}>
-            <TextInput
-              style={styles.sucheEingabe}
-              value={suche}
-              onChangeText={setSuche}
-              placeholder="Wonach suchst du?"
-              placeholderTextColor={colors.text3}
-              autoFocus
-            />
-          </View>
-          <ScrollView>
-            {!suche.trim() ? (
-              <Text style={styles.hinweis}>{verlauf.length} Nachrichten in dieser Gruppe.</Text>
-            ) : treffer.length === 0 ? (
-              <Text style={styles.hinweis}>Nichts gefunden.</Text>
-            ) : (
-              treffer.map((m) => (
-                <View key={m.id} style={styles.zeile}>
-                  <Text style={styles.zeileText}>{m.text}</Text>
-                  <Text style={styles.zeileWert}>{m.time}</Text>
-                </View>
-              ))
-            )}
-          </ScrollView>
-        </SheetRahmen>
-      )}
       {fristOffen && <NachrichtenfristSheet id={chat.id} community={!imMessenger} onClose={() => setFristOffen(false)} />}
     </View>
   );

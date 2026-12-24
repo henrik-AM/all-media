@@ -50,6 +50,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AreaKey, NAV, SubKey, areaOf, defaultSub } from './constants/navigation';
 import { LoginScreen } from './screens/LoginScreen';
 import { ChatListScreen } from './screens/messenger/ChatListScreen';
+import { ChatListeScreen, ListenArt } from './screens/messenger/ChatListeScreen';
+import type { Sprungbitte } from './lib/useChatVerlauf';
 import { ChatDetailScreen } from './screens/messenger/ChatDetailScreen';
 import { ContactsScreen } from './screens/messenger/ContactsScreen';
 import { ContactProfileScreen } from './screens/messenger/ContactProfileScreen';
@@ -104,7 +106,10 @@ const ChatAbgleich = require('../gemeinsam/chatabgleich') as typeof import('../g
 const Beitritt = require('../gemeinsam/beitritt') as typeof import('../gemeinsam/beitritt');
 
 type OverlayArt =
-  | { kind: 'chat'; chat: Chat; extra?: Message[]; kanalCommunity?: Community }
+  /** `springeZu`: an dieser Nachricht öffnen (Kasten 3, Dezember 2026). */
+  | { kind: 'chat'; chat: Chat; extra?: Message[]; kanalCommunity?: Community; springeZu?: Sprungbitte }
+  /** Medien, Sterne oder Suche eines Chats. */
+  | { kind: 'chatListe'; chat: Chat; liste: ListenArt; kanalCommunity?: Community }
   /**
    * `liste`: durch welche Storys geblättert wird. Aus der Leiste ist es die
    * ganze Leiste, von einem Ring am Profilbild nur diese Person (Kasten 11.1).
@@ -178,7 +183,7 @@ type OverlayArt =
   /** Kasten 28/14: das Plus unter Communitys → Chats — ein Profil suchen und anschreiben. */
   | { kind: 'neuerCommunityChat' }
   | { kind: 'editSelectedContacts' }
-  | { kind: 'avatarViewer'; userId: string; name: string }
+  | { kind: 'avatarViewer'; userId: string; name: string; gruppe?: boolean }
   | { kind: 'followers'; userId: string }
   | { kind: 'following'; userId: string }
   | { kind: 'profilBearbeiten' }
@@ -856,10 +861,17 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
     chatId ? [...(extraNachrichten[chatId] ?? [])] : [];
 
   /** Chat oeffnen und dabei alles mitgeben, was frueher hineingeteilt wurde. */
-  const oeffneChat = (chat: Chat, zusatz?: Message[], kanalCommunity?: Community) => {
+  const oeffneChat = (chat: Chat, zusatz?: Message[], kanalCommunity?: Community, stelle?: Omit<Sprungbitte, 'nr'>) => {
     verlasseneChats.current.delete(chat.id); // wieder beigetreten
-    setOverlay({ kind: 'chat', chat, extra: [...(extraNachrichten[chat.id] ?? []), ...(zusatz ?? [])], kanalCommunity });
+    setOverlay({
+      kind: 'chat', chat, extra: [...(extraNachrichten[chat.id] ?? []), ...(zusatz ?? [])], kanalCommunity,
+      ...(stelle ? { springeZu: { ...stelle, nr: Date.now() } } : {}),
+    });
   };
+  const oeffneListe = (chat: Chat, liste: ListenArt, kanalCommunity?: Community) =>
+    setOverlay({ kind: 'chatListe', chat, liste, kanalCommunity });
+  const profilbildGross = (userId: string, name: string, gruppe = false) =>
+    setOverlay({ kind: 'avatarViewer', userId, name, gruppe });
 
   /**
    * Einen Chat mit dieser Person öffnen — und ihn dabei wirklich anlegen.
@@ -1539,7 +1551,7 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
     setOverlay({ kind: 'community', communityId: community.id });
 
   /** Der Chat eines Unterthemas. */
-  const oeffneUnterthema = (community: Community, unterthema: Unterthema) =>
+  const oeffneUnterthema = (community: Community, unterthema: Unterthema, stelle?: Omit<Sprungbitte, 'nr'>) =>
     oeffneChat({
       id: unterthema.id,
       name: `${community.name} · ${unterthema.name}`,
@@ -1548,7 +1560,22 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
       preview: unterthema.themen.join(' · '),
       time: '',
       unreadCount: 0,
-    }, undefined, community);
+    }, undefined, community, stelle);
+
+  /** Eine Nachricht aus einer Liste außerhalb des Chats öffnen (Speicher verwalten). */
+  const nachrichtOeffnen = async (chatId: string, quelle: 'chat' | 'kanal', nachrichtId: string) => {
+    if (quelle === 'chat') {
+      const chat = [...chats, ...daten.communityChats].find((c) => c.id === chatId);
+      return chat ? oeffneChat(chat, undefined, undefined, { nachrichtId }) : setNotice('Diesen Chat gibt es nicht mehr');
+    }
+    try {
+      const hat = (c?: Community) => c?.unterthemen?.find((u) => u.id === chatId);
+      const community = daten.communities.find((c) => hat(c)) ?? (sbClient && eigenId ? await ladeCommunityZuUnterthema(sbClient, eigenId, chatId) : undefined);
+      const unterthema = hat(community);
+      if (!community || !unterthema) return setNotice('Dieses Unterthema gibt es nicht mehr');
+      oeffneUnterthema(community, unterthema, { nachrichtId });
+    } catch { setNotice('Das Unterthema ließ sich nicht öffnen'); }
+  };
 
   /* ---------------- Glocke, Plus und Menü im eigenen Profil -------------- */
   /*
@@ -2294,6 +2321,10 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
         chat={overlay.chat}
         extraMessages={overlay.extra}
         geoeffneteKanalCommunity={overlay.kanalCommunity}
+        springeZu={overlay.springeZu}
+        merk={overlay.merk}
+        onOpenMedien={() => oeffneListe(overlay.chat, 'medien', overlay.kanalCommunity ?? daten.communities.find((c) => (c.unterthemen ?? []).some((u) => u.id === overlay.chat.id)))}
+        onProfilbild={() => profilbildGross(overlay.chat.isGroup ? overlay.chat.id : overlay.chat.userId ?? overlay.chat.id, overlay.chat.name, overlay.chat.isGroup)}
         onBack={() => {
           setOverlay(overlay.zurueck ?? null);
           // Kasten 27: die Liste zeigt danach die letzte Nachricht dieses
@@ -2394,6 +2425,23 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
     );
   }
 
+  if (overlay?.kind === 'chatListe') {
+    const { chat, liste, kanalCommunity } = overlay;
+    return (
+      <ChatListeScreen
+        key={overlay.merk?.nr}
+        merk={overlay.merk}
+        chat={chat}
+        kanal={!!kanalCommunity}
+        art={liste}
+        onBack={() => setOverlay(overlay.zurueck ?? null)}
+        onZurNachricht={(nachrichtId, suchtext) => oeffneChat(chat, undefined, kanalCommunity, { nachrichtId, suchtext })}
+        onOpenBeitrag={(b) => void kachelOeffnen(b)}
+        onNotice={setNotice}
+      />
+    );
+  }
+
   if (overlay?.kind === 'gruppe') {
     const g = overlay.chat;
     return (
@@ -2421,6 +2469,8 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
           // Dorthin, wo man vor der Gruppe war: Kontaktinfo oder Chatliste.
           setOverlay((prev) => ohneChats(prev, verlasseneChats.current));
         }}
+        onOpenListe={(liste) => oeffneListe(g, liste)}
+        onProfilbild={() => profilbildGross(g.id, g.name, true)}
         onNotice={setNotice}
       />
     );
@@ -2440,6 +2490,11 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
           nachrichten={nachrichtenVon(chats.find((c) => !c.isGroup && c.userId === overlay.userId)?.id)}
           gruppen={chats.filter((c) => c.isGroup && (c.memberIds ?? []).includes(overlay.userId))}
           onOpenChat={oeffneChat}
+          onOpenListe={(liste) => {
+            const c = chats.find((x) => !x.isGroup && x.userId === overlay.userId);
+            if (c) oeffneListe(c, liste);
+          }}
+          onProfilbild={() => profilbildGross(overlay.userId, daten.users[overlay.userId]?.name ?? 'Profil')}
           onOpenPublicProfile={openPublicProfile}
           onNotice={setNotice}
           onBlockiert={(id, bereiche) => {
@@ -2684,6 +2739,8 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
         onCall={(id, art) => setOverlay({ kind: 'call', userId: id, art, chatId: chat.id })}
         chat={chat}
         nachrichten={nachrichtenVon(chat.id)}
+        onOpenListe={(liste) => oeffneListe(chat, liste)}
+        onProfilbild={() => profilbildGross(userId, daten.users[userId]?.name ?? chat.name)}
         onOpenPublicProfile={openPublicProfile}
         // Kasten 28/12.3: ein getrenntes Community-Profil fremder Personen
         // gibt es nicht — es ist das öffentliche Profil (wie 11.4).
@@ -2825,6 +2882,7 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
       <AvatarViewerScreen
         id={overlay.userId}
         name={overlay.name}
+        gruppe={overlay.gruppe}
         onBack={() => setOverlay(overlay.zurueck ?? null)}
       />
     );
@@ -3072,6 +3130,7 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
         onNachricht={openChatWith}
         chats={chats}
         onOpenChat={oeffneChat}
+        onOpenNachricht={(chatId, quelle, nachrichtId) => void nachrichtOeffnen(chatId, quelle, nachrichtId)}
         onArchiv={(chat) => chatUmlegen(chat, 'archiv')}
         onNotice={setNotice}
         onLogout={logout}
@@ -3329,12 +3388,14 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
    * das öffentliche Profil (Videos) nicht. Übrige Vollbilder nur, wenn sie
    * aus dem Messenger kommen (Kontakte, Anruf, Story, Insights).
    */
-  const imMessenger = (() => {
+  const imMessenger = (function gehoert(overlay: Overlay | null): boolean {
     // Kasten 28/7.9: die Gruppeninfo gehört dorthin, wo ihr Chat hingehört.
-    if (overlay?.kind === 'chat' || overlay?.kind === 'gruppe') {
+    // Kasten 3 (Dezember 2026): das große Profilbild zeigt dasselbe Bild wie die Ansicht darunter.
+    if (overlay?.kind === 'avatarViewer') return gehoert((overlay.zurueck as Overlay | null | undefined) ?? null);
+    if (overlay?.kind === 'chat' || overlay?.kind === 'gruppe' || overlay?.kind === 'chatListe') {
       const id = overlay.chat.id;
       return !(
-        (overlay.kind === 'chat' && overlay.kanalCommunity) ||
+        (overlay.kind !== 'gruppe' && overlay.kanalCommunity) ||
         daten.communityChats.some((c) => c.id === id) ||
         daten.communities.some((c) => c.id === id || (c.unterthemen ?? []).some((u) => u.id === id))
       );
@@ -3344,7 +3405,7 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
       return area === 'messenger' && ['contacts', 'call', 'story', 'insights', 'editSelectedContacts'].includes(overlay.kind);
     }
     return area === 'messenger';
-  })();
+  })(overlay);
 
   return (
     <StoryContext.Provider value={storyWert}>

@@ -6,7 +6,7 @@ import { normalisieren as chatHintergrund } from '../../../gemeinsam/chat-hinter
 import * as TeilenLinks from '../../../gemeinsam/teilen-links';
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
-import { Text, TextInput } from '../../components/AppText';
+import { Text } from '../../components/AppText';
 import { Schalter } from '../../components/Schalter';
 import { Druck } from '../../components/Druck';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -18,7 +18,6 @@ import type { Merkzettel } from '../../lib/rueckweg';
 import { useScrollstelle } from '../../lib/scrollstelle';
 import { EinstellungSheet, ListenZeile } from '../../components/EinstellungSheet';
 import { FormularSheet } from '../../components/FormularSheet';
-import { SheetRahmen } from '../../components/SheetRahmen';
 import { ActionSheet } from '../../components/ActionSheet';
 import { fotoHochladen } from '../../lib/profilbild';
 import { useProfil } from '../../contexts/ProfilContext';
@@ -27,6 +26,8 @@ import { useDaten } from '../../contexts/DatenContext';
 import { useSupabase } from '../../contexts/SupabaseContext';
 import { ladeNachrichten } from '../../lib/daten';
 import * as Aktion from '../../lib/aktionen';
+import { reiterVon } from '../../lib/chatverlauf';
+import type { ListenArt } from './ChatListeScreen';
 import { useChatsperre } from '../../lib/chatsperre';
 import { useAktionen } from '../../lib/useAktionen';
 import * as Krypto from '../../lib/krypto';
@@ -49,6 +50,10 @@ interface Props {
   chat?: Chat;
   /** Seine Nachrichten - fuer Medien, Markiertes und die Suche. */
   nachrichten?: Message[];
+  /** Kasten 3 (Dezember 2026): Medien, Sterne oder Suche dieses Chats als eigene Ansicht. */
+  onOpenListe?: (art: ListenArt) => void;
+  /** Das Profilbild groß — ohne Story am Bild. */
+  onProfilbild?: () => void;
   /** Gemeinsame Gruppen. */
   gruppen?: Chat[];
   onOpenChat?: (chat: Chat) => void;
@@ -87,7 +92,6 @@ type Offen =
   | { art: 'info'; titel: string; text: string }
   | { art: 'melden' }
   | { art: 'blockieren' }
-  | { art: 'suche' }
   | { art: 'bearbeiten' }
   | null;
 
@@ -108,6 +112,8 @@ export const ContactProfileScreen = ({
   chat,
   nachrichten = [],
   gruppen = [],
+  onOpenListe,
+  onProfilbild,
   onOpenChat,
   onOpenPublicProfile,
   onNotice,
@@ -202,7 +208,6 @@ export const ContactProfileScreen = ({
    * Datenbank und kommt über `users` zurück, damit er in jedem Bildschirm
    * derselbe ist (Schema 33).
    */
-  const [suche, setSuche] = useState('');
 
   useEffect(() => {
     if (!supabase || !ichId || !chat) return;
@@ -320,7 +325,7 @@ export const ContactProfileScreen = ({
   // Der geladene Verlauf plus das, was in dieser Sitzung dazukam.
   const zusammen = [...geladen, ...nachrichten.filter((m) => !geladen.some((g) => g.id === m.id))];
   const verlauf = geleert ? [] : zusammen;
-  const medien = verlauf.filter((m) => m.media || m.geteilt || m.standort || m.kontakt);
+  const medien = verlauf.filter((m) => reiterVon(m).length > 0);
   const mitStern = verlauf.filter((m) => markierte.includes(m.id));
   /*
    * Stumm kommt aus der Datenbank (chat_members.is_muted) und wird auch
@@ -334,12 +339,9 @@ export const ContactProfileScreen = ({
   const wert = (label: string, standard: string) => wahlen[label] ?? standard;
   const setzeWahl = (label: string, w: string) => setWahlen((prev) => ({ ...prev, [label]: w }));
 
-  // Kasten 16: die Story-Markierung hat keinen Text — ohne den ersten Zweig
-  // stuende sie unter „Mit Stern markiert“ als „Foto“.
-  const beschreibung = (m: Message) =>
-    m.hinweis === 'story_markierung'
-      ? StoryRegeln.markierungVorschau(m.senderId === 'me')
-      : m.geteilt ? (m.geteilt.weg ? 'Beitrag nicht mehr verfügbar' : `${m.geteilt.autor}: ${m.geteilt.titel || m.geteilt.beschreibung || ''}`) : m.standort ? m.standort.name : m.kontakt ? m.kontakt.name : m.text || 'Foto';
+  // Geladen ist hier nur das jüngste Fenster; die Liste selbst holt den ganzen Verlauf.
+  const anzahl = (n: number) => (geladen.length >= 500 ? `${n}+` : String(n));
+  const liste_ = (art: ListenArt) => (chat ? onOpenListe?.(art) : onNotice('Noch kein Chat mit dieser Person'));
 
   const zeile = (label: string, neben: string, onPress: () => void, art?: 'gruen' | 'gefahr') => (
     <Druck key={label} style={({ pressed }) => [styles.zeile, pressed && styles.gedrueckt]} onPress={onPress}>
@@ -348,10 +350,6 @@ export const ContactProfileScreen = ({
       {!art && <Ionicons name="chevron-forward" size={17} color={colors.text3} />}
     </Druck>
   );
-
-  const treffer = suche.trim()
-    ? verlauf.filter((m) => (m.text ?? '').toLowerCase().includes(suche.trim().toLowerCase()))
-    : [];
 
   return (
     <View style={styles.container}>
@@ -378,7 +376,8 @@ export const ContactProfileScreen = ({
       >
         <View style={styles.kopf}>
           {/* Kasten 11.1: Ring im Kontaktprofil (Messenger-Storys). */}
-          <StoryAvatar id={person.id} name={name} size={112} bereich={imMessenger ? 'messenger' : 'videos'} />
+          <StoryAvatar id={person.id} name={name} size={112} bereich={imMessenger ? 'messenger' : 'videos'}
+            onPressOhneStory={onProfilbild} accessibilityLabel={onProfilbild ? `Profilbild von ${name} ansehen` : undefined} />
           <NameMitPronomen name={name} pronomen={pronomen} style={styles.name} zentriert />
           {imMessenger && !!person.phone && <Text style={styles.nummer}>{person.phone}</Text>}
           {!imMessenger && <Text style={styles.nummer}>{person.handle}</Text>}
@@ -463,21 +462,14 @@ export const ContactProfileScreen = ({
             <Ionicons name="videocam-outline" size={21} color={colors.brand} />
             <Text style={styles.aktionText}>Videoanruf</Text>
           </Druck>
-          <Druck style={styles.aktion} onPress={() => setOffen({ art: 'suche' })}>
+          <Druck style={styles.aktion} onPress={() => liste_('suche')}>
             <Ionicons name="search-outline" size={21} color={colors.brand} />
             <Text style={styles.aktionText}>Suchen</Text>
           </Druck>
         </View>
 
         <View style={styles.liste}>
-          {zeile('Medien, Links, Doks', String(medien.length), () =>
-            setOffen({
-              art: 'liste',
-              titel: 'Medien, Links, Doks',
-              zeilen: medien.map((m) => ({ text: beschreibung(m), neben: m.time })),
-              leer: 'In diesem Chat liegen noch keine Medien.',
-            })
-          )}
+          {zeile('Medien, Links, Doks', anzahl(medien.length), () => liste_('medien'))}
           {zeile('Speicher verwalten', `${verlauf.length} Nachrichten`, () =>
             setOffen({
               art: 'liste',
@@ -490,14 +482,7 @@ export const ContactProfileScreen = ({
               leer: '',
             })
           )}
-          {zeile('Mit Stern markiert', String(mitStern.length), () =>
-            setOffen({
-              art: 'liste',
-              titel: 'Mit Stern markiert',
-              zeilen: mitStern.map((m) => ({ text: beschreibung(m), neben: m.time })),
-              leer: 'Noch nichts markiert. Halte eine Nachricht im Chat gedrückt, um sie zu markieren.',
-            })
-          )}
+          {zeile('Mit Stern markiert', anzahl(mitStern.length), () => liste_('sterne'))}
         </View>
 
         <View style={styles.liste}>
@@ -546,7 +531,7 @@ export const ContactProfileScreen = ({
                   ? 'Neue Textnachrichten in diesem Chat werden auf deinem Gerät ' +
                     'verschlüsselt und erst auf dem des Gegenübers wieder geöffnet. ' +
                     'All Media kann sie nicht lesen.\n\n' +
-                    'Nicht verschlüsselt sind: Anrufe, Bilder und Dateien, und ' +
+                    'Fotos und Dokumente ebenso. Nicht verschlüsselt sind: Anrufe, Videos, und ' +
                     'Nachrichten von vor dem 07.09.2026. Wer mit wem schreibt, ist ' +
                     'ebenfalls sichtbar — verschlüsselt ist der Inhalt, nicht die ' +
                     'Verbindung.\n\n' +
@@ -736,34 +721,6 @@ export const ContactProfileScreen = ({
         />
       )}
 
-      {offen?.art === 'suche' && (
-        <SheetRahmen visible title="Im Chat suchen" onClose={() => { setSuche(''); setOffen(null); }} hoch>
-          <View style={styles.sucheFeld}>
-            <TextInput
-              style={styles.sucheEingabe}
-              value={suche}
-              onChangeText={setSuche}
-              placeholder="Wonach suchst du?"
-              placeholderTextColor={colors.text3}
-              autoFocus
-            />
-          </View>
-          <ScrollView>
-            {!suche.trim() ? (
-              <Text style={styles.hinweis}>{verlauf.length} Nachrichten in diesem Chat.</Text>
-            ) : treffer.length === 0 ? (
-              <Text style={styles.hinweis}>Nichts gefunden.</Text>
-            ) : (
-              treffer.map((m) => (
-                <View key={m.id} style={styles.zeile}>
-                  <Text style={styles.zeileText}>{m.text}</Text>
-                  <Text style={styles.zeileWert}>{m.time}</Text>
-                </View>
-              ))
-            )}
-          </ScrollView>
-        </SheetRahmen>
-      )}
       {fristOffen && chat && <NachrichtenfristSheet id={chat.id} community={!imMessenger} onClose={() => setFristOffen(false)} />}
       {hintergrundOffen && <ChatHintergrundSheet onClose={() => setHintergrundOffen(false)} />}
     </View>

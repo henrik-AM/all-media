@@ -35,6 +35,19 @@ interface Props {
   style?: ViewStyle;
 }
 
+/** Das Bild, das hier von dieser Person zu sehen sein darf, sonst null. Auch für die Großansicht. */
+export function useProfilbild(id: string, bild?: string | null): string | null {
+  const { users, kontaktBilder } = useDaten();
+  const messenger = useImMessenger();
+  if (bild === null) return null;
+  return Kontaktbild.anzeigeFuer(id, {
+    // E16-6 (Q25): Profilbild je Bereich nach der Einstellung der Person.
+    profil: { avatar: bild === undefined ? users[id]?.avatar : bild, bildMessenger: users[id]?.bildMessenger, bildProfil: users[id]?.bildProfil },
+    kontaktBilder,
+    messenger,
+  }).bild ?? null;
+}
+
 /**
  * Avatar als Verlauf statt als Fläche. Zwei Töne derselben Farbfamilie,
  * diagonal — das ist der Unterschied zwischen „Platzhalter" und „gestaltet".
@@ -60,8 +73,8 @@ export const Avatar = ({ id, name, size = 54, group = false, online = false, eck
    * in der App blau. Für alles, was keine Person ist (eine Community, ein
    * Gruppenname), gibt es keinen Eintrag — dann wird wie bisher gewürfelt.
    */
-  const { users: alleNutzer, kontaktBilder } = useDaten();
-  const imMessenger = useImMessenger();
+  const { users: alleNutzer } = useDaten();
+  const eigenesFoto = useProfilbild(id, bild);
   const ausDatenbank = farbe ?? alleNutzer[id]?.color;
   const pair: [string, string] = group ? ['#7E93C4', '#4A6699'] : avatarPair(id, ausDatenbank);
   const dot = Math.max(11, Math.round(size * 0.32));
@@ -73,16 +86,7 @@ export const Avatar = ({ id, name, size = 54, group = false, online = false, eck
   // sonst das Profilbild — die Regel steht in gemeinsam/kontaktbild.js
   // (anzeigeFuer), dieselbe wie auf der Website. `bild === null` erzwingt
   // weiter die Initialen, auch im Messenger.
-  const profilBild = bild === undefined ? alleNutzer[id]?.avatar : bild;
-  const foto =
-    group || bild === null
-      ? null
-      : Kontaktbild.anzeigeFuer(id, {
-          // E16-6 (Q25): Profilbild je Bereich nach der Einstellung der Person.
-          profil: { avatar: profilBild, bildMessenger: alleNutzer[id]?.bildMessenger, bildProfil: alleNutzer[id]?.bildProfil },
-          kontaktBilder,
-          messenger: imMessenger,
-        }).bild ?? null;
+  const foto = group ? null : eigenesFoto;
 
   return (
     <View style={[{ width: size, height: size }, style]}>

@@ -547,6 +547,7 @@ interface Props {
   onLogout: () => void;
   chats?: Chat[];
   onOpenChat?: (chat: Chat) => void;
+  onOpenNachricht?: (chatId: string, quelle: 'chat' | 'kanal', nachrichtId: string) => void;
   onArchiv?: (chat: Chat) => void;
   /** Oeffnet die Kontoliste zum Umschalten. */
   onSwitchAccount: () => void;
@@ -578,7 +579,7 @@ interface Props {
   onOpenKachel?: (k: { id: string; kind: string }) => void;
 }
 
-export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, onSprungFertig, onProfilBearbeiten, onBack, pruefSicht, pruefListe, onOpenKachel, chats, onOpenChat, onArchiv, onProfileSuchen, profilListeZurueck, onProfilListeErreicht, onNachricht, merk, nurAbschnitt, onNurAbschnitt, liste, onListe, kopf }: Props) => {
+export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, onSprungFertig, onProfilBearbeiten, onBack, pruefSicht, pruefListe, onOpenKachel, chats, onOpenChat, onOpenNachricht, onArchiv, onProfileSuchen, profilListeZurueck, onProfilListeErreicht, onNachricht, merk, nurAbschnitt, onNurAbschnitt, liste, onListe, kopf }: Props) => {
   // Ein Sprung zu einem Abschnitt ist ein neuer Besuch, kein Zurückkommen.
   const [start] = useState<EinstellungenMerkzettel>(() => {
     if (merk && (sprung || profilListeZurueck)) Object.assign(merk, { y: 0, liste: null });
@@ -1611,7 +1612,7 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
       {folgeanfragenOffen && <FolgeanfragenSheet onClose={() => setFolgeanfragenOffen(false)} />}
       {medienBlatt === 'autodownload' && <AutoDownloadSheet onClose={() => setMedienBlatt(null)} />}
       {medienBlatt === 'medienqualitaet' && <MedienqualitaetSheet onClose={() => setMedienBlatt(null)} />}
-      {medienBlatt === 'speicher' && <SpeicherSheet onClose={() => setMedienBlatt(null)} />}
+      {medienBlatt === 'speicher' && <SpeicherSheet onClose={() => setMedienBlatt(null)} onOpenNachricht={onOpenNachricht} />}
       {erklaerung && (
         <EinstellungSheet titel={erklaerung.titel} info={erklaerung.text} onClose={() => setErklaerung(null)} />
       )}

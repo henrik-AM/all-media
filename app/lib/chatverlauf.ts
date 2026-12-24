@@ -109,3 +109,63 @@ export function treffer(nachrichten: Message[], suche: string): Message[] {
 
 /** Wie viele Nachrichten aus der Datenbank stehen da? */
 export const aelteresFenster = (liste: Message[]) => liste.reduce((n, m) => n + (m.zeitpunkt && !m.lokal ? 1 : 0), 0);
+
+/* ------------------------------------------------------------------ */
+/* Medien, Links, Doks                                                  */
+/* ------------------------------------------------------------------ */
+
+export type Reiter = 'medien' | 'links' | 'doks';
+
+const ADRESSE = /(?:https?:\/\/|www\.)[^\s<>"„“”]+|[a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)*\.(?:de|com|net|org|app|io|eu|tv|info|at|ch)(?![a-z0-9-])(?:\/[^\s<>"„“”]*)?/gi;
+
+/** Die Webadressen in einem Text, ohne Satzzeichen am Ende und ohne E-Mail-Adressen. */
+export function linksAus(text: string | null | undefined): string[] {
+  const t = String(text ?? '');
+  const gefunden: string[] = [];
+  for (const m of t.matchAll(ADRESSE)) {
+    if (/[@\w.-]/.test(t[m.index! - 1] ?? '')) continue;
+    if (t[m.index! + m[0].length] === '@') continue;
+    let a = m[0].replace(/[.,;:!?'’*]+$/, '');
+    if (a.endsWith(')') && !a.includes('(')) a = a.slice(0, -1);
+    if (!gefunden.includes(a)) gefunden.push(a);
+  }
+  return gefunden;
+}
+
+/** In welchen Reiter gehört die Nachricht? Sticker und Anrufe in keinen. Text mit Bild kann in zweien stehen. */
+export function reiterVon(m: Message): Reiter[] {
+  if (m.zurueckgenommen || m.hinweis || m.anruf || m.pttSitzung || m.kuvertFehlt) return [];
+  if (m.media === 'file') return ['doks'];
+  const r: Reiter[] = [];
+  if ((m.media && m.media !== 'sticker') || m.geteilt) r.push('medien');
+  // Orte und Kontakte standen schon immer in dieser Liste; sie verweisen auf etwas, wie ein Link.
+  if (m.standort || m.kontakt || (!m.geteilt && linksAus(m.text).length)) r.push('links');
+  return r;
+}
+
+/** Eine Zeile, die sagt, was in der Nachricht steht. */
+export function kurztext(m: Message): string {
+  if (m.geteilt) return m.geteilt.weg ? 'Beitrag nicht mehr verfügbar' : [m.geteilt.autor, m.geteilt.titel || m.geteilt.beschreibung].filter(Boolean).join(': ') || 'Beitrag';
+  if (m.zurueckgenommen) return 'Nachricht zurückgenommen';
+  if (m.standort) return m.standort.name;
+  if (m.kontakt) return m.kontakt.name;
+  if (m.media === 'file') return m.datei?.name ?? m.text ?? 'Datei';
+  return m.text || (m.media === 'video' ? 'Video' : m.media === 'gif' ? 'GIF' : m.media === 'audio' ? 'Sprachnachricht' : m.media ? 'Foto' : 'Nachricht');
+}
+
+export const monatVon = (m: Message) =>
+  m.zeitpunkt ? new Date(m.zeitpunkt).toLocaleDateString('de-DE', { month: 'long', year: 'numeric' }) : 'Heute';
+
+/** Trifft die Suche eines Reiters? Jedes Wort muss in Name, Text, Absender oder Datum vorkommen. */
+export function reiterTrifft(m: Message, absender: string, suche: string): boolean {
+  const worte = suchform(suche).split(' ').filter(Boolean);
+  if (!worte.length) return true;
+  const d = m.zeitpunkt ? new Date(m.zeitpunkt) : new Date();
+  const zwei = (n: number) => String(n).padStart(2, '0');
+  const heu = suchform([
+    suchtextVon(m), kurztext(m), absender, d.toLocaleDateString('de-DE', { month: 'long', year: 'numeric' }),
+    `${zwei(d.getDate())}.${zwei(d.getMonth() + 1)}.${d.getFullYear()}`,
+    m.media === 'video' || m.geteilt?.kind === 'clip' || m.geteilt?.kind === 'reel' ? 'Video' : m.media === 'image' ? 'Foto' : '',
+  ].join(' '));
+  return worte.every((w) => heu.includes(w));
+}
