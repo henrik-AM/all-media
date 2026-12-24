@@ -297,7 +297,7 @@ const GRUPPEN = {
       await s.route(/rest\/v1\/messages\?.*limit=500/, (r) => (aus++ ? r.continue() : r.abort()));
       await id(s, 'liste-nachricht').click(); pruefe('Erster Abruf ausgefallen: Sprung kommt nach', !!(await warteAuf(() => imBild(s, ziel.id), 20000)) && aus > 0, `${aus} Abrufe`); await s.unrouteAll();
 
-      await infoAuf(s, o.name); await zeile(s, 'Chat leeren').click();
+      await infoAuf(s, o.name); await zeile(s, 'Chat leeren').click(); await id(s, 'chat-leeren-ja').click();
       await warteAuf(async () => (await sql(`select geleert_bis from chat_members where chat_id='${o.VIELE}' and user_id='${ICH}'`))[0].geleert_bis, 8000);
       const sp = await fetch(`${BASIS}/api/speicher`, { method: 'POST', headers: { Origin: new URL(BASIS).origin, 'Content-Type': 'application/json', Authorization: `Bearer ${token}` } }).then((r) => r.json()).catch((e) => ({ fehler: e.message }));
       pruefe('Speicher verwalten listet nichts aus dem geleerten Chat', sp.ok === true && !sp.dateien?.some((d) => d.chatId === o.VIELE) && !sp.chats?.some((c) => c.chatId === o.VIELE), JSON.stringify(sp).slice(0, 160));
