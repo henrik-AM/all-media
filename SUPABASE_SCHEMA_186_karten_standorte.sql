@@ -164,7 +164,9 @@ begin
   insert into intern.karten_standorte as s (user_id, genau, bis)
   values (ich, p_genau, now() + make_interval(mins => p_minuten))
   on conflict (user_id) do update
-    set id = gen_random_uuid(), genau = excluded.genau, beginn = now(), bis = excluded.bis,
+    set id = gen_random_uuid(), genau = excluded.genau, bis = excluded.bis,
+        -- Unter 18 verlängert eine Änderung die 24 Stunden nicht.
+        beginn = case when intern.standort_unter_18(ich) then s.beginn else now() end,
         lat = null, lng = null, geaendert = null
     -- Zwei gleichzeitige Starts aus „aus“ fanden oben beide keine Zeile.
     where s.id is not distinct from p_vorher;

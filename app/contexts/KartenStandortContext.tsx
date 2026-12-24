@@ -161,7 +161,8 @@ export const KartenStandortProvider = ({ children }: { children: React.ReactNode
       if (nr !== lauf.current) return null;
       const s = await K.freigabeStarten(supabase, konto, id, wieGenau, minuten);
       if (s.id) await K.geraetMerken(konto, s.id);
-      if (nr === lauf.current) uebernehmen(s);
+      // Weiterzählen: ein vorher begonnener Abruf darf das Ergebnis nicht überschreiben.
+      if (nr === lauf.current) { lauf.current++; uebernehmen(s); }
       return null;
     } catch (e) {
       const code = (e as { code?: string })?.code;
@@ -185,7 +186,7 @@ export const KartenStandortProvider = ({ children }: { children: React.ReactNode
       }
       if (!weg) throw new Error('nicht beendet');
       void K.geraetVergessen(konto).catch(() => undefined);
-      if (nr === lauf.current) uebernehmen({ aktiv: false, unter_18: !!stand?.unter_18 });
+      if (nr === lauf.current) { lauf.current++; uebernehmen({ aktiv: false, unter_18: !!stand?.unter_18 }); }
       return true;
     } catch {
       void neuLaden();

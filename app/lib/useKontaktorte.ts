@@ -43,9 +43,10 @@ export function useKontaktorte(konto: string) {
     return () => { nummer.current++; clearInterval(takt); abo.remove(); };
   }, [laden]);
 
-  // Endet eine Freigabe gleich, verschwindet die Nadel pünktlich, auch ohne Netz.
+  // Endet eine Freigabe gleich oder fehlt die Bestätigung, verschwindet die Nadel pünktlich, auch ohne Netz.
   useEffect(() => {
-    const enden = (geladen?.orte ?? []).flatMap((o) => (o.rest_sekunden == null ? [] : [geladen!.um + o.rest_sekunden * 1000]))
+    if (!geladen) return;
+    const enden = [geladen.um + UNBESTAETIGT_MS, ...geladen.orte.flatMap((o) => (o.rest_sekunden == null ? [] : [geladen.um + o.rest_sekunden * 1000]))]
       .filter((um) => um > Date.now());
     if (!enden.length) return;
     const uhr = setTimeout(() => setJetzt(Date.now()), Math.min(...enden) - Date.now() + 50);

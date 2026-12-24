@@ -177,6 +177,9 @@ ${siehtNicht('nachträglich unter 18, 24 Stunden vorbei')}
 ${als(a)} ${lehntAb('Unter 18 nicht unbefristet', `perform public.karte_standort_start('${a}', null, false, null)`, '42501')}
 ${start(false, 1440)} ${pruefe('Unter 18 mit 24 Stunden', `(public.karte_standort_stand('${a}') ->> 'unter_18')::boolean and ${schreibe(50.1, 8.7)} = 'geschrieben'`)}
 ${sieht('unter 18, Kontakt')}
+${alter('beginn', "now() - interval '23 hours'")} ${start(true, 1440)}
+${pruefe('Unter 18 verlängert eine Änderung nicht', `(public.karte_standort_stand('${a}') ->> 'rest_sekunden')::int <= 3600 and ${schreibe(50.1, 8.7)} = 'geschrieben'`)}
+${alter('beginn', 'now()')} ${start(false, 1440)} ${pruefe('Wieder ungefähr', `${schreibe(50.1, 8.7)} = 'geschrieben'`)}
 ${chef} update public.konto_alter set eltern_id = '${b}', geburtsdatum = current_date - interval '14 years' where user_id = '${a}';
 ${siehtNicht('Elternteil, obwohl Kontakt')}
 ${pruefe('Elternteil sieht die Einstellung', `(select (k -> 'standort' ->> 'aktiv')::boolean and not (k -> 'standort' ->> 'genau')::boolean and k -> 'standort' ->> 'stufe' = 'alle' and k -> 'standort' ->> 'bis' is not null from jsonb_array_elements(public.meine_kinder()) k where k ->> 'id' = '${a}')`)}
