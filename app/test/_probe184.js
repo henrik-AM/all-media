@@ -56,9 +56,9 @@ function sql() {
     deny('Zuschauer kann den Stand nicht selbst eintragen', spende(LIVE, D, 99999).replace(/;$/, '')));
   s += admin(`insert into public.blocks(user_id,blocked_user_id,bereich) values('${A}','${D}','videos');`);
   s += als(D, check('Vom Host blockiert: keine Summe', summe(LIVE, 'null')));
-  s += admin(`delete from public.blocks where user_id='${A}' and blocked_user_id='${D}';update public.konto_alter set status='wartet' where user_id='${D}';`);
+  s += admin(`delete from public.blocks where user_id='${A}' and blocked_user_id='${D}';update public.konto_alter set status='wartet',geburtsdatum=(current_date - interval '10 years')::date where user_id='${D}';`);
   s += als(D, check('Nicht freigegebenes Konto: keine Summe', summe(LIVE, 'null')));
-  s += admin(`update public.konto_alter set status='frei' where user_id='${D}';update public.posts set moderiert_am=now() where id='${LIVE}';`);
+  s += admin(`update public.konto_alter set status='frei',geburtsdatum='1990-01-01' where user_id='${D}';update public.posts set moderiert_am=now() where id='${LIVE}';`);
   s += als(D, check('Ausgeblendeter Livestream: keine Summe', summe(LIVE, 'null')));
   s += `reset role;set local role anon;do $probe$ begin ${deny('Anonym nicht aufrufbar', `perform public.stream_spendenstand('${LIVE}')`)} end $probe$;`;
 
