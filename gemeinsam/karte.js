@@ -266,9 +266,23 @@
       map._stop();
     }
 
+    /**
+     * Leaflet schwenkt nach jeder Bewegung von sich aus in die Grenzen zurück —
+     * mit Übergang, der den eigenen Ausgleich wieder überschreibt. Hier ruht das.
+     */
+    function ohneRueckschwenk(tun) {
+      var vorher = map._enforcingBounds;
+      map._enforcingBounds = true;
+      try { tun(); } finally { map._enforcingBounds = vorher; }
+    }
+
     function rahmen() {
       var g = map.getSize();
       if (tot || !g.x || !g.y) return;
+      ohneRueckschwenk(function () { einpassen(g); });
+    }
+
+    function einpassen(g) {
       // Ohne Übergang: setMinZoom() zoomt mit Bewegung, und so lange wäre der Rand offen.
       map.options.minZoom = mindestZoom(g.x, g.y);
       anhalten();
@@ -548,7 +562,7 @@
       /** Straßenebene (Henrik, 07.09.2026). */
       zoomAuf: function (lat, lng) { map.setView([lat, naechsteKopie(lng)], Math.min(16, map.getMaxZoom()), { animate: true }); },
       startAnsicht: function () { map.setView([start.lat, naechsteKopie(start.lng)], start.zoom, { animate: true }); },
-      groesse: function () { map.invalidateSize({ animate: false }); },
+      groesse: function () { if (!tot) ohneRueckschwenk(function () { map.invalidateSize({ animate: false }); }); },
       entfernen: function () {
         if (tot) return;
         rest = 0;

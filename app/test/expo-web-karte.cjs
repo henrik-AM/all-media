@@ -384,7 +384,7 @@ const GRUPPEN = {
       };
       const rand = (m) => { const o = m.project([85.0511287798, 0]).y - m.getPixelBounds().min.y, u = m.getPixelBounds().max.y - m.project([-85.0511287798, 0]).y; return Math.max(o, u); };
       { // Nachgleiten zum Weltrand, das Fenster wächst
-        const [k, g] = neu(200, 2); g.map.panBy([0, -160], { animate: true, duration: 0.8 }); await warte(50);
+        const [k, g] = neu(200, 2); g.map.panBy([0, 500], { animate: true, duration: 0.8 }); await warte(50);
         k.style.height = '400px'; g.groesse(); r.gleiten = rand(g.map); for (let i = 0; i < 12; i++) { await warte(50); r.gleiten = Math.max(r.gleiten, rand(g.map)); } g.entfernen(); k.remove();
       }
       { // Gelände (bis 17) mitten im Zoom von 18 auf 19
