@@ -657,7 +657,8 @@ returns table (id uuid, art text, kategorie text, massnahme text, begruendung te
 language sql stable security definer set search_path = public as $$
   select r.id, r.target_type, r.kategorie, r.massnahme,
          case when r.massnahme = 'alter_pruefen' and exists (
-                select 1 from public.alter_pruefungen a where a.meldung_id = r.id and a.ergebnis = 'bestaetigt')
+                select 1 from public.alter_pruefungen a
+                 where a.user_id = auth.uid() and a.ergebnis = 'bestaetigt' and a.erledigt_am >= r.entschieden_am)
               then 'Erledigt, dein Alter ist bestätigt. Damals: ' else '' end || r.begruendung,
          r.grundlage, r.sperre_bis, r.entschieden_am, r.entschieden_am + interval '6 months',
          (select b.status from public.beschwerden b where b.meldung_id = r.id and b.von = auth.uid())

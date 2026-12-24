@@ -178,7 +178,9 @@ const GRUPPEN = {
     await s.reload(); pruefe('Kaltstart ohne Netz: bleibt gesperrt', !!(await warteAuf(() => sichtbar(id(s, 'alterspruefung')), 30000)) && !(await sichtbar(id(s, 'bereich-messenger'))));
     pruefe('Gemerkt wird nur der Sperrstand', await s.evaluate(() => { const w = Object.entries(localStorage).filter(([k]) => k.includes('kontostand')); return w.length === 1 && !/geburtsdatum|pruefung|eltern/.test(w[0][1]); }));
     await sql(`update public.konto_alter set status='frei' where user_id='${a.id}' returning user_id`); await ctx.unroute('**/rpc/mein_kontostand');
-    pruefe('Mit Netz und Freigabe wieder offen, Merker weg', !!(await warteAuf(() => sichtbar(id(s, 'bereich-messenger')), 40000)) && await s.evaluate(() => !Object.keys(localStorage).some((k) => k.includes('kontostand'))));
+    // Codex 3.2: Antworten, die länger dauern als der 15-s-Takt, kommen trotzdem an.
+    await ctx.route('**/rpc/mein_kontostand', async (r) => { await new Promise((ok) => setTimeout(ok, 17000)); await r.continue().catch(() => {}); });
+    pruefe('Freigabe kommt auch bei 17 s langer Antwort an, Merker weg', !!(await warteAuf(() => sichtbar(id(s, 'bereich-messenger')), 60000)) && await s.evaluate(() => !Object.keys(localStorage).some((k) => k.includes('kontostand'))));
     return ctx;
   }),
 };

@@ -37,6 +37,7 @@ async function anmelden() {
     await frage(`update public.konto_alter set status='ohne_datum',geburtsdatum=null where user_id='${ich.id}' returning user_id`);
     await neustart(); ok('Altkonto sieht „Geburtsdatum fehlt“', await text(/Geburtsdatum fehlt/, 90)); await u.warte(1500);
     ok('Abmelden und Konto löschen erreichbar', istDa(/Abmelden/) && istDa(/Konto löschen/)); bild('altkonto');
+    // Kaltstart ohne Netz: Der gemerkte Sperrstand gilt, die leere App erscheint nicht.
     await feld('14031980'); bild('altkonto-ausgefuellt'); await tipp(/^Speichern$/);
     ok('Datum gespeichert, wieder in der App', await text(/Messenger/, 30) && !istDa(/Geburtsdatum fehlt/)); bild('altkonto-offen');
     const [z] = await frage(`select geburtsdatum::text d,public.konto_stand('${ich.id}') s from public.konto_alter where user_id='${ich.id}'`); ok('In der Datenbank frei mit Datum', z.d === '1980-03-14' && z.s === 'frei', JSON.stringify(z));

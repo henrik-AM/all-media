@@ -55,31 +55,56 @@ export const KontoFreigabe = ({ children }: { children: React.ReactNode }) => {
   const { neuLaden } = useDaten();
   const [stand, setStand] = useState<Kontostand | null>(null);
   const warFrei = useRef(true);
-  const laufNr = useRef(0);
+  const aktiv = useRef(user?.id);
+  aktiv.current = user?.id;
+  const laeuft = useRef<{ id: string; nochmal: boolean; fertig: Promise<void> } | null>(null);
 
+  // Je Konto läuft höchstens eine Abfrage; wer währenddessen fragt, bekommt danach eine frische.
+  // Späte Aufrufe und Antworten eines anderen Kontos zählen nicht (Codex 2.2, 3.1, 3.2).
   const pruefen = useCallback(async () => {
     if (!supabase || !user) return;
-    const lauf = ++laufNr.current;
-    const neu = await kontostandLaden(supabase);
-    // Nur die jüngste Abfrage zählt, und nur wenn noch dieses Konto angemeldet ist (Codex 2.2).
-    // Ohne Antwort nicht nach der Sitzung fragen: Offline wartet das auf eine Erneuerung.
-    const sitzung = neu ? (await supabase.auth.getSession()).data.session : null;
-    if (lauf !== laufNr.current || (sitzung && sitzung.user.id !== user.id)) return;
-    // Ein Netzfehler sperrt niemanden aus; die Datenbank tut es ohnehin.
-    // Der letzte bekannte Stand bleibt stehen, sonst öffnete ein Funkloch die leere App.
-    // Nach einem Kaltstart ohne Netz gilt der zuletzt gemerkte Sperrstand dieses Kontos.
-    const merk = `all-media.kontostand.${user.id}`;
-    if (neu) {
-      setStand(neu);
-      // Nur der Sperrstand; kein Datum, keine Begründung, kein Elternname aufs Gerät.
-      const rest = { stand: neu.stand, land: neu.land, mindestalter: neu.mindestalter };
-      const sperrt = neu.stand !== 'frei' && neu.stand !== 'abgemeldet';
-      await (sperrt ? sitzungsspeicher.setItem(merk, JSON.stringify(rest)) : sitzungsspeicher.removeItem(merk)).catch(() => {});
-      return;
+    const ich = user.id;
+    const gilt = () => aktiv.current === ich;
+    if (!gilt()) return;
+    if (laeuft.current?.id === ich) {
+      laeuft.current.nochmal = true;
+      return laeuft.current.fertig;
     }
-    let gemerkt: Kontostand | null = null;
-    try { gemerkt = JSON.parse((await sitzungsspeicher.getItem(merk)) || 'null'); } catch { /* unlesbar: wie nicht gemerkt */ }
-    if (lauf === laufNr.current) setStand((alt) => alt ?? gemerkt ?? { stand: 'frei' });
+    const merk = `all-media.kontostand.${ich}`;
+    const einmal = async () => {
+      // Der gemerkte Sperrstand gilt sofort: Ohne Netz dauert die Antwort lange, auch nach einem Kaltstart.
+      let gemerkt: Kontostand | null = null;
+      try { gemerkt = JSON.parse((await sitzungsspeicher.getItem(merk)) || 'null'); } catch { /* unlesbar: wie nicht gemerkt */ }
+      if (gemerkt && gilt()) setStand((alt) => alt ?? gemerkt);
+      const neu = await kontostandLaden(supabase);
+      // Ohne Antwort nicht nach der Sitzung fragen: Offline wartet das auf eine Erneuerung.
+      const sitzung = neu ? (await supabase.auth.getSession()).data.session : null;
+      if (!gilt() || (sitzung && sitzung.user.id !== ich)) return;
+      if (neu) {
+        setStand(neu);
+        // Nur der Sperrstand; kein Datum, keine Begründung, kein Elternname aufs Gerät.
+        const rest = { stand: neu.stand, land: neu.land, mindestalter: neu.mindestalter };
+        const sperrt = neu.stand !== 'frei' && neu.stand !== 'abgemeldet';
+        await (sperrt ? sitzungsspeicher.setItem(merk, JSON.stringify(rest)) : sitzungsspeicher.removeItem(merk)).catch(() => {});
+        return;
+      }
+      // Ein Netzfehler sperrt niemanden aus; die Datenbank tut es ohnehin.
+      // Der letzte bekannte Stand bleibt stehen, sonst öffnete ein Funkloch die leere App.
+      if (gilt()) setStand((alt) => alt ?? { stand: 'frei' });
+    };
+    const lauf = { id: ich, nochmal: false, fertig: Promise.resolve() };
+    laeuft.current = lauf;
+    lauf.fertig = (async () => {
+      try {
+        do {
+          lauf.nochmal = false;
+          await einmal();
+        } while (lauf.nochmal && gilt());
+      } finally {
+        if (laeuft.current === lauf) laeuft.current = null;
+      }
+    })();
+    return lauf.fertig;
   }, [supabase, user?.id]);
 
   useEffect(() => {
