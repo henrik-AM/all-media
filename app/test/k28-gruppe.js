@@ -175,9 +175,7 @@ function teilA() {
   pruefe('7.11 Website: Storyleiste zeigt Kontaktbild (nur Messenger-Leiste)', /Kontaktbild\.anzeigeFuer/.test(item) && /messenger: wo === 'messenger'/.test(item) && /storyItem\(g, wo\)/.test(web));
   const story = funktion(web, 'openStory');
   pruefe('7.11 Website: Story-Betrachter-Kopf mit Kontaktbild', /avatarForUser\(u\.id, 36, wo === 'messenger'\)/.test(story));
-  const karte = funktion(web, 'renderFriendMap');
-  pruefe('7.11 Website: Freundeskarte-Liste mit Kontaktbild', /avatarForUser\(f\.id, 44, true\)/.test(karte));
-  pruefe('7.11 Website: Standort-Auswahl mit Kontaktbild', /avatarForUser\(f\.id, 44, true\)/.test(funktion(web, 'renderAusgewaehlteKontakte')));
+// Friend-Map: Die alte Website zeigt seit Kasten 12 (24.12.2026) keine Personen mehr; Kontaktbild auf der Karte: FriendMapScreen.
   const anruf = funktion(web, 'openCall');
   pruefe('7.11 Website: Anrufbildschirm mit Kontaktbild', /anrufBild/.test(anruf) && /avatarForUser\(id, 52, state\.area === 'messenger'\)/.test(anruf));
   pruefe('7.11 Website: Teilen-Blatt mit Kontaktbild', /avatarForUser\(uid, 52, state\.area === 'messenger'\)/.test(funktion(web, 'openTeilen')));
