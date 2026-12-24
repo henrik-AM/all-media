@@ -23,6 +23,7 @@ const infoAuf = async (s, cid) => { await chatAuf(s, cid); await id(s, 'chat-kop
 const zeile = (s, name) => id(s, 'info-liste').getByText(name, { exact: true }).last();
 const bild = async (s, n) => { await s.waitForTimeout(700); await A.bilder(n); };
 const lang = async (s, ziel) => { await s.waitForTimeout(700); const b = await ziel.boundingBox(); await s.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await s.mouse.down(); await s.waitForTimeout(800); await s.mouse.up(); };
+const sicherungAuf = async (s) => { await s.goto(`${BASIS}/?bereich=settings`); await A.angemeldet(s); await id(s, 'einstellung-messenger-Chat-Verlauf sichern').click(); await text(s, 'Sicherung erstellen').click(); };
 const mitglied = async (cid, wer = ICH) => (await sql(`select * from chat_members where chat_id='${cid}' and user_id='${wer}'`))[0];
 const schreibe = async (cid, inhalt, wer = DU, mehr = {}) => (await sql(`insert into messages(chat_id,sender_id,text,media_type,media_url,file_name,file_size,created_at)
   values('${cid}','${wer}','${inhalt}',${mehr.art ? `'${mehr.art}'` : 'null'},${mehr.url ? `'${mehr.url}'` : 'null'},${mehr.name ? `'${mehr.name}'` : 'null'},${mehr.bytes ?? 'null'},${mehr.wann ? `'${mehr.wann}'` : 'now()'}) returning id`))[0].id;
@@ -62,7 +63,7 @@ const codeSetzen = () => sql(`insert into entsperrcodes(user_id,code_hash) value
 const entsperren = async (s, code = CODE) => { await id(s, 'chat-entsperren-code').fill(code); await id(s, 'chat-entsperren-pruefen').click(); };
 
 const GRUPPEN = {
-  stumm: mit(async ({ ZWEI, VIELE, COMM, comm, s }, g) => {
+  stumm: mit(async ({ ZWEI, VIELE, name, COMM, comm, s }, g) => {
     for (const [wo, cid] of [['Einzelchat', ZWEI], ['Gruppe', VIELE]]) {
       await infoAuf(s, cid); await zeile(s, 'Benachrichtigungen').click();
       for (const w of ['8 Stunden', '1 Woche', 'Immer', 'Aus']) if (!(await da(text(s, w)))) pruefe(`4.1 ${wo}: Wahl „${w}“`, false);
@@ -85,6 +86,12 @@ const GRUPPEN = {
     pruefe('4.1 „Immer“ ohne Ende gespeichert', !!(await bis(async () => { const m = await mitglied(ZWEI); return m.is_muted && !m.stumm_bis; })) && !!(await bis(async () => /Stumm · Immer/.test(await id(s, 'info-liste').innerText()))));
     await zeile(s, 'Benachrichtigungen').click(); await id(s, 'chatwahl-aus').click();
     pruefe('4.1 „Aus“ hebt es auf', !!(await bis(async () => !(await mitglied(ZWEI)).is_muted)));
+    // Die Stummliste in den Einstellungen zeigt und schaltet dasselbe.
+    await infoAuf(s, VIELE); await zeile(s, 'Benachrichtigungen').click(); await id(s, 'chatwahl-1w').click(); await bis(async () => (await mitglied(VIELE)).stumm_bis);
+    await s.goto(`${BASIS}/?bereich=settings`); await A.angemeldet(s); await id(s, 'einstellung-messenger-Mitteilungen stummschalten').click();
+    const ent = s.getByLabel(`${name} entstummen`).filter({ visible: true }).last();
+    pruefe('Stummliste führt die in der Chatinfo stumme Gruppe', !!(await bis(() => da(ent)))); await ent.click();
+    pruefe('… und hebt es für die Chatinfo auf', !!(await bis(async () => { const m = await mitglied(VIELE); return !m.is_muted && !m.stumm_bis; })) && !!(await bis(async () => !(await da(ent)))));
     // Community samt Unterthemen: dieselben vier Wahlen.
     await sql(`insert into communities(id,name,topic,visibility,created_by) values('${COMM}','${comm}','x','private','${DU}') returning id`);
     await sql(`insert into community_members(community_id,user_id) values('${COMM}','${ICH}') on conflict do nothing returning user_id`);
@@ -130,6 +137,8 @@ const GRUPPEN = {
     await s.goBack(); await s.waitForTimeout(500); await s.goBack(); await s.waitForTimeout(500); await s.goBack(); await reihe(s, VIELE).waitFor(); await s.waitForTimeout(500); await s.goForward();
     pruefe('4.8 Nach Verlassen wieder zu, auch mit „Vor“', !!(await bis(() => da(id(s, 'chatsperre-tor')))) && !(await da(text(s, 'Geheimwort Pinguin'))));
     // Sicherung verlangt dieselbe Prüfung.
+    await sicherungAuf(s); await s.getByRole('dialog').last().getByText(name, { exact: true }).last().click();
+    pruefe('4.8 Chat sichern fragt nach dem Code', !!(await bis(() => da(id(s, 'chat-entsperren-code')))) && !(await da(text(s, 'Wiederherstellungsschlüssel'))));
     // Ausschalten verlangt ebenfalls den Code.
     await infoAufGesperrt(s, VIELE); await s.getByRole('switch', { name: 'Chat sperren' }).last().click(); await id(s, 'chat-entsperren-code').waitFor();
     pruefe('4.7 Ausschalten fragt', (await mitglied(VIELE)).is_locked === true);
@@ -147,8 +156,10 @@ const GRUPPEN = {
     pruefe('… das richtige schon', !!(await bis(() => da(id(s, 'chat-eingabe')), 15000)));
   }),
 
-  datenschutz: mit(async ({ VIELE, DRITT, dritt, partnerAuf, s }, g) => {
+  datenschutz: mit(async ({ VIELE, DRITT, dritt, name: gname, partnerAuf, s }, g) => {
     const url = await leg('d.jpg', 'image/png', A.BILD, ICH); const { pfad } = await Testpaar.eigenesMedium(SUPABASE, ICH, 'messages', 'k4-d.jpg'); const foto = await schreibe(VIELE, 'Foto', ICH, { art: 'image', url });
+    // Sicherung vorbereiten, solange der Datenschutz noch aus ist.
+    const q = await partnerAuf(); await sicherungAuf(q); await q.getByRole('dialog').last().getByText(gname, { exact: true }).last().click(); await text(q, 'Verschlüsselte Datei speichern').waitFor();
     const p = await partnerAuf(); await infoAuf(p, VIELE);
     await infoAuf(s, VIELE); await zeile(s, 'Erweiterter Chat-Datenschutz').click();
     const erklaert = await s.getByRole('dialog').last().innerText();
@@ -160,6 +171,10 @@ const GRUPPEN = {
     pruefe('4.10 Hinweis bei mir', !!(await bis(() => da(text(s, 'Du hast den erweiterten Chat-Datenschutz eingeschaltet')))));
     pruefe('4.10 Hinweis beim Zweitkonto', !!(await bis(() => da(text(p, 'hat den erweiterten Chat-Datenschutz eingeschaltet', false)))));
     await bild(p, `m23-4-hinweis-${g}`);
+    let geladen = 0; q.on('download', () => geladen++); await text(q, 'Verschlüsselte Datei speichern').click();
+    pruefe('4.11 Vorbereitete Sicherung lässt sich nicht mehr speichern', !!(await bis(() => da(text(q, 'lässt sich nicht exportieren', false)))) && !geladen);
+    await q.getByRole('dialog').last().getByText(gname, { exact: true }).last().click().catch(() => {}); await q.waitForTimeout(1500);
+    pruefe('4.11 Neue Sicherung auch nicht', !(await da(text(q, 'Verschlüsselte Datei speichern'))));
     // Weiterleiten beim Zweitkonto: Oberfläche und Datenbank.
     const n = () => sql(`select count(*)::int n from messages where chat_id='${DRITT}'`).then((r) => r[0].n); const vorher = await n();
     await lang(p, id(p, 'nachricht-' + foto).locator('img').last());

@@ -77,7 +77,12 @@ export const ChatSpeicherScreen = ({ chat, merk, onBack, onZurNachricht, onEntfe
       if (nr === lauf.current) setFehler(true);
     }
   }, [supabase, ichId, chat.id, vorjahr]);
-  useEffect(() => { void laden(); return () => { lauf.current += 1; }; }, [laden]);
+  useEffect(() => {
+    void laden();
+    // Selbstlöschende Dateien verschwinden auch, während die Ansicht offen ist.
+    const uhr = setInterval(() => void laden(), 30_000);
+    return () => { clearInterval(uhr); lauf.current += 1; };
+  }, [laden]);
 
   // Vorschau und Dateiname der jüngsten Dateien; ältere zeigen ein Symbol.
   useEffect(() => {

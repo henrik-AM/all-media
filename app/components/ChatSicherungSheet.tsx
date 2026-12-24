@@ -43,6 +43,8 @@ export function ChatSicherungSheet({ chats, onClose }: { chats: Chat[]; onClose:
   const [meldung, setMeldung] = useState('');
   const [laeuft, setLaeuft] = useState(false);
   const aktiv = useRef(false);
+  /** Aus diesem Chat stammt die vorbereitete Sicherung. */
+  const paketChat = useRef<string | null>(null);
   /** Gesperrter Chat, der vor dem Sichern entsperrt werden muss. */
   const [tor, setTor] = useState<Chat | null>(null);
 
@@ -62,14 +64,21 @@ export function ChatSicherungSheet({ chats, onClose }: { chats: Chat[]; onClose:
     }
   };
 
+  // Frisch gefragt: Das Gegenüber kann den Datenschutz eben eingeschaltet haben.
+  const exportErlaubt = async (chatId: string) => {
+    const { data, error } = await supabase!.from('chats').select('datenschutz').eq('id', chatId).single();
+    if (error) throw new Error('Das hat gerade nicht geklappt. Versuch es noch einmal.');
+    if (!data.datenschutz) return;
+    setPaket(null);
+    throw new Error(ChatRegeln.DATENSCHUTZ_EXPORT);
+  };
+
   const vorbereiten = (chat: Chat) => lade(async () => {
     if (!supabase || !ichId || kontoRef.current !== ichId) throw new Error('Melde dich zum Sichern an.');
-    // Frisch gefragt: Das Gegenüber kann den Datenschutz eben eingeschaltet haben.
-    const { data, error } = await supabase.from('chats').select('datenschutz').eq('id', chat.id).single();
-    if (error) throw new Error('Das hat gerade nicht geklappt. Versuch es noch einmal.');
-    if (data.datenschutz) throw new Error(ChatRegeln.DATENSCHUTZ_EXPORT);
+    await exportErlaubt(chat.id);
     const nachrichten = await ladeNachrichten(supabase, chat.id, ichId, true);
     if (kontoRef.current !== ichId) return;
+    paketChat.current = chat.id;
     setPaket(erstellen(ichId, chat.name, nachrichten
       .filter((n) => n.text?.trim() && !n.kuvertFehlt && !n.nichtPruefbar)
       .map((n) => ({
@@ -80,6 +89,7 @@ export function ChatSicherungSheet({ chats, onClose }: { chats: Chat[]; onClose:
   });
 
   const dateiTeilen = () => lade(async () => {
+    if (paket && paketChat.current) await exportErlaubt(paketChat.current);
     // Browser: kein Dateisystem, kein Datei-Teilen über expo-sharing (Paket B Teil 2).
     if (Platform.OS === 'web') {
       if (!paket || kontoRef.current !== ichId) return;

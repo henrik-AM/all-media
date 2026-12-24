@@ -54,17 +54,23 @@ export async function fotosSchalten(chatId: string, an: boolean): Promise<void> 
   await speichern(k, neu);
 }
 
-async function sichern(client: SupabaseClient, m: Message) {
+async function sichern(client: SupabaseClient, m: Message, erlaubt: () => Promise<boolean>) {
   const { File, Paths } = require('expo-file-system') as typeof import('expo-file-system');
   const adresse = await frischeAdresse(client, m.mediaUrl!);
   if (Krypto.istVerschlosseneDatei(m.mediaUrl)) {
     if (!m.mediaSitzung) throw new Error('Schlüssel fehlt noch');
-    await bibliothek().Asset.create(await chatfotoOeffnen(m.id, adresse, m.mediaSitzung));
-    return;
+    const offen = await chatfotoOeffnen(m.id, adresse, m.mediaSitzung);
+    if (!(await erlaubt())) return false;
+    await bibliothek().Asset.create(offen);
+    return true;
   }
   const endung = /\.(jpe?g|png|webp|heic|gif)(?:\?|$)/i.exec(m.mediaUrl!)?.[1] ?? 'jpg';
   const datei = await File.downloadFileAsync(adresse, new File(Paths.cache, `foto-${m.id}.${endung}`), { idempotent: true });
-  try { await bibliothek().Asset.create(datei.uri); } finally { try { datei.delete(); } catch { /* Der Zwischenspeicher räumt sich selbst. */ } }
+  try {
+    if (!(await erlaubt())) return false;
+    await bibliothek().Asset.create(datei.uri);
+    return true;
+  } finally { try { datei.delete(); } catch { /* Der Zwischenspeicher räumt sich selbst. */ } }
 }
 
 /**
@@ -97,6 +103,12 @@ export function useFotosSichern(client: SupabaseClient | null, ichId: string | n
 
   useEffect(() => {
     if (Platform.OS === 'web' || !client || !ichId) return;
+    // Direkt vor dem Schreiben gefragt: Datenschutz oder Sperre können seit dem Einreihen dazugekommen sein.
+    const darfNoch = async (id: string) => {
+      const { data, error } = await client.from('chat_members').select('is_locked, chats!inner(datenschutz)').eq('chat_id', id).eq('user_id', ichId).single();
+      if (error) throw error;
+      return konto === ichId && Boolean(staende[id]) && !data.is_locked && !(data.chats as any).datenschutz;
+    };
     const laufen = () => {
       if (AppState.currentState !== 'active') return;
       for (const chat of chats) {
@@ -112,7 +124,7 @@ export function useFotosSichern(client: SupabaseClient | null, ichId: string | n
             if (konto !== ichId || !staende[chat.id]) return;
             if ((fehlschlaege.current.get(m.id) ?? 0) >= 3) continue;
             try {
-              await sichern(client, m);
+              if (!(await sichern(client, m, () => darfNoch(chat.id)))) return;
             } catch (e: any) {
               fehlschlaege.current.set(m.id, (fehlschlaege.current.get(m.id) ?? 0) + 1);
               gesehen.current.delete(chat.id);

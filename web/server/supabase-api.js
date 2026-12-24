@@ -788,6 +788,12 @@ async function ladeNachrichten(client, chatId, nutzerId, schluesselId = null, si
    * `ascending: true` und `limit(500)` kam ab der 501. Nachricht nichts
    * Neues mehr an. Gleiche Regel in app/lib/daten.ts.
    */
+  // Erweiterter Chat-Datenschutz: keine Sicherung, auch wenn die Oberfläche sie noch anbietet.
+  if (sicherung) {
+    const { data: chat, error: chatFehler } = await client.from('chats').select('datenschutz').eq('id', chatId).single();
+    if (chatFehler) throw chatFehler;
+    if (chat.datenschutz) throw Object.assign(new Error(ChatEinstellungen.DATENSCHUTZ_EXPORT), { status: 403 });
+  }
   const laden = (mitFrist) => {
     let abfrage = client
       .from('messages')

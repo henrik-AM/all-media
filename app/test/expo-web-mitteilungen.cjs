@@ -53,6 +53,8 @@ async function entstummen(s, name) {
   await k.waitFor(); await k.click();
 }
 
+// Gruppen stehen seit Kasten 4 in chat_members, wie in der Chatinfo.
+const chatStumm = (cid, an) => warteAuf(async () => (await sql(`select is_muted from chat_members where chat_id='${cid}' and user_id='${ICH}'`))[0]?.is_muted === an, 8000);
 const mitBestand = (f) => async (g) => { const b = await aufbauen(); partnerName = (await sql(`select name from profiles where id='${PARTNER}'`))[0].name; try { return await f(g, b); } finally { await b.ende(); } };
 
 const GRUPPEN = {
@@ -80,11 +82,11 @@ const GRUPPEN = {
   stummlisten: mitBestand(async (g, { B, gruppe, com, sprechen }) => {
     const [ctx, s] = await start(g); await A.bereich(s, 'settings');
     await zeile(s, 'messenger', 'Mitteilungen stummschalten').click(); await stumm(s, gruppeName);
-    pruefe('Gruppe im Messenger stumm gespeichert', await gespeichert(M.stummSchluessel('messenger', 'g', gruppe), 'an')); await zu(s);
+    pruefe('Gruppe im Messenger stumm gespeichert', await chatStumm(gruppe, true)); await zu(s);
     const vor = await signale(s); await schreiben(B, gruppe, 'G15 stumme Gruppe'); await pause(6000);
     pruefe('Stumme Gruppe gibt kein Signal', String(await signale(s)) === String(vor));
     await zeile(s, 'messenger', 'Mitteilungen stummschalten').click(); await entstummen(s, gruppeName);
-    pruefe('Gruppe entstummt', await gespeichert(M.stummSchluessel('messenger', 'g', gruppe), 'aus')); await zu(s);
+    pruefe('Gruppe entstummt', await chatStumm(gruppe, false)); await zu(s);
     await zeile(s, 'videos', 'Mitteilungen stummschalten').click(); await stumm(s, partnerName);
     pruefe('Profil in Videos stumm gespeichert', await gespeichert(M.stummSchluessel('videos', 'p', PARTNER), 'an')); await entstummen(s, partnerName);
     pruefe('Profil in Videos entstummt', await gespeichert(M.stummSchluessel('videos', 'p', PARTNER), 'aus')); await zu(s);

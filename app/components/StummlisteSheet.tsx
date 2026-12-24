@@ -11,7 +11,8 @@ import { useDaten } from '../contexts/DatenContext';
 import { useEinstellungen } from '../contexts/EinstellungenContext';
 import { useProfil } from '../contexts/ProfilContext';
 import { useSupabase } from '../contexts/SupabaseContext';
-import { communityStumm, stummschalten } from '../lib/aktionen';
+import { communityStumm, stummschalten, stummSetzen } from '../lib/aktionen';
+import { stummAktiv } from '../../gemeinsam/chateinstellungen';
 import { BEREICHE, stummIds, stummSchluessel } from '../../gemeinsam/mitteilungseinstellungen';
 import type { MitteilungsBereich, StummArt } from '../../gemeinsam/mitteilungseinstellungen';
 
@@ -28,7 +29,7 @@ interface Props {
 
 export const StummlisteSheet = ({ titel, art, onClose, onNotice }: Props) => {
   useFarbthema();
-  const { users, contacts, chats, archivierteChats, communityChats, ichId, stummgeschaltet, neuLaden } = useDaten();
+  const { users, contacts, chats, archivierteChats, communityChats, ichId, stummgeschaltet, neuLaden, chatAendern } = useDaten();
   const { communities, kanalStummSetzen } = useProfil();
   const { einstellungen, setzen } = useEinstellungen();
   const { supabase } = useSupabase();
@@ -56,10 +57,12 @@ export const StummlisteSheet = ({ titel, art, onClose, onNotice }: Props) => {
       stumm: stummIds(einstellungen, auswahl, 'p'),
     });
     if (auswahl !== 'videos') {
+      const chatgruppen = (auswahl === 'messenger' ? [...chats, ...archivierteChats] : communityChats).filter((c) => c.isGroup);
+      // Dieselbe Quelle wie „Benachrichtigungen“ in der Chatinfo; alte Einträge der Liste zählen weiter mit.
+      const inChatinfo = chatgruppen.filter((c) => stummAktiv(c.muted, c.stummBis)).map((c) => c.id);
       gruppen.push({
-        titel: 'Gruppenchats', art: 'g',
-        kandidaten: (auswahl === 'messenger' ? [...chats, ...archivierteChats] : communityChats).filter((c) => c.isGroup),
-        stumm: stummIds(einstellungen, auswahl, 'g'),
+        titel: 'Gruppenchats', art: 'g', kandidaten: chatgruppen,
+        stumm: [...new Set([...inChatinfo, ...stummIds(einstellungen, auswahl, 'g')])],
       });
     }
     if (auswahl === 'communities') {
@@ -82,6 +85,11 @@ export const StummlisteSheet = ({ titel, art, onClose, onNotice }: Props) => {
         await neuLaden();
       } else {
         const wert = hinzufuegen ? 'an' : 'aus';
+        if (gruppe.art === 'g') {
+          const { stumm, bis } = await stummSetzen(supabase, 'chat', ziel.id, hinzufuegen ? 'immer' : 'aus');
+          chatAendern(ziel.id, { muted: stumm, stummBis: bis ?? undefined });
+          if (hinzufuegen || !stummIds(einstellungen, auswahl, 'g').includes(ziel.id)) return;
+        }
         if (!await setzen(stummSchluessel(auswahl, gruppe.art, ziel.id), wert)) throw new Error();
       }
     } catch {
