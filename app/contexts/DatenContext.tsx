@@ -507,10 +507,10 @@ export const DatenProvider = ({ children }: { children: React.ReactNode }) => {
       const gesehen = geseheneInsights?.konto === ichId ? geseheneInsights.ids : null;
       return {
         ...daten,
-        sichtbarkeit,
-        sichtbarkeitAendern,
         users,
         profile,
+        sichtbarkeit,
+        sichtbarkeitAendern,
         insights: gesehen ? daten.insights
           .filter(i => !i.einmal || !gesehen.has(i.id))
           .map(i => gesehen.has(i.id) ? { ...i, gesehen: true } : i) : daten.insights,
