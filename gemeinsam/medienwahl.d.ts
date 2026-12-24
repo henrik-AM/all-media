@@ -1,4 +1,6 @@
 export type MedienArt = 'foto' | 'video';
+/** Dokumente laden nie von selbst, darum keine Download-Regel. */
+export type DateiArt = MedienArt | 'dokument';
 export type NetzArt = 'wlan' | 'mobil' | 'offline' | 'unbekannt' | 'pruefen';
 export type Werte = Record<string, string> | null | undefined;
 export interface Qualitaet {
@@ -35,7 +37,7 @@ export function wahl(werte: Werte, art: MedienArt): string;
 export function grenze(werte: Werte): string;
 export function grenzeBytes(werte: Werte): number;
 export function netz(typ: unknown): NetzArt;
-export function art(medienTyp?: string | null, adresse?: string | null): MedienArt | null;
+export function art(medienTyp?: string | null, adresse?: string | null): DateiArt | null;
 export function entscheiden(e: {
   art: MedienArt | null;
   netz: NetzArt;
@@ -48,5 +50,5 @@ export function stufe(werte: Werte): string;
 export function vorgabe(werte: Werte): Qualitaet & { stufe: string };
 export function bildZiel(breite: number, hoehe: number, kante: number | null): { breite: number; hoehe: number } | null;
 export function groesse(bytes: number): string;
-export function platzhalter(art: MedienArt | null, bytes?: number | null): string;
+export function platzhalter(art: DateiArt | null, bytes?: number | null): string;
 export function bereichName(ordner: string): string;

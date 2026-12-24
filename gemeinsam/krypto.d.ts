@@ -65,6 +65,13 @@ export function dateiVerschliessen(bytes: Uint8Array, sitzung: string, nachricht
 export function dateiOeffnen(bytes: Uint8Array, sitzung: string, nachrichtId: string): Uint8Array | null;
 export function istVerschlosseneBytes(bytes: Uint8Array): boolean;
 export function istVerschlosseneDatei(adresse: string | null | undefined): boolean;
+/** Dokumente in Gruppen und Unterthemen: offen, aber im Behälter AMD1. */
+export const DOKUMENT_ENDUNG: string;
+export function dokumentEinpacken(bytes: Uint8Array): Uint8Array;
+export function dokumentAuspacken(bytes: Uint8Array): Uint8Array | null;
+export function istDokumentBytes(bytes: Uint8Array): boolean;
+export function istDokumentDatei(adresse: string | null | undefined): boolean;
+export function behaelterEndung(bytes: Uint8Array): string;
 export function entschluesseln(nachricht: NachrichtKopf, kuvert: Kuvert, meinGeheim: string): string | null;
 export function umschliessen(
   text: string,

@@ -22,6 +22,7 @@ import { Motiv } from '../../components/Motiv';
 // ins Vollformat. Videoflaeche entscheidet an der Adresse selbst, ob ein
 // Video laeuft oder ein Standbild steht.
 import { Chatfoto } from '../../components/Chatfoto';
+import { ChatDatei, DateiAnsicht } from '../../components/DateiAnsicht';
 import { Videoflaeche, istVideo } from '../../components/Videoflaeche';
 import * as Medienwahl from '../../../gemeinsam/medienwahl';
 import { useGroessen, useNetz } from '../../lib/medienwahl';
@@ -235,6 +236,8 @@ export const ChatDetailScreen = ({
    * web/public/app.js).
    */
   const [vollbild, setVollbild] = useState<{ id: string; uri: string } | null>(null);
+  /** Das geöffnete Dokument (Kasten 3, Dezember 2026). */
+  const [dokument, setDokument] = useState<ChatDatei | null>(null);
 
   /*
    * Der Verlauf kommt aus der Datenbank, nicht aus einer Liste im Quelltext.
@@ -840,7 +843,7 @@ export const ChatDetailScreen = ({
     for (const m of messages) {
       if (m.senderId === CURRENT_USER_ID || m.bildUri || !m.mediaUrl || m.media === 'audio' || m.media === 'file') continue;
       const art = Medienwahl.art(m.media, m.mediaUrl);
-      if (art) plan[m.id] = { art, adresse: m.mediaUrl };
+      if (art && art !== 'dokument') plan[m.id] = { art, adresse: m.mediaUrl };
     }
     return plan;
   }, [messages]);
@@ -871,10 +874,9 @@ export const ChatDetailScreen = ({
     // Geraet oder vom Server. Ohne Adresse bleibt es beim grauen Kaestchen —
     // eine Sprachnachricht hat kein Bild.
     const anhang =
-      item.bildUri ??
-      (item.mediaUrl && item.media !== 'audio' && item.media !== 'file'
-        ? item.mediaUrl
-        : undefined);
+      // Ein Dokument ist kein Bild: Es hat seine eigene Karte (unten) und Ansicht.
+      item.media === 'file' ? undefined
+        : item.bildUri ?? (item.media === 'audio' ? undefined : item.mediaUrl);
 
     /*
      * Henrik 07.09.2026: „Anrufe sollen als Chatnachricht protokolliert werden
@@ -1336,7 +1338,18 @@ export const ChatDetailScreen = ({
            */
           <Text style={styles.sticker}>{item.text}</Text>
         ) : item.media === 'file' ? (
-          <View style={styles.datei}>
+          <Druck
+            style={styles.datei}
+            onPress={() => setDokument({ id: item.id, adresse: item.mediaUrl, sitzung: item.mediaSitzung, eigene: item.bildUri, name: item.datei?.name ?? item.text })}
+            onLongPress={() => {
+              haptic.medium();
+              setGewaehlt(item);
+            }}
+            delayLongPress={450}
+            accessibilityRole="button"
+            accessibilityLabel={`Datei ${item.datei?.name ?? item.text} öffnen`}
+            testID="chat-dokument"
+          >
             <View style={styles.dateiSymbol}>
               <Ionicons name="document-text-outline" size={20} color={colors.white} />
             </View>
@@ -1348,7 +1361,7 @@ export const ChatDetailScreen = ({
                   oder zwei Minuten Mobilfunk kostet. */}
               <Text style={styles.dateiGroesse}>{groesseText(item.datei?.groesse ?? 0)}</Text>
             </View>
-          </View>
+          </Druck>
         ) : item.media ? (
           <View style={styles.media}>
             <Ionicons
@@ -1504,9 +1517,18 @@ export const ChatDetailScreen = ({
         };
         /*
          * Ein Foto wird wirklich übertragen (22.12.2026) — im Zweierchat
-         * verschlossen, sonst wie der Text. GIFs und Dateien noch nicht.
+         * verschlossen, sonst wie der Text. Dokumente seit dem 24.12.2026
+         * ebenso. GIFs noch nicht.
          */
-        const data = teil.media === 'image' && teil.bildUri
+        const data = teil.media === 'file' && teil.bildUri
+          ? await Aktion.dokumentSenden(
+              supabase, ichId, istKanal ? { kanalId: chat.id } : { chatId: chat.id },
+              { uri: teil.bildUri, name: dateiName || teil.text, groesse: dateiGroesse }, teil.text,
+              istKanal
+                ? { antwortAuf: anhangBezug ? anhangBezug.nachricht.id : null }
+                : { antwortAuf: anhang.antwortAuf, zitatVon: anhang.zitatVon }
+            )
+          : teil.media === 'image' && teil.bildUri
           ? await Aktion.chatfotoSenden(
               supabase, ichId, istKanal ? { kanalId: chat.id } : { chatId: chat.id }, teil.bildUri, teil.text ?? '',
               istKanal
@@ -1532,11 +1554,13 @@ export const ChatDetailScreen = ({
         onNotice?.(
           e?.name === 'VerschluesselnFehler' ? e.message
             : teil.media === 'image' ? `Foto nicht gesendet: ${e?.message || 'Bitte erneut versuchen'}`
+            : teil.media === 'file' ? `Datei nicht gesendet: ${e?.message || 'Bitte erneut versuchen'}`
             : 'Der Anhang ging nicht raus'
         );
         return;
       }
       if (teil.media === 'image') onNotice?.('Foto gesendet');
+      if (teil.media === 'file') onNotice?.('Datei gesendet');
     }
 
     const anhangKopf =
@@ -1558,6 +1582,7 @@ export const ChatDetailScreen = ({
         senderId: CURRENT_USER_ID,
         time: nowTime(),
         ...teil,
+        ...(dateiName ? { datei: { name: dateiName, groesse: dateiGroesse ?? 0 } } : {}),
         lokal: true,
         // Wie beim Text: im Unterthema wird ein Zitat als Antwort gezeigt.
         antwortAuf: anhangBezug && (anhangBezug.art === 'antwort' || istKanal) ? anhangKopf : undefined,
@@ -2108,6 +2133,8 @@ export const ChatDetailScreen = ({
         <FarbfilterSchicht />
       </Modal>
 
+      <DateiAnsicht datei={dokument} onZu={() => setDokument(null)} />
+
       {/*
         Das Vollformat (Henrik 7.9.). Ein Bild steht ganz da — `contain`, nicht
         `cover`: beschnitten waere es nicht mehr das Vollformat. Ein Video
@@ -2160,7 +2187,8 @@ const styles = themenStyles((colors) => ({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  dateiText: { flex: 1 },
+  // Feste Mindestbreite: Mit `flex: 1` allein fiel der Name in der Blase auf 0 zusammen.
+  dateiText: { flexShrink: 1, minWidth: 150 },
   dateiName: { ...typography.name, color: colors.text },
   dateiGroesse: { ...typography.tiny, color: colors.text3 },
 

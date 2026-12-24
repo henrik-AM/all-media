@@ -2329,7 +2329,9 @@ const handleModerationMedium = handler('Moderation: Medium', async (client, nutz
   if (m.beleg_verborgen || m.kategorie === 'kindesmissbrauch') return { ok: true, grund: 'verborgen' };
   const adresse = belegDateien(m.beleg)[nr];
   if (!adresse) return { ok: true, grund: 'medium' };
-  const typ = /\.(mp4|mov|m4v|webm)(\?|#|$)/i.test(adresse) ? 'video' : 'bild';
+  // Kasten 3 (Dezember 2026): Ein Dokument trägt seinen Namen im Beleg; seine Adresse endet wie ein Bild.
+  const dokument = Krypto.istDokumentDatei(adresse) || (Krypto.istVerschlosseneDatei(adresse) && !!m.beleg.datei);
+  const typ = dokument ? 'dokument' : /\.(mp4|mov|m4v|webm)(\?|#|$)/i.test(adresse) ? 'video' : 'bild';
   // Verschlossenes Foto (Zweierchat): der Browser des Moderators öffnet es mit
   // dem Schlüssel aus der Meldung; dazu braucht er die Kennung der Nachricht.
   return { ok: true, adresse, typ, nachricht: Krypto.istVerschlosseneDatei(adresse) ? m.ziel : undefined };

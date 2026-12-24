@@ -412,6 +412,15 @@ function zusammengelegt(bauOrdner, name) {
     ).join('\n')
   );
 
+  // 24.12.2026: `./dokument` (Kasten 3) braucht dieselben Module; laut scheitern wie oben.
+  quelltext = quelltext.replace(
+    /^\s*import\s*\{([^}]*)\}\s*from\s*['"]\.\/dokument(?:\.js)?['"];?\s*$/gm,
+    (_, namen) => namen.split(',').map((n) => n.trim()).filter(Boolean).map((n) =>
+      n === 'DOKUMENT_NIE_UEBERTRAGEN' ? `const ${n} = 'Diese Datei wurde damals nicht übertragen.';`
+        : `function ${n}() { throw new Error('${n}: im Prüfbrowser nicht nachgebaut'); }`
+    ).join('\n')
+  );
+
   const bausteine = umdTeile();
 
   const medien = finde(bauOrdner, 'medien.js');

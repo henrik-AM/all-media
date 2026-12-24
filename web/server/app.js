@@ -192,7 +192,8 @@ app.get(['/reset-password', '/reset-password.html'], (_req, res) => {
 const expoCsp = helmet.contentSecurityPolicy({ directives: {
   ...direktiven,
   scriptSrc: [...direktiven.scriptSrc, 'https://challenges.cloudflare.com'],
-  frameSrc: ["'self'", 'https://challenges.cloudflare.com'],
+  // blob: für PDFs aus dem Chat (app/lib/dokument.ts setzt den Typ nach dem Inhalt, nie HTML).
+  frameSrc: ["'self'", 'https://challenges.cloudflare.com', 'blob:'],
   connectSrc: [...direktiven.connectSrc, ...bunnyQuellen, 'https://medien.all-media.app', 'blob:', 'data:'],
   imgSrc: [...direktiven.imgSrc, 'https://medien.all-media.app'],
   mediaSrc: [...direktiven.mediaSrc, 'https://medien.all-media.app'],

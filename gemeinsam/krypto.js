@@ -525,6 +525,50 @@
     return /\.amk\.jpg$/i.test(String(adresse || '').split(/[?#]/)[0]);
   }
 
+  // ------------------------------------ Dokumente in Gruppen und Unterthemen --
+
+  /*
+   * Messenger-Feedback (Dezember 2026), Kasten 3: Dokumente werden wirklich
+   * übertragen. Im Zweierchat verschlossen wie ein Foto (oben). In Gruppen und
+   * Unterthemen, deren Texte offen sind, liegt das Dokument offen — aber in
+   * einem Behälter: 'AMD1' | Bytes. So bleibt es beim Medienspeicher immer
+   * application/octet-stream und wird dort nie als Seite, Skript oder Bild
+   * ausgeliefert, egal was jemand hochlädt. Name und Art stehen in der Nachricht.
+   * '.jpg' am Ende aus demselben Grund wie oben (CORS bei Bunny).
+   */
+  var DOKUMENT_MAGIE = [0x41, 0x4d, 0x44, 0x31]; // AMD1
+  var DOKUMENT_ENDUNG = '.dok.jpg';
+
+  function dokumentEinpacken(bytes) {
+    if (!bytes || !bytes.length) throw new Error('Die Datei ist leer');
+    var aus = new Uint8Array(DOKUMENT_MAGIE.length + bytes.length);
+    aus.set(DOKUMENT_MAGIE, 0);
+    aus.set(bytes, DOKUMENT_MAGIE.length);
+    return aus;
+  }
+
+  /** Beginnt die Datei mit dem Kopf eines offenen Dokuments? */
+  function istDokumentBytes(b) {
+    if (!b || b.length <= DOKUMENT_MAGIE.length) return false;
+    for (var i = 0; i < DOKUMENT_MAGIE.length; i++) if (b[i] !== DOKUMENT_MAGIE[i]) return false;
+    return true;
+  }
+
+  /** Die Bytes des Dokuments oder null — kein Wurf. */
+  function dokumentAuspacken(bytes) {
+    return istDokumentBytes(bytes) ? bytes.slice(DOKUMENT_MAGIE.length) : null;
+  }
+
+  /** Zeigt diese Adresse auf ein offenes Dokument? */
+  function istDokumentDatei(adresse) {
+    return /\.dok\.jpg$/i.test(String(adresse || '').split(/[?#]/)[0]);
+  }
+
+  /** Endung für application/octet-stream nach dem Kopf der Datei (Server). */
+  function behaelterEndung(bytes) {
+    return istDokumentBytes(bytes) ? DOKUMENT_ENDUNG : DATEI_ENDUNG;
+  }
+
   // ------------------------------------------------------ Meldebeleg --
 
   /*
@@ -864,6 +908,12 @@
     umschliessen: umschliessen,
     DATEI_ENDUNG: DATEI_ENDUNG,
     DATEI_TYP: DATEI_TYP,
+    DOKUMENT_ENDUNG: DOKUMENT_ENDUNG,
+    dokumentEinpacken: dokumentEinpacken,
+    dokumentAuspacken: dokumentAuspacken,
+    istDokumentBytes: istDokumentBytes,
+    istDokumentDatei: istDokumentDatei,
+    behaelterEndung: behaelterEndung,
     DATEI_ZUSCHLAG: DATEI_ZUSCHLAG,
     sitzungErzeugen: sitzungErzeugen,
     sitzungHolen: sitzungHolen,

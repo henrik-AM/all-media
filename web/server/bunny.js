@@ -58,7 +58,8 @@ const BILDTYPEN = ['image/jpeg', 'image/png', 'image/webp'];
 /*
  * Ein Foto aus einem Zweierchat kommt verschlossen an (gemeinsam/krypto.js,
  * dateiVerschliessen). Der Server kann den Inhalt nicht prüfen, nur Kopf
- * („AMF1“) und Größe — und legt es unter einer eigenen Endung ab.
+ * („AMF1“) und Größe — und legt es unter einer eigenen Endung ab. Dokumente aus
+ * Gruppen und Unterthemen kommen im Behälter „AMD1“ über denselben Typ.
  */
 const Krypto = require('../../gemeinsam/krypto');
 const VERSCHLOSSEN = Krypto.DATEI_TYP;
@@ -170,7 +171,7 @@ function inhaltPasst(typ, inhalt) {
   if (typ === 'image/webp') return b.length > 12 && b.toString('latin1', 0, 4) === 'RIFF' && b.toString('latin1', 8, 12) === 'WEBP';
   // MP4-Behälter (auch .m4a): ab Byte 4 steht „ftyp".
   if (typ === 'video/mp4' || typ === 'audio/mp4') return b.length > 12 && b.toString('latin1', 4, 8) === 'ftyp' && /^(isom|iso[2-9]|mp4[12]|avc1|M4[AV] |dash|MSNV)$/.test(b.toString('latin1',8,12));
-  if (typ === VERSCHLOSSEN) return Krypto.istVerschlosseneBytes(b);
+  if (typ === VERSCHLOSSEN) return Krypto.istVerschlosseneBytes(b) || Krypto.istDokumentBytes(b);
   return false;
 }
 
@@ -317,7 +318,7 @@ function erstelleBunny(konfig, { abruf = fetch, jetzt = () => Date.now() } = {})
     if (!ORDNER.includes(ordner)) return { ok: false, error: 'Unbekannte Ablage' };
     if (!/^[A-Za-z0-9-]{1,64}$/.test(String(nutzerId || ''))) return { ok: false, error: 'Nicht angemeldet' };
     const rein = reinerTyp(typ);
-    const endung = { 'image/png': 'png', 'image/webp': 'webp', 'video/mp4': 'mp4', 'audio/mp4': 'm4a', [VERSCHLOSSEN]: Krypto.DATEI_ENDUNG.slice(1) }[rein] || 'jpg';
+    const endung = { 'image/png': 'png', 'image/webp': 'webp', 'video/mp4': 'mp4', 'audio/mp4': 'm4a', [VERSCHLOSSEN]: Krypto.behaelterEndung(inhalt).slice(1) }[rein] || 'jpg';
     const zufall = crypto.randomBytes(16).toString('hex');
     const pfad = ordner === 'instants' ? `instants/${nutzerId}/${jetzt()}-${zufall}.jpg` : `${ordner}/${nutzerId}-${jetzt()}-${zufall}.${endung}`;
     // Vor dem Vormerken prüfen: Eine abgelehnte Datei hinterlässt keinen Auftrag.

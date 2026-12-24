@@ -143,7 +143,8 @@ export async function ladeHoch(
    * `verschluss` = vor dem Senden mit dem Sitzungsschlüssel der Nachricht
    * verschließen — der Server bekommt nur die Chiffre.
    */
-  foto: { fertig?: boolean; verschluss?: { nachrichtId: string; sitzung: string } | null } = {}
+  /** `dokument` = beliebiges Format (lib/dokument.ts): verschlossen oder im Behälter, nie als Bild. */
+  foto: { fertig?: boolean; dokument?: boolean; verschluss?: { nachrichtId: string; sitzung: string } | null } = {}
 ): Promise<UploadErgebnis> {
   if (!client) {
     return { success: false, error: 'Nicht angemeldet', url: null, anzeige: null };
@@ -185,9 +186,12 @@ export async function ladeHoch(
       typ = typVon(dateiname, new Uint8Array(inhalt));
       if (foto.verschluss) {
         // Vor dem Verschließen prüfen: danach sieht niemand mehr, ob es ein Bild war.
-        if (!typ.startsWith('image/')) throw new Error('Dieses Foto lässt sich nicht senden.');
+        if (!foto.dokument && !typ.startsWith('image/')) throw new Error('Dieses Foto lässt sich nicht senden.');
         const zu = Krypto.dateiVerschliessen(new Uint8Array(inhalt), foto.verschluss.sitzung, foto.verschluss.nachrichtId);
         inhalt = zu.buffer.slice(zu.byteOffset, zu.byteOffset + zu.byteLength) as ArrayBuffer;
+        typ = Krypto.DATEI_TYP;
+      } else if (foto.dokument) {
+        inhalt = Krypto.dokumentEinpacken(new Uint8Array(inhalt)).buffer as ArrayBuffer;
         typ = Krypto.DATEI_TYP;
       }
     }

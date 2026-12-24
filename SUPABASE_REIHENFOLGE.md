@@ -916,3 +916,7 @@ Nach Schema 162 anwenden. Fügt die Ablaufzeit nur für neu versendete Nachricht
 ## Nachtrag 24.12.2026: Schema 184 (Spendensumme im Livestream)
 
 - `SUPABASE_SCHEMA_184_stream_spendenstand.sql` — neue Funktion `stream_spendenstand(uuid)` (nur `authenticated`): vorgemerkte Summe eines lesbaren Livestreams in Cent, keine Spender. Teilindex `donations_stream_vorgemerkt_idx`. Ersetzt `spendenstand` (71): keine Zeile bei privatem oder blockiertem Profil. CHECK `kanalnachricht_nicht_leer` erlaubt `shared_post_weg` (93), sonst scheitert das Löschen geteilter Beiträge; wer 25, 59, 89 oder 90 neu einspielt, muss 184 nachziehen. Keine neue Tabelle. Braucht 93, 153 (`beitrag_lesbar`) und 72 (`zahlungsstatus`). **Vor App und Server ausliefern.** Probe `app/test/_probe184.js`.
+
+## Nachtrag 24.12.2026: Schema 183 (Dokumente im Chat)
+
+- `SUPABASE_SCHEMA_183_chatdokumente.sql` — `medien_objekte_typ_check` nimmt neben `.amk.jpg` auch `messages/….dok.jpg` als `application/octet-stream` bis 10 MB an (offene Dokumente aus Gruppen und Unterthemen im Behälter AMD1). Ersetzt den Constraint aus 175. Keine neue Tabelle, Funktion oder Rechte. **Vor Server und App ausliefern.** Wer 115 oder 175 neu einspielt, muss 183 nachziehen.

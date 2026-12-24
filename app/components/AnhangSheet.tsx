@@ -152,7 +152,7 @@ export const AnhangSheet = ({
         dateiName: d.name,
         dateiGroesse: d.size ?? 0,
       });
-      onNotice('Datei gesendet');
+      // Ob sie ankam, meldet der Chat nach dem Hochladen (anhangSenden).
     } catch {
       onNotice('Auf die Datei ließ sich nicht zugreifen');
     }

@@ -131,6 +131,8 @@
     const t = String(medienTyp || '').toLowerCase();
     if (t === 'image' || t === 'gif' || t.startsWith('image/')) return 'foto';
     if (t === 'video' || t.startsWith('video/')) return 'video';
+    // Vor der Adresse: Dokumente liegen unter einer Endung auf .jpg (gemeinsam/krypto.js).
+    if (t === 'file') return 'dokument';
     if (/\.(mp4|mov|m4v|webm)(\?|#|$)/i.test(String(adresse || ''))) return 'video';
     if (adresse) return 'foto';
     return null;
@@ -190,7 +192,7 @@
 
   /** Platzhaltertext für einen nicht geladenen Anhang. */
   function platzhalter(medienArt, bytes) {
-    const a = ARTEN[medienArt] || ARTEN.foto;
+    const a = medienArt === 'dokument' ? { einzahl: 'Dokument' } : ARTEN[medienArt] || ARTEN.foto;
     return Number(bytes) > 0 ? `${a.einzahl} · ${groesse(bytes)}` : a.einzahl;
   }
 
@@ -210,7 +212,7 @@
     'Zwei getrennte Dinge: Der Zwischenspeicher liegt nur auf diesem Gerät — Leeren löscht Kopien, ' +
     'deine Chats und Medien bleiben in All Media und laden bei Bedarf neu (kostet dann wieder Daten). ' +
     'Eigene Aufnahmen bleiben dabei auf dem Gerät. ' +
-    'Endgültig löschen entfernt ein eigenes gesendetes Foto oder Video für alle Chatmitglieder; das lässt sich nicht rückgängig machen.';
+    'Endgültig löschen entfernt ein eigenes gesendetes Foto, Video oder Dokument für alle Chatmitglieder; das lässt sich nicht rückgängig machen.';
   const GROSS_AB = 5 * MB;
 
   function bereichName(ordner) {

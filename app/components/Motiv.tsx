@@ -46,6 +46,8 @@ interface Props {
   /** Dunkle Fassung fürs Video-Vollbild: dort würde eine helle Fläche blenden. */
   dunkel?: boolean;
   style?: ViewStyle;
+  /** 'contain' zeigt das ganze Bild (Vollansicht), sonst füllt es die Fläche. */
+  fuellen?: 'cover' | 'contain';
 }
 
 function motivVon(id: string): [string, string] {
@@ -54,7 +56,7 @@ function motivVon(id: string): [string, string] {
   return MOTIVE[h % MOTIVE.length];
 }
 
-export const Motiv = ({ id, icon, iconSize = 32, dunkel = false, style, bild }: Props) => {
+export const Motiv = ({ id, icon, iconSize = 32, dunkel = false, style, bild, fuellen = 'cover' }: Props) => {
   const [hell, tief] = motivVon(id);
 
   /*
@@ -66,7 +68,7 @@ export const Motiv = ({ id, icon, iconSize = 32, dunkel = false, style, bild }: 
   const zeigbar = bild && !/\.(mp4|mov|m4v|webm)(\?.*)?$/i.test(bild) ? bild : undefined;
 
   if (zeigbar) {
-    return <Image source={{ uri: zeigbar }} style={[styles.flaeche, style as object]} resizeMode="cover" />;
+    return <Image source={{ uri: zeigbar }} style={[styles.flaeche, style as object]} resizeMode={fuellen} />;
   }
 
   return (

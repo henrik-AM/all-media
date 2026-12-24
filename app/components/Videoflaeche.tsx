@@ -205,6 +205,7 @@ export const Videoflaeche = forwardRef<VideoSteuerung, Props>(function Videoflae
         icon={icon}
         iconSize={iconSize}
         dunkel={dunkel}
+        fuellen={fuellen}
         style={style}
       />
     );
@@ -223,6 +224,8 @@ export const Videoflaeche = forwardRef<VideoSteuerung, Props>(function Videoflae
         /* Die App hat ihre eigene Leiste; zwei übereinander sehen nach Fehler aus. */
         nativeControls={false}
         allowsPictureInPicture={false}
+        // iOS legt sonst seinen Live-Text-Knopf über das Video und fängt dort das Antippen ab.
+        allowsVideoFrameAnalysis={false}
         /*
          * Kasten 21: Auf Android zeichnet expo-video sonst in eine
          * SurfaceView — eine eigene Ebene des Systems, an der die

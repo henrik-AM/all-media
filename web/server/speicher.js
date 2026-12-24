@@ -124,15 +124,13 @@ async function uebersicht(client, nutzerId) {
     if (!data || data.length < 1000) break;
   }
   const bereiche = new Map();
-  const arten = { foto: { anzahl: 0, bytes: 0 }, video: { anzahl: 0, bytes: 0 }, ton: { anzahl: 0, bytes: 0 } };
+  const arten = { foto: { anzahl: 0, bytes: 0 }, video: { anzahl: 0, bytes: 0 }, ton: { anzahl: 0, bytes: 0 }, dokument: { anzahl: 0, bytes: 0 } };
   let gesamt = 0;
   for (const z of eigene) {
     const ordner = String(z.pfad).split('/')[0];
     const b = bereiche.get(ordner) || { ordner, name: Medienwahl.bereichName(ordner), anzahl: 0, bytes: 0 };
     b.anzahl++; b.bytes += Number(z.bytes) || 0;
     bereiche.set(ordner, b);
-    const art = String(z.typ).startsWith('video/') ? 'video' : String(z.typ).startsWith('audio/') ? 'ton' : 'foto';
-    arten[art].anzahl++; arten[art].bytes += Number(z.bytes) || 0;
     gesamt += Number(z.bytes) || 0;
   }
 
@@ -180,6 +178,14 @@ async function uebersicht(client, nutzerId) {
     ...(zeilen || []).map((z) => ({ ...z, quelle: 'chat', ort: z.chat_id })),
     ...kanalZeilen.map((z) => ({ ...z, quelle: 'kanal', ort: z.channel_id })),
   ].map((z) => ({ ...z, pfad: Medien.pfadAus(z.media_url) })).filter((z) => z.pfad);
+  // Verschlossene Dateien sehen beim Speicher alle gleich aus: Ob Foto oder Dokument, sagt die Nachricht.
+  const dokumente = new Set(alle.filter((z) => z.media_type === 'file').map((z) => z.pfad));
+  const eigeneArt = (z) => (String(z.typ).startsWith('video/') ? 'video' : String(z.typ).startsWith('audio/') ? 'ton'
+    : dokumente.has(z.pfad) || Krypto.istDokumentDatei(z.pfad) ? 'dokument' : 'foto');
+  for (const z of eigene) {
+    const a = arten[eigeneArt(z)];
+    a.anzahl++; a.bytes += Number(z.bytes) || 0;
+  }
   const lesbar = await lesbarePfade(client, alle.map((z) => z.pfad));
   const sichtbar = alle.filter((z) => lesbar.has(z.pfad));
   const bytes = await bytesJePfad(dienst, sichtbar.map((z) => z.pfad));
@@ -188,13 +194,13 @@ async function uebersicht(client, nutzerId) {
   let ohneGroesse = 0;
   for (const z of sichtbar) {
     const info = bytes.get(z.pfad);
-    const c = chats.get(z.ort) || { chatId: z.ort, quelle: z.quelle, anzahl: 0, bytes: 0, eigeneBytes: 0, fotos: 0, videos: 0, _pfade: new Set() };
+    const c = chats.get(z.ort) || { chatId: z.ort, quelle: z.quelle, anzahl: 0, bytes: 0, eigeneBytes: 0, fotos: 0, videos: 0, dokumente: 0, _pfade: new Set() };
     // Dieselbe Datei (weitergeleitet) zählt je Chat nur einmal.
     if (c._pfade.has(z.pfad)) continue;
     c._pfade.add(z.pfad);
     c.anzahl++;
     const art = Medienwahl.art(z.media_type, z.media_url) || 'foto';
-    if (art === 'video') c.videos++; else c.fotos++;
+    if (art === 'video') c.videos++; else if (art === 'dokument') c.dokumente++; else c.fotos++;
     if (info) {
       c.bytes += info.bytes;
       if (z.sender_id === nutzerId) c.eigeneBytes += info.bytes;
@@ -227,7 +233,7 @@ async function uebersicht(client, nutzerId) {
   const unbenutzt = [];
   for (const z of kandidaten) {
     const { data: frei, error: fe } = await client.rpc('medium_loeschrecht', { p_pfad: z.pfad });
-    if (!fe && frei) unbenutzt.push({ pfad: z.pfad, bytes: Number(z.bytes) || 0, art: String(z.typ).startsWith('video/') ? 'video' : 'foto' });
+    if (!fe && frei) unbenutzt.push({ pfad: z.pfad, bytes: Number(z.bytes) || 0, art: eigeneArt(z) });
   }
 
   // Vorschau nur für Fotos der Liste unterschreiben (Lesbarkeit prüft Supabase erneut).

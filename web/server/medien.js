@@ -304,7 +304,7 @@ async function ablegen(client, nutzerId, ordner, typ, inhalt, {signal}={}) {
    */
   const endung =
     typ === 'image/png' ? 'png' : typ === 'image/webp' ? 'webp' : typ === 'audio/mp4' ? 'm4a'
-      : typ === Krypto.DATEI_TYP ? Krypto.DATEI_ENDUNG.slice(1)
+      : typ === Krypto.DATEI_TYP ? Krypto.behaelterEndung(inhalt).slice(1)
       : typ.startsWith('video/') ? StoryRegeln.videoEndung(typ) : 'jpg';
   /*
    * Zufallsteil im Namen — dieselbe Ueberlegung wie in
@@ -398,7 +398,7 @@ async function hochladenDatei(client, nutzerId, ordner, mime, inhalt, optionen) 
   if (typ.startsWith('video/')) return hochladenVideo(client,nutzerId,ordner,typ,inhalt,optionen);
   if (ordner === 'instants' && (typ !== 'image/jpeg' || inhalt.length > 250*1024 || inhalt[0] !== 0xff || inhalt[1] !== 0xd8)) return {ok:false,error:'Nur Kamera-Fotos als JPEG bis 250 KB.'};
   if (typ === Krypto.DATEI_TYP) {
-    // Verschlossenes Foto aus einem Zweierchat: Typ, Kopf und Größe prüft dieselbe Regel wie bei Bunny.
+    // Verschlossene Datei aus einem Zweierchat oder Dokument im Behälter: Typ, Kopf und Größe prüft dieselbe Regel wie bei Bunny.
     const grund = Bunny.inhaltPruefen(ordner, typ, inhalt);
     if (grund) return {ok:false,error:grund};
     return ablegen(client,nutzerId,ordner,typ,inhalt,optionen);

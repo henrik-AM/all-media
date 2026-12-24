@@ -27,6 +27,7 @@
 import { SupabaseClient } from '@supabase/supabase-js';
 import { signiereMedien, medienAnfrage, eigeneMedienadresse } from './medien';
 import { captchaHolen } from './captcha';
+import { DOKUMENT_NIE_UEBERTRAGEN, dokumentGroessePruefen, dokumentHochladen, dokumentOeffnen } from './dokument';
 import { chatfotoHochladen, chatfotoLoeschen, chatfotoMerken, chatfotoOeffnen, fotoVorbereiten } from './chatfoto';
 // Kasten 1.3 (Nachtrag 10.10.2026): Texte der Seite „Profil bearbeiten“.
 const Profilfelder = require('../../gemeinsam/profilfelder') as typeof import('../../gemeinsam/profilfelder');
@@ -1949,7 +1950,7 @@ export async function nachrichtSenden(
 ): Promise<{ id: string; created_at: string }> {
   const paket = await fuerChatVerschliessen(client, chatId, ichId, text, { antwortAuf: anhang.antwortAuf, zitatVon: anhang.zitatVon }, verschluss);
   // Seit dem Hochladen hat das Gegenüber ein Gerät angemeldet: kein offenes Foto an eine verschlüsselte Nachricht hängen.
-  if (paket.kuverts.length && anhang.typ === 'image' && anhang.url && !verschluss) throw new VerschluesselnFehler();
+  if (paket.kuverts.length && (anhang.typ === 'image' || anhang.typ === 'file') && anhang.url && !verschluss) throw new VerschluesselnFehler();
 
   const { data, error } = await client
     .from('messages')
@@ -2051,6 +2052,33 @@ export async function chatfotoSenden(
     return gesendet;
   } catch (e) {
     // Kam die Nachricht doch an (Antwort verloren), gibt die Datenbank die Datei nicht frei.
+    await chatfotoLoeschen(client, url);
+    throw e;
+  }
+}
+
+/**
+ * Ein Dokument senden (Messenger-Feedback Dezember 2026, Kasten 3) — dieselbe
+ * Reihenfolge wie beim Foto: entscheiden, hochladen, Nachricht, sonst aufräumen.
+ */
+export async function dokumentSenden(
+  client: SupabaseClient,
+  ichId: string,
+  ziel: { chatId?: string | null; kanalId?: string | null },
+  datei: { uri: string; name: string; groesse?: number | null },
+  text = datei.name,
+  anhang: Pick<Anhang, 'antwortAuf' | 'zitatVon' | 'weitergeleitetVon'> = {}
+): Promise<{ id: string; created_at: string; ohneBezug?: boolean }> {
+  if (!ziel.kanalId && !ziel.chatId) throw new Error('Kein Chat für diese Datei');
+  dokumentGroessePruefen(datei.uri, datei.groesse);
+  const verschluss = ziel.kanalId ? null : await fotoVerschluss(client, ziel.chatId!, ichId);
+  const url = await dokumentHochladen(client, datei.uri, verschluss);
+  const teil = { url, typ: 'file', dateiName: datei.name, dateiGroesse: datei.groesse ?? null };
+  try {
+    return ziel.kanalId
+      ? await kanalNachricht(client, ichId, ziel.kanalId, text, teil, anhang.antwortAuf ?? null)
+      : await nachrichtSenden(client, ichId, ziel.chatId!, text, { ...anhang, ...teil }, verschluss);
+  } catch (e) {
     await chatfotoLoeschen(client, url);
     throw e;
   }
@@ -3402,6 +3430,20 @@ export async function nachrichtWeiterleiten(
     const quelle = mediaSitzung ? await chatfotoOeffnen(alt.id, adresse, mediaSitzung) : adresse;
     for (const chatId of chatIds) {
       await chatfotoSenden(client, ichId, { chatId }, quelle, text, { weitergeleitetVon: alt.sender_id }, true);
+    }
+    return chatIds.length;
+  }
+
+  // Dokumente ebenso: eigene Datei je Ziel, dort verschlossen oder offen.
+  if (alt.media_type === 'file') {
+    if (!alt.media_url) throw new Error(DOKUMENT_NIE_UEBERTRAGEN);
+    const adresse = await signiereMedien(client, alt.media_url as string);
+    if (!adresse) throw new Error('Diese Datei ist nicht mehr verfügbar');
+    for (const chatId of chatIds) await fotoVerschluss(client, chatId, ichId);
+    const offen = await dokumentOeffnen(alt.id, adresse, mediaSitzung, alt.file_name);
+    const datei = { uri: offen.uri, name: (alt.file_name as string) || offen.name, groesse: Number(alt.file_size) || null };
+    for (const chatId of chatIds) {
+      await dokumentSenden(client, ichId, { chatId }, datei, text, { weitergeleitetVon: alt.sender_id });
     }
     return chatIds.length;
   }
