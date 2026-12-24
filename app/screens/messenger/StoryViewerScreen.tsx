@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, Image, Keyboard, KeyboardAvoidingView, Platform, StyleSheet, View } from 'react-native';
+import { Animated, Dimensions, Easing, Image, Keyboard, KeyboardAvoidingView, Platform, StyleSheet, View } from 'react-native';
 import { useBrowserTasten } from '../../lib/browserTasten';
 import { useBrowserTastatur } from '../../lib/browserTastatur';
 import { Text, TextInput } from '../../components/AppText';
@@ -128,6 +128,13 @@ export const StoryViewerScreen = ({
   const [fokus, setFokus] = useState(false);
   const [zieht, setZieht] = useState(false);
   const verdeckt = useBrowserTastatur();
+  /*
+   * Android rechnet die offene Tastatur in den unteren Rand ein. Im Hauptfenster
+   * ist das genau der nötige Abstand; im Modal (Highlight) schrumpft zusätzlich
+   * das Fenster, dort stünde das Feld sonst doppelt hoch.
+   */
+  const [hoehe, setHoehe] = useState(0);
+  const geschrumpft = Platform.OS === 'android' && hoehe > 0 && Dimensions.get('screen').height - hoehe > 150;
 
   const current: Story | undefined = stories[index];
   const person = current ? alleNutzer[current.userId] : undefined;
@@ -352,15 +359,15 @@ export const StoryViewerScreen = ({
   return (
     <Animated.View
       testID="story-betrachter"
+      onLayout={(e) => setHoehe(e.nativeEvent.layout.height)}
       {...ziehen.griff}
       style={[
         styles.container,
-        // Android rechnet die offene Tastatur in den unteren Rand ein (siehe SheetRahmen).
-        { paddingTop: insets.top, paddingBottom: verdeckt || (Platform.OS === 'android' && insets.bottom > 100 ? 0 : insets.bottom) },
+        { paddingTop: insets.top, paddingBottom: verdeckt || (geschrumpft ? 0 : insets.bottom) },
         ziehen.ziehStil,
       ]}
     >
-      {/* Kasten 2.3: das Antwortfeld steht über der Tastatur. Android verkleinert das Fenster selbst. */}
+      {/* Kasten 2.3: das Antwortfeld steht über der Tastatur. Auf Android macht das der untere Rand oben. */}
       <KeyboardAvoidingView style={styles.fuellt} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       {/* Ein Balken je Story dieser Person, Zurueck-Pfeil links, Mehr-Menue rechts. */}
       <View style={styles.bars} testID="story-balken">

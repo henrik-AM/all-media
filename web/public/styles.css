@@ -1531,7 +1531,7 @@ ul { margin: 0; padding: 0; list-style: none; }
    einem einzelnen Knopf keiner. Ohne diese Regel schrumpft der Knopf auf die
    Breite seiner Beschriftung, die dann ohne Innenabstand am Rand klebt.
    Sichtbar war das am Anmelden-Knopf im Konto-Fenster. */
-.sheet__footer > .prof__btn:only-child { display: block; width: 100%; }
+.sheet__footer > .prof__btn:only-child, [data-melden-fuss] > .prof__btn { display: block; width: 100%; }
 
 /* --- Anmelden und Registrieren im Konto-Fenster ------------------------- */
 
