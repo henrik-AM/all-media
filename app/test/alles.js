@@ -315,6 +315,8 @@ const LAEUFE = [
   ['k28-kommentare', 'k28-kommentare.js'],
   ['k28-anhaenge', 'k28-anhaenge.js'],
   ['ortsuche-einheit', '_ortsuche_einheit.js'],
+  // M23-11: Stapel und Grenzen der Friend-Map offline; Bedienung: test:expo-web-karte.
+  ['karte', '_karte_einheit.js'],
   ['k28-communitys', 'k28-communitys.js'],
   ['k28-kopf-offline', 'k28-kopf-offline.js'],
   ['k28-filter-offline', 'k28-filter-offline.js'],
