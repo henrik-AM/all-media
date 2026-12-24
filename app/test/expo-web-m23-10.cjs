@@ -65,6 +65,11 @@ const GRUPPEN = {
     pruefe('10.1 Zurück, vor, zurück: Entwurf erhalten', !!(await bis(async () => (await sichtbar(id(s, 'formular-bio'))) && (await id(s, 'formular-bio').inputValue()) === 'Zweiter Entwurf')));
     await id(s, 'blatt-zurueck').click(); await s.waitForTimeout(600); await s.goForward(); await id(s, 'profilbild-seite').waitFor(); await s.waitForTimeout(600); await s.goBack(); await s.waitForTimeout(800);
     pruefe('10.1 Bewusst geschlossen: Blatt und Entwurf kommen nicht wieder', !(await sichtbar(id(s, 'formular-bio'))));
+    // Codex R3: im Verlauf an den Eintrag vor dem Profil springen → dort geht kein Blatt auf.
+    await A.bereich(s, 'messenger', 'chats'); await s.waitForTimeout(500); await id(s, 'ansicht-profile').click(); await s.waitForTimeout(500);
+    await text(s, 'Profil bearbeiten').click(); await id(s, 'formular-bio').fill('Sprung'); await id(s, 'profilbild-bearbeiten').click(); await id(s, 'profilbild-seite').waitFor(); await s.waitForTimeout(500);
+    await s.evaluate(() => history.go(-2)); await id(s, 'suche-feld').waitFor(); await s.waitForTimeout(800);
+    pruefe('10.1 Sprung zur Chatliste öffnet kein Blatt', !(await sichtbar(id(s, 'formular-bio')))); await id(s, 'ansicht-profile').click();
     await text(s, 'Profil bearbeiten').click(); await id(s, 'formular-bio').waitFor(); pruefe('10.1 Neu geöffnet zeigt den gespeicherten Stand', (await id(s, 'formular-bio').inputValue()) !== 'Zweiter Entwurf');
     await id(s, 'profil-weitere-einstellungen').click(); await id(s, 'profilseite').waitFor();
     const mass = await id(s, 'profilseite-zurueck').boundingBox();
@@ -144,6 +149,13 @@ const GRUPPEN = {
       await s.unroute(VE, unlesbar); await zeile(s, 'Story-Sichtbarkeit').click();
       pruefe('Blatt öffnen lädt nach und zeigt die gespeicherte Stufe', !!(await bis(async () => (await id(s, 'stufe-niemand').getAttribute('aria-checked')) === 'true')));
       await id(s, 'blatt-zurueck').click(); await zeile(s, 'Standort-Sichtbarkeit').click(); await id(s, 'stufe-alle').waitFor();
+
+      // Codex R3: Ausnahmen nicht lesbar und eine Listenstufe gewählt → keine leere Liste behaupten.
+      await s.route(VE, unlesbar); await profil(s); await bis(async () => /Nicht geladen/.test(await zeile(s, 'Story-Sichtbarkeit').innerText()));
+      await zeile(s, 'Story-Sichtbarkeit').click(); await id(s, 'stufe-niemand_bis_auf').waitFor(); await tippzeit(s, 'niemand_bis_auf');
+      pruefe('Liste nicht lesbar: steht so im Blatt', !!(await bis(() => sichtbar(id(s, 'sicht-liste-fehlt')))));
+      await bis(async () => (await stufeDb('story')) === 'niemand_bis_auf'); await tippzeit(s, 'niemand'); await bis(async () => (await stufeDb('story')) === 'niemand');
+      await s.unroute(VE, unlesbar); await profil(s); await zeile(s, 'Standort-Sichtbarkeit').click(); await id(s, 'stufe-alle').waitFor();
 
       // Schnell hintereinander: die letzte Wahl gilt, auch bei der Personenliste.
       await tippzeit(s, 'alle'); await tippzeit(s, 'niemand'); await tippzeit(s, 'alle_bis_auf'); await tippzeit(s, 'niemand_bis_auf');
@@ -260,6 +272,14 @@ const GRUPPEN = {
       const ungelesen = async () => (await sql(`select (read_at is not null)::int n from messages where id='${n3.id}'`))[0].n === 0;
       const erst = await ungelesen(); tore[1](); await bis(async () => (await wertDb('lesebestaetigung')) === 'aus'); await s.waitForTimeout(1500);
       pruefe('10.11 An, Chat geöffnet, wieder aus: kein „gelesen“', mitte === 'an' && erst && (await ungelesen()), `${mitte} ${erst}`); await s.unroute(US, einzeln);
+      // Codex R3: „an“ unterwegs, Chat auf und wieder zu; was danach kommt, hat niemand gesehen.
+      const [n4] = await sql(`insert into messages(chat_id,sender_id,text) values('${chat}','${DU}','M23 davor') returning id`); nachrichten.push(n4.id);
+      await profil(s); tor = new Promise((x) => { los = x; }); await s.route(US, halt); await zeile(s, 'lesebestaetigung').click();
+      await A.bereich(s, 'messenger', 'chats'); await id(s, 'chat-' + chat).click(); await id(s, 'chat-eingabe').waitFor(); await s.waitForTimeout(800); await s.goBack(); await id(s, 'ansicht-profile').click(); await s.waitForTimeout(500);
+      const [n5] = await sql(`insert into messages(chat_id,sender_id,text) values('${chat}','${DU}','M23 danach') returning id`); nachrichten.push(n5.id);
+      los(); await bis(async () => (await wertDb('lesebestaetigung')) === 'an'); await s.waitForTimeout(2000);
+      pruefe('10.11 Nach dem Schließen eingetroffen: bleibt ungelesen', (await sql(`select (read_at is not null)::int n from messages where id='${n5.id}'`))[0].n === 0);
+      await s.unroute(US, halt); await zeile(s, 'lesebestaetigung').click(); await bis(async () => (await wertDb('lesebestaetigung')) === 'aus');
       await profil(s); for (let i = 0; i < 4; i++) await zeile(s, 'lesebestaetigung').click();
       await s.waitForTimeout(3000); pruefe('Viermal schnell umgelegt: Anzeige und Datenbank gleich', (await wertDb('lesebestaetigung')) === ((await schalter()) === 'true' ? 'an' : 'aus') && (await schalter()) === 'false');
     } finally { if (nachrichten.length) await sql(`delete from messages where id in (${nachrichten.map((n) => `'${n}'`)}) returning id`); await sauberLesen(); }
@@ -289,8 +309,10 @@ const GRUPPEN = {
     const vorher = await s.getByRole('dialog').innerText(); await s.goBack(); await bis(async () => !(await sichtbar(id(s, 'blatt-zurueck'))));
     await s.goForward(); await id(s, 'blatt-zurueck').waitFor(); await s.waitForTimeout(600);
     pruefe('Zurück und vor: dieselbe Liste „Blockierte Kontakte“', /Blockierte Kontakte/.test(vorher) && (await s.getByRole('dialog').innerText()) === vorher);
-    const [c] = await sql(`select chat_id from chat_members where user_id='${ICH}' and is_archived and chat_id in (select id from chats where bereich='messenger') limit 1`);
-    const chat = c?.chat_id ?? (await Testpaar.testpaarSichern());
+    // Nicht der Chat mit dem Zweitkonto: den öffnet zeitgleich die Gruppe „gelesen“.
+    const eigene = `select m.chat_id from chat_members m join chats c on c.id=m.chat_id where m.user_id='${ICH}' and c.bereich='messenger' and not c.is_group and not exists (select 1 from chat_members x where x.chat_id=c.id and x.user_id='${DU}')`;
+    const [c] = await sql(`${eigene} and m.is_archived limit 1`);
+    const chat = (c ?? (await sql(`${eigene} order by m.chat_id limit 1`))[0]).chat_id;
     if (!c) await sql(`update chat_members set is_archived=true where user_id='${ICH}' and chat_id='${chat}' returning chat_id`);
     try {
       await profil(s); await zeile(s, 'Archivierte Chats').click(); await id(s, 'blatt-zurueck').waitFor();

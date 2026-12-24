@@ -98,7 +98,7 @@ export const SichtbarkeitSheet = ({
   useEffect(() => {
     offen.current = visible;
     setFehler(false);
-    if (visible && unbekannt) void neuLaden();
+    if (visible && sichtbarkeitFehlt) void neuLaden();
     return () => { offen.current = false; };
     // Nur beim Öffnen: scheitert es wieder, nicht endlos nachfassen.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -186,7 +186,7 @@ export const SichtbarkeitSheet = ({
         )}
         {/* E16-6 (6.10): klare Zusammenfassung der aktuellen Wahl. */}
         <Text style={styles.zusammenfassung} testID="sicht-zusammenfassung">
-          {unbekannt ? 'Deine gespeicherte Auswahl ließ sich nicht laden.' : Sichtbarkeit.zusammenfassung(stufe, ausnahmen.length, bereich)}
+          {unbekannt || (sichtbarkeitFehlt && brauchtListe) ? 'Deine gespeicherte Auswahl ließ sich nicht laden.' : Sichtbarkeit.zusammenfassung(stufe, ausnahmen.length, bereich)}
         </Text>
         {fehler && (
           <Text style={styles.fehler} testID="sicht-fehler" accessibilityRole="alert">{FEHLER}</Text>
@@ -211,6 +211,11 @@ export const SichtbarkeitSheet = ({
 
         {brauchtListe && (
           <>
+            {sichtbarkeitFehlt && (
+              <Text style={styles.fehler} testID="sicht-liste-fehlt">
+                Deine gespeicherte Liste ließ sich nicht laden. Schließe das Blatt und öffne es noch einmal.
+              </Text>
+            )}
             <Text style={styles.listeTitel}>
               {stufe === 'alle_bis_auf' ? 'Diese Personen nicht' : 'Nur diese Personen'}
               {ausnahmen.length ? `  ·  ${ausnahmen.length}` : ''}

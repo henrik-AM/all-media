@@ -22,7 +22,7 @@ import { darstellungBeibehalten, schreibwache, SCHRIFT_KEY, stufe, STUFEN } from
 
 import { AuthContext } from './AuthContext';
 import { useSupabase } from './SupabaseContext';
-import { einstellungSetzen as schreibeEinstellung, leseSchalterAbwarten } from '../lib/aktionen';
+import { einstellungSetzen as schreibeEinstellung, leseAusMerken, leseKontoSetzen } from '../lib/aktionen';
 import { ladeEinstellungen } from '../lib/daten';
 import { vibrationSetzen } from '../lib/haptics';
 import { toeneSetzen } from '../lib/toene';
@@ -117,6 +117,7 @@ export const EinstellungenProvider = ({ children }: { children: React.ReactNode 
   const offen = useRef<Record<string, { nr: number; davor: string | undefined; reihe: Promise<unknown> }>>({});
 
   useEffect(() => {
+    leseKontoSetzen(user?.id ?? '');
     if (!supabase || !user?.id) {
       setEinstellungen(null);
       return;
@@ -213,13 +214,13 @@ export const EinstellungenProvider = ({ children }: { children: React.ReactNode 
       const bisher = offen.current[fach];
       const eintrag = { nr: (bisher?.nr ?? 0) + 1, davor: bisher ? bisher.davor : einstellungen?.[schluessel], reihe: Promise.resolve() as Promise<unknown> };
       offen.current[fach] = eintrag;
+      if (schluessel === 'lesebestaetigung') leseAusMerken(user.id, neuerWert === 'aus');
       geschrieben.current[schluessel] = Date.now();
       setEinstellungen((prev) => ({ ...(prev ?? {}), [schluessel]: neuerWert }));
 
       try {
         const schreiben = (bisher?.reihe ?? Promise.resolve()).catch(() => {}).then(() => schreibeEinstellung(supabase, user.id, schluessel, neuerWert));
         eintrag.reihe = schreiben;
-        if (schluessel === 'lesebestaetigung') leseSchalterAbwarten(schreiben);
         await schreiben;
         geschrieben.current[schluessel] = Date.now();
         if (offen.current[fach]) offen.current[fach].davor = neuerWert;
@@ -248,7 +249,10 @@ export const EinstellungenProvider = ({ children }: { children: React.ReactNode 
         });
         return false;
       } finally {
-        if (offen.current[fach] === eintrag) delete offen.current[fach];
+        if (offen.current[fach] === eintrag) {
+          delete offen.current[fach];
+          if (schluessel === 'lesebestaetigung') leseAusMerken(user.id, false);
+        }
         beenden();
       }
     },

@@ -2165,15 +2165,17 @@ export async function anrufStarten(
 }
 
 /*
- * „Lesebestätigung aus“ steht sofort da, gespeichert wird im Hintergrund. Ein
- * Chat, der dazwischen aufgeht, darf nichts mehr bestätigen — also warten.
+ * „Lesebestätigung aus“ steht sofort da, gespeichert wird im Hintergrund. So
+ * lange fragt niemand die Datenbank: sie kennt noch das alte „an“. Bewusst kein
+ * Warten auf das Speichern — ein verspäteter Aufruf bestätigte sonst
+ * Nachrichten, die nie zu sehen waren, oder die eines anderen Kontos.
  */
-let leseSchalter: Promise<unknown> | null = null;
-export const leseSchalterAbwarten = (schreiben: Promise<unknown>) => {
-  const lauf: Promise<unknown> = schreiben.catch(() => {}).then(() => {
-    if (leseSchalter === lauf) leseSchalter = null;
-  });
-  leseSchalter = lauf;
+const leseAusUnterwegs = new Set<string>();
+let leseKonto = '';
+export const leseKontoSetzen = (konto: string) => { leseKonto = konto; };
+export const leseAusMerken = (konto: string, unterwegs: boolean) => {
+  if (unterwegs) leseAusUnterwegs.add(konto);
+  else leseAusUnterwegs.delete(konto);
 };
 
 /**
@@ -2186,14 +2188,7 @@ export const leseSchalterAbwarten = (schreiben: Promise<unknown>) => {
  * Zeilen. Gibt die Zahl der bestätigten Nachrichten zurück.
  */
 export async function chatGelesen(client: SupabaseClient, chatId: string) {
-  if (leseSchalter) {
-    const konto = async () => (await client.auth.getSession()).data.session?.user.id;
-    const vorher = await konto();
-    // Bis nichts mehr offen ist: inzwischen kann noch einmal umgelegt worden sein.
-    while (leseSchalter) await leseSchalter;
-    // Nach einem Kontowechsel hätte das neue Konto bestätigt, was es nie geöffnet hat.
-    if ((await konto()) !== vorher) return 0;
-  }
+  if (leseAusUnterwegs.has(leseKonto)) return 0;
   const { data, error } = await client.rpc('chat_gelesen', { p_chat: chatId });
   if (error) throw error;
   return Number(data) || 0;

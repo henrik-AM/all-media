@@ -1128,8 +1128,8 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
 
   /** Was rechts neben dem Punkt steht. */
   const sichtText = (bereich?: SichtbarkeitBereich) => {
-    if (sichtbarkeitFehlt && !sichtbarkeit[bereich ?? '']) return 'Nicht geladen';
     const s = sicht(bereich);
+    if (sichtbarkeitFehlt && (!sichtbarkeit[bereich ?? ''] || Sichtbarkeit.brauchtListe(s.stufe))) return 'Nicht geladen';
     // Name und Zahl aus gemeinsam/sichtbarkeit.js — dieselbe Rechnung wie auf
     // der Website (sichtText). Seit Kasten 19 kennt sie auch „Nur Follower“.
     return Sichtbarkeit.stufeText(s.stufe, s.ausnahmen.length);

@@ -1587,7 +1587,7 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
    * Stand der Felder, solange das Blatt offen ist oder die Seite „Profilbild
    * bearbeiten“ davor liegt. Auch das Vor des Browsers führt auf diese Seite.
    */
-  const profilEntwurf = useRef<{ konto: string; werte: Record<string, string> } | null>(null);
+  const profilEntwurf = useRef<{ konto: string; wo: string; werte: Record<string, string> } | null>(null);
   const warProfilbild = useRef(false);
   const profilBearbeiten = (entwurf?: Record<string, string>) => {
     // Das Blatt übernimmt die Werte nur beim Öffnen: vor dem Laden bliebe es
@@ -1630,7 +1630,7 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
           }}
         />
       ),
-      onWerte: (werte) => { profilEntwurf.current = { konto: daten.ichId, werte }; },
+      onWerte: (werte) => { profilEntwurf.current = { konto: daten.ichId, wo: `${area}/${sub}`, werte }; },
       onZu: () => { profilEntwurf.current = null; },
       ohneFokus: true,
       unten: <WeitereEinstellungenHinweis onPress={zuDenEinstellungen} />,
@@ -1670,7 +1670,7 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
     warProfilbild.current = overlay?.kind === 'profilbild';
     if (!davor || warProfilbild.current) return;
     const entwurf = profilEntwurf.current;
-    if (entwurf && !overlay && entwurf.konto === daten.ichId) profilBearbeiten(entwurf.werte);
+    if (entwurf && !overlay && entwurf.konto === daten.ichId && entwurf.wo === `${area}/${sub}`) profilBearbeiten(entwurf.werte);
     else profilEntwurf.current = null;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [overlay]);
