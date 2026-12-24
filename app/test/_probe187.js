@@ -37,6 +37,9 @@ const chef = `reset role; select set_config('request.jwt.claim.sub', '', true); 
 
 const chat = '18700000-0000-4000-8000-000000000001';
 const zweit = '18700000-0000-4000-8000-000000000002';
+const verlassen = '18700000-0000-4000-8000-000000000003';
+const alt = (c) => `ms:messenger:g:${c}`;
+const umzug = schema.slice(schema.indexOf('with alt as ('), schema.indexOf('-- ------------------------------------------------------ 7: Favoriten'));
 const m = (n) => `18700000-0000-4000-8000-0000000001${String(n).padStart(2, '0')}`;
 const pfad = (n) => `messages/probe187-${n}.jpg`;
 const url = (n) => `public.medien_adresse('${pfad(n)}')`;
@@ -114,6 +117,14 @@ ${als(b)} ${lehntAb('Medium nicht in anderen Chat', `insert into public.messages
 ${als(a)} ${pruefe('a schaltet aus', `not public.chat_datenschutz_setzen('${chat}', false)`)}
 ${als(b)} insert into public.messages (chat_id, sender_id, media_url, media_type, forwarded_from) values ('${zweit}', '${b}', ${url(3)}, 'image', '${a}');
 ${pruefe('Ohne Datenschutz geht es', `exists (select 1 from public.messages where chat_id = '${zweit}' and media_url = ${url(3)})`)}
+
+${chef} update public.chat_members set is_muted = false where user_id = '${a}' and chat_id in ('${chat}', '${zweit}');
+insert into public.user_settings (user_id, schluessel, wert) values ('${a}', '${alt(chat)}', 'an'), ('${a}', '${alt(zweit)}', 'aus'), ('${a}', '${alt(verlassen)}', 'an'), ('${a}', 'ms:messenger:p:${b}', 'an')
+  on conflict (user_id, schluessel) do update set wert = excluded.wert;
+${umzug}
+${pruefe('Alte Stummliste: „an“ zieht um, „aus“ nicht', `(select is_muted from public.chat_members where chat_id = '${chat}' and user_id = '${a}') and not (select is_muted from public.chat_members where chat_id = '${zweit}' and user_id = '${a}')`)}
+${pruefe('Alte Gruppeneinträge weg, Kontakte bleiben', `not exists (select 1 from public.user_settings where user_id = '${a}' and schluessel like 'ms:%:g:%') and exists (select 1 from public.user_settings where user_id = '${a}' and schluessel = 'ms:messenger:p:${b}')`)}
+${pruefe('Beim anderen Mitglied unverändert', `not coalesce((select is_muted from public.chat_members where chat_id = '${chat}' and user_id = '${b}'), false)`)}
 
 ${chef} delete from public.spendencodes where user_id = '${a}';
 insert into public.entsperrcodes (user_id, code_hash) values ('${a}', extensions.crypt('geheim187', extensions.gen_salt('bf', 4)))

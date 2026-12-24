@@ -99,6 +99,14 @@ const GRUPPEN = {
     await s.getByLabel(/Mehr|Optionen|Einstellungen/).filter({ visible: true }).first().click(); await id(s, 'community-stumm').click(); await bild(s, `m23-4-community-${g}`);
     await id(s, 'chatwahl-1w').click();
     pruefe('4.2 Community: eine Woche gespeichert', !!(await bis(async () => { const m = (await sql(`select is_muted, stumm_bis from community_members where community_id='${COMM}' and user_id='${ICH}'`))[0]; return m.is_muted && (Date.parse(m.stumm_bis) - Date.now()) / 86400000 > 6.9; })));
+    // Wirkung im Unterthema: Erwähnung und Push-to-Talk des Zweitkontos.
+    const [kanal] = await sql(`insert into community_channels(community_id,slug,name) values('${COMM}','k4-kanal','k4 kanal') returning id`); const [{ handle }] = await sql(`select handle from profiles where id='${ICH}'`);
+    await sql(`insert into community_members(community_id,user_id) values('${COMM}','${DU}') on conflict do nothing returning user_id`);
+    const hinweise = async () => (await sql(`select count(*)::int n from notifications where user_id='${ICH}' and actor_id='${DU}' and target_id in ('${COMM}','${kanal.id}')`))[0].n;
+    const erwaehne = (t) => sql(`insert into community_channel_messages(channel_id,sender_id,text) values('${kanal.id}','${DU}','@${handle.replace(/^@/, '')} ${t}') returning id`);
+    await erwaehne('stumm'); pruefe('4.2 Unterthema stumm: Erwähnung gibt keinen Hinweis', (await hinweise()) === 0);
+    await sql(`update community_members set stumm_bis = now() - interval '1 second' where community_id='${COMM}' and user_id='${ICH}' returning user_id`);
+    await erwaehne('wieder laut'); pruefe('4.2 Unterthema nach Ablauf: Erwähnung kommt', (await hinweise()) === 1, String(await hinweise()));
   }),
 
   sperre: mit(async ({ ZWEI, VIELE, name, partner, s }, g) => {
@@ -129,6 +137,15 @@ const GRUPPEN = {
     pruefe('Zurück am Tor führt zur Liste', !!(await bis(() => da(reihe(s, ZWEI)))));
     await s.goto(`${BASIS}/?bereich=messenger&ansicht=contacts`); await A.angemeldet(s); const k = text(s, partner); 
     if (await k.waitFor({ timeout: 6000 }).then(() => true, () => false)) { await k.click(); await s.waitForTimeout(1200); pruefe('4.8 Weg über Kontakte: Tor, keine Kontaktinfo', (await da(id(s, 'chatsperre-tor'))) && !(await da(id(s, 'info-liste')))); await bild(s, `m23-4-kontakt-${g}`); }
+    // Neue Nachricht: nirgends der Text, kein Eintrag in der Glocke. Insights der Person: Tor.
+    await chatsAuf(s); await reihe(s, VIELE).waitFor(); await s.waitForTimeout(2500); const ton = await toeneZahl(s); const glocke = async () => (await sql(`select count(*)::int n from notifications where user_id='${ICH}'`))[0].n; const gl = await glocke();
+    await schreibe(VIELE, 'Streng geheimer Otter'); pruefe('4.8 Neue Nachricht im gesperrten Chat gibt einen Hinweis', !!(await bis(async () => (await toeneZahl(s)) > ton, 45000)));
+    await s.waitForTimeout(2500); pruefe('4.8 … ohne Text und ohne Glockeneintrag', !(await s.evaluate(() => document.body.innerText + document.title)).includes('Otter') && (await glocke()) === gl);
+    const ins = randomUUID(); await sql(`insert into insights(id,sender_id,media_url,media_type,einmal,created_at,ablauf_at) values('${ins}','${DU}','${await leg('i.jpg', 'image/png', A.BILD)}','image',false,now(),now() + interval '1 day') returning id`);
+    await sql(`insert into insight_recipients(insight_id,user_id) values('${ins}','${ICH}') returning insight_id`);
+    await chatsAuf(s); await id(s, 'insight-' + ZWEI).click({ timeout: 20000 });
+    pruefe('4.8 Insights der Person über die Chatliste: Tor', !!(await bis(() => da(id(s, 'chatsperre-tor')))));
+    await sql(`delete from insights where id='${ins}' returning id`);
     // Entsperren, umsehen, zurück: wieder zu.
     await chatsAuf(s); await reihe(s, VIELE).click(); await id(s, 'chat-entsperren-code').waitFor(); await entsperren(s);
     pruefe('4.8 Mit Code offen', !!(await bis(() => da(text(s, 'Geheimwort Pinguin')))));
