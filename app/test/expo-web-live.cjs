@@ -41,7 +41,7 @@ const bild = async () => (await sql(`select avatar_url from profiles where id='$
     await id(s, 'bereich-messenger').waitFor({ timeout: 45000 });
 
     await id(s, 'bereich-videos').click(); await id(s, 'ansicht-profile').click(); await id(s, 'profil-bearbeiten').click();
-    const [wahl] = await Promise.all([s.waitForEvent('filechooser'), id(s, 'profilbild-mediathek').click()]);
+    await id(s, 'profilbild-bearbeiten').click(); const [wahl] = await Promise.all([s.waitForEvent('filechooser'), id(s, 'profilbild-mediathek').click()]);
     const antwort = s.waitForResponse((r) => r.url().includes('/api/hochladen') && r.request().method() === 'POST', { timeout: 30000 });
     await wahl.setFiles({ name: 'paket-e.png', mimeType: 'image/png', buffer: BILD });
     const r = await antwort; const inhalt = await r.json().catch(() => ({})); bearer = r.request().headers().authorization || bearer;

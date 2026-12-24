@@ -149,9 +149,11 @@ console.log('\n12.5  Profilbild');
 const bildSchema = lies('SUPABASE_SCHEMA_69_profilbild.sql');
 pruefe('Schema-Entwurf: avatar_url nur aus dem Eimer media',
   /avatar_url/.test(bildSchema) && /storage\/v1\/object\/public\/media\/avatars/.test(bildSchema));
-pruefe('App: Kopf mit Mediathek, Kamera, Entfernen',
-  /testID="profilbild-kopf"/.test(BILD) && /profilbild-mediathek/.test(BILD) && /profilbild-kamera/.test(BILD));
-pruefe('App: „Profil bearbeiten" zeigt den Kopf', /kopf:\s*<ProfilbildKopf/.test(APP));
+const BILDSEITE = lies('app/screens/profile/ProfilbildScreen.tsx');
+pruefe('App: Kopf mit einem Knopf, Seite mit Mediathek, Kamera, Entfernen',
+  /testID="profilbild-kopf"/.test(BILD) && /profilbild-bearbeiten/.test(BILD) &&
+  ['mediathek', 'kamera', 'entfernen'].every((w) => BILDSEITE.includes(`profilbild-${w}`)));
+pruefe('App: „Profil bearbeiten" zeigt den Kopf', /kopf:[\s\S]{0,40}<ProfilbildKopf/.test(APP));
 pruefe('App: Ordner avatars, gespeichert über profilbildSetzen',
   /'avatars'/.test(BILD) && /export async function profilbildSetzen/.test(AKTION));
 pruefe('Website: kein Profilbild mehr nur im Browser (localStorage)',

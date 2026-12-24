@@ -188,8 +188,12 @@ export const DatenProvider = ({ children }: { children: React.ReactNode }) => {
    */
   const [offeneSicht, setOffeneSicht] = useState<OffeneSicht[]>([]);
   const sichtNr = useRef(0);
-  /** Zählt bestätigte Änderungen: ein Laden, das davor begann, ist für sie zu alt. */
-  const sichtBestaetigt = useRef(0);
+  /**
+   * Bestätigte Änderungen. Sie bleiben in der Schicht, bis ein Laden eintrifft,
+   * das nach ihnen begann: ein älteres kennt sie nicht, und vor dem ersten
+   * Laden gibt es noch gar keinen Stand, in den sie gehören.
+   */
+  const sichtBestaetigt = useRef(new Set<number>());
   const sichtReihe = useRef<Record<string, Promise<unknown>>>({});
 
   const sichtbarkeitAendern = useCallback(
@@ -206,12 +210,11 @@ export const DatenProvider = ({ children }: { children: React.ReactNode }) => {
           if ('stufe' in was) await Aktion.sichtbarkeitSetzen(supabase, ichId, bereich, was.stufe);
           else await Aktion.sichtbarkeitAusnahme(supabase, ichId, bereich, was.person, was.liste, was.drauf);
           gespeichert = true;
-          sichtBestaetigt.current++;
-          setDaten((d) => (d.ichId === ichId ? { ...d, sichtbarkeit: sichtMit(d.sichtbarkeit, bereich, was) } : d));
+          sichtBestaetigt.current.add(nr);
         } catch (e: any) {
           console.error('Sichtbarkeit speichern fehlgeschlagen:', e?.message ?? e);
         } finally {
-          setOffeneSicht((o) => o.filter((x) => x.nr !== nr));
+          if (!gespeichert) setOffeneSicht((o) => o.filter((x) => x.nr !== nr));
         }
         return gespeichert;
       });
@@ -234,15 +237,15 @@ export const DatenProvider = ({ children }: { children: React.ReactNode }) => {
     }
     setLaedt(true);
     setFehler(null);
-    const sichtStand = sichtBestaetigt.current;
+    const sichtBekannt = new Set(sichtBestaetigt.current);
     const vorgang = { konto: ichId, antwort: ladeAlles(supabase, ichId) };
     ladeVorgang.current = vorgang;
     try {
       const inhalt = await vorgang.antwort;
       if (ladeVorgang.current === vorgang && kontoRef.current === ichId) {
-        setDaten((d) => (d.ichId === ichId && sichtBestaetigt.current !== sichtStand
-          ? { ...inhalt, sichtbarkeit: d.sichtbarkeit }
-          : inhalt));
+        setDaten(inhalt);
+        setOffeneSicht((o) => o.filter((x) => !sichtBekannt.has(x.nr)));
+        sichtBekannt.forEach((nr) => sichtBestaetigt.current.delete(nr));
       }
     } catch (e: any) {
       if (ladeVorgang.current === vorgang && kontoRef.current === ichId) {

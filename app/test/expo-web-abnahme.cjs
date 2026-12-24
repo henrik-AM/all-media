@@ -110,7 +110,7 @@ const GRUPPEN = {
     const eigener = await lesbarerBeitrag();
     const ctx = await A.fenster(g); const s = await ctx.newPage(); await A.anmelden(s);
     await A.bereich(s, 'settings'); await A.bereich(s, 'videos', 'profile'); await id(s, 'profil-bearbeiten').click();
-    const [wahl] = await Promise.all([s.waitForEvent('filechooser'), id(s, 'profilbild-mediathek').click()]);
+    await id(s, 'profilbild-bearbeiten').click(); const [wahl] = await Promise.all([s.waitForEvent('filechooser'), id(s, 'profilbild-mediathek').click()]);
     const antwort = s.waitForResponse((r) => r.url().includes('/api/hochladen') && r.request().method() === 'POST', { timeout: 20000 });
     await wahl.setFiles({ name: 'paket-e.png', mimeType: 'image/png', buffer: A.BILD });
     const r = await antwort; const inhalt = await r.json().catch(() => ({}));

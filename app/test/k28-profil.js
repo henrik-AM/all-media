@@ -95,7 +95,7 @@ function teilA() {
     !/SwitchBar onPress=\{\(\) => onSwitchArea\('messenger'\)\}/.test(COMM));
   pruefe('1.2 App: Antippen des eigenen Bilds öffnet das Profilbild-Blatt',
     /onProfilbild=\{\(\) => setProfilbildWahl\(true\)\}/.test(commBlock) && /onAvatarPress=\{onProfilbild/.test(COMM));
-  pruefe('1.2 App: „Profil bearbeiten" trägt den Profilbild-Kopf', /kopf: <ProfilbildKopf/.test(APP));
+  pruefe('1.2 App: „Profil bearbeiten" trägt den Profilbild-Kopf', /kopf:[\s\S]{0,40}<ProfilbildKopf/.test(APP));
 
   const ansicht = COMM.slice(COMM.indexOf('if (ansicht)'), COMM.indexOf('{list(liste)}'));
   pruefe('3.3 App: Listen-Seite ohne SwitchBar', ansicht.length > 0 && !/<SwitchBar/.test(ansicht));

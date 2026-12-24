@@ -189,7 +189,8 @@ export const SichtbarkeitSheet = ({
               label={st.label}
               hinweis={st.hinweis}
               gewaehlt={st.key === stufe}
-              onPress={() => { if (st.key !== stufe) void aendern({ stufe: st.key }); }}
+              // Auch die schon markierte: vor dem ersten Laden ist das nur die Vorgabe.
+              onPress={() => void aendern({ stufe: st.key })}
               letzte={nr === stufen.length - 1}
               testID={`stufe-${st.key}`}
             />
