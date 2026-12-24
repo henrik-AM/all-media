@@ -243,6 +243,10 @@ export const DatenProvider = ({ children }: { children: React.ReactNode }) => {
     try {
       const inhalt = await vorgang.antwort;
       if (ladeVorgang.current === vorgang && kontoRef.current === ichId) {
+        if (inhalt.sichtbarkeitFehlt) {
+          setDaten((d) => (d.ichId === ichId ? { ...inhalt, sichtbarkeit: d.sichtbarkeit } : inhalt));
+          return; // die bestätigten Änderungen bleiben in der Schicht
+        }
         setDaten(inhalt);
         setOffeneSicht((o) => o.filter((x) => !sichtBekannt.has(x.nr)));
         sichtBekannt.forEach((nr) => sichtBestaetigt.current.delete(nr));

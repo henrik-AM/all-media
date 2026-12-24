@@ -105,6 +105,27 @@ const GRUPPEN = {
       await bild(s, `m23-10-fehler-${g}`);
       await s.unroute(VS, kaputt);
 
+      // Codex R1: nur der erste von zwei Schreibzugriffen scheitert → keine Meldung für die überholte Wahl.
+      let erster = true;
+      const einmal = async (r) => { if (r.request().method() === 'GET' || !erster) return r.fallback(); erster = false; await new Promise((x) => setTimeout(x, 800)); return kaputt(r); };
+      await s.route(VS, einmal); await tippzeit(s, 'alle'); await tippzeit(s, 'alle_bis_auf');
+      await bis(async () => (await stufeDb('standort')) === 'alle_bis_auf'); await s.waitForTimeout(400);
+      pruefe('Überholte Wahl scheitert: keine Fehlermeldung, letzte gespeichert', !erster && (await stufeDb('standort')) === 'alle_bis_auf' && !(await sichtbar(id(s, 'sicht-fehler'))));
+      await s.unroute(VS, einmal);
+
+      // Codex R1: Stufen nicht lesbar → der bisherige Stand bleibt, statt still „Alle“ zu zeigen.
+      let gescheitert = 0;
+      const unlesbar = (r) => { if (r.request().method() !== 'GET') return r.fallback(); gescheitert++; return r.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"kaputt"}' }); };
+      await s.route(VS, unlesbar); await id(s, 'blatt-zurueck').click(); await s.waitForTimeout(500);
+      // „Privates Profil“ lädt nach dem Speichern alles neu.
+      const [{ privat }] = await sql(`select privat from profiles where id='${ICH}'`);
+      await text(s, 'Einstellungen').click(); const privatZeile = id(s, 'einstellung-videos-videoPrivate'); await privatZeile.scrollIntoViewIfNeeded(); const box = await privatZeile.boundingBox();
+      await privatZeile.click({ position: { x: box.width - 40, y: box.height / 2 } }); // die Mitte trifft auf dem Handy das Info-Zeichen
+      await bis(async () => gescheitert >= 2); await s.waitForTimeout(2500);
+      pruefe('Stufen nicht lesbar: Anzeige bleibt beim gespeicherten Stand', gescheitert >= 2 && /Niemand/.test(await zeile(s, 'Story-Sichtbarkeit').innerText()), `${gescheitert} gescheiterte Abrufe`);
+      await s.unroute(VS, unlesbar); await sql(`update profiles set privat=${privat} where id='${ICH}' returning id`);
+      await A.bereich(s, 'messenger', 'profile'); await zeile(s, 'Standort-Sichtbarkeit').click(); await id(s, 'stufe-alle').waitFor();
+
       // Schnell hintereinander: die letzte Wahl gilt, auch bei der Personenliste.
       await tippzeit(s, 'alle'); await tippzeit(s, 'niemand'); await tippzeit(s, 'alle_bis_auf'); await tippzeit(s, 'niemand_bis_auf');
       pruefe('Vier schnelle Wechsel: der letzte steht', !!(await bis(async () => (await stufeDb('standort')) === 'niemand_bis_auf')));
@@ -191,6 +212,26 @@ const GRUPPEN = {
       await zeile(s, 'lesebestaetigung').click(); await bis(async () => (await wertDb('lesebestaetigung')) === 'aus');
       await profil(s); pruefe('10.10 Aus steht nach Neustart noch da', (await schalter()) === 'false');
       pruefe('10.11 Aus: es entsteht kein „gelesen“', (await lesen()) === 0);
+      // Codex R1: „aus“ ist noch unterwegs, der Chat geht schon auf → trotzdem kein „gelesen“.
+      const US = /rest\/v1\/user_settings/; let los; let tor;
+      const halt = async (r) => { if (r.request().method() === 'GET') return r.fallback(); await tor; return r.fallback(); };
+      // Die Nachricht entsteht vor dem Laden, damit der Chat oben in der Liste steht.
+      const [n2] = await sql(`insert into messages(chat_id,sender_id,text) values('${chat}','${DU}','M23 schnell') returning id`); nachrichten.push(n2.id);
+      await profil(s); await zeile(s, 'lesebestaetigung').click(); await bis(async () => (await wertDb('lesebestaetigung')) === 'an');
+      tor = new Promise((x) => { los = x; }); await s.route(US, halt);
+      await zeile(s, 'lesebestaetigung').click(); await A.bereich(s, 'messenger', 'chats'); await id(s, 'chat-' + chat).click(); await id(s, 'chat-eingabe').waitFor(); await s.waitForTimeout(1500);
+      pruefe('Chat offen, „aus“ noch nicht gespeichert (Messung echt)', (await wertDb('lesebestaetigung')) === 'an');
+      los(); await bis(async () => (await wertDb('lesebestaetigung')) === 'aus'); await s.waitForTimeout(1500);
+      pruefe('10.11 Sofort nach dem Ausschalten geöffnet: kein „gelesen“', (await sql(`select (read_at is not null)::int n from messages where id='${n2.id}'`))[0].n === 0);
+      // Codex R1: Schreiben hängt über 5 s, währenddessen lädt die App im Vordergrund neu.
+      await s.unroute(US, halt); await profil(s); tor = new Promise((x) => { los = x; }); await s.route(US, halt);
+      await zeile(s, 'lesebestaetigung').click(); await s.waitForTimeout(5500);
+      const geholt = s.waitForResponse((r) => US.test(r.url()) && r.request().method() === 'GET', { timeout: 8000 }).then(() => true, () => false);
+      await s.evaluate(() => { document.dispatchEvent(new Event('visibilitychange')); window.dispatchEvent(new Event('focus')); });
+      const neu = await geholt; await s.waitForTimeout(500);
+      pruefe('Neuladen bei hängendem Schreiben: Schalter bleibt „an“', neu && (await schalter()) === 'true', `geladen ${neu}`);
+      los(); await bis(async () => (await wertDb('lesebestaetigung')) === 'an'); pruefe('… und gespeichert ist dasselbe', (await wertDb('lesebestaetigung')) === 'an' && (await schalter()) === 'true');
+      await s.unroute(US, halt); await zeile(s, 'lesebestaetigung').click(); await bis(async () => (await wertDb('lesebestaetigung')) === 'aus');
       await profil(s); for (let i = 0; i < 4; i++) await zeile(s, 'lesebestaetigung').click();
       await s.waitForTimeout(3000); pruefe('Viermal schnell umgelegt: Anzeige und Datenbank gleich', (await wertDb('lesebestaetigung')) === ((await schalter()) === 'true' ? 'an' : 'aus') && (await schalter()) === 'false');
     } finally { if (nachrichten.length) await sql(`delete from messages where id in (${nachrichten.map((n) => `'${n}'`)}) returning id`); await sauberLesen(); }
@@ -215,6 +256,11 @@ const GRUPPEN = {
     await s.waitForTimeout(400); // der Verlaufseintrag entsteht erst nach dem Zeichnen
     await s.goBack();
     pruefe('Zurück des Browsers schließt nur die Liste', !!(await bis(async () => !(await sichtbar(id(s, 'blatt-zurueck'))) && (await sichtbar(text(s, '@videoprofil'))))));
+    // Codex R1: zurück und wieder vor zeigt dieselbe Liste (Messenger), nicht alle Bereiche.
+    await zeile(s, 'Blockierte Kontakte').click(); await id(s, 'blatt-zurueck').waitFor(); await s.waitForTimeout(600);
+    const vorher = await s.getByRole('dialog').innerText(); await s.goBack(); await bis(async () => !(await sichtbar(id(s, 'blatt-zurueck'))));
+    await s.goForward(); await id(s, 'blatt-zurueck').waitFor(); await s.waitForTimeout(600);
+    pruefe('Zurück und vor: dieselbe Liste „Blockierte Kontakte“', /Blockierte Kontakte/.test(vorher) && (await s.getByRole('dialog').innerText()) === vorher);
     const [c] = await sql(`select chat_id from chat_members where user_id='${ICH}' and is_archived and chat_id in (select id from chats where bereich='messenger') limit 1`);
     const chat = c?.chat_id ?? (await Testpaar.testpaarSichern());
     if (!c) await sql(`update chat_members set is_archived=true where user_id='${ICH}' and chat_id='${chat}' returning chat_id`);

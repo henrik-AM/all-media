@@ -2024,6 +2024,8 @@ export interface AlleDaten {
   insightZiele: string[];
   /** Sichtbarkeitsstufen je Bereich, mit Ausnahmelisten. */
   sichtbarkeit: Record<string, Sichtbarkeit>;
+  /** Die Stufen ließen sich nicht lesen: `sichtbarkeit` ist dann kein Stand, der etwas ablösen darf. */
+  sichtbarkeitFehlt?: boolean;
   /** Beitraege mit "Kein Interesse" — fallen aus beiden Feeds (Schema 55). */
   keinInteresse: string[];
   /**
@@ -2165,7 +2167,11 @@ export async function ladeAlles(client: SupabaseClient, ichId: string): Promise<
     ladeInsights(client, ichId),
     ladeInsightStreaks(client, ichId),
     ladeInsightZiele(client, ichId),
-    ladeSichtbarkeit(client, ichId),
+    // Ein Aussetzer hieß vorher still „Alle“. Einmal nachfassen, dann den bisherigen Stand behalten.
+    ladeSichtbarkeit(client, ichId).catch(() => ladeSichtbarkeit(client, ichId)).catch((e: any) => {
+      console.warn('Sichtbarkeit nicht geladen:', e?.message ?? e);
+      return null;
+    }),
     ladeKeinInteresse(client, ichId),
     ladeKontaktBilder(client, ichId),
   ]);
@@ -2239,7 +2245,8 @@ export async function ladeAlles(client: SupabaseClient, ichId: string): Promise<
     ...insightDaten,
     insightStreaks,
     insightZiele,
-    sichtbarkeit,
+    sichtbarkeit: sichtbarkeit ?? {},
+    sichtbarkeitFehlt: !sichtbarkeit,
     keinInteresse,
     kontaktBilder,
     ichId,
@@ -2500,11 +2507,12 @@ export async function ladeSichtbarkeit(
   client: SupabaseClient,
   ichId: string
 ): Promise<Record<string, Sichtbarkeit>> {
-  const [{ data: stufen }, { data: ausnahmen }] = await Promise.all([
+  const [{ data: stufen, error: f1 }, { data: ausnahmen, error: f2 }] = await Promise.all([
     client.from('visibility_settings').select('bereich, stufe').eq('user_id', ichId),
     // E16-6 (Schema 148): jede Ausnahme gehört zu einer Liste.
     client.from('visibility_exceptions').select('bereich, liste, target_id').eq('user_id', ichId),
   ]);
+  if (f1 || f2) throw f1 ?? f2;
 
   const raus: Record<string, Sichtbarkeit> = {};
   const leer = (bereich: string): Sichtbarkeit => ({

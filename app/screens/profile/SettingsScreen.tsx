@@ -986,8 +986,12 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
   listeOffen.current = offen?.liste ?? null;
   useEffect(() => {
     if (liste === listeOffen.current) return;
-    const punkt = liste ? SECTIONS.flatMap((sec) => sec.items).find((x) => x.liste === liste) ?? null : null;
-    if (punkt) setBlattThema(start.liste?.art === liste ? start.liste.thema : SECTIONS.find((sec) => sec.items.includes(punkt))?.title ?? null);
+    // „Blockierte …“ gibt es in vier Abschnitten: den nehmen, in dem sie zuletzt offen war.
+    const thema = [merk?.liste, start.liste].find((l) => l?.art === liste)?.thema;
+    const abschnitt = SECTIONS.find((sec) => (nurAbschnitt ? sec.id === nurAbschnitt : sec.title === thema) && sec.items.some((x) => x.liste === liste))
+      ?? SECTIONS.find((sec) => sec.items.some((x) => x.liste === liste));
+    const punkt = (liste && abschnitt?.items.find((x) => x.liste === liste)) || null;
+    if (punkt) setBlattThema(thema ?? abschnitt?.title ?? null);
     setOffen(punkt);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [liste]);

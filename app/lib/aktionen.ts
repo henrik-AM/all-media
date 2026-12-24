@@ -2164,6 +2164,15 @@ export async function anrufStarten(
   return (data as { id: string }).id;
 }
 
+/*
+ * „Lesebestätigung aus“ steht sofort da, gespeichert wird im Hintergrund. Ein
+ * Chat, der dazwischen aufgeht, darf nichts mehr bestätigen — also warten.
+ */
+let leseSchalter: Promise<unknown> = Promise.resolve();
+export const leseSchalterAbwarten = (schreiben: Promise<unknown>) => {
+  leseSchalter = schreiben.catch(() => {});
+};
+
 /**
  * Alle fremden Nachrichten eines Chats als gelesen vermerken.
  *
@@ -2174,6 +2183,7 @@ export async function anrufStarten(
  * Zeilen. Gibt die Zahl der bestätigten Nachrichten zurück.
  */
 export async function chatGelesen(client: SupabaseClient, chatId: string) {
+  await leseSchalter;
   const { data, error } = await client.rpc('chat_gelesen', { p_chat: chatId });
   if (error) throw error;
   return Number(data) || 0;

@@ -99,9 +99,14 @@ export const SichtbarkeitSheet = ({
     return () => { offen.current = false; };
   }, [visible, bereich]);
 
+  /** Je Stufe bzw. Person der letzte Tipp: eine schon überholte Wahl meldet keinen Fehler. */
+  const letzter = useRef<Record<string, number>>({});
   const aendern = async (was: SichtAenderung) => {
     setFehler(false);
-    if (await sichtbarkeitAendern(bereich, was)) return;
+    const ziel = `${bereich}:${'stufe' in was ? 'stufe' : `${was.liste}:${was.person}`}`;
+    const nr = (letzter.current[ziel] ?? 0) + 1;
+    letzter.current[ziel] = nr;
+    if ((await sichtbarkeitAendern(bereich, was)) || letzter.current[ziel] !== nr) return;
     if (offen.current) {
       setFehler(true);
       // Die Meldung steht über den Stufen; aus der Personenliste sähe man sie nicht.

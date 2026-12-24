@@ -22,7 +22,7 @@ import { darstellungBeibehalten, schreibwache, SCHRIFT_KEY, stufe, STUFEN } from
 
 import { AuthContext } from './AuthContext';
 import { useSupabase } from './SupabaseContext';
-import { einstellungSetzen as schreibeEinstellung } from '../lib/aktionen';
+import { einstellungSetzen as schreibeEinstellung, leseSchalterAbwarten } from '../lib/aktionen';
 import { ladeEinstellungen } from '../lib/daten';
 import { vibrationSetzen } from '../lib/haptics';
 import { toeneSetzen } from '../lib/toene';
@@ -108,6 +108,13 @@ export const EinstellungenProvider = ({ children }: { children: React.ReactNode 
    * überschreiben — sonst zeigt der Schalter „aus“, obwohl „an“ gespeichert ist.
    */
   const geschrieben = useRef<Record<string, number>>({});
+  /*
+   * Je Schlüssel nacheinander schreiben: zweimal schnell umgelegt darf nicht
+   * mit dem ersten Wert enden (Lesebestätigung an/aus). `davor` ist der Stand
+   * vor der ersten noch offenen Änderung — dorthin geht es bei einem Fehler,
+   * und nur, wenn danach nichts Neueres gewählt wurde.
+   */
+  const offen = useRef<Record<string, { nr: number; davor: string | undefined; reihe: Promise<unknown> }>>({});
 
   useEffect(() => {
     if (!supabase || !user?.id) {
@@ -123,7 +130,8 @@ export const EinstellungenProvider = ({ children }: { children: React.ReactNode 
       const schuetzen = (basis: Werte, prev: Werte | null) => {
         const neu = { ...basis };
         for (const [k, um] of Object.entries(geschrieben.current)) {
-          if (um >= start - 5000 && prev && k in prev) neu[k] = prev[k];
+          // Noch unterwegs oder seit dem Ladebeginn angekommen: der Ladestand ist älter.
+          if ((um >= start - 5000 || offen.current[`${user.id}:${k}`]) && prev && k in prev) neu[k] = prev[k];
         }
         return neu;
       };
@@ -197,14 +205,6 @@ export const EinstellungenProvider = ({ children }: { children: React.ReactNode 
     medienqualitaetSetzen(einstellungen);
   }, [einstellungen?.medienqualitaet]);
 
-  /*
-   * Je Schlüssel nacheinander schreiben: zweimal schnell umgelegt darf nicht
-   * mit dem ersten Wert enden (Lesebestätigung an/aus). `davor` ist der Stand
-   * vor der ersten noch offenen Änderung — dorthin geht es bei einem Fehler,
-   * und nur, wenn danach nichts Neueres gewählt wurde.
-   */
-  const offen = useRef<Record<string, { nr: number; davor: string | undefined; reihe: Promise<unknown> }>>({});
-
   const setzen = useCallback(
     async (schluessel: string, neuerWert: string) => {
       if (!supabase || !user?.id || darstellungWache.schreibt(schluessel)) return false;
@@ -219,7 +219,9 @@ export const EinstellungenProvider = ({ children }: { children: React.ReactNode 
       try {
         const schreiben = (bisher?.reihe ?? Promise.resolve()).catch(() => {}).then(() => schreibeEinstellung(supabase, user.id, schluessel, neuerWert));
         eintrag.reihe = schreiben;
+        if (schluessel === 'lesebestaetigung') leseSchalterAbwarten(schreiben);
         await schreiben;
+        geschrieben.current[schluessel] = Date.now();
         if (offen.current[fach]) offen.current[fach].davor = neuerWert;
         if (schluessel === SCHRIFT_KEY) setSchriftGeraet(schriftSichern(neuerWert));
         /*
