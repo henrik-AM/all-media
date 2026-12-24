@@ -78,7 +78,7 @@ function cacheLeeren(): number {
   return fehlgeschlagen;
 }
 
-const ARTEN_TEXT: Record<'foto' | 'video' | 'ton' | 'dokument', string> = { foto: 'Fotos', video: 'Videos', ton: 'Sprachaufnahmen' };
+const ARTEN_TEXT: Record<'foto' | 'video' | 'ton' | 'dokument', string> = { foto: 'Fotos', video: 'Videos', ton: 'Sprachaufnahmen', dokument: 'Dokumente' };
 
 export const SpeicherSheet = ({ onClose, onOpenNachricht }: {
   onClose: () => void;

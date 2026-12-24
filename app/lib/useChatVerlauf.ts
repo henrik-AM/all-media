@@ -7,7 +7,7 @@
  * - Wer an einer alten Stelle steht, wird vom Takt, von neuen Nachrichten und
  *   von nachladenden Bildern nicht ans Ende gerissen (`halten`), bis er selbst
  *   wieder unten ist oder etwas sendet.
- * - Ein Sprung gilt erst als fertig, wenn die Zeile sichtbar war: Zeilen sind
+ * - Ein Sprung gilt erst als fertig, wenn die Zeile gemessen im Bild steht: Zeilen sind
  *   verschieden hoch, und Android kappt den ersten Sprung manchmal.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -21,6 +21,14 @@ const ChatAbgleich = require('../../gemeinsam/chatabgleich') as typeof import('.
 const FENSTER = ChatAbgleich.VERLAUF_FENSTER;
 
 export interface Sprungbitte { nr: number; nachrichtId: string; suchtext?: string }
+
+type Messbar = { measureInWindow: (f: (x: number, y: number, b: number, h: number) => void) => void };
+
+const messen = (v: Messbar | null | undefined) => new Promise<{ y: number; h: number } | null>((r) => {
+  if (!v?.measureInWindow) return r(null);
+  const uhr = setTimeout(() => r(null), 200);
+  v.measureInWindow((_x, y, _b, h) => { clearTimeout(uhr); r(h ? { y, h } : null); });
+});
 
 const warte = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 const NACHRICHT_WEG = 'Diese Nachricht gibt es nicht mehr.';
@@ -46,7 +54,9 @@ export function useChatVerlauf({ client, ichId, ort, geladen, messages, messages
   const [fehler, setFehler] = useState(false);
   const halten = useRef(false);
   const springt = useRef(0);
-  const sichtbar = useRef<Set<string>>(new Set());
+  /** Aktuelle Rollstelle der Liste. */
+  const stand = useRef(0);
+  const zeilen = useRef<Map<string, Messbar>>(new Map());
   const uhr = useRef<ReturnType<typeof setTimeout> | null>(null);
   const weg = useRef(false);
   const sucheOffen = useRef(false);
@@ -103,22 +113,65 @@ export function useChatVerlauf({ client, ichId, ort, geladen, messages, messages
 
   /* ------------------------------------------------------------- Sprung -- */
 
-  const hinrollen = useCallback(async (id: string) => {
-    const nr = ++springt.current;
-    halten.current = true;
-    let gesehen = 0;
-    for (let i = 0; i < 40 && nr === springt.current && !weg.current; i++) {
-      const index = messagesRef.current.findIndex((m) => m.id === id);
-      if (index < 0) return;
-      // Zweimal hintereinander sichtbar: Danach schiebt keine nachgemessene Zeile sie mehr weg.
-      if (sichtbar.current.has(id)) { if (++gesehen >= 2) break; } else gesehen = 0;
-      try { listRef.current?.scrollToIndex({ index, animated: false, viewPosition: 0.4 }); } catch { /* onScrollToIndexFailed rollt grob hin */ }
-      await warte(i < 4 ? 90 : 140);
-    }
-    if (nr !== springt.current || weg.current) return;
+  const aufleuchten = (id: string) => {
     setHervor(id);
     if (uhr.current) clearTimeout(uhr.current);
     uhr.current = setTimeout(() => setHervor(null), 1800);
+  };
+
+  /**
+   * Steht die Zeile ganz im sichtbaren Teil der Liste? Gemessen, nicht gemeldet:
+   * onViewableItemsChanged hinkt nach, wenn vorn Zeilen dazukommen, und meldete
+   * die Zeile noch als sichtbar, während die Liste schon woanders stand.
+   */
+  const stehtDa = useCallback(async (id: string) => {
+    const [z, l] = await Promise.all([messen(zeilen.current.get(id)), messen(listRef.current?.getNativeScrollRef() as Messbar | null | undefined)]);
+    if (!z || !l) return false;
+    // Was höher ist als der Bildschirm, zählt, sobald sein Anfang zu sehen ist.
+    return z.y >= l.y - 1 && (z.y + z.h <= l.y + l.h + 1 || (z.h > l.h * 0.5 && z.y < l.y + l.h * 0.5));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  /**
+   * Die Liste kennt die Höhe ferner Zeilen nicht. Der Schnitt mal Platz allein
+   * landet immer an derselben falschen Stelle; darum von der nächsten schon
+   * gezeichneten Zeile aus weiterrechnen — jeder Schritt kommt näher.
+   */
+  const annaehern = useCallback(async ({ index, averageItemLength }: { index: number; averageItemLength: number }) => {
+    const liste = listRef.current;
+    let nah = -1;
+    messagesRef.current.forEach((m, i) => {
+      if (zeilen.current.has(m.id) && (nah < 0 || Math.abs(i - index) < Math.abs(nah - index))) nah = i;
+    });
+    const nr = springt.current;
+    const [z, l] = await Promise.all([messen(nah < 0 ? null : zeilen.current.get(messagesRef.current[nah].id)), messen(liste?.getNativeScrollRef() as Messbar | null | undefined)]);
+    if (nr !== springt.current || weg.current) return;
+    const offset = z && l
+      ? stand.current + (z.y - l.y) + (index - nah) * averageItemLength - l.h * 0.4
+      : averageItemLength * index;
+    liste?.scrollToOffset({ offset: Math.max(0, offset), animated: false });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const hinrollen = useCallback(async (id: string) => {
+    const nr = ++springt.current;
+    const gilt = () => nr === springt.current && !weg.current;
+    halten.current = true;
+    let gesehen = 0;
+    for (let i = 0; i < 50 && gilt(); i++) {
+      const index = messagesRef.current.findIndex((m) => m.id === id);
+      if (index < 0) return;
+      if (i > 0 && await stehtDa(id)) {
+        // Dreimal in Ruhe dort: Danach schiebt keine nachgemessene Zeile sie mehr weg.
+        if (++gesehen === 1) aufleuchten(id);
+        if (gesehen >= 4) return;
+      } else {
+        gesehen = 0;
+        try { listRef.current?.scrollToIndex({ index, animated: false, viewPosition: 0.4 }); } catch { /* onScrollToIndexFailed rollt grob hin */ }
+      }
+      await warte(gesehen ? 150 : 100);
+    }
+    if (gilt()) aufleuchten(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -234,6 +287,7 @@ export function useChatVerlauf({ client, ichId, ort, geladen, messages, messages
 
   const beiScroll = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent;
+    stand.current = contentOffset.y;
     vonHand.current = vonHand.current && !sucheOffen.current;
     if (vonHand.current && contentSize.height - contentOffset.y - layoutMeasurement.height < 60) halten.current = false;
   }, []);
@@ -241,10 +295,11 @@ export function useChatVerlauf({ client, ichId, ort, geladen, messages, messages
   /** Wer selbst zieht, bricht einen laufenden Sprung ab. */
   const beiZiehen = useCallback(() => { vonHand.current = true; springt.current++; }, []);
 
-  const beiSichtbar = useRef(({ viewableItems }: { viewableItems: { item: Message }[] }) => {
-    sichtbar.current = new Set(viewableItems.map((v) => v.item.id));
-  }).current;
-  const sichtbarAb = useRef({ itemVisiblePercentThreshold: 30, minimumViewTime: 0 }).current;
+  /** ref jeder Zeile, damit der Sprung sie messen kann. */
+  const zeileMerken = useCallback((id: string, v: unknown) => {
+    if (v) zeilen.current.set(id, v as Messbar);
+    else zeilen.current.delete(id);
+  }, []);
 
   const mehrDavor = geladen && !ende && messages.length >= FENSTER;
   /** Knopf am Anfang der Liste; danach steht man, wo man stand. */
@@ -290,8 +345,8 @@ export function useChatVerlauf({ client, ichId, ort, geladen, messages, messages
   altesRef.current = altesNachsehen;
 
   return {
-    hervor, laedt, zuNachricht, darfAnsEnde, loslassen, mehrDavor, davorLaden, altesNachsehen,
-    liste: { onScroll: beiScroll, onScrollBeginDrag: beiZiehen, onViewableItemsChanged: beiSichtbar, viewabilityConfig: sichtbarAb },
+    hervor, zeileMerken, laedt, zuNachricht, darfAnsEnde, loslassen, mehrDavor, davorLaden, altesNachsehen,
+    liste: { onScrollToIndexFailed: annaehern, onScroll: beiScroll, onScrollBeginDrag: beiZiehen },
     suche: suche ? {
       text: suche.text, anzahl: gefunden.length, stelle, laedt, fehler: fehler && !ende,
       suchen, weiter, zu: sucheZu, nochmal: () => { setFehler(false); setVollVersuch((v) => v + 1); },

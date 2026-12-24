@@ -125,7 +125,7 @@ export const GroupSettingsScreen = ({ chat, onBack, onCall, onOpenMitglied, onVe
   const mitStern = verlauf.filter((m) => markierte.includes(m.id));
   const stumm = chatStummAnzeige(chat.id, Boolean(chat.muted));
   // Geladen ist hier nur das jüngste Fenster; die Liste selbst holt den ganzen Verlauf.
-  const anzahl = (n: number) => (geladen.length >= 500 ? `${n}+` : String(n));
+  const anzahl = (n: number) => (geladen.length < 500 ? String(n) : n ? `${n}+` : '');
   const liste_ = onOpenListe;
 
   const zeile = (label: string, neben: string, onPress: () => void, art?: 'gefahr') => (

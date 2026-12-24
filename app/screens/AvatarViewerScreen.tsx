@@ -25,7 +25,7 @@ export const AvatarViewerScreen = ({ id, name, gruppe = false, onBack }: Props) 
   const bild = useProfilbild(id);
   const [kaputt, setKaputt] = useState(false);
   useEffect(() => setKaputt(false), [bild]);
-  const kante = Math.min(width - 2 * spacing.lg, height - 220, 560);
+  const kante = Math.min(width - 2 * spacing.lg, height - 220, 420);
   const foto = !gruppe && bild && !kaputt ? bild : null;
   return (
     <SafeAreaView style={styles.container} testID="profilbild-gross">

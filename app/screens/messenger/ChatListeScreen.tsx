@@ -55,7 +55,10 @@ export const ChatListeScreen = ({ chat, kanal, art, merk, onBack, onZurNachricht
 }) => {
   useFarbthema();
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
+  const fenster = useWindowDimensions();
+  // Auf der Website steht die App in einer Spalte, die schmaler ist als das Fenster.
+  const [spalte, setSpalte] = useState(0);
+  const width = spalte || Math.min(fenster.width, 480);
   const { supabase } = useSupabase();
   const { ichId, users } = useDaten();
   const { markierte, geleerteChats } = useProfil();
@@ -205,7 +208,7 @@ export const ChatListeScreen = ({ chat, kanal, art, merk, onBack, onZurNachricht
     : `${alle.length.toLocaleString('de-DE')} Nachrichten in diesem Chat.`;
 
   return (
-    <View style={styles.container} testID={`chat-liste-${art}`}>
+    <View style={styles.container} onLayout={(e) => setSpalte(e.nativeEvent.layout.width)} testID={`chat-liste-${art}`}>
       <View style={[styles.kopf, { paddingTop: insets.top }]}>
         <Druck style={styles.zurueck} onPress={onBack} accessibilityRole="button" accessibilityLabel="Zurück" testID="liste-zurueck">
           <Ionicons name="arrow-back" size={22} color={colors.text} />

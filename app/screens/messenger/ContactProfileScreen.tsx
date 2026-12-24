@@ -340,7 +340,7 @@ export const ContactProfileScreen = ({
   const setzeWahl = (label: string, w: string) => setWahlen((prev) => ({ ...prev, [label]: w }));
 
   // Geladen ist hier nur das jüngste Fenster; die Liste selbst holt den ganzen Verlauf.
-  const anzahl = (n: number) => (geladen.length >= 500 ? `${n}+` : String(n));
+  const anzahl = (n: number) => (geladen.length < 500 ? String(n) : n ? `${n}+` : '');
   const liste_ = (art: ListenArt) => (chat ? onOpenListe?.(art) : onNotice('Noch kein Chat mit dieser Person'));
 
   const zeile = (label: string, neben: string, onPress: () => void, art?: 'gruen' | 'gefahr') => (

@@ -121,6 +121,7 @@
     "test:expo-web": "ALL_MEDIA_EXPO_WEB=1 bash ../scripts/lokale-supabase/pruefen-lokal.sh -- node test/expo-web-abnahme.cjs",
     "test:expo-web-kontoloeschen": "ALL_MEDIA_EXPO_WEB=1 bash ../scripts/lokale-supabase/pruefen-lokal.sh -- bash test/expo-web-kontoloeschen.sh",
     "test:expo-web-alter": "ALL_MEDIA_EXPO_WEB=1 bash ../scripts/lokale-supabase/pruefen-lokal.sh -- bash test/expo-web-alter.sh",
+    "test:expo-web-chatlisten": "ALL_MEDIA_EXPO_WEB=1 bash ../scripts/lokale-supabase/pruefen-lokal.sh -- node test/expo-web-chatlisten.cjs",
     "test:expo-web-chatfoto": "ALL_MEDIA_EXPO_WEB=1 bash ../scripts/lokale-supabase/pruefen-lokal.sh -- node test/expo-web-chatfoto.cjs",
     "test:expo-web-karte": "ALL_MEDIA_EXPO_WEB=1 bash ../scripts/lokale-supabase/pruefen-lokal.sh -- bash test/expo-web-karte.sh",
     "test:expo-web-rueckweg": "ALL_MEDIA_EXPO_WEB=1 bash ../scripts/lokale-supabase/pruefen-lokal.sh -- node test/expo-web-rueckweg.cjs",

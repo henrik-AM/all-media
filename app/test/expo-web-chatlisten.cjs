@@ -1,0 +1,238 @@
+#!/usr/bin/env node
+/**
+ * Abnahme Messenger-Feedback (Dezember 2026), Kasten 3: Öffnen, Finden, Suchen.
+ * Zwei Konten, zwei Browser, lokale Supabase, Verlauf mit über 1000 Nachrichten.
+ *
+ *   npm run test:expo-web-chatlisten        (GROESSE=handy, NUR=dokumente|suche|listen|bild zum Eingrenzen)
+ *
+ * CORS und Endung bei Bunny prüft dieser Lauf NICHT (lokaler Speicher).
+ */
+const { randomUUID } = require('node:crypto');
+const A = require('./expo-web-adapter.cjs');
+const { id, text, KONTO, BASIS, SUPABASE, sql, pruefe, warteAuf } = A;
+const ICH = KONTO.pruef.id, DU = KONTO.partner.id, DIENST = process.env.SUPABASE_SERVICE_ROLE_KEY;
+const kopf = { apikey: DIENST, Authorization: `Bearer ${DIENST}` };
+const sichtbar = (l) => l.isVisible().catch(() => false);
+const roh = async (url) => { const r = await fetch(`${SUPABASE}/storage/v1/object/media/${url.split('/public/media/')[1]}`, { headers: kopf }); return r.ok ? Buffer.from(await r.arrayBuffer()) : null; };
+const PDF = Buffer.from(`%PDF-1.4
+1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj
+2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj
+3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 300]>>endobj
+trailer<</Root 1 0 R>>
+`, 'latin1');
+const chatAuf = async (s, name) => { await s.goto(`${BASIS}/?bereich=messenger&ansicht=chats`); await A.angemeldet(s); await A.chatOeffnen(s, name); };
+const infoAuf = async (s, name) => { await chatAuf(s, name); await id(s, 'chat-kopf-name').click(); await id(s, 'info-liste').waitFor(); };
+const zeile = (s, name) => s.getByText(name, { exact: true }).filter({ visible: true }).last();
+/** Steht die Nachricht wirklich im sichtbaren Teil des Verlaufs? */
+const imBild = (s, mid) => s.evaluate((m) => {
+  const e = [...document.querySelectorAll(`[data-testid="nachricht-${m}"]`)].pop(); if (!e) return false;
+  const r = e.getBoundingClientRect(); return r.height > 0 && r.top >= 40 && r.bottom <= innerHeight - 20 && e.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+}, mid);
+const stand = (s) => id(s, 'chat-suche-stand').textContent().catch(() => '');
+const senden = async (s, name, mimeType, buffer) => {
+  await id(s, 'chat-anhang').click();
+  const [wahl] = await Promise.all([s.waitForEvent('filechooser'), id(s, 'anhang-datei').click()]);
+  await wahl.setFiles({ name, mimeType, buffer });
+};
+const letzte = async (tabelle, spalte, ort, name) => warteAuf(async () => (await sql(`select * from ${tabelle} where ${spalte}='${ort}' and file_name='${name}' order by created_at desc limit 1`))[0], 20000);
+
+async function aufbau(g) {
+  const o = { ZWEI: randomUUID(), VIELE: randomUUID(), COMM: randomUUID(), KANAL: randomUUID() };
+  o.name = 'Listengruppe ' + o.VIELE.slice(0, 6); o.comm = 'Listencomm ' + o.COMM.slice(0, 6);
+  o.partner = (await sql(`select name from profiles where id='${DU}'`))[0].name; o.mein = (await sql(`select name from profiles where id='${ICH}'`))[0].name;
+  await sql(`delete from chats c where not c.is_group and exists(select 1 from chat_members where chat_id=c.id and user_id='${ICH}') and exists(select 1 from chat_members where chat_id=c.id and user_id='${DU}') returning id`);
+  await sql(`insert into chats(id,is_group,name,created_by) values('${o.ZWEI}',false,null,'${ICH}'),('${o.VIELE}',true,'${o.name}','${ICH}') returning id`);
+  await sql(`insert into chat_members(chat_id,user_id) values('${o.ZWEI}','${ICH}'),('${o.ZWEI}','${DU}'),('${o.VIELE}','${ICH}'),('${o.VIELE}','${DU}') on conflict do nothing returning chat_id`);
+  await sql(`insert into communities(id,name,topic,visibility,created_by) values('${o.COMM}','${o.comm}','x','private','${ICH}') returning id`);
+  await sql(`insert into community_members(community_id,user_id) values('${o.COMM}','${ICH}'),('${o.COMM}','${DU}') on conflict do nothing returning user_id`);
+  await sql(`insert into community_channels(id,community_id,slug,name) values('${o.KANAL}','${o.COMM}','rubrik','Rubrik') on conflict do nothing returning id`);
+  o.ich = await A.fenster(g); o.s = await o.ich.newPage(); await A.anmelden(o.s);
+  o.ab = async () => {
+    await sql(`delete from chats where id in ('${o.ZWEI}','${o.VIELE}') returning id`).catch((e) => console.log('       Aufräumen:', e.message));
+    await sql(`delete from communities where id='${o.COMM}' returning id`).catch((e) => console.log('       Aufräumen:', e.message));
+  };
+  o.kanalAuf = async (seite) => { await seite.goto(`${BASIS}/?bereich=communities&ansicht=home`); await A.angemeldet(seite); await seite.getByText(o.comm, { exact: true }).filter({ visible: true }).first().click(); await seite.getByText('Rubrik', { exact: false }).filter({ visible: true }).last().click(); await id(seite, 'chat-eingabe').waitFor(); };
+  return o;
+}
+/** Verlauf mit `n` Zeilen vom Partner; jede 100. enthält „Nadel“. Gibt die Kennungen der Treffer, jüngster zuerst. */
+const fuellen = async (tabelle, spalte, ort, n, wer = DU) => (await sql(`with neu as (insert into ${tabelle}(${spalte},sender_id,text,created_at)
+  select '${ort}','${wer}', case when i % 100 = 0 then 'Hier ist die Nadel Nummer '||i else 'Heu '||i||repeat(' noch mehr Heu', i % 7) end, now() - (i||' minutes')::interval - interval '10 minutes' from generate_series(1,${n}) i returning id, created_at, text)
+  select id, text from neu where text like '%Nadel%' order by created_at desc`));
+
+const GRUPPEN = {
+  async dokumente(g) {
+    const o = await aufbau(g), { s } = o;
+    try {
+      const du = await A.fenster(g), p = await du.newPage(); await A.anmelden(p, KONTO.partner);
+      await warteAuf(async () => (await sql(`select count(distinct user_id)::int n from krypto_schluessel where user_id in ('${ICH}','${DU}')`))[0].n === 2);
+      await chatAuf(s, o.partner); await senden(s, 'Vertrag Entwurf.pdf', 'application/pdf', PDF);
+      const z = await letzte('messages', 'chat_id', o.ZWEI, 'Vertrag Entwurf.pdf');
+      pruefe('Zweierchat: Dokument mit Adresse gespeichert, verschlüsselt', !!z?.media_url && /\.amk\.jpg$/.test(z.media_url) && Number(z.krypto) === 2, JSON.stringify(z?.media_url));
+      const zr = z?.media_url && await roh(z.media_url);
+      pruefe('Zweierchat: Server hat nur Chiffre', zr?.subarray(0, 4).toString() === 'AMF1' && !zr.includes('%PDF'));
+      pruefe('Meldung „Datei gesendet“ nach dem Hochladen', !!(await warteAuf(() => sichtbar(text(s, 'Datei gesendet')), 6000)));
+      await id(s, 'chat-dokument').click();
+      pruefe('Absender öffnet die eben gesendete Datei', !!(await warteAuf(() => sichtbar(id(s, g === 'desktop' ? 'datei-inhalt' : 'datei-extern')))));
+      await id(s, 'datei-zu').click();
+
+      await chatAuf(p, o.mein); await id(p, 'chat-dokument').click();
+      if (g === 'desktop') {
+        await id(p, 'datei-inhalt').waitFor();
+        const src = await id(p, 'datei-inhalt').getAttribute('src');
+        const typ = await p.evaluate(async (u) => { const b = await (await fetch(u)).blob(); return [b.type, (await b.text()).slice(0, 5)]; }, src);
+        pruefe('EMPFÄNGER SIEHT DAS PDF im Rahmen', typ[0] === 'application/pdf' && typ[1] === '%PDF-', JSON.stringify(typ));
+      } else pruefe('Handy-Browser: PDF wird zum Herunterladen angeboten', !!(await warteAuf(() => sichtbar(id(p, 'datei-extern')))));
+      const [laden] = await Promise.all([p.waitForEvent('download', { timeout: 8000 }).catch(() => null), id(p, 'datei-teilen').click()]);
+      const inhalt = laden && require('node:fs').readFileSync(await laden.path());
+      pruefe('Herunterladen liefert die echte Datei mit ihrem Namen', laden?.suggestedFilename() === 'Vertrag Entwurf.pdf' && inhalt?.equals(PDF), laden?.suggestedFilename());
+      await A.bilder(`listen-pdf-${g}`); await id(p, 'datei-zu').click();
+
+      await chatAuf(s, o.name);
+      await senden(s, 'notiz.txt', 'text/plain', Buffer.from('Grüße aus Köln 🚀\nZeile zwei', 'utf8'));
+      const t = await letzte('messages', 'chat_id', o.VIELE, 'notiz.txt'); const tr = t?.media_url && await roh(t.media_url);
+      pruefe('Gruppe: Behälter AMD1 unter .dok.jpg', /\.dok\.jpg$/.test(t?.media_url || '') && tr?.subarray(0, 4).toString() === 'AMD1', t?.media_url);
+      await senden(s, 'seite.html', 'text/html', Buffer.from('<script>parent.GEKNACKT=1;document.title="GEKNACKT"</script>'));
+      await letzte('messages', 'chat_id', o.VIELE, 'seite.html');
+      await senden(s, 'tabelle.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', Buffer.concat([Buffer.from([0x50, 0x4b, 3, 4]), Buffer.alloc(200, 7)]));
+      await letzte('messages', 'chat_id', o.VIELE, 'tabelle.xlsx');
+      await chatAuf(p, o.name);
+      const karte = (n) => p.getByTestId('chat-dokument').filter({ hasText: n }).filter({ visible: true }).last();
+      pruefe('Dateiname steht in der Blase', (await karte('notiz.txt').boundingBox())?.width > 150);
+      await karte('notiz.txt').click();
+      pruefe('EMPFÄNGER LIEST DEN TEXT', !!(await warteAuf(() => sichtbar(p.getByText('Grüße aus Köln 🚀', { exact: false }).last()))));
+      await id(p, 'datei-zu').click(); await karte('seite.html').click();
+      pruefe('HTML wird nicht ausgeführt, nur angeboten', !!(await warteAuf(() => sichtbar(id(p, 'datei-extern')))) && !(await p.evaluate(() => window.GEKNACKT || document.title === 'GEKNACKT')));
+      await id(p, 'datei-zu').click(); await karte('tabelle.xlsx').click();
+      pruefe('Office: „Herunterladen“ statt leerer Fläche', !!(await warteAuf(() => sichtbar(id(p, 'datei-speichern')))));
+      await id(p, 'datei-zu').click();
+
+      await o.kanalAuf(s); await senden(s, 'plan.pdf', 'application/pdf', PDF);
+      const k = await letzte('community_channel_messages', 'channel_id', o.KANAL, 'plan.pdf');
+      pruefe('Unterthema: Dokument gespeichert', /\.dok\.jpg$/.test(k?.media_url || ''));
+      await o.kanalAuf(p); await id(p, 'chat-dokument').click();
+      pruefe('Unterthema: Empfänger öffnet es', !!(await warteAuf(() => sichtbar(id(p, g === 'desktop' ? 'datei-inhalt' : 'datei-extern')))));
+      await id(p, 'datei-zu').click();
+
+      const vorher = (await sql(`select count(*)::int n from community_channel_messages where channel_id='${o.KANAL}'`))[0].n;
+      await senden(s, 'riesig.zip', 'application/zip', Buffer.alloc(10 * 1024 * 1024 + 5));
+      pruefe('Über 10 MB: Absage mit Grund, keine Nachricht', !!(await warteAuf(() => sichtbar(s.getByText('höchstens 10 MB', { exact: false }).last()), 8000))
+        && (await sql(`select count(*)::int n from community_channel_messages where channel_id='${o.KANAL}'`))[0].n === vorher);
+      await sql(`insert into messages(chat_id,sender_id,text,media_type,file_name,file_size) values('${o.VIELE}','${ICH}','uralt.pdf','file','uralt.pdf',99) returning id`);
+      await chatAuf(p, o.name); await karte('uralt.pdf').click();
+      pruefe('Altes Dokument ohne Datei: ehrlicher Satz', !!(await warteAuf(() => sichtbar(p.getByText('damals nicht übertragen', { exact: false }).last()))));
+      return o.ich;
+    } finally { await o.ab(); }
+  },
+
+  async suche(g) {
+    const o = await aufbau(g), { s } = o;
+    try {
+      for (const [ort, tab, sp, auf] of [['Zweierchat', 'messages', 'chat_id', () => infoAuf(s, o.partner)], ['Gruppe', 'messages', 'chat_id', () => infoAuf(s, o.name)], ['Unterthema', 'community_channel_messages', 'channel_id', () => o.kanalAuf(s)]]) {
+        const wo = ort === 'Zweierchat' ? o.ZWEI : ort === 'Gruppe' ? o.VIELE : o.KANAL;
+        const nadeln = await fuellen(tab, sp, wo, 1210); // 12 Treffer, der älteste weit vor den 500
+        await auf();
+        if (ort === 'Unterthema') {
+          await id(s, 'chat-suche-auf').click(); await id(s, 'chat-suche-feld').fill('nadel');
+          pruefe(`${ort}: „1 von 12“ über den ganzen Verlauf`, !!(await warteAuf(async () => (await stand(s)) === '1 von 12', 25000)), await stand(s));
+          pruefe(`${ort}: jüngster Treffer im Bild`, !!(await warteAuf(() => imBild(s, nadeln[0].id))));
+        } else {
+          await zeile(s, 'Suchen').click(); await id(s, 'liste-suche').fill('NADEL');
+          pruefe(`${ort}: Info findet alle 12 Treffer`, !!(await warteAuf(async () => (await s.getByTestId('liste-nachricht').filter({ hasText: 'Nadel Nummer 1200' }).count()) > 0, 25000)));
+          await s.getByTestId('liste-nachricht').filter({ hasText: 'Nadel Nummer 1000' }).last().click();
+          pruefe(`${ort}: TREFFER ÖFFNET DEN CHAT AN DER FUNDSTELLE`, !!(await warteAuf(() => imBild(s, nadeln[9].id), 25000)));
+          pruefe(`${ort}: Zähler „10 von 12“`, !!(await warteAuf(async () => (await stand(s)) === '10 von 12', 20000)), await stand(s));
+          await A.bilder(`listen-fundstelle-${ort}-${g}`);
+        }
+        const start = ort === 'Unterthema' ? 0 : 9; let alle = true;
+        for (let i = start + 1; i < 12; i++) { await id(s, 'chat-suche-hoch').click(); alle = !!(await warteAuf(() => imBild(s, nadeln[i].id), 9000)) && (await stand(s)) === `${i + 1} von 12` && alle; if (!alle) { console.log('       hoch hängt bei', i + 1, await stand(s)); break; } }
+        pruefe(`${ort}: Pfeil hoch erreicht jeden Treffer bis zum ältesten`, alle);
+        for (let i = 10; i >= 0 && alle; i--) { await id(s, 'chat-suche-runter').click(); alle = !!(await warteAuf(() => imBild(s, nadeln[i].id), 9000)) && (await stand(s)) === `${i + 1} von 12`; if (!alle) console.log('       runter hängt bei', i + 1, await stand(s)); }
+        pruefe(`${ort}: Pfeil runter führt zurück bis zum jüngsten`, alle);
+        for (let i = 1; i < 5; i++) { await id(s, 'chat-suche-hoch').click(); await warteAuf(() => imBild(s, nadeln[i].id)); }
+        await sql(`insert into ${tab}(${sp},sender_id,text) values('${wo}','${DU}','ganz neu') returning id`); await s.waitForTimeout(6500);
+        pruefe(`${ort}: neue Nachricht reißt nicht weg von der Fundstelle`, await imBild(s, nadeln[4].id));
+        if (ort !== 'Unterthema') {
+          await id(s, 'chat-suche-zu').click(); await id(s, 'chat-zurueck').click();
+          pruefe(`${ort}: Zurück führt in die Trefferliste mit dem Suchwort`, !!(await warteAuf(async () => (await id(s, 'liste-suche').inputValue().catch(() => '')) === 'NADEL')));
+        }
+      }
+      return o.ich;
+    } finally { await o.ab(); }
+  },
+
+  async listen(g) {
+    const o = await aufbau(g), { s } = o;
+    try {
+      const leg = async (name, typ, body) => { const r = await fetch(`${SUPABASE}/storage/v1/object/media/messages/${DU}-listen-${name}`, { method: 'POST', headers: { ...kopf, 'Content-Type': typ, 'x-upsert': 'true' }, body }); if (!r.ok) throw new Error(await r.text()); return `${SUPABASE}/storage/v1/object/public/media/messages/${DU}-listen-${name}`; };
+      const bild = await leg('b.jpg', 'image/png', A.BILD);
+      const video = await leg('v.mp4', 'video/mp4', require('node:fs').readFileSync(process.env.VIDEO || require('node:path').join(__dirname, '_testvideo.mp4')));
+      const [clip] = await sql(`select id, title from posts where kind='clip' and visibility='public' and user_id<>'${ICH}' order by created_at desc limit 1`).catch(() => []);
+      for (const [wo, tab, sp] of [['Gruppe', 'messages', 'chat_id'], ['Unterthema', 'community_channel_messages', 'channel_id']]) {
+        const ort = wo === 'Gruppe' ? o.VIELE : o.KANAL;
+        await sql(`insert into ${tab}(${sp},sender_id,text,media_type,media_url,file_name,file_size,created_at) values
+          ('${ort}','${DU}','Foto','image','${bild}',null,null,'2025-03-05T10:00:00Z'),('${ort}','${ICH}','Foto','image','${bild}',null,null,now()-interval '3 hours'),
+          ('${ort}','${DU}','Video','video','${video}',null,null,now()-interval '2 hours'),('${ort}','${DU}','März.pdf','file',null,'März.pdf',99,'2025-03-06T10:00:00Z'),
+          ('${ort}','${ICH}','Rechnung.pdf','file',null,'Rechnung.pdf',99,now()-interval '1 hour'),('${ort}','${DU}','Rezept: https://example.org/kuchen. Mail an a@b.de',null,null,null,null,now()-interval '50 minutes') returning id`);
+        if (clip) await sql(`insert into ${tab}(${sp},sender_id,text,shared_post_id,created_at) values('${ort}','${DU}','','${clip.id}',now()-interval '40 minutes') returning id`);
+        const [alt] = await sql(`select id from ${tab} where ${sp}='${ort}' and file_name='März.pdf'`);
+        await fuellen(tab, sp, ort, 620);
+        if (wo === 'Gruppe') { await infoAuf(s, o.name); await zeile(s, 'Medien, Links, Doks').click(); } else { await o.kanalAuf(s); await id(s, 'chat-suche-auf').click(); await id(s, 'chat-suche-medien').click(); }
+        await id(s, 'chat-liste-medien').waitFor();
+        pruefe(`${wo}: drei getrennte Reiter`, (await id(s, 'reiter-medien').textContent()) + (await id(s, 'reiter-links').textContent()) + (await id(s, 'reiter-doks').textContent()) === 'MedienLinksDoks');
+        pruefe(`${wo}: beide Fotos, auch das vor den 500`, !!(await warteAuf(async () => (await s.getByTestId('liste-foto').count()) === 2, 20000)), String(await s.getByTestId('liste-foto').count()));
+        pruefe(`${wo}: Foto hat ein Vorschaubild`, !!(await warteAuf(() => s.getByTestId('liste-foto').first().locator('img').evaluate((e) => e.naturalWidth > 0).catch(() => false))));
+        await A.bilder(`listen-medien-${wo}-${g}`);
+        await s.getByTestId('liste-foto').first().click(); pruefe(`${wo}: Foto öffnet groß`, !!(await warteAuf(() => sichtbar(id(s, 'liste-vollbild'))))); await id(s, 'liste-vollbild-zu').click();
+        await s.getByTestId('liste-video').first().click();
+        pruefe(`${wo}: Video öffnet und läuft`, !!(await warteAuf(() => s.locator('video').evaluateAll((v) => v.some((x) => x.getBoundingClientRect().height > 300 && x.currentTime > 0)), 15000))); await id(s, 'liste-vollbild-zu').click(); await s.waitForTimeout(400);
+        await id(s, 'liste-suche').fill('märz 2025'); pruefe(`${wo}: Mediensuche nach Monat`, !!(await warteAuf(async () => (await s.getByTestId('liste-foto').count()) === 1)));
+        await id(s, 'liste-suche').fill('du'); pruefe(`${wo}: Mediensuche nach Absender`, !!(await warteAuf(async () => (await s.getByTestId('liste-foto').count()) >= 1 && (await s.getByTestId('liste-video').count()) <= 1)));
+        await id(s, 'liste-suche').fill('gibtsnicht'); pruefe(`${wo}: ohne Treffer ein klarer Satz`, !!(await warteAuf(() => sichtbar(id(s, 'liste-leer')))));
+        await id(s, 'liste-suche').fill(''); await id(s, 'reiter-links').click();
+        pruefe(`${wo}: Links nur Webadressen, ohne Punkt und ohne E-Mail`, !!(await warteAuf(async () => (await s.getByTestId('liste-link').count()) === 1)) && await sichtbar(s.getByText('https://example.org/kuchen', { exact: true }).last()));
+        await id(s, 'liste-suche').fill('rezept'); pruefe(`${wo}: Linksuche im Linktext`, (await s.getByTestId('liste-link').count()) === 1);
+        const [neu] = await Promise.all([o.ich.waitForEvent('page', { timeout: 6000 }).catch(() => null), id(s, 'liste-link').click()]);
+        pruefe(`${wo}: Link öffnet die Seite`, !!neu); await neu?.close(); await id(s, 'liste-suche').fill('');
+        await id(s, 'reiter-doks').click(); pruefe(`${wo}: beide Dokumente`, !!(await warteAuf(async () => (await s.getByTestId('liste-dokument').count()) === 2)));
+        await id(s, 'liste-suche').fill('märz.pdf'); pruefe(`${wo}: Doksuche nach Dateiname`, !!(await warteAuf(async () => (await s.getByTestId('liste-dokument').count()) === 1)));
+        await id(s, 'liste-dokument').click(); pruefe(`${wo}: Dokument öffnet die Ansicht`, !!(await warteAuf(() => sichtbar(id(s, 'datei-ansicht'))))); await id(s, 'datei-zu').click(); await s.waitForTimeout(400);
+        await id(s, 'liste-im-chat').click(); pruefe(`${wo}: „Im Chat zeigen“ springt zur Nachricht vor den 500`, !!(await warteAuf(() => imBild(s, alt.id), 25000)));
+        await id(s, 'chat-zurueck').click(); pruefe(`${wo}: Zurück landet im Reiter Doks mit Suche`, !!(await warteAuf(async () => (await id(s, 'liste-suche').inputValue().catch(() => '')) === 'märz.pdf')));
+        if (clip) { await id(s, 'liste-suche').fill(''); await id(s, 'reiter-medien').click(); await id(s, 'liste-beitrag').click(); pruefe(`${wo}: geteiltes Video öffnet im Bereich Videos`, !!(await warteAuf(async () => !(await sichtbar(id(s, 'chat-liste-medien'))) && (await s.locator('video').filter({ visible: true }).count()) + (await s.getByText(clip.title || '§', { exact: false }).filter({ visible: true }).count()) > 0))); await A.bilder(`listen-clip-${wo}-${g}`); }
+        else console.log('       kein öffentlicher Clip im Bestand: geteiltes Video nicht geprüft');
+      }
+
+      // Sterne: Treffer weit vor dem geladenen Fenster
+      const nadeln = await fuellen('messages', 'chat_id', o.ZWEI, 900);
+      await sql(`insert into message_stars(message_id,user_id) values('${nadeln[8].id}','${ICH}') returning message_id`);
+      await infoAuf(s, o.partner); await zeile(s, 'Mit Stern markiert').click();
+      await s.getByTestId('liste-nachricht').filter({ hasText: 'Nadel Nummer 900' }).last().click({ timeout: 25000 });
+      const da = await warteAuf(() => imBild(s, nadeln[8].id), 25000);
+      pruefe('STERN ÖFFNET DEN CHAT GENAU AN DER STELLE', !!da); await A.bilder(`listen-stern-${g}`); await s.waitForTimeout(5000);
+      pruefe('… und bleibt dort stehen', await imBild(s, nadeln[8].id));
+      await sql(`update messages set deleted_at=now(), text='' where id='${nadeln[8].id}' returning id`);
+      pruefe('Alte Nachricht zurückgenommen: verschwindet auch im nachgeladenen Teil', !!(await warteAuf(async () => !(await s.getByText('Nadel Nummer 900', { exact: false }).filter({ visible: true }).count()), 15000)));
+      await id(s, 'chat-eingabe').fill('Antwort'); await id(s, 'chat-senden').click();
+      pruefe('Senden führt wieder ans Ende', !!(await warteAuf(() => sichtbar(text(s, 'Antwort')))) && !(await imBild(s, nadeln[8].id)));
+      return o.ich;
+    } finally { await o.ab(); }
+  },
+
+  async bild(g) {
+    const o = await aufbau(g), { s } = o;
+    const [vor] = await sql(`select avatar_url from profiles where id='${DU}'`);
+    try {
+      const pfad = `avatars/${DU}-listen.png`; await fetch(`${SUPABASE}/storage/v1/object/media/${pfad}`, { method: 'POST', headers: { ...kopf, 'Content-Type': 'image/png', 'x-upsert': 'true' }, body: A.BILD });
+      await sql(`update profiles set avatar_url='${SUPABASE}/storage/v1/object/public/media/${pfad}' where id='${DU}' returning id`);
+      await infoAuf(s, o.partner); await s.getByLabel(`Profilbild von ${o.partner} ansehen`).filter({ visible: true }).last().click();
+      pruefe('Kontaktinfo: Profilbild öffnet groß', !!(await warteAuf(() => id(s, 'profilbild-foto').boundingBox().then((b) => b?.height > 300).catch(() => false)))); await A.bilder(`listen-profilbild-${g}`);
+      await id(s, 'profilbild-zu').click(); pruefe('Schließen führt in die Info', !!(await warteAuf(() => sichtbar(id(s, 'info-liste')))));
+      await chatAuf(s, o.partner); await id(s, 'chat-kopf-bild').click(); pruefe('Chatkopf: Bild öffnet groß', !!(await warteAuf(() => sichtbar(id(s, 'profilbild-foto'))))); 
+      await infoAuf(s, o.name); await id(s, 'info-profilbild').click(); pruefe('Gruppe: Bild öffnet groß', !!(await warteAuf(() => sichtbar(id(s, 'profilbild-gross')))));
+      const [alt] = await sql(`select value from user_settings where user_id='${DU}' and key='profilbildMessenger'`).catch(() => []);
+      console.log('       Sichtbarkeitsschlüssel vorher:', JSON.stringify(alt ?? null));
+      return o.ich;
+    } finally { await sql(`update profiles set avatar_url=${vor.avatar_url ? `'${vor.avatar_url}'` : 'null'} where id='${DU}' returning id`); await o.ab(); }
+  },
+};
+A.laufen(GRUPPEN);

@@ -159,6 +159,8 @@ interface Props {
   onOpenBeitrag?: (beitrag: { id: string; kind: 'post' | 'reel' | 'clip' }) => void;
 }
 
+const HALTEN = { minIndexForVisible: 0 };
+
 export const ChatDetailScreen = ({
   chat,
   extraMessages,
@@ -1756,17 +1758,13 @@ export const ChatDetailScreen = ({
             style={styles.flex}
             contentContainerStyle={styles.messagesContent}
             data={messages}
-            renderItem={renderMessage}
+            renderItem={(z) => <View ref={(v) => verlauf.zeileMerken(z.item.id, v)} collapsable={false}>{renderMessage(z)}</View>}
             keyExtractor={(item) => item.id}
             onContentSizeChange={nachUnten}
+            // Ältere Seiten kommen vorn dazu; was gerade zu sehen ist, bleibt stehen.
+            maintainVisibleContentPosition={HALTEN}
             {...verlauf.liste}
-            scrollEventThrottle={100}
-            // Ohne feste Hoehen kennt die Liste fernere Zeilen noch nicht:
-            // erst grob hinrollen, dann genau (Kasten 4, Zitat → Original).
-            onScrollToIndexFailed={(info) => {
-              listRef.current?.scrollToOffset({ offset: info.averageItemLength * info.index, animated: false });
-              // Genau nachgefasst wird in useChatVerlauf (hinrollen).
-            }}
+            scrollEventThrottle={32}
             keyboardShouldPersistTaps="handled"
             ListHeaderComponent={
               <>
