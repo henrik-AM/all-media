@@ -1,0 +1,110 @@
+#!/usr/bin/env node
+/**
+ * OF Allein 1 im Browser, lokale Supabase: Telefonnummer ändern, Kommentar direkt am
+ * Beitrag löschen (Autor des Beitrags, Autor des Kommentars, unbeteiligtes Konto),
+ * QuickTime-Aufnahme hochladen. Prüft Anzeige UND Datenbank, räumt eigene Zeilen weg.
+ *
+ *   npm run test:expo-web-of1
+ */
+const fs = require('node:fs');
+const path = require('node:path');
+const { randomUUID } = require('node:crypto');
+const A = require('./expo-web-adapter.cjs');
+const { id, text, KONTO, BASIS, SUPABASE, sql, pruefe, warteAuf } = A;
+const ICH = KONTO.pruef.id;
+const DU = KONTO.partner.id;
+const sichtbar = (l) => l.isVisible().catch(() => false);
+const da = async (c) => (await sql(`select count(*)::int n from comments where id='${c}'`))[0].n === 1;
+const sitzung = (s) => s.evaluate(() => JSON.parse(localStorage.getItem('all-media-sitzung')).access_token);
+
+const beitrag = async (wer, wort) => (await sql(`insert into posts(user_id,kind,description) values('${wer}','post','${wort}') returning id`))[0].id;
+const kommentar = async (b, wer, wort, wurzel) => (await sql(`insert into comments(post_id,user_id,text,reply_to,antwort_an) values('${b}','${wer}','${wort}',${wurzel ? `'${wurzel}','${wurzel}'` : 'null,null'}) returning id`))[0].id;
+const oeffnen = async (s, b) => { await s.goto(`${BASIS}/?beitrag=${b}`); await id(s, 'beitrag-kommentar-' + b).click(); await id(s, 'kommentar-eingabe').waitFor(); };
+
+const GRUPPEN = {
+  async nummer(g) {
+    const [{ phone: alt }] = await sql(`select phone from profiles where id='${ICH}'`);
+    const neu = '+4915550182' + String(Math.floor(Math.random() * 900) + 100);
+    const ctx = await A.fenster(g); const s = await ctx.newPage(); await A.anmelden(s); await A.bereich(s, 'settings');
+    const aendern = async (nummer) => { await id(s, 'einstellung-konto-Telefonnummer ändern').click(); await id(s, 'formular-nummer').fill(nummer); await id(s, 'formular-absenden').click(); };
+    const steht = async () => (await sql(`select phone from profiles where id='${ICH}'`))[0].phone;
+    try {
+      await aendern(neu);
+      pruefe('Neue Nummer steht in der Datenbank', await warteAuf(async () => (await steht()) === neu), await steht());
+      pruefe('Das Blatt schließt ohne Fehler', await warteAuf(async () => !(await sichtbar(id(s, 'formular-nummer')))));
+      await A.bilder(`of1-nummer-${g}`);
+      const [{ phone: fremd }] = await sql(`select phone from profiles where id='${DU}'`);
+      await aendern(fremd);
+      pruefe('Vergebene Nummer wird mit Grund abgelehnt', await warteAuf(async () => sichtbar(text(s, 'Diese Nummer gehört schon zu einem anderen Konto', false))) && (await steht()) === neu);
+    } finally { await sql(`update profiles set phone='${alt}' where id='${ICH}' returning id`); }
+    return ctx;
+  },
+  async kommentar(g) {
+    const wort = 'OF1 ' + randomUUID().slice(0, 8);
+    const meiner = await beitrag(ICH, wort); const seiner = await beitrag(DU, wort);
+    const [{ id: annas }] = await sql(`select p.id from posts p join profiles r on r.id=p.user_id where r.handle='@anna' and p.kind='post' limit 1`);
+    try {
+      const w = await kommentar(meiner, DU, wort + ' Wurzel');
+      const r = await kommentar(meiner, ICH, wort + ' Antwort', w);
+      const e = await kommentar(meiner, ICH, wort + ' eigener');
+      const dort = await kommentar(seiner, ICH, wort + ' bei ihm');
+      const dortSeiner = await kommentar(seiner, DU, wort + ' von ihm');
+      const beiAnna = await kommentar(annas, ICH, wort + ' bei Anna');
+
+      const ctx = await A.fenster(g); const s = await ctx.newPage(); await A.anmelden(s);
+      let antwort = 'nein'; let gefragt = '';
+      s.on('dialog', (d) => { gefragt = d.message(); return antwort === 'ja' ? d.accept() : d.dismiss(); });
+
+      await oeffnen(s, meiner);
+      pruefe('Mein Beitrag: Löschen am fremden und am eigenen Kommentar', await warteAuf(async () => (await sichtbar(id(s, 'kommentar-loeschen-' + w))) && (await sichtbar(id(s, 'kommentar-loeschen-' + e)))));
+      await A.bilder(`of1-kommentar-vorher-${g}`);
+      await id(s, 'kommentar-antworten-' + w).click();
+      await id(s, 'kommentar-loeschen-' + w).click(); await s.waitForTimeout(600);
+      pruefe('Es wird gefragt, Abbrechen lässt ihn stehen', /Kommentar löschen\?/.test(gefragt) && (await da(w)));
+      antwort = 'ja';
+      await id(s, 'kommentar-loeschen-' + w).click();
+      pruefe('Fremder Kommentar unter meinem Beitrag ist weg', await warteAuf(async () => !(await da(w)) && !(await sichtbar(id(s, 'kommentar-loeschen-' + w)))));
+      pruefe('Seine Antwort steht jetzt als eigener Kommentar da', (await da(r)) && (await sichtbar(text(s, wort + ' Antwort', false))));
+      pruefe('Zähler im Blatt stimmt', await sichtbar(text(s, '2 Kommentare')));
+      pruefe('Angefangene Antwort ist abgebrochen', !(await sichtbar(s.getByLabel('Antworten abbrechen'))) && (await id(s, 'kommentar-eingabe').inputValue()) === '');
+      await id(s, 'kommentar-loeschen-' + e).click();
+      pruefe('Eigener Kommentar ist weg', await warteAuf(async () => !(await da(e))));
+      await A.bilder(`of1-kommentar-nachher-${g}`);
+
+      await sql(`delete from comments where id='${r}' returning id`); // hinter dem Rücken der Seite
+      await id(s, 'kommentar-loeschen-' + r).click();
+      pruefe('Scheitert es, steht der Grund im Blatt', await warteAuf(() => sichtbar(text(s, 'Der Kommentar ließ sich nicht löschen', false))));
+
+      await oeffnen(s, seiner);
+      pruefe('Fremder Beitrag: nur am eigenen Kommentar', await warteAuf(() => sichtbar(id(s, 'kommentar-loeschen-' + dort))) && !(await sichtbar(id(s, 'kommentar-loeschen-' + dortSeiner))) && (await sichtbar(id(s, 'kommentar-melden-' + dortSeiner))));
+      await id(s, 'kommentar-loeschen-' + dort).click();
+      pruefe('Eigener Kommentar unter fremdem Beitrag ist weg', await warteAuf(async () => !(await da(dort))));
+
+      // Unbeteiligt: weder Annas Beitrag noch mein Kommentar gehören dem zweiten Konto.
+      const zwei = await A.fenster(g); const p = await zwei.newPage(); await A.anmelden(p, KONTO.partner); await oeffnen(p, annas);
+      pruefe('Unbeteiligtes Konto sieht nur „Melden“', await warteAuf(() => sichtbar(id(p, 'kommentar-melden-' + beiAnna))) && !(await sichtbar(id(p, 'kommentar-loeschen-' + beiAnna))));
+      const versuch = await fetch(`${SUPABASE}/rest/v1/comments?id=eq.${beiAnna}`, { method: 'DELETE', headers: { apikey: process.env.SUPABASE_ANON_KEY, Authorization: `Bearer ${await sitzung(p)}`, Prefer: 'return=representation' } });
+      pruefe('Auch direkt an der Datenbank löscht es nichts', (await versuch.json()).length === 0 && (await da(beiAnna)));
+      return ctx;
+    } finally {
+      await sql(`delete from comments where text like '${wort}%' returning id`);
+      await sql(`delete from posts where id in ('${meiner}','${seiner}') returning id`);
+    }
+  },
+  async quicktime(g) {
+    const ctx = await A.fenster(g); const s = await ctx.newPage(); await A.anmelden(s);
+    const mov = fs.readFileSync(path.join(__dirname, 'ersatzmedien/iphone-hochkant.mov')); const token = await sitzung(s);
+    const r = await fetch(`${BASIS}/api/hochladen/datei?ordner=insights`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'video/quicktime' }, body: mov });
+    const a = await r.json();
+    pruefe('Server nimmt die iPhone-Aufnahme an', a.ok && /\.mp4$/.test(a.url || ''), JSON.stringify(a).slice(0, 200));
+    if (a.ok) {
+      const pfad = a.url.split('/public/media/')[1]; const kopf = { apikey: process.env.SUPABASE_SERVICE_ROLE_KEY, Authorization: `Bearer ${process.env.SUPABASE_SERVICE_ROLE_KEY}` };
+      const datei = await fetch(`${SUPABASE}/storage/v1/object/media/${pfad}`, { headers: kopf });
+      const bytes = Buffer.from(await datei.arrayBuffer());
+      pruefe('Im Speicher liegt MP4 ohne Aufnahmeort', datei.headers.get('content-type') === 'video/mp4' && bytes.toString('latin1', 4, 12) === 'ftypisom' && !bytes.includes('+52.5200'), datei.headers.get('content-type'));
+      await fetch(`${SUPABASE}/storage/v1/object/media/${pfad}`, { method: 'DELETE', headers: kopf });
+    }
+    return ctx;
+  },
+};
+A.laufen(GRUPPEN);
