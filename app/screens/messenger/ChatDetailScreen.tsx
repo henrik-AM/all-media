@@ -1,6 +1,7 @@
 import { aktiv as mitteilungsOptionAn } from '../../../gemeinsam/mitteilungseinstellungen';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   AppState,
   FlatList,
   Image,
@@ -30,6 +31,9 @@ import { useFarbthema, colors, radius, shadow, sizes, spacing, themenStyles, typ
 import { useDaten } from '../../contexts/DatenContext';
 import { useSupabase } from '../../contexts/SupabaseContext';
 import { ICH as CURRENT_USER_ID, chatZeit, ladeChatStand, ladeChatZustand, ladeKanalNachrichten, ladeNachrichten } from '../../lib/daten';
+import { ChatSuchleiste } from '../../components/ChatSuchleiste';
+import { Sprungbitte, useChatVerlauf } from '../../lib/useChatVerlauf';
+import type { Merkzettel } from '../../lib/rueckweg';
 import { AnhangSheet } from '../../components/AnhangSheet';
 import { LiveStandortChat } from '../../components/LiveStandortChat';
 import { beiAblauf, faelligeEntfernen } from '../../../gemeinsam/nachrichtenfrist';
@@ -97,6 +101,11 @@ interface Props {
   /** Nachrichten, die ausserhalb des Chats entstanden sind (Story-Antwort). */
   extraMessages?: Message[];
   geoeffneteKanalCommunity?: Community;
+  /** Kasten 3 (Dezember 2026): an dieser Nachricht öffnen, mit `suchtext` im Suchmodus. */
+  springeZu?: Sprungbitte;
+  merk?: Merkzettel;
+  /** Medien, Links, Doks dieses Unterthemas — es hat keine Infoseite. */
+  onOpenMedien?: () => void;
   onBack: () => void;
   onCall: (kind: 'audio' | 'video') => void;
   onCamera: () => void;
@@ -152,6 +161,9 @@ export const ChatDetailScreen = ({
   chat,
   extraMessages,
   geoeffneteKanalCommunity,
+  springeZu,
+  merk,
+  onOpenMedien,
   onBack,
   onCall,
   onCamera,
@@ -207,6 +219,8 @@ export const ChatDetailScreen = ({
   const messagesRef = useRef<Message[]>(messages);
   messagesRef.current = messages;
   const listRef = useRef<FlatList<Message>>(null);
+  /** Der erste Abruf des Verlaufs ist da. */
+  const [geladen, setGeladen] = useState(false);
   const aktionen = useAktionen(onNotice);
 
   /*
@@ -310,10 +324,12 @@ export const ChatDetailScreen = ({
       : ladeNachrichten(supabase, chat.id, ichId);
 
     holen
-      .then((geladen) => {
+      .then((daten) => {
         // Zusammenlegen statt ersetzen: eine Nachricht, die waehrend dieses
         // Ladens gesendet wurde, fehlt in `geladen` noch (Kasten 27).
-        if (!abgebrochen) setMessages((prev) => ChatAbgleich.nachrichtenAbgleichen(prev, geladen));
+        if (abgebrochen) return;
+        setMessages((prev) => ChatAbgleich.nachrichtenAbgleichen(prev, daten));
+        setGeladen(true);
       })
       .catch((e) => console.error('Verlauf laden fehlgeschlagen:', e?.message ?? e));
 
@@ -366,23 +382,16 @@ export const ChatDetailScreen = ({
   }, []);
 
   /*
-   * Kasten 4: Zitat antippen → zur Originalnachricht. Steht sie nicht unter
-   * den geladenen (aelter als die juengsten 500), sagt das eine Meldung,
-   * statt still nichts zu tun. Die Nachricht leuchtet kurz auf.
+   * Kasten 4: Zitat antippen → zur Originalnachricht. Seit Kasten 3 (Dezember
+   * 2026) auch über die geladenen 500 hinaus, dazu Sprung von außen und Suche:
+   * lib/useChatVerlauf.ts.
    */
-  const [hervor, setHervor] = useState<string | null>(null);
-  const hervorUhr = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => () => {
-    if (hervorUhr.current) clearTimeout(hervorUhr.current);
-  }, []);
-  const zuNachricht = (id: string) => {
-    const index = messagesRef.current.findIndex((m) => m.id === id);
-    if (index < 0) return onNotice?.('Die Nachricht ist nicht mehr im geladenen Verlauf');
-    listRef.current?.scrollToIndex({ index, animated: true, viewPosition: 0.4 });
-    setHervor(id);
-    if (hervorUhr.current) clearTimeout(hervorUhr.current);
-    hervorUhr.current = setTimeout(() => setHervor(null), 1400);
-  };
+  const verlauf = useChatVerlauf({
+    client: supabase, ichId, ort: { chatId: chat.id, kanal: istKanal }, geladen,
+    messages, messagesRef, setMessages, listRef, springeZu, merk, onNotice,
+  });
+  const { hervor, zuNachricht, darfAnsEnde, loslassen, altesNachsehen } = verlauf;
+  const nachUnten = useCallback(() => { if (darfAnsEnde()) scrollToEnd(); }, [darfAnsEnde, scrollToEnd]);
 
   /*
    * Den offenen Chat im Takt nachsehen (Kasten 27, 06.10.2026).
@@ -450,6 +459,8 @@ export const ChatDetailScreen = ({
         }
         const stand = JSON.stringify(staende);
         const vorher = letzterStand;
+        // Der Stand kennt nur die jüngsten Zeilen; klingelt es, kann es auch eine ältere sein.
+        if (geklingelt && vorher !== null) void altesNachsehen();
         if (vorher === stand) return;
 
         const frisch = istKanal
@@ -469,7 +480,7 @@ export const ChatDetailScreen = ({
           ).length > 0;
         setMessages((prev) => ChatAbgleich.nachrichtenAbgleichen(prev, frisch));
         if (fremdDazu) {
-          scrollToEnd();
+          nachUnten();
           if (!istKanal) {
             Aktion.chatGelesen(supabase, chat.id).catch(() => {});
             Aktion.chatEinstellung(supabase, ichId, chat.id, 'gelesen', true).catch(() => {});
@@ -507,7 +518,7 @@ export const ChatDetailScreen = ({
       horcher.remove();
       klingelAus();
     };
-  }, [supabase, ichId, chat.id, istKanal, scrollToEnd]);
+  }, [supabase, ichId, chat.id, istKanal, nachUnten, altesNachsehen]);
 
   // Bis die Anfrage angenommen ist, bleibt es bei der einen Nachricht, die
   // schon mit der Anfrage rausging.
@@ -716,6 +727,7 @@ export const ChatDetailScreen = ({
       },
     ]);
     setBezug(null);
+    loslassen();
     scrollToEnd();
   };
 
@@ -1589,6 +1601,7 @@ export const ChatDetailScreen = ({
         zitat: anhangBezug?.art === 'zitat' && !istKanal ? anhangKopf : undefined,
       },
     ]);
+    loslassen();
     scrollToEnd();
   };
 
@@ -1635,6 +1648,9 @@ export const ChatDetailScreen = ({
     // Vollbild bis in die Ecken; Kopf- und Eingabezeile halten sich den Platz
     // fuer Notch und Home-Anzeige selbst frei.
     <View style={styles.container}>
+      {verlauf.suche ? (
+        <ChatSuchleiste suche={verlauf.suche} onMedien={istKanal ? onOpenMedien : undefined} />
+      ) : (
       <View testID="chat-kopf" style={[styles.header, { paddingTop: insets.top + 9 }]}>
         <Druck testID="chat-zurueck" style={styles.headerBack} onPress={onBack} hitSlop={6} accessibilityLabel="Zurück">
           <Ionicons name="arrow-back" size={22} color={colors.text} />
@@ -1677,6 +1693,11 @@ export const ChatDetailScreen = ({
             </Text>
           )}
         </Druck>
+        {/* Ein Unterthema hat keine Infoseite; dort steht sonst „Suchen“. */}
+        {istKanal && <Druck style={styles.headerAction} onPress={verlauf.sucheOeffnen}
+          accessibilityRole="button" accessibilityLabel="Im Unterthema suchen" testID="chat-suche-auf">
+          <Ionicons name="search-outline" size={21} color={colors.text2} />
+        </Druck>}
         {istKanal && <Druck style={styles.headerAction} onPress={() => setFristOffen(true)}
           accessibilityRole="button" accessibilityLabel="Selbstlöschende Nachrichten">
           <Ionicons name="timer-outline" size={22} color={colors.text2} />
@@ -1703,6 +1724,7 @@ export const ChatDetailScreen = ({
             siehe headerAusgleich. */}
         <View style={styles.headerAusgleich} pointerEvents="none" />
       </View>
+      )}
       {liveStandortMoeglich && chat.userId && ichId && (
         <LiveStandortChat
           key={`${ichId}:${chat.id}`}
@@ -1731,18 +1753,23 @@ export const ChatDetailScreen = ({
             data={messages}
             renderItem={renderMessage}
             keyExtractor={(item) => item.id}
-            onContentSizeChange={hervor ? undefined : scrollToEnd}
+            onContentSizeChange={nachUnten}
+            {...verlauf.liste}
+            scrollEventThrottle={100}
             // Ohne feste Hoehen kennt die Liste fernere Zeilen noch nicht:
             // erst grob hinrollen, dann genau (Kasten 4, Zitat → Original).
             onScrollToIndexFailed={(info) => {
               listRef.current?.scrollToOffset({ offset: info.averageItemLength * info.index, animated: false });
-              setTimeout(
-                () => listRef.current?.scrollToIndex({ index: info.index, animated: true, viewPosition: 0.4 }),
-                80
-              );
+              // Genau nachgefasst wird in useChatVerlauf (hinrollen).
             }}
             keyboardShouldPersistTaps="handled"
             ListHeaderComponent={
+              <>
+              {verlauf.mehrDavor ? (
+                <Druck style={styles.davor} onPress={() => void verlauf.davorLaden()} disabled={verlauf.laedt} accessibilityRole="button" testID="chat-aeltere">
+                  {verlauf.laedt ? <ActivityIndicator size="small" color={colors.brand} /> : <Text style={styles.davorText}>Ältere Nachrichten laden</Text>}
+                </Druck>
+              ) : null}
               <View style={styles.dayDivider}>
                 {/*
                   Stand hier immer "Heute" - auch wenn darunter jede Nachricht
@@ -1752,6 +1779,7 @@ export const ChatDetailScreen = ({
                 */}
                 <Text style={styles.dayDividerText}>{tagTrenner}</Text>
               </View>
+              </>
             }
           />
         </View>
@@ -2297,6 +2325,8 @@ const styles = themenStyles((colors) => ({
   headerGegen: { marginBottom: 1, ...typography.small },
   headerStatusMuted: { color: colors.text3 },
   headerAction: { width: 34, alignItems: 'center' },
+  davor: { alignSelf: 'center', minHeight: 44, justifyContent: 'center', paddingHorizontal: spacing.lg },
+  davorText: { ...typography.small, fontWeight: '600', color: colors.brand },
   /* 30 + 11 (Abstand) + Avatar − 2 x 34 = der Rest, der rechts fehlt. */
   headerAusgleich: { width: Math.max(0, 30 + 11 + sizes.avatarSm - 68) },
 

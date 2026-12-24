@@ -278,6 +278,14 @@
     ]);
   }
 
+  /** So viele Nachrichten holt ein Abruf (lib/daten.ts, ladeNachrichten). */
+  var VERLAUF_FENSTER = 500;
+
+  /** Liegt `a` im Verlauf vor `b`? `zeitpunkt` kommt immer im selben ISO-Format aus der Datenbank. */
+  function istAelter(a, b) {
+    return a.zeitpunkt < b.zeitpunkt || (a.zeitpunkt === b.zeitpunkt && a.id < b.id);
+  }
+
   /**
    * Einen frisch geladenen Verlauf mit dem auf dem Bildschirm zusammenlegen.
    *
@@ -297,6 +305,20 @@
     var neu = (frisch || []).slice();
     var bekannt = {};
     for (var i = 0; i < neu.length; i++) bekannt[neu[i].id] = true;
+    /*
+     * Kasten 3 (Dezember 2026): `frisch` ist höchstens das jüngste Fenster.
+     * Ist es voll, bleibt stehen, was davor schon geladen war (Sprung zu einer
+     * alten Nachricht, Suche) — sonst risse der nächste Takt sie wieder weg.
+     * Ist es NICHT voll, zeigt es den ganzen Verlauf: Dann ist alles Ältere
+     * geleert oder gelöscht. Ohne eine gemeinsame Nachricht läge eine Lücke
+     * dazwischen; dann gilt nur das Frische.
+     */
+    if (neu.length >= VERLAUF_FENSTER && neu[0].zeitpunkt && alt.some(function (m) { return m && bekannt[m.id]; })) {
+      var grenze = neu[0];
+      neu = alt.filter(function (m) {
+        return m && !bekannt[m.id] && m.zeitpunkt && istAelter(m, grenze);
+      }).concat(neu);
+    }
     for (var j = 0; j < alt.length; j++) {
       var m = alt[j];
       if (m && m.lokal && !bekannt[m.id]) neu.push(m);
@@ -447,5 +469,7 @@ function offeneKuvertIds(nachrichten) {
     neueFremde: neueFremde,
     chatlisteAbgleichen: chatlisteAbgleichen,
     chronologisch: chronologisch,
+    VERLAUF_FENSTER: VERLAUF_FENSTER,
+    istAelter: istAelter,
   };
 });

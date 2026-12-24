@@ -19,6 +19,10 @@ export interface Merkzettel {
   y?: number;
   /** Zuletzt gewählter Reiter im Profil. */
   tab?: string;
+  /** Chat: diese Sprungbitte (`springeZu.nr`) ist erledigt. */
+  sprungFertig?: number;
+  /** Chat: offene Suche mit dem Treffer, an dem man stand. */
+  suche?: { text: string; id: string | null } | null;
 }
 
 /** Dasselbe für die Einstellungen — sie sind ein Bereich, keine Vollbildansicht. */

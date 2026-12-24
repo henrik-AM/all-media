@@ -907,11 +907,19 @@ export async function ladeChatlistenStand(
   return ChatAbgleich.listenStand((mitglieder ?? []) as any[], (letzte ?? []) as any[]);
 }
 
+export interface Verlaufsstelle { id: string; zeitpunkt: string }
+
+/** PostgREST-Filter „liegt davor“, bei gleicher Zeit entscheidet die Kennung. */
+const vorStelle = (s: Verlaufsstelle) =>
+  `created_at.lt."${s.zeitpunkt}",and(created_at.eq."${s.zeitpunkt}",id.lt.${s.id})`;
+
 export async function ladeNachrichten(
   client: SupabaseClient,
   chatId: string,
   ichId: string,
-  sicherung = false
+  sicherung = false,
+  /** Nur ältere als diese Nachricht (Kasten 3, Dezember 2026: Sprung und Suche über das Fenster hinaus). */
+  vor?: Verlaufsstelle
 ): Promise<Message[]> {
   // Wer den Chat geleert hat, sieht nichts von vorher — siehe
   // handleClearChat() in web/server/sync-handlers.js.
@@ -936,7 +944,9 @@ export async function ladeNachrichten(
       .select(mitFrist ? NACHRICHT_SPALTEN + ', selbstloeschung_am' : NACHRICHT_SPALTEN)
       .eq('chat_id', chatId)
       .order('created_at', { ascending: false })
-      .limit(500);
+      .order('id', { ascending: false })
+      .limit(ChatAbgleich.VERLAUF_FENSTER);
+    if (vor) abfrage = abfrage.or(vorStelle(vor));
     if (strich) abfrage = abfrage.gt('created_at', strich);
     if (sicherung) abfrage = abfrage.is('selbstloeschung_am', null).is('deleted_at', null);
 
@@ -1723,7 +1733,8 @@ export async function ladeCommunityZuUnterthema(
 export async function ladeKanalNachrichten(
   client: SupabaseClient,
   ichId: string,
-  kanalId: string
+  kanalId: string,
+  vor?: Verlaufsstelle
 ): Promise<Message[]> {
   /*
    * Die Anhang-Spalten kamen am 04.09.2026 dazu (Schema 25). Die Einbettung
@@ -1746,14 +1757,17 @@ export async function ladeKanalNachrichten(
    * Unterthema saehe leer aus. Dann ohne genau diese Gruppe nochmal.
    */
   let zusatz = ['reply_to', 'anruf_art, anruf_status, anruf_dauer', 'ptt_sitzung', 'selbstloeschung_am'];
-  const holen = () =>
-    client
+  const holen = () => {
+    const abfrage = client
       .from('community_channel_messages')
       .select([spalten, ...zusatz].join(', '))
       .eq('channel_id', kanalId)
       // Die juengsten 500 (Kasten 27) — siehe ladeNachrichten.
       .order('created_at', { ascending: false })
-      .limit(500);
+      .order('id', { ascending: false })
+      .limit(ChatAbgleich.VERLAUF_FENSTER);
+    return vor ? abfrage.or(vorStelle(vor)) : abfrage;
+  };
   let { data, error }: { data: any[] | null; error: any } = await holen();
   while (error && Chatblase.fehltSpalte(error) && zusatz.length) {
     const fehlt = zusatz.filter((g) => !g.split(', ').some((sp) => Chatblase.fehltSpalte(error, sp)));
@@ -1833,7 +1847,7 @@ export async function ladeKanalNachrichten(
       : undefined,
     // Kasten 8.5: die eine Zeile „Push to Talk" je Sitzung (Schema 90).
     pttSitzung: Boolean(m.ptt_sitzung) || undefined,
-    zeitpunkt: m.ptt_sitzung ? m.created_at : undefined,
+    zeitpunkt: m.created_at,
   })));
 }
 

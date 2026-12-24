@@ -40,8 +40,10 @@ export function offeneKuvertIds(nachrichten: any[]): string[];
 export function kuvertBloecke(ids: string[]): string[][];
 export function fingerabdruck(m: any): string;
 /** Gibt `lokal` selbst zurück, wenn sich nichts Sichtbares geändert hat. */
-export function nachrichtenAbgleichen<T extends { id: string; lokal?: boolean }>(lokal: T[], frisch: T[]): T[];
+export function nachrichtenAbgleichen<T extends { id: string; lokal?: boolean; zeitpunkt?: string }>(lokal: T[], frisch: T[]): T[];
 export function neueFremde<T extends { id: string }>(alt: T[], neu: T[], istEigene: (m: T) => boolean): T[];
 /** Gibt `lokal` selbst zurück, wenn sich nichts geändert hat. */
 export function chatlisteAbgleichen<T extends { id: string }>(lokal: T[], frisch: T[]): T[];
+export const VERLAUF_FENSTER: number;
+export function istAelter(a: { id: string; zeitpunkt?: string }, b: { id: string; zeitpunkt?: string }): boolean;
 export function chronologisch<T>(zeilenAbsteigend: T[] | null | undefined): T[];
