@@ -95,7 +95,7 @@ export const Avatar = ({ id, name, size = 54, group = false, online = false, eck
         {group ? (
           <Ionicons name="people" size={size * 0.44} color={colors.white} />
         ) : (
-          <Text style={[styles.initials, { fontSize: size * 0.33 }]}>{initialsOf(name)}</Text>
+          <Text allowFontScaling={false} style={[styles.initials, { fontSize: size * 0.33 }]}>{initialsOf(name)}</Text>
         )}
         {foto ? (
           <Image

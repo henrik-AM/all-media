@@ -3,12 +3,20 @@ import {
   StyleSheet,
   Text as NativeText,
   TextInput as NativeTextInput,
+  useWindowDimensions,
   type TextProps,
   type TextInputProps,
 } from 'react-native';
 
 export const SchriftfaktorContext = createContext(1);
 const InTextContext = createContext(false);
+
+/**
+ * Ist die Schrift so groß (iPhone-Einstellung mal App-Einstellung), dass
+ * Beschriftung und Wert nicht mehr nebeneinander passen? Dann untereinander und
+ * ungekürzt, statt „Hinzu füge…“ (24.12.2026).
+ */
+export const useGrosseSchrift = () => useWindowDimensions().fontScale * useContext(SchriftfaktorContext) >= 1.3;
 
 function skaliere(style: TextProps['style'], faktor: number, grundgroesse?: number) {
   if (faktor === 1) return style;

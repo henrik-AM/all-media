@@ -10,7 +10,7 @@ import * as Analyse from '../../../gemeinsam/analyse';
 import React, { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { Platform, ScrollView, Share, StyleSheet, View, type ScrollViewInstance } from 'react-native';
 import { Alert } from '../../lib/rueckfrage'; // im Browser echte Rückfrage (Paket B Teil 2)
-import { Text } from '../../components/AppText';
+import { Text, useGrosseSchrift } from '../../components/AppText';
 import { Schalter } from '../../components/Schalter';
 import { OberthemaKontext } from '../../components/Oberthema';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -600,6 +600,7 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
   // E16-10: Blätter „Automatischer Download“, „Speicher verwalten“, „Medienqualität“.
   const [medienBlatt, setMedienBlatt] = useState<'autodownload' | 'speicher' | 'medienqualitaet' | null>(null);
   const insets = useSafeAreaInsets();
+  const grosseSchrift = useGrosseSchrift();
   const scroll = scrollstelle.ref;
   const [offen, setOffen] = useState<Item | null>(null);
   const [profilMeldung, setProfilMeldung] = useState('');
@@ -1470,8 +1471,9 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
                       <Ionicons name={item.icon} size={17} color={item.gefahr ? colors.danger : colors.brand} />
                     </View>
                     <View style={[styles.itemInnen, nr < punkte.length - 1 && styles.itemTrenner]}>
+                      <View style={styles.itemTexte}>
                       <View style={styles.itemLabelReihe}>
-                        <Text style={[styles.itemLabel, item.gefahr && styles.danger]} numberOfLines={2}>
+                        <Text style={[styles.itemLabel, item.gefahr && styles.danger]} numberOfLines={grosseSchrift ? undefined : 2}>
                           {item.label}
                         </Text>
                         {!!item.erklaerung && (
@@ -1490,6 +1492,8 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
                           </Druck>
                         )}
                       </View>
+                      {grosseSchrift && !item.toggle && !!rechts && <Text style={styles.itemValueUnten}>{rechts}</Text>}
+                      </View>
                       {item.toggle ? (
                         <Schalter
                           value={schalterAn}
@@ -1499,7 +1503,7 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
                         />
                       ) : (
                         <>
-                          {!!rechts && (
+                          {!grosseSchrift && !!rechts && (
                             <Text style={styles.itemValue} numberOfLines={2}>
                               {rechts}
                             </Text>
@@ -1815,9 +1819,11 @@ const styles = themenStyles((colors) => ({
   itemTrenner: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
   itemLabel: { flexShrink: 1, ...typography.body, color: colors.text },
   // Kasten 4.7: Beschriftung + „i“ nebeneinander, die Reihe nimmt den Platz.
-  itemLabelReihe: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  itemTexte: { flex: 1, minWidth: 0 },
+  itemLabelReihe: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   infoI: { padding: 2 },
   itemValue: { ...typography.preview, color: colors.text3, maxWidth: '45%', textAlign: 'right' },
+  itemValueUnten: { ...typography.preview, color: colors.text3, marginTop: 2 },
   danger: { color: colors.danger },
   abmeldenBlock: { marginTop: spacing.xxl },
   fussText: {

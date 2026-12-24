@@ -300,7 +300,8 @@ const styles = themenStyles((colors) => ({
   wahlText: { ...typography.small, fontWeight: '600', color: colors.text2 },
   wahlTextAn: { color: colors.white },
   knopf: {
-    height: 44,
+    minHeight: 44,
+    paddingVertical: spacing.sm,
     borderRadius: radius.md,
     backgroundColor: colors.brand,
     alignItems: 'center',

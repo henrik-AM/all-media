@@ -63,7 +63,7 @@ export const MessengerProfileScreen = ({ onSwitchArea, onSwitchAccount, onOpenSe
         <View style={styles.headText}>
           <NameMitPronomen name={eigenesProfil.name} pronomen={eigenesProfil.pronomen} style={styles.name} />
           {!!user?.profile.handle && (
-            <Text style={styles.handle} numberOfLines={1}>{user.profile.handle}</Text>
+            <Text style={styles.handle}>{user.profile.handle}</Text>
           )}
         </View>
       </View>
@@ -142,7 +142,7 @@ const styles = themenStyles((colors) => ({
     alignItems: 'center',
   },
   bearbeitenText: { fontSize: 14, fontWeight: '600', color: colors.text, letterSpacing: -0.1 },
-  links: { flexDirection: 'row', gap: spacing.sm, paddingHorizontal: spacing.lg, paddingBottom: spacing.xl },
+  links: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, paddingHorizontal: spacing.lg, paddingBottom: spacing.xl },
   /* Die beiden Profilverweise waren blosser fetter Text nebeneinander — dass
      man sie antippen kann, sah man ihnen nicht an. */
   linkPille: {

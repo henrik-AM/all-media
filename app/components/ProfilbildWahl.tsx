@@ -137,5 +137,5 @@ const styles = themenStyles((colors) => ({
   hinweisText: { ...typography.small, color: colors.brand, fontWeight: '600' },
   kopf: { alignItems: 'center', gap: spacing.sm, marginBottom: spacing.md },
   knopf: { minHeight: 44, justifyContent: 'center', paddingHorizontal: spacing.md },
-  knopfText: { ...typography.message, color: colors.brand, fontWeight: '600' },
+  knopfText: { ...typography.message, color: colors.brand, fontWeight: '600', textAlign: 'center' },
 }));

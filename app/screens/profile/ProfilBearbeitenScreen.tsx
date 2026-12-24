@@ -1,6 +1,6 @@
 import React, { useCallback, useContext, useEffect, useState } from 'react';
 import { ActivityIndicator, AppState, KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
-import { Text, TextInput } from '../../components/AppText';
+import { Text, TextInput, useGrosseSchrift } from '../../components/AppText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Druck } from '../../components/Druck';
@@ -49,6 +49,7 @@ interface Props {
 export const ProfilBearbeitenScreen = ({ onBack, onProfilbild, onNotice }: Props) => {
   useFarbthema();
   const insets = useSafeAreaInsets();
+  const grosseSchrift = useGrosseSchrift();
   const { eigenesProfil } = useProfil();
   const daten = useDaten();
   const { user } = useContext(AuthContext);
@@ -90,7 +91,7 @@ export const ProfilBearbeitenScreen = ({ onBack, onProfilbild, onNotice }: Props
             <Ionicons name="person-circle-outline" size={26} color={colors.brand} />
             <View style={styles.kontotext}>
               <Text style={styles.kontotitel}>Dein All-Media-Konto</Text>
-              <Text style={styles.kontountertitel} numberOfLines={1}>{user?.email || handle}</Text>
+              <Text style={styles.kontountertitel} numberOfLines={grosseSchrift ? undefined : 1}>{user?.email || handle}</Text>
             </View>
           </View>
           <Druck style={[styles.kontozeile, styles.profilzweig]}
@@ -101,8 +102,8 @@ export const ProfilBearbeitenScreen = ({ onBack, onProfilbild, onNotice }: Props
           >
             <Avatar id="me" name={eigenesProfil.name} size={32} />
             <View style={styles.kontotext}>
-              <Text style={styles.kontotitel} numberOfLines={1}>{eigenesProfil.name}</Text>
-              <Text style={styles.kontountertitel} numberOfLines={1}>{handle || 'Profil'}</Text>
+              <Text style={styles.kontotitel} numberOfLines={grosseSchrift ? undefined : 1}>{eigenesProfil.name}</Text>
+              <Text style={styles.kontountertitel} numberOfLines={grosseSchrift ? undefined : 1}>{handle || 'Profil'}</Text>
             </View>
             <Ionicons name="chevron-forward" size={18} color={colors.text3} />
           </Druck>
@@ -124,10 +125,15 @@ export const ProfilBearbeitenScreen = ({ onBack, onProfilbild, onNotice }: Props
               accessibilityLabel={`${z.label} bearbeiten`}
               testID={`profilseite-${z.feld}`}
             >
-              <Text style={styles.zeileLabel}>{z.label}</Text>
-              <Text style={[styles.zeileWert, !z.wert && styles.zeileLeer]} numberOfLines={1}>
-                {z.wert || z.leer}
-              </Text>
+              <View style={[styles.zeileTexte, grosseSchrift && styles.zeileTexteGross]}>
+                <Text style={styles.zeileLabel}>{z.label}</Text>
+                <Text
+                  style={[styles.zeileWert, grosseSchrift && styles.zeileWertGross, !z.wert && styles.zeileLeer]}
+                  numberOfLines={grosseSchrift ? undefined : 1}
+                >
+                  {z.wert || z.leer}
+                </Text>
+              </View>
               <Ionicons name="chevron-forward" size={18} color={colors.text3} />
             </Druck>
           ))}
@@ -276,7 +282,7 @@ const FeldSeite = ({
         titel={titel[feld]}
         links={
           <Druck style={kopfKnopfStil} onPress={() => onFertig()} hitSlop={8} accessibilityRole="button" accessibilityLabel={T.abbrechen} testID="profilseite-abbrechen">
-            <Text style={styles.kopfKnopf}>{T.abbrechen}</Text>
+            <Text style={styles.kopfKnopf} maxFontSizeMultiplier={2}>{T.abbrechen}</Text>
           </Druck>
         }
         rechts={
@@ -292,7 +298,7 @@ const FeldSeite = ({
             {speichert ? (
               <ActivityIndicator color={colors.brand} />
             ) : (
-              <Text style={[styles.kopfKnopf, styles.kopfFertig]}>{T.fertig}</Text>
+              <Text style={[styles.kopfKnopf, styles.kopfFertig]} maxFontSizeMultiplier={2}>{T.fertig}</Text>
             )}
           </Druck>
         }
@@ -676,7 +682,7 @@ const styles = themenStyles((colors) => ({
   kontountertitel: { ...typography.small, color: colors.text2 },
   bildBlock: { alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.xl },
   bildFlaeche: { minHeight: 44, justifyContent: 'center', paddingHorizontal: spacing.md },
-  bildKnopf: { ...typography.body, color: colors.brand, fontWeight: '600' },
+  bildKnopf: { ...typography.body, color: colors.brand, fontWeight: '600', textAlign: 'center' },
 
   liste: { borderTopWidth: 1, borderTopColor: colors.border },
   zeile: {
@@ -691,6 +697,10 @@ const styles = themenStyles((colors) => ({
   // Beschriftung nie abschneiden, der Wert nimmt den Rest (große Schrift).
   zeileLabel: { ...typography.body, color: colors.text, flexShrink: 0 },
   zeileWert: { ...typography.body, color: colors.text, flex: 1, minWidth: 0, textAlign: 'right' },
+  zeileTexte: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  // Große Schrift: Wert unter der Beschriftung und ungekürzt.
+  zeileTexteGross: { flexDirection: 'column', alignItems: 'stretch', gap: 2 },
+  zeileWertGross: { flex: 0, textAlign: 'left', color: colors.text2 },
   zeileLeer: { color: colors.text3 },
 
   feldInhalt: { padding: spacing.lg, gap: spacing.sm, paddingBottom: spacing.xxl },
