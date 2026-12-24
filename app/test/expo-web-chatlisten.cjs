@@ -151,6 +151,7 @@ const GRUPPEN = {
         for (let i = 1; i < 5; i++) { await id(s, 'chat-suche-hoch').click(); await warteAuf(() => imBild(s, nadeln[i].id)); }
         await sql(`insert into ${tab}(${sp},sender_id,text) values('${wo}','${DU}','ganz neu') returning id`); await s.waitForTimeout(6500);
         pruefe(`${ort}: neue Nachricht reißt nicht weg von der Fundstelle`, await imBild(s, nadeln[4].id));
+        if (!(await imBild(s, nadeln[4].id))) await A.bilder(`listen-wegger-${ort}-${g}`);
         if (ort !== 'Unterthema') {
           await id(s, 'chat-suche-zu').click(); await id(s, 'chat-zurueck').click();
           pruefe(`${ort}: Zurück führt in die Trefferliste mit dem Suchwort`, !!(await warteAuf(async () => (await id(s, 'liste-suche').inputValue().catch(() => '')) === 'NADEL')));
@@ -166,7 +167,7 @@ const GRUPPEN = {
       const leg = async (name, typ, body) => { const r = await fetch(`${SUPABASE}/storage/v1/object/media/messages/${DU}-listen-${name}`, { method: 'POST', headers: { ...kopf, 'Content-Type': typ, 'x-upsert': 'true' }, body }); if (!r.ok) throw new Error(await r.text()); return `${SUPABASE}/storage/v1/object/public/media/messages/${DU}-listen-${name}`; };
       const bild = await leg('b.jpg', 'image/png', A.BILD);
       const video = await leg('v.mp4', 'video/mp4', require('node:fs').readFileSync(process.env.VIDEO || require('node:path').join(__dirname, '_testvideo.mp4')));
-      const [clip] = await sql(`select id, title from posts where kind='clip' and visibility='public' and user_id<>'${ICH}' order by created_at desc limit 1`).catch(() => []);
+      const [clip] = await sql(`select id, title from posts where kind='clip' and user_id<>'${ICH}' and deleted_at is null order by created_at desc limit 1`).catch(async () => sql(`select id, title from posts where kind='clip' and user_id<>'${ICH}' order by created_at desc limit 1`));
       for (const [wo, tab, sp] of [['Gruppe', 'messages', 'chat_id'], ['Unterthema', 'community_channel_messages', 'channel_id']]) {
         const ort = wo === 'Gruppe' ? o.VIELE : o.KANAL;
         await sql(`insert into ${tab}(${sp},sender_id,text,media_type,media_url,file_name,file_size,created_at) values
@@ -214,6 +215,7 @@ const GRUPPEN = {
       pruefe('Alte Nachricht zurückgenommen: verschwindet auch im nachgeladenen Teil', !!(await warteAuf(async () => !(await s.getByText('Nadel Nummer 900', { exact: false }).filter({ visible: true }).count()), 15000)));
       await id(s, 'chat-eingabe').fill('Antwort'); await id(s, 'chat-senden').click();
       pruefe('Senden führt wieder ans Ende', !!(await warteAuf(() => sichtbar(text(s, 'Antwort')))) && !(await imBild(s, nadeln[8].id)));
+      await A.bilder(`listen-ende-${g}`);
       return o.ich;
     } finally { await o.ab(); }
   },

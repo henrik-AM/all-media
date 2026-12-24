@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -13,12 +13,26 @@ type Suche = NonNullable<ReturnType<typeof useChatVerlauf>['suche']>;
 export function ChatSuchleiste({ suche, onMedien }: { suche: Suche; /** Medien, Links, Doks — wo es keine Infoseite gibt. */ onMedien?: () => void }) {
   useFarbthema();
   const insets = useSafeAreaInsets();
-  const wort = suche.text.trim();
-  const stand = !wort ? ''
+  // Eigener Text im Feld: Hinge es am Suchwort, zeichnete jeder Anschlag den
+  // ganzen Verlauf neu, und schnell Getipptes ginge auf dem Gerät verloren.
+  const [feld, setFeld] = useState(suche.text);
+  const uhr = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (uhr.current) clearTimeout(uhr.current); }, []);
+  // Von außen gesetzt (Sprung aus der Trefferliste): übernehmen.
+  const zuletzt = useRef(suche.text);
+  useEffect(() => { if (suche.text !== zuletzt.current) { zuletzt.current = suche.text; setFeld(suche.text); } }, [suche.text]);
+  const tippen = (text: string) => {
+    setFeld(text);
+    if (uhr.current) clearTimeout(uhr.current);
+    uhr.current = setTimeout(() => { zuletzt.current = text; suche.suchen(text); }, 300);
+  };
+  const wort = feld.trim();
+  const wartet = feld !== suche.text;
+  const stand = !wort ? '' : wartet ? 'Sucht …'
     : suche.anzahl ? `${Math.max(1, suche.stelle + 1).toLocaleString('de-DE')} von ${suche.anzahl.toLocaleString('de-DE')}`
     : suche.laedt ? 'Sucht …' : suche.fehler ? '' : 'Keine Treffer';
-  const hoch = suche.stelle < suche.anzahl - 1;
-  const runter = suche.stelle > 0;
+  const hoch = !wartet && suche.stelle < suche.anzahl - 1;
+  const runter = !wartet && suche.stelle > 0;
   return (
     <View style={[styles.leiste, { paddingTop: insets.top + 7 }]} testID="chat-suche">
       <View style={styles.zeile}>
@@ -27,9 +41,9 @@ export function ChatSuchleiste({ suche, onMedien }: { suche: Suche; /** Medien, 
         </Druck>
         <TextInput
           style={styles.feld}
-          value={suche.text}
-          onChangeText={suche.suchen}
-          onSubmitEditing={() => suche.weiter(1)}
+          value={feld}
+          onChangeText={tippen}
+          onSubmitEditing={() => { if (!wartet) suche.weiter(1); }}
           submitBehavior="submit"
           placeholder="Im Chat suchen"
           placeholderTextColor={colors.text3}

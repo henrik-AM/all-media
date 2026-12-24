@@ -11,7 +11,7 @@
  *   verschieden hoch, und Android kappt den ersten Sprung manchmal.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { FlatList, NativeScrollEvent, NativeSyntheticEvent } from 'react-native';
+import { FlatList, NativeScrollEvent, NativeSyntheticEvent, Platform } from 'react-native';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Message } from '../types';
 import type { Merkzettel } from './rueckweg';
@@ -54,8 +54,13 @@ export function useChatVerlauf({ client, ichId, ort, geladen, messages, messages
   const [fehler, setFehler] = useState(false);
   const halten = useRef(false);
   const springt = useRef(0);
+  /** Rollt gerade jemand von Hand? */
+  const vonHand = useRef(false);
   /** Aktuelle Rollstelle der Liste. */
   const stand = useRef(0);
+  /** Wie weit es noch bis ans Ende der Liste ist. */
+  const abstand = useRef(0);
+  const laenge = useRef(0);
   const zeilen = useRef<Map<string, Messbar>>(new Map());
   const uhr = useRef<ReturnType<typeof setTimeout> | null>(null);
   const weg = useRef(false);
@@ -155,6 +160,7 @@ export function useChatVerlauf({ client, ichId, ort, geladen, messages, messages
 
   const hinrollen = useCallback(async (id: string) => {
     const nr = ++springt.current;
+    vonHand.current = false;
     const gilt = () => nr === springt.current && !weg.current;
     halten.current = true;
     let gesehen = 0;
@@ -167,7 +173,11 @@ export function useChatVerlauf({ client, ichId, ort, geladen, messages, messages
         if (gesehen >= 4) return;
       } else {
         gesehen = 0;
-        try { listRef.current?.scrollToIndex({ index, animated: false, viewPosition: 0.4 }); } catch { /* onScrollToIndexFailed rollt grob hin */ }
+        // Die Liste merkt sich Plätze einmal gezeichneter Zeilen. Kommen vorn ältere
+        // dazu, stimmen sie nicht mehr, und scrollToIndex landet jedes Mal gleich
+        // falsch. Darum im Wechsel selbst rechnen, sobald der erste Versuch nicht saß.
+        if (i % 2) await annaehern({ index, averageItemLength: laenge.current / Math.max(1, messagesRef.current.length) });
+        else try { listRef.current?.scrollToIndex({ index, animated: false, viewPosition: 0.4 }); } catch { /* onScrollToIndexFailed rollt grob hin */ }
       }
       await warte(gesehen ? 150 : 100);
     }
@@ -283,16 +293,34 @@ export function useChatVerlauf({ client, ichId, ort, geladen, messages, messages
   /** Rollt nur ans Ende, wenn niemand an einer alten Stelle liest. */
   const darfAnsEnde = useCallback(() => !halten.current, []);
   /** Vor dem eigenen Senden: Die neue Nachricht soll zu sehen sein. */
-  const loslassen = useCallback(() => { springt.current++; halten.current = false; setSuche(null); }, []);
+  const loslassen = useCallback(() => {
+    const nr = ++springt.current;
+    const fern = halten.current;
+    halten.current = false;
+    setSuche(null);
+    if (!fern) return;
+    // Aus der Ferne genügt ein scrollToEnd nicht: Die Liste zeichnet die Zeilen
+    // unterwegs erst und wird dabei länger. Wiederholen, bis das Ende steht.
+    void (async () => {
+      let ruhig = 0;
+      for (let i = 0; i < 50 && ruhig < 6 && nr === springt.current && !weg.current; i++) {
+        listRef.current?.scrollToEnd({ animated: false });
+        await warte(100);
+        ruhig = abstand.current < 4 ? ruhig + 1 : 0;
+      }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const beiScroll = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent;
     stand.current = contentOffset.y;
-    vonHand.current = vonHand.current && !sucheOffen.current;
-    if (vonHand.current && contentSize.height - contentOffset.y - layoutMeasurement.height < 60) halten.current = false;
+    laenge.current = contentSize.height;
+    abstand.current = contentSize.height - contentOffset.y - layoutMeasurement.height;
+    // Selbst wieder unten angekommen: ab jetzt folgt die Liste neuen Nachrichten.
+    if (vonHand.current && !sucheOffen.current && abstand.current < 60) halten.current = false;
   }, []);
-  const vonHand = useRef(false);
-  /** Wer selbst zieht, bricht einen laufenden Sprung ab. */
+  /** Wer selbst zieht (oder am Rechner das Rad dreht), bricht einen laufenden Sprung ab. */
   const beiZiehen = useCallback(() => { vonHand.current = true; springt.current++; }, []);
 
   /** ref jeder Zeile, damit der Sprung sie messen kann. */
@@ -346,7 +374,7 @@ export function useChatVerlauf({ client, ichId, ort, geladen, messages, messages
 
   return {
     hervor, zeileMerken, laedt, zuNachricht, darfAnsEnde, loslassen, mehrDavor, davorLaden, altesNachsehen,
-    liste: { onScrollToIndexFailed: annaehern, onScroll: beiScroll, onScrollBeginDrag: beiZiehen },
+    liste: { onScrollToIndexFailed: annaehern, onScroll: beiScroll, onScrollBeginDrag: beiZiehen, ...(Platform.OS === 'web' ? { onWheel: beiZiehen } : null) },
     suche: suche ? {
       text: suche.text, anzahl: gefunden.length, stelle, laedt, fehler: fehler && !ende,
       suchen, weiter, zu: sucheZu, nochmal: () => { setFehler(false); setVollVersuch((v) => v + 1); },
