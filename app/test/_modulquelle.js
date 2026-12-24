@@ -417,6 +417,7 @@ function zusammengelegt(bauOrdner, name) {
     /^\s*import\s*\{([^}]*)\}\s*from\s*['"]\.\/dokument(?:\.js)?['"];?\s*$/gm,
     (_, namen) => namen.split(',').map((n) => n.trim()).filter(Boolean).map((n) =>
       n === 'DOKUMENT_NIE_UEBERTRAGEN' ? `const ${n} = 'Diese Datei wurde damals nicht übertragen.';`
+        : n === 'dokumentRunde' ? `const ${n} = () => 0;` // liest nur mit, bei jedem Weiterleiten
         : `function ${n}() { throw new Error('${n}: im Prüfbrowser nicht nachgebaut'); }`
     ).join('\n')
   );

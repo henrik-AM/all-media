@@ -72,6 +72,8 @@ function app(speicher = {}, konten = [A,B]) {
       if(id==='./medien') return {};
       // Fotos braucht hier kein Lauf (expo-image-manipulator, react-native): laut scheitern statt still nichts tun.
       if(id==='./chatfoto') return new Proxy({},{get:(_,name)=>()=>{throw new Error(`chatfoto.${String(name)}: hier nicht nachgebaut`);}});
+      // 24.12.2026 (Messenger Kasten 3): ebenso Dokumente. Nur die Kontorunde wird vor jedem Weiterleiten gelesen.
+      if(id==='./dokument') return new Proxy({dokumentRunde:()=>0},{get:(z,name)=>z[name]??(()=>{throw new Error(`dokument.${String(name)}: hier nicht nachgebaut`);})});
       if(id==='./captcha') return {captchaHolen:async()=>undefined}; // Prüfserver ohne Turnstile-Schlüssel
       if(id==='../constants/supabase') return {SUPABASE_CONFIG:{}};
       return echt(id);

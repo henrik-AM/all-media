@@ -41,7 +41,7 @@ test('App: echter Poll-Effekt registriert Gerät nur einmal und heilt verspätet
  const db={rows:[{id:id(1)}],keys:[]},c=dbClient(db);const a={ChatAbgleich:C,require:()=>H};vm.runInNewContext(ts.transpileModule(extract('app/lib/daten.ts','ladeChatStand')+';globalThis.laden=ladeChatStand;', {compilerOptions:{target:ts.ScriptTarget.ES2020}}).outputText,a);
  let poll,registered=0;const ref={current:[{id:id(1),text:'Auf diesem Gerät nicht lesbar',kuvertFehlt:true,senderId:'me'}]};
  const ctx={console,supabase:c,ichId:'konto',chat:{id:'chat'},istKanal:false,messagesRef:ref,CURRENT_USER_ID:'me',ChatAbgleich:C,meinSchluessel:async()=>{registered++;return {id:'own'};},
- ladeChatStand:a.laden,ladeNachrichten:async()=>[{id:id(1),text:db.keys.length?'Geheim':'Auf diesem Gerät nicht lesbar',kuvertFehlt:!db.keys.length,senderId:'me'}],setMessages:f=>{ref.current=f(ref.current);},scrollToEnd(){},
+ ladeChatStand:a.laden,ladeNachrichten:async()=>[{id:id(1),text:db.keys.length?'Geheim':'Auf diesem Gerät nicht lesbar',kuvertFehlt:!db.keys.length,senderId:'me'}],setMessages:f=>{ref.current=f(ref.current);},scrollToEnd(){},nachUnten(){},setGeladen(){},altesNachsehen:async()=>true,fensterGeaendert:async()=>null,
  AppState:{currentState:'active',addEventListener:()=>({remove(){}})},setInterval:f=>(poll=f,1),clearInterval(){}};
  vm.runInNewContext(ts.transpileModule('const effekt='+effect+';globalThis.stop=effekt();',{compilerOptions:{target:ts.ScriptTarget.ES2020}}).outputText,ctx);await new Promise(setImmediate);
  await poll();await poll();assert.equal(registered,1);db.keys.push({message_id:id(1),schluessel_id:'own'});await poll();assert.equal(ref.current[0].text,'Geheim');await poll();assert.equal(registered,1);ctx.stop();
@@ -86,7 +86,7 @@ test('App: Nullschlüssel wird mit Backoff erneut versucht, erfolgreiche ID dana
  const db={rows:[{id:id(1)}],keys:[]},c=dbClient(db),a={ChatAbgleich:C,require:()=>H};vm.runInNewContext(ts.transpileModule(extract('app/lib/daten.ts','ladeChatStand')+';globalThis.laden=ladeChatStand;',{compilerOptions:{target:ts.ScriptTarget.ES2020}}).outputText,a);
  let poll,registered=0,now=0;const ref={current:[{id:id(1),text:'unlesbar',kuvertFehlt:true,senderId:'me'}]};
  const ctx={console,Date:{now:()=>now},supabase:c,ichId:'konto',chat:{id:'chat'},istKanal:false,messagesRef:ref,CURRENT_USER_ID:'me',ChatAbgleich:C,meinSchluessel:async()=>++registered===1?null:{id:'own'},ladeChatStand:a.laden,
- ladeNachrichten:async()=>[{id:id(1),text:db.keys.length?'Geheim':'unlesbar',kuvertFehlt:!db.keys.length,senderId:'me'}],setMessages:f=>{ref.current=f(ref.current);},scrollToEnd(){},AppState:{currentState:'active',addEventListener:()=>({remove(){}})},setInterval:f=>(poll=f,1),clearInterval(){}};
+ ladeNachrichten:async()=>[{id:id(1),text:db.keys.length?'Geheim':'unlesbar',kuvertFehlt:!db.keys.length,senderId:'me'}],setMessages:f=>{ref.current=f(ref.current);},scrollToEnd(){},nachUnten(){},setGeladen(){},altesNachsehen:async()=>true,fensterGeaendert:async()=>null,AppState:{currentState:'active',addEventListener:()=>({remove(){}})},setInterval:f=>(poll=f,1),clearInterval(){}};
  vm.runInNewContext(ts.transpileModule('const effekt='+effect+';globalThis.stop=effekt();',{compilerOptions:{target:ts.ScriptTarget.ES2020}}).outputText,ctx);await new Promise(setImmediate);
  assert.equal(registered,1);await poll();now=3999;await poll();assert.equal(registered,1);
  now=4000;db.keys.push({message_id:id(1),schluessel_id:'own'});await poll();assert.equal(registered,2);assert.equal(ref.current[0].text,'Geheim');

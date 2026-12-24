@@ -148,7 +148,7 @@ function teilA() {
     /reply_to, profiles!user_id/.test(daten));
   const chat = lies('app/screens/messenger/ChatDetailScreen.tsx');
   pruefe('4.3a App: alle Chats (Messenger, Community einzeln/Gruppe, Unterthema) in ChatDetailScreen mit ZiehZumAntworten',
-    /<ZiehZumAntworten/.test(chat) && /oeffneUnterthema = \(community: Community, unterthema: Unterthema\) =>\s*\n\s*oeffneChat\(/.test(lies('app/App.tsx')));
+    /<ZiehZumAntworten/.test(chat) && /oeffneUnterthema = \(community: Community, unterthema: Unterthema(?:, stelle\?: [^)]*)?\) =>\s*\n\s*oeffneChat\(/.test(lies('app/App.tsx')));
   pruefe('4.3a App: Anhang nach dem Ziehen geht als Antwort raus',
     /anhangBezug/.test(chat) && /antwortAuf: anhangBezug\?\.art === 'antwort'/.test(chat));
   pruefe('4.3d App: Glocke sagt „hat auf deinen Kommentar geantwortet"',
