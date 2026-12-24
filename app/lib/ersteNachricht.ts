@@ -8,7 +8,17 @@ const NOCHMAL_MS = 5000;
  * Wer den Chat verlässt und zurückkommt, könnte sonst eine zweite losschicken,
  * bevor die erste gespeichert ist.
  */
-export const ersteUnterwegs = new Set<string>();
+const unterwegs = new Set<string>();
+const lauscher = new Set<() => void>();
+
+/** Beginn und Ende des Sendens melden. Danach fragt jeder offene Chat die Datenbank neu. */
+export function ersteUnterwegsSetzen(chatId: string, an: boolean) {
+  if (an) unterwegs.add(chatId);
+  else if (!unterwegs.delete(chatId)) return;
+  lauscher.forEach((f) => f());
+}
+
+export const ersteIstUnterwegs = (chatId: string) => unterwegs.has(chatId);
 
 /**
  * Darf in einem Chat mit laufender eigener Anfrage noch die erste Nachricht raus?
@@ -29,9 +39,14 @@ export function useErsteNachrichtFrei(chatId: string, ichId: string | null | und
     if (!supabase || !ichId || !wartet) return;
     let gilt = true;
     let uhr: ReturnType<typeof setTimeout> | undefined;
+    let lauf = 0;
     const fragen = async () => {
+      const nr = ++lauf;
+      clearTimeout(uhr);
+      setFrei(null);
+      if (unterwegs.has(chatId)) return; // gefragt wird, sobald das Senden zu Ende ist
       const { data, error } = await supabase.rpc('anfrage_erlaubt', { ziel_chat: chatId, absender: ichId });
-      if (!gilt) return;
+      if (!gilt || nr !== lauf) return;
       if (error) {
         // Ein Aussetzer darf die erlaubte Nachricht nicht bis zum nächsten Öffnen sperren.
         console.warn('Anfragestand prüfen fehlgeschlagen:', error.message);
@@ -40,9 +55,11 @@ export function useErsteNachrichtFrei(chatId: string, ichId: string | null | und
       }
       setFrei(data === true ? chatId : null);
     };
+    lauscher.add(fragen);
     void fragen();
     return () => {
       gilt = false;
+      lauscher.delete(fragen);
       clearTimeout(uhr);
       setFrei(null);
     };

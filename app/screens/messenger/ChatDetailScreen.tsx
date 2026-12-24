@@ -51,7 +51,7 @@ import { useEinstellungen } from '../../contexts/EinstellungenContext';
 import { Community, Chat, Contact, Message } from '../../types';
 import { haptic } from '../../lib/haptics';
 import { nachrichtTon } from '../../lib/toene';
-import { ersteUnterwegs, useErsteNachrichtFrei } from '../../lib/ersteNachricht';
+import { ersteIstUnterwegs, ersteUnterwegsSetzen, useErsteNachrichtFrei } from '../../lib/ersteNachricht';
 // Dieselbe mm:ss-Schreibweise wie im Anrufbildschirm — sonst stuende im Chat
 // eine andere Dauer als waehrend des Gespraechs.
 // Kasten 5: der Satz zum Anrufeintrag, gleich mit der Website.
@@ -608,7 +608,7 @@ export const ChatDetailScreen = ({
   const send = async () => {
     const text = draft.trim();
     if (!text || gesperrt || !supabase || !ichId) return;
-    if (wartet && ersteUnterwegs.has(chat.id)) return;
+    if (wartet && ersteIstUnterwegs(chat.id)) return;
     /*
      * Der Sendeton. „Toene" aus den Einstellungen war bis zum 17.09.2026 ohne
      * Wirkung, weil es ueberhaupt keinen Ton gab (Audit vom 17.09.2026,
@@ -641,7 +641,7 @@ export const ChatDetailScreen = ({
 
     haptic.success();
     setDraft('');
-    if (wartet) ersteUnterwegs.add(chat.id);
+    if (wartet) ersteUnterwegsSetzen(chat.id, true);
 
     /*
      * Geschrieben wird ueber lib/aktionen.ts. Hier stand die Abfrage frueher
@@ -678,11 +678,11 @@ export const ChatDetailScreen = ({
         e?.name === 'VerschluesselnFehler' ? e.message : 'Die Nachricht ging nicht raus'
       );
       setDraft(text);
-      ersteUnterwegs.delete(chat.id);
+      ersteUnterwegsSetzen(chat.id, false);
       return;
     }
 
-    ersteUnterwegs.delete(chat.id);
+    ersteUnterwegsSetzen(chat.id, false);
     if (istKanal && (data as { ohneBezug?: boolean }).ohneBezug) onNotice?.(Chatblase.OHNE_BEZUG);
     const bezugText = bezug && !(data as { ohneBezug?: boolean }).ohneBezug
       ? {
@@ -1582,6 +1582,10 @@ export const ChatDetailScreen = ({
     onOpenStandort?.(ort.name);
   };
 
+  /** Auch ein Anruf schreibt eine Zeile in den Chat und verbrauchte die eine freie Nachricht. */
+  const anrufen = (art: 'audio' | 'video') =>
+    ersteFrei ? onNotice?.('Schreib zuerst eine Nachricht') : onCall(art);
+
   const wennFrei = (weiter: () => void) => {
     if (!gesperrt && !wartet) return weiter();
     onNotice?.(
@@ -1654,7 +1658,7 @@ export const ChatDetailScreen = ({
         </Druck>}
         <Druck
           style={styles.headerAction}
-          onPress={() => onCall('video')}
+          onPress={() => anrufen('video')}
           hitSlop={4}
           accessibilityRole="button"
           accessibilityLabel="Videoanruf starten"
@@ -1663,7 +1667,7 @@ export const ChatDetailScreen = ({
         </Druck>
         <Druck
           style={styles.headerAction}
-          onPress={() => onCall('audio')}
+          onPress={() => anrufen('audio')}
           hitSlop={4}
           accessibilityRole="button"
           accessibilityLabel="Sprachanruf starten"

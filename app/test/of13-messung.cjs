@@ -69,7 +69,7 @@ const GRUPPEN = {
       await s.getByPlaceholder('Telefonnummer').fill(phone); await text(s, 'Anfrage senden').click(); await feld.waitFor(); await s.waitForTimeout(1500);
       pruefe('F-04 Aussetzer: Feld erst gesperrt', !(await feld.isEditable())); pruefe('F-04 Aussetzer: öffnet sich von selbst', await warteAuf(() => feld.isEditable(), 9000), String(fragen));
       let gesendet = 0; await s.route(/rest\/v1\/(messages|rpc\/nachricht)/, async (r) => { if (r.request().method() === 'POST' && ++gesendet) await new Promise((w) => setTimeout(w, 2500)); return r.fallback(); });
-      await feld.fill('OF13 eins'); await id(s, 'chat-senden').click(); await feld.fill('OF13 zwei'); await id(s, 'chat-senden').click(); await s.waitForTimeout(4500); console.log('  POST', gesendet, 'gespeichert', await n()); pruefe('F-04 Zwei schnell nacheinander: nur eine geht raus', gesendet === 1 && (await n()) === 1);
+      await feld.fill('OF13 eins'); await id(s, 'chat-senden').click(); await s.waitForTimeout(300); if (await feld.isEditable()) { await feld.fill('OF13 zwei'); await id(s, 'chat-senden').click(); } await s.waitForTimeout(4500); console.log('  POST', gesendet, 'gespeichert', await n()); pruefe('F-04 Zwei schnell nacheinander: nur eine geht raus', gesendet === 1 && (await n()) === 1);
       await bild(s, 'f04-zwei'); const [c] = await chatZeile(); await sql(`update chats set anfrage_zustand='angenommen' where id='${c.id}' returning id`); pruefe('F-04 Annahme bei offenem Chat öffnet das Feld', await warteAuf(() => feld.isEditable(), 14000)); await bild(s, 'f04-angenommen');
     } finally { await nichts(); }
     return ctx;
@@ -85,9 +85,11 @@ const GRUPPEN = {
     try {
       await s.getByLabel(/^(Neuer Chat|Kontakt hinzufügen|Neu)/).filter({ visible: true }).first().click(); await s.waitForTimeout(500); if (!(await sichtbar(s.getByPlaceholder('Telefonnummer')))) await text(s, 'Kontakt hinzufügen').click();
       await s.getByPlaceholder('Telefonnummer').fill(phone); await text(s, 'Anfrage senden').click(); await feld.waitFor(); await warteAuf(() => feld.isEditable()); const [c] = await chatZeile();
+      await s.getByLabel('Sprachanruf starten').click(); pruefe('F-04 Anruf vor der ersten Nachricht verweist auf sie', await warteAuf(() => sichtbar(s.getByText('Schreib zuerst eine Nachricht')), 3000)); pruefe('F-04 Anruf verbraucht den Platz nicht', (await chatZeile())[0].n === 0 && await feld.isEditable());
+      let aus = true; await s.route(/rest\/v1\/(messages|rpc\/nachricht)/, (r) => (r.request().method() === 'POST' && aus ? r.fulfill({ status: 503, contentType: 'application/json', body: '{"message":"weg"}' }) : r.fallback())); await feld.fill('OF13 scheitert'); await id(s, 'chat-senden').click(); pruefe('F-04 Senden scheitert: Text und Feld kommen zurück', await warteAuf(async () => (await feld.isEditable()) && (await feld.inputValue()) === 'OF13 scheitert', 15000)); aus = false;
       let gesendet = 0; await s.route(/rest\/v1\/(messages|rpc\/nachricht)/, async (r) => { if (r.request().method() === 'POST' && ++gesendet) await new Promise((w) => setTimeout(w, 7000)); return r.fallback(); });
-      await feld.fill('OF13 eins'); await id(s, 'chat-senden').click(); await s.waitForTimeout(300); await s.goBack(); await id(s, 'chat-' + c.id).click(); await feld.waitFor(); const offen = await warteAuf(() => feld.isEditable(), 3000); if (offen) { await feld.fill('OF13 zwei'); await id(s, 'chat-senden').click(); }
-      await s.waitForTimeout(8000); const n = (await chatZeile())[0].n; console.log('  offen', !!offen, 'POST', gesendet, 'gespeichert', n); pruefe('F-04 Verlassen und zurück: nur eine Nachricht', !!offen && gesendet === 1 && n === 1);
+      await feld.fill('OF13 eins'); await id(s, 'chat-senden').click(); await s.waitForTimeout(300); await s.goBack(); await id(s, 'chat-' + c.id).click(); await feld.waitFor(); const offen = await warteAuf(() => feld.isEditable(), 11000); if (offen) { await feld.fill('OF13 zwei'); await id(s, 'chat-senden').click(); }
+      await s.waitForTimeout(2000); const n = (await chatZeile())[0].n; console.log('  offen', !!offen, 'POST', gesendet, 'gespeichert', n); pruefe('F-04 Verlassen und zurück: Feld bleibt zu, nur eine Nachricht', !offen && gesendet === 1 && n === 1);
     } finally { await nichts(); }
     return ctx;
   },
