@@ -1077,7 +1077,7 @@ ul { margin: 0; padding: 0; list-style: none; }
 .viewer__stage { flex: 1 1 auto; min-height: 0; display: grid; place-items: center; color: rgba(255,255,255,.5); }
 .viewer__stage svg { width: 56px; height: 56px; }
 .viewer__foot { padding: 12px; display: flex; gap: 10px; align-items: center; }
-.viewer__reply { flex: 1 1 auto; height: 42px; border-radius: 21px; border: 1px solid rgba(255,255,255,.4); background: none; color: #fff; padding: 0 16px; outline: none; }
+.viewer__reply { font-size: 16px; flex: 1 1 auto; height: 42px; border-radius: 21px; border: 1px solid rgba(255,255,255,.4); background: none; color: #fff; padding: 0 16px; outline: none; }
 .viewer__reply::placeholder { color: rgba(255,255,255,.6); }
 .viewer__act { width: 42px; height: 42px; display: grid; place-items: center; color: #fff; }
 .viewer__act svg { width: 24px; height: 24px; }
@@ -5259,6 +5259,8 @@ body.ist-abgemeldet .ptr-indicator {
 .melden__zaehler { padding: 4px 16px 0; font-size: 0.78125rem; color: var(--text-3); }
 .melden__bestaetigung { margin: 0 0 10px; font-size: 0.8125rem; color: var(--text-2); text-align: center; }
 /* Messenger-Feedback Dezember 2026, Kasten 2: Storys */
+/* Safari: ohne feste Zeile wuchs das Bild auf seine Originalgröße und lag über dem Antwortfeld. */
+.viewer__stage, .viewer__media { grid-template-rows: minmax(0, 1fr); }
 .story.is-stumm { opacity: .4; }
 .ansicht__herz { flex: none; color: var(--danger); }
 .ansicht__herz svg, .msg__hinweisHerz svg { width: 16px; height: 16px; fill: currentColor; display: block; }

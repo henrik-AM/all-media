@@ -716,5 +716,7 @@ const styles = themenStyles((colors) => ({
     borderColor: 'rgba(255,255,255,0.4)',
     paddingHorizontal: spacing.lg,
     color: colors.white,
+    // Unter 16 px vergrößert Safari beim Antippen die ganze Seite; das Herz rutschte aus dem Bild.
+    ...(Platform.OS === 'web' ? { fontSize: 16 } : null),
   },
 }));
