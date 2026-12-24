@@ -44,7 +44,7 @@ async function appChecks() {
   const tree = ts.createSourceFile('ChatDetailScreen.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const declarations = new Map();
   function visit(node) {
-    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && ['kanalCommunity', 'kanalName', 'istKanal'].includes(node.name.text)) {
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && ['kanalCommunity', 'kanalName', 'istKanal', 'kopfStatus'].includes(node.name.text)) {
       declarations.set(node.name.text, `const ${node.getText(tree)};`);
     }
     ts.forEachChild(node, visit);
@@ -70,7 +70,8 @@ async function appChecks() {
     onOpenProfile: (id) => calls.push(['profile', id]),
     onOpenGroupSettings: (id) => calls.push(['group', id]),
   };
-  const flatten = (value) => value == null || value === false ? '' : Array.isArray(value) ? value.map(flatten).join('') : typeof value === 'object' ? flatten(value.props?.children) : String(value);
+  // Das leere Gegengewicht über dem Namen (Kasten M23-1.4) trägt nur ein festes Leerzeichen.
+  const flatten = (value) => value === '\u00A0' || value == null || value === false ? '' : Array.isArray(value) ? value.map(flatten).join('') : typeof value === 'object' ? flatten(value.props?.children) : String(value);
   const channelChat = { id: community.channels[0].id, name: 'B · Allgemein', isGroup: true, memberIds: ['u1', 'u2'] };
   let headerTree = module.exports({ ...base, chat: channelChat });
   await check('App: nur # Unterthema, ohne Community oder Mitgliederzahl, Kopf aktiv', () => { assert.equal(flatten(headerTree), '# Allgemein'); assert.equal(headerTree.props.disabled, false); });

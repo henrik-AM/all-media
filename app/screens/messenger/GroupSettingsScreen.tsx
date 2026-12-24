@@ -18,7 +18,10 @@ import { useSupabase } from '../../contexts/SupabaseContext';
 import { useProfil } from '../../contexts/ProfilContext';
 import { useImMessenger } from '../../contexts/KontaktBildContext';
 import { ladeNachrichten } from '../../lib/daten';
+import type { Merkzettel } from '../../lib/rueckweg';
+import { useScrollstelle } from '../../lib/scrollstelle';
 import * as Aktion from '../../lib/aktionen';
+import { useChatsperre } from '../../lib/chatsperre';
 import { Chat, Message } from '../../types';
 
 const Gruppe = require('../../../gemeinsam/gruppe') as typeof import('../../../gemeinsam/gruppe');
@@ -26,6 +29,8 @@ const Kontaktbild = require('../../../gemeinsam/kontaktbild') as typeof import('
 
 interface Props {
   chat: Chat;
+  /** Kasten M23-1: Scrollstelle, an die Zurück aus einer Unterseite führt. */
+  merk?: Merkzettel;
   onBack: () => void;
   /** Gruppenanruf — derselbe Weg wie der Hörer im Chatkopf. */
   onCall: (art: 'audio' | 'video') => void;
@@ -59,8 +64,9 @@ type Offen =
  *
  * Gleicher Aufbau auf der Website: openGruppenInfo in web/public/app.js.
  */
-export const GroupSettingsScreen = ({ chat, onBack, onCall, onOpenMitglied, onVerlassen, onNotice }: Props) => {
+export const GroupSettingsScreen = ({ chat, onBack, onCall, onOpenMitglied, onVerlassen, onNotice, merk }: Props) => {
   useFarbthema();
+  const scrollstelle = useScrollstelle(merk);
   const { users, contacts, kontaktBilder, ichId, chatsNeuLaden } = useDaten();
   const { supabase } = useSupabase();
   const insets = useSafeAreaInsets();
@@ -72,7 +78,7 @@ export const GroupSettingsScreen = ({ chat, onBack, onCall, onOpenMitglied, onVe
   const [offen, setOffen] = useState<Offen>(null);
   const [suche, setSuche] = useState('');
   const [geladen, setGeladen] = useState<Message[]>([]);
-  const [gesperrt, setGesperrt] = useState(Boolean(chat.gesperrt));
+  const [gesperrt, sperreUmlegen] = useChatsperre(chat.id, ichId, Boolean(chat.gesperrt), onNotice);
   const [verlaesst, setVerlaesst] = useState(false);
 
   // Der Verlauf für Medien, Markiertes und die Suche — wie im Kontaktprofil.
@@ -165,7 +171,7 @@ export const GroupSettingsScreen = ({ chat, onBack, onCall, onOpenMitglied, onVe
         <Text style={styles.headerTitel}>{Gruppe.TITEL}</Text>
       </View>
 
-      <ScrollView contentContainerStyle={{ paddingBottom: spacing.xl + insets.bottom }}>
+      <ScrollView contentContainerStyle={{ paddingBottom: spacing.xl + insets.bottom }} testID="info-liste" {...scrollstelle}>
         <View style={styles.kopf}>
           <Avatar id={chat.id} name={chat.name} size={112} group />
           <Text style={styles.name} numberOfLines={2}>{chat.name}</Text>
@@ -218,17 +224,7 @@ export const GroupSettingsScreen = ({ chat, onBack, onCall, onOpenMitglied, onVe
             <Schalter
               value={gesperrt}
               accessibilityLabel="Chat sperren"
-              onValueChange={() => {
-                if (!supabase || !ichId) return onNotice('Dafür musst du angemeldet sein');
-                const jetzt = !gesperrt;
-                setGesperrt(jetzt);
-                onNotice(jetzt ? 'Chat gesperrt' : 'Chatsperre aufgehoben');
-                Aktion.chatEinstellung(supabase, ichId, chat.id, 'sperren', jetzt).catch((e: any) => {
-                  console.error('Die Chatsperre fehlgeschlagen:', e?.message ?? e);
-                  setGesperrt(!jetzt);
-                  onNotice('Die Chatsperre hat nicht geklappt');
-                });
-              }}
+              onValueChange={sperreUmlegen}
             />
           </View>
         </View>

@@ -14,6 +14,8 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Avatar } from '../../components/Avatar';
 import { NameMitPronomen, ProfilLinks } from '../../components/ProfilAngaben';
 import { StoryAvatar } from '../../components/StoryAvatar';
+import type { Merkzettel } from '../../lib/rueckweg';
+import { useScrollstelle } from '../../lib/scrollstelle';
 import { EinstellungSheet, ListenZeile } from '../../components/EinstellungSheet';
 import { FormularSheet } from '../../components/FormularSheet';
 import { SheetRahmen } from '../../components/SheetRahmen';
@@ -25,6 +27,7 @@ import { useDaten } from '../../contexts/DatenContext';
 import { useSupabase } from '../../contexts/SupabaseContext';
 import { ladeNachrichten } from '../../lib/daten';
 import * as Aktion from '../../lib/aktionen';
+import { useChatsperre } from '../../lib/chatsperre';
 import { useAktionen } from '../../lib/useAktionen';
 import * as Krypto from '../../lib/krypto';
 import { Chat, Message } from '../../types';
@@ -59,6 +62,8 @@ interface Props {
    * belegt nichts. Gilt nur auf iOS; Android kennt contentOffset nicht.
    */
   startVersatz?: number;
+  /** Kasten M23-1: Scrollstelle, an die Zurück aus einer Unterseite führt. */
+  merk?: Merkzettel;
   /*
    * Kasten 28/12 (Henrik 28.09.2026): derselbe Bildschirm als Chat-Info eines
    * Einzelchats unter Communitys. Dort bleibt die Nummer privat (Henrik
@@ -107,6 +112,7 @@ export const ContactProfileScreen = ({
   onOpenPublicProfile,
   onNotice,
   startVersatz,
+  merk,
   bereich = 'messenger',
   onOpenCommunityProfil,
   onMessengerAnfragen,
@@ -118,6 +124,7 @@ export const ContactProfileScreen = ({
   const [fristOffen, setFristOffen] = useState(false);
   const [hintergrundOffen, setHintergrundOffen] = useState(false);
   useFarbthema();
+  const scrollstelle = useScrollstelle(merk);
   const imMessenger = bereich === 'messenger';
   const {
     profile: alleProfile,
@@ -187,23 +194,7 @@ export const ContactProfileScreen = ({
    * dorthin zurueck. Vorher war sie ein Schalter, der beim naechsten Start
    * wieder oben stand — auf der Website war von ihr nie etwas zu sehen.
    */
-  const [gesperrt, setGesperrt] = useState(false);
-  useEffect(() => {
-    if (!supabase || !ichId || !chat) return;
-    let gilt = true;
-    supabase
-      .from('chat_members')
-      .select('is_locked')
-      .eq('chat_id', chat.id)
-      .eq('user_id', ichId)
-      .maybeSingle()
-      .then(({ data }: any) => {
-        if (gilt) setGesperrt(Boolean(data?.is_locked));
-      });
-    return () => {
-      gilt = false;
-    };
-  }, [supabase, ichId, chat?.id]);
+  const [gesperrt, sperreUmlegen] = useChatsperre(chat?.id, ichId, false, onNotice);
   const [wahlen, setWahlen] = useState<Record<string, string>>({});
   /*
    * Hier stand `angezeigterName` — der umbenannte Kontakt als Zustand im
@@ -382,6 +373,8 @@ export const ContactProfileScreen = ({
       <ScrollView
         contentContainerStyle={{ paddingBottom: spacing.xl + insets.bottom }}
         contentOffset={startVersatz ? { x: 0, y: startVersatz } : undefined}
+        testID="info-liste"
+        {...scrollstelle}
       >
         <View style={styles.kopf}>
           {/* Kasten 11.1: Ring im Kontaktprofil (Messenger-Storys). */}
@@ -531,21 +524,7 @@ export const ContactProfileScreen = ({
             <Schalter
               value={gesperrt}
               accessibilityLabel="Chat sperren"
-              onValueChange={() => {
-                if (!chat) return onNotice('Noch kein Chat mit dieser Person');
-                const jetzt = !gesperrt;
-                setGesperrt(jetzt);
-                onNotice(jetzt ? 'Chat gesperrt' : 'Chatsperre aufgehoben');
-                if (supabase && ichId) {
-                  Aktion.chatEinstellung(supabase, ichId, chat.id, 'sperren', jetzt).catch(
-                    (e: any) => {
-                      console.error('Die Chatsperre fehlgeschlagen:', e?.message ?? e);
-                      setGesperrt(!jetzt);
-                      onNotice('Die Chatsperre hat nicht geklappt');
-                    }
-                  );
-                }
-              }}
+              onValueChange={sperreUmlegen}
             />
           </View>
           {zeile('Erweiterter Chat-Datenschutz', wert('Erweiterter Chat-Datenschutz', 'Aus'), () =>

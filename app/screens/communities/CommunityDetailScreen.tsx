@@ -16,12 +16,16 @@ import { ladePtt } from '../../lib/daten';
 import { useSupabase } from '../../contexts/SupabaseContext';
 import { CommunityMitgliederScreen } from './CommunityMitgliederScreen';
 import type { MitgliedZeile } from '../../lib/aktionen';
+import type { Merkzettel } from '../../lib/rueckweg';
+import { useScrollstelle } from '../../lib/scrollstelle';
 
 // Kästen 28/9 und 15: Mitgliederliste, Beitritt oder Anfrage — wie die Website.
 const Beitritt = require('../../../gemeinsam/beitritt') as typeof import('../../../gemeinsam/beitritt');
 
 interface Props {
   community: Community;
+  /** Kasten M23-1: Mitgliederliste und Scrollstelle fürs Zurückkommen. */
+  merk?: Merkzettel;
   onBack: () => void;
   /** Oeffnet den Chat eines Unterthemas. */
   onOpenUnterthema: (unterthema: Unterthema) => void;
@@ -47,7 +51,9 @@ interface Props {
    */
   optionenOffenStart?: boolean;
   /** Kasten 28/9: die Mitgliederseite gleich offen (Prüfschalter, Mitteilung „möchte beitreten"). */
-  mitgliederOffenStart?: boolean;
+  /** Die Mitgliederliste ist ein eigener Schritt im Rückweg (Kasten M23-1). */
+  mitgliederOffen?: boolean;
+  onMitglieder: () => void;
   onOpenProfile: (userId: string) => void;
   mitgliederLaden: (
     communityId: string
@@ -86,20 +92,22 @@ export const CommunityDetailScreen = ({
   onNeuesUnterthema,
   onNotice,
   optionenOffenStart,
-  mitgliederOffenStart,
+  mitgliederOffen,
+  onMitglieder,
   onOpenProfile,
   mitgliederLaden,
   anfrageEntscheiden,
   onMitgliederGeaendert,
+  merk,
 }: Props) => {
   useFarbthema();
+  const scrollstelle = useScrollstelle(merk);
   const insets = useSafeAreaInsets();
   const unterthemen = community.unterthemen ?? [];
   const { kanalStummSetzen, kanalPttSetzen } = useProfil();
   const [optionenOffen, setOptionenOffen] = useState(Boolean(optionenOffenStart));
   // Kasten RS 3: eine fremde Community melden (art 'community', Schema 102).
   const [melden, setMelden] = useState(false);
-  const [mitgliederOffen, setMitgliederOffen] = useState(Boolean(mitgliederOffenStart));
   const zustand = Beitritt.zustand(community);
   const inhaltSichtbar = Beitritt.inhaltSichtbar(community);
 
@@ -134,7 +142,8 @@ export const CommunityDetailScreen = ({
     return (
       <CommunityMitgliederScreen
         community={community}
-        onBack={() => setMitgliederOffen(false)}
+        onBack={onBack}
+        merk={merk}
         onOpenProfile={onOpenProfile}
         laden={mitgliederLaden}
         entscheiden={anfrageEntscheiden}
@@ -145,7 +154,7 @@ export const CommunityDetailScreen = ({
 
   return (
     <View style={[styles.screen, { paddingTop: insets.top }]}>
-      <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + spacing.xl }}>
+      <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + spacing.xl }} {...scrollstelle}>
         <View style={styles.bild}>
           {/* Kasten 28/16: das Bild aus „Community erstellen“ (Schema 99); ohne Bild das Motiv. */}
           {community.bild ? (
@@ -179,7 +188,7 @@ export const CommunityDetailScreen = ({
           */}
           <Druck
             style={styles.titel}
-            onPress={() => setMitgliederOffen(true)}
+            onPress={onMitglieder}
             accessibilityRole="button"
             accessibilityLabel="Mitglieder anzeigen"
             testID="community-mitglieder"
@@ -235,7 +244,7 @@ export const CommunityDetailScreen = ({
 
         {/* Kasten 28/15.2: wer die Community angelegt hat, sieht wartende Anfragen gleich hier. */}
         {community.eigen && (community.offeneAnfragen ?? 0) > 0 && (
-          <Druck style={styles.anfragen} onPress={() => setMitgliederOffen(true)} accessibilityRole="button">
+          <Druck style={styles.anfragen} onPress={onMitglieder} accessibilityRole="button">
             <Ionicons name="person-add-outline" size={18} color={colors.brand} />
             <Text style={styles.anfragenText}>
               {Beitritt.ANFRAGEN} ({community.offeneAnfragen})

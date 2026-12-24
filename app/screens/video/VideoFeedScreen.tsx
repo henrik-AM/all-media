@@ -27,6 +27,7 @@ import { KiLabel } from '../../components/KiLabel';
 import { StoryAvatar } from '../../components/StoryAvatar';
 import { CommentSheet } from '../../components/CommentSheet';
 import { BeitragOptionenSheet, OptionenBeitrag } from '../../components/BeitragOptionenSheet';
+import { FeedZurueck } from '../../components/FeedZurueck';
 import { useFarbthema, colors, radius, sizes, spacing, themenStyles, typography } from '../../constants/design';
 import { useDaten } from '../../contexts/DatenContext';
 import { useProfil } from '../../contexts/ProfilContext';
@@ -40,6 +41,8 @@ import { useAktionen } from '../../lib/useAktionen';
 import { useImpressionen } from '../../lib/useImpressionen';
 import { useZielOeffnen } from '../../lib/ziele';
 import type { ExplorerZiel } from '../videos/ExplorerScreen';
+import { useScrollstelle } from '../../lib/scrollstelle';
+import type { FeedMerkzettel } from '../../lib/rueckweg';
 import { MarkierterText } from '../../components/MarkierterText';
 
 interface Props {
@@ -52,6 +55,10 @@ interface Props {
    */
   startBei?: string | null;
   einzelZiel?: string | null;
+  /** Kasten M23-1: gesetzt, wenn ein einzelnes Reel von woanders geöffnet wurde. */
+  onZurueck?: () => void;
+  /** Kasten M23-1: Stelle im Feed, solange ein Profil darüber offen ist. */
+  merk?: FeedMerkzettel;
   /** Nachtrag 4.3: Kommentar aus einer Mitteilung — Blatt öffnet sich dort. */
   startKommentar?: { beitrag: string; kommentar: string } | null;
   onStartErreicht?: () => void;
@@ -65,6 +72,8 @@ export const VideoFeedScreen = ({
   onShare,
   startBei,
   einzelZiel,
+  onZurueck,
+  merk,
   startKommentar,
   onStartErreicht,
   onNotice,
@@ -92,13 +101,25 @@ export const VideoFeedScreen = ({
    * HomeFeedScreen — dort steht, warum der Wunsch danach geloescht wird.
    */
   const liste = useRef<FlatList<Video>>(null);
+  const { ref: _ohne, ...stelle } = useScrollstelle(merk, { liste, aus: !!startBei });
+  // Ohne die Zeilen darüber wäre die Liste zu kurz für den Sprung zurück.
+  const zuerst = useRef(Math.max(10, (merk?.platz ?? 0) + 3)).current;
 
   /*
    * "Kein Interesse" aus dem Drei-Punkte-Menue (Schema 55) faellt aus dem
    * Feed - ausser man kommt ueber genau diesen Beitrag aus dem Profil.
    */
   const sichtbareVideos = useMemo(
-    () => videos.filter((v) => Einzelbeitrag.imFeed(v,einzelZiel||startBei,keinInteresse)),
+    () => {
+      const feed = videos.filter((v) => Einzelbeitrag.imFeed(v,einzelZiel||startBei,keinInteresse));
+      /*
+       * Das gezielt geöffnete Reel steht vorn, der Feed folgt darunter. Vorher
+       * sprang die Liste einmal dorthin; ordnete sie sich danach neu, stand
+       * ein fremdes Reel im Bild (Kasten M23-1, 23.12.2026).
+       */
+      const ziel = einzelZiel ? feed.find((v) => v.id === einzelZiel) : undefined;
+      return ziel ? [ziel, ...feed.filter((v) => v !== ziel)] : feed;
+    },
     [videos, keinInteresse, startBei, einzelZiel]
   );
 
@@ -119,7 +140,8 @@ export const VideoFeedScreen = ({
     });
   }, [eigeneVideos]);
   const [slideHeight, setSlideHeight] = useState(0);
-  const [commentsFor, setCommentsFor] = useState<string | null>(null);
+  const [commentsFor, setCommentsFor] = useState<string | null>(merk?.kommentare ?? null);
+  useEffect(() => { if (merk) merk.kommentare = commentsFor; }, [merk, commentsFor]);
   // Nachtrag 4.3: aus einer Mitteilung gleich ins Blatt, beim Kommentar.
   const [springeZu, setSpringeZu] = useState<string | null>(null);
   useEffect(() => {
@@ -134,7 +156,7 @@ export const VideoFeedScreen = ({
    * gleichzeitig spielen, laedt das Geraet ein Dutzend Videos auf einmal und
    * man hoert sie uebereinander.
    */
-  const [sichtbar, setSichtbar] = useState<string | null>(null);
+  const [sichtbar, setSichtbar] = useState<string | null>(startBei ? null : merk?.sichtbar ?? null);
   const { an } = useEinstellungen();
   const datensparen = an('datensparen');
   const [pause, setPause] = useState(datensparen);
@@ -201,11 +223,12 @@ export const VideoFeedScreen = ({
       const erstes = info.viewableItems[0]?.item as Video | undefined;
       if (erstes) {
         setSichtbar(erstes.id);
+        if (merk) Object.assign(merk, { sichtbar: erstes.id, platz: info.viewableItems[0].index ?? 0 });
         setPause(datensparen);
       }
       impressionWechsel(info);
     },
-    [impressionWechsel, datensparen]
+    [impressionWechsel, datensparen, merk]
   );
 
   // Beim ersten Aufbau ist noch nichts gescrollt, also meldet die Liste auch
@@ -566,6 +589,8 @@ export const VideoFeedScreen = ({
     <View style={styles.container} onLayout={measure}>
       <FlatList
         ref={liste}
+        {...stelle}
+        initialNumToRender={zuerst}
         data={sichtbareVideos}
         renderItem={renderVideo}
         keyExtractor={(item) => item.id}
@@ -579,6 +604,8 @@ export const VideoFeedScreen = ({
         viewabilityConfig={sichtbarkeit.current}
         refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={onRefresh} />}
       />
+
+      {onZurueck && <FeedZurueck onPress={onZurueck} aufBild />}
 
       <BeitragOptionenSheet beitrag={optionenFuer} onClose={() => setOptionenFuer(null)} onNotice={onNotice} />
 

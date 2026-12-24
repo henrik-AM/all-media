@@ -22,6 +22,8 @@ import { useSupabase } from '../../contexts/SupabaseContext';
 import { useKiKonto } from '../../lib/kiKonto';
 import * as Aktion from '../../lib/aktionen';
 import { ladePerson } from '../../lib/daten';
+import type { Merkzettel } from '../../lib/rueckweg';
+import { useScrollstelle } from '../../lib/scrollstelle';
 import { SpendeKarte } from '../../components/SpendeKarte';
 import { SammlungOrdner } from '../../components/SammlungOrdner';
 import { HighlightBetrachter } from '../../components/HighlightBetrachter';
@@ -65,10 +67,13 @@ interface Props {
    */
   onOpenKachel?: (kachel: { id: string; kind?: string }) => void;
   onNotice: (message: string) => void;
+  /** Kasten M23-1: Reiter und Scrollstelle fürs Zurückkommen. */
+  merk?: Merkzettel;
 }
 
-export const UserProfileScreen = ({ userId, onBack, onMessage, onAvatarPress, onBlockiert, bereich = 'videos', onOpenFollowers, onOpenFollowing, onOpenKachel, onNotice }: Props) => {
+export const UserProfileScreen = ({ userId, onBack, onMessage, onAvatarPress, onBlockiert, bereich = 'videos', onOpenFollowers, onOpenFollowing, onOpenKachel, onNotice, merk }: Props) => {
   useFarbthema();
+  const scrollstelle = useScrollstelle(merk);
   const { profile: alleProfile, users: alleNutzer, ichId, personMerken, contacts, chats } = useDaten();
   const kachelHoehe = useKachelHoehe();
   const { istStumm, istBlockiert, blockiertBereiche, folgeZustand, folgenUmschalten } = useProfil();
@@ -138,7 +143,7 @@ export const UserProfileScreen = ({ userId, onBack, onMessage, onAvatarPress, on
   const bestandProfil = alleProfile[userId] ?? eigenGeladen?.eintrag?.profile;
   const [profile, setProfile] = useState(bestandProfil);
   const kiKonto = useKiKonto(userId, profile?.posts);
-  const [tab, setTab] = useState<Tab>('grid');
+  const [tab, setTab] = useState<Tab>((merk?.tab as Tab | undefined) ?? 'grid');
 
   // Nachziehen, sobald das Profil aus der Datenbank da ist — und beim
   // Wechsel auf eine andere Person. Siehe HomeFeedScreen.
@@ -362,7 +367,7 @@ export const UserProfileScreen = ({ userId, onBack, onMessage, onAvatarPress, on
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
-        <Druck style={styles.back} onPress={onBack} hitSlop={6}>
+        <Druck style={styles.back} onPress={onBack} hitSlop={6} accessibilityRole="button" accessibilityLabel="Zurück">
           <Ionicons name="arrow-back" size={22} color={colors.text} />
         </Druck>
         <Text style={styles.handle}>{person.handle}</Text>
@@ -371,7 +376,7 @@ export const UserProfileScreen = ({ userId, onBack, onMessage, onAvatarPress, on
         </Druck>
       </View>
 
-      <ScrollView>
+      <ScrollView {...scrollstelle}>
         {bereich === 'videos' && !hierBlockiert && inhaltSichtbar && banner?.profil === userId && banner.betrachter === ichId && (
           <Profilbanner wahl={banner.wahl} bild={person.bildProfil !== false ? person.avatar : null} />
         )}
@@ -522,7 +527,10 @@ export const UserProfileScreen = ({ userId, onBack, onMessage, onAvatarPress, on
             <Druck
               key={item.key}
               style={[styles.tab, tab === item.key && styles.tabActive]}
-              onPress={() => setTab(item.key)}
+              onPress={() => {
+                if (merk) merk.tab = item.key;
+                setTab(item.key);
+              }}
             >
               <Ionicons
                 name={item.icon}
@@ -540,6 +548,7 @@ export const UserProfileScreen = ({ userId, onBack, onMessage, onAvatarPress, on
                 key={`${tab}-${eintrag.id}`}
                 style={[styles.gridItem, { height: kachelHoehe }]}
                 onPress={() => onOpenKachel?.(eintrag)}
+                testID={`profil-kachel-${eintrag.id}`}
               >
                 {/*
                   Bei einem Video steht in mediaUrl eine .mp4 — ins Raster

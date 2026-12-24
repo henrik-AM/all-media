@@ -73,7 +73,7 @@ function teilA() {
   pruefe('10.1 Formularblatt hängt außerhalb der Vollbildansichten', /\{inhalt\}\s*\{\/\*[\s\S]*?\*\/\}\s*\{formular && \(/.test(shell));
   // Paket 5: 11.1 in Codex' Fassung (98fa4af) — istKanal statt kanalName als Weiche.
   pruefe('11.1 Kopf nimmt im Unterthema den Namen des Unterthemas', /istKanal \? `# \$\{kanalName \?\? ''\}` : chat\.name/.test(chat));
-  pruefe('11.1 Mitgliederzahl nur außerhalb eines Unterthemas', /\{!istKanal && \(/.test(chat));
+  pruefe('11.1 Mitgliederzahl nur außerhalb eines Unterthemas', /const kopfStatus = istKanal\s*\? ''/.test(chat) && /\{!istKanal && !!kopfStatus && \(/.test(chat));
   pruefe('11.2 Kopf im Unterthema ruft onOpenCommunity', /if \(kanalCommunity\) \{[\s\S]{0,120}onOpenCommunity\?\.\(kanalCommunity\.id\)/.test(chat));
   pruefe('11.2 App.tsx öffnet die Community-Homeseite', /onOpenCommunity=\{\(communityId\) => setOverlay\(\{ kind: 'community', communityId \}\)\}/.test(shell));
   pruefe('13.1 Home hat FilterPillen', /<FilterPillen pillen=\{FILTERS\}/.test(home));
@@ -123,13 +123,13 @@ function zustandSetzenProbe(shell) {
     else ts.forEachChild(k, such);
   })(baum);
   if (!quelle) return pruefe('12.4 messengerZustandSetzen gefunden', false);
-  const js = ts.transpileModule(`type Overlay = any; type Chat = any;\nmodule.exports = (setOverlay) => { const ${quelle}; return messengerZustandSetzen; };`, {
+  const js = ts.transpileModule(`type Overlay = any; type Chat = any;\nmodule.exports = (setOverlay, chatInKette) => { const ${quelle}; return messengerZustandSetzen; };`, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
   }).outputText;
   const m = { exports: {} };
   new Function('module', 'exports', js)(m, m.exports);
   let overlay;
-  const setzen = m.exports((f) => (overlay = typeof f === 'function' ? f(overlay) : f));
+  const setzen = m.exports((f) => (overlay = typeof f === 'function' ? f(overlay) : f), require('./_rueckweg').chatInKette);
   const chatOverlay = { kind: 'chat', chat: { id: 'cc-1', messengerAnfrage: 'eingegangen' } };
   overlay = { kind: 'communityChatInfo', chat: { id: 'cc-1', messengerAnfrage: 'eingegangen' }, zurueck: chatOverlay };
   setzen('cc-1', 'angenommen');
@@ -137,7 +137,9 @@ function zustandSetzenProbe(shell) {
   pruefe('12.4 Annehmen: Chat hinter dem Zurückpfeil ebenso', overlay.zurueck.chat.messengerAnfrage === 'angenommen', JSON.stringify(overlay.zurueck));
   overlay = { kind: 'communityChatInfo', chat: { id: 'cc-2', messengerAnfrage: 'eingegangen' }, zurueck: chatOverlay };
   setzen('cc-1', 'keine');
-  pruefe('12.4 fremde Chat-Info bleibt unberührt', overlay.chat.messengerAnfrage === 'eingegangen' && overlay.zurueck.chat.messengerAnfrage === 'eingegangen');
+  pruefe('12.4 fremde Chat-Info bleibt unberührt', overlay.chat.messengerAnfrage === 'eingegangen');
+  // Kasten M23-1: der Chat selbst wird überall nachgezogen, wo er in der Kette steht.
+  pruefe('12.4 derselbe Chat hinter der fremden Info wird nachgezogen', overlay.zurueck.chat.messengerAnfrage === 'keine');
   overlay = { kind: 'chat', chat: { id: 'cc-1', messengerAnfrage: 'eingegangen' } };
   setzen('cc-1', 'keine');
   pruefe('12.4 offener Chat wie bisher', overlay.chat.messengerAnfrage === 'keine');

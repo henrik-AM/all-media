@@ -33,6 +33,8 @@ import { AltersSheet } from '../../components/AltersSheet';
 import { KontostatusSheet, KontostatusAnsicht } from '../../components/KontostatusSheet';
 import { KontoLoeschenSheet } from '../../components/KontoLoeschenSheet';
 import { DatenexportSheet } from '../../components/DatenexportSheet';
+import type { EinstellungenMerkzettel } from '../../lib/rueckweg';
+import { useScrollstelle } from '../../lib/scrollstelle';
 import { useDaten } from '../../contexts/DatenContext';
 import { useFarbthema, colors, radius, sizes, spacing, themenStyles, typography, verlaufAus } from '../../constants/design';
 import { SichtbarkeitSheet } from '../../components/SichtbarkeitSheet';
@@ -528,6 +530,14 @@ interface Props {
   profilListeZurueck?: VideoProfilListe | null;
   onProfilListeErreicht?: () => void;
   onNachricht?: (id: string) => void;
+  /** Kasten M23-1: Scrollstelle, Abschnitt und Liste fürs Zurückkommen. */
+  merk?: EinstellungenMerkzettel;
+  /** Der einzeln geöffnete Abschnitt, null = Übersicht. */
+  nurAbschnitt: string | null;
+  onNurAbschnitt: (id: string | null) => void;
+  /** Die offene Liste: ein eigener Schritt, damit das Zurück des Browsers sie schließt. */
+  liste: string | null;
+  onListe: (art: string | null) => void;
   onNotice: (message: string) => void;
   onLogout: () => void;
   chats?: Chat[];
@@ -563,7 +573,13 @@ interface Props {
   onOpenKachel?: (k: { id: string; kind: string }) => void;
 }
 
-export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, onSprungFertig, onProfilBearbeiten, onBack, pruefSicht, pruefListe, onOpenKachel, chats, onOpenChat, onArchiv, onProfileSuchen, profilListeZurueck, onProfilListeErreicht, onNachricht }: Props) => {
+export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, onSprungFertig, onProfilBearbeiten, onBack, pruefSicht, pruefListe, onOpenKachel, chats, onOpenChat, onArchiv, onProfileSuchen, profilListeZurueck, onProfilListeErreicht, onNachricht, merk, nurAbschnitt, onNurAbschnitt, liste, onListe }: Props) => {
+  // Ein Sprung zu einem Abschnitt ist ein neuer Besuch, kein Zurückkommen.
+  const [start] = useState<EinstellungenMerkzettel>(() => {
+    if (merk && (sprung || profilListeZurueck)) Object.assign(merk, { y: 0, liste: null });
+    return { ...merk };
+  });
+  const scrollstelle = useScrollstelle(merk);
   const isDark = useFarbthema();
   const { chats: aktiveChats, archivierteChats, users: alleNutzer, personenNachladen } = useDaten();
   const alleChats = chats ?? [...aktiveChats, ...archivierteChats];
@@ -579,7 +595,7 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
   // E16-10: Blätter „Automatischer Download“, „Speicher verwalten“, „Medienqualität“.
   const [medienBlatt, setMedienBlatt] = useState<'autodownload' | 'speicher' | 'medienqualitaet' | null>(null);
   const insets = useSafeAreaInsets();
-  const scroll = useRef<ScrollViewInstance>(null);
+  const scroll = scrollstelle.ref;
   const [offen, setOffen] = useState<Item | null>(null);
   const [profilMeldung, setProfilMeldung] = useState('');
   const [glocken, setGlocken] = useState<string[] | null>(null);
@@ -593,6 +609,12 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
     }
     onProfilListeErreicht?.();
   }, [profilListeZurueck, onProfilListeErreicht]);
+  /** Vor dem Weitergehen aus einer Liste: Zurück öffnet sie wieder. */
+  const verlaesstListe = useRef(false);
+  const listeVerlassen = () => {
+    verlaesstListe.current = Boolean(offen?.liste);
+    setOffen(null);
+  };
   // Kasten 24: das Blatt „Feed steuern".
   const [lenkenOffen, setLenkenOffen] = useState(false);
   // Kasten RS 3: Problem melden, Meine Meldungen, Kontostatus.
@@ -631,7 +653,7 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
               onArchiv?.(c);
               setArchivAuswahl(false);
             } else {
-              setOffen(null);
+              listeVerlassen();
               onOpenChat?.(c);
             }
           },
@@ -753,7 +775,7 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
   const beitragOeffnen = (k: { id: string; kind: string }) =>
     onOpenKachel
       ? () => {
-          setOffen(null);
+          listeVerlassen();
           onOpenKachel(k);
         }
       : undefined;
@@ -765,7 +787,7 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
     profilAktionen: [
       { label, onPress },
       ...(onNachricht ? [{ label: 'Nachricht', onPress: () => {
-        setOffen(null);
+        listeVerlassen();
         onNachricht(id);
       } }] : []),
     ],
@@ -929,7 +951,6 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
    * die volle Uebersicht fuehren." Gleiche Seite in web/public/app.js
    * (state.settingsNur).
    */
-  const [nurAbschnitt, setNurAbschnitt] = useState<string | null>(null);
   const nur = SECTIONS.find((s) => s.id === nurAbschnitt) ?? null;
 
   /*
@@ -953,6 +974,28 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
   };
   /** Kasten E16-1.4: Oberthema des gerade geöffneten Blatts (über dessen Titel). */
   const [blattThema, setBlattThema] = useState<string | null>(null);
+  // `liste` ist der Stand im Rückweg. Ändert er sich von außen (Zurück im
+  // Browser, Zurückkommen aus einem Beitrag), folgt das Blatt.
+  const listeOffen = useRef<string | null>(null);
+  listeOffen.current = offen?.liste ?? null;
+  useEffect(() => {
+    if (liste === listeOffen.current) return;
+    const punkt = liste ? SECTIONS.flatMap((sec) => sec.items).find((x) => x.liste === liste) ?? null : null;
+    if (punkt) setBlattThema(start.liste?.art === liste ? start.liste.thema : SECTIONS.find((sec) => sec.items.includes(punkt))?.title ?? null);
+    setOffen(punkt);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [liste]);
+  // Und umgekehrt: hier geöffnet oder geschlossen. Beim Weitergehen bleibt sie vermerkt.
+  const ersteRunde = useRef(true);
+  useEffect(() => {
+    if (ersteRunde.current) { ersteRunde.current = false; return; }
+    if (offen?.liste) {
+      if (merk) merk.liste = { art: offen.liste, thema: blattThema };
+      onListe(offen.liste);
+    } else if (!verlaesstListe.current) onListe(null);
+    verlaesstListe.current = false;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [offen, blattThema]);
   const themaVon = (pruef: (i: Item) => boolean) => SECTIONS.find((sec) => sec.items.some(pruef))?.title ?? null;
   const [banne, setBanne] = useState<
     { id: string; bereich: string; grund: string; von: string; laeuft: boolean }[]
@@ -1182,7 +1225,7 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
           {(nur || onBack) && (
             <Druck
               style={styles.back}
-              onPress={nur ? () => setNurAbschnitt(null) : onBack}
+              onPress={nur ? () => onNurAbschnitt(null) : onBack}
               hitSlop={8}
               accessibilityLabel={nur ? 'Zurück zu allen Einstellungen' : 'Zurück'}
             >
@@ -1235,10 +1278,13 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
       </View>
 
       <ScrollView
-        ref={scroll}
+        {...scrollstelle}
         contentContainerStyle={styles.content}
         scrollEventThrottle={32}
-        onScroll={(e) => (nur ? undefined : abschnittVerfolgen(e.nativeEvent.contentOffset.y))}
+        onScroll={(e) => {
+          scrollstelle.onScroll(e);
+          if (!nur) abschnittVerfolgen(e.nativeEvent.contentOffset.y);
+        }}
       >
         {/*
           Der Kontowechsel gehoert nach ganz oben: Es ist die Einstellung, die
@@ -1278,8 +1324,7 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
               <Druck
                 style={styles.sectionKopf}
                 onPress={() => {
-                  setNurAbschnitt(section.id);
-                  scroll.current?.scrollTo({ y: 0, animated: false });
+                  onNurAbschnitt(section.id);
                 }}
                 accessibilityRole="button"
                 accessibilityLabel={`${section.title}, alle anzeigen`}
