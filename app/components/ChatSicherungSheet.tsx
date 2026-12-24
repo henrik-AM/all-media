@@ -12,7 +12,7 @@ import { AuthContext } from '../contexts/AuthContext';
 import { useDaten } from '../contexts/DatenContext';
 import { useSupabase } from '../contexts/SupabaseContext';
 import { ladeNachrichten } from '../lib/daten';
-import { istOffen } from '../lib/chatschloss';
+import { istOffen, oeffnen as chatEntsperrt, schliessen } from '../lib/chatschloss';
 import { colors, spacing, themenStyles, typography, useFarbthema } from '../constants/design';
 import type { Chat } from '../types';
 import { Text } from './AppText';
@@ -45,6 +45,8 @@ export function ChatSicherungSheet({ chats, onClose }: { chats: Chat[]; onClose:
   const aktiv = useRef(false);
   /** Aus diesem Chat stammt die vorbereitete Sicherung. */
   const paketChat = useRef<string | null>(null);
+  /** In diesem Blatt entsperrter Chat. */
+  const entsperrt = useRef<string | null>(null);
   /** Gesperrter Chat, der vor dem Sichern entsperrt werden muss. */
   const [tor, setTor] = useState<Chat | null>(null);
 
@@ -64,18 +66,27 @@ export function ChatSicherungSheet({ chats, onClose }: { chats: Chat[]; onClose:
     }
   };
 
-  // Frisch gefragt: Das Gegenüber kann den Datenschutz eben eingeschaltet haben.
+  // Frisch gefragt: Datenschutz und Sperre können eben erst dazugekommen sein, auch von einem anderen Gerät.
+  // false: Der Chat ist (wieder) gesperrt, das Blatt fragt nach dem Code.
   const exportErlaubt = async (chatId: string) => {
-    const { data, error } = await supabase!.from('chats').select('datenschutz').eq('id', chatId).single();
+    const { data, error } = await supabase!.from('chat_members').select('is_locked, chats!inner(datenschutz)')
+      .eq('chat_id', chatId).eq('user_id', ichId!).single();
     if (error) throw new Error('Das hat gerade nicht geklappt. Versuch es noch einmal.');
-    if (!data.datenschutz) return;
+    if ((data.chats as any).datenschutz) {
+      setPaket(null);
+      throw new Error(ChatRegeln.DATENSCHUTZ_EXPORT);
+    }
+    if (!data.is_locked || istOffen(chatId)) return true;
     setPaket(null);
-    throw new Error(ChatRegeln.DATENSCHUTZ_EXPORT);
+    setTor(chats.find((c) => c.id === chatId) ?? null);
+    return false;
   };
+  // Mit dem Blatt schließt auch der hier entsperrte Chat wieder.
+  useEffect(() => () => { if (entsperrt.current) schliessen([entsperrt.current]); }, []);
 
   const vorbereiten = (chat: Chat) => lade(async () => {
     if (!supabase || !ichId || kontoRef.current !== ichId) throw new Error('Melde dich zum Sichern an.');
-    await exportErlaubt(chat.id);
+    if (!(await exportErlaubt(chat.id))) return;
     const nachrichten = await ladeNachrichten(supabase, chat.id, ichId, true);
     if (kontoRef.current !== ichId) return;
     paketChat.current = chat.id;
@@ -89,10 +100,7 @@ export function ChatSicherungSheet({ chats, onClose }: { chats: Chat[]; onClose:
   });
 
   const dateiTeilen = () => lade(async () => {
-    // Lag die App länger im Hintergrund, ist der gesperrte Chat wieder zu — seine Sicherung auch.
-    const quelle = chats.find((c) => c.id === paketChat.current);
-    if (paket && quelle?.gesperrt && !istOffen(quelle.id)) { setPaket(null); setTor(quelle); return; }
-    if (paket && paketChat.current) await exportErlaubt(paketChat.current);
+    if (paket && paketChat.current && !(await exportErlaubt(paketChat.current))) return;
     // Browser: kein Dateisystem, kein Datei-Teilen über expo-sharing (Paket B Teil 2).
     if (Platform.OS === 'web') {
       if (!paket || kontoRef.current !== ichId) return;
@@ -171,7 +179,7 @@ export function ChatSicherungSheet({ chats, onClose }: { chats: Chat[]; onClose:
           }))}
           {knopf('Verschlüsselte Datei speichern', () => void dateiTeilen())}
         </> : tor ? <ChatEntsperren titel="Dieser Chat ist gesperrt" text={`Entsperre „${tor.name}“, um ihn zu sichern.`} grund="Chat entsperren"
-          onOffen={() => { const chat = tor; setTor(null); void vorbereiten(chat); }} /> : chats.length ? <Karte>
+          onOffen={() => { const chat = tor; chatEntsperrt(chat.id); entsperrt.current = chat.id; setTor(null); void vorbereiten(chat); }} /> : chats.length ? <Karte>
           {chats.map((chat, i) => <AuswahlZeile key={chat.id} label={chat.name} hinweis={chat.archiviert ? 'Archiviert' : undefined}
             gewaehlt={false} letzte={i === chats.length - 1} onPress={() => (chat.gesperrt && !istOffen(chat.id) ? setTor(chat) : void vorbereiten(chat))} />)}
         </Karte> : <Text style={styles.hinweis}>Du hast noch keine Messenger-Chats.</Text>)}

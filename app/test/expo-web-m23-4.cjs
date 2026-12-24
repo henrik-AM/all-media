@@ -139,6 +139,9 @@ const GRUPPEN = {
     // Sicherung verlangt dieselbe Prüfung.
     await sicherungAuf(s); await s.getByRole('dialog').last().getByText(name, { exact: true }).last().click();
     pruefe('4.8 Chat sichern fragt nach dem Code', !!(await bis(() => da(id(s, 'chat-entsperren-code')))) && !(await da(text(s, 'Wiederherstellungsschlüssel'))));
+    await entsperren(s); await text(s, 'Verschlüsselte Datei speichern').waitFor();
+    const [datei] = await Promise.all([s.waitForEvent('download', { timeout: 12000 }).catch(() => null), text(s, 'Verschlüsselte Datei speichern').click()]);
+    pruefe('4.8 … und speichert nach dem Entsperren', !!datei);
     // Ausschalten verlangt ebenfalls den Code.
     await infoAufGesperrt(s, VIELE); await s.getByRole('switch', { name: 'Chat sperren' }).last().click(); await id(s, 'chat-entsperren-code').waitFor();
     pruefe('4.7 Ausschalten fragt', (await mitglied(VIELE)).is_locked === true);
@@ -160,6 +163,12 @@ const GRUPPEN = {
     const url = await leg('d.jpg', 'image/png', A.BILD, ICH); const { pfad } = await Testpaar.eigenesMedium(SUPABASE, ICH, 'messages', 'k4-d.jpg'); const foto = await schreibe(VIELE, 'Foto', ICH, { art: 'image', url });
     // Sicherung vorbereiten, solange der Datenschutz noch aus ist.
     const q = await partnerAuf(); await sicherungAuf(q); await q.getByRole('dialog').last().getByText(gname, { exact: true }).last().click(); await text(q, 'Verschlüsselte Datei speichern').waitFor();
+    // Ein zweites Gerät sperrt den Chat: Die fertige Sicherung geht nicht mehr raus.
+    let geladen = 0; q.on('download', () => geladen++);
+    await sql(`update chat_members set is_locked=true where chat_id='${VIELE}' and user_id='${DU}' returning user_id`); await text(q, 'Verschlüsselte Datei speichern').click();
+    pruefe('4.8 Auf anderem Gerät gesperrt: Sicherung fragt nach dem Code', !!(await bis(() => da(id(q, 'chat-entsperren-code')))) && !geladen);
+    await sql(`update chat_members set is_locked=false where chat_id='${VIELE}' and user_id='${DU}' returning user_id`);
+    await sicherungAuf(q); await q.getByRole('dialog').last().getByText(gname, { exact: true }).last().click(); await text(q, 'Verschlüsselte Datei speichern').waitFor();
     const p = await partnerAuf(); await infoAuf(p, VIELE);
     await infoAuf(s, VIELE); await zeile(s, 'Erweiterter Chat-Datenschutz').click();
     const erklaert = await s.getByRole('dialog').last().innerText();
@@ -171,7 +180,7 @@ const GRUPPEN = {
     pruefe('4.10 Hinweis bei mir', !!(await bis(() => da(text(s, 'Du hast den erweiterten Chat-Datenschutz eingeschaltet')))));
     pruefe('4.10 Hinweis beim Zweitkonto', !!(await bis(() => da(text(p, 'hat den erweiterten Chat-Datenschutz eingeschaltet', false)))));
     await bild(p, `m23-4-hinweis-${g}`);
-    let geladen = 0; q.on('download', () => geladen++); await text(q, 'Verschlüsselte Datei speichern').click();
+    await text(q, 'Verschlüsselte Datei speichern').click();
     pruefe('4.11 Vorbereitete Sicherung lässt sich nicht mehr speichern', !!(await bis(() => da(text(q, 'lässt sich nicht exportieren', false)))) && !geladen);
     await q.getByRole('dialog').last().getByText(gname, { exact: true }).last().click().catch(() => {}); await q.waitForTimeout(1500);
     pruefe('4.11 Neue Sicherung auch nicht', !(await da(text(q, 'Verschlüsselte Datei speichern'))));
