@@ -22,7 +22,7 @@ Nur zu zweit (Schlüssel-Unterschiebung über die Mitgliedschaft)
   OK    zuVieleMitglieder: zwei sind richtig
 
 Sicherheitsnummer über alle Geräte (AR-04)
-  OK    Format wie der Fingerabdruck  (168A B5D3 1CC4 AB5B 751F 731D C48C 351C)
+  OK    Format wie der Fingerabdruck  (82C1 8115 A954 CCDF 4761 CC6C 1F10 5B56)
   OK    Zählt die Geräte  (2)
   OK    Reihenfolge egal (App und Website gleich)
   OK    Doppelte zählen einmal
@@ -43,6 +43,29 @@ Absender prüfen (AR-04)
   OK    Nicht ladbar: kein Urteil (null), nichts blockiert  (null)
   OK    … abgelaufene Bestätigung wird ohne Netz nicht weiter vertraut  (null)
 
-36 von 36 Pruefungen bestanden.
+5. Verschlossene Fotos (22.12.2026)
+  OK    Datei beginnt nicht wie ein JPEG, sondern mit AMF1
+  OK    Klartext-Bytes stehen nirgends in der Datei
+  OK    Zuschlag bleibt unter der Servergrenze  (98)
+  OK    Öffnen gibt genau die Bytes zurück
+  OK    Falscher Schlüssel: null
+  OK    Fremde Nachrichtenkennung: null
+  OK    Ein verändertes Bit: null
+  OK    Offenes JPEG oder leer: null, kein Wurf
+  OK    Zweimal verschlossen: verschiedene Dateien
+  OK    Text mit vorgegebenem Schlüssel geht beim Empfänger auf
+  OK    Empfänger öffnet das Foto mit dem Schlüssel aus seinem Kuvert
+  OK    Fremdes Gerät bekommt keinen Schlüssel
+  OK    Nach dem Bearbeiten geht das Foto weiter auf
+  OK    Meldebeleg öffnet das gemeldete Foto
+  OK    Ohne Vorgabe bekommt jede Nachricht einen eigenen Schlüssel
+  OK    Ungültiger vorgegebener Schlüssel wirft
+  OK    Kennung an der Adresse, auch unterschrieben
+  OK    Server: verschlossen in messages erlaubt  (null)
+  OK    Server: nur in messages
+  OK    Server: anderer Inhalt unter diesem Typ abgelehnt
+  OK    Server: über 10 MB abgelehnt
+
+57 von 57 Pruefungen bestanden.
 
 Exit: 0

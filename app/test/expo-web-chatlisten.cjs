@@ -299,6 +299,8 @@ const GRUPPEN = {
 
       await infoAuf(s, o.name); await zeile(s, 'Chat leeren').click();
       await warteAuf(async () => (await sql(`select geleert_bis from chat_members where chat_id='${o.VIELE}' and user_id='${ICH}'`))[0].geleert_bis, 8000);
+      const sp = await fetch(`${BASIS}/api/speicher`, { method: 'POST', headers: { Origin: new URL(BASIS).origin, 'Content-Type': 'application/json', Authorization: `Bearer ${token}` } }).then((r) => r.json()).catch((e) => ({ fehler: e.message }));
+      pruefe('Speicher verwalten listet nichts aus dem geleerten Chat', sp.ok === true && !sp.dateien?.some((d) => d.chatId === o.VIELE) && !sp.chats?.some((c) => c.chatId === o.VIELE), JSON.stringify(sp).slice(0, 160));
       await foto(); if (!(await sichtbar(id(s, 'info-liste')))) await id(s, 'chat-kopf-name').click(); await zeile(s, 'Medien, Links, Doks').click();
       pruefe('NACH „CHAT LEEREN“: nur das danach gekommene Foto', !!(await zahl(1))); await A.bilder(`listen-geleert-${g}`);
       return o.ich;

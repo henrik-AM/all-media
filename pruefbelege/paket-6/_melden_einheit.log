@@ -5,6 +5,21 @@
   OK    Maßnahmen = reports_massnahme_check
   OK    jede Kategorie: Name, Erklärung, Grundlage gesetz|regeln
   OK    jede Kategorie hat eine Vorlage für Moderatoren
+  OK    172: inhalt_melden nimmt genau die Kategorien an
+  OK    172 R3: meldung_vorbelegen kennt alle Kategorien außer eigenes_gesicht und lehnt diese ab
+  OK    G15-6: Kategorie eigenes_gesicht mit Name, Deepfake in der Erklärung, Grundlage Gesetz
+  OK    G15-6: im Blatt bei Beitrag, Story, Nachricht, Community-Nachricht
+  OK    G15-6: nicht bei Kommentar, Profil, Community, Problem
+  OK    G15-6 R1/B4: Nachricht ohne Bild/Video → kein Gesicht-Grund, mit → da
+  OK    G15-6 R1/B3: Vorlage bei „keine“ stellt keinen Verstoß fest, bei Entfernen schon
+  OK    G15-6: alle übrigen Kategorien bleiben überall
+  OK    G15-2 A12: „Zu jung“ nur beim Profil
+  OK    G15-2 A12: „Zu jung“ bei einem Beitrag → kategorie
+  OK    G15-2 A12: Alter prüfen braucht Konto, keine Klausel, nur beim Profil
+  OK    G15-2 A12: Begründung ohne Klausel, kein Verstoß behauptet
+  OK    G15-6: Eingabe mit eigenes_gesicht geht durch
+  OK    G15-6: Klausel 9 „Rechte anderer“, Vorschlag § 22 KUG
+  OK    G15-6: alter Weg trägt den Schlüssel vorne
   OK    Alte Arten = Schema 2 (post, comment, story, user, message)
   OK    jeder grund aus Schema 102 hat einen Satz (26)
   OK    unbekannter grund → nie leer
@@ -116,6 +131,6 @@
   OK    bearbeitete Nachricht: Beleg zeigt den aktuellen Text
   OK    bearbeitete Nachricht: alter Text passt nicht mehr zur neuen Chiffre
 
-105/105 Prüfungen bestanden
+120/120 Prüfungen bestanden
 
 Exit: 0
