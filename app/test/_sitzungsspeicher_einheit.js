@@ -91,6 +91,33 @@ const alt = (g, wert) => { const n = Math.ceil(wert.length / 1800); for (let i =
   await g.speicher.setItem('sb', 'neu');
   pruefe('Schreibfehler zu Beginn: alte Anmeldung bleibt', (await g.speicher.getItem('sb')) === LANG);
 
+  // Abbruch an jeder Stelle: Danach gilt die alte oder die neue Anmeldung, nie ein Gemisch.
+  const NEU = 'y'.repeat(4200) + 'neu';
+  for (const [name, vorbereiten] of [['alte Fassung', (x) => alt(x, LANG)], ['neue Fassung', (x) => x.speicher.setItem('sb', LANG)]]) {
+    const gelesen = [];
+    for (let n = 0; n <= 5; n++) {
+      g = geraet();
+      await vorbereiten(g);
+      g.schreibFehlerNach = n;
+      await g.speicher.setItem('sb', NEU);
+      g.schreibFehlerNach = Infinity;
+      gelesen.push(await g.speicher.getItem('sb'));
+    }
+    pruefe(`Abbruch beim Schreiben (${name}): nie ein Gemisch`, gelesen.every((w) => w === LANG || w === NEU) && gelesen[1] === LANG && gelesen[5] === NEU, gelesen.map((w) => String(w).length).join());
+  }
+
+  g = geraet();
+  alt(g, LANG);
+  g.gesperrt = true;
+  g.zustand('background');
+  g.speicher.setItem('sb', 'erstes');
+  const zweites = g.speicher.setItem('sb', 'zweites');
+  await warte(20);
+  g.gesperrt = false;
+  g.zustand('active');
+  await zweites;
+  pruefe('Zwei wartende Schreiber: das spätere gilt', (await g.speicher.getItem('sb')) === 'zweites');
+
   g = geraet();
   g.defekt = true;
   pruefe('Anderer Fehler: sofort null, kein Warten', (await Promise.race([g.speicher.getItem('sb'), warte(200).then(() => 'hängt')])) === null);

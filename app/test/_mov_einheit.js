@@ -56,6 +56,24 @@ const fehlerVon = (p) => p.then(() => null, (e) => e);
   pruefe('Höchstens zwei zugleich', voll.filter(Boolean).length === 1);
   pruefe('Danach wieder frei', (await fehlerVon(movZuMp4(mov))) === null);
 
+  // Gebaute Dateien: die Tabelle der Bildgrößen verspricht mehr, als da ist.
+  // setzen('stsz', 8, wert): Zahl in der ersten Tabelle dieser Art (Bildspur).
+  const gebaut = (aendern) => { const b = Buffer.from(mov); aendern((art, ab, wert) => b.writeUInt32BE(wert, b.indexOf(art) + ab)); return b; };
+  const ALLE = 0xffffffff;
+  const start = Date.now();
+  let laengste = 0; let zuletzt = Date.now();
+  const puls = setInterval(() => { laengste = Math.max(laengste, Date.now() - zuletzt); zuletzt = Date.now(); }, 10);
+  const riesig = await fehlerVon(movZuMp4(gebaut((setzen) => { setzen('stts', 12, ALLE); setzen('stsz', 8, 1); setzen('stsz', 12, ALLE); setzen('stsc', 28, ALLE); setzen('stco', 12, 0); setzen('stco', 16, 0); }), 4000));
+  pruefe('Tabellen mit 4 Milliarden Einträgen: fester Satz', riesig instanceof MovFehler, String(riesig));
+  const doppelt = await fehlerVon(movZuMp4(gebaut((setzen) => { setzen('stsz', 8, 1300); setzen('stco', 12, 36); setzen('stco', 16, 36); })));
+  pruefe('Mehr Bilddaten, als die Datei lang ist: abgelehnt', doppelt instanceof MovFehler, String(doppelt));
+  clearInterval(puls);
+  pruefe('Der Server antwortet dabei weiter', laengste < 500, `${laengste} ms`);
+  pruefe('Ende nach spätestens der Zeitgrenze', Date.now() - start < 8000, `${Date.now() - start} ms`);
+  const zeit = await fehlerVon(movZuMp4(mov, 1));
+  pruefe('Zeitgrenze greift', /rechtzeitig/.test(String(zeit)), String(zeit));
+  pruefe('Danach geht es normal weiter', (await fehlerVon(movZuMp4(mov))) === null);
+
   // Der ganze Weg bis vor den Speicher: was medien.js ablegen will.
   delete process.env.MEDIEN_ANBIETER;
   const { hochladenDatei } = require('../../web/server/medien');

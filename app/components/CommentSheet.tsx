@@ -176,6 +176,23 @@ export const CommentSheet = ({ targetId, onClose, onCountChange, springeZu }: Pr
     }
   };
 
+  const uebernehmen = (neu: Comment[]) => {
+    aktuell.current = neu;
+    setComments(neu);
+  };
+
+  /** Das Blatt lädt höchstens 200 Kommentare; darüber zählt die Datenbank. */
+  const zahlMelden = (beitrag: string, geladen: number) => {
+    if (geladen < 199 || !supabase) return onCountChange?.(beitrag, geladen);
+    void supabase
+      .from('comments')
+      .select('id', { count: 'exact', head: true })
+      .eq('post_id', beitrag)
+      .then(({ count }) => {
+        if (count !== null) onCountChange?.(beitrag, count);
+      });
+  };
+
   const send = async () => {
     const text = draft.trim();
     if (!text || !targetId || !supabase || !ichId) return;
@@ -222,12 +239,17 @@ export const CommentSheet = ({ targetId, onClose, onCountChange, springeZu }: Pr
       antwortAuf: imFaden ? ziel!.antwortAuf : null,
       antwortAn: imFaden ? ziel!.antwortAn : null,
     };
-    const next = [...comments, comment];
-    setComments(next);
+    if (offenesZiel.current !== targetId) return;
+    // Der Stand von jetzt: Während des Sendens kann ein Kommentar gelöscht worden sein.
+    let next = [...aktuell.current, comment];
+    for (const weg of [comment.antwortAuf, comment.antwortAn]) {
+      if (weg && !aktuell.current.some((c) => c.id === weg)) next = Kommentar.ohneKommentar(next, weg);
+    }
+    uebernehmen(next);
     // Die eigene Antwort soll man sehen: ihren Faden aufklappen.
     if (imFaden && ziel!.antwortAuf) setOffen((o) => new Set(o).add(ziel!.antwortAuf!));
     setAntwort(null);
-    onCountChange?.(targetId, next.length);
+    zahlMelden(targetId, next.length);
   };
 
   const antwortAbbrechen = () => {
@@ -264,9 +286,9 @@ export const CommentSheet = ({ targetId, onClose, onCountChange, springeZu }: Pr
           if (offenesZiel.current !== beitrag) return;
           // Antworten bleiben stehen, wie in der Datenbank (Schema 158).
           const rest = Kommentar.ohneKommentar(aktuell.current, k.id);
-          setComments(rest);
+          uebernehmen(rest);
           if (antwort?.id === k.id) antwortAbbrechen();
-          onCountChange?.(beitrag, rest.length);
+          zahlMelden(beitrag, rest.length);
         },
       },
     ]);

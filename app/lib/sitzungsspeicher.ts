@@ -22,7 +22,10 @@
  *
  * Deshalb wird der Wert in Stuecke zerlegt. Unter dem eigentlichen Schluessel
  * steht nur, aus wie vielen Stuecken er besteht; die Stuecke selbst liegen
- * daneben unter `<schluessel>.0`, `.1` und so fort.
+ * daneben unter `<schluessel>.a.0`, `.a.1` und so fort. Jedes Schreiben wechselt
+ * zwischen den Reihen a und b und stellt den Kopf erst am Ende um. Bricht es
+ * dazwischen ab, gilt die alte Sitzung unversehrt weiter (OF Allein 1).
+ * Aeltere Fassungen schrieben ohne Reihe (`<schluessel>.0`, Kopf nur Zahl).
  *
  * GESPERRTES IPHONE (Henrik, 18.11.2026; OF Allein 1)
  *
@@ -103,14 +106,37 @@ function saeubere(schluessel: string): string {
   return schluessel.replace(/[^A-Za-z0-9._-]/g, '_');
 }
 
-async function alleStueckeLoeschen(basis: string, anzahl: number) {
+/** Kopf „a:3" oder aelter „3": wo die Stuecke liegen und wie viele. */
+function kopfLesen(basis: string, kopf: string | null): { reihe: string; ort: string; anzahl: number } | null {
+  const m = /^(?:([ab]):)?([1-9]\d*)$/.exec(kopf ?? '');
+  if (!m) return null;
+  return { reihe: m[1] ?? '', ort: m[1] ? `${basis}.${m[1]}` : basis, anzahl: Number(m[2]) };
+}
+
+async function stueckeLoeschen(ort: string, anzahl: number) {
   for (let i = 0; i < anzahl; i += 1) {
-    try {
-      await SecureStore.deleteItemAsync(`${basis}.${i}`);
-    } catch {
-      // Ein fehlendes Stueck ist kein Fehler — es soll ja weg.
-    }
+    // Ein fehlendes Stueck ist kein Fehler — es soll ja weg.
+    await SecureStore.deleteItemAsync(`${ort}.${i}`).catch(() => {});
   }
+}
+
+async function ablegen(basis: string, wert: string) {
+  const vorher = kopfLesen(basis, await SecureStore.getItemAsync(basis));
+  const reihe = vorher?.reihe === 'a' ? 'b' : 'a';
+  const anzahl = Math.max(1, Math.ceil(wert.length / STUECK));
+  for (let i = 0; i < anzahl; i += 1) {
+    await SecureStore.setItemAsync(`${basis}.${reihe}.${i}`, wert.slice(i * STUECK, (i + 1) * STUECK), LESBAR);
+  }
+  await SecureStore.setItemAsync(basis, `${reihe}:${anzahl}`, LESBAR);
+  if (vorher) await stueckeLoeschen(vorher.ort, vorher.anzahl);
+}
+
+/** Schreiben und Loeschen nacheinander: Was gewartet hat, darf nichts Neueres ersetzen. */
+let schlange: Promise<unknown> = Promise.resolve();
+function nacheinander(tun: () => Promise<void>): Promise<void> {
+  const lauf = schlange.then(tun);
+  schlange = lauf.catch(() => {});
+  return lauf;
 }
 
 /**
@@ -144,11 +170,7 @@ async function ausAltemSpeicher(schluessel: string, basis: string): Promise<stri
   // Reihenfolge. Scheitert das Schreiben, ist die Sitzung wenigstens nicht
   // verloren.
   try {
-    const anzahl = Math.max(1, Math.ceil(alt.length / STUECK));
-    for (let i = 0; i < anzahl; i += 1) {
-      await SecureStore.setItemAsync(`${basis}.${i}`, alt.slice(i * STUECK, (i + 1) * STUECK), LESBAR);
-    }
-    await SecureStore.setItemAsync(basis, String(anzahl), LESBAR);
+    await ablegen(basis, alt);
     await AsyncStorage.removeItem(schluessel);
   } catch (fehler: any) {
     console.error('Sitzung uebernehmen fehlgeschlagen:', fehler?.message ?? fehler);
@@ -166,13 +188,13 @@ export const sitzungsspeicher = {
         const kopf = await SecureStore.getItemAsync(basis);
         if (kopf === null) return ausAltemSpeicher(schluessel, basis);
 
-        const anzahl = Number(kopf);
+        const stand = kopfLesen(basis, kopf);
         // Alte Eintraege ohne Stueckelung: der Wert steht direkt drin.
-        if (!Number.isInteger(anzahl) || anzahl < 1) return kopf;
+        if (!stand) return kopf;
 
         const teile: string[] = [];
-        for (let i = 0; i < anzahl; i += 1) {
-          const teil = await SecureStore.getItemAsync(`${basis}.${i}`);
+        for (let i = 0; i < stand.anzahl; i += 1) {
+          const teil = await SecureStore.getItemAsync(`${stand.ort}.${i}`);
           // Ein fehlendes Stueck macht den ganzen Wert unbrauchbar. Dann lieber
           // "nicht angemeldet" melden als eine halbe Sitzung zurueckgeben.
           if (teil === null) return null;
@@ -191,18 +213,7 @@ export const sitzungsspeicher = {
 
     const basis = saeubere(schluessel);
     try {
-      await mitSchluesselbund(async () => {
-        const vorher = Number((await SecureStore.getItemAsync(basis)) ?? 0);
-        const anzahl = Math.max(1, Math.ceil(wert.length / STUECK));
-        for (let i = 0; i < anzahl; i += 1) {
-          await SecureStore.setItemAsync(`${basis}.${i}`, wert.slice(i * STUECK, (i + 1) * STUECK), LESBAR);
-        }
-        await SecureStore.setItemAsync(basis, String(anzahl), LESBAR);
-        // Erst jetzt aufraeumen, was die alte Fassung mehr an Stuecken hatte.
-        for (let i = anzahl; Number.isInteger(vorher) && i < vorher; i += 1) {
-          await SecureStore.deleteItemAsync(`${basis}.${i}`).catch(() => {});
-        }
-      });
+      await nacheinander(() => mitSchluesselbund(() => ablegen(basis, wert)));
     } catch (fehler: any) {
       // Sichtbar machen, nicht verschlucken: eine nicht gespeicherte Sitzung
       // heisst, dass der naechste Start wieder bei der Anmeldung steht.
@@ -215,11 +226,12 @@ export const sitzungsspeicher = {
 
     const basis = saeubere(schluessel);
     try {
-      await mitSchluesselbund(async () => {
-        const anzahl = Number((await SecureStore.getItemAsync(basis)) ?? 0);
-        if (Number.isInteger(anzahl) && anzahl > 0) await alleStueckeLoeschen(basis, anzahl);
+      await nacheinander(() => mitSchluesselbund(async () => {
+        const stand = kopfLesen(basis, await SecureStore.getItemAsync(basis));
+        // Erst der Kopf: ohne ihn gilt die Anmeldung als weg, auch wenn danach etwas abbricht.
         await SecureStore.deleteItemAsync(basis);
-      });
+        if (stand) await stueckeLoeschen(stand.ort, stand.anzahl);
+      }));
     } catch (fehler: any) {
       console.error('Sitzung loeschen fehlgeschlagen:', fehler?.message ?? fehler);
     }

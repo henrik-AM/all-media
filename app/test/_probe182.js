@@ -67,7 +67,8 @@ function sql() {
   s += als(A, kommentar(R2, A, 'Antwort auf Antwort 182', `'${W}','${R1}'`));
   s += als(M, check('Kommentar gemeldet', `(public.inhalt_melden('comment','${W}','hass','Probe 182 Beleidigung',true)->>'ok')::boolean`));
   s += als(D, `insert into public.reports(reported_by,target_type,target_id,reason) values('${D}','comment','${F}','Probe 182 alt');`);
-  s += admin(check('Alte Meldung ohne Text', `(select not beleg ? 'text' from public.reports where target_id='${F}')`) + `update public.comments set moderiert_am=now() where id='${G}';`);
+  s += admin(check('Direkte Meldung hält den Text gleich fest', `(select beleg->>'text'='Fremder 182' and beleg->>'weg'='alt' from public.reports where target_id='${F}')`) +
+    `update public.reports set beleg='{"weg":"alt"}' where target_id='${F}';` + check('Meldung von früher: ohne Text', `(select not beleg ? 'text' from public.reports where target_id='${F}')`) + `update public.comments set moderiert_am=now() where id='${G}';`);
 
   const loeschen = (i) => `delete from public.comments where id='${i}';get diagnostics n=row_count;`;
   s += als(D, loeschen(W) + check('Drittes Konto löscht nichts', 'n=0') + loeschen(R1) + check('Eigenen Kommentar löschen geht weiter', 'n=1'));
@@ -78,7 +79,7 @@ function sql() {
     `update public.comments set text='umgeschrieben' where id='${G}';get diagnostics n=row_count;` + check('Fremde Kommentare bleiben unveränderbar', 'n=0'));
   s += admin(check('Antwort bleibt als eigener Kommentar', `(select reply_to is null and antwort_an is null from public.comments where id='${R2}')`) +
     check('Meldung behält den Text', `(select beleg->>'text' from public.reports where target_id='${W}')='Wurzel 182' and (select ziel_profil from public.reports where target_id='${W}')='${K}'`) +
-    check('Alte Meldung bekommt den Text beim Löschen', `(select beleg->>'text' from public.reports where target_id='${F}')='Fremder 182'`) +
+    check('Meldung von früher bekommt den Text beim Löschen', `(select beleg->>'text' from public.reports where target_id='${F}')='Fremder 182'`) +
     `perform set_config('probe.m',(select id::text from public.reports where target_id='${W}'),true);update public.reports set reported_by='${D}' where target_id='${W}';`);
   s += als(M, check('Meldung lässt sich nach dem Löschen entscheiden', `(public.meldung_entscheiden(current_setting('probe.m')::uuid,'warnen','Der Kommentar war beleidigend.','regeln')->>'ok')::boolean`));
 

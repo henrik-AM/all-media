@@ -71,6 +71,26 @@ const GRUPPEN = {
       pruefe('Eigener Kommentar ist weg', await warteAuf(async () => !(await da(e))));
       await A.bilder(`of1-kommentar-nachher-${g}`);
 
+      // Senden und Löschen überschneiden sich: Der gelöschte Kommentar darf nicht zurückkommen.
+      const u = await kommentar(meiner, DU, wort + ' Rennen');
+      await oeffnen(s, meiner); await id(s, 'kommentar-loeschen-' + u).waitFor();
+      const halt = async (route) => { if (route.request().method() !== 'POST') return route.fallback(); await route.fetch().then(async (a) => { await s.waitForTimeout(2500); await route.fulfill({ response: a }); }); };
+      await ctx.route('**/rest/v1/comments*', halt);
+      await id(s, 'kommentar-eingabe').fill(wort + ' langsam'); await id(s, 'kommentar-senden').click(); await s.waitForTimeout(700);
+      await id(s, 'kommentar-loeschen-' + u).click();
+      pruefe('Während des Sendens gelöscht', await warteAuf(async () => !(await da(u))));
+      pruefe('Gesendetes erscheint, Gelöschtes kommt nicht zurück', await warteAuf(() => sichtbar(text(s, wort + ' langsam', false))) && !(await sichtbar(id(s, 'kommentar-loeschen-' + u))) && (await sichtbar(text(s, '2 Kommentare'))));
+      await ctx.unroute('**/rest/v1/comments*', halt);
+
+      // Mehr als 200: Das Blatt lädt 200, am Beitrag muss die ganze Zahl stehen.
+      await sql(`insert into comments(post_id,user_id,text) select '${meiner}','${DU}','${wort} viele '||i from generate_series(1,230) i returning id`);
+      await oeffnen(s, meiner);
+      const weg = await kommentar(meiner, DU, wort + ' viele zuerst'); await sql(`update comments set created_at=now()-interval '1 day' where id='${weg}' returning id`);
+      await oeffnen(s, meiner); await id(s, 'kommentar-loeschen-' + weg).click();
+      pruefe('Über 200 Kommentare: Zähler am Beitrag stimmt', await warteAuf(async () => (await sql(`select count(*)::int n from comments where post_id='${meiner}'`))[0].n === 232) && await warteAuf(async () => /\b232\b/.test(await s.locator('#root').innerText())));
+      await sql(`delete from comments where post_id='${meiner}' and text like '${wort} viele%' returning id`);
+      await oeffnen(s, meiner); await id(s, 'kommentar-loeschen-' + r).waitFor();
+
       await sql(`delete from comments where id='${r}' returning id`); // hinter dem Rücken der Seite
       await id(s, 'kommentar-loeschen-' + r).click();
       pruefe('Scheitert es, steht der Grund im Blatt', await warteAuf(() => sichtbar(text(s, 'Der Kommentar ließ sich nicht löschen', false))));

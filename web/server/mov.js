@@ -11,51 +11,50 @@
  *
  * Bild und Ton werden nicht neu berechnet, nur neu verpackt. Drehung und
  * Länge bleiben. Aufnahmeort und andere Angaben der Kamera fallen weg.
+ *
+ * Die Datei kommt von außen, das Lesen ihrer Tabellen kann beliebig lange
+ * dauern. Darum läuft es in einem eigenen Faden (mov-umpacken.js), der nach
+ * ZEIT_MS hart beendet wird und den Speicher des Servers nicht füllen kann.
  */
+const path = require('path');
+const { Worker } = require('worker_threads');
+
 const MAX_GLEICHZEITIG = 2;
 const ZEIT_MS = 30 * 1000;
+const SPEICHER_MB = 128;
+const KAPUTT = 'Die Videodatei ist beschädigt oder wird nicht unterstützt.';
 let aktiv = 0;
 
 /** Feste eigene Sätze; nur sie dürfen beim Nutzer ankommen. */
 class MovFehler extends Error {}
 
 /** @param {Buffer} inhalt  @returns {Promise<Buffer>} */
-async function movZuMp4(inhalt) {
+async function movZuMp4(inhalt, zeitMs = ZEIT_MS) {
   if (aktiv >= MAX_GLEICHZEITIG) throw new MovFehler('Gerade werden viele Videos verarbeitet. Bitte gleich erneut versuchen.');
   aktiv++;
-  let eingabe, uhr;
+  let faden, uhr;
   try {
-    const M = require('mediabunny');
-    eingabe = new M.Input({ formats: [M.QTFF], source: new M.BufferSource(inhalt) });
-    const bild = await eingabe.getPrimaryVideoTrack();
-    if (!bild) throw new MovFehler('Die Datei enthält kein lesbares Video.');
-    if (!['avc', 'hevc'].includes(await bild.getCodec())) throw new MovFehler('Dieses Videoformat geht nicht. Erlaubt sind Videos in H.264 oder HEVC.');
-    const ton = await eingabe.getPrimaryAudioTrack();
-    const ausgabe = new M.Output({ format: new M.Mp4OutputFormat({ fastStart: 'in-memory' }), target: new M.BufferTarget() });
-    const lauf = await M.Conversion.init({
-      input: eingabe,
-      output: ausgabe,
-      video: (spur) => (spur.id === bild.id ? {} : { discard: true }),
-      audio: (spur) => (ton && spur.id === ton.id ? {} : { discard: true }),
-      tags: () => ({}), // Aufnahmeort, Gerät und Zeit nicht weitergeben.
-      showWarnings: false,
+    const antwort = await new Promise((ja, nein) => {
+      faden = new Worker(path.join(__dirname, 'mov-umpacken.js'), {
+        workerData: inhalt,
+        env: {}, // Der Faden braucht keine Schlüssel.
+        resourceLimits: { maxOldGenerationSizeMb: SPEICHER_MB },
+      });
+      uhr = setTimeout(() => nein(new MovFehler('Das Video ließ sich nicht rechtzeitig verarbeiten. Bitte erneut versuchen.')), zeitMs);
+      faden.once('message', ja);
+      faden.once('error', nein);
+      faden.once('exit', () => nein(new Error('FADEN_BEENDET')));
     });
-    // Node kann nicht neu berechnen: Was sich nicht umpacken lässt, wäre hier verworfen.
-    const fehlt = (spur) => spur && !lauf.utilizedTracks.some((s) => s.id === spur.id);
-    if (!lauf.isValid || fehlt(bild)) throw new MovFehler('Das Video ließ sich nicht verarbeiten. Bitte ein anderes wählen.');
-    if (fehlt(ton)) throw new MovFehler('Der Ton dieses Videos geht nicht. Bitte ein anderes wählen.');
-    await Promise.race([
-      lauf.execute(),
-      new Promise((_, nein) => { uhr = setTimeout(() => { void lauf.cancel().catch(() => {}); nein(new MovFehler('Das Video ließ sich nicht rechtzeitig verarbeiten. Bitte erneut versuchen.')); }, ZEIT_MS); }),
-    ]);
-    return Buffer.from(ausgabe.target.buffer);
+    if (antwort.puffer) return Buffer.from(antwort.puffer);
+    if (!antwort.satz) console.error('MOV umpacken fehlgeschlagen:', antwort.art);
+    throw new MovFehler(antwort.satz || KAPUTT);
   } catch (e) {
     if (e instanceof MovFehler) throw e;
-    console.error('MOV umpacken fehlgeschlagen:', e?.name || 'UNBEKANNT');
-    throw new MovFehler('Die Videodatei ist beschädigt oder wird nicht unterstützt.');
+    console.error('MOV umpacken fehlgeschlagen:', e?.code || e?.name || 'UNBEKANNT');
+    throw new MovFehler(KAPUTT);
   } finally {
     clearTimeout(uhr);
-    eingabe?.dispose?.();
+    await faden?.terminate().catch(() => {});
     aktiv--;
   }
 }

@@ -101,6 +101,36 @@ drop trigger if exists gemeldeten_kommentar_festhalten on public.comments;
 create trigger gemeldeten_kommentar_festhalten before delete on public.comments
   for each row execute function intern.gemeldeten_kommentar_festhalten();
 
+/*
+ * Neue Meldungen auf dem alten Weg (direktes INSERT) bekommen den Text gleich
+ * beim Melden. Die Sperre lässt ein gleichzeitiges Löschen warten: Entweder
+ * steht der Text schon hier, oder der Kommentar war vorher weg. Läuft nach
+ * meldung_vorbelegen (Schema 178), das den Beleg setzt (Reihenfolge = Name).
+ */
+create or replace function intern.meldung_kommentartext()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  k public.comments;
+begin
+  if new.target_type = 'comment' and not (coalesce(new.beleg, '{}'::jsonb) ? 'text') then
+    select * into k from public.comments c where c.id = new.target_id for share;
+    if found then
+      new.beleg := coalesce(new.beleg, '{}'::jsonb)
+        || jsonb_build_object('text', k.text, 'beitrag', k.post_id, 'erstellt', k.created_at);
+    end if;
+  end if;
+  return new;
+end $$;
+revoke all on function intern.meldung_kommentartext() from public, anon, authenticated;
+
+drop trigger if exists meldung_vorbelegen_text on public.reports;
+create trigger meldung_vorbelegen_text before insert on public.reports
+  for each row execute function intern.meldung_kommentartext();
+
 -- ---------------------------------------------------------------------
 --  Selbstprüfung
 -- ---------------------------------------------------------------------
