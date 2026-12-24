@@ -75,6 +75,7 @@ export function useChatVerlauf({ client, ichId, ort, geladen, messages, messages
   /** Wie weit es noch bis ans Ende der Liste ist. */
   const abstand = useRef(0);
   const laenge = useRef(0);
+  const offenSeit = useRef(Date.now());
   const zeilen = useRef<Map<string, Messbar>>(new Map());
   const uhr = useRef<ReturnType<typeof setTimeout> | null>(null);
   const weg = useRef(false);
@@ -178,32 +179,51 @@ export function useChatVerlauf({ client, ichId, ort, geladen, messages, messages
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const hinrollen = useCallback(async (id: string) => {
+  /** Wohin zuletzt gesprungen wurde und ob der Sprung noch läuft. */
+  const amZiel = useRef<{ id: string; laeuft: boolean } | null>(null);
+  const hinrollen = useCallback(async (id: string, leise = false) => {
     const nr = ++springt.current;
-    vonHand.current = false;
-    const gilt = () => nr === springt.current && !weg.current;
-    halten.current = true;
-    let gesehen = 0;
-    for (let i = 0; i < 50 && gilt(); i++) {
-      const index = messagesRef.current.findIndex((m) => m.id === id);
-      if (index < 0) return;
-      if (i > 0 && await stehtDa(id)) {
-        // Dreimal in Ruhe dort: Danach schiebt keine nachgemessene Zeile sie mehr weg.
-        if (++gesehen === 1) aufleuchten(id);
-        if (gesehen >= 4) return;
-      } else {
-        gesehen = 0;
-        // Die Liste merkt sich Plätze einmal gezeichneter Zeilen. Kommen vorn ältere
-        // dazu, stimmen sie nicht mehr, und scrollToIndex landet jedes Mal gleich
-        // falsch. Darum im Wechsel selbst rechnen, sobald der erste Versuch nicht saß.
-        if (i % 2) await annaehern({ index, averageItemLength: laenge.current / Math.max(1, messagesRef.current.length) });
-        else try { listRef.current?.scrollToIndex({ index, animated: false, viewPosition: 0.4 }); } catch { /* onScrollToIndexFailed rollt grob hin */ }
+    const ziel = { id, laeuft: true };
+    amZiel.current = ziel;
+    const leuchten = () => { if (!leise) aufleuchten(id); };
+    try {
+      vonHand.current = false;
+      const gilt = () => nr === springt.current && !weg.current;
+      halten.current = true;
+      let gesehen = 0;
+      for (let i = 0; i < 50 && gilt(); i++) {
+        const index = messagesRef.current.findIndex((m) => m.id === id);
+        if (index < 0) { amZiel.current = null; return; }
+        if (i > 0 && await stehtDa(id)) {
+          // Dreimal in Ruhe dort: Danach schiebt keine nachgemessene Zeile sie mehr weg.
+          if (++gesehen === 1) leuchten();
+          if (gesehen >= 4) return;
+        } else {
+          gesehen = 0;
+          // Die Liste merkt sich Plätze einmal gezeichneter Zeilen. Kommen vorn ältere
+          // dazu, stimmen sie nicht mehr, und scrollToIndex landet jedes Mal gleich
+          // falsch. Darum im Wechsel selbst rechnen, sobald der erste Versuch nicht saß.
+          if (i % 2) await annaehern({ index, averageItemLength: laenge.current / Math.max(1, messagesRef.current.length) });
+          else try { listRef.current?.scrollToIndex({ index, animated: false, viewPosition: 0.4 }); } catch { /* onScrollToIndexFailed rollt grob hin */ }
+        }
+        await warte(gesehen ? 150 : 100);
       }
-      await warte(gesehen ? 150 : 100);
-    }
-    if (gilt()) aufleuchten(id);
+      if (gilt()) leuchten();
+    } finally { ziel.laeuft = false; }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Kommt eine Nachricht dazu, misst die Liste Zeilen neu, und im Browser rutscht die
+  // Stelle dabei manchmal aus dem Bild. Wieder hin, solange niemand selbst gerollt hat.
+  useEffect(() => {
+    const z = amZiel.current;
+    if (!z || z.laeuft || vonHand.current) return;
+    const t = setTimeout(async () => {
+      const gilt = () => amZiel.current === z && !vonHand.current && halten.current && !weg.current;
+      if (gilt() && !(await stehtDa(z.id)) && gilt()) void hinrollen(z.id, true);
+    }, 400);
+    return () => clearTimeout(t);
+  }, [messages, stehtDa, hinrollen]);
 
   /** Zu dieser Nachricht, auch wenn sie noch nicht geladen ist. */
   const zuNachricht = useCallback(async (id: string): Promise<boolean> => {
@@ -326,6 +346,7 @@ export function useChatVerlauf({ client, ichId, ort, geladen, messages, messages
 
   /* ---------------------------------------------------- Anschluss Liste -- */
 
+  const nahAmEnde = useCallback(() => laenge.current > 0 && abstand.current < 600 && Date.now() - offenSeit.current > 3000, []);
   /** Rollt nur ans Ende, wenn niemand an einer alten Stelle liest. */
   const darfAnsEnde = useCallback(() => !halten.current, []);
   /** Vor dem eigenen Senden: Die neue Nachricht soll zu sehen sein. */
@@ -333,6 +354,7 @@ export function useChatVerlauf({ client, ichId, ort, geladen, messages, messages
     const nr = ++springt.current;
     const fern = halten.current;
     halten.current = false;
+    amZiel.current = null;
     setSuche(null);
     if (!fern) return;
     // Aus der Ferne genügt ein scrollToEnd nicht: Die Liste zeichnet die Zeilen
@@ -423,8 +445,8 @@ export function useChatVerlauf({ client, ichId, ort, geladen, messages, messages
   altesRef.current = altesNachsehen;
 
   return {
-    hervor, zeileMerken, laedt, zuNachricht, darfAnsEnde, loslassen, mehrDavor, davorLaden, altesNachsehen, fensterGeaendert,
-    liste: { onScrollToIndexFailed: annaehern, onScroll: beiScroll, onScrollBeginDrag: beiZiehen, ...(Platform.OS === 'web' ? { onWheel: beiZiehen } : null) },
+    hervor, zeileMerken, laedt, zuNachricht, darfAnsEnde, nahAmEnde, loslassen, mehrDavor, davorLaden, altesNachsehen, fensterGeaendert,
+    liste: { onScrollToIndexFailed: annaehern, onScroll: beiScroll, onScrollBeginDrag: beiZiehen, ...(Platform.OS === 'web' ? { onWheel: beiZiehen, onPointerDown: beiZiehen, onKeyDown: beiZiehen } : null) },
     suche: suche ? {
       text: suche.text, anzahl: gefunden.length, stelle, laedt, fehler: fehler && !ende,
       suchen, weiter, zu: sucheZu, nochmal: () => { setFehler(false); setVollVersuch((v) => v + 1); },

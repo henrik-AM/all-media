@@ -383,8 +383,11 @@ export const ChatDetailScreen = ({
     }
   }, [supabase, ichId, chat.id, istKanal]);
 
+  // Weich nur nahe am Ende: Ein langes Rollen beim Öffnen lief auf iOS noch weiter, wenn man
+  // gleich in die Info tippte, und verrollte dort die wiederverwendete Ansicht (leere Seite).
+  const weich = useRef<() => boolean>(() => false);
   const scrollToEnd = useCallback(() => {
-    requestAnimationFrame(() => listRef.current?.scrollToEnd({ animated: true }));
+    requestAnimationFrame(() => listRef.current?.scrollToEnd({ animated: weich.current() }));
   }, []);
 
   /*
@@ -397,6 +400,7 @@ export const ChatDetailScreen = ({
     messages, messagesRef, setMessages, listRef, springeZu, merk, onNotice,
   });
   const { hervor, zuNachricht, darfAnsEnde, loslassen, altesNachsehen, fensterGeaendert } = verlauf;
+  weich.current = verlauf.nahAmEnde;
   const nachUnten = useCallback(() => { if (darfAnsEnde()) scrollToEnd(); }, [darfAnsEnde, scrollToEnd]);
 
   /*
