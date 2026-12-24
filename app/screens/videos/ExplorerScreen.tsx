@@ -19,6 +19,7 @@ import { useProfil } from '../../contexts/ProfilContext';
 import { useSupabase } from '../../contexts/SupabaseContext';
 import { ladeSoundStellen } from '../../lib/daten';
 import { CameraScreen } from '../messenger/CameraScreen';
+import type { KameraMedium } from '../../lib/kameraRegeln';
 import { Clip, Hashtag, Place, Post, Sound, User, Video } from '../../types';
 import { useKachelHoehe } from '../../lib/raster';
 import { nachInteresse, VORSCHAU } from '../../lib/interesse';
@@ -498,6 +499,9 @@ const OrtFotos = ({
    * weiter. Jetzt geht die eigene Kamera auf, dieselbe wie im Messenger.
    */
   const [kameraAuf, setKameraAuf] = useState(false);
+  const kameraZurueck = useRef<(() => boolean) | null>(null);
+  /** Kasten 9.10: bleibt, bis das Foto veröffentlicht ist. */
+  const [medium, setMedium] = useState<KameraMedium | null>(null);
 
   /*
    * G15-5 (Gegenprüfung R1/4, R2/5): auch das Ortsfoto fragt nach der
@@ -511,6 +515,12 @@ const OrtFotos = ({
     // Erst nach dem Schließen der Kamera öffnen: zwei RN-Modals zugleich
     // zeigt iOS nicht übereinander.
     setTimeout(() => setKiFrage(uri), 450);
+    return false;
+  };
+  /** Frage geschlossen oder Hochladen gescheitert: zurück zur Aufnahme. */
+  const zurAufnahme = () => {
+    setKiFrage(null);
+    setTimeout(() => setKameraAuf(true), 450);
   };
   const veroeffentlichen = (kiGeneriert: boolean) => {
     const uri = kiFrage;
@@ -518,8 +528,8 @@ const OrtFotos = ({
     if (!uri) return;
     // R3/5: erst nach dem Speichern melden; ein Fehler kommt als Fehler an.
     beitragAnlegen({ beschreibung: 'Aufnahme an diesem Ort', ort: platz.name, mediaUri: uri, kiGeneriert })
-      .then(() => onNotice('Foto hinzugefügt'))
-      .catch((e: any) => onNotice(e?.message || 'Das Foto ließ sich nicht hinzufügen'));
+      .then(() => { setMedium(null); onNotice('Foto hinzugefügt'); })
+      .catch((e: any) => { onNotice(e?.message || 'Das Foto ließ sich nicht hinzufügen'); zurAufnahme(); });
   };
 
   return (
@@ -589,11 +599,16 @@ const OrtFotos = ({
         visible={kameraAuf}
         animationType="slide"
         statusBarTranslucent
-        onRequestClose={() => setKameraAuf(false)}
+        onRequestClose={() => { if (!kameraZurueck.current?.()) setKameraAuf(false); }}
       >
         <CameraScreen
           onClose={() => setKameraAuf(false)}
           direktZu={uebernehmen}
+          nurFoto
+          imFenster
+          medium={medium}
+          onMedium={setMedium}
+          zurueckRef={kameraZurueck}
           onNotice={onNotice}
         />
         {/* Kasten 21: Vollbild-Fenster — Farbfilter-Fläche als letztes Kind. */}
@@ -609,7 +624,7 @@ const OrtFotos = ({
           { key: 'ja', label: KiKennzeichnung.AUSWAHL[1], icon: 'sparkles-outline' },
         ]}
         onSelect={(key) => veroeffentlichen(key === 'ja')}
-        onClose={() => setKiFrage(null)}
+        onClose={zurAufnahme}
       />
     </View>
   );

@@ -39,8 +39,7 @@ export function videoQualitaet(): '480p' | '720p' | '1080p' | '2160p' {
  * Grenze von 50 MB (StoryRegeln.VIDEO_BYTES_HOECHSTENS); H.264 ohne Vorgabe
  * wäre nach rund 25 Sekunden voll. In 4K bleibt es bei der Wahl des Geräts.
  */
-export function iosAufnahme(): { codec: 'avc1'; bitrate: number } | null {
-  const stufe = videoQualitaet();
+export function iosAufnahme(stufe = videoQualitaet()): { codec: 'avc1'; bitrate: number } | null {
   if (stufe === '2160p') return null;
   return { codec: 'avc1', bitrate: stufe === '480p' ? 2_500_000 : stufe === '720p' ? 4_000_000 : 6_000_000 };
 }

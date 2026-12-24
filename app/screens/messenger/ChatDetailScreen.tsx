@@ -198,6 +198,7 @@ export const ChatDetailScreen = ({
   // Kasten 28/6.5: Karte eines frei gewaehlten Ortes.
   const [ortAnsicht, setOrtAnsicht] = useState<{ name: string; adresse?: string; lat: number; lng: number } | null>(null);
   const [kameraAuf, setKameraAuf] = useState(false);
+  const kameraZurueck = useRef<(() => boolean) | null>(null);
   /*
    * Kasten RS 3: eine fremde Nachricht melden — im Messenger, im Community-
    * Chat (art 'message') und im Unterthema (art 'kanal_nachricht'). Nur hier,
@@ -1508,8 +1509,10 @@ export const ChatDetailScreen = ({
       personId?: string;
       dateiName?: string;
       dateiGroesse?: number;
-    }
-  ) => {
+    },
+    /** Wohin Fehler gehen; die Kamera zeigt sie in ihrem eigenen Fenster. */
+    melden: ((text: string) => void) | undefined = onNotice
+  ): Promise<boolean> => {
     /*
      * Ein Anhang gehört in die Datenbank, nicht nur in den Bildschirm.
      *
@@ -1586,13 +1589,13 @@ export const ChatDetailScreen = ({
       } catch (e: any) {
         console.error('Anhang senden fehlgeschlagen:', e?.message ?? e);
         // Wie beim Text: an der Verschlüsselung gescheitert heißt ihr Satz.
-        onNotice?.(
+        melden?.(
           e?.name === 'VerschluesselnFehler' ? e.message
             : teil.media === 'image' ? `Foto nicht gesendet: ${e?.message || 'Bitte erneut versuchen'}`
             : teil.media === 'file' ? `Datei nicht gesendet: ${e?.message || 'Bitte erneut versuchen'}`
             : 'Der Anhang ging nicht raus'
         );
-        return;
+        return false;
       }
       if (teil.media === 'image') onNotice?.('Foto gesendet');
       if (teil.media === 'file') onNotice?.('Datei gesendet');
@@ -1626,6 +1629,7 @@ export const ChatDetailScreen = ({
     ]);
     loslassen();
     scrollToEnd();
+    return true;
   };
 
   /*
@@ -2168,13 +2172,18 @@ export const ChatDetailScreen = ({
         visible={kameraAuf}
         animationType="slide"
         statusBarTranslucent
-        onRequestClose={() => setKameraAuf(false)}
+        onRequestClose={() => { if (!kameraZurueck.current?.()) setKameraAuf(false); }}
       >
         <CameraScreen
           onClose={() => setKameraAuf(false)}
-          direktZu={(uri) => {
-            setKameraAuf(false);
-            void anhangSenden({ text: 'Foto', media: 'image', bildUri: uri });
+          nurFoto
+          imFenster
+          zurueckRef={kameraZurueck}
+          // Kasten 9.10: Das Fenster schließt erst, wenn das Foto angekommen ist.
+          direktZu={async (uri, _sekunden, melden) => {
+            const gesendet = await anhangSenden({ text: 'Foto', media: 'image', bildUri: uri }, melden);
+            if (gesendet) setKameraAuf(false);
+            return gesendet;
           }}
           onNotice={(text) => onNotice?.(text)}
         />

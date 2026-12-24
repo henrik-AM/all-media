@@ -8,6 +8,8 @@
  * video/mp4 an (web/server/bunny.js), und ein WebM spielt das iPhone nicht ab.
  * Nur von CameraScreen im Zweig `Platform.OS === 'web'` benutzt.
  */
+import { kameraStrom } from './webKamera';
+
 const StoryRegeln = require('../../gemeinsam/story') as { VIDEO_BITRATE_WEB?: number };
 
 export interface WebAufnahme {
@@ -19,15 +21,6 @@ function aufnahmeOptionen(): MediaRecorderOptions {
   const wahl = ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp8,opus', 'video/webm'];
   const mimeType = wahl.find((t) => typeof MediaRecorder.isTypeSupported === 'function' && MediaRecorder.isTypeSupported(t));
   return { ...(mimeType ? { mimeType } : {}), ...(StoryRegeln.VIDEO_BITRATE_WEB ? { videoBitsPerSecond: StoryRegeln.VIDEO_BITRATE_WEB } : {}) };
-}
-
-/** Der Strom, den expo-camera gerade im <video> der Seite zeigt. */
-function kameraStrom(): MediaStream | null {
-  for (const v of Array.from(document.querySelectorAll('video'))) {
-    const s = v.srcObject;
-    if (s instanceof MediaStream && s.getVideoTracks().some((t) => t.readyState === 'live')) return s;
-  }
-  return null;
 }
 
 export async function webVideoStarten(maxSekunden: number, maxBytes: number): Promise<WebAufnahme> {

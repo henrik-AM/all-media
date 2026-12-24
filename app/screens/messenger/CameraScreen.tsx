@@ -1,10 +1,20 @@
-import { iosAufnahme, videoQualitaet } from '../../lib/medienwahl';
+import { aktuelleVorgabe, iosAufnahme, videoQualitaet } from '../../lib/medienwahl';
 import * as Reel from '../../../gemeinsam/reel';
-import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Linking, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { ActivityIndicator, Linking, PanResponder, Platform, View, type GestureResponderEvent } from 'react-native';
 import { webVideoStarten, type WebAufnahme } from '../../lib/webVideoAufnahme';
+import { webKameraLesen, webKameraStellen, webVorne, type WebKamera } from '../../lib/webKamera';
+import { fotoAufbereiten } from '../../lib/aufnahmeBild';
+import {
+  blitzWahl, rahmen, symbolGrad, TIMER, ULTRAWEIT, VERHAELTNISSE, zoomGriff, zoomMarken, zoomRasten, zoomStart, zoomWert,
+  type Blitz, type KameraMedium, type Verhaeltnis, type ZoomArt,
+} from '../../lib/kameraRegeln';
 import { Text } from '../../components/AppText';
 import { Druck } from '../../components/Druck';
+import { Toast } from '../../components/Toast';
+import { FilterUeberlagerung } from '../../components/FilterBild';
+import { FilterBrenner, type Brenner } from '../../components/FilterBrenner';
+import { EinstellFeld, MediumEbene, ZielEbene, Zoomlineal, type Einstellung } from '../../components/KameraTeile';
 import * as ImagePicker from 'expo-image-picker';
 import {
   CameraView,
@@ -14,8 +24,6 @@ import {
 } from 'expo-camera';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { ActionSheet } from '../../components/ActionSheet';
-import { FilterBild } from '../../components/FilterBild';
 import { InsightSheet, InsightWahl } from '../../components/InsightSheet';
 import { FILTER, filterZu } from '../../constants/filter';
 import { useFarbthema, colors, radius, spacing, themenStyles, typography } from '../../constants/design';
@@ -26,29 +34,30 @@ import { useDaten } from '../../contexts/DatenContext';
 // Kasten 15: Länge und Größe einer Video-Story — dieselbe Datei wie die Website.
 const StoryRegeln = require('../../../gemeinsam/story') as typeof import('../../../gemeinsam/story');
 
-/** Was über die letzte Aufnahme bekannt ist — für die Prüfung als Story. */
-interface AufnahmeArt {
-  typ: 'image' | 'video';
-  sekunden?: number | null;
-  bytes?: number | null;
-}
-
 type Mode = 'photo' | 'video';
+type Stufe = ReturnType<typeof videoQualitaet>;
 
 interface Props {
   /** Als Unterpunkt der oberen Leiste, also ohne Schliessen-Schaltflaeche. */
   embedded?: boolean;
+  /** Platz, den die obere Leiste braucht. Das Bild läuft dahinter durch, die Knöpfe stehen darunter. */
+  oben?: number;
   onClose: () => void;
-  /** Kasten 11.4: mit Art, damit ein Video als Video in die Story geht. */
-  onCaptured?: (uri: string, mediaTyp: 'image' | 'video') => void;
+  /** Kasten 11.4: mit Art, damit ein Video als Video in die Story geht. Der Filter geht als Vorgabe in die Bearbeitung. */
+  onCaptured?: (uri: string, mediaTyp: 'image' | 'video', filter: string) => void;
   /** Aufnahme in einen Chat schicken. */
   onAnChat?: (uri: string) => void;
   /**
    * Steht das Ziel schon fest — die Kamera kam aus einem Chat —, geht die
-   * Aufnahme ohne Rückfrage dorthin.
+   * Aufnahme ohne Rückfrage dorthin. `false` heißt: hat nicht geklappt oder
+   * geht noch weiter, die Aufnahme bleibt stehen.
    */
-  direktZu?: (uri: string, sekunden?: number) => void;
+  direktZu?: (uri: string, sekunden: number | undefined, melden: (text: string) => void) => void | boolean | Promise<void | boolean>;
+  /** Die Kamera steht in einem eigenen Fenster: Meldungen der App lägen dahinter, sie zeigt sie selbst. */
+  imFenster?: boolean;
   zielVideo?: boolean;
+  /** Das Ziel nimmt nur Fotos an (Chat, Ortsseite): kein Videomodus, keine Videos aus der Galerie. */
+  nurFoto?: boolean;
   /**
    * Die Kamera kam über das Plus an der eigenen Story.
    *
@@ -58,19 +67,16 @@ interface Props {
    * Rückfrage nach etwas, das gerade gesagt wurde.
    */
   zielStory?: boolean;
-  /**
-   * Womit die Kamera aufgeht — Foto oder Video.
-   *
-   * Dafür gibt es das: „Beitrag", „Reels" und „Querformat" im Erstellen-Menü
-   * liefen bis zum 18.09.2026 gar nicht über diesen Bildschirm, sondern über
-   * `ImagePicker.launchCameraAsync` — die Kamera-App des Systems. Die hat im
-   * Simulator kein Gegenstück und keinen Weg in die Galerie: wer dort einen
-   * Beitrag anlegen wollte, kam nicht weiter. Diese Kamera hat beides.
-   *
-   * Ein Reel ist ein Video, ein Beitrag ein Bild. Der Umschalter unten bleibt
-   * trotzdem bedienbar — das hier ist der Anfang, keine Sperre.
-   */
+  /** Womit die Kamera aufgeht. „Reels“ und „Querformat“ im Erstellen-Menü beginnen mit Video. */
   startModus?: Mode;
+  /**
+   * Die Aufnahme liegt beim Aufrufer, wenn die Kamera unterwegs abgebaut wird
+   * (Story-Bearbeitung, Beitragsformular). Zurück führt dann wieder zu ihr.
+   */
+  medium?: KameraMedium | null;
+  onMedium?: (m: KameraMedium | null) => void;
+  /** Zurück-Taste: führt erst von der Zielfrage zur Aufnahme und von dort zur Kamera. */
+  zurueckRef?: RefObject<(() => boolean) | null>;
   onNotice: (message: string) => void;
 }
 
@@ -79,7 +85,8 @@ interface Props {
  * geschehen soll. Vorher landete jedes Foto stillschweigend in der Story —
  * wer es jemandem schicken wollte, musste den Umweg über den Chat nehmen.
  *
- * Gefragt wird nur noch, wenn das Ziel wirklich offen ist. Kam die Kamera aus
+ * Seit Kasten 9 (24.12.2026) erst nach „Weiter“ und bildschirmfüllend.
+ * Gefragt wird nur, wenn das Ziel wirklich offen ist. Kam die Kamera aus
  * einem Chat (`direktZu`) oder vom Plus an der eigenen Story (`zielStory`),
  * steht es schon fest.
  *
@@ -106,68 +113,77 @@ const ZIELE = [
 
 export const CameraScreen = ({
   embedded = false,
+  oben,
   onClose,
   onCaptured,
   onAnChat,
   direktZu,
   zielVideo = false,
+  nurFoto = false,
   zielStory = false,
   startModus,
-  onNotice,
+  imFenster = false,
+  medium: mediumAussen,
+  onMedium,
+  zurueckRef,
+  onNotice: onNoticeAussen,
 }: Props) => {
+  const [meldung, setMeldung] = useState<string | null>(null);
+  const onNotice = imFenster ? setMeldung : onNoticeAussen;
+  const meldungWeg = useCallback(() => setMeldung(null), []);
   useFarbthema();
   const insets = useSafeAreaInsets();
   const aktionen = useAktionen(onNotice);
   const { neuLaden, users } = useDaten();
-  const [mode, setMode] = useState<Mode>(startModus ?? 'photo');
+  const modi: Mode[] = nurFoto ? ['photo'] : zielVideo ? ['video'] : ['photo', 'video'];
+  const [mode, setMode] = useState<Mode>(zielVideo ? 'video' : nurFoto ? 'photo' : startModus ?? 'photo');
+  const [modiAuf, setModiAuf] = useState(false);
+  const [feldAuf, setFeldAuf] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [aufnahme, setAufnahme] = useState<string | null>(null);
-  const [filter, setFilter] = useState('keiner');
+  const [buehne, setBuehne] = useState({ w: 0, h: 0 });
 
-  /*
-   * Henrik, 07.09.2026: "Filter-UI umbauen: Toggle oben „ohne/mit Filter",
-   * Filterleiste unten nur bei „mit Filter"."
-   *
-   * Die Leiste stand vorher immer da — auch bei „keiner", wo sie nur Platz
-   * nahm und den Sucher kleiner machte. Der Schalter oben sagt jetzt, ob
-   * ueberhaupt gefiltert wird; erst dann kommt die Leiste. Wer den Schalter
-   * ausmacht, ist wieder bei „keiner" — sonst bliebe ein Filter aktiv, den
-   * man nicht mehr sieht.
-   */
-  const [mitFilter, setMitFilter] = useState(false);
-  const filterSchalten = (an: boolean) => {
-    setMitFilter(an);
-    if (!an) setFilter('keiner');
-    else if (filter === 'keiner') setFilter(FILTER[1]?.key ?? 'keiner');
+  const [mediumInnen, setMediumInnen] = useState<KameraMedium | null>(null);
+  const medium = onMedium ? mediumAussen ?? null : mediumInnen;
+  const mediumSetzen = (m: KameraMedium | null) => {
+    if (!m) setZielFrage(false);
+    (onMedium ?? setMediumInnen)(m);
   };
+  const [zielFrage, setZielFrage] = useState(false);
+  const [insightOffen, setInsightOffen] = useState(false);
+  /** Text am Weiter-Knopf, solange gesendet oder umgerechnet wird. */
+  const [wartet, setWartet] = useState<string | null>(null);
+  const brenner = useRef<Brenner>(null);
 
-  /*
-   * Henrik, 07.09.2026: "Foto- und Videoaufnahme in der App funktioniert
-   * nicht (nur Galerie-Upload)" und "Alle Buttons brauchen eine echte,
-   * synchronisierte Aktion".
-   *
-   * Bis heute stand hier ein schwarzes Feld mit einem Kamerasymbol; der
-   * Ausloeser rief `ImagePicker.launchCameraAsync` auf — das ist die
-   * Kamera-App des Systems, nicht die der App. Blitz und Kamerawechsel gaben
-   * nur einen Hinweistext aus, ohne irgendetwas umzustellen.
-   *
-   * Jetzt laeuft die Vorschau in der App (`CameraView` aus expo-camera), der
-   * Ausloeser nimmt hier auf, und Blitz wie Kamerawechsel stellen die
-   * Vorschau wirklich um.
-   *
-   * Im Simulator gibt es keine Kamera. Dort bleibt die Flaeche schwarz und
-   * der Weg ueber die Galerie ist der einzige — das ist eine Eigenschaft des
-   * Simulators, kein Fehler der App.
-   */
+  // Einstellungen (9.6). Alle wirken auf die Aufnahme, was hier nicht wirken kann, wird nicht angeboten.
+  const [filter, setFilter] = useState('keiner');
+  const [blitz, setBlitz] = useState<Blitz>('off');
+  const [verhaeltnis, setVerhaeltnis] = useState<Verhaeltnis>('voll');
+  const [timer, setTimer] = useState<number>(0);
+  const [videoStufe, setVideoStufe] = useState<Stufe>(videoQualitaet());
+  const kanteHoechstens = aktuelleVorgabe().bildKante;
+  const [fotoKante, setFotoKante] = useState<number | null>(kanteHoechstens);
+
   const kamera = useRef<CameraView>(null);
   // Browser: eigene Videoaufnahme, expo-camera kann dort nicht aufnehmen (Paket B Teil 2).
   const webAufnahme = useRef<WebAufnahme | null>(null);
-  useEffect(() => () => webAufnahme.current?.stop(), []);
+  const weg = useRef(false);
+  useEffect(() => {
+    weg.current = false;
+    return () => { weg.current = true; zaehlung.current++; webAufnahme.current?.stop(); };
+  }, []);
   const [erlaubnis, erlaubnisFragen] = useCameraPermissions();
   const [mikro, mikroFragen] = useMicrophonePermissions();
   const [kameraBereit, setKameraBereit] = useState(false);
   const bereitRef = useRef(false);
   bereitRef.current = kameraBereit;
+  const [richtung, setRichtung] = useState<'back' | 'front'>('back');
+  const vorne = richtung === 'front';
+  const [laeuft, setLaeuft] = useState(false);
+  const [sekunden, setSekunden] = useState(0);
+  const [zaehler, setZaehler] = useState<number | null>(null);
+  const zaehlung = useRef(0);
+  const [grad, setGrad] = useState(0);
+  const gesperrt = busy || laeuft || zaehler !== null;
 
   /*
    * Kasten 11.7: beim Öffnen gleich fragen. Vorher kam die Frage erst mit dem
@@ -180,6 +196,20 @@ export const CameraScreen = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [erlaubnis?.status]);
 
+  /*
+   * Das Mikrofon beim Wechsel auf Video fragen, nicht erst beim Auslösen: Das
+   * iPhone hängt den Ton beim Umstellen an, Android bricht die Aufnahme ohne
+   * Erlaubnis ab. Wer ablehnt, nimmt stumm auf (`mute` unten).
+   */
+  useEffect(() => {
+    if (Platform.OS !== 'web' && mode === 'video' && erlaubnis?.granted && mikro && !mikro.granted && mikro.canAskAgain) void mikroFragen();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode, erlaubnis?.granted, mikro?.status]);
+
+  // Während eine Aufnahme angesehen wird, ist die Kamera aus; danach beginnt sie neu.
+  const kameraAn = !!erlaubnis?.granted && !medium;
+  useEffect(() => { if (!kameraAn) setKameraBereit(false); }, [kameraAn]);
+
   /** Bis zu 3 s auf die Vorschau warten, statt sofort aufzugeben. */
   const aufBereitWarten = async () => {
     for (let i = 0; i < 30 && !bereitRef.current; i++) {
@@ -187,212 +217,331 @@ export const CameraScreen = ({
     }
     return bereitRef.current;
   };
-  const [richtung, setRichtung] = useState<'back' | 'front'>('back');
-  const [blitz, setBlitz] = useState<'off' | 'on' | 'auto'>('off');
-  const [laeuft, setLaeuft] = useState(false);
-  /*
-   * Die Aufnahme wandert vom Ziel-Blatt ins Insight-Blatt. Zwei Zustaende
-   * statt einem, weil zwischendurch das erste Blatt zugeht — wuerde
-   * `aufnahme` dabei geleert, staende das zweite ohne Bild da.
-   */
-  const [insightBild, setInsightBild] = useState<string | null>(null);
 
-  /*
-   * Kasten 15: Foto oder Video? Bis dahin las die Story das am Umschalter
-   * FOTO/VIDEO ab. Aus der Galerie kommt für die Story aber beides — dann
-   * entscheidet die gewählte Datei, nicht der Umschalter.
-   */
-  const aufnahmeArt = useRef<AufnahmeArt | null>(null);
+  /* ------------------------------------------------ Was die Kamera kann */
+  const [webKamera, setWebKamera] = useState<WebKamera | null>(null);
+  const [ultraweit, setUltraweit] = useState(false);
+  const zoomArt = useMemo<ZoomArt | null>(() => {
+    if (Platform.OS === 'web') return webKamera?.zoom ? { art: 'web', ...webKamera.zoom } : null;
+    return Platform.OS === 'ios' ? { art: 'ios', weit: ultraweit && !vorne } : { art: 'android' };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [webKamera?.zoom?.min, webKamera?.zoom?.max, ultraweit, vorne]);
+  const [stellung, setStellung] = useState(0);
+  const zoomSchluessel = zoomArt ? JSON.stringify(zoomArt) : '';
+  useEffect(() => { if (zoomArt) setStellung(zoomStart(zoomArt)); }, [zoomSchluessel]); // eslint-disable-line react-hooks/exhaustive-deps
+  const zoom = zoomArt ? zoomWert(zoomArt, stellung) : null;
 
-  /** Was mit einer fertigen Aufnahme geschieht — einerlei woher sie kommt. */
-  const uebernehmen = (uri: string, art?: AufnahmeArt) => {
-    aufnahmeArt.current = art ?? { typ: mode === 'video' ? 'video' : 'image' };
-    if (direktZu) {
-      if (zielVideo) {
-        const fehler = aufnahmeArt.current.typ !== 'video' ? 'Bitte ein Video aufnehmen oder wählen.' : Reel.pruefen(aufnahmeArt.current.sekunden);
-        if (fehler) return onNotice(fehler);
+  // Der Browser nennt Zoom, Licht und Größe erst, wenn der Strom läuft.
+  const webStufe = Number.parseInt(videoStufe, 10);
+  useEffect(() => {
+    if (Platform.OS !== 'web' || !kameraAn) return;
+    let aus = false;
+    setWebKamera(null);
+    (async () => {
+      for (let i = 0; i < 40 && !aus; i++) {
+        await new Promise((r) => setTimeout(r, 150));
+        const k = webKameraLesen();
+        if (!k || (i < 4 && !k.zoom)) continue;
+        if (!aus) setWebKamera(k);
+        return;
       }
-      return direktZu(uri, aufnahmeArt.current.sekunden ?? undefined);
+    })();
+    return () => { aus = true; };
+  }, [kameraAn, richtung, kameraBereit]);
+  const webLicht = blitz === 'on' && !!webKamera?.licht;
+  const webStellen = (licht = false) => webKameraStellen({
+    ...(zoom && zoomArt?.art === 'web' ? { zoom: zoom.wert } : {}),
+    ...(webKamera?.licht ? { licht } : {}),
+    ...(mode === 'video' && webKamera && webKamera.kurz >= 480 ? { kurz: Math.min(webStufe, webKamera.kurz) } : {}),
+  });
+  useEffect(() => {
+    if (Platform.OS !== 'web' || !webKamera || !kameraAn) return;
+    void webStellen(laeuft && webLicht).then(() => {
+      const k = webKameraLesen();
+      if (k && !weg.current) setWebKamera((v) => (v && (v.breite !== k.breite || v.hoehe !== k.hoehe) ? { ...v, breite: k.breite, hoehe: k.hoehe } : v));
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [zoom?.wert, mode, webStufe, !!webKamera, kameraAn]);
+
+  const blitze = blitzWahl(Platform.OS, mode === 'video', vorne, !!webKamera?.licht);
+  const blitzJetzt: Blitz = blitze.includes(blitz) ? blitz : 'off';
+
+  /* ------------------------------------------------- Wo das Bild liegt */
+  const platzOben = oben ?? insets.top;
+  /*
+   * Ein Video lässt sich hier nicht zuschneiden. Damit das gespeicherte Video
+   * der Vorschau entspricht, hat sie das Seitenverhältnis der Aufnahme: 16:9,
+   * auf dem iPhone in 480p 4:3 (AVCaptureSession.Preset.vga640x480).
+   */
+  const quer = buehne.w > buehne.h;
+  const videoFest = mode !== 'video' ? undefined
+    : Platform.OS === 'web' ? (webKamera?.hoehe ? webKamera.breite / webKamera.hoehe : undefined)
+    : ((r) => (quer ? 1 / r : r))(Platform.OS === 'ios' && videoStufe === '480p' ? 3 / 4 : 9 / 16);
+  const bild = rahmen(buehne.w, buehne.h, mode === 'video' ? 'voll' : verhaeltnis, platzOben, videoFest);
+
+  /* ------------------------------------------------------------- Zoom */
+  const griff = useRef({ abstand: 0, start: 0 });
+  const zoomStand = useRef({ zoomArt, stellung, frei: false });
+  zoomStand.current = { zoomArt, stellung, frei: !busy && !medium };
+  const stellen = (p: number) => {
+    const art = zoomStand.current.zoomArt;
+    if (!art) return;
+    // Das Objektiv wechselt während einer Aufnahme nicht: der Schnitt bräche sie ab.
+    const neu = laeuft && art.art === 'ios' && art.weit && zoomWert(art, p).weit !== zoomWert(art, zoomStand.current.stellung).weit
+      ? zoomStand.current.stellung : Math.min(1, Math.max(0, p));
+    setStellung(neu);
+  };
+  const stellenRef = useRef(stellen);
+  stellenRef.current = stellen;
+  const rasten = () => { const { zoomArt: z, stellung: p } = zoomStand.current; if (z) stellenRef.current(zoomRasten(z, p)); };
+  const rastenRef = useRef(rasten);
+  rastenRef.current = rasten;
+  const abstand = (e: GestureResponderEvent) => {
+    const [a, b] = e.nativeEvent.touches;
+    return a && b ? Math.hypot(a.pageX - b.pageX, a.pageY - b.pageY) : 0;
+  };
+  const zweiFinger = useRef(PanResponder.create({
+    onStartShouldSetPanResponder: (e) => e.nativeEvent.touches.length === 2 && zoomStand.current.frei,
+    onMoveShouldSetPanResponder: (e) => e.nativeEvent.touches.length === 2 && zoomStand.current.frei,
+    onPanResponderGrant: (e) => { griff.current = { abstand: abstand(e), start: zoomStand.current.stellung }; },
+    onPanResponderMove: (e) => {
+      const d = abstand(e);
+      const z = zoomStand.current.zoomArt;
+      if (!d || !z) return;
+      if (!griff.current.abstand) griff.current = { abstand: d, start: zoomStand.current.stellung };
+      stellenRef.current(zoomGriff(z, griff.current.start, d / griff.current.abstand));
+    },
+    onPanResponderRelease: () => rastenRef.current(),
+    onPanResponderTerminate: () => rastenRef.current(),
+  })).current;
+
+  /* --------------------------------------------- Aufnahme übernehmen */
+  /** Was mit einer fertigen Aufnahme geschieht — einerlei woher sie kommt: erst ansehen. */
+  const uebernehmen = (m: Omit<KameraMedium, 'filter'>): boolean => {
+    if (zielVideo) {
+      const fehler = m.typ !== 'video' ? 'Bitte ein Video aufnehmen oder wählen.' : Reel.pruefen(m.sekunden);
+      if (fehler) { onNotice(fehler); return false; }
     }
-    // Das Plus an der eigenen Story: die Aufnahme geht dorthin, ohne Frage.
-    if (zielStory) {
-      setAufnahme(null);
-      return void alsStory(uri);
-    }
-    setAufnahme(uri);
+    // Kasten 15: ein Galerie-Video über 60 s oder 50 MB wird keine Story.
+    const grund = zielStory && m.typ === 'video' ? StoryRegeln.videoPruefen({ sekunden: m.sekunden, bytes: m.bytes }) : null;
+    if (grund) { onNotice(grund); return false; }
+    setFeldAuf(false);
+    setModiAuf(false);
+    // Ein Video fürs Beitragsformular kann keinen Filter tragen.
+    mediumSetzen({ ...m, filter: m.typ === 'video' && direktZu ? 'keiner' : filter });
+    return true;
   };
 
-  /** Ein Bild oder Video aus der Galerie holen. */
-  const ausGalerie = async () => {
+  /** Ein Bild oder Video aus der Galerie holen. `kuerzen`: zweiter Anlauf für ein zu langes Story-Video. */
+  const ausGalerie = async (kuerzen = false) => {
     setBusy(true);
+    let nochmal = false;
     try {
-      // Ohne Bearbeitung liefert iOS die ursprüngliche MP4 statt eines
-      // neu verpackten QuickTime-Videos. Die Website lädt ebenfalls das Original.
-      const originalVideo = !zielStory && mode === 'video';
-      if (originalVideo) {
+      // Ohne Bearbeitung liefert iOS die ursprüngliche MP4 statt eines neu verpackten
+      // QuickTime-Videos; dafür braucht es die Erlaubnis für die Mediathek.
+      const videos = kuerzen || zielStory || mode === 'video';
+      if (videos && !kuerzen) {
         const zugriff = await ImagePicker.requestMediaLibraryPermissionsAsync();
         if (!zugriff.granted) { onNotice('Zugriff auf die Galerie nicht möglich'); return; }
       }
       const ergebnis = await ImagePicker.launchImageLibraryAsync({
-        /*
-         * Kasten 15: für die Story Foto ODER Video, wie bei Instagram. Die
-         * Höchstlänge lässt iOS beim Zuschneiden gleich einhalten
-         * (allowsEditing + videoMaxDuration); geprüft wird trotzdem unten.
-         */
-        mediaTypes: zielStory ? ['images', 'videos'] : mode === 'photo' ? ['images'] : ['videos'],
-        allowsEditing: !originalVideo,
-        ...(originalVideo ? { videoExportPreset: ImagePicker.VideoExportPreset.Passthrough } : {}),
-        quality: 0.8,
-        ...((zielStory || zielVideo) ? { videoMaxDuration: zielVideo ? Reel.MAX_SEKUNDEN : StoryRegeln.VIDEO_SEKUNDEN_HOECHSTENS } : {}),
+        // Kasten 15: für die Story Foto ODER Video, wie bei Instagram.
+        mediaTypes: kuerzen ? ['videos'] : zielStory ? ['images', 'videos'] : mode === 'photo' ? ['images'] : ['videos'],
+        // Kasten 9.7: Die Bearbeitung von iOS schnitt jedes Foto quadratisch zu. Nur zum Kürzen eines Videos bleibt sie.
+        allowsEditing: kuerzen,
+        ...(videos && !kuerzen ? { videoExportPreset: ImagePicker.VideoExportPreset.Passthrough } : {}),
+        quality: 1,
+        ...(kuerzen ? { videoMaxDuration: StoryRegeln.VIDEO_SEKUNDEN_HOECHSTENS } : {}),
       });
       if (ergebnis.canceled || !ergebnis.assets.length) return;
       const wahl = ergebnis.assets[0];
       const istVideoWahl = wahl.type === 'video' || (!wahl.type && mode === 'video');
-      uebernehmen(wahl.uri, {
-        typ: istVideoWahl ? 'video' : 'image',
-        // duration kommt in Millisekunden.
-        sekunden: istVideoWahl && wahl.duration ? wahl.duration / 1000 : null,
-        bytes: wahl.fileSize ?? null,
-      });
+      if (!istVideoWahl) {
+        const foto = await fotoAufbereiten(wahl.uri, { kante: fotoKante });
+        uebernehmen({ ...foto, typ: 'image' });
+        return;
+      }
+      // duration kommt in Millisekunden.
+      const dauer = wahl.duration ? wahl.duration / 1000 : null;
+      const passt = uebernehmen({ uri: wahl.uri, typ: 'video', sekunden: dauer, bytes: wahl.fileSize ?? null, breite: wahl.width || undefined, hoehe: wahl.height || undefined });
+      nochmal = !passt && Platform.OS === 'ios' && !kuerzen && zielStory && (dauer ?? 0) > StoryRegeln.VIDEO_SEKUNDEN_HOECHSTENS;
     } catch {
-      onNotice('Zugriff auf die Galerie nicht möglich');
+      onNotice('Dieses Medium ließ sich nicht öffnen');
     } finally {
-      setBusy(false);
+      if (!weg.current) setBusy(false);
     }
+    if (nochmal && !weg.current) { onNotice('Zu lang für eine Story. Wähle es noch einmal und kürze es.'); await ausGalerie(true); }
   };
 
   /**
    * Der Ausloeser. Foto: ein Druck, ein Bild. Video: der erste Druck startet,
    * der zweite beendet — `recordAsync` gibt die Datei erst zurueck, wenn
-   * `stopRecording` gerufen wurde.
+   * `stopRecording` gerufen wurde. Mit Timer läuft vorher ein Zähler, ein
+   * zweiter Druck bricht ihn ab.
    */
   const ausloesen = async () => {
+    if (laeuft) {
+      if (Platform.OS === 'web') webAufnahme.current?.stop();
+      else kamera.current?.stopRecording();
+      return;
+    }
+    if (zaehler !== null) { zaehlung.current++; setZaehler(null); return; }
     // Kasten 11.7: abgelehnt heißt Hinweis mit Knopf in die Einstellungen.
     if (!(await erlaubnisSichern('kamera', erlaubnis, erlaubnisFragen, 'für die Aufnahme'))) {
       return onNotice('Ohne Kamerazugriff geht die Aufnahme nicht');
     }
-    if (mode === 'video' && !mikro?.granted && mikro?.canAskAgain !== false) {
-      // Ohne Mikrofon nimmt das Video stumm auf — gefragt wird trotzdem
-      // einmal, danach nicht wieder.
-      await mikroFragen();
+    setFeldAuf(false);
+    setModiAuf(false);
+    if (timer) {
+      const nr = ++zaehlung.current;
+      for (let i = timer; i > 0; i--) {
+        setZaehler(i);
+        await new Promise((r) => setTimeout(r, 1000));
+        if (zaehlung.current !== nr) return;
+      }
+      setZaehler(null);
     }
     if (!kamera.current || !(await aufBereitWarten()) || !kamera.current) {
       return onNotice('Die Kamera startet nicht. Schließe andere Apps, die sie nutzen, und versuche es noch einmal.');
     }
+    if (mode === 'video') await videoAufnehmen(kamera.current);
+    else await fotoAufnehmen(kamera.current);
+  };
 
-    if (mode === 'video' && Platform.OS === 'web') {
-      if (laeuft) {
-        webAufnahme.current?.stop();
-        return;
-      }
-      setLaeuft(true);
-      try {
-        const grenze = zielVideo ? Reel.MAX_SEKUNDEN : StoryRegeln.VIDEO_SEKUNDEN_HOECHSTENS;
+  const videoAufnehmen = async (sicht: CameraView) => {
+    const grenze = zielVideo ? Reel.MAX_SEKUNDEN : StoryRegeln.VIDEO_SEKUNDEN_HOECHSTENS;
+    setLaeuft(true);
+    setSekunden(0);
+    const beginn = Date.now();
+    const uhr = setInterval(() => setSekunden(Math.floor((Date.now() - beginn) / 1000)), 500);
+    try {
+      if (Platform.OS === 'web') {
+        if (webLicht) await webStellen(true);
         webAufnahme.current = await webVideoStarten(grenze, StoryRegeln.VIDEO_BYTES_HOECHSTENS);
         const video = await webAufnahme.current.ergebnis;
-        uebernehmen(video.uri, { typ: 'video', sekunden: Math.min(grenze, video.sekunden), bytes: video.bytes });
-      } catch {
-        onNotice('Die Aufnahme ist fehlgeschlagen');
-      } finally {
-        webAufnahme.current = null;
-        setLaeuft(false);
-      }
-      return;
-    }
-
-    if (mode === 'video') {
-      if (laeuft) {
-        kamera.current.stopRecording();
+        if (weg.current) return;
+        const k = webKameraLesen();
+        uebernehmen({ uri: video.uri, typ: 'video', sekunden: Math.min(grenze, video.sekunden), bytes: video.bytes, breite: k?.breite, hoehe: k?.hoehe });
         return;
       }
-      setLaeuft(true);
+      /*
+       * Kasten 15: Länge und Größe aus gemeinsam/story.js — die Website
+       * hält beim Aufnehmen dieselben Grenzen ein. maxFileSize ist die
+       * Grenze des Speichers; ohne sie scheiterte eine lange Aufnahme in
+       * hoher Auflösung erst beim Hochladen.
+       */
+      const grenzen = {
+        maxDuration: zielVideo ? Reel.MAX_SEKUNDEN : StoryRegeln.VIDEO_SEKUNDEN_HOECHSTENS,
+        maxFileSize: StoryRegeln.VIDEO_BYTES_HOECHSTENS,
+      };
+      const ios = Platform.OS === 'ios' ? iosAufnahme(videoStufe) : null;
+      let video;
       try {
-        /*
-         * Kasten 15: Länge und Größe aus gemeinsam/story.js — die Website
-         * hält beim Aufnehmen dieselben Grenzen ein. maxFileSize ist die
-         * Grenze des Speichers; ohne sie scheiterte eine lange Aufnahme in
-         * hoher Auflösung erst beim Hochladen.
-         */
-        const beginn = Date.now();
-        const grenzen = {
-          maxDuration: zielVideo ? Reel.MAX_SEKUNDEN : StoryRegeln.VIDEO_SEKUNDEN_HOECHSTENS,
-          maxFileSize: StoryRegeln.VIDEO_BYTES_HOECHSTENS,
-        };
-        const sicht = kamera.current;
-        const ios = Platform.OS === 'ios' ? iosAufnahme() : null;
-        let video;
-        try {
-          video = await sicht.recordAsync(ios ? { ...grenzen, codec: ios.codec } : grenzen);
-        } catch (e) {
-          // Kennt das Gerät H.264 hier nicht, scheitert schon der Start: dann ohne Vorgabe.
-          if (!ios || Date.now() - beginn > 1000) throw e;
-          video = await sicht.recordAsync(grenzen);
-        }
-        if (video?.uri) uebernehmen(video.uri, { typ: 'video', sekunden: Math.min(zielVideo ? Reel.MAX_SEKUNDEN : StoryRegeln.VIDEO_SEKUNDEN_HOECHSTENS, (Date.now()-beginn)/1000) });
-      } catch {
-        onNotice('Die Aufnahme ist fehlgeschlagen');
-      } finally {
-        setLaeuft(false);
+        video = await sicht.recordAsync(ios ? { ...grenzen, codec: ios.codec } : grenzen);
+      } catch (e) {
+        // Kennt das Gerät H.264 hier nicht, scheitert schon der Start: dann ohne Vorgabe.
+        if (!ios || Date.now() - beginn > 1000) throw e;
+        video = await sicht.recordAsync(grenzen);
       }
-      return;
-    }
-
-    setBusy(true);
-    try {
-      const foto: CameraCapturedPicture | undefined = await kamera.current.takePictureAsync({
-        quality: 0.8,
-        // Nur Web (expo-camera): sonst PNG – der Medienspeicher nimmt Fotos als JPEG.
-        imageType: 'jpg',
-      });
-      if (foto?.uri) uebernehmen(foto.uri, { typ: 'image' });
+      if (video?.uri && !weg.current) uebernehmen({ uri: video.uri, typ: 'video', sekunden: Math.min(grenze, (Date.now() - beginn) / 1000) });
     } catch {
-      onNotice('Das Foto ist fehlgeschlagen');
+      if (!weg.current) onNotice('Die Aufnahme ist fehlgeschlagen');
     } finally {
-      setBusy(false);
+      clearInterval(uhr);
+      webAufnahme.current = null;
+      if (Platform.OS === 'web' && webLicht) void webStellen(false);
+      if (!weg.current) setLaeuft(false);
     }
   };
 
-  /* Der Blitz geht reihum: aus, an, automatisch. Drei Zustaende, ein Knopf —
-     so wie in jeder Kamera-App. */
-  const BLITZ_NAME = { off: 'Blitz aus', on: 'Blitz an', auto: 'Blitz automatisch' } as const;
-  const BLITZ_ICON = { off: 'flash-off-outline', on: 'flash', auto: 'flash-outline' } as const;
-  const blitzWeiter = () => {
-    const naechster = blitz === 'off' ? 'on' : blitz === 'on' ? 'auto' : 'off';
-    setBlitz(naechster);
-    onNotice(BLITZ_NAME[naechster]);
+  const fotoAufnehmen = async (sicht: CameraView) => {
+    setBusy(true);
+    try {
+      if (Platform.OS === 'web' && webLicht) { await webStellen(true); await new Promise((r) => setTimeout(r, 400)); }
+      const foto: CameraCapturedPicture | undefined = await sicht.takePictureAsync({
+        quality: 0.9,
+        // Nur Web (expo-camera): sonst PNG – der Medienspeicher nimmt Fotos als JPEG.
+        imageType: 'jpg',
+        // Die Vorschau der Frontkamera ist gespiegelt; das Bild soll ihr entsprechen (Gerät: `mirror` unten).
+        isImageMirror: Platform.OS === 'web' && webVorne(),
+      });
+      if (!foto?.uri || weg.current) return;
+      const fertig = await fotoAufbereiten(foto.uri, { vorschau: bild.w / bild.h, kante: fotoKante });
+      if (!weg.current) uebernehmen({ ...fertig, typ: 'image' });
+    } catch (e: any) {
+      console.warn('[kamera] Foto:', e?.message ?? e);
+      if (!weg.current) onNotice('Das Foto ist fehlgeschlagen');
+    } finally {
+      if (Platform.OS === 'web' && webLicht) void webStellen(false);
+      if (!weg.current) setBusy(false);
+    }
   };
 
   const kameraWechseln = () => {
-    const neu = richtung === 'back' ? 'front' : 'back';
+    const neu = vorne ? 'back' : 'front';
     setRichtung(neu);
     onNotice(neu === 'front' ? 'Frontkamera' : 'Rückkamera');
   };
 
+  /* ----------------------------------------------- Weiter und Zurück */
+  /** Fotos für Chat und Beitrag tragen den Filter im Bild, dort gibt es kein Feld dafür. */
+  const mitFilter = async (m: KameraMedium) =>
+    m.typ === 'image' && m.filter !== 'keiner' ? brenner.current!.brennen(m.uri, m.filter) : m.uri;
+
   /*
    * Die Aufnahme geht in die Story-Bearbeitung (Kasten 11.6); hochgeladen
-   * wird beim Posten (useAktionen.storyAnlegen). Bis zum 29.09.2026 lud die
-   * Kamera hier zusätzlich selbst hoch — jede Story lag doppelt im Speicher,
-   * und die zweite Datei gehörte zu keiner Zeile.
+   * wird beim Posten (useAktionen.storyAnlegen). Der Filter geht als Vorgabe
+   * mit, die Story speichert ihn als Daten.
    */
-  const alsStory = (uri: string) => {
-    const art = aufnahmeArt.current ?? { typ: mode === 'video' ? 'video' : 'image' };
-    if (art.typ === 'video') {
-      // Kasten 15: ein Galerie-Video über 60 s oder 50 MB wird keine Story.
-      const grund = StoryRegeln.videoPruefen({ sekunden: art.sekunden, bytes: art.bytes });
-      if (grund) return onNotice(grund);
+  const alsStory = (m: KameraMedium) => {
+    const grund = m.typ === 'video' ? StoryRegeln.videoPruefen({ sekunden: m.sekunden, bytes: m.bytes }) : null;
+    if (grund) return onNotice(grund);
+    onCaptured?.(m.uri, m.typ, m.filter);
+  };
+
+  const weiter = async () => {
+    if (!medium || wartet) return;
+    if (zielStory) return alsStory(medium);
+    if (!direktZu) return setZielFrage(true);
+    setWartet('Einen Moment …');
+    try {
+      const geklappt = await direktZu(await mitFilter(medium), medium.sekunden ?? undefined, onNotice);
+      if (geklappt !== false) mediumSetzen(null);
+    } catch (e: any) {
+      console.warn('[kamera] Weiter:', e?.message ?? e);
+      onNotice('Das hat nicht geklappt. Deine Aufnahme ist noch da.');
+    } finally {
+      if (!weg.current) setWartet(null);
     }
-    onCaptured?.(uri, art.typ);
   };
 
-  const zielGewaehlt = (key: string) => {
-    const uri = aufnahme;
-    setAufnahme(null);
-    if (!uri) return;
-
-    if (key === 'insight') return setInsightBild(uri);
-    if (key === 'story') return void alsStory(uri);
-    onAnChat?.(uri);
+  const zielGewaehlt = async (key: string) => {
+    if (!medium) return;
+    if (key === 'insight') return setInsightOffen(true);
+    if (key === 'story') return alsStory(medium);
+    setWartet('Einen Moment …');
+    try {
+      onAnChat?.(await mitFilter(medium));
+    } catch (e: any) {
+      console.warn('[kamera] Filter:', e?.message ?? e);
+      onNotice('Der Filter ließ sich nicht anwenden. Deine Aufnahme ist noch da.');
+    } finally {
+      if (!weg.current) setWartet(null);
+    }
   };
+
+  // Ein Chat nimmt Fotos an, Videos überträgt er noch nicht.
+  const ziele = ZIELE.filter((z) => z.key !== 'chat' || medium?.typ === 'image');
+
+  const zurueck = () => {
+    if (wartet) return true;
+    if (medium && zielFrage) { setZielFrage(false); return true; }
+    if (medium) { mediumSetzen(null); return true; }
+    if (feldAuf || modiAuf) { setFeldAuf(false); setModiAuf(false); return true; }
+    return false;
+  };
+  if (zurueckRef) zurueckRef.current = zurueck;
+  useEffect(() => () => { if (zurueckRef) zurueckRef.current = null; }, [zurueckRef]);
 
   /**
    * Den Insight wegschicken und melden, was mit den Ketten passiert ist.
@@ -403,20 +552,22 @@ export const CameraScreen = ({
    * nichts geschickt hat, sagt die Meldung das ebenfalls.
    */
   const insightSenden = async (wahl: InsightWahl) => {
-    const uri = insightBild;
-    setInsightBild(null);
-    if (!uri) return;
+    if (!medium) return;
+    setInsightOffen(false);
+    setWartet('Wird gesendet …');
 
     const ergebnis = await aktionen.insightSenden(wahl.empfaenger, {
-      mediaUrl: uri,
-      mediaTyp: mode === 'photo' ? 'image' : 'video',
-      filter,
+      mediaUrl: medium.uri,
+      mediaTyp: medium.typ,
+      filter: medium.filter,
       dauer: wahl.dauer,
       einmal: wahl.einmal,
       loeschtNachStunden: wahl.loeschtNachStunden || undefined,
       gespeichert: wahl.gespeichert,
-    });
+    }).finally(() => setWartet(null));
+    // Nicht angekommen: Aufnahme und Frage bleiben stehen, der Grund steht als Meldung da.
     if (!ergebnis) return;
+    mediumSetzen(null);
 
     const gezaehlt = Object.entries(ergebnis.streaks).filter(([, tage]) => tage > 0);
     if (gezaehlt.length === 1) {
@@ -431,313 +582,283 @@ export const CameraScreen = ({
     await neuLaden();
   };
 
+  /* ---------------------------------------------------- Einstellungen */
+  const filterZeile = (keys: string[]) => ['keiner', ...keys].map((k) => ({ key: k, text: filterZu(k).label }));
+  const STILE = ['sw', 'sepia', 'kino', 'nacht'];
+  const FARBEN = FILTER.map((f) => f.key).filter((k) => k !== 'keiner' && !STILE.includes(k));
+  // „Ohne“ in einer Zeile nimmt nur weg, was in dieser Zeile gewählt ist.
+  const filterSetzen = (keys: string[]) => (k: string) => { if (k !== 'keiner' || keys.includes(filter)) setFilter(k); };
+  const BLITZ_TEXT = mode === 'video' ? { off: 'Aus', on: 'An', auto: '' } : { off: 'Aus', on: 'An', auto: 'Automatisch' };
+  const V_TEXT = { voll: 'Voll', '4:3': '4:3', '16:9': '16:9', '1:1': '1:1' };
+  const videoStufen = (['480p', '720p', '1080p', '2160p'] as Stufe[]).filter((s) =>
+    Platform.OS === 'web'
+      ? s !== '2160p' && !!webKamera && Number.parseInt(s, 10) <= webKamera.kurz
+      // 4K füllt die 50 MB je Datei in Sekunden; angeboten nur, wer „Original“ gewählt hat.
+      : s !== '2160p' || videoQualitaet() === '2160p');
+  const fotoKanten = [1280, 2048, 3072].filter((k) => !kanteHoechstens || k < kanteHoechstens);
+  // Ein Video trägt den Filter nur als Story oder Insight, dort steht er als Daten daneben.
+  const filterGeht = mode === 'photo' || !direktZu;
+  const zeilen: Einstellung[] = [
+    ...(blitze.length ? [{ key: 'blitz', titel: mode === 'video' ? 'Licht' : 'Blitz', icon: 'flash-outline' as const, wert: blitzJetzt,
+      wahl: blitze.map((b) => ({ key: b, text: BLITZ_TEXT[b] })), setzen: (k: string) => setBlitz(k as Blitz) }] : []),
+    ...(mode === 'photo' ? [{ key: 'verhaeltnis', titel: 'Verhältnis', icon: 'crop-outline' as const, wert: verhaeltnis,
+      wahl: VERHAELTNISSE.map((v) => ({ key: v, text: V_TEXT[v] })), setzen: (k: string) => setVerhaeltnis(k as Verhaeltnis) }] : []),
+    { key: 'timer', titel: 'Timer', icon: 'timer-outline', wert: String(timer),
+      wahl: TIMER.map((t) => ({ key: String(t), text: t ? `${t} s` : 'Aus' })), setzen: (k) => setTimer(Number(k)) },
+    ...(mode === 'video' && videoStufen.length ? [{ key: 'aufloesung', titel: 'Auflösung', icon: 'resize-outline' as const, wert: videoStufen.includes(videoStufe) ? videoStufe : videoStufen[videoStufen.length - 1],
+      wahl: videoStufen.map((v) => ({ key: v, text: v === '2160p' ? '4K' : v })), setzen: (k: string) => setVideoStufe(k as Stufe) }] : []),
+    ...(mode === 'photo' ? [{ key: 'aufloesung', titel: 'Auflösung', icon: 'resize-outline' as const, wert: String(fotoKante ?? 0),
+      wahl: [...fotoKanten, kanteHoechstens ?? 0].map((k) => ({ key: String(k), text: k ? `${k} px` : 'Original' })), setzen: (k: string) => setFotoKante(Number(k) || null) }] : []),
+    ...(filterGeht ? [
+      { key: 'filter', titel: 'Filter', icon: 'color-filter-outline' as const, wert: FARBEN.includes(filter) ? filter : 'keiner', wahl: filterZeile(FARBEN), setzen: filterSetzen(FARBEN) },
+      { key: 'stil', titel: 'Stile', icon: 'sparkles-outline' as const, wert: STILE.includes(filter) ? filter : 'keiner', wahl: filterZeile(STILE), setzen: filterSetzen(STILE) },
+    ] : []),
+  ];
+  const filterJetzt = filterGeht ? filter : 'keiner';
+  /** Was von der Vorgabe abweicht, steht auch bei geschlossenem Feld da. */
+  const stand = [
+    blitzJetzt !== 'off' && (mode === 'video' ? 'Licht an' : blitzJetzt === 'on' ? 'Blitz an' : 'Blitz auto'),
+    mode === 'photo' && verhaeltnis !== 'voll' && verhaeltnis,
+    timer > 0 && `${timer} s`,
+    mode === 'video' && videoStufe,
+    filterJetzt !== 'keiner' && filterZu(filterJetzt).label,
+  ].filter(Boolean) as string[];
+
+  const dreh = { transform: [{ rotate: `${grad}deg` }] };
+  const uhrText = `${Math.floor(sekunden / 60)}:${String(sekunden % 60).padStart(2, '0')}`;
+  // Eingebettet endet die Bühne an der unteren Leiste, sonst am Bildschirmrand.
+  const unten = embedded && !medium ? 0 : insets.bottom;
+  const MODUS = { photo: 'Foto', video: 'Video' } as const;
+
   return (
-    <View style={[styles.container, { paddingTop: embedded ? 0 : insets.top, paddingBottom: insets.bottom }]}>
-      <View style={styles.top}>
-        {embedded ? (
-          <View style={styles.spacer} />
-        ) : (
-          <Druck onPress={onClose} hitSlop={10}>
-            <Ionicons name="close" size={26} color={colors.white} />
-          </Druck>
-        )}
-        <Druck onPress={blitzWeiter} hitSlop={10}>
-          <Ionicons
-            name={BLITZ_ICON[blitz]}
-            size={24}
-            color={blitz === 'off' ? colors.white : colors.brand}
+    <View
+      style={styles.container}
+      onLayout={(e) => setBuehne({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}
+    >
+      {/* Das Bild: liegt hinter allem und reicht bis an die Ränder. */}
+      <View style={[styles.bild, { left: bild.x, top: bild.y, width: bild.w, height: bild.h }]} testID="kamera-bild">
+        {kameraAn && bild.w > 0 && (
+          /*
+           * 9.8: Die Vorschau bleibt während der Aufnahme stehen. Bis zum
+           * 24.12.2026 trat hier „Wird verarbeitet …“ an ihre Stelle, sobald der
+           * Auslöser gedrückt war; expo-camera beendet dann die Sitzung
+           * (CameraView.removeFromSuperview → stopSession). Ohne Blitz war das
+           * Foto meist schneller, mit Blitz geht dessen Messung voraus.
+           */
+          <CameraView
+            // Android behält nach `ratio` die eingepasste Darstellung; der Fotomodus braucht eine frische Vorschau.
+            key={Platform.OS === 'android' ? mode : 'kamera'}
+            ref={kamera}
+            style={styles.voll}
+            facing={richtung}
+            mirror={vorne}
+            // `screen`: die Frontkamera leuchtet mit dem Bildschirm.
+            flash={mode === 'video' ? 'off' : blitzJetzt === 'on' && vorne ? 'screen' : blitzJetzt}
+            // Video kennt keinen Blitz, nur Dauerlicht. Im Browser stellt es webKameraStellen.
+            enableTorch={Platform.OS !== 'web' && mode === 'video' && laeuft && blitzJetzt === 'on'}
+            mode={mode === 'photo' ? 'picture' : 'video'}
+            mute={!mikro?.granted}
+            // Android: die Vorschau soll denselben Ausschnitt zeigen wie das 16:9-Video.
+            ratio={Platform.OS === 'android' && mode === 'video' ? '16:9' : undefined}
+            zoom={Platform.OS === 'web' ? undefined : zoom?.wert ?? 0}
+            selectedLens={Platform.OS === 'ios' && zoom?.weit ? ULTRAWEIT : undefined}
+            onAvailableLensesChanged={(e) => setUltraweit(e.lenses.some((l) => l.deviceType === ULTRAWEIT))}
+            // 9.1: quer gehalten wird quer aufgenommen, auch wenn die Oberfläche hochkant bleibt.
+            responsiveOrientationWhenOrientationLocked
+            onResponsiveOrientationChanged={(e) => setGrad((g) => symbolGrad(e.orientation, g))}
+            // E16-10 (Q53): Vorgabe aus „Medienqualität“, hier änderbar.
+            videoQuality={videoStufe}
+            // Wirkt auf iOS nur zusammen mit dem Codec in recordAsync.
+            videoBitrate={Platform.OS === 'ios' ? iosAufnahme(videoStufe)?.bitrate : undefined}
+            onCameraReady={() => setKameraBereit(true)}
           />
-        </Druck>
-      </View>
-
-      <View style={styles.stage}>
-        {busy ? (
-          <>
-            <ActivityIndicator size="large" color={colors.brand} />
-            <Text style={styles.stageText}>Wird verarbeitet …</Text>
-          </>
-        ) : (
-          <>
-            {/* Die vier Fokus-Ecken, die jede Kamera-App zeigt. Ohne sie ist
-                der Sucher eine schwarze Fläche mit einem großen Symbol darin
-                — das liest sich als „hier fehlt etwas". */}
-            <View style={styles.sucher} pointerEvents="none">
-              <View style={[styles.ecke, styles.eckeOL]} />
-              <View style={[styles.ecke, styles.eckeOR]} />
-              <View style={[styles.ecke, styles.eckeUL]} />
-              <View style={[styles.ecke, styles.eckeUR]} />
-            </View>
-            {aufnahme ? (
-              <FilterBild uri={aufnahme} filter={filter} style={styles.vorschau} />
-            ) : erlaubnis?.granted ? (
-              <>
-                {/* Die Vorschau selbst. Sie liegt unter den Fokus-Ecken —
-                    deshalb kommt sie hier zuletzt und ist absolut gesetzt. */}
-                <CameraView
-                  ref={kamera}
-                  style={styles.vorschau}
-                  facing={richtung}
-                  flash={blitz}
-                  mode={mode === 'photo' ? 'picture' : 'video'}
-                  // E16-10 (Q53): Aufnahmestufe aus „Medienqualität“ (480p … höchste).
-                  videoQuality={videoQualitaet()}
-                  // Wirkt auf iOS nur zusammen mit dem Codec in recordAsync.
-                  videoBitrate={Platform.OS === 'ios' ? iosAufnahme()?.bitrate : undefined}
-                  onCameraReady={() => setKameraBereit(true)}
-                />
-                {/* Der Filter liegt schon ueber dem Sucher, nicht erst ueber
-                    der fertigen Aufnahme — sonst waehlt man blind. Es ist
-                    dieselbe Rechnung wie in FilterBild. */}
-                {mitFilter && filterZu(filter).staerke > 0 && (
-                  <View
-                    pointerEvents="none"
-                    style={[
-                      styles.vorschau,
-                      { backgroundColor: filterZu(filter).ton, opacity: filterZu(filter).staerke },
-                    ]}
-                  />
-                )}
-                {laeuft && (
-                  <View style={styles.laeuftSchild} pointerEvents="none">
-                    <View style={styles.laeuftPunkt} />
-                    <Text style={styles.laeuftText}>Aufnahme läuft</Text>
-                  </View>
-                )}
-              </>
-            ) : (
-              /* Ohne Erlaubnis bleibt nur die Frage. Vorher stand hier ein
-                 graues Kamerasymbol, das nichts erklaerte. */
-              <>
-                <Ionicons name="camera-outline" size={34} color="rgba(255,255,255,0.22)" />
-                <Text style={styles.stageText}>
-                  {erlaubnis && !erlaubnis.canAskAgain
-                    ? 'Der Kamerazugriff ist abgelehnt. Einschalten lässt er sich in den Einstellungen des Geräts.'
-                    : 'All Media darf noch nicht auf die Kamera'}
-                </Text>
-                {erlaubnis && !erlaubnis.canAskAgain ? (
-                  <Druck style={styles.erlaubnisKnopf} onPress={() => void Linking.openSettings()}>
-                    <Text style={styles.erlaubnisText}>Einstellungen öffnen</Text>
-                  </Druck>
-                ) : (
-                  <Druck style={styles.erlaubnisKnopf} onPress={() => void erlaubnisFragen()}>
-                    <Text style={styles.erlaubnisText}>Kamera erlauben</Text>
-                  </Druck>
-                )}
-              </>
-            )}
-          </>
         )}
+        {/* Der Filter liegt schon ueber dem Sucher, nicht erst ueber der
+            fertigen Aufnahme — sonst waehlt man blind. */}
+        {kameraAn && <FilterUeberlagerung filter={filterJetzt} />}
       </View>
 
-      {/*
-        * Die Filterleiste. Ohne Vorschau waere sie eine Reihe von Woertern,
-        * die nichts zeigen — deshalb steht ueber ihr die letzte Aufnahme,
-        * sobald es eine gibt, und sonst der Sucher.
-        */}
-      <View style={styles.filterSchalter}>
-        {([false, true] as const).map((an) => (
-          <Druck
-            key={String(an)}
-            style={[styles.schalterHaelfte, mitFilter === an && styles.schalterHaelfteAktiv]}
-            onPress={() => filterSchalten(an)}
-          >
-            <Text style={[styles.schalterText, mitFilter === an && styles.schalterTextAktiv]}>
-              {an ? 'Mit Filter' : 'Ohne Filter'}
-            </Text>
-          </Druck>
-        ))}
-      </View>
-
-      {mitFilter && (
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          style={styles.filterLeiste}
-          contentContainerStyle={styles.filter}
-        >
-          {FILTER.filter((f) => f.key !== 'keiner').map((f) => (
-            <Druck
-              key={f.key}
-              style={[styles.filterPille, filter === f.key && styles.filterPilleAktiv]}
-              onPress={() => setFilter(f.key)}
-            >
-              <Text style={[styles.filterText, filter === f.key && styles.filterTextAktiv]}>
-                {f.label}
-              </Text>
-            </Druck>
-          ))}
-        </ScrollView>
-      )}
-
-      <View style={styles.modes}>
-        {(['photo', 'video'] as Mode[]).map((m) => (
-          <Druck key={m} onPress={() => setMode(m)} disabled={busy}>
-            <Text style={[styles.mode, mode === m && styles.modeActive]}>
-              {m === 'photo' ? 'FOTO' : 'VIDEO'}
-            </Text>
-          </Druck>
-        ))}
-      </View>
-
-      <View style={styles.bottom}>
-        <Druck style={styles.side} onPress={ausGalerie} disabled={busy || laeuft} accessibilityLabel="Aus der Galerie wählen">
-          <Ionicons name="image-outline" size={22} color={colors.white} />
-        </Druck>
-
-        <Druck style={styles.shutter} onPress={ausloesen} disabled={busy}>
-          <View style={[styles.shutterInner, laeuft && styles.shutterStop]} />
-        </Druck>
-
-        <Druck style={styles.side} onPress={kameraWechseln} disabled={busy || laeuft}>
-          <Ionicons name="camera-reverse-outline" size={22} color={colors.white} />
-        </Druck>
-      </View>
-
-      <InsightSheet
-        visible={!!insightBild}
-        uri={insightBild}
-        filter={filter}
-        onClose={() => setInsightBild(null)}
-        onSenden={insightSenden}
+      {/* Fläche für zwei Finger; ein Tippen daneben schließt offene Felder. */}
+      <View
+        style={[styles.voll, Platform.OS === 'web' && ({ touchAction: 'none' } as any)]}
+        testID="kamera-flaeche"
+        {...zweiFinger.panHandlers}
+        onTouchEnd={(e) => { if (!e.nativeEvent.touches.length && (feldAuf || modiAuf)) { setFeldAuf(false); setModiAuf(false); } }}
       />
 
-      <ActionSheet
-        visible={!!aufnahme}
-        title="Was möchtest du damit machen?"
-        items={ZIELE}
-        vorschauUri={aufnahme ?? undefined}
-        onSelect={zielGewaehlt}
-        onClose={() => setAufnahme(null)}
+      {erlaubnis && !erlaubnis.granted && !medium && (
+        <View style={[styles.voll, styles.frage]} pointerEvents="box-none">
+          <Ionicons name="camera-outline" size={34} color="rgba(255,255,255,0.4)" />
+          <Text style={styles.frageText}>
+            {!erlaubnis.canAskAgain
+              ? 'Der Kamerazugriff ist abgelehnt. Einschalten lässt er sich in den Einstellungen des Geräts.'
+              : 'All Media darf noch nicht auf die Kamera'}
+          </Text>
+          <Druck style={styles.erlaubnisKnopf} onPress={() => void (erlaubnis.canAskAgain ? erlaubnisFragen() : Linking.openSettings())}>
+            <Text style={styles.erlaubnisText}>{erlaubnis.canAskAgain ? 'Kamera erlauben' : 'Einstellungen öffnen'}</Text>
+          </Druck>
+        </View>
+      )}
+
+      {/* Oben: Schließen, Stand und der eine Einstellknopf. */}
+      <View style={[styles.oben, { top: platzOben + (embedded ? 0 : spacing.sm) }]} pointerEvents="box-none">
+        {embedded ? <View style={styles.rund0} /> : (
+          <Druck style={styles.rund} onPress={onClose} disabled={gesperrt} hitSlop={8} accessibilityLabel="Kamera schließen" testID="kamera-schliessen">
+            <Ionicons name="close" size={24} color={colors.white} style={dreh} />
+          </Druck>
+        )}
+        <View style={styles.standReihe} pointerEvents="none">
+          {laeuft ? (
+            <View style={styles.schild} testID="kamera-laeuft">
+              <View style={styles.laeuftPunkt} />
+              <Text style={styles.schildText}>Aufnahme läuft · {uhrText}</Text>
+            </View>
+          ) : stand.map((t) => <View key={t} style={styles.schild}><Text style={styles.schildText}>{t}</Text></View>)}
+        </View>
+        <Druck
+          style={[styles.rund, feldAuf && styles.rundAn]}
+          onPress={() => { setFeldAuf((v) => !v); setModiAuf(false); }}
+          disabled={gesperrt}
+          hitSlop={8}
+          accessibilityLabel="Kamera-Einstellungen"
+          accessibilityState={{ expanded: feldAuf }}
+          testID="kamera-einstellungen"
+        >
+          <Ionicons name="options-outline" size={22} color={feldAuf ? '#0B0B0C' : colors.white} style={dreh} />
+        </Druck>
+      </View>
+
+      {zaehler !== null && <View style={[styles.voll, styles.mitte]} pointerEvents="none"><Text style={[styles.zaehler, dreh]} testID="kamera-zaehler">{zaehler}</Text></View>}
+      {busy && !medium && (
+        <View style={[styles.voll, styles.mitte]} pointerEvents="none">
+          <View style={styles.schild}><ActivityIndicator color={colors.white} /><Text style={styles.schildText}>Wird verarbeitet …</Text></View>
+        </View>
+      )}
+
+      {/* Unten (quer: rechts): Modus, Zoom, Auslöser. */}
+      <View style={[quer ? styles.untenQuer : styles.unten, !quer && { paddingBottom: unten + spacing.lg }]} pointerEvents="box-none">
+        {feldAuf ? (
+          <View style={quer && styles.feldQuer}>
+            <EinstellFeld zeilen={zeilen} hoechstens={Math.max(150, buehne.h - platzOben - (quer ? 80 : 220) - unten)} onZu={() => setFeldAuf(false)} />
+          </View>
+        ) : (
+          <View style={[styles.reihe, quer && styles.reiheQuer]} pointerEvents="box-none">
+            <View>
+              {modiAuf && (
+                <View style={styles.modiListe} testID="kamera-modi">
+                  {modi.filter((m) => m !== mode).map((m) => (
+                    <Druck key={m} style={styles.modus} testID={`kamera-modus-${m}`} onPress={() => { if (Platform.OS === 'android') setKameraBereit(false); setMode(m); setModiAuf(false); }}>
+                      <Text style={styles.modusText}>{MODUS[m]}</Text>
+                    </Druck>
+                  ))}
+                </View>
+              )}
+              <Druck
+                style={[styles.modus, styles.modusAn]}
+                onPress={() => modi.length > 1 && setModiAuf((v) => !v)}
+                disabled={gesperrt}
+                testID="kamera-modus"
+                accessibilityLabel={modi.length > 1 ? `Modus ${MODUS[mode]}, ändern` : `Modus ${MODUS[mode]}`}
+                accessibilityState={modi.length > 1 ? { expanded: modiAuf } : undefined}
+              >
+                <Text style={[styles.modusText, styles.modusTextAn]}>{MODUS[mode]}</Text>
+                {modi.length > 1 && <Ionicons name={modiAuf ? 'chevron-down' : 'chevron-up'} size={14} color="#0B0B0C" />}
+              </Druck>
+            </View>
+            {zoomArt && zoom && kameraAn && (
+              <Zoomlineal
+                marken={zoomMarken(zoomArt)}
+                stellung={stellung}
+                text={zoom.text}
+                offenesEnde={zoomArt.art !== 'web'}
+                gesperrt={busy}
+                onStellung={(p) => stellen(zoomRasten(zoomArt, p))}
+                onLos={rasten}
+              />
+            )}
+          </View>
+        )}
+
+        <View style={quer ? styles.knoepfeQuer : styles.knoepfe}>
+          <Druck style={styles.seite} onPress={() => void ausGalerie()} disabled={gesperrt} accessibilityLabel="Aus der Galerie wählen" testID="kamera-galerie">
+            <Ionicons name="image-outline" size={22} color={colors.white} style={dreh} />
+          </Druck>
+
+          <Druck
+            style={styles.ausloeser}
+            onPress={() => void ausloesen()}
+            disabled={busy}
+            testID="kamera-ausloeser"
+            accessibilityLabel={laeuft ? 'Aufnahme beenden' : zaehler !== null ? 'Timer abbrechen' : mode === 'photo' ? 'Foto aufnehmen' : 'Video aufnehmen'}
+          >
+            <View style={[styles.ausloeserInnen, mode === 'video' && styles.ausloeserVideo, laeuft && styles.ausloeserStop]} />
+          </Druck>
+
+          <Druck style={styles.seite} onPress={kameraWechseln} disabled={gesperrt} accessibilityLabel="Kamera drehen" testID="kamera-drehen">
+            <Ionicons name="camera-reverse-outline" size={22} color={colors.white} style={dreh} />
+          </Druck>
+        </View>
+      </View>
+
+      {medium && !zielFrage && (
+        <MediumEbene medium={medium} unten={unten} wartet={wartet} onVerwerfen={() => mediumSetzen(null)} onWeiter={() => void weiter()} />
+      )}
+      {medium && zielFrage && (
+        <ZielEbene medium={medium} ziele={ziele} oben={insets.top} unten={unten} wartet={wartet} onZurueck={() => setZielFrage(false)} onZiel={(k) => void zielGewaehlt(k)} />
+      )}
+      <FilterBrenner ref={brenner} />
+      {imFenster && <Toast message={meldung} onHide={meldungWeg} />}
+
+      <InsightSheet
+        visible={insightOffen && !!medium}
+        uri={medium?.uri ?? null}
+        filter={medium?.filter ?? 'keiner'}
+        onClose={() => setInsightOffen(false)}
+        onSenden={insightSenden}
       />
     </View>
   );
 };
 
 const styles = themenStyles((colors) => ({
-  spacer: { width: 26, height: 26 },
-  container: { flex: 1, backgroundColor: '#0B0B0C' },
-  top: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
-  },
-  stage: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.md },
-  stageText: { color: colors.white, ...typography.body },
+  container: { flex: 1, backgroundColor: '#0B0B0C', overflow: 'hidden' },
+  voll: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 },
+  mitte: { alignItems: 'center', justifyContent: 'center' },
+  bild: { position: 'absolute', overflow: 'hidden', backgroundColor: '#000' },
 
-  sucher: { position: 'absolute', top: '12%', bottom: '12%', left: '10%', right: '10%' },
-  ecke: { position: 'absolute', width: 26, height: 26, borderColor: 'rgba(255,255,255,0.3)', borderRadius: 3 },
-  eckeOL: { top: 0, left: 0, borderTopWidth: 2, borderLeftWidth: 2 },
-  eckeOR: { top: 0, right: 0, borderTopWidth: 2, borderRightWidth: 2 },
-  eckeUL: { bottom: 0, left: 0, borderBottomWidth: 2, borderLeftWidth: 2 },
-  eckeUR: { bottom: 0, right: 0, borderBottomWidth: 2, borderRightWidth: 2 },
+  frage: { alignItems: 'center', justifyContent: 'center', gap: spacing.md, paddingHorizontal: spacing.xl, paddingBottom: 90 },
+  frageText: { color: '#FFFFFF', textAlign: 'center', ...typography.body },
+  erlaubnisKnopf: { paddingHorizontal: 18, paddingVertical: 9, borderRadius: radius.pill, backgroundColor: colors.brand },
+  erlaubnisText: { ...typography.small, color: '#FFFFFF', fontWeight: '700' },
 
-  vorschau: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 },
-  /*
-   * Die Leiste darf nur so hoch sein wie ihre Pillen.
-   *
-   * Ohne `flexGrow: 0` nimmt der ScrollView den freien Platz zwischen Sucher
-   * und Auslöser ein, und ohne `alignItems` ziehen sich die Pillen auf diese
-   * ganze Höhe: aus einer Reihe flacher Knöpfe werden Säulen über das halbe
-   * Bild. Zu sehen war das in keiner Prüfung — nur im Bild aus dem
-   * Simulator.
-   */
-  filterLeiste: { flexGrow: 0, flexShrink: 0 },
-  /* Der Schalter aus dem Figma-Entwurf: zwei Haelften in einer Pille, oben
-     ueber der Leiste. Er sagt, ob ueberhaupt gefiltert wird — die Leiste
-     darunter erscheint erst danach. */
-  filterSchalter: {
-    flexDirection: 'row',
-    alignSelf: 'center',
-    backgroundColor: 'rgba(255,255,255,0.12)',
-    borderRadius: radius.pill,
-    padding: 3,
-    marginBottom: spacing.sm,
-  },
-  schalterHaelfte: { paddingHorizontal: 18, paddingVertical: 6, borderRadius: radius.pill },
-  schalterHaelfteAktiv: { backgroundColor: colors.white },
-  schalterText: { ...typography.small, color: 'rgba(255,255,255,0.75)' },
-  schalterTextAktiv: { color: '#0B0B0C', fontWeight: '700' },
-  erlaubnisKnopf: {
-    paddingHorizontal: 18,
-    paddingVertical: 9,
-    borderRadius: radius.pill,
-    backgroundColor: colors.brand,
-  },
-  erlaubnisText: { ...typography.small, color: colors.white, fontWeight: '700' },
-  /* Das rote Schild waehrend einer Videoaufnahme — sonst sieht man dem
-     Ausloeser nicht an, dass er gerade laeuft. */
-  laeuftSchild: {
-    position: 'absolute',
-    top: spacing.md,
-    alignSelf: 'center',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 5,
-    borderRadius: radius.pill,
-    backgroundColor: 'rgba(0,0,0,0.55)',
-  },
+  oben: { position: 'absolute', left: spacing.lg, right: spacing.lg, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
+  rund0: { width: 40, height: 40 },
+  rund: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.45)' },
+  rundAn: { backgroundColor: '#FFFFFF' },
+  standReihe: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 6 },
+  schild: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingVertical: 5, borderRadius: radius.pill, backgroundColor: 'rgba(0,0,0,0.55)' },
+  schildText: { ...typography.small, color: '#FFFFFF' },
   laeuftPunkt: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#E5484D' },
-  laeuftText: { ...typography.small, color: colors.white },
-  filter: {
-    paddingHorizontal: spacing.lg,
-    gap: spacing.sm,
-    paddingBottom: spacing.sm,
-    alignItems: 'center',
-  },
-  filterPille: {
-    paddingHorizontal: 14,
-    paddingVertical: 6,
-    borderRadius: radius.pill,
-    backgroundColor: 'rgba(255,255,255,0.12)',
-  },
-  filterPilleAktiv: { backgroundColor: colors.white },
-  filterText: { ...typography.small, color: 'rgba(255,255,255,0.75)' },
-  filterTextAktiv: { color: '#0B0B0C', fontWeight: '700' },
-  modes: { flexDirection: 'row', justifyContent: 'center', gap: spacing.sm, paddingVertical: spacing.md },
-  /* Die aktive Betriebsart bekommt eine eigene Fläche. Nur „helleres Weiß"
-     gegen „blasseres Weiß" ist auf schwarzem Grund kaum zu erkennen. */
-  mode: {
-    color: 'rgba(255,255,255,0.45)',
-    fontSize: 12.5,
-    fontWeight: '700',
-    letterSpacing: 1,
-    paddingHorizontal: 14,
-    paddingVertical: 6,
-    borderRadius: 999,
-    overflow: 'hidden',
-  },
-  modeActive: { color: colors.white, backgroundColor: 'rgba(255,255,255,0.14)' },
+  zaehler: { fontSize: 120, fontWeight: '700', color: '#FFFFFF', textShadowColor: 'rgba(0,0,0,0.5)', textShadowRadius: 12, textShadowOffset: { width: 0, height: 2 } },
 
-  bottom: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-around',
-    paddingHorizontal: spacing.xl,
-    paddingBottom: spacing.xl,
-    paddingTop: spacing.sm,
-  },
-  side: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: 'rgba(255,255,255,0.12)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  shutter: {
-    width: 68,
-    height: 68,
-    borderRadius: 34,
-    borderWidth: 4,
-    borderColor: colors.white,
-    padding: 4,
-  },
-  shutterInner: { flex: 1, borderRadius: 26, backgroundColor: colors.white },
-  /* Laeuft die Aufnahme, wird aus dem weissen Kreis ein rotes Quadrat: der
-     zweite Druck beendet das Video. */
-  shutterStop: { borderRadius: 8, margin: 12, backgroundColor: '#E5484D' },
+  unten: { position: 'absolute', left: 0, right: 0, bottom: 0, gap: spacing.md, paddingHorizontal: spacing.lg },
+  untenQuer: { ...{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 } as const },
+  reihe: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' },
+  reiheQuer: { position: 'absolute', left: spacing.lg, right: 120, bottom: spacing.lg },
+  feldQuer: { position: 'absolute', left: spacing.lg, right: 120, bottom: spacing.lg },
+  /* Kasten 9.4: nur der gewählte Modus steht da, die übrigen klappen darüber auf. */
+  modiListe: { position: 'absolute', left: 0, bottom: 44, gap: 6 },
+  modus: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, minWidth: 84, height: 38, paddingHorizontal: 16, borderRadius: radius.pill, backgroundColor: 'rgba(0,0,0,0.6)' },
+  modusAn: { backgroundColor: '#FFFFFF' },
+  modusText: { fontSize: 14, fontWeight: '700', color: '#FFFFFF' },
+  modusTextAn: { color: '#0B0B0C' },
+
+  knoepfe: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around' },
+  knoepfeQuer: { position: 'absolute', right: spacing.lg, top: 60, bottom: spacing.lg, width: 72, alignItems: 'center', justifyContent: 'space-evenly' },
+  seite: { width: 46, height: 46, borderRadius: 23, backgroundColor: 'rgba(0,0,0,0.45)', alignItems: 'center', justifyContent: 'center' },
+  ausloeser: { width: 70, height: 70, borderRadius: 35, borderWidth: 4, borderColor: '#FFFFFF', padding: 4 },
+  ausloeserInnen: { flex: 1, borderRadius: 27, backgroundColor: '#FFFFFF' },
+  ausloeserVideo: { backgroundColor: '#E5484D' },
+  /* Laeuft die Aufnahme, wird aus dem Kreis ein Quadrat: der zweite Druck beendet das Video. */
+  ausloeserStop: { borderRadius: 8, margin: 12 },
 }));

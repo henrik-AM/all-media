@@ -45,6 +45,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Druck } from '../../components/Druck';
 import { Avatar } from '../../components/Avatar';
 import { Videoflaeche } from '../../components/Videoflaeche';
+import { spielbareAdresse } from '../../components/KameraTeile';
 import { BEZUG_BREITE, StoryOverlaySchicht, schriftStil } from '../../components/StoryOverlaySchicht';
 import { FILTER } from '../../constants/filter';
 import { useFarbthema, colors, radius, spacing, themenStyles, typography } from '../../constants/design';
@@ -66,6 +67,8 @@ export interface StoryFertig {
 interface Props {
   uri: string;
   mediaTyp: 'image' | 'video';
+  /** Der in der Kamera gewählte Filter (Kasten 9.6). */
+  startFilter?: string;
   /** Woher die Story kommt — bestimmt die Zielwahl (11.5). */
   bereich: 'messenger' | 'videos';
   /** Story-Sichtbarkeit auf „Alle"? Nur dann darf sie unter Videos stehen. */
@@ -145,6 +148,7 @@ const Ziehbar = ({
 export const StoryEditorScreen = ({
   uri,
   mediaTyp,
+  startFilter = 'keiner',
   bereich,
   darfVideos,
   onAbbrechen,
@@ -155,7 +159,7 @@ export const StoryEditorScreen = ({
   const insets = useSafeAreaInsets();
   const aktion = useAktionen(onNotice);
   const [flaeche, setFlaeche] = useState({ w: BEZUG_BREITE, h: 700 });
-  const [filter, setFilter] = useState('keiner');
+  const [filter, setFilter] = useState(startFilter);
   const [texte, setTexte] = useState<StoryText[]>([]);
   const [markiert, setMarkiert] = useState<{ userId: string; name: string; x: number; y: number }[]>([]);
   const [werkzeug, setWerkzeug] = useState<Werkzeug>(null);
@@ -235,8 +239,8 @@ export const StoryEditorScreen = ({
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
       <View style={[styles.kopf, { paddingTop: insets.top + spacing.sm }]}>
-        <Druck onPress={onAbbrechen} hitSlop={10} accessibilityLabel="Story verwerfen">
-          <Ionicons name="close" size={28} color={colors.white} />
+        <Druck onPress={onAbbrechen} hitSlop={10} accessibilityLabel="Zurück zur Aufnahme" testID="story-zurueck">
+          <Ionicons name="arrow-back" size={28} color={colors.white} />
         </Druck>
         <View style={{ flex: 1 }} />
         <Druck
@@ -269,7 +273,7 @@ export const StoryEditorScreen = ({
         }
       >
         {mediaTyp === 'video' ? (
-          <Videoflaeche id="story-entwurf" quelle={uri} laeuft schleife stumm fuellen="contain" style={styles.bild} />
+          <Videoflaeche id="story-entwurf" quelle={spielbareAdresse(uri)} laeuft schleife stumm fuellen="contain" style={styles.bild} />
         ) : (
           <Image source={{ uri }} style={styles.bild} resizeMode="contain" />
         )}
