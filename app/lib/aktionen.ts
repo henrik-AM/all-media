@@ -27,7 +27,7 @@
 import { SupabaseClient } from '@supabase/supabase-js';
 import { signiereMedien, medienAnfrage, eigeneMedienadresse } from './medien';
 import { captchaHolen } from './captcha';
-import { DOKUMENT_NIE_UEBERTRAGEN, dokumentGroessePruefen, dokumentHochladen, dokumentOeffnen } from './dokument';
+import { DOKUMENT_NIE_UEBERTRAGEN, dokumentGroessePruefen, dokumentHochladen, dokumentOeffnen, dokumentRunde } from './dokument';
 import { chatfotoHochladen, chatfotoLoeschen, chatfotoMerken, chatfotoOeffnen, fotoVorbereiten } from './chatfoto';
 // Kasten 1.3 (Nachtrag 10.10.2026): Texte der Seite „Profil bearbeiten“.
 const Profilfelder = require('../../gemeinsam/profilfelder') as typeof import('../../gemeinsam/profilfelder');
@@ -3378,6 +3378,7 @@ export async function nachrichtWeiterleiten(
   nachrichtId: string,
   chatIds: string[]
 ) {
+  const runde = dokumentRunde(); // vor dem ersten Warten: Ein Kontowechsel bricht das Weiterleiten eines Dokuments ab.
   if (!chatIds.length) throw new Error('Kein Ziel gewählt');
 
   const { data, error } = await client
@@ -3440,7 +3441,7 @@ export async function nachrichtWeiterleiten(
     const adresse = await signiereMedien(client, alt.media_url as string);
     if (!adresse) throw new Error('Diese Datei ist nicht mehr verfügbar');
     for (const chatId of chatIds) await fotoVerschluss(client, chatId, ichId);
-    const offen = await dokumentOeffnen(alt.id, adresse, mediaSitzung, alt.file_name);
+    const offen = await dokumentOeffnen(alt.id, adresse, mediaSitzung, alt.file_name, false, runde);
     const datei = { uri: offen.uri, name: (alt.file_name as string) || offen.name, groesse: Number(alt.file_size) || null };
     for (const chatId of chatIds) {
       await dokumentSenden(client, ichId, { chatId }, datei, text, { weitergeleitetVon: alt.sender_id });

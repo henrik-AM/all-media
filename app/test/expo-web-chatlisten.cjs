@@ -271,11 +271,24 @@ const GRUPPEN = {
       await sql(`update messages set deleted_at=now(), text='' where id='${heu[1].id}' returning id`);
       pruefe('Gewählter Treffer zurückgenommen: weiter zum nächsten, im Bild', !!(await warteAuf(async () => (await stand(s)) === '2 von 2', 25000)) && !!(await warteAuf(() => imBild(s, heu[2].id), 8000)) && fehl > 1, `${await stand(s)}, ${fehl} Abrufe`); await s.unrouteAll();
 
+      // Runde 3: ohne Klingel (kein Realtime) und Treffer, der beim Antippen schon weg ist.
+      const still = await o.ich.newPage(); await still.routeWebSocket(/realtime/, () => {});
+      const [karte] = await sql(`insert into messages(chat_id,sender_id,text,created_at) values('${o.VIELE}','${DU}','Lehm eins',now()-interval '70 minutes'),('${o.VIELE}','${DU}','Lehm zwei',now()-interval '71 minutes') returning id, text`).then((z) => z.filter((x) => x.text === 'Lehm eins'));
+      await chatAuf(still, o.name); await id(still, 'chat-kopf-name').click(); await id(still, 'info-liste').waitFor(); await zeile(still, 'Suchen').click(); await id(still, 'liste-suche').fill('lehm'); await id(still, 'liste-nachricht').click();
+      await warteAuf(async () => (await stand(still)) === '1 von 2', 15000); await still.waitForTimeout(5000);
+      await sql(`update messages set deleted_at=now(), text='' where id='${karte.id}' returning id`);
+      pruefe('Ohne Klingel: Rücknahme einer älteren Nachricht kommt spätestens nach gut 30 s an', !!(await warteAuf(async () => (await stand(still)) === '1 von 1', 45000)), await stand(still)); await still.close();
+      const [sand] = await sql(`insert into messages(chat_id,sender_id,text,created_at) values('${o.VIELE}','${DU}','Sand eins',now()-interval '80 minutes'),('${o.VIELE}','${DU}','Sand zwei',now()-interval '81 minutes') returning id, text`).then((z) => z.filter((x) => x.text === 'Sand eins'));
+      await infoAuf(s, o.name); await zeile(s, 'Suchen').click(); await id(s, 'liste-suche').fill('sand'); await id(s, 'liste-nachricht').waitFor();
+      await s.route(/rest\/v1\/messages\?.*limit=500/, async (r) => { await sql(`update messages set deleted_at=now(), text='' where id='${sand.id}' returning id`); await r.continue(); });
+      await s.getByText('Sand eins', { exact: true }).filter({ visible: true }).last().click();
+      pruefe('Treffer beim Antippen schon weg: der andere wird gewählt', !!(await warteAuf(async () => (await stand(s)) === '1 von 1', 20000)), await stand(s)); await s.unrouteAll();
+
       // Der alte Server-Weg legte die offene Datei in den verschlossenen Chat.
       const [offen] = await sql(`insert into messages(chat_id,sender_id,text,media_type,media_url,file_name,file_size) values('${o.VIELE}','${ICH}','alt.txt','file','${url(dok)}','alt.txt',13) returning id`).catch(async () => sql(`insert into messages(chat_id,sender_id,text,media_type,media_url,file_name,file_size) values('${o.VIELE}','${DU}','alt.txt','file','${url(dok)}','alt.txt',13) returning id`));
       const token = await s.evaluate(() => { for (const k of Object.keys(localStorage)) { try { const w = JSON.parse(localStorage[k]); if (w?.access_token) return w.access_token; } catch {} } return null; });
       const antwort = await fetch(`${BASIS}/api/messages/${o.VIELE}/${offen.id}/weiterleiten`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: new URL(BASIS).origin, Authorization: `Bearer ${token}` }, body: JSON.stringify({ chatIds: [o.ZWEI], ziele: [{ chatId: o.ZWEI, krypto: 2, nachrichtId: randomUUID(), gesendetAm: new Date().toISOString(), chiffre: 'x', kryptoNonce: 'x', kuverts: [{}] }] }) }).then((r) => r.text());
-      pruefe('Alter Weiterleiten-Weg: offenes Dokument geht nicht in den Zweierchat', /Dokumente lassen sich hier nicht/.test(antwort) && !(await sql(`select id from messages where chat_id='${o.ZWEI}'`)).length, antwort.slice(0, 120));
+      pruefe('Alter Weiterleiten-Weg: offenes Dokument geht nicht in den Zweierchat', /Dokumente lassen sich hier nicht weiterleiten/.test(antwort) && !(await sql(`select id from messages where chat_id='${o.ZWEI}'`)).length, antwort.slice(0, 120));
 
       // Der erste Abruf fällt aus: Der Sprung kommt trotzdem, sobald der Takt den Verlauf hat.
       const [ziel] = await sql(`select id from messages where chat_id='${o.VIELE}' and text like 'Heu 77%' limit 1`);

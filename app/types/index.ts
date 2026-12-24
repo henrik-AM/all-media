@@ -107,6 +107,8 @@ export interface Message {
   weitergeleitetVon?: string;
   /** Gesetzt, sobald der Text geaendert wurde — die Blase sagt "bearbeitet". */
   bearbeitet?: boolean;
+  /** Wann zuletzt, wie die Datenbank es sagt — so fällt auch eine zweite Änderung auf. */
+  bearbeitetAm?: string;
   /**
    * Verschluesselt, aber mit einem Schluessel, den der Absender nie
    * angemeldet hat (AR-04, 16.10.2026). Die Blase sagt „Absender nicht

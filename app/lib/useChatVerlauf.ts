@@ -15,7 +15,7 @@ import { FlatList, NativeScrollEvent, NativeSyntheticEvent, Platform } from 'rea
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Message } from '../types';
 import type { Merkzettel } from './rueckweg';
-import { aelteresFenster, aeltereLaden, aeltesteStelle, altbestandStand, altesAbgleichen, ChatOrt, standPasst, stelleVon, treffer, type Verlaufsstand } from './chatverlauf';
+import { aelteresFenster, aeltereLaden, aeltesteStelle, altbestandStand, altesAbgleichen, ChatOrt, standPasst, stelleVon, treffer, ALTES_PAUSE_MS, LANGER_VERLAUF, type Verlaufsstand } from './chatverlauf';
 
 const ChatAbgleich = require('../../gemeinsam/chatabgleich') as typeof import('../../gemeinsam/chatabgleich');
 const FENSTER = ChatAbgleich.VERLAUF_FENSTER;
@@ -92,14 +92,16 @@ export function useChatVerlauf({ client, ichId, ort, geladen, messages, messages
 
   // Immer nur ein Lauf: Zwei gleichzeitig holten dieselben Seiten doppelt.
   const altStand = useRef<Verlaufsstand | null>(null);
+  const warVoll = useRef(false);
+  if (aelteresFenster(messages) >= FENSTER) warVoll.current = true;
   const altesRef = useRef<(() => Promise<boolean>) | null>(null);
   const lauf = useRef<Promise<void>>(Promise.resolve());
   const nachladen = useCallback((genug: (seite: Message[]) => boolean, schonDa: () => boolean): Promise<void> => {
     const dran = async (nochmal = true): Promise<void> => {
       if (!client || !ichId || weg.current || endeRef.current || schonDa()) return;
       const vor = aeltesteStelle(messagesRef.current);
-      // Weniger als ein volles Fenster heißt: Davor gibt es nichts.
-      if (!vor || aelteresFenster(messagesRef.current) < FENSTER) { endeRef.current = true; setEnde(true); return; }
+      // Nie ein volles Fenster gesehen heißt: Davor gibt es nichts. (Abgelaufene Nachrichten machen ein volles kürzer.)
+      if (!vor || !warVoll.current) { endeRef.current = true; setEnde(true); return; }
       setLaedt(true);
       setFehler(false);
       try {
@@ -307,6 +309,9 @@ export function useChatVerlauf({ client, ichId, ort, geladen, messages, messages
       anfang.current = null;
       setSuche(springeZu.suchtext ? { text: springeZu.suchtext, id: springeZu.nachrichtId } : null);
       void zuNachricht(springeZu.nachrichtId).then((ok) => {
+        // Inzwischen zurückgenommen oder geändert: Es passt nicht mehr zum Suchwort.
+        const da = messagesRef.current.find((m) => m.id === springeZu.nachrichtId);
+        if (ok && springeZu.suchtext && da && !treffer([da], springeZu.suchtext).length) ok = false;
         // Kein Ziel mehr: die Suche bleibt offen und nimmt den nächsten Treffer.
         if (!ok && !weg.current) { halten.current = false; setSuche((s) => (s ? { ...s, id: null } : s)); }
       });
@@ -360,7 +365,7 @@ export function useChatVerlauf({ client, ichId, ort, geladen, messages, messages
     else zeilen.current.delete(id);
   }, []);
 
-  const mehrDavor = geladen && !ende && messages.length >= FENSTER;
+  const mehrDavor = geladen && !ende && warVoll.current;
   /** Knopf am Anfang der Liste; danach steht man, wo man stand. */
   const davorLaden = useCallback(async () => {
     const oben = messagesRef.current[0]?.id;
@@ -376,10 +381,20 @@ export function useChatVerlauf({ client, ichId, ort, geladen, messages, messages
   /* ----------------------------------- Bearbeitet oder gelöscht im Alten -- */
 
   /** Vom Takt gerufen, wenn sich im Chat etwas geändert haben kann. false: später noch einmal. */
-  const altesNachsehen = useCallback(async (): Promise<boolean> => {
-    if (!client || !ichId) return true;
+  const altesZuletzt = useRef(0);
+  const altesUhr = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (altesUhr.current) clearTimeout(altesUhr.current); }, []);
+  /** `liste`: der eben geladene Stand, falls er noch nicht gezeichnet ist. */
+  const altesNachsehen = useCallback(async (liste: Message[] = messagesRef.current): Promise<boolean> => {
+    if (!client || !ichId || weg.current) return true;
+    const pause = altesZuletzt.current + ALTES_PAUSE_MS - Date.now();
+    if (liste.length > LANGER_VERLAUF && pause > 0) {
+      if (!altesUhr.current) altesUhr.current = setTimeout(() => { altesUhr.current = null; void altesRef.current?.(); }, pause);
+      return true;
+    }
+    altesZuletzt.current = Date.now();
     try {
-      const r = await altesAbgleichen(client, ichId, ort, messagesRef.current, altStand.current, () => weg.current);
+      const r = await altesAbgleichen(client, ichId, ort, liste, altStand.current, () => weg.current);
       if (weg.current) return true;
       altStand.current = r.stand;
       if (r.neu) setMessages(r.neu);

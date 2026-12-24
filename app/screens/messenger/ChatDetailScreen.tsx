@@ -434,6 +434,8 @@ export const ChatDetailScreen = ({
     let letzteAbfrage = 0;
     /** Eine Klingel ist noch nicht verarbeitet (Abruf gescheitert): Der nächste Takt holt sie nach. */
     let ausstehend = false;
+    /** Ohne Klingel meldet niemand Änderungen an älteren Zeilen: dann selbst danach sehen. */
+    let weitZuletzt = Date.now();
 
     const nachsehen = async (geklingelt = false) => {
       if (aus || AppState.currentState !== 'active') return;
@@ -443,11 +445,12 @@ export const ChatDetailScreen = ({
         if (geklingelt) nochmal = true;
         return;
       }
-      if (ausstehend) geklingelt = true;
+      if (ausstehend || (!klingelDa && Date.now() - weitZuletzt >= 30000)) geklingelt = true;
       if (!geklingelt && !ChatAbgleich.faellig('chat', klingelDa && !ChatAbgleich.offeneKuvertIds(messagesRef.current).length, letzteAbfrage, Date.now())) return;
       laeuft = true;
       letzteAbfrage = Date.now();
       ausstehend = geklingelt;
+      if (geklingelt) weitZuletzt = Date.now();
       try {
         const kuvertIds = istKanal ? [] : ChatAbgleich.offeneKuvertIds(messagesRef.current);
         if (kuvertIds.length && !erfolgreicheSchluesselId && Date.now() >= schluesselVersuchAb) {
@@ -470,10 +473,9 @@ export const ChatDetailScreen = ({
         const stand = JSON.stringify(staende);
         const vorher = letzterStand;
         // Der Stand kennt nur die jüngsten Zeilen; klingelt es, kann es auch eine ältere sein.
-        const altesOk = geklingelt && vorher !== null ? await altesNachsehen() : true;
         const merken = geklingelt && vorher === stand ? await fensterGeaendert() : null;
         if (aus) return;
-        if (vorher === stand && !merken) { ausstehend = !altesOk; return; }
+        if (vorher === stand && !merken) { ausstehend = geklingelt && !(await altesNachsehen()); return; }
 
         const frisch = istKanal
           ? await ladeKanalNachrichten(supabase, ichId, chat.id)
@@ -481,7 +483,6 @@ export const ChatDetailScreen = ({
         if (aus) return;
         letzterStand = stand; // Erst nach erfolgreichem Nachladen bestätigen.
         merken?.();
-        ausstehend = !altesOk;
         setGeladen(true); // Fiel der erste Abruf aus, wartet der Sprung sonst für immer.
 
         // Ob eine fremde Nachricht dazukam, am letzten gezeichneten Stand
@@ -493,6 +494,7 @@ export const ChatDetailScreen = ({
             ChatAbgleich.nachrichtenAbgleichen(messagesRef.current, frisch),
             (m) => m.senderId === CURRENT_USER_ID
           ).length > 0;
+        const zusammen = ChatAbgleich.nachrichtenAbgleichen(messagesRef.current, frisch);
         setMessages((prev) => ChatAbgleich.nachrichtenAbgleichen(prev, frisch));
         if (fremdDazu) {
           nachUnten();
@@ -501,6 +503,8 @@ export const ChatDetailScreen = ({
             Aktion.chatEinstellung(supabase, ichId, chat.id, 'gelesen', true).catch(() => {});
           }
         }
+        // Mit dem neuen Fenster: Was eben hinausgerutscht ist, gehört ab jetzt zum alten Teil.
+        ausstehend = geklingelt && vorher !== null && !(await altesNachsehen(zusammen));
       } catch (e: any) {
         // Ein Aussetzer ist kein Grund fuer eine Meldung: der naechste Takt
         // fragt wieder.
@@ -980,7 +984,7 @@ export const ChatDetailScreen = ({
       const s = item.story;
       return (
         <Druck
-          style={styles.hinweisKarte}
+          style={[styles.hinweisKarte, hervor === item.id && styles.bubbleHervor]}
           onPress={s && onOpenStory ? () => onOpenStory(s) : undefined}
           disabled={!s}
           onLongPress={() => {

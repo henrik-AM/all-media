@@ -15,7 +15,7 @@ import { useDaten } from '../../contexts/DatenContext';
 import { useEinstellungen } from '../../contexts/EinstellungenContext';
 import { useProfil } from '../../contexts/ProfilContext';
 import { useSupabase } from '../../contexts/SupabaseContext';
-import { aeltereLaden, aeltesteStelle, altesAbgleichen, kurztext, linksAus, monatVon, nachLeeren, Reiter, reiterTrifft, reiterVon, seiteLaden, treffer, type Verlaufsstand } from '../../lib/chatverlauf';
+import { ALTES_PAUSE_MS, LANGER_VERLAUF, aeltereLaden, aeltesteStelle, altesAbgleichen, kurztext, linksAus, monatVon, nachLeeren, Reiter, reiterTrifft, reiterVon, seiteLaden, treffer, type Verlaufsstand } from '../../lib/chatverlauf';
 import { oeffneLink } from '../../lib/links';
 import { frischeAdresse } from '../../lib/medien';
 import { useMitNachrichtZu } from '../../lib/useChatVerlauf';
@@ -29,7 +29,7 @@ import * as Medienwahl from '../../../gemeinsam/medienwahl';
 const Krypto = require('../../../gemeinsam/krypto') as typeof import('../../../gemeinsam/krypto');
 const ChatAbgleich = require('../../../gemeinsam/chatabgleich') as typeof import('../../../gemeinsam/chatabgleich');
 
-const NACHSEHEN_MS = 15000;
+const NACHSEHEN_MS = 30000;
 
 export type ListenArt = 'medien' | 'sterne' | 'suche';
 const TITEL: Record<ListenArt, string> = { medien: 'Medien, Links, Doks', sterne: 'Mit Stern markiert', suche: 'Im Chat suchen' };
@@ -118,6 +118,7 @@ export const ChatListeScreen = ({ chat, kanal, art, merk, onBack, onZurNachricht
     let klingelDa = false;
     let ausstehend = false;
     let zuletzt = Date.now();
+    let altesZuletzt = 0;
     const ort = { chatId: chat.id, kanal };
     const nachsehen = async () => {
       if (laeuft) { nochmal = true; return; }
@@ -128,7 +129,11 @@ export const ChatListeScreen = ({ chat, kanal, art, merk, onBack, onZurNachricht
         const jung = await seiteLaden(supabase, ichId, ort);
         if (ab) return;
         setAlle((alt) => ChatAbgleich.nachrichtenAbgleichen(alt, jung));
-        const r = await altesAbgleichen(supabase, ichId, ort, alleRef.current, vorher, () => ab);
+        const zusammen = ChatAbgleich.nachrichtenAbgleichen(alleRef.current, jung);
+        // Langer Verlauf: `ausstehend` bleibt stehen, der Takt holt den alten Teil nach.
+        if (zusammen.length > LANGER_VERLAUF && Date.now() - altesZuletzt < ALTES_PAUSE_MS) return;
+        altesZuletzt = Date.now();
+        const r = await altesAbgleichen(supabase, ichId, ort, zusammen, vorher, () => ab);
         if (ab) return;
         vorher = r.stand;
         if (r.neu) setAlle(r.neu);
@@ -210,7 +215,10 @@ export const ChatListeScreen = ({ chat, kanal, art, merk, onBack, onZurNachricht
         </Druck>
       );
     }
-    const oeffnen = (uri: string) => void frischeAdresse(supabase, uri).then((frisch) => setVollbild({ m, uri: frisch }));
+    const oeffnen = (uri: string) => void frischeAdresse(supabase, uri).then((frisch) => {
+      // Während der Anfrage zurückgenommen oder abgelaufen: nicht mehr öffnen.
+      if (alleRef.current.some((x) => x.id === m.id && !x.zurueckgenommen)) setVollbild({ m, uri: frisch });
+    });
     if (Krypto.istVerschlosseneDatei(m.mediaUrl) && laden(m, 'foto')) {
       return <Chatfoto key={m.id} id={m.id} adresse={m.mediaUrl} sitzung={m.mediaSitzung} style={stil} onOeffnen={oeffnen} onLongPress={() => zeigen(m)} />;
     }

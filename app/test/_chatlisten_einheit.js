@@ -70,8 +70,9 @@ const reihe = (von, bis) => Array.from({ length: bis - von }, (_, i) => m(von + 
   }
   gleich('Inzwischen geleert: Altes kommt nicht zurück', ids(a.neu(reihe(F + 190, F + 200))), ids(reihe(F + 190, F + 200)));
   gleich('Kurzer Verlauf: nichts zu tun', (await V.altesAbgleichen(kette, 'ich', ort, reihe(0, 10), null, () => false)).stand, null);
-  const drei = [m(1), m(2, { bearbeitet: true }), m(3, { zurueckgenommen: true })], alsStand = (l) => new Map(l.map((x) => { const z = dbZeile(x); return [z.id, { bearbeitet: z.edited_at ?? '', zurueck: z.deleted_at ?? '' }]; }));
+  const drei = [m(1), m(2, { bearbeitet: true, bearbeitetAm: 'x' }), m(3, { zurueckgenommen: true })], alsStand = (l) => new Map(l.map((x) => { const z = dbZeile(x); return [z.id, { bearbeitet: z.edited_at ?? '', zurueck: z.deleted_at ?? '' }]; }));
   gleich('Stand passt, Rücknahme und Löschen fallen auf', [V.standPasst(alsStand(drei), [...drei, senden]), V.standPasst(alsStand([{ ...m(1), zurueckgenommen: true }, ...drei.slice(1)]), drei), V.standPasst(alsStand(drei.slice(1)), drei)], [true, false, false]);
+  gleich('Zweite Bearbeitung fällt schon beim ersten Blick auf', V.standPasst(alsStand(drei), [m(1), m(2, { bearbeitet: true, bearbeitetAm: 'w' }), drei[2]]), false);
   gleich('Nach dem Leeren zählt nur Neues', [ids(V.nachLeeren(drei, Date.parse(zeit(2)))), V.nachLeeren(drei, undefined).length], [[m(3).id], 3]);
 
   console.log('Suche');
@@ -102,6 +103,9 @@ const reihe = (von, bis) => Array.from({ length: bis - von }, (_, i) => m(von + 
 
   let abrufe = 0; globalThis.fetch = async () => { abrufe++; return { ok: true, arrayBuffer: async () => paket.buffer.slice(paket.byteOffset, paket.byteOffset + paket.byteLength) }; };
   const zwei = await Promise.all([D.dokumentOeffnen('n1', 'http://x/a.dok.jpg', null, 'a.txt'), D.dokumentOeffnen('n1', 'http://x/a.dok.jpg', null, 'a.txt')]);
+  const runde = D.dokumentRunde(); D.dokumenteVergessen(); abrufe = 0;
+  gleich('Nach Kontowechsel: kein Abruf mehr, nichts abgelegt', [await D.dokumentOeffnen('n2', 'http://x/a.dok.jpg', null, 'a.txt', false, runde).catch((e) => e.message), abrufe], ['Das Konto wurde gewechselt.', 0]);
+  abrufe = 1;
   gleich('Schnell zweimal geöffnet: ein Abruf, eine Adresse', [abrufe, zwei[0].uri === zwei[1].uri], [1, true]);
 
   console.log(`\n  ${ok} von ${alle} Prüfungen bestanden`);

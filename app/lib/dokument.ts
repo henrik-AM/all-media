@@ -153,6 +153,9 @@ function ordner() {
   return new Directory(Paths.cache, 'dokumente');
 }
 
+/** Wechselt mit jedem Konto. Wer vor dem Öffnen noch wartet, merkt sich den Wert und reicht ihn mit. */
+export const dokumentRunde = () => runde;
+
 /** Beim Start und bei jedem Kontowechsel: das nächste Konto findet nichts davon. */
 export function dokumenteVergessen() {
   runde++;
@@ -185,8 +188,10 @@ async function dokumentHolen(
   sitzung: string | null | undefined,
   dateiname: string | null | undefined,
   /** `adresse` ist die eigene, eben gesendete Datei auf diesem Gerät: weder verschlossen noch eingepackt. */
-  eigene = false
+  eigene = false,
+  meineRunde = runde
 ): Promise<GeoeffnetesDokument> {
+  if (meineRunde !== runde) throw new Error('Das Konto wurde gewechselt.');
   const name = sichererName(dateiname);
   const da = geoeffnet.get(nachrichtId);
   if (da && da.name === name) {
@@ -198,7 +203,6 @@ async function dokumentHolen(
   }
   const zu = !eigene && Krypto.istVerschlosseneDatei(adresse);
   if (zu && !sitzung) throw new Error('Auf diesem Gerät nicht lesbar');
-  const meineRunde = runde;
   let roh: Uint8Array;
   if (eigene && Platform.OS !== 'web') {
     const { File } = require('expo-file-system') as typeof import('expo-file-system');

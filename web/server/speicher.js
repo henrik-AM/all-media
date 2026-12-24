@@ -157,6 +157,11 @@ async function uebersicht(client, nutzerId) {
     .order('created_at', { ascending: false })
     .order('id', { ascending: true }));
   const zeilen = chatTeil.zeilen;
+  // Was jemand geleert hat, führt nirgends mehr hin: nicht auflisten (Kasten 3, Dezember 2026).
+  const { data: mitgliedschaften, error: fehlerStrich } = await client.from('chat_members').select('chat_id, geleert_bis').eq('user_id', nutzerId).not('geleert_bis', 'is', null);
+  if (fehlerStrich) throw fehlerStrich;
+  const strich = new Map((mitgliedschaften || []).map((m) => [m.chat_id, Date.parse(m.geleert_bis)]));
+  const geleert = (z) => z.quelle === 'chat' && strich.has(z.ort) && Date.parse(z.created_at) <= strich.get(z.ort);
   let kanalTeil = { zeilen: [], gekuerzt: false };
   const { data: mitglied } = await client.from('community_members').select('community_id').eq('user_id', nutzerId);
   const gemeinschaften = (mitglied || []).map((m) => m.community_id).filter(Boolean);
@@ -187,7 +192,7 @@ async function uebersicht(client, nutzerId) {
     a.anzahl++; a.bytes += Number(z.bytes) || 0;
   }
   const lesbar = await lesbarePfade(client, alle.map((z) => z.pfad));
-  const sichtbar = alle.filter((z) => lesbar.has(z.pfad));
+  const sichtbar = alle.filter((z) => lesbar.has(z.pfad) && !geleert(z));
   const bytes = await bytesJePfad(dienst, sichtbar.map((z) => z.pfad));
   const chats = new Map();
   const dateien = [];

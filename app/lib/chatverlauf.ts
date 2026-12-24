@@ -84,14 +84,13 @@ export async function altbestandStand(client: SupabaseClient, ort: ChatOrt, von:
 
 const ausDb = (m: Message) => !!m.zeitpunkt && !m.lokal;
 
-/** Zeigt `m` etwas anderes, als die Datenbank kennt? `vorher`: der zuletzt verarbeitete Stand. */
+/** Zeigt `m` etwas anderes, als die Datenbank kennt? Was `vorher` schon genauso war, ist verarbeitet. */
 const veraltet = (m: Message, neu: Verlaufsstand, vorher: Verlaufsstand | null) => {
   const z = neu.get(m.id);
   if (!z) return false;
-  if (!!z.zurueck !== !!m.zurueckgenommen) return true;
-  if (z.zurueck) return false;
   const alt = vorher?.get(m.id);
-  return !!z.bearbeitet !== !!m.bearbeitet || (!!alt && alt.bearbeitet !== z.bearbeitet);
+  if (alt && alt.bearbeitet === z.bearbeitet && alt.zurueck === z.zurueck) return false;
+  return !!z.zurueck !== !!m.zurueckgenommen || (!z.zurueck && z.bearbeitet !== (m.bearbeitetAm ?? ''));
 };
 
 /** Zeigt `liste` dieselben Nachrichten, Bearbeitungen und Rücknahmen wie `stand`? */
@@ -99,6 +98,10 @@ export function standPasst(stand: Verlaufsstand, liste: Message[], vorher: Verla
   const da = liste.filter(ausDb);
   return stand.size === da.length && da.every((m) => stand.has(m.id) && !veraltet(m, stand, vorher));
 }
+
+/** Ab so vielen Nachrichten wird der alte Teil höchstens einmal je Minute verglichen. */
+export const LANGER_VERLAUF = 2500;
+export const ALTES_PAUSE_MS = 60000;
 
 /**
  * Den Teil vor dem jüngsten Fenster nachsehen. `vorher` ist der Stand vom letzten

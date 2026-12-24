@@ -923,12 +923,14 @@ export async function ladeNachrichten(
 ): Promise<Message[]> {
   // Wer den Chat geleert hat, sieht nichts von vorher — siehe
   // handleClearChat() in web/server/sync-handlers.js.
-  const { data: mitgliedschaft } = await client
+  const { data: mitgliedschaft, error: fehlerStrich } = await client
     .from('chat_members')
     .select('geleert_bis')
     .eq('chat_id', chatId)
     .eq('user_id', ichId)
     .maybeSingle();
+  // Ohne den Strich stünde Geleertes wieder da: lieber gleich noch einmal laden.
+  if (fehlerStrich) throw fehlerStrich;
   const strich = (mitgliedschaft as any)?.geleert_bis ?? null;
 
   /*
@@ -1128,6 +1130,7 @@ export async function ladeNachrichten(
       : undefined,
     weitergeleitetVon: n.forwarded_from ? namen.get(n.forwarded_from) : undefined,
     bearbeitet: Boolean(n.edited_at),
+    bearbeitetAm: n.edited_at ?? undefined,
     zurueckgenommen: Boolean(n.deleted_at),
     // AR-04: Absenderschlüssel gehört nicht zum Absender — die Blase sagt es.
     // Gleiche Regel in web/public/krypto.js (absenderPruefen).

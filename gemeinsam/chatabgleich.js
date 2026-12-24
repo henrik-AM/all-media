@@ -262,6 +262,7 @@
       m.text,
       Boolean(m.read),
       Boolean(m.bearbeitet),
+      m.bearbeitetAm || null,
       Boolean(m.zurueckgenommen),
       // AR-04: wird die Kennzeichnung „Absender nicht prüfbar" erst beim
       // nächsten Nachsehen klar, muss die Blase neu gezeichnet werden.
