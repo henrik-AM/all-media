@@ -24,8 +24,8 @@ export interface Merkzettel {
 /** Dasselbe für die Einstellungen — sie sind ein Bereich, keine Vollbildansicht. */
 export interface EinstellungenMerkzettel {
   y?: number;
-  /** Der einzeln geöffnete Abschnitt. */
-  nur?: string | null;
+  /** Stelle der Übersicht, solange ein einzelner Abschnitt offen ist. */
+  uebersicht?: number;
   /** Die offene Liste („Mein Verlauf“), aus der es weiterging. */
   liste?: { art: string; thema: string | null } | null;
 }

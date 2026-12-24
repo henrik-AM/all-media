@@ -9,6 +9,10 @@ export interface BrowserAnsicht<T> {
   /** Rückweg des einzeln geöffneten Beitrags; Aufbau siehe BeitragDavor in App.tsx. */
   davor: any;
   settingsVon: AreaKey | null;
+  /** Der einzeln geöffnete Abschnitt der Einstellungen. */
+  settingsNur: string | null;
+  /** Profilsuche, die aus einer Liste der Einstellungen kam. */
+  sucheVon: 'glocke' | 'gefolgt' | null;
 }
 
 export type BrowserZiel =

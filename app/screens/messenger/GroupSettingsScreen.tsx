@@ -1,7 +1,7 @@
 import { useEinstellungen } from '../../contexts/EinstellungenContext';
 import { NachrichtenfristSheet } from '../../components/NachrichtenfristSheet';
 import { TITEL as FRIST_TITEL, anzeigen as fristAnzeigen } from '../../../gemeinsam/nachrichtenfrist';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { Text, TextInput } from '../../components/AppText';
 import { Schalter } from '../../components/Schalter';
@@ -79,12 +79,13 @@ export const GroupSettingsScreen = ({ chat, onBack, onCall, onOpenMitglied, onVe
   const [geladen, setGeladen] = useState<Message[]>([]);
   const [gesperrt, setGesperrt] = useState(Boolean(chat.gesperrt));
   const [verlaesst, setVerlaesst] = useState(false);
+  const sperreBedient = useRef(false);
   // Beim Zurückkommen kann `chat` älter sein als der Schalter: der Stand steht in der Datenbank.
   useEffect(() => {
     if (!supabase || !ichId) return;
     let gilt = true;
     supabase.from('chat_members').select('is_locked').eq('chat_id', chat.id).eq('user_id', ichId).maybeSingle()
-      .then(({ data, error }: any) => { if (gilt && !error && data) setGesperrt(Boolean(data.is_locked)); });
+      .then(({ data, error }: any) => { if (gilt && !sperreBedient.current && !error && data) setGesperrt(Boolean(data.is_locked)); });
     return () => { gilt = false; };
   }, [supabase, ichId, chat.id]);
 
@@ -233,6 +234,7 @@ export const GroupSettingsScreen = ({ chat, onBack, onCall, onOpenMitglied, onVe
               accessibilityLabel="Chat sperren"
               onValueChange={() => {
                 if (!supabase || !ichId) return onNotice('Dafür musst du angemeldet sein');
+                sperreBedient.current = true;
                 const jetzt = !gesperrt;
                 setGesperrt(jetzt);
                 onNotice(jetzt ? 'Chat gesperrt' : 'Chatsperre aufgehoben');

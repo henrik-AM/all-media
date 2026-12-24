@@ -343,6 +343,51 @@ const GRUPPEN = {
     }
     return ctx;
   },
+  /** Befunde der Gegenprüfung (Runde 2): Einstellungsabschnitt, Profilsuche, weitergewischtes Reel, Gruppe aus der Kontaktinfo verlassen, schnelle Sperre. */
+  async gegenpruefung2(g) {
+    const [ctx, s] = await start(g); const wort = 'RW ' + Date.now().toString(36); const browser = (x) => x.goBack();
+    const kopf = (t) => bald(s.getByRole('heading', { name: t, exact: true }), 4000);
+    // 1: Übersicht → Abschnitt → zurück an dieselbe Stelle, dann Messenger; auch vorwärts.
+    for (const [wie, zu] of [['Pfeil', pfeil], ['Browser', browser]]) {
+      await oeffne(s, 'messenger', 'chats'); await A.bereich(s, 'settings'); await s.waitForTimeout(500); const a = s.getByLabel('Communitys, alle anzeigen'); await a.scrollIntoViewIfNeeded(); await s.waitForTimeout(300); const soll = await rolle(s);
+      await a.click(); const auf = await bald(s.getByLabel('Zurück zu allen Einstellungen')); await s.waitForTimeout(300); await zu(s); const zu1 = await bald(s.getByLabel('Communitys, alle anzeigen')); const [gleich, wo] = await gleicheStelle(s, soll);
+      await s.goForward(); const vor = await bald(s.getByLabel('Zurück zu allen Einstellungen')); await s.goBack(); await bald(s.getByLabel('Communitys, alle anzeigen')); await s.waitForTimeout(300); await s.goBack();
+      pruefe(`Einstellungen → Abschnitt → ${wie}: Übersicht an derselben Stelle (${soll}), vor und zurück, dann Messenger`, auf && zu1 && gleich && soll > 0 && vor && await warteAuf(async () => await idBeginn(s, 'chat-').count() > 3), JSON.stringify({ auf, zu1, wo, vor }));
+    }
+    // 2: Glocken-Liste → „Weitere Profile finden“ → zurück; die Suche behält im Verlauf ihren Rückweg.
+    const glocken = () => s.locator('[role="dialog"]').getByText('Weitere Profile finden').filter({ visible: true }).first();
+    for (const [wie, zu] of [['Pfeil', pfeil], ['Browser', browser]]) {
+      await oeffne(s, 'messenger', 'chats'); await A.bereich(s, 'settings'); const z = s.getByRole('button', { name: /^Mit Glocke markierte Profile/ }).first(); await z.scrollIntoViewIfNeeded(); await z.click(); await glocken().click(); const suche = await bald(id(s, 'suche-feld')); await s.waitForTimeout(300);
+      await zu(s); const liste = await bald(glocken()); await s.waitForTimeout(300); await s.goForward(); const vor = await bald(id(s, 'suche-feld')); const mitPfeil = await bald(s.getByLabel(/^Zurück/).last(), 3000); await s.goBack(); const wieder = await bald(glocken()); await s.waitForTimeout(300); await s.goBack();
+      pruefe(`Glocken-Liste → Profile finden → ${wie}: Liste, vor und zurück, dann Messenger`, suche && liste && vor && mitPfeil && wieder && await warteAuf(async () => await idBeginn(s, 'chat-').count() > 3), JSON.stringify({ suche, liste, vor, mitPfeil, wieder }));
+    }
+    // 3: Reel gezielt öffnen, weiterwischen, Profil öffnen, zurück: das weitergewischte Reel.
+    const r = (await sql(`select p.id from posts p join profiles r on r.id=p.user_id where r.handle='@anna' and p.kind='reel' limit 1`))[0].id;
+    const namen = (await sql(`select distinct r.name from profiles r join posts p on p.user_id=r.id where r.id<>'${ICH}' and p.kind='reel'`)).map((x) => x.name);
+    for (const [wie, zu] of [['Pfeil', pfeil], ['Browser', browser]]) {
+      await s.goto(`${BASIS}/?beitrag=${r}`); await imBild(s, r); await s.waitForTimeout(900);
+      const h = await s.evaluate(() => [...document.querySelectorAll('div')].filter((e) => /auto|scroll/.test(getComputedStyle(e).overflowY) && e.clientHeight > 300 && e.getBoundingClientRect().width > 0).sort((x, y) => y.clientHeight * y.clientWidth - x.clientHeight * x.clientWidth)[0].clientHeight);
+      const soll = await rolleAuf(s, h); await s.waitForTimeout(900); let auf = false;
+      for (const n of namen) { const l = s.getByText(n, { exact: true }).filter({ visible: true }); for (let i = 0; i < await l.count() && !auf; i++) { const k = await l.nth(i).boundingBox(); if (k && k.y > 120 && k.y < 780) { await l.nth(i).click(); auf = await bald(id(s, 'profil-folgen'), 4000); } } if (auf) break; }
+      await zu(s); const [gleich, wo] = await gleicheStelle(s, soll); pruefe(`Reel → weitergewischt → Profil → ${wie}: dasselbe Reel wie vorher`, auf && soll > 0 && gleich, `${auf}, ${wo}`);
+    }
+    // 4: Kontaktinfo → Gruppe → Info → verlassen: zurück in die Kontaktinfo, danach Chat und Liste.
+    const anna = (await sql(`select id from profiles where handle='@anna'`))[0].id; const c = (await sql(`insert into chats(name,is_group,created_by) values ('${wort}',true,'${ICH}') returning id`))[0].id;
+    try {
+      await sql(`insert into chat_members(chat_id,user_id) values ('${c}','${ICH}'),('${c}','${anna}') returning chat_id`); await sql(`insert into messages(chat_id,sender_id,text) values ('${c}','${anna}','${wort}') returning id`);
+      await zurInfo(s); await text(s, wort).click(); await bald(id(s, 'chat-eingabe')); await text(s, wort).first().click().catch(() => {}); if (!(await bald(text(s, 'Gruppeninfo'), 3000))) await id(s, 'chat-kopf-name').filter({ visible: true }).last().click(); await bald(text(s, 'Gruppeninfo'));
+      await text(s, 'Gruppe verlassen').click(); await s.waitForTimeout(400); await text(s, 'Gruppe verlassen').click(); const info = await beiInfo(s); const fort = await warteAuf(async () => !(await da(text(s, wort)))); await s.waitForTimeout(400);
+      await s.goBack(); const chat = await bald(id(s, 'chat-eingabe')) && (await id(s, 'chat-kopf-name').filter({ visible: true }).last().innerText()) === ANNA;
+      pruefe('Kontaktinfo → Gruppe → verlassen: Kontaktinfo ohne die Gruppe, Browser-Zurück im Chat mit Anna', info && fort && chat, JSON.stringify({ info, fort, chat }));
+    } finally { await sql(`delete from chats where id='${c}' returning id`); }
+    // 5: Sperre sofort umlegen, während der Stand noch lädt.
+    const gid = (await sql(`select c.id from chats c join chat_members m on m.chat_id=c.id where c.name='${GRUPPE}' and m.user_id='${ICH}'`))[0].id; const alt = (await sql(`select is_locked from chat_members where chat_id='${gid}' and user_id='${ICH}'`))[0].is_locked;
+    await s.route('**/rest/v1/chat_members?select=is_locked*', async (x) => { const a = await x.fetch(); await new Promise((w) => setTimeout(w, 1500)); await x.fulfill({ response: a }); });
+    await oeffne(s, 'messenger', 'chats'); await A.chatOeffnen(s, GRUPPE); await text(s, GRUPPE).click(); await bald(text(s, 'Gruppeninfo')); const farbe = () => s.getByLabel('Chat sperren').filter({ visible: true }).last().evaluate((e) => getComputedStyle(e.firstElementChild).backgroundColor);
+    const f1 = await farbe(); await s.getByLabel('Chat sperren').filter({ visible: true }).last().click(); await s.waitForTimeout(600); const f2 = await farbe(); await s.waitForTimeout(2000); const f3 = await farbe();
+    pruefe('Sofort umgelegte Sperre bleibt, wenn der alte Stand verspätet lädt', f1 !== f2 && f2 === f3, `${f1} → ${f2} → ${f3}`); await sql(`update chat_members set is_locked=${alt} where chat_id='${gid}' and user_id='${ICH}' returning chat_id`);
+    return ctx;
+  },
   /** 1.4 — gemessen: Mitte des Namens gegen Mitte des Kopfes. */
   async chatkopf(g) {
     const [ctx, s] = await start(g, 'messenger', 'chats');

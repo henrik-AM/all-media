@@ -559,6 +559,9 @@ interface Props {
   onNachricht?: (id: string) => void;
   /** Kasten M23-1: Scrollstelle, Abschnitt und Liste fürs Zurückkommen. */
   merk?: EinstellungenMerkzettel;
+  /** Der einzeln geöffnete Abschnitt, null = Übersicht. */
+  nurAbschnitt: string | null;
+  onNurAbschnitt: (id: string | null) => void;
   onNotice: (message: string) => void;
   onLogout: () => void;
   chats?: Chat[];
@@ -594,13 +597,14 @@ interface Props {
   onOpenKachel?: (k: { id: string; kind: string }) => void;
 }
 
-export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, onSprungFertig, onProfilBearbeiten, onBack, pruefSicht, pruefListe, onOpenKachel, chats, onOpenChat, onArchiv, onProfileSuchen, profilListeZurueck, onProfilListeErreicht, onNachricht, merk }: Props) => {
+export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, onSprungFertig, onProfilBearbeiten, onBack, pruefSicht, pruefListe, onOpenKachel, chats, onOpenChat, onArchiv, onProfileSuchen, profilListeZurueck, onProfilListeErreicht, onNachricht, merk, nurAbschnitt, onNurAbschnitt }: Props) => {
   // Ein Sprung zu einem Abschnitt ist ein neuer Besuch, kein Zurückkommen.
   const [start] = useState<EinstellungenMerkzettel>(() => {
-    if (merk && (sprung || profilListeZurueck)) Object.assign(merk, { y: 0, nur: null, liste: null });
+    if (merk && (sprung || profilListeZurueck)) Object.assign(merk, { y: 0, liste: null });
     return { ...merk };
   });
-  const scrollstelle = useScrollstelle(merk);
+  const stelleHin = useRef<(y: number) => void>(() => {});
+  const scrollstelle = useScrollstelle(merk, { hin: stelleHin });
   const isDark = useFarbthema();
   const { chats: aktiveChats, archivierteChats, users: alleNutzer, personenNachladen } = useDaten();
   const alleChats = chats ?? [...aktiveChats, ...archivierteChats];
@@ -981,11 +985,14 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
    * die volle Uebersicht fuehren." Gleiche Seite in web/public/app.js
    * (state.settingsNur).
    */
-  const [nurAbschnitt, setNurStand] = useState<string | null>(start.nur ?? null);
-  const setNurAbschnitt = (id: string | null) => {
-    if (merk) merk.nur = id;
-    setNurStand(id);
-  };
+  // Der Abschnitt ist ein eigener Schritt; App.tsx hält ihn für das Zurück des Browsers und von Android.
+  const nurVorher = useRef(nurAbschnitt);
+  useEffect(() => {
+    if (nurVorher.current === nurAbschnitt) return;
+    if (merk && !nurVorher.current) merk.uebersicht = merk.y;
+    nurVorher.current = nurAbschnitt;
+    stelleHin.current(nurAbschnitt ? 0 : merk?.uebersicht ?? 0);
+  }, [nurAbschnitt, merk]);
   const nur = SECTIONS.find((s) => s.id === nurAbschnitt) ?? null;
 
   /*
@@ -1246,7 +1253,7 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
           {(nur || onBack) && (
             <Druck
               style={styles.back}
-              onPress={nur ? () => setNurAbschnitt(null) : onBack}
+              onPress={nur ? () => onNurAbschnitt(null) : onBack}
               hitSlop={8}
               accessibilityLabel={nur ? 'Zurück zu allen Einstellungen' : 'Zurück'}
             >
@@ -1345,8 +1352,7 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
               <Druck
                 style={styles.sectionKopf}
                 onPress={() => {
-                  setNurAbschnitt(section.id);
-                  scroll.current?.scrollTo({ y: 0, animated: false });
+                  onNurAbschnitt(section.id);
                 }}
                 accessibilityRole="button"
                 accessibilityLabel={`${section.title}, alle anzeigen`}

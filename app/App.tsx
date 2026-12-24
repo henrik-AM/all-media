@@ -202,6 +202,8 @@ interface BeitragDavor {
   davor: BeitragDavor | null;
   /** Der Zurück-Pfeil der Einstellungen, wenn man von dort kam. */
   settingsVon: AreaKey | null;
+  settingsNur: string | null;
+  sucheVon: VideoProfilListe | null;
 }
 
 /** Wie viele Beiträge vor diesem offen waren — derselbe Beitrag kann zweimal vorkommen. */
@@ -378,6 +380,7 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
   const [profilListeZurueck, setProfilListeZurueck] = useState<VideoProfilListe | null>(null);
   const [settingsSprung, setSettingsSprung] = useState<string | null>(null);
   /** Bereich, von dem man zu den Settings kam (messenger/videos/communities). */
+  const [settingsNur, setSettingsNur] = useState<string | null>(null);
   const [settingsVonBereich, setSettingsVonBereich] = useState<AreaKey | null>(null);
   // Kasten M23-1: wo man in den Einstellungen stand, bevor ein Beitrag oder Chat aufging.
   const settingsMerk = useRef<EinstellungenMerkzettel>({});
@@ -555,6 +558,7 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
      * zum Messenger-Abschnitt und der Pfeil stand da, der nirgends hinfuehrt.
      */
     settingsMerk.current = {};
+    setSettingsNur(null);
     if (next === 'settings') {
       setSettingsSprung(null);
       setSettingsVonBereich(null);
@@ -1547,6 +1551,7 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
 
     if (key === 'bell') return setSheet('mitteilungen');
     if (key === 'create') return setSheet('erstellen');
+    setSettingsNur(null);
     setSettingsSprung(bereich === 'communities' ? 'communitys' : 'videos');
     setSettingsVonBereich(area);
     setArea('settings');
@@ -1721,7 +1726,7 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
   }, [sbClient, eigenId]);
 
   const standort = useRef<BeitragDavor>(null!);
-  standort.current = { area, sub, overlay, beitrag: einzelZiel, davor: beitragDavor, settingsVon: settingsVonBereich };
+  standort.current = { area, sub, overlay, beitrag: einzelZiel, davor: beitragDavor, settingsVon: settingsVonBereich, settingsNur, sucheVon: profilSucheVon };
 
   /** Eine frühere Stelle wieder öffnen — für den Pfeil am Beitrag und das Zurück des Browsers. */
   const stelleOeffnen = (stelle: BeitragDavor) => {
@@ -1732,15 +1737,19 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
     const nr = stelle.overlay?.merk?.nr;
     setOverlay((prev) => ohneChats(kette(prev).find((o) => nr && o.merk?.nr === nr) ?? stelle.overlay, verlasseneChats.current));
     setEinzelZiel(stelle.beitrag);
-    setStartBeitrag(stelle.beitrag);
+    // Wurde im Feed weitergewischt, gilt die gemerkte Stelle und nicht mehr der Beitrag, mit dem er aufging.
+    const gemerkt = stelle.beitrag ? feedMerk.current[`${stelle.sub}:${stelle.beitrag}`] : undefined;
+    setStartBeitrag(gemerkt?.y === undefined ? stelle.beitrag : null);
     setBeitragDavor(stelle.davor);
     setSettingsVonBereich(stelle.settingsVon);
+    setSettingsNur(stelle.settingsNur);
+    setProfilSucheVon(stelle.sucheVon);
     if (stelle.area === 'videos' && stelle.sub === 'profile') profilBeitragOffen.current = false;
   };
   const beitragZurueck = beitragDavor && einzelZiel ? () => stelleOeffnen(beitragDavor) : undefined;
 
   useBrowserNavigation({
-    area, sub, overlay, beitrag: einzelZiel, davor: beitragDavor, settingsVon: settingsVonBereich,
+    area, sub, overlay, beitrag: einzelZiel, davor: beitragDavor, settingsVon: settingsVonBereich, settingsNur, sucheVon: profilSucheVon,
     // Die Ansicht selbst, nicht ihr Inhalt: dasselbe Profil kann zweimal in
     // der Kette stehen, und eine Story blättert weiter, ohne ein Schritt zu sein.
     overlaySchluessel: ansichtNr(overlay, einzelZiel, beitragDavor),
@@ -1755,9 +1764,23 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
     return gezeigt;
   }, zurueckGemeint);
 
+  const abschnittWaehlen = (id: string | null) => {
+    if (!id) zurueckGemeint.current = true;
+    setSettingsNur(id);
+  };
+  /** Aus der Profilsuche zurück in die Liste der Einstellungen, aus der sie aufging. */
+  const sucheZurueck = area === 'videos' && sub === 'search' && profilSucheVon ? () => {
+    zurueckGemeint.current = true;
+    setProfilListeZurueck(profilSucheVon);
+    setProfilSucheVon(null);
+    setSettingsSprung('videos');
+    setArea('settings');
+  } : undefined;
   const einSchrittZurueck = () => {
     if (overlay) setOverlay(overlay.zurueck ?? null);
     else if (beitragZurueck) beitragZurueck();
+    else if (area === 'settings' && settingsNur) abschnittWaehlen(null);
+    else if (sucheZurueck) sucheZurueck();
     else return false;
     return true;
   };
@@ -1803,6 +1826,7 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
      * so steht es im Satz der Datenbank. Wie die Website (mitteilungOeffnen).
      */
     if (ziel.art === 'meldung') {
+      setSettingsNur(null);
       setSettingsSprung(/Kontostatus/.test(text) ? 'kontostatus' : 'meinemeldungen');
       setSettingsVonBereich(area);
       return setArea('settings');
@@ -2328,7 +2352,8 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
         onVerlassen={() => {
           verlasseneChats.current.add(g.id);
           setChats((prev) => prev.filter((c) => c.id !== g.id));
-          setOverlay(null);
+          // Dorthin, wo man vor der Gruppe war: Kontaktinfo oder Chatliste.
+          setOverlay((prev) => ohneChats(prev, verlasseneChats.current));
         }}
         onNotice={setNotice}
       />
@@ -2786,6 +2811,7 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
              */
             onOpenSettings={() => {
               setSettingsVonBereich('messenger');
+              setSettingsNur(null);
               setSettingsSprung('messenger');
               setArea('settings');
             }}
@@ -2835,12 +2861,7 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
         return (
           <VideoSearchScreen
             profilglockenSuchen={profilSucheVon === 'glocke'}
-            profilZurueck={profilSucheVon ? () => {
-              setProfilListeZurueck(profilSucheVon);
-              setProfilSucheVon(null);
-              setSettingsSprung('videos');
-              setArea('settings');
-            } : undefined}
+            profilZurueck={sucheZurueck}
             onOpenProfile={openPublicProfile}
             onOpenExplorer={(ziel) => setOverlay({ kind: 'explorer', ziel })}
             onOpenEintrag={eintragOeffnen}
@@ -2952,6 +2973,8 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
     return (
       <SettingsScreen
         merk={settingsMerk.current}
+        nurAbschnitt={settingsNur}
+        onNurAbschnitt={abschnittWaehlen}
         profilListeZurueck={profilListeZurueck}
         onProfilListeErreicht={() => setProfilListeZurueck(null)}
         onProfileSuchen={(liste) => {

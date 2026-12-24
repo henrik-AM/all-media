@@ -48,7 +48,8 @@ interface Eintrag<T> {
   vorher: number;
 }
 
-const schluesselVon = <T,>(a: BrowserAnsicht<T>) => `${a.area}/${a.sub}/${a.overlaySchluessel}`;
+const schluesselVon = <T,>(a: BrowserAnsicht<T>) =>
+  [a.area, a.sub, a.overlaySchluessel, a.area === 'settings' ? a.settingsNur : null, a.sub === 'search' ? a.sucheVon : null].map((t) => t ?? '').join('/');
 
 /** So lange warten wir höchstens darauf, dass der Browser einen Schritt zurückgeht. */
 const ZURUECK_FRIST = 1000;
@@ -160,6 +161,8 @@ export function useBrowserNavigation<T>(
         beitrag: null,
         davor: null,
         settingsVon: null,
+        settingsNur: null,
+        sucheVon: null,
       };
       const gezeigt = anwendenRef.current(ziel);
       if (eintrag) eintrag.stand = gezeigt;
