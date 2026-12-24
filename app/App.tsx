@@ -1595,7 +1595,10 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
      * führt auch Einstellungen → Konto → „Profil bearbeiten“ hin). Der
      * Zurück-Pfeil der Seite führt wieder ins Profil, aus dem man kam.
      */
+    let speichert = false;
     const zuDenEinstellungen = () => {
+      // Sonst verschwände ein Fehler mit dem Blatt.
+      if (speichert) return;
       setFormular(null);
       setOverlay({ kind: 'profilBearbeiten' });
     };
@@ -1617,10 +1620,13 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
       },
       // F-02: erst nach dem Speichern melden; ein Fehler bleibt im Blatt stehen.
       absenden: async (werte) => {
+        speichert = true;
         const fehler = await profil.profilSpeichernWarten({
           name: werte.name?.trim() || profil.eigenesProfil.name,
           bio: werte.bio ?? profil.eigenesProfil.bio,
           link: werte.link ?? profil.eigenesProfil.link,
+        }).finally(() => {
+          speichert = false;
         });
         if (fehler) return fehler;
         setFormular(null);

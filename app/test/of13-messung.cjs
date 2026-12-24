@@ -61,6 +61,25 @@ const GRUPPEN = {
     } finally { await nichts(); }
     return ctx;
   },
+  async f04b(g) {
+    await nichts(); const [{ phone }] = await sql(`select phone from profiles where id='${PARTNER}'`); const [ctx, s] = await start(g, 'messenger', 'chats'); const feld = id(s, 'chat-eingabe'); const n = async () => (await chatZeile())[0]?.n;
+    try {
+      let fragen = 0; await s.route(/rpc\/anfrage_erlaubt/, (r) => (++fragen === 1 ? r.fulfill({ status: 503, contentType: 'application/json', body: '{"message":"weg"}' }) : r.fallback()));
+      await s.getByLabel(/^(Neuer Chat|Kontakt hinzufügen|Neu)/).filter({ visible: true }).first().click(); await s.waitForTimeout(500); if (!(await sichtbar(s.getByPlaceholder('Telefonnummer')))) await text(s, 'Kontakt hinzufügen').click();
+      await s.getByPlaceholder('Telefonnummer').fill(phone); await text(s, 'Anfrage senden').click(); await feld.waitFor(); await s.waitForTimeout(1500);
+      pruefe('F-04 Aussetzer: Feld erst gesperrt', !(await feld.isEditable())); pruefe('F-04 Aussetzer: öffnet sich von selbst', await warteAuf(() => feld.isEditable(), 9000), String(fragen));
+      let gesendet = 0; await s.route(/rest\/v1\/(messages|rpc\/nachricht)/, async (r) => { if (r.request().method() === 'POST' && ++gesendet) await new Promise((w) => setTimeout(w, 2500)); return r.fallback(); });
+      await feld.fill('OF13 eins'); await id(s, 'chat-senden').click(); await feld.fill('OF13 zwei'); await id(s, 'chat-senden').click(); await s.waitForTimeout(4500); console.log('  POST', gesendet, 'gespeichert', await n()); pruefe('F-04 Zwei schnell nacheinander: nur eine geht raus', gesendet === 1 && (await n()) === 1);
+      await bild(s, 'f04-zwei'); const [c] = await chatZeile(); await sql(`update chats set anfrage_zustand='angenommen' where id='${c.id}' returning id`); pruefe('F-04 Annahme bei offenem Chat öffnet das Feld', await warteAuf(() => feld.isEditable(), 14000)); await bild(s, 'f04-angenommen');
+    } finally { await nichts(); }
+    return ctx;
+  },
+  async f02b(g) {
+    const [ctx, s] = await start(g, 'messenger', 'profile'); await s.waitForTimeout(2000); await text(s, 'Profil bearbeiten').click(); await id(s, 'formular-bio').waitFor();
+    await s.route(/rest\/v1\/profiles/, async (r) => { if (r.request().method() !== 'PATCH') return r.fallback(); await new Promise((w) => setTimeout(w, 1500)); return r.fulfill({ status: 403, contentType: 'application/json', body: '{"code":"42501","message":"OF13 abgelehnt"}' }); });
+    await id(s, 'formular-bio').fill('OF13 nein'); await id(s, 'formular-absenden').click(); await id(s, 'profil-weitere-einstellungen').click(); await s.waitForTimeout(2300); pruefe('F-02 Link während des Speicherns: Fehler bleibt im Blatt sichtbar', await sichtbar(s.getByText('OF13 abgelehnt')));
+    await id(s, 'profil-weitere-einstellungen').click(); pruefe('F-02 danach führt der Link weiter', await warteAuf(() => sichtbar(id(s, 'profilseite')))); return ctx;
+  },
   async f05(g) {
     const [ctx, s] = await start(g); 
     for (const [a, name] of [['home', 'home'], ['portrait', 'kurz']]) {

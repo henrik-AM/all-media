@@ -135,9 +135,12 @@ const ExplorerSeite = ({
     // Was gerade erst angelegt wurde, steht noch nicht in der geladenen Liste
     // - es käme erst beim nächsten Laden mit. Deshalb vorne dran.
     // Gezielt geöffnete Fremdbeiträge (nurEinzeln) gehören nicht in den Explorer.
-    const beitraege = [...eigeneBeitraege, ...alleBeitraege].filter((p) => !p.nurEinzeln);
-    const videos = [...eigeneVideos, ...alleVideos].filter((v) => !v.nurEinzeln);
-    const querformat = clips.filter((c) => !c.nurEinzeln);
+    // Ausnahme: die Seite eines freien Orts besteht nur aus seinen Beiträgen — der
+    // eben angetippte darf dort nicht fehlen.
+    const dabei = (e: { nurEinzeln?: boolean }) => !e.nurEinzeln || !!platz?.frei;
+    const beitraege = [...eigeneBeitraege, ...alleBeitraege].filter(dabei);
+    const videos = [...eigeneVideos, ...alleVideos].filter(dabei);
+    const querformat = clips.filter(dabei);
 
     const q = (ziel.suche ?? '').trim().toLowerCase();
     const hit = (text?: string) => !q || (text ?? '').toLowerCase().includes(q);

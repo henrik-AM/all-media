@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useSupabase } from '../contexts/SupabaseContext';
 
+const NOCHMAL_MS = 5000;
+
 /**
  * Darf in einem Chat mit laufender eigener Anfrage noch die erste Nachricht raus?
  *
@@ -19,14 +21,22 @@ export function useErsteNachrichtFrei(chatId: string, ichId: string | null | und
   useEffect(() => {
     if (!supabase || !ichId || !wartet) return;
     let gilt = true;
-    supabase
-      .rpc('anfrage_erlaubt', { ziel_chat: chatId, absender: ichId })
-      .then(({ data, error }: any) => {
-        if (error) console.error('Anfragestand prüfen fehlgeschlagen:', error.message);
-        if (gilt) setFrei(data === true ? chatId : null);
-      });
+    let uhr: ReturnType<typeof setTimeout> | undefined;
+    const fragen = async () => {
+      const { data, error } = await supabase.rpc('anfrage_erlaubt', { ziel_chat: chatId, absender: ichId });
+      if (!gilt) return;
+      if (error) {
+        // Ein Aussetzer darf die erlaubte Nachricht nicht bis zum nächsten Öffnen sperren.
+        console.warn('Anfragestand prüfen fehlgeschlagen:', error.message);
+        uhr = setTimeout(fragen, NOCHMAL_MS);
+        return;
+      }
+      setFrei(data === true ? chatId : null);
+    };
+    void fragen();
     return () => {
       gilt = false;
+      clearTimeout(uhr);
       setFrei(null);
     };
   }, [supabase, chatId, ichId, wartet]);

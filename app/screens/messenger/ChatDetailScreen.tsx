@@ -567,6 +567,31 @@ export const ChatDetailScreen = ({
     useErsteNachrichtFrei(chat.id, ichId, wartet) &&
     !messages.some((m) => m.senderId === CURRENT_USER_ID || m.senderId === ichId);
 
+  /** Zwischen Absenden und Bestätigung ginge sonst eine zweite Nachricht durch. */
+  const ersteUnterwegs = useRef<string | null>(null);
+
+  // Nimmt das Gegenüber an, während der Chat offen ist, öffnet sich das Feld von selbst.
+  const zustandMelden = useRef(onZustandGeladen);
+  zustandMelden.current = onZustandGeladen;
+  useEffect(() => {
+    if (!wartet || !supabase || !ichId || istKanal || chat.isGroup) return;
+    let aus = false;
+    const uhr = setInterval(() => {
+      if (AppState.currentState !== 'active') return;
+      ladeChatZustand(supabase, chat.id, ichId)
+        .then((zustand) => {
+          if (!aus && zustand && zustand.requestState !== 'pending') zustandMelden.current?.(zustand);
+        })
+        .catch(() => {
+          /* Der nächste Takt fragt wieder. */
+        });
+    }, 10000);
+    return () => {
+      aus = true;
+      clearInterval(uhr);
+    };
+  }, [wartet, supabase, ichId, istKanal, chat.id, chat.isGroup]);
+
   const gesperrt =
     (wartet && !ersteFrei) ||
     chat.requestState === 'declined' ||
@@ -586,6 +611,7 @@ export const ChatDetailScreen = ({
   const send = async () => {
     const text = draft.trim();
     if (!text || gesperrt || !supabase || !ichId) return;
+    if (wartet && ersteUnterwegs.current === chat.id) return;
     /*
      * Der Sendeton. „Toene" aus den Einstellungen war bis zum 17.09.2026 ohne
      * Wirkung, weil es ueberhaupt keinen Ton gab (Audit vom 17.09.2026,
@@ -618,6 +644,7 @@ export const ChatDetailScreen = ({
 
     haptic.success();
     setDraft('');
+    ersteUnterwegs.current = wartet ? chat.id : null;
 
     /*
      * Geschrieben wird ueber lib/aktionen.ts. Hier stand die Abfrage frueher
@@ -654,6 +681,7 @@ export const ChatDetailScreen = ({
         e?.name === 'VerschluesselnFehler' ? e.message : 'Die Nachricht ging nicht raus'
       );
       setDraft(text);
+      ersteUnterwegs.current = null;
       return;
     }
 
