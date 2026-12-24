@@ -172,7 +172,8 @@ export const KarteWeb = forwardRef<KartenSteuerung, KartenProps>(
             }
           }}
           // iOS beendet WebViews im Hintergrund; ohne das bleibt die Karte danach weiss.
-          onContentProcessDidTerminate={() => webViewRef.current?.reload()}
+          // Bis zum neuen „bereit“ gilt sie nicht als bereit, sonst ginge ein Tipp dazwischen verloren.
+          onContentProcessDidTerminate={() => { setBereit(0); webViewRef.current?.reload(); }}
           scrollEnabled={false}
           bounces={false}
           overScrollMode="never"

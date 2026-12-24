@@ -351,13 +351,14 @@ const GRUPPEN = {
     // Flachster Rahmen: ein Stapel zeigt nach dem Tipp Nadeln im Bild oder die Liste, nie eine leere Karte.
     const flachTest = await s.evaluate(async () => {
       const alle = [];
-      for (const [name, b] of [['nebeneinander', [50, 10.02]], ['übereinander', [50.02, 10]], ['schräg', [50.01, 10.01]], ['weit', [54, 14]]]) {
+      for (const [name, b] of [['knapp', [50.0005, 10]], ['nebeneinander', [50, 10.02]], ['übereinander', [50.02, 10]], ['schräg', [50.01, 10.01]], ['weit', [54, 14]]]) {
         const kasten = document.createElement('div'); kasten.style.cssText = 'position:fixed;left:0;top:0;width:340px;height:120px;z-index:9'; document.body.appendChild(kasten);
         let liste = false;
         const g = window.__karteTest.erstellen(window.L, kasten, { start: { lat: 51, lng: 11, zoom: 2 }, stil: { url: '/leer/{z}/{x}/{y}.png', quelle: '', maxZoom: 19 }, personen: true }, (m) => { liste = m.type === 'stapel'; });
         g.nadelnSetzen([{ id: 'a', name: 'Anna', lat: 50, lng: 10 }, { id: 'b', name: 'Bob', lat: b[0], lng: b[1] }], '', null);
         kasten.querySelector('.karte-stapel').click(); await new Promise((r) => setTimeout(r, 700));
-        const r = kasten.getBoundingClientRect(), drin = [...kasten.querySelectorAll('.karte-nadel .karte-bild:first-child')].filter((n) => { const q = n.getBoundingClientRect(), x = q.x + q.width / 2, y = q.y + q.height / 2; return x > r.x && x < r.right && y > r.y && y < r.bottom; }).length;
+        const r = kasten.getBoundingClientRect(), ganz = (n) => { const q = n.getBoundingClientRect(); return q.x >= r.x && q.right <= r.right && q.y >= r.y && q.bottom <= r.bottom; };
+        const drin = [...kasten.querySelectorAll('.karte-nadel')].filter((n) => ganz(n.querySelector('.karte-bild')) && ganz(n.querySelector('.karte-name'))).length;
         alle.push({ name, liste, drin }); g.entfernen(); kasten.remove();
       }
       // Zwei Finger aufgesetzt, nicht bewegt, Karte weg: am Dokument darf kein Lauscher bleiben.
@@ -371,8 +372,49 @@ const GRUPPEN = {
       g.entfernen(); kasten.remove(); document.addEventListener = add; document.removeEventListener = rem;
       return { alle, waehrend, danach: an.size };
     });
-    pruefe('120 Punkte hoch: Tipp auf den Stapel endet nie in einer leeren Karte', flachTest.alle.every((a) => a.liste || a.drin === 2), JSON.stringify(flachTest.alle));
+    pruefe('120 Punkte hoch: Tipp auf den Stapel zeigt ganze Nadeln samt Namen oder die Liste', flachTest.alle.every((a) => a.liste || a.drin === 2), JSON.stringify(flachTest.alle));
     pruefe('Abbau mit zwei ruhenden Fingern lässt keine Lauscher am Dokument', flachTest.waehrend > 0 && flachTest.danach === 0, `${flachTest.waehrend} → ${flachTest.danach}`);
+    /* Der Baustein allein, für Augenblicke, die ein Finger nicht sicher trifft. */
+    const augenblicke = await s.evaluate(async () => {
+      const warte = (ms) => new Promise((r) => setTimeout(r, ms)), r = {}, fehler = [];
+      const fang = (e) => fehler.push(e.message); window.addEventListener('error', fang);
+      const neu = (h, zoom, max = 19) => {
+        const k = document.createElement('div'); k.style.cssText = `position:fixed;left:0;top:0;width:340px;height:${h}px;z-index:9`; document.body.appendChild(k);
+        return [k, window.__karteTest.erstellen(window.L, k, { start: { lat: 51, lng: 11, zoom }, stil: { url: '/leer/{z}/{x}/{y}.png', quelle: '', maxZoom: max }, personen: true }, () => {})];
+      };
+      const rand = (m) => { const o = m.project([85.0511287798, 0]).y - m.getPixelBounds().min.y, u = m.getPixelBounds().max.y - m.project([-85.0511287798, 0]).y; return Math.max(o, u); };
+      { // Nachgleiten zum Weltrand, das Fenster wächst
+        const [k, g] = neu(200, 2); g.map.panBy([0, -160], { animate: true, duration: 0.8 }); await warte(50);
+        k.style.height = '400px'; g.groesse(); r.gleiten = rand(g.map); for (let i = 0; i < 12; i++) { await warte(50); r.gleiten = Math.max(r.gleiten, rand(g.map)); } g.entfernen(); k.remove();
+      }
+      { // Gelände (bis 17) mitten im Zoom von 18 auf 19
+        const [k, g] = neu(300, 18); g.zoomEin(); await warte(80); r.mitten = g.map._animatingZoom;
+        g.stilSetzen({ url: '/leer2/{z}/{x}/{y}.png', quelle: '', maxZoom: 17 }); await warte(500); r.stufe = g.map.getZoom(); g.entfernen(); k.remove();
+      }
+      { // Mausrad, dann sofort weg; Wischen, loslassen, sofort weg
+        const [k, g] = neu(300, 5); k.dispatchEvent(new WheelEvent('wheel', { deltaY: -200, clientX: 50, clientY: 50, bubbles: true })); g.entfernen(); k.remove();
+        const [k2, g2] = neu(300, 5); const maus = (n, y, ziel) => ziel.dispatchEvent(new MouseEvent(n, { clientX: 100, clientY: y, button: 0, buttons: 1, bubbles: true }));
+        maus('mousedown', 50, k2.querySelector('.leaflet-map-pane')); for (let y = 60; y < 200; y += 20) { maus('mousemove', y, k2.querySelector('.leaflet-map-pane')); await warte(12); } maus('mouseup', 200, k2.querySelector('.leaflet-map-pane')); g2.entfernen(); k2.remove();
+      }
+      { // Enter trennt den Stapel: der Fokus geht zur Nadel mit Anna
+        const [k, g] = neu(300, 4); g.nadelnSetzen([{ id: 'a', name: 'Anna', lat: 50, lng: 10 }, { id: 'b', name: 'Bob', lat: 51, lng: 12 }], '', null);
+        const n = k.querySelector('.karte-stapel'); n.focus(); n.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); await warte(700);
+        r.fokus = document.activeElement?.getAttribute('aria-label'); g.entfernen(); k.remove();
+      }
+      { // iOS-WebView: Berührungen, dazu nur Klicks mit pointerType „mouse“, kein dblclick
+        const [k, g] = neu(300, 5), z = [g.map.getZoom()];
+        const tipp = async (x) => { const t = [{ clientX: x, clientY: 80 }]; for (const [n, l] of [['touchstart', t], ['touchend', []]]) { const e = new Event(n, { bubbles: true }); e.touches = l; e.changedTouches = t; k.dispatchEvent(e); await warte(30); } k.dispatchEvent(new PointerEvent('click', { detail: 1, pointerType: 'mouse', clientX: x, clientY: 80, bubbles: true })); };
+        await tipp(80); await warte(100); await tipp(82); await warte(700); z.push(g.map.getZoom());
+        await tipp(80); await warte(600); await tipp(80); await warte(500); z.push(g.map.getZoom());
+        await tipp(80); await warte(60); await tipp(220); await warte(700); z.push(g.map.getZoom()); r.doppel = z.map((x) => Math.round(x * 10) / 10).join(); g.entfernen(); k.remove();
+      }
+      await warte(400); window.removeEventListener('error', fang); r.fehler = fehler; return r;
+    });
+    pruefe('Fenster wächst beim Nachgleiten: der Rand hält', augenblicke.gleiten <= 1.5, String(augenblicke.gleiten));
+    pruefe('Gelände mitten im Zoom gewählt: höchstens Stufe 17', augenblicke.mitten && augenblicke.stufe <= 17, JSON.stringify(augenblicke));
+    pruefe('Abbau direkt nach Mausrad und nach schnellem Wischen wirft nichts', augenblicke.fehler.length === 0, augenblicke.fehler.join(' | '));
+    pruefe('Enter trennt den Stapel, der Fokus steht auf der Nadel des Vordersten', augenblicke.fokus === 'Anna', String(augenblicke.fokus));
+    pruefe('Doppeltipp wie in der iOS-WebView: genau eine Stufe; zu langsam oder zu weit auseinander: keine', augenblicke.doppel === '5,6,6,6', augenblicke.doppel);
     // Karte lädt noch (Leaflet kommt spät), der Kontakt wird schon angetippt.
     await s.setViewportSize({ width: breite, height: 844 });
     await ctx.route('**/lib/leaflet-1.9.4/leaflet.js', async (r) => { await new Promise((w) => setTimeout(w, 3000)); return r.fallback(); });

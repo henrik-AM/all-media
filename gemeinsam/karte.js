@@ -221,7 +221,7 @@
       zoomControl: false,
       touchZoom: beweglich,
       dragging: beweglich,
-      doubleClickZoom: beweglich,
+      doubleClickZoom: false, // eigene Erkennung, siehe doppelt()
       scrollWheelZoom: beweglich,
       boxZoom: beweglich,
       keyboard: beweglich,
@@ -245,16 +245,25 @@
         if (tot) return map; // ein Bild von Leaflet, das nach dem Abbau noch kam
         var werte = Array.prototype.slice.call(arguments);
         // Ein vor dem Größenwechsel bestellter Zoom kann unter der neuen kleinsten Stufe liegen.
-        if (zoom !== undefined) werte[1] = Math.max(zoom, map.options.minZoom || 0);
+        // Ebenso über der höchsten der neuen Ansicht: dort gäbe es keine Kacheln.
+        if (zoom !== undefined) werte[1] = Math.max(Math.min(zoom, map.getMaxZoom()), map.options.minZoom || 0);
         werte[0] = map._limitCenter(L.latLng(mitte), zoom === undefined ? map._zoom : werte[1], welt);
         return original.apply(map, werte);
       };
     });
 
-    /** Laufende Bewegung sofort zu Ende bringen; Leaflet verwirft sonst jeden neuen Ausschnitt. */
+    /* Leaflet merkt Zeichenschritte vor (Nachgleiten nach dem Wischen); nach dem Abbau träfen sie ins Leere. */
+    ['panBy', '_moveStart'].forEach(function (name) {
+      var original = map[name];
+      map[name] = function () { return tot ? map : original.apply(map, arguments); };
+    });
+
+    /** Laufende Bewegung sofort ans Ziel bringen; Leaflet verwirft sonst jeden neuen Ausschnitt. */
     function anhalten() {
       if (map._animatingZoom) map._onZoomTransitionEnd();
-      map.stop();
+      // Startzeit 0 heißt „längst fertig“: der Schwenk springt ans Ziel, statt auf halbem Weg stehen zu bleiben.
+      if (map._panAnim && map._panAnim._inProgress) map._panAnim._startTime = 0;
+      map._stop();
     }
 
     function rahmen() {
@@ -262,7 +271,7 @@
       if (tot || !g.x || !g.y) return;
       // Ohne Übergang: setMinZoom() zoomt mit Bewegung, und so lange wäre der Rand offen.
       map.options.minZoom = mindestZoom(g.x, g.y);
-      if (map._animatingZoom) anhalten();
+      anhalten();
       // Leaflet rechnet die Ziehgrenzen nur beim Aufsetzen des Fingers aus: für den neuen Rahmen gälten die alten.
       if (map.dragging && map.dragging.moving()) map.dragging._draggable.finishDrag(true);
       var zoom = Math.max(map.getZoom(), map.options.minZoom);
@@ -281,6 +290,7 @@
     function stilSetzen(stil) {
       if (stil.url === kachelUrl) return;
       kachelUrl = stil.url;
+      if (map._loaded) anhalten();
       if (kacheln) map.removeLayer(kacheln);
       // Auf dem Handy lädt Leaflet sonst erst nach dem Loslassen nach: beim
       // Schieben käme so lange nur der graue Grund hervor.
@@ -289,6 +299,7 @@
       }).addTo(map);
       // Was noch lädt, sieht nach Karte aus und nicht nach „hinter der Welt“.
       element.style.backgroundColor = stil.grund || '#aad3df';
+      if (map.getZoom() > stil.maxZoom) map.setView(map.getCenter(), stil.maxZoom, { animate: false });
     }
     stilSetzen(opt.stil);
 
@@ -322,10 +333,14 @@
       if (ziel === null) { melden({ type: 'stapel', ids: ids }); return; }
       var ecken = L.latLngBounds(leute.map(function (p) { return [p.lat, naechsteKopie(p.lng)]; }));
       var g = map.getSize();
-      // Ein flacher Rahmen hat keinen Platz für beide: dann lieber die Liste als zwei Nadeln außerhalb des Bildes.
-      if (ziel > map.getBoundsZoom(ecken, false, L.point(48, 48))) { melden({ type: 'stapel', ids: ids }); return; }
-      var passend = map.getBoundsZoom(ecken, false, L.point(Math.min(MASS.stapel + 24, g.x / 2), Math.min(MASS.hoehe * 2, g.y / 2)));
-      map.setView(ecken.getCenter(), Math.min(max, Math.max(ziel, passend)), { animate: true });
+      // Ganze Nadeln samt Namen müssen hineinpassen. Ein flacher Rahmen hat dafür keinen Platz: dann die Liste.
+      var rand = L.point(MASS.stapel + 8, MASS.hoehe + 4);
+      if (ziel > map.getBoundsZoom(ecken, false, rand)) { melden({ type: 'stapel', ids: ids }); return; }
+      var luft = L.point(Math.max(rand.x, Math.min(MASS.stapel + 24, g.x / 2)), Math.max(rand.y, Math.min(MASS.hoehe * 2, g.y / 2)));
+      var stufe = Math.min(max, Math.max(ziel, map.getBoundsZoom(ecken, false, luft)));
+      // Unter dem Punkt steht der Name, darüber nur der halbe Kreis: Bildmitte etwas tiefer.
+      var mitte = map.project(ecken.getCenter(), stufe).add([0, MASS.hoehe / 2 - 24]);
+      map.setView(map.unproject(mitte, stufe), stufe, { animate: true });
     }
 
     /** Eine leere Nadel für diese Gruppe; Inhalt und Aussehen setzt nadelFuellen(). */
@@ -409,6 +424,17 @@
       return marker;
     }
 
+    /** Der Stapel mit dem Tastaturfokus ist zerfallen: weiter bei der Nadel, in der sein Vorderster jetzt steckt. */
+    function fokusWeiter(id) {
+      Object.keys(gezeichnet).forEach(function (s) {
+        var da = gezeichnet[s];
+        if (da.ids.indexOf(id) < 0) return;
+        da.marker.options.autoPanOnFocus = false; // sonst schwenkt Leaflet mitten im Zoom
+        da.marker.getElement().focus({ preventScroll: true });
+        da.marker.options.autoPanOnFocus = true;
+      });
+    }
+
     function zeichnen() {
       if (tot) return;
       var gruppen = opt.personen
@@ -426,8 +452,14 @@
         if (opt.personen) nadelFuellen(da, g, leute);
         bleibt[schluessel] = da;
       });
-      Object.keys(gezeichnet).forEach(function (s) { if (!bleibt[s]) map.removeLayer(gezeichnet[s].marker); });
+      var fokus = null;
+      Object.keys(gezeichnet).forEach(function (s) {
+        if (bleibt[s]) return;
+        if (opt.personen && gezeichnet[s].marker.getElement() === dok.activeElement) fokus = gezeichnet[s].ids[0];
+        map.removeLayer(gezeichnet[s].marker);
+      });
       gezeichnet = bleibt;
+      if (fokus !== null) fokusWeiter(fokus);
     }
 
     /* Beim Kneifen fallen Stapel sofort auseinander, höchstens einmal je Bild. */
@@ -453,6 +485,39 @@
       map.setZoom(ziel);
     }
     map.on('zoomend', function () { if (rest) fenster.setTimeout(function () { if (!tot && rest) stufeWeiter(0); }, 0); });
+
+    /*
+     * Doppeltipp. iOS meldet den Klick in einer WebView als „mouse“, und
+     * Leaflet macht daraus dann keinen Doppelklick: in der App ging er nie
+     * (gemessen 24.12.2026). Darum aus den Berührungen selbst; Maus und
+     * Browser liefern weiterhin dblclick, einer von beiden zählt.
+     */
+    var gezoomt = 0, auf = null, vorher = null;
+    function doppelt(punkt, richtung) {
+      if (Date.now() - gezoomt < 600) return;
+      gezoomt = Date.now();
+      map.setZoomAround(punkt, map.getZoom() + richtung);
+    }
+    function fingerAuf(e) {
+      var f = e.touches[0];
+      auf = e.touches.length === 1 && !(e.target.closest && e.target.closest('.leaflet-interactive,.leaflet-control'))
+        ? { t: Date.now(), x: f.clientX, y: f.clientY } : null;
+      if (!auf) vorher = null;
+    }
+    function fingerAb(e) {
+      var f = e.changedTouches[0], start = auf, jetzt = Date.now();
+      auf = null;
+      if (!start || jetzt - start.t > 250 || Math.abs(f.clientX - start.x) + Math.abs(f.clientY - start.y) > 12) { vorher = null; return; }
+      if (vorher && start.t - vorher.t < 350 && Math.abs(start.x - vorher.x) + Math.abs(start.y - vorher.y) < 40) {
+        vorher = null;
+        doppelt(map.mouseEventToContainerPoint(f), 1);
+      } else vorher = { t: jetzt, x: start.x, y: start.y };
+    }
+    if (beweglich) {
+      element.addEventListener('touchstart', fingerAuf, { passive: true });
+      element.addEventListener('touchend', fingerAb, { passive: true });
+      map.on('dblclick', function (e) { doppelt(e.containerPoint, e.originalEvent && e.originalEvent.shiftKey ? -1 : 1); });
+    }
 
     function saeubern(p) {
       return {
@@ -487,6 +552,9 @@
       entfernen: function () {
         if (tot) return;
         rest = 0;
+        element.removeEventListener('touchstart', fingerAuf);
+        element.removeEventListener('touchend', fingerAb);
+        if (map.scrollWheelZoom) clearTimeout(map.scrollWheelZoom._timer);
         // Erst Finger und Bewegung beenden: Leaflet meldet sonst mitten im Abbau noch ein Ende.
         var zwei = map.touchZoom;
         if (zwei && zwei._zooming) zwei._onTouchEnd();
