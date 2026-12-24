@@ -214,7 +214,11 @@ export const Videoflaeche = forwardRef<VideoSteuerung, Props>(function Videoflae
     <View style={[styles.flaeche, style]}>
       <VideoView
         player={spieler}
-        style={StyleSheet.absoluteFill}
+        /*
+         * Im Browser ist die Fläche ein <video>: `inset: 0` allein streckt es
+         * nicht, es bliebe in der Größe der Datei oben links stehen (24.12.2026).
+         */
+        style={[StyleSheet.absoluteFill, { width: '100%', height: '100%' }]}
         contentFit={fuellen}
         /* Die App hat ihre eigene Leiste; zwei übereinander sehen nach Fehler aus. */
         nativeControls={false}

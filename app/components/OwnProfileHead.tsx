@@ -75,7 +75,7 @@ export const OwnProfileHead = ({ handle, stats, name, bio, pronomen, links, onNo
             hitSlop={8}
             accessibilityLabel={ungelesen ? `Mitteilungen, ${ungelesen} ungelesen` : 'Mitteilungen'}
           >
-            <Ionicons name={ungelesen > 0 ? "notifications" : "notifications-off-outline"} size={21} color={ungelesen > 0 ? colors.text : colors.text3} />
+            <Ionicons name={ungelesen > 0 ? "notifications" : "notifications-outline"} size={21} color={colors.text} />
             {ungelesen > 0 && <View style={styles.dot} />}
           </Druck>
           <Druck testID="profil-erstellen" onPress={() => onAction('create')} hitSlop={8} accessibilityLabel="Erstellen">

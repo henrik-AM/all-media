@@ -593,6 +593,8 @@ export interface Place {
   ort?: string;
   adresse?: string;
   koordinaten?: string;
+  /** Frei eingegebener Ort ohne Eintrag im Verzeichnis (lib/ziele.ts). */
+  frei?: boolean;
   /** Lage der Nadel auf der kleinen Karte, in Prozent. */
   x?: number;
   y?: number;

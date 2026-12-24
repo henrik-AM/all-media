@@ -22,7 +22,7 @@ import { CameraScreen } from '../messenger/CameraScreen';
 import { Clip, Hashtag, Place, Post, Sound, User, Video } from '../../types';
 import { useKachelHoehe } from '../../lib/raster';
 import { nachInteresse, VORSCHAU } from '../../lib/interesse';
-import { ortFinden, soundFinden } from '../../lib/ziele';
+import { amOrt, ortZeigen, soundFinden } from '../../lib/ziele';
 import { OrtSoundZeile } from '../../components/OrtSoundZeile';
 import { FarbfilterSchicht } from '../../components/Farbfilter';
 import { ActionSheet } from '../../components/ActionSheet';
@@ -128,7 +128,7 @@ const ExplorerSeite = ({
   const uebersicht = istUebersicht(ziel);
 
   const [nurFotos, setNurFotos] = useState(false);
-  const platz = ziel.art === 'standort' ? ortFinden(alleOrte, ziel.wert) : undefined;
+  const platz = ziel.art === 'standort' ? ortZeigen(alleOrte, ziel.wert) : undefined;
   const sound = ziel.art === 'sound' ? soundFinden(alleSounds, ziel.wert) : undefined;
 
   const treffer = useMemo(() => {
@@ -163,7 +163,7 @@ const ExplorerSeite = ({
 
     const passt = (e: { tags?: string[]; location?: string; music?: string }) => {
       if (ziel.art === 'hashtag') return (e.tags ?? []).includes(ziel.wert);
-      if (ziel.art === 'standort') return !!platz && e.location === platz.ort;
+      if (ziel.art === 'standort') return !!platz && amOrt(platz, e.location);
       return !!sound && typeof e.music === 'string' && e.music.startsWith(sound.title);
     };
 
@@ -485,7 +485,7 @@ const OrtFotos = ({
   const { eigeneBeitraege, beitragAnlegen, raster } = useProfil();
 
   // Selbst hinzugefuegte Fotos an diesem Ort kommen oben dazu.
-  const eigene = eigeneBeitraege.filter((p) => p.location === platz.name || p.location === platz.ort);
+  const eigene = eigeneBeitraege.filter((p) => amOrt(platz, p.location));
   const alle = [...eigene.filter((p) => !fotos.some((f) => f.id === p.id)), ...fotos];
 
   /*
@@ -679,10 +679,10 @@ const StandortKopf = ({
         <Druck onPress={onAlleFotos}>
           <Text style={styles.titelKlein}>{platz.name}</Text>
         </Druck>
-        <Text style={styles.zahl}>{compact(platz.posts)} Beiträge</Text>
+        {!platz.frei && <Text style={styles.zahl}>{compact(platz.posts)} Beiträge</Text>}
       </View>
-      <Text style={styles.adresse}>{platz.adresse}</Text>
-      <Text style={styles.koordinaten}>{platz.koordinaten}</Text>
+      {!!platz.adresse && <Text style={styles.adresse}>{platz.adresse}</Text>}
+      {!!platz.koordinaten && <Text style={styles.koordinaten}>{platz.koordinaten}</Text>}
 
       {!!seite && (
         <View style={styles.karussell}>
