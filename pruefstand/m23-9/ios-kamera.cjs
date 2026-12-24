@@ -6,7 +6,7 @@ const tipp = (re) => u.tipp(String(re), (e) => re.test(e.text) && !/StaticText|A
 const xy = (x, y) => u.axe('touch', '-x', String(x), '-y', String(y), '--down', '--up', '--delay', '0.1');
 const galerie = async () => { await tipp(/^Aus der Galerie/); await u.warte(3500); xy(66, 360); await u.finde('Verwerfen', (e) => /verwerfen/i.test(e.text), 30); await u.warte(900); };
 (async () => {
-  u.xcrun('terminate', 'host.exp.Exponent'); await u.warte(800); await require('./auf.cjs')(); await u.warte(5000);
+  try { u.xcrun('terminate', 'host.exp.Exponent'); } catch {} await u.warte(800); await require('./auf.cjs')(); await u.warte(5000);
   if (u.elemente().some((e) => e.text === 'gearshape.fill' && e.f.y < 200)) await u.axe('swipe', '--start-x', '375', '--start-y', '85', '--end-x', '40', '--end-y', '500', '--duration', '1.2'); await u.warte(500);
   if (da(/^Bildschirmzeit meiner/)) { await tipp(/^Zurück/); await u.warte(900); }
   for (let i = 0; i < 6 && !u.elemente().some((e) => e.text === 'Kamera' && e.f.y < 120); i++) { await u.tipp('Messenger', (e) => /Messenger$/.test(e.text) && e.f.y > 760); await u.warte(1500); }
