@@ -135,7 +135,7 @@ function teilA() {
   const daten = lies('app/lib/daten.ts');
   const such = lies('app/screens/communities/CommunitySearchScreen.tsx');
   const shell = lies('app/App.tsx');
-  pruefe('9.1 App: Name öffnet die Mitglieder', /accessibilityLabel="Mitglieder anzeigen"/.test(detail) && /onPress=\{\(\) => setMitgliederOffen\(true\)\}/.test(detail));
+  pruefe('9.1 App: Name öffnet die Mitglieder', /accessibilityLabel="Mitglieder anzeigen"/.test(detail) && /onPress=\{onMitglieder\}/.test(detail));
   pruefe('9.3 App: privat ohne Liste nur Anzahl', /const sichtbar = Beitritt\.listeSichtbar\(community\)/.test(mitgl) && /Beitritt\.PRIVAT_HINWEIS/.test(mitgl));
   pruefe('15.2 App: Annehmen/Ablehnen nur für den Ersteller', /community\.eigen && anfragen\.length > 0/.test(mitgl));
   pruefe('15.2 App: Fehler stehen auf der Seite', /\{!!fehler && <Text style=\{styles\.fehler\}>/.test(mitgl));

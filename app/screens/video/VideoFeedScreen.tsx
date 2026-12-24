@@ -103,7 +103,7 @@ export const VideoFeedScreen = ({
   const liste = useRef<FlatList<Video>>(null);
   const { ref: _ohne, ...stelle } = useScrollstelle(merk, { liste, aus: !!startBei });
   // Ohne die Zeilen darüber wäre die Liste zu kurz für den Sprung zurück.
-  const [zuerst] = useState(() => Math.max(10, (merk?.platz ?? 0) + 3));
+  const zuerst = useRef(Math.max(10, (merk?.platz ?? 0) + 3)).current;
 
   /*
    * "Kein Interesse" aus dem Drei-Punkte-Menue (Schema 55) faellt aus dem
