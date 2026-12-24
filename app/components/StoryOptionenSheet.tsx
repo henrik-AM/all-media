@@ -115,7 +115,7 @@ interface OptionenProps {
 
 export const StoryOptionenSheet = ({ story, eigene, onClose, onDelete, onNotice }: OptionenProps) => {
   useFarbthema();
-  const { users: alleNutzer, sichtbarkeit, neuLaden } = useDaten();
+  const { users: alleNutzer } = useDaten();
   const { stummSchalten } = useProfil();
   const { supabase } = useSupabase();
   const { user } = useContext(AuthContext);
@@ -226,24 +226,13 @@ export const StoryOptionenSheet = ({ story, eigene, onClose, onDelete, onNotice 
    * dem Menü, nicht daneben: das Menü bleibt offen, damit man danach noch
    * löschen oder sichern kann.
    */
-  const sicht = sichtbarkeit.story || { stufe: 'alle' as const, ausnahmen: [] as string[], erlaubt: [] as string[], gesperrt: [] as string[] };
   if (sichtOffen) {
     return (
       <SichtbarkeitSheet
         visible
         titel="Wer darf deine Story sehen"
         bereich="story"
-        stufe={sicht.stufe}
-        erlaubt={sicht.erlaubt}
-        gesperrt={sicht.gesperrt}
-        onStufe={async (stufe) => {
-          await aktionen.sichtbarkeit('story', stufe, () => {});
-          await neuLaden();
-        }}
-        onAusnahme={async (userId, liste) => {
-          await aktionen.sichtbarkeitAusnahme('story', userId, liste, () => {});
-          await neuLaden();
-        }}
+        onNotice={onNotice}
         onClose={() => setSichtOffen(false)}
       />
     );

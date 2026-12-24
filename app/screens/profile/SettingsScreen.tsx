@@ -35,7 +35,7 @@ import { KontoLoeschenSheet } from '../../components/KontoLoeschenSheet';
 import { DatenexportSheet } from '../../components/DatenexportSheet';
 import type { EinstellungenMerkzettel } from '../../lib/rueckweg';
 import { useScrollstelle } from '../../lib/scrollstelle';
-import { useDaten } from '../../contexts/DatenContext';
+import { sichtVon, useDaten } from '../../contexts/DatenContext';
 import { useFarbthema, colors, radius, sizes, spacing, themenStyles, typography, verlaufAus } from '../../constants/design';
 import { SichtbarkeitSheet } from '../../components/SichtbarkeitSheet';
 import { FeedLenkenSheet } from '../../components/FeedLenkenSheet';
@@ -532,6 +532,11 @@ interface Props {
   onNachricht?: (id: string) => void;
   /** Kasten M23-1: Scrollstelle, Abschnitt und Liste fürs Zurückkommen. */
   merk?: EinstellungenMerkzettel;
+  /**
+   * Eingebettet in ein Profil (Messenger-Feedback Dezember 2026, Kasten 10.12): dieser Inhalt steht
+   * statt der Kopfleiste oben und scrollt mit. Zeilen und Blätter sind dieselben.
+   */
+  kopf?: React.ReactNode;
   /** Der einzeln geöffnete Abschnitt, null = Übersicht. */
   nurAbschnitt: string | null;
   onNurAbschnitt: (id: string | null) => void;
@@ -573,7 +578,7 @@ interface Props {
   onOpenKachel?: (k: { id: string; kind: string }) => void;
 }
 
-export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, onSprungFertig, onProfilBearbeiten, onBack, pruefSicht, pruefListe, onOpenKachel, chats, onOpenChat, onArchiv, onProfileSuchen, profilListeZurueck, onProfilListeErreicht, onNachricht, merk, nurAbschnitt, onNurAbschnitt, liste, onListe }: Props) => {
+export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, onSprungFertig, onProfilBearbeiten, onBack, pruefSicht, pruefListe, onOpenKachel, chats, onOpenChat, onArchiv, onProfileSuchen, profilListeZurueck, onProfilListeErreicht, onNachricht, merk, nurAbschnitt, onNurAbschnitt, liste, onListe, kopf }: Props) => {
   // Ein Sprung zu einem Abschnitt ist ein neuer Besuch, kein Zurückkommen.
   const [start] = useState<EinstellungenMerkzettel>(() => {
     if (merk && (sprung || profilListeZurueck)) Object.assign(merk, { y: 0, liste: null });
@@ -1087,12 +1092,12 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
     kommentierteVon(supabase, ichId).then(setKommentiert).catch(fehler('kommentiert'));
   }, [supabase, ichId]);
   useEffect(() => {
-    if (!supabase || !ichId) return;
+    if (!supabase || !ichId || (nur && nur.id !== 'videos')) return; // nur dort gibt es diese Listen
     ladeBanne(supabase, ichId)
       .then(setBanne)
       .catch((e: any) => console.error('Bann-Verlauf laden fehlgeschlagen:', e?.message ?? e));
     listenLaden();
-  }, [supabase, ichId, listenLaden]);
+  }, [supabase, ichId, listenLaden, nur]);
 
   /*
    * Kasten 9.1: Wer bei der Likes-Sichtbarkeit zur Wahl steht. Die
@@ -1114,8 +1119,7 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
   }, [likesOffen, supabase, ichId]);
 
   /** Stufe und Ausnahmen zu einem Bereich — ohne Eintrag gilt „alle". */
-  const sicht = (bereich?: SichtbarkeitBereich) =>
-    (bereich && sichtbarkeit[bereich]) || { stufe: Sichtbarkeit.standardStufe(bereich ?? ''), ausnahmen: [] as string[], erlaubt: [] as string[], gesperrt: [] as string[] };
+  const sicht = (bereich?: SichtbarkeitBereich) => sichtVon(sichtbarkeit, bereich ?? '');
 
   /** Was rechts neben dem Punkt steht. */
   const sichtText = (bereich?: SichtbarkeitBereich) => {
@@ -1214,7 +1218,7 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
         Statusleiste. Dieser Bildschirm muss sich den Platz deshalb selbst
         nehmen.
       */}
-      <View style={[styles.head, { paddingTop: insets.top + spacing.sm }]}>
+      {!kopf && <View style={[styles.head, { paddingTop: insets.top + spacing.sm }]}>
         {/*
           Einstellungen 16.11., Kasten 1.4 (Henrik, 24.11.2026): oben steht
           immer, wo man ist — beim Blättern der aktuelle Abschnitt, in der
@@ -1275,17 +1279,18 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
             />
           </View>
         )}
-      </View>
+      </View>}
 
       <ScrollView
         {...scrollstelle}
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[styles.content, !!kopf && styles.contentEingebettet]}
         scrollEventThrottle={32}
         onScroll={(e) => {
           scrollstelle.onScroll(e);
           if (!nur) abschnittVerfolgen(e.nativeEvent.contentOffset.y);
         }}
       >
+        {kopf}
         {/*
           Der Kontowechsel gehoert nach ganz oben: Es ist die Einstellung, die
           das ganze uebrige Bild veraendert.
@@ -1552,17 +1557,7 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
           visible
           titel={sichtOffen.label}
           bereich={sichtOffen.sichtbar}
-          stufe={sicht(sichtOffen.sichtbar).stufe}
-          erlaubt={sicht(sichtOffen.sichtbar).erlaubt}
-          gesperrt={sicht(sichtOffen.sichtbar).gesperrt}
-          onStufe={async (stufe) => {
-            await aktionen.sichtbarkeit(sichtOffen.sichtbar!, stufe, () => {});
-            await neuLaden();
-          }}
-          onAusnahme={async (userId, liste) => {
-            await aktionen.sichtbarkeitAusnahme(sichtOffen.sichtbar!, userId, liste, () => {});
-            await neuLaden();
-          }}
+          onNotice={onNotice}
           // Follower/Gefolgte zusätzlich zu den Kontakten: bei Likes und beim Profil (Videos/Communitys).
           weitere={sichtOffen.sichtbar === 'ptt'
             ? Object.keys(alleNutzer).filter((id) => id !== 'me' && id !== ichId)
@@ -1745,6 +1740,7 @@ const styles = themenStyles((colors) => ({
   pillText: { ...typography.small, fontWeight: '600', color: colors.text2 },
   pillTextAktiv: { color: colors.white },
   content: { paddingBottom: spacing.xxl + spacing.xl, paddingTop: spacing.sm },
+  contentEingebettet: { paddingTop: 0 },
   nurAbstand: { height: spacing.sm },
   sectionKopf: {
     flexDirection: 'row',

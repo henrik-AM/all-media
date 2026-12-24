@@ -270,17 +270,6 @@ export interface Aktionen {
   ) => Promise<string | null>;
   umfrageStimmen: (pollId: string, optionId: string, zurueck: Rueckweg) => Promise<void>;
 
-  sichtbarkeit: (
-    bereich: A.SichtbarkeitBereich,
-    stufe: A.SichtbarkeitStufe,
-    zurueck: Rueckweg
-  ) => Promise<void>;
-  sichtbarkeitAusnahme: (
-    bereich: A.SichtbarkeitBereich,
-    zielId: string,
-    liste: 'erlaubt' | 'gesperrt',
-    zurueck: Rueckweg
-  ) => Promise<void>;
   storyInVideos: (an: boolean, zurueck: Rueckweg) => Promise<void>;
 
   /**
@@ -631,14 +620,6 @@ export function useAktionen(melden?: (text: string) => void): Aktionen {
         schreiben('Die Stimme', (c, i) => A.umfrageStimmen(c, i, pollId, optionId), zurueck),
 
       // ---------------------------------------------------- Sichtbarkeit --
-      sichtbarkeit: (bereich, stufe, zurueck) =>
-        schreiben('Die Einstellung', (c, i) => A.sichtbarkeitSetzen(c, i, bereich, stufe), zurueck),
-      sichtbarkeitAusnahme: (bereich, zielId, liste, zurueck) =>
-        schreiben(
-          'Die Ausnahme',
-          (c, i) => A.sichtbarkeitAusnahme(c, i, bereich, zielId, liste),
-          zurueck
-        ),
       storyInVideos: (an, zurueck) =>
         schreiben('Die Einstellung', (c, i) => A.storyInVideosSetzen(c, i, an), zurueck),
 

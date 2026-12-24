@@ -19,6 +19,13 @@ interface Props {
   onClose: () => void;
   /** Blatt auf volle Hoehe ziehen - fuer lange Listen. */
   hoch?: boolean;
+  /**
+   * Höchstens so hoch wie der Platz unter Statusleiste bzw. Dynamic Island und
+   * über der Tastatur; der Inhalt scrollt. Nur für Blätter, deren Inhalt eine
+   * ScrollView ist. Blätter mit `fuss` sind immer begrenzt: sonst schob die
+   * Tastatur den Kopf samt Zurück-Pfeil aus dem Bild.
+   */
+  begrenzt?: boolean;
   children: React.ReactNode;
   /** Fest stehende Zeile ganz unten, z. B. ein Knopf. */
   fuss?: React.ReactNode;
@@ -28,9 +35,10 @@ interface Props {
  * Blatt von unten mit X links und mittigem Titel - so wie es die
  * Prototyp-Frames "VP + Mitteilung" und "VP + erstellen" zeigen.
  */
-export const SheetRahmen = ({ visible, title, onClose, hoch, children, fuss }: Props) => {
+export const SheetRahmen = ({ visible, title, onClose, hoch, begrenzt, children, fuss }: Props) => {
   useFarbthema();
   const insets = useSafeAreaInsets();
+  const passtEin = !hoch && (begrenzt || !!fuss);
   // Kasten E16-1.4: Oberthema klein über dem Titel, wenn die Einstellungen es setzen.
   const thema = useOberthema();
   // Gleich wie der Titel („Farbfilter“ über „Farbfilter“) sagt es nichts.
@@ -53,12 +61,13 @@ export const SheetRahmen = ({ visible, title, onClose, hoch, children, fuss }: P
         umfassen, sonst kann es das Blatt nicht anheben.
       */}
       <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-        <Druck style={styles.backdrop} onPress={onClose} />
+        <Druck style={[styles.backdrop, { minHeight: insets.top + spacing.sm }]} onPress={onClose} />
         <Animated.View
           style={[
             styles.sheet,
             Platform.OS === 'web' && { width: '100%', maxWidth: browserBreite(Infinity), alignSelf: 'center' },
             hoch && styles.sheetHoch,
+            passtEin && styles.schrumpft,
             { paddingBottom: fuss ? 0 : insets.bottom + spacing.md },
             ziehStil,
           ]}
@@ -79,7 +88,7 @@ export const SheetRahmen = ({ visible, title, onClose, hoch, children, fuss }: P
             </Text>
           </View>
 
-          <View style={hoch ? styles.inhaltHoch : undefined}>{children}</View>
+          <View style={hoch ? styles.inhaltHoch : passtEin ? styles.schrumpft : undefined}>{children}</View>
 
           {fuss ? <View style={[styles.fuss, { paddingBottom: insets.bottom + spacing.md }]}>{fuss}</View> : null}
           {/*
@@ -124,6 +133,7 @@ const styles = themenStyles((colors) => ({
   // bleibt sichtbar - sonst wirkt es wie eine eigene Seite.
   sheetHoch: { height: '74%' },
   unterTastatur: { position: 'absolute', left: 0, right: 0, top: '100%', height: 600, backgroundColor: colors.surface },
+  schrumpft: { flexShrink: 1, minHeight: 0 },
   inhaltHoch: { flex: 1, minHeight: 0 },
   griff: {
     position: 'absolute',

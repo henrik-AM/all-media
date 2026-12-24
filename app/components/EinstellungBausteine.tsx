@@ -14,6 +14,7 @@ import { useFarbthema, colors, radius, spacing, themenStyles, typography } from 
  *   Karte           weiße Fläche mit runden Ecken, wie auf der Einstellungsseite
  *   Gruppentitel    kleine Überschrift über einer Karte
  *   AuswahlZeile    „eine aus mehreren“ — immer Kreis rechts, gewählt = gefüllt
+ *   ListenKnopf     eine Aktion je Zeile, Symbol links
  *   Hinweis         erklärender Satz unter einer Karte
  *
  * Wer „Profilbild sichtbar für“, „Zuletzt online“ oder „Medienqualität“ öffnet,
@@ -38,6 +39,35 @@ export const Gruppentitel = ({ children }: { children: React.ReactNode }) => {
 export const Hinweis = ({ children }: { children: React.ReactNode }) => {
   useFarbthema();
   return <Text style={styles.hinweis}>{children}</Text>;
+};
+
+interface KnopfProps {
+  label: string;
+  icon: React.ComponentProps<typeof Ionicons>['name'];
+  onPress: () => void;
+  gefahr?: boolean;
+  disabled?: boolean;
+  letzte?: boolean;
+  testID?: string;
+}
+
+export const ListenKnopf = ({ label, icon, onPress, gefahr, disabled, letzte, testID }: KnopfProps) => {
+  useFarbthema();
+  return (
+    <Druck
+      style={({ pressed }) => [styles.zeile, pressed && styles.gedrueckt, disabled && styles.aus]}
+      onPress={onPress}
+      disabled={disabled}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      testID={testID}
+    >
+      <View style={[styles.innen, !letzte && styles.trenner]}>
+        <Ionicons name={icon} size={21} color={gefahr ? colors.danger : colors.brand} />
+        <Text style={[styles.label, styles.text, gefahr && { color: colors.danger }]}>{label}</Text>
+      </View>
+    </Druck>
+  );
 };
 
 interface AuswahlProps {
@@ -102,6 +132,7 @@ const styles = themenStyles((colors) => ({
     paddingTop: spacing.sm,
   },
   zeile: { paddingLeft: spacing.lg },
+  aus: { opacity: 0.5 },
   gedrueckt: { backgroundColor: colors.surface3 },
   innen: {
     flexDirection: 'row',

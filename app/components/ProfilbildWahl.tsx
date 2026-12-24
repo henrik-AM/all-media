@@ -1,5 +1,5 @@
 import React, { useContext, useState } from 'react';
-import { ActivityIndicator, View } from 'react-native';
+import { View } from 'react-native';
 import { Text } from './AppText';
 import { Avatar } from './Avatar';
 import { ActionSheet } from './ActionSheet';
@@ -10,6 +10,8 @@ import { useDaten } from '../contexts/DatenContext';
 import { fotoHochladen } from '../lib/profilbild';
 import * as Aktion from '../lib/aktionen';
 import { useFarbthema, colors, spacing, themenStyles, typography } from '../constants/design';
+
+const BILD_BEARBEITEN = (require('../../gemeinsam/profilfelder') as typeof import('../../gemeinsam/profilfelder')).TEXTE.bildBearbeiten;
 
 /**
  * Das eigene Profilbild ändern (Kasten 12.5).
@@ -93,38 +95,19 @@ export const ProfilbildSheet = ({
 };
 
 /**
- * Kopf im Blatt „Profil bearbeiten": Bild plus Knöpfe.
- *
- * Knöpfe statt eines zweiten Blatts, weil zwei Modals übereinander auf iOS
- * nicht verlässlich erscheinen — die Mediathek selbst öffnet expo-image-picker
- * über dem Formular.
+ * Kopf im Blatt „Profil bearbeiten": Bild und EIN Knopf, der die Seite
+ * „Profilbild bearbeiten“ öffnet (Messenger-Feedback Dezember 2026, Kasten 10.1).
+ * Eine Seite statt eines zweiten Blatts: zwei Modals übereinander erscheinen
+ * auf iOS nicht verlässlich.
  */
-export const ProfilbildKopf = ({ name, onNotice }: { name: string; onNotice: (text: string) => void }) => {
+export const ProfilbildKopf = ({ name, onBearbeiten }: { name: string; onBearbeiten: () => void }) => {
   useFarbthema();
-  const { aendern, laedt, vorschau, hatBild } = useProfilbild(onNotice);
   return (
     <View style={styles.kopf} testID="profilbild-kopf">
-      <View>
-        <Avatar id="me" name={name} size={72} bild={vorschau} />
-        {laedt && (
-          <View style={styles.laedt}>
-            <ActivityIndicator color={colors.white} />
-          </View>
-        )}
-      </View>
-      <View style={styles.knoepfe}>
-        <Druck style={styles.knopf} disabled={laedt} onPress={() => aendern('galerie')} testID="profilbild-mediathek">
-          <Text style={styles.knopfText}>Profilbild ändern</Text>
-        </Druck>
-        <Druck style={styles.knopf} disabled={laedt} onPress={() => aendern('kamera')} testID="profilbild-kamera">
-          <Text style={styles.knopfText}>Foto aufnehmen</Text>
-        </Druck>
-        {hatBild && (
-          <Druck style={styles.knopf} disabled={laedt} onPress={() => aendern('entfernen')} testID="profilbild-entfernen">
-            <Text style={[styles.knopfText, styles.gefahr]}>Entfernen</Text>
-          </Druck>
-        )}
-      </View>
+      <Avatar id="me" name={name} size={72} />
+      <Druck style={styles.knopf} onPress={onBearbeiten} accessibilityRole="button" testID="profilbild-bearbeiten">
+        <Text style={styles.knopfText}>{BILD_BEARBEITEN}</Text>
+      </Druck>
     </View>
   );
 };
@@ -153,19 +136,6 @@ const styles = themenStyles((colors) => ({
   hinweis: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: spacing.xs, alignItems: 'center' },
   hinweisText: { ...typography.small, color: colors.brand, fontWeight: '600' },
   kopf: { alignItems: 'center', gap: spacing.sm, marginBottom: spacing.md },
-  laedt: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    borderRadius: 36,
-    backgroundColor: 'rgba(0,0,0,0.4)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  knoepfe: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: spacing.md },
-  knopf: { paddingVertical: 6, paddingHorizontal: 4 },
+  knopf: { minHeight: 44, justifyContent: 'center', paddingHorizontal: spacing.md },
   knopfText: { ...typography.message, color: colors.brand, fontWeight: '600' },
-  gefahr: { color: colors.danger },
 }));

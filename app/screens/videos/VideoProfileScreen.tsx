@@ -13,7 +13,7 @@ import { OwnProfileHead } from '../../components/OwnProfileHead';
 import { SwitchBar } from '../../components/SwitchBar';
 import { useFarbthema, colors, radius, spacing, themenStyles, typography } from '../../constants/design';
 import { AreaKey } from '../../constants/navigation';
-import { useDaten } from '../../contexts/DatenContext';
+import { sichtVon, useDaten } from '../../contexts/DatenContext';
 import { useReposts } from '../../contexts/RepostContext';
 import { useProfil } from '../../contexts/ProfilContext';
 import { useKachelHoehe } from '../../lib/raster';
@@ -23,7 +23,6 @@ import * as Aktion from '../../lib/aktionen';
 import { SichtbarkeitSheet } from '../../components/SichtbarkeitSheet';
 import { SpendeKarte } from '../../components/SpendeKarte';
 import { ActionSheet } from '../../components/ActionSheet';
-import { useAktionen } from '../../lib/useAktionen';
 import { fotoHochladen } from '../../lib/profilbild';
 import { SammlungOrdner } from '../../components/SammlungOrdner';
 import { HighlightBetrachter } from '../../components/HighlightBetrachter';
@@ -92,7 +91,7 @@ const TABS: { key: Tab; icon: IconName }[] = [
 /** Prototyp-Frame "Videos - Profil". */
 export const VideoProfileScreen = ({ onSwitchArea, tab: tabVonAussen, onTab, onSwitchAccount, onProfilbild, onAction, onBearbeiten, onOpenKachel, onNotice, onOpenFollowers, onOpenFollowing }: Props) => {
   useFarbthema();
-  const { profile: alleProfile, users: alleNutzer, sichtbarkeit, neuLaden } = useDaten();
+  const { profile: alleProfile, users: alleNutzer, sichtbarkeit } = useDaten();
   const kachelHoehe = useKachelHoehe();
   const { reposts } = useReposts();
   const { einstellungen } = useEinstellungen();
@@ -114,7 +113,6 @@ export const VideoProfileScreen = ({ onSwitchArea, tab: tabVonAussen, onTab, onS
   const tab = tabVonAussen ?? tabHier;
   const setTab = (t: Tab) => (onTab ? onTab(t) : setTabHier(t));
   const me = alleProfile.me;
-  const aktionen = useAktionen(onNotice);
 
   /*
    * Kasten 12.6: der gruene Punkt am Profilbild oeffnet die
@@ -124,7 +122,7 @@ export const VideoProfileScreen = ({ onSwitchArea, tab: tabVonAussen, onTab, onS
    * sichtbar_fuer(…, 'onlinestatus', …) es erlaubt (Schema 20).
    */
   const [onlineOffen, setOnlineOffen] = useState(false);
-  const online = sichtbarkeit.onlinestatus || { stufe: 'alle' as Aktion.SichtbarkeitStufe, ausnahmen: [] as string[], erlaubt: [] as string[], gesperrt: [] as string[] };
+  const online = sichtVon(sichtbarkeit, 'onlinestatus');
 
   /*
    * Die Kreise ueber den Registern — Playlists und Highlights.
@@ -731,17 +729,7 @@ export const VideoProfileScreen = ({ onSwitchArea, tab: tabVonAussen, onTab, onS
         visible={onlineOffen}
         titel="Zuletzt online"
         bereich="onlinestatus"
-        stufe={online.stufe}
-        erlaubt={online.erlaubt}
-        gesperrt={online.gesperrt}
-        onStufe={async (stufe) => {
-          await aktionen.sichtbarkeit('onlinestatus', stufe, () => {});
-          await neuLaden();
-        }}
-        onAusnahme={async (userId, liste) => {
-          await aktionen.sichtbarkeitAusnahme('onlinestatus', userId, liste, () => {});
-          await neuLaden();
-        }}
+        onNotice={onNotice}
         onClose={() => setOnlineOffen(false)}
       />
 

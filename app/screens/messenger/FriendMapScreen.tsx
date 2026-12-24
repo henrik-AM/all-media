@@ -10,9 +10,8 @@ import { KarteWeb, KartenSteuerung, Pin } from '../../components/KarteWeb';
 import { SheetRahmen } from '../../components/SheetRahmen';
 import { INSEL_ABSTAND, INSEL_HOEHE } from '../../components/TopSwitcher';
 import { useFarbthema, avatarPair, colors, initialsOf, radius, spacing, themenStyles, typography } from '../../constants/design';
-import { useDaten } from '../../contexts/DatenContext';
+import { sichtVon, useDaten } from '../../contexts/DatenContext';
 import { SichtbarkeitSheet } from '../../components/SichtbarkeitSheet';
-import { useAktionen } from '../../lib/useAktionen';
 import { SichtbarkeitStufe } from '../../lib/aktionen';
 import { ICH } from '../../lib/daten';
 import { FriendPin } from '../../types';
@@ -61,12 +60,10 @@ const KARTE_MIN = 120;
 /** Prototyp-Frame "Messenger - Friend-Map": Karte plus Liste darunter. */
 export const FriendMapScreen = ({ onOpenProfile, onEditSelectedContacts, onNotice, pruefStilOffen }: Props) => {
   useFarbthema();
-  const { friendPins: alleNadeln, users: alleNutzer, contacts, kontaktBilder, neuLaden } = useDaten();
+  const { friendPins: alleNadeln, users: alleNutzer, contacts, kontaktBilder, sichtbarkeit, sichtbarkeitAendern } = useDaten();
   const insets = useSafeAreaInsets();
   const karte = useRef<KartenSteuerung>(null);
   const [aktiv, setAktiv] = useState<string | null>(null);
-  const { sichtbarkeit } = useDaten();
-  const aktionen = useAktionen(onNotice);
   const [sichtOffen, setSichtOffen] = useState(false);
   /** Die Personen eines Stapels, den auch die groesste Zoomstufe nicht trennt. */
   const [stapel, setStapel] = useState<string[] | null>(null);
@@ -88,21 +85,8 @@ export const FriendMapScreen = ({ onOpenProfile, onEditSelectedContacts, onNotic
     (pin) => pin.id !== ICH && Boolean(alleNutzer[pin.id])
   );
 
-  /*
-   * Die Stufe wird beim Umschalten sofort hier festgehalten und erst danach
-   * gespeichert. Henrik, 07.09.2026: "„Standort teilen" + alle „Sichtbar
-   * für"-Optionen zeitverzögert/buggy."
-   *
-   * Der Grund war nicht die Datenbank, sondern der Weg dorthin: jede Aenderung
-   * loeste `neuLaden()` aus, und das laedt den gesamten Bestand der App neu —
-   * Chats, Beitraege, Storys, alles. Bis der zurueck war, stand der Schalter
-   * noch auf dem alten Wert und sprang dann verspaetet um. Wer zweimal
-   * hintereinander tippte, sah ihn hin und her springen.
-   */
-  const [sofort, setSofort] = useState<{ stufe: SichtbarkeitStufe; ausnahmen: string[]; erlaubt: string[]; gesperrt: string[] } | null>(null);
-
-  const gespeichert = sichtbarkeit.standort ?? { stufe: 'alle' as SichtbarkeitStufe, ausnahmen: [] as string[], erlaubt: [] as string[], gesperrt: [] as string[] };
-  const sicht = sofort ?? gespeichert;
+  // Sofort sichtbar, gespeichert im Hintergrund: DatenContext.sichtbarkeitAendern.
+  const sicht = sichtVon(sichtbarkeit, 'standort');
   // Gegenprüfung R2-3: „Niemand bis auf“ ohne Personen zählt als aus.
   const sichtbar = Sichtbarkeit.teiltMitJemandem(sicht.stufe, sicht.erlaubt);
 
@@ -111,23 +95,14 @@ export const FriendMapScreen = ({ onOpenProfile, onEditSelectedContacts, onNotic
    * weiteste Stufe zurück. Er ist kein zweiter Speicher — sonst stünde der
    * Schalter auf „an" und die Stufe auf „Niemand", und beide hätten recht.
    */
-  const stufeSetzen = async (stufe: SichtbarkeitStufe) => {
-    const liste = Sichtbarkeit.listeFuer(stufe);
-    setSofort({ ...sicht, stufe, ausnahmen: liste === 'erlaubt' ? sicht.erlaubt : liste === 'gesperrt' ? sicht.gesperrt : [] });
-    await aktionen.sichtbarkeit('standort', stufe, () => {});
-    await neuLaden();
-    // Ab hier steht der gespeicherte Wert wieder zur Verfuegung; die
-    // Zwischenanzeige wird nicht mehr gebraucht und darf ihn nicht ueberdecken.
-    setSofort(null);
-  };
-
   const schalten = (an: boolean) => {
     // Gegenprüfung R1-12/R3-1: Einschalten öffnet nichts von selbst — mit
     // Freigabeliste genau diese Personen, sonst erst die Auswahl.
     const stufe = an ? Sichtbarkeit.stufeBeimEinschalten(sicht.erlaubt) : 'niemand';
     if (!stufe) return setSichtOffen(true);
-    onNotice?.(an ? 'Standort wird geteilt' : 'Standort ist aus');
-    void stufeSetzen(stufe);
+    // Erst melden, wenn es gespeichert ist: „Standort ist aus“ muss stimmen.
+    void sichtbarkeitAendern('standort', { stufe }).then((ok) =>
+      onNotice?.(ok ? (an ? 'Standort wird geteilt' : 'Standort ist aus') : 'Der Standort ließ sich nicht umstellen. Es gilt wieder die vorige Auswahl.'));
   };
   /*
    * Vollbild: die Karte füllt den Bereich, Freigabe und Liste treten zurück.
@@ -331,19 +306,7 @@ export const FriendMapScreen = ({ onOpenProfile, onEditSelectedContacts, onNotic
         visible
         titel="Standort sichtbar für"
         bereich="standort"
-        stufe={sicht.stufe}
-        erlaubt={sicht.erlaubt}
-        gesperrt={sicht.gesperrt}
-        onStufe={stufeSetzen}
-        onAusnahme={async (userId, liste) => {
-          // Auch hier zuerst die Anzeige, dann der Weg in die Datenbank.
-          const alt = sicht[liste];
-          const neu = alt.includes(userId) ? alt.filter((x) => x !== userId) : [...alt, userId];
-          setSofort({ ...sicht, [liste]: neu, ausnahmen: neu });
-          await aktionen.sichtbarkeitAusnahme('standort', userId, liste, () => {});
-          await neuLaden();
-          setSofort(null);
-        }}
+        onNotice={onNotice}
         onClose={() => setSichtOffen(false)}
       />
       )}

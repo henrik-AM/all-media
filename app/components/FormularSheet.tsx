@@ -56,7 +56,9 @@ interface Props {
    * Im Blatt selbst statt als zweites Blatt: zwei Modals uebereinander
    * zeigt iOS nicht zuverlaessig an.
    */
-  kopf?: React.ReactNode;
+  kopf?: React.ReactNode | ((werte: Record<string, string>) => React.ReactNode);
+  /** Tastatur erst beim Antippen: das Blatt soll zuerst ganz zu sehen sein. */
+  ohneFokus?: boolean;
   /** Was unter den Feldern steht — beim Profil der Hinweis auf die Einstellungen (Kasten 1.3). */
   unten?: React.ReactNode;
 }
@@ -65,7 +67,7 @@ interface Props {
  * Ein Blatt mit Eingabefeldern - fuer Highlight, Playlist, Spendenaktion,
  * neuen Kanal und die Beschreibung zu einer Aufnahme.
  */
-export const FormularSheet = ({ visible, title, felder, knopf = 'Fertig', vorbelegung, onClose, onSubmit, kopf, unten }: Props) => {
+export const FormularSheet = ({ visible, title, felder, knopf = 'Fertig', vorbelegung, onClose, onSubmit, kopf, ohneFokus, unten }: Props) => {
   useFarbthema();
   const [werte, setWerte] = useState<Record<string, string>>({});
   /*
@@ -136,7 +138,7 @@ export const FormularSheet = ({ visible, title, felder, knopf = 'Fertig', vorbel
         Ein zweites KeyboardAvoidingView hier innen hob doppelt.
       */}
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.inhalt}>
-        {kopf}
+        {typeof kopf === 'function' ? kopf(werte) : kopf}
         {felder.map((f, i) => (
           <View key={f.key} style={styles.feld}>
             <Text style={styles.label}>{f.label}</Text>
@@ -201,7 +203,7 @@ export const FormularSheet = ({ visible, title, felder, knopf = 'Fertig', vorbel
                 autoCapitalize={f.typ === 'geheim' ? 'none' : undefined}
                 autoCorrect={f.typ === 'geheim' ? false : undefined}
                 editable={!speichert}
-                autoFocus={i === 0}
+                autoFocus={i === 0 && !ohneFokus}
               />
               ) : (
               <TextInput
@@ -221,7 +223,7 @@ export const FormularSheet = ({ visible, title, felder, knopf = 'Fertig', vorbel
                 autoCapitalize={f.typ === 'geheim' ? 'none' : undefined}
                 autoCorrect={f.typ === 'geheim' ? false : undefined}
                 editable={!speichert}
-                autoFocus={i === 0}
+                autoFocus={i === 0 && !ohneFokus}
                 returnKeyType={i === felder.length - 1 ? 'done' : 'next'}
                 onSubmitEditing={i === felder.length - 1 ? absenden : undefined}
               />

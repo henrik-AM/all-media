@@ -24,7 +24,7 @@
  * schaltet, will seine mühsam zusammengesuchten Namen wiederfinden.
  */
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { Text } from './AppText';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -34,8 +34,8 @@ import { SearchBar } from './SearchBar';
 import { SheetRahmen } from './SheetRahmen';
 import { AuswahlZeile, Gruppentitel, Karte } from './EinstellungBausteine';
 import { useFarbthema, colors, radius, spacing, themenStyles, typography } from '../constants/design';
-import { useDaten } from '../contexts/DatenContext';
-import { SichtbarkeitStufe } from '../lib/aktionen';
+import { sichtVon, useDaten, type SichtAenderung } from '../contexts/DatenContext';
+import type { SichtbarkeitBereich } from '../lib/aktionen';
 
 /*
  * Die Stufen kommen aus gemeinsam/sichtbarkeit.js — die Website liest
@@ -45,25 +45,20 @@ import { SichtbarkeitStufe } from '../lib/aktionen';
  */
 const Sichtbarkeit = require('../../gemeinsam/sichtbarkeit') as typeof import('../../gemeinsam/sichtbarkeit');
 
+const FEHLER = 'Das ließ sich nicht speichern. Es gilt wieder die vorige Auswahl.';
+
 interface Props {
   visible: boolean;
   titel: string;
   /*
-   * Kasten 19: der Bereich, um den es geht. Ohne ihn gäbe es nur die vier
-   * Grundstufen; mit `likes` kommt „Nur Follower“ dazu und unter jeder Stufe
-   * der Satz, dass der Ersteller das Like immer sieht.
+   * Der Bereich, um den es geht. Das Blatt liest und schreibt ihn selbst über
+   * den DatenContext — fünf Aufrufer hatten dafür fünf Kopien, vier davon mit
+   * vollem neuLaden() nach jedem Tipp (Messenger-Feedback Dezember 2026, Kasten 10).
    */
-  bereich?: string;
-  stufe: SichtbarkeitStufe;
-  /*
-   * E16-6 (6.10, Schema 148): beide Listen. Angezeigt und bearbeitet wird die
-   * der gewählten Stufe; die andere bleibt unberührt erhalten.
-   */
-  erlaubt: string[];
-  gesperrt: string[];
-  onStufe: (stufe: SichtbarkeitStufe) => void;
-  onAusnahme: (userId: string, liste: 'erlaubt' | 'gesperrt') => void;
+  bereich: SichtbarkeitBereich;
   onClose: () => void;
+  /** Für einen Fehler, der erst nach dem Schließen feststeht; sonst steht er im Blatt. */
+  onNotice?: (text: string) => void;
   /*
    * E16-6 (6.6, Q41/Q66, Henrik 03.12.2026): „Story auch in Videos teilen“
    * gibt es hier nicht mehr — ob eine Story zusätzlich in Videos bzw. im
@@ -85,24 +80,35 @@ export const SichtbarkeitSheet = ({
   visible,
   titel,
   bereich,
-  stufe,
-  erlaubt,
-  gesperrt,
-  onStufe,
-  onAusnahme,
   onClose,
+  onNotice,
   weitere,
   status,
 }: Props) => {
   useFarbthema();
-  const { contacts, users } = useDaten();
+  const { contacts, users, sichtbarkeit, sichtbarkeitAendern } = useDaten();
+  const { stufe, erlaubt, gesperrt } = sichtVon(sichtbarkeit, bereich);
   const [suche, setSuche] = useState('');
+  const [fehler, setFehler] = useState(false);
+  const offen = useRef(false);
+  useEffect(() => {
+    offen.current = visible;
+    setFehler(false);
+    return () => { offen.current = false; };
+  }, [visible, bereich]);
+
+  const aendern = async (was: SichtAenderung) => {
+    setFehler(false);
+    if (await sichtbarkeitAendern(bereich, was)) return;
+    if (offen.current) setFehler(true);
+    else onNotice?.(FEHLER);
+  };
 
   const brauchtListe = Sichtbarkeit.brauchtListe(stufe);
   const listeArt = Sichtbarkeit.listeFuer(stufe);
   const ausnahmen = listeArt === 'erlaubt' ? erlaubt : listeArt === 'gesperrt' ? gesperrt : [];
-  const info = bereich ? Sichtbarkeit.BEREICH_INFO[bereich]?.info : undefined;
-  const stufen = Sichtbarkeit.stufenFuer(bereich ?? '');
+  const info = Sichtbarkeit.BEREICH_INFO[bereich]?.info;
+  const stufen = Sichtbarkeit.stufenFuer(bereich);
   const istLikes = bereich === 'likes';
 
   /*
@@ -143,7 +149,7 @@ export const SichtbarkeitSheet = ({
     });
 
   return (
-    <SheetRahmen visible={visible} title={titel} onClose={onClose} hoch={brauchtListe || !!status}>
+    <SheetRahmen visible={visible} title={titel} onClose={onClose} hoch={brauchtListe || !!status} begrenzt>
       <ScrollView contentContainerStyle={styles.inhalt} keyboardShouldPersistTaps="handled">
         {/*
           * Kasten 19.1 (Henrik, 01.10.2026): „Der Besitzer des Beitrages darf
@@ -171,6 +177,9 @@ export const SichtbarkeitSheet = ({
         <Text style={styles.zusammenfassung} testID="sicht-zusammenfassung">
           {Sichtbarkeit.zusammenfassung(stufe, ausnahmen.length, bereich)}
         </Text>
+        {fehler && (
+          <Text style={styles.fehler} testID="sicht-fehler" accessibilityRole="alert">{FEHLER}</Text>
+        )}
         {/* Kasten E16-1.5: dasselbe Auswahlmuster wie jede andere „eine aus mehreren“-Einstellung. */}
         <Gruppentitel>{status ? 'Für wen gilt der Status?' : bereich === 'ptt' ? 'Mitteilungen von' : 'Wer darf das?'}</Gruppentitel>
         <Karte>
@@ -180,7 +189,7 @@ export const SichtbarkeitSheet = ({
               label={st.label}
               hinweis={st.hinweis}
               gewaehlt={st.key === stufe}
-              onPress={() => onStufe(st.key)}
+              onPress={() => { if (st.key !== stufe) void aendern({ stufe: st.key }); }}
               letzte={nr === stufen.length - 1}
               testID={`stufe-${st.key}`}
             />
@@ -223,7 +232,7 @@ export const SichtbarkeitSheet = ({
             {liste.map((p) => {
               const drauf = ausnahmen.includes(p.id);
               return (
-                <Druck key={p.id} style={styles.person} onPress={() => listeArt && onAusnahme(p.id, listeArt)}>
+                <Druck key={p.id} style={styles.person} testID={`sicht-person-${p.id}`} onPress={() => { if (listeArt) void aendern({ person: p.id, liste: listeArt, drauf: !drauf }); }}>
                   <Avatar id={p.id} name={p.name} size={36} />
                   <Text style={styles.personName} numberOfLines={1}>
                     {p.name}
@@ -252,6 +261,17 @@ const styles = themenStyles((colors) => ({
   stufeHinweis: { ...typography.small, fontWeight: '400', color: colors.text3, marginTop: 2 },
   erstellerHinweis: { ...typography.small, fontWeight: '400', color: colors.text2, paddingHorizontal: spacing.lg, paddingTop: spacing.sm },
   zusammenfassung: { ...typography.body, fontWeight: '600', color: colors.text, paddingHorizontal: spacing.lg, paddingTop: spacing.sm },
+  fehler: {
+    ...typography.small,
+    fontWeight: '600',
+    color: colors.danger,
+    backgroundColor: colors.dangerSoft,
+    borderRadius: radius.md,
+    marginHorizontal: spacing.lg,
+    marginTop: spacing.sm,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 10,
+  },
   listeTitel: {
     marginHorizontal: spacing.lg,
     ...typography.small,

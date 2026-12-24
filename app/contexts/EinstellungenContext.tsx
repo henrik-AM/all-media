@@ -197,16 +197,30 @@ export const EinstellungenProvider = ({ children }: { children: React.ReactNode 
     medienqualitaetSetzen(einstellungen);
   }, [einstellungen?.medienqualitaet]);
 
+  /*
+   * Je Schlüssel nacheinander schreiben: zweimal schnell umgelegt darf nicht
+   * mit dem ersten Wert enden (Lesebestätigung an/aus). `davor` ist der Stand
+   * vor der ersten noch offenen Änderung — dorthin geht es bei einem Fehler,
+   * und nur, wenn danach nichts Neueres gewählt wurde.
+   */
+  const offen = useRef<Record<string, { nr: number; davor: string | undefined; reihe: Promise<unknown> }>>({});
+
   const setzen = useCallback(
     async (schluessel: string, neuerWert: string) => {
       if (!supabase || !user?.id || darstellungWache.schreibt(schluessel)) return false;
       const beenden = darstellungWache.beginnen(schluessel);
-      const vorher = einstellungen?.[schluessel];
+      const fach = `${user.id}:${schluessel}`;
+      const bisher = offen.current[fach];
+      const eintrag = { nr: (bisher?.nr ?? 0) + 1, davor: bisher ? bisher.davor : einstellungen?.[schluessel], reihe: Promise.resolve() as Promise<unknown> };
+      offen.current[fach] = eintrag;
       geschrieben.current[schluessel] = Date.now();
       setEinstellungen((prev) => ({ ...(prev ?? {}), [schluessel]: neuerWert }));
 
       try {
-        await schreibeEinstellung(supabase, user.id, schluessel, neuerWert);
+        const schreiben = (bisher?.reihe ?? Promise.resolve()).catch(() => {}).then(() => schreibeEinstellung(supabase, user.id, schluessel, neuerWert));
+        eintrag.reihe = schreiben;
+        await schreiben;
+        if (offen.current[fach]) offen.current[fach].davor = neuerWert;
         if (schluessel === SCHRIFT_KEY) setSchriftGeraet(schriftSichern(neuerWert));
         /*
          * „Privates Profil" steht zweimal in der Liste — unter Videos
@@ -223,7 +237,8 @@ export const EinstellungenProvider = ({ children }: { children: React.ReactNode 
         return true;
       } catch (e: any) {
         console.error('Einstellung speichern fehlgeschlagen:', e?.message ?? e);
-        setEinstellungen((prev) => {
+        if (offen.current[fach] === eintrag) setEinstellungen((prev) => {
+          const vorher = eintrag.davor;
           const kopie = { ...(prev ?? {}) };
           if (vorher === undefined) delete kopie[schluessel];
           else kopie[schluessel] = vorher;
@@ -231,6 +246,7 @@ export const EinstellungenProvider = ({ children }: { children: React.ReactNode 
         });
         return false;
       } finally {
+        if (offen.current[fach] === eintrag) delete offen.current[fach];
         beenden();
       }
     },

@@ -46,7 +46,7 @@
   /** Alle sichtbaren Texte der Seite — App und Website sagen dasselbe. */
   var TEXTE = {
     seite: 'Profil bearbeiten',
-    bildBearbeiten: 'Bild bearbeiten',
+    bildBearbeiten: 'Profilbild bearbeiten',
     bildWaehlen: 'Neues Bild wählen',
     bildAufnehmen: 'Foto aufnehmen',
     bildEntfernen: 'Bild entfernen',

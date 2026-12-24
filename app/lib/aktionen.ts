@@ -3673,14 +3673,16 @@ export function sichtbarkeitAusnahme(
   ichId: string,
   bereich: SichtbarkeitBereich,
   zielId: string,
-  liste: 'erlaubt' | 'gesperrt'
+  liste: 'erlaubt' | 'gesperrt',
+  /** Zielzustand. Ohne ihn wird umgelegt, was gerade in der Datenbank steht. */
+  gesetzt?: boolean
 ) {
   return umschalten(client, 'visibility_exceptions', {
     user_id: ichId,
     bereich,
     liste,
     target_id: zielId,
-  });
+  }, gesetzt);
 }
 
 // ---------------------------------------------------- Datenauskunft --

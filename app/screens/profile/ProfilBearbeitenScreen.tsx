@@ -5,8 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Druck } from '../../components/Druck';
 import { Avatar } from '../../components/Avatar';
-import { ActionSheet } from '../../components/ActionSheet';
-import { useProfilbild } from '../../components/ProfilbildWahl';
+import { SeitenKopf, kopfKnopfStil } from '../../components/SeitenKopf';
 import { AuthContext } from '../../contexts/AuthContext';
 import { useProfil } from '../../contexts/ProfilContext';
 import { useDaten } from '../../contexts/DatenContext';
@@ -25,6 +24,8 @@ type Feld = 'name' | 'benutzername' | 'pronomen' | 'bio' | 'links';
 
 interface Props {
   onBack: () => void;
+  /** Öffnet die Seite „Profilbild bearbeiten“. */
+  onProfilbild: () => void;
   onNotice: (text: string) => void;
 }
 
@@ -33,7 +34,7 @@ interface Props {
  *
  * Henrik: „deutlich mehr Freiraum“ als das kleine Blatt, „orientiere dich an
  * Instagram und entscheide selbst“. Also wie dort: oben das große Bild mit
- * „Bild bearbeiten“, darunter Zeilen — Beschriftung links, Wert rechts. Jede
+ * „Profilbild bearbeiten“, darunter Zeilen — Beschriftung links, Wert rechts. Jede
  * Zeile öffnet eine eigene Unterseite mit großem Eingabefeld und
  * Abbrechen/Fertig. Fehler stehen auf der Seite, nicht in einer Meldung
  * hinter ihr.
@@ -45,17 +46,13 @@ interface Props {
  *
  * Bewusst nicht: Geschlecht (Datensparsamkeit, Kinderkonten).
  */
-export const ProfilBearbeitenScreen = ({ onBack, onNotice }: Props) => {
+export const ProfilBearbeitenScreen = ({ onBack, onProfilbild, onNotice }: Props) => {
   useFarbthema();
   const insets = useSafeAreaInsets();
   const { eigenesProfil } = useProfil();
   const daten = useDaten();
   const { user } = useContext(AuthContext);
   const [feld, setFeld] = useState<Feld | null>(null);
-  const [bildOffen, setBildOffen] = useState(false);
-  // Meldungen zum Bild stehen unter dem Bild, nicht hinter der Seite.
-  const [bildMeldung, setBildMeldung] = useState<string | null>(null);
-  const bild = useProfilbild((text) => setBildMeldung(text));
 
   const handle = daten.users?.me?.handle ?? '';
   const links = eigenesProfil.links?.length
@@ -85,17 +82,7 @@ export const ProfilBearbeitenScreen = ({ onBack, onNotice }: Props) => {
 
   return (
     <View style={[styles.seite, { paddingTop: insets.top }]} testID="profilseite">
-      <View style={styles.kopf}>
-        <Druck onPress={onBack} hitSlop={10} accessibilityRole="button" accessibilityLabel={T.zurueck} testID="profilseite-zurueck">
-          <Ionicons name="arrow-back" size={22} color={colors.text} />
-        </Druck>
-        {/* Kasten E16-1.4: Oberthema über dem Titel, wie bei jeder Einstellungs-Unterseite. */}
-        <View style={styles.kopfMitte}>
-          <Text style={styles.kopfOber} testID="profilseite-oberthema">Konto</Text>
-          <Text style={styles.kopfTitel} accessibilityRole="header">{T.seite}</Text>
-        </View>
-        <View style={{ width: 22 }} />
-      </View>
+      <SeitenKopf titel={T.seite} oberthema="Konto" onZurueck={onBack} testID="profilseite-zurueck" />
 
       <ScrollView contentContainerStyle={{ paddingBottom: spacing.xxl + insets.bottom }}>
         <View style={styles.kontenkarte}>
@@ -112,7 +99,7 @@ export const ProfilBearbeitenScreen = ({ onBack, onNotice }: Props) => {
             accessibilityLabel={`Profil ${eigenesProfil.name} bearbeiten`}
             testID="profilseite-kontoprofil"
           >
-            <Avatar id="me" name={eigenesProfil.name} size={32} bild={bild.vorschau} />
+            <Avatar id="me" name={eigenesProfil.name} size={32} />
             <View style={styles.kontotext}>
               <Text style={styles.kontotitel} numberOfLines={1}>{eigenesProfil.name}</Text>
               <Text style={styles.kontountertitel} numberOfLines={1}>{handle || 'Profil'}</Text>
@@ -121,27 +108,10 @@ export const ProfilBearbeitenScreen = ({ onBack, onNotice }: Props) => {
           </Druck>
         </View>
         <View style={styles.bildBlock}>
-          <View>
-            <Avatar id="me" name={eigenesProfil.name} size={96} bild={bild.vorschau} />
-            {bild.laedt && (
-              <View style={styles.bildLaedt}>
-                <ActivityIndicator color={colors.white} />
-              </View>
-            )}
-          </View>
-          <Druck
-            onPress={() => {
-              setBildMeldung(null);
-              setBildOffen(true);
-            }}
-            disabled={bild.laedt}
-            accessibilityRole="button"
-            accessibilityLabel={T.bildBearbeiten}
-            testID="profilseite-bild"
-          >
+          <Avatar id="me" name={eigenesProfil.name} size={96} />
+          <Druck style={styles.bildFlaeche} onPress={onProfilbild} accessibilityRole="button" accessibilityLabel={T.bildBearbeiten} testID="profilseite-bild">
             <Text style={styles.bildKnopf}>{T.bildBearbeiten}</Text>
           </Druck>
-          {!!bildMeldung && <Text style={styles.bildMeldung}>{bildMeldung}</Text>}
         </View>
 
         <View style={styles.liste}>
@@ -163,21 +133,6 @@ export const ProfilBearbeitenScreen = ({ onBack, onNotice }: Props) => {
           ))}
         </View>
       </ScrollView>
-
-      <ActionSheet
-        visible={bildOffen}
-        title={T.bildBearbeiten}
-        items={[
-          { key: 'galerie', label: T.bildWaehlen, icon: 'images-outline' },
-          { key: 'kamera', label: T.bildAufnehmen, icon: 'camera-outline' },
-          ...(bild.hatBild ? [{ key: 'entfernen', label: T.bildEntfernen, icon: 'trash-outline' as const, gefahr: true }] : []),
-        ]}
-        onSelect={(key) => {
-          setBildOffen(false);
-          void bild.aendern(key as 'galerie' | 'kamera' | 'entfernen');
-        }}
-        onClose={() => setBildOffen(false)}
-      />
     </View>
   );
 };
@@ -317,26 +272,31 @@ const FeldSeite = ({
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       testID={`profilseite-feld-${feld}`}
     >
-      <View style={styles.kopf}>
-        <Druck onPress={() => onFertig()} hitSlop={10} accessibilityRole="button" accessibilityLabel={T.abbrechen} testID="profilseite-abbrechen">
-          <Text style={styles.kopfKnopf}>{T.abbrechen}</Text>
-        </Druck>
-        <Text style={styles.kopfTitel}>{titel[feld]}</Text>
-        <Druck
-          onPress={() => void fertig()}
-          disabled={speichert}
-          hitSlop={10}
-          accessibilityRole="button"
-          accessibilityLabel={T.fertig}
-          testID="profilseite-fertig"
-        >
-          {speichert ? (
-            <ActivityIndicator color={colors.brand} />
-          ) : (
-            <Text style={[styles.kopfKnopf, styles.kopfFertig]}>{T.fertig}</Text>
-          )}
-        </Druck>
-      </View>
+      <SeitenKopf
+        titel={titel[feld]}
+        links={
+          <Druck style={kopfKnopfStil} onPress={() => onFertig()} hitSlop={8} accessibilityRole="button" accessibilityLabel={T.abbrechen} testID="profilseite-abbrechen">
+            <Text style={styles.kopfKnopf}>{T.abbrechen}</Text>
+          </Druck>
+        }
+        rechts={
+          <Druck
+            style={kopfKnopfStil}
+            onPress={() => void fertig()}
+            disabled={speichert}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel={T.fertig}
+            testID="profilseite-fertig"
+          >
+            {speichert ? (
+              <ActivityIndicator color={colors.brand} />
+            ) : (
+              <Text style={[styles.kopfKnopf, styles.kopfFertig]}>{T.fertig}</Text>
+            )}
+          </Druck>
+        }
+      />
 
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.feldInhalt}>
         {feld !== 'links' ? (
@@ -704,20 +664,7 @@ const styles = themenStyles((colors) => ({
   reservierungKnoepfe: { flexDirection: 'row', gap: spacing.xl, marginTop: spacing.sm },
   reservierungGefahr: { color: colors.danger },
   reservierungAus: { opacity: 0.5 },
-  kopfMitte: { alignItems: 'center' },
-  kopfOber: { fontSize: 11.5, fontWeight: '700', letterSpacing: 0.8, textTransform: 'uppercase', color: colors.brand },
   seite: { flex: 1, backgroundColor: colors.surface },
-  kopf: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-    minHeight: 50,
-  },
-  kopfTitel: { ...typography.name, color: colors.text },
   kopfKnopf: { ...typography.body, color: colors.text },
   kopfFertig: { color: colors.brand, fontWeight: '700' },
 
@@ -728,19 +675,8 @@ const styles = themenStyles((colors) => ({
   kontotitel: { ...typography.body, color: colors.text, fontWeight: '600' },
   kontountertitel: { ...typography.small, color: colors.text2 },
   bildBlock: { alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.xl },
-  bildLaedt: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    borderRadius: 48,
-    backgroundColor: 'rgba(0,0,0,0.4)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  bildKnopf: { ...typography.body, color: colors.brand, fontWeight: '600', paddingVertical: 4 },
-  bildMeldung: { ...typography.small, color: colors.text2, textAlign: 'center', paddingHorizontal: spacing.xl },
+  bildFlaeche: { minHeight: 44, justifyContent: 'center', paddingHorizontal: spacing.md },
+  bildKnopf: { ...typography.body, color: colors.brand, fontWeight: '600' },
 
   liste: { borderTopWidth: 1, borderTopColor: colors.border },
   zeile: {
@@ -752,8 +688,9 @@ const styles = themenStyles((colors) => ({
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
   },
-  zeileLabel: { ...typography.body, color: colors.text, width: 120 },
-  zeileWert: { ...typography.body, color: colors.text, flex: 1, textAlign: 'right' },
+  // Beschriftung nie abschneiden, der Wert nimmt den Rest (große Schrift).
+  zeileLabel: { ...typography.body, color: colors.text, flexShrink: 0 },
+  zeileWert: { ...typography.body, color: colors.text, flex: 1, minWidth: 0, textAlign: 'right' },
   zeileLeer: { color: colors.text3 },
 
   feldInhalt: { padding: spacing.lg, gap: spacing.sm, paddingBottom: spacing.xxl },

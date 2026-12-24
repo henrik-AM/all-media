@@ -19,12 +19,38 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { AlleDaten, ladeAlles, ladeChatlisten, ladeChatlistenStand, ladePersonen, ladeBeitraege } from '../lib/daten';
-import type { Profile, User } from '../types';
+import type { Profile, Sichtbarkeit, User } from '../types';
 import { meinSchluessel } from '../lib/krypto';
 import { AuthContext } from './AuthContext';
 import { useSupabase } from './SupabaseContext';
 import * as Aktion from '../lib/aktionen';
 const ChatAbgleich = require('../../gemeinsam/chatabgleich') as typeof import('../../gemeinsam/chatabgleich');
+
+const SichtRegeln = require('../../gemeinsam/sichtbarkeit') as typeof import('../../gemeinsam/sichtbarkeit');
+
+/** Eine Änderung an der Sichtbarkeit: neue Stufe, oder eine Person auf/von einer Liste. */
+export type SichtAenderung =
+  | { stufe: Aktion.SichtbarkeitStufe }
+  | { person: string; liste: 'erlaubt' | 'gesperrt'; drauf: boolean };
+
+interface OffeneSicht { nr: number; konto: string; bereich: Aktion.SichtbarkeitBereich; was: SichtAenderung }
+
+/** Der Stand eines Bereichs; ohne Eintrag gilt seine Standardstufe. */
+export const sichtVon = (alle: Record<string, Sichtbarkeit>, bereich: string): Sichtbarkeit =>
+  alle[bereich] ?? { stufe: SichtRegeln.standardStufe(bereich), ausnahmen: [], erlaubt: [], gesperrt: [] };
+
+/** Eine Änderung auf einen Stand anwenden. Zweimal angewandt ergibt dasselbe wie einmal. */
+function sichtMit(alle: Record<string, Sichtbarkeit>, bereich: string, was: SichtAenderung): Record<string, Sichtbarkeit> {
+  const neu = { ...sichtVon(alle, bereich) };
+  if ('stufe' in was) neu.stufe = was.stufe;
+  else {
+    const ohne = neu[was.liste].filter((id) => id !== was.person);
+    neu[was.liste] = was.drauf ? [...ohne, was.person] : ohne;
+  }
+  const liste = SichtRegeln.listeFuer(neu.stufe);
+  neu.ausnahmen = liste ? neu[liste] : [];
+  return { ...alle, [bereich]: neu };
+}
 
 const LEER: AlleDaten = {
   users: {},
@@ -80,6 +106,12 @@ interface DatenWert extends AlleDaten {
    */
   fehler: string | null;
   neuLaden: () => Promise<void>;
+  /**
+   * Sichtbarkeit ändern: sofort überall anzeigen, im Hintergrund speichern
+   * (Messenger-Feedback Dezember 2026, Kasten 10). Gibt `false`, wenn es nicht
+   * gespeichert wurde — dann steht wieder der bestätigte Stand da.
+   */
+  sichtbarkeitAendern: (bereich: Aktion.SichtbarkeitBereich, was: SichtAenderung) => Promise<boolean>;
   insightGesehenMerken: (id: string) => void;
   beitragNachladen: (id: string, erneutPruefen?: boolean) => Promise<Beitragsart | null>;
   /**
@@ -148,6 +180,51 @@ export const DatenProvider = ({ children }: { children: React.ReactNode }) => {
     versucht.current = new Set();
   }, [ichId]);
 
+  /*
+   * Sichtbarkeit: was gewählt, aber noch nicht bestätigt ist, liegt als Liste
+   * über dem geladenen Stand. Vorher wartete jede Wahl auf die Datenbank UND
+   * auf einen vollen neuLaden() — Sekunden, in denen der Knopf tot wirkte.
+   * Scheitert ein Schreiben, fällt nur dieser Eintrag weg.
+   */
+  const [offeneSicht, setOffeneSicht] = useState<OffeneSicht[]>([]);
+  const sichtNr = useRef(0);
+  /** Zählt bestätigte Änderungen: ein Laden, das davor begann, ist für sie zu alt. */
+  const sichtBestaetigt = useRef(0);
+  const sichtReihe = useRef<Record<string, Promise<unknown>>>({});
+
+  const sichtbarkeitAendern = useCallback(
+    (bereich: Aktion.SichtbarkeitBereich, was: SichtAenderung): Promise<boolean> => {
+      if (!supabase || !ichId) return Promise.resolve(false);
+      const nr = ++sichtNr.current;
+      setOffeneSicht((o) => [...o, { nr, konto: ichId, bereich, was }]);
+      // Je Bereich nacheinander: sonst kann die vorletzte Wahl zuletzt ankommen.
+      const schluessel = `${ichId}:${bereich}`;
+      const lauf = (sichtReihe.current[schluessel] ?? Promise.resolve()).then(async () => {
+        let gespeichert = false;
+        try {
+          if (kontoRef.current !== ichId) return false;
+          if ('stufe' in was) await Aktion.sichtbarkeitSetzen(supabase, ichId, bereich, was.stufe);
+          else await Aktion.sichtbarkeitAusnahme(supabase, ichId, bereich, was.person, was.liste, was.drauf);
+          gespeichert = true;
+          sichtBestaetigt.current++;
+          setDaten((d) => (d.ichId === ichId ? { ...d, sichtbarkeit: sichtMit(d.sichtbarkeit, bereich, was) } : d));
+        } catch (e: any) {
+          console.error('Sichtbarkeit speichern fehlgeschlagen:', e?.message ?? e);
+        } finally {
+          setOffeneSicht((o) => o.filter((x) => x.nr !== nr));
+        }
+        return gespeichert;
+      });
+      sichtReihe.current[schluessel] = lauf;
+      return lauf;
+    },
+    [supabase, ichId]
+  );
+  const sichtbarkeit = useMemo(
+    () => offeneSicht.filter((o) => o.konto === ichId).reduce((alle, o) => sichtMit(alle, o.bereich, o.was), daten.sichtbarkeit),
+    [offeneSicht, daten.sichtbarkeit, ichId]
+  );
+
   const laden = useCallback(async () => {
     if (!supabase || !ichId) {
       ladeVorgang.current = null;
@@ -157,11 +234,16 @@ export const DatenProvider = ({ children }: { children: React.ReactNode }) => {
     }
     setLaedt(true);
     setFehler(null);
+    const sichtStand = sichtBestaetigt.current;
     const vorgang = { konto: ichId, antwort: ladeAlles(supabase, ichId) };
     ladeVorgang.current = vorgang;
     try {
       const inhalt = await vorgang.antwort;
-      if (ladeVorgang.current === vorgang && kontoRef.current === ichId) setDaten(inhalt);
+      if (ladeVorgang.current === vorgang && kontoRef.current === ichId) {
+        setDaten((d) => (d.ichId === ichId && sichtBestaetigt.current !== sichtStand
+          ? { ...inhalt, sichtbarkeit: d.sichtbarkeit }
+          : inhalt));
+      }
     } catch (e: any) {
       if (ladeVorgang.current === vorgang && kontoRef.current === ichId) {
         console.error('Inhalte laden fehlgeschlagen:', e?.message ?? e);
@@ -413,6 +495,8 @@ export const DatenProvider = ({ children }: { children: React.ReactNode }) => {
       const gesehen = geseheneInsights?.konto === ichId ? geseheneInsights.ids : null;
       return {
         ...daten,
+        sichtbarkeit,
+        sichtbarkeitAendern,
         users,
         profile,
         insights: gesehen ? daten.insights
@@ -432,7 +516,7 @@ export const DatenProvider = ({ children }: { children: React.ReactNode }) => {
         beitragNachladen,
       };
     },
-    [daten, geseheneInsights, ichId, insightGesehenMerken, users, profile, laedt, fehler, laden, chatsNeuLaden, chatsGelesenSeit, keinInteresseMerken, personMerken, personenNachladen, beitragNachladen]
+    [daten, sichtbarkeit, sichtbarkeitAendern, geseheneInsights, ichId, insightGesehenMerken, users, profile, laedt, fehler, laden, chatsNeuLaden, chatsGelesenSeit, keinInteresseMerken, personMerken, personenNachladen, beitragNachladen]
   );
 
   return <DatenContext.Provider value={wert}>{children}</DatenContext.Provider>;

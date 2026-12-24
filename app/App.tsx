@@ -85,6 +85,7 @@ import { VideoSearchScreen } from './screens/videos/VideoSearchScreen';
 import { HomeFeedScreen } from './screens/home/HomeFeedScreen';
 import { SettingsScreen, type VideoProfilListe } from './screens/profile/SettingsScreen';
 import { ProfilBearbeitenScreen } from './screens/profile/ProfilBearbeitenScreen';
+import { ProfilbildScreen } from './screens/profile/ProfilbildScreen';
 import { UserProfileScreen } from './screens/profile/UserProfileScreen';
 import { FollowersScreen } from './screens/profile/FollowersScreen';
 import { FollowingScreen } from './screens/profile/FollowingScreen';
@@ -180,7 +181,8 @@ type OverlayArt =
   | { kind: 'avatarViewer'; userId: string; name: string }
   | { kind: 'followers'; userId: string }
   | { kind: 'following'; userId: string }
-  | { kind: 'profilBearbeiten' };
+  | { kind: 'profilBearbeiten' }
+  | { kind: 'profilbild' };
 
 /**
  * Messenger-Feedback 23.12., Kasten 1: jede Vollbildansicht kennt ihren
@@ -230,7 +232,9 @@ interface Formular {
   vorbelegung?: Record<string, string>;
   absenden: (werte: Record<string, string>) => string | null | Promise<string | null>;
   /** Was über den Feldern steht (Profilbild in „Profil bearbeiten"). */
-  kopf?: React.ReactNode;
+  kopf?: React.ReactNode | ((werte: Record<string, string>) => React.ReactNode);
+  /** Tastatur erst beim Antippen (siehe FormularSheet). */
+  ohneFokus?: boolean;
   /** Was unter den Feldern steht (Hinweis auf die Einstellungen, Kasten 1.3). */
   unten?: React.ReactNode;
 }
@@ -1575,7 +1579,9 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
    * Einstellungen, derselbe Weg in die Datenbank (`profilSpeichernWarten`). Die
    * Website macht es seit laengerem so (`openProfilBearbeiten`).
    */
-  const profilBearbeiten = () => {
+  /** Getipptes aus dem Blatt, solange die Seite „Profilbild bearbeiten“ davor liegt. */
+  const profilEntwurf = useRef<Record<string, string> | null>(null);
+  const profilBearbeiten = (entwurf?: Record<string, string>) => {
     // Das Blatt übernimmt die Werte nur beim Öffnen: vor dem Laden bliebe es
     // leer, und Speichern würde Biografie und Link überschreiben (24.12.2026).
     if (!profil.eigenesProfil.name) return setNotice('Dein Profil lädt noch');
@@ -1605,7 +1611,18 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
     setFormular({
       title: 'Profil bearbeiten',
       // Kasten 12.5: das Profilbild gehört mit hierher.
-      kopf: <ProfilbildKopf name={profil.eigenesProfil.name} onNotice={setNotice} />,
+      kopf: (werte) => (
+        <ProfilbildKopf
+          name={profil.eigenesProfil.name}
+          onBearbeiten={() => {
+            if (speichert) return;
+            profilEntwurf.current = werte;
+            setFormular(null);
+            setOverlay({ kind: 'profilbild' });
+          }}
+        />
+      ),
+      ohneFokus: true,
       unten: <WeitereEinstellungenHinweis onPress={zuDenEinstellungen} />,
       felder: [
         { key: 'name', label: 'Name', pflicht: true },
@@ -1617,6 +1634,7 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
         name: profil.eigenesProfil.name,
         bio: profil.eigenesProfil.bio,
         link: profil.eigenesProfil.link,
+        ...entwurf,
       },
       // F-02: erst nach dem Speichern melden; ein Fehler bleibt im Blatt stehen.
       absenden: async (werte) => {
@@ -1635,6 +1653,14 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
       },
     });
   };
+  // Von der Bildseite zurück (Pfeil, Browser, Android): das Blatt mit dem Getippten wieder öffnen.
+  useEffect(() => {
+    if (overlay?.kind === 'profilbild') return;
+    const entwurf = profilEntwurf.current;
+    profilEntwurf.current = null;
+    if (entwurf && !overlay) profilBearbeiten(entwurf);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [overlay]);
 
   /**
    * Einen Treffer aus Suche oder Explorer oeffnen.
@@ -2768,7 +2794,17 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
   }
 
   if (overlay?.kind === 'profilBearbeiten') {
-    return <ProfilBearbeitenScreen onBack={() => setOverlay(overlay.zurueck ?? null)} onNotice={setNotice} />;
+    return (
+      <ProfilBearbeitenScreen
+        onBack={() => setOverlay(overlay.zurueck ?? null)}
+        onProfilbild={() => setOverlay({ kind: 'profilbild' })}
+        onNotice={setNotice}
+      />
+    );
+  }
+
+  if (overlay?.kind === 'profilbild') {
+    return <ProfilbildScreen onBack={() => setOverlay(overlay.zurueck ?? null)} onNotice={setNotice} />;
   }
 
   if (overlay?.kind === 'avatarViewer') {
@@ -2843,9 +2879,15 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
               setSettingsSprung('messenger');
               setArea('settings');
             }}
-            onBearbeiten={profilBearbeiten}
+            onBearbeiten={() => profilBearbeiten()}
             onAvatarPress={() => setOverlay({ kind: 'avatarViewer', userId: 'me', name: profil.eigenesProfil.name })}
             onNotice={setNotice}
+            merk={(settingsMerk.current['messenger-profil'] ??= {})}
+            liste={settingsListe}
+            onListe={listeMelden}
+            chats={chats}
+            onOpenChat={oeffneChat}
+            onArchiv={(chat) => chatUmlegen(chat, 'archiv')}
           />
         );
       }
@@ -2912,7 +2954,7 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
             }}
             onProfilbild={() => setProfilbildWahl(true)}
             onAction={profilAktion}
-            onBearbeiten={profilBearbeiten}
+            onBearbeiten={() => profilBearbeiten()}
             onOpenKachel={(k) => {
               profilBeitragOffen.current = true;
               kachelOeffnen(k);
@@ -2989,7 +3031,7 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
             onProfilbild={() => setProfilbildWahl(true)}
             onOpenCommunity={openCommunity}
             onAction={profilAktion}
-            onBearbeiten={profilBearbeiten}
+            onBearbeiten={() => profilBearbeiten()}
             onAvatarPress={() => setOverlay({ kind: 'avatarViewer', userId: 'me', name: profil.eigenesProfil.name })}
             onNotice={setNotice}
           />
@@ -3312,6 +3354,7 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
           onSubmit={formular.absenden}
           onNotice={setNotice}
           kopf={formular.kopf}
+          ohneFokus={formular.ohneFokus}
           unten={formular.unten}
         />
       )}

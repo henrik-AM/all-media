@@ -1,25 +1,16 @@
-import React, { useContext, useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import React, { useContext } from 'react';
+import { View } from 'react-native';
 import { Text } from '../../components/AppText';
-import { Schalter } from '../../components/Schalter';
 import { Druck } from '../../components/Druck';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Avatar } from '../../components/Avatar';
 import { StoryAvatar } from '../../components/StoryAvatar';
 import { NameMitPronomen, ProfilLinks } from '../../components/ProfilAngaben';
 import { AuthContext } from '../../contexts/AuthContext';
 import { SwitchBar } from '../../components/SwitchBar';
-import { SichtbarkeitSheet } from '../../components/SichtbarkeitSheet';
 import { useFarbthema, colors, sizes, spacing, themenStyles, typography } from '../../constants/design';
 import { AreaKey } from '../../constants/navigation';
+import { SettingsScreen } from '../profile/SettingsScreen';
 import { useProfil } from '../../contexts/ProfilContext';
-import { useDaten } from '../../contexts/DatenContext';
-import { useSupabase } from '../../contexts/SupabaseContext';
-import { useEinstellungen } from '../../contexts/EinstellungenContext';
-import { SichtbarkeitBereich, SichtbarkeitStufe } from '../../lib/aktionen';
-import { useAktionen } from '../../lib/useAktionen';
-
-const Sichtbarkeit = require('../../../gemeinsam/sichtbarkeit') as typeof import('../../../gemeinsam/sichtbarkeit');
 
 interface Props {
   onSwitchArea: (area: AreaKey) => void;
@@ -32,12 +23,14 @@ interface Props {
   onNotice: (message: string) => void;
 }
 
+type AbschnittProps = Pick<React.ComponentProps<typeof SettingsScreen>, 'merk' | 'liste' | 'onListe' | 'chats' | 'onOpenChat' | 'onArchiv'>;
+
 /**
  * Prototyp-Frame "Messenger - Profil": Leiste „Profil wechseln", Bild links
  * neben Name und Biografie, die beiden Profilverweise, dann der Abschnitt
  * Einstellungen.
  */
-export const MessengerProfileScreen = ({ onSwitchArea, onSwitchAccount, onOpenSettings, onBearbeiten, onAvatarPress, onNotice }: Props) => {
+export const MessengerProfileScreen = ({ onSwitchArea, onSwitchAccount, onOpenSettings, onBearbeiten, onAvatarPress, onNotice, ...einstellungen }: Props & AbschnittProps) => {
   useFarbthema();
   const { user } = useContext(AuthContext);
   /*
@@ -49,69 +42,13 @@ export const MessengerProfileScreen = ({ onSwitchArea, onSwitchAccount, onOpenSe
    */
   const { eigenesProfil } = useProfil();
 
-  /*
-   * DIE DREI EINSTELLUNGEN AUF DIESER SEITE (Stand 09.09.2026)
-   *
-   * Henrik am 07.09.2026: „Profilseiten-Einstellungen (nur 3) mit echter
-   * Einstellungsseite synchron halten." Vorher waren es drei Beschriftungen
-   * ohne Inhalt: rechts stand nichts, und jedes Antippen sprang nur in die
-   * Einstellungen. Ob die Standort-Sichtbarkeit gerade auf „Alle" oder auf
-   * „Niemand" stand, war hier nicht zu sehen.
-   *
-   * Jetzt lesen sie aus derselben Quelle wie die Einstellungsseite —
-   * `sichtbarkeit` aus dem DatenContext und `user_settings` — und schreiben
-   * ueber dieselben Aktionen zurueck. Es ist kein zweiter Satz Schalter,
-   * sondern derselbe an einer zweiten Stelle.
-   */
-  const { sichtbarkeit, ichId, neuLaden } = useDaten();
-  const { supabase } = useSupabase();
-  const aktionen = useAktionen(onNotice);
-  /*
-   * Seit dem 17.09.2026 aus dem `EinstellungenContext`. Vorher lud dieser
-   * Bildschirm dieselbe Zeile ein zweites Mal — wer die Lesebestaetigung
-   * hier umlegte, sah sie in den Einstellungen bis zum Neustart falsch.
-   */
-  const { einstellungen, an, setzen } = useEinstellungen();
-  const [sichtOffen, setSichtOffen] = useState<{ bereich: SichtbarkeitBereich; titel: string } | null>(null);
-
-  const sicht = (bereich: SichtbarkeitBereich) =>
-    sichtbarkeit[bereich] || { stufe: 'alle' as SichtbarkeitStufe, ausnahmen: [] as string[], erlaubt: [] as string[], gesperrt: [] as string[] };
-
-  /** Was rechts neben dem Punkt steht — wortgleich mit den Einstellungen. */
-  const sichtText = (bereich: SichtbarkeitBereich) => {
-    const s = sicht(bereich);
-    // Name und Zahl aus gemeinsam/sichtbarkeit.js — dieselbe Rechnung wie auf
-    // der Website (sichtText). Seit Kasten 19 kennt sie auch „Nur Follower“.
-    return Sichtbarkeit.stufeText(s.stufe, s.ausnahmen.length);
-  };
-
-  // Ohne Eintrag ist die Lesebestaetigung an - der Auslieferungszustand steht
-  // in SCHALTER_STANDARD im EinstellungenContext.
-  const lesebestaetigung = an('lesebestaetigung');
-
-  const lesebestaetigungSetzen = async (ein: boolean) => {
-    const gespeichert = await setzen('lesebestaetigung', ein ? 'an' : 'aus');
-    if (!gespeichert) onNotice?.('Einstellung konnte nicht gespeichert werden');
-  };
-
-  return (
-  <View style={styles.screen}>
-    {/* Fuehrt zur Kontoliste - hier hat Henrik den Kontowechsel gesucht. */}
-    <SwitchBar onPress={onSwitchAccount} />
-
-    <ScrollView contentContainerStyle={styles.content}>
+  const kopf = (
+    <View style={styles.kopf}>
+      {/* Fuehrt zur Kontoliste - hier hat Henrik den Kontowechsel gesucht. */}
+      <SwitchBar onPress={onSwitchAccount} />
       {/*
-        * DER KOPF (Stand 09.09.2026)
-        *
-        * Henrik am 07.09.2026: „Obere Haelfte wirkt gequetscht (Vorbild
-        * Instagram/WhatsApp)." Vorher stand die Biografie in einer schmalen
-        * Spalte rechts neben dem Bild — bei drei Zeilen Text wurde daraus
-        * ein Block aus Wortfetzen, und Bild, Text und Knopf klebten
-        * aneinander.
-        *
-        * Jetzt wie bei Instagram: oben die Zeile mit Bild und Namen, darunter
-        * die Biografie ueber die volle Breite, dann der Knopf. Der Text hat
-        * die ganze Breite, und zwischen den drei Teilen ist Luft.
+        * Wie bei Instagram: oben Bild und Name, darunter die Biografie ueber
+        * die volle Breite, dann der Knopf (Henrik, 07.09.2026: „gequetscht“).
         */}
       <View style={styles.head}>
         {/* Kasten 11.2: die eigene Story am eigenen Profil (Messenger). */}
@@ -160,74 +97,29 @@ export const MessengerProfileScreen = ({ onSwitchArea, onSwitchAccount, onOpenSe
         <Text style={styles.sectionLinkText}>Einstellungen</Text>
         <Ionicons name="chevron-forward" size={18} color={colors.text} />
       </Druck>
+    </View>
+  );
 
-      <View style={styles.group}>
-        <Druck
-          style={styles.item}
-          onPress={() => setSichtOffen({ bereich: 'standort', titel: 'Standort-Sichtbarkeit' })}
-        >
-          <Text style={styles.itemLabel}>Standort-Sichtbarkeit</Text>
-          <Text style={styles.itemValue}>{sichtText('standort')}</Text>
-          <Ionicons name="chevron-forward" size={18} color={colors.text3} />
-        </Druck>
-
-        <Druck
-          style={styles.item}
-          onPress={() => setSichtOffen({ bereich: 'story', titel: 'Story-Sichtbarkeit' })}
-        >
-          <Text style={styles.itemLabel}>Story-Sichtbarkeit</Text>
-          <Text style={styles.itemValue}>{sichtText('story')}</Text>
-          <Ionicons name="chevron-forward" size={18} color={colors.text3} />
-        </Druck>
-
-        {/* Ein Schalter, kein Pfeil: in den Einstellungen ist es auch einer.
-            Solange die Werte noch geladen werden, bleibt er aus dem Weg —
-            ein Schalter, der gleich umspringt, ist eine Falschaussage. */}
-        <View style={styles.item}>
-          <Text style={styles.itemLabel}>Lesebestätigung</Text>
-          {einstellungen === null ? (
-            <Text style={styles.itemValue}>…</Text>
-          ) : (
-            <Schalter
-              value={lesebestaetigung}
-              onValueChange={(an) => void lesebestaetigungSetzen(an)}
-              accessibilityLabel="Lesebestätigung"
-            />
-          )}
-        </View>
-      </View>
-    </ScrollView>
-
-    {/*
-      * Dasselbe Blatt wie in den Einstellungen, mit denselben Aktionen —
-      * damit „synchron" nicht heisst, dass zwei Stellen dasselbe nachbauen.
-      */}
-    {sichtOffen && (
-      <SichtbarkeitSheet
-        visible
-        titel={sichtOffen.titel}
-        bereich={sichtOffen.bereich}
-        stufe={sicht(sichtOffen.bereich).stufe}
-        erlaubt={sicht(sichtOffen.bereich).erlaubt}
-        gesperrt={sicht(sichtOffen.bereich).gesperrt}
-        onStufe={async (stufe) => {
-          await aktionen.sichtbarkeit(sichtOffen.bereich, stufe, () => {});
-          await neuLaden();
-        }}
-        onAusnahme={async (userId, liste) => {
-          await aktionen.sichtbarkeitAusnahme(sichtOffen.bereich, userId, liste, () => {});
-          await neuLaden();
-        }}
-        onClose={() => setSichtOffen(null)}
-      />
-    )}
-  </View>
+  /*
+   * Alle Punkte aus Einstellungen → Messenger, aus derselben Quelle: derselbe
+   * Bildschirm mit demselben Abschnitt, nur mit dem Profil als Kopf. Bis zum
+   * 24.12.2026 standen hier drei nachgebaute Zeilen (Messenger-Feedback Dezember 2026, Kasten 10.12).
+   */
+  return (
+    <SettingsScreen
+      {...einstellungen}
+      kopf={kopf}
+      nurAbschnitt="messenger"
+      onNurAbschnitt={onOpenSettings}
+      onSwitchAccount={onSwitchAccount}
+      onLogout={onOpenSettings}
+      onNotice={onNotice}
+    />
   );
 };
 
 const styles = themenStyles((colors) => ({
-  screen: { flex: 1, backgroundColor: colors.surface },
-  content: { paddingBottom: spacing.xl },
+  kopf: { backgroundColor: colors.surface },
   head: { flexDirection: 'row', alignItems: 'center', gap: 18, paddingHorizontal: spacing.lg, paddingTop: spacing.xl, paddingBottom: spacing.md },
   headText: { flex: 1 },
   name: { fontSize: 21, fontWeight: '700', color: colors.text },
@@ -270,18 +162,4 @@ const styles = themenStyles((colors) => ({
     paddingBottom: spacing.sm,
   },
   sectionLinkText: { fontSize: 15, fontWeight: '700', color: colors.text },
-  group: { backgroundColor: colors.surface },
-  item: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    paddingHorizontal: spacing.lg,
-    height: 54,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-  },
-  itemLabel: { ...typography.body, color: colors.text, flex: 1 },
-  itemValue: { ...typography.body, color: colors.text2 },
 }));
