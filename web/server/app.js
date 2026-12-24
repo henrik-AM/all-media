@@ -717,6 +717,14 @@ app.post('/api/hochladen', route(async (req) => {
   return hochladen(req.db, req.nutzerId, String(ordner || ''), aufnahme);
 }));
 
+/** Trennt sich das Gerät, bekommt der laufende Upload das Abbruchsignal. */
+async function mitAbbruch(res, tun) {
+  const steuerung = new AbortController();
+  const stop = () => { if (!res.writableEnded) steuerung.abort(); };
+  res.on('close', stop);
+  try { return await tun(steuerung.signal); } finally { res.off('close', stop); }
+}
+
 /*
  * Ein Video speichern — Kasten 15, Video-Storys auf der Website.
  *
@@ -733,8 +741,10 @@ app.post(
   (req, res, next) =>
     req.db && req.nutzerId ? next() : res.status(401).json({ ok: false, angemeldet: false, error: 'Bitte anmelden' }),
   express.raw({ type: 'video/*', limit: StoryRegeln.VIDEO_BYTES_HOECHSTENS }),
-  route(async (req) =>
-    hochladenVideo(req.db, req.nutzerId, String(req.query?.ordner || ''), req.headers['content-type'], req.body)
+  route((req, res) =>
+    mitAbbruch(res, (signal) =>
+      hochladenVideo(req.db, req.nutzerId, String(req.query?.ordner || ''), req.headers['content-type'], req.body, { signal })
+    )
   )
 );
 
@@ -744,12 +754,8 @@ app.post('/api/hochladen/datei',
   (req,res,next)=>req.db && req.nutzerId ? next() : res.status(401).json({ok:false,error:'Bitte anmelden'}),
   // application/octet-stream: verschlossene Fotos aus Zweierchats (nur ordner=messages, siehe bunny.js).
   express.raw({type:['image/*','video/*','audio/mp4','application/octet-stream'],limit:StoryRegeln.VIDEO_BYTES_HOECHSTENS}),
-  route(async (req,res)=>{
-    const steuerung=new AbortController();
-    const stop=()=>{if(!res.writableEnded)steuerung.abort();};res.on('close',stop);
-    try{return await require('./medien').hochladenDatei(req.db,req.nutzerId,String(req.query.ordner||''),req.headers['content-type'],req.body,{signal:steuerung.signal});}
-    finally{res.off('close',stop);}
-  }));
+  route((req,res)=>mitAbbruch(res,(signal)=>
+    require('./medien').hochladenDatei(req.db,req.nutzerId,String(req.query.ordner||''),req.headers['content-type'],req.body,{signal}))));
 app.post('/api/medien/unterschreiben',route(async req=>require('./medien').unterschreiben(req.db,req.body?.pfade)));
 /*
  * Nach „Konto löschen": vorgemerkte Dateien jetzt entfernen (Schema 177).

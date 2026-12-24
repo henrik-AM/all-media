@@ -85,7 +85,8 @@ create policy "Kommentar unter eigenem Beitrag loeschen" on public.comments
  * Die Sperre lässt ein gleichzeitiges Löschen warten: Entweder steht der Text
  * hier, oder der Kommentar war vorher weg, dann gibt es nichts zu melden.
  * Läuft nach meldung_vorbelegen (Schema 178), das den Beleg setzt
- * (Reihenfolge = Name). Beim Löschen selbst wird keine Meldung angefasst,
+ * (Reihenfolge = Name). Wer den Kommentar nicht sehen kann, bekommt dieselbe
+ * Antwort wie bei einem gelöschten, wie in inhalt_melden(). Beim Löschen selbst wird keine Meldung angefasst,
  * sonst sperrten Löschen und Moderation gegenläufig.
  */
 create or replace function intern.meldung_kommentartext()
@@ -99,7 +100,9 @@ declare
 begin
   if new.target_type = 'comment' and not (coalesce(new.beleg, '{}'::jsonb) ? 'text') then
     select * into k from public.comments c where c.id = new.target_id for share;
-    if not found then
+    if not found or k.moderiert_am is not null
+       or (k.reply_to is not null and intern.kommentar_ausgeblendet(k.reply_to))
+       or not public.beitrag_lesbar(k.post_id) then
       raise exception 'Dieser Kommentar ist nicht mehr da' using errcode = '22023';
     end if;
     new.beleg := coalesce(new.beleg, '{}'::jsonb)
@@ -113,11 +116,12 @@ drop trigger if exists meldung_vorbelegen_text on public.reports;
 create trigger meldung_vorbelegen_text before insert on public.reports
   for each row execute function intern.meldung_kommentartext();
 
--- Offene Meldungen von früher einmal nachtragen, solange der Kommentar noch da ist.
+-- Meldungen von früher einmal nachtragen, solange der Kommentar noch da ist. Auch
+-- entschiedene: Eine Beschwerde kann sie wieder öffnen.
 update public.reports r
    set beleg = r.beleg || jsonb_build_object('text', k.text, 'beitrag', k.post_id, 'erstellt', k.created_at)
   from public.comments k
- where r.target_type = 'comment' and r.target_id = k.id and r.status = 'eingegangen'
+ where r.target_type = 'comment' and r.target_id = k.id
    and r.beleg ->> 'weg' = 'alt' and not (r.beleg ? 'text');
 
 -- ---------------------------------------------------------------------

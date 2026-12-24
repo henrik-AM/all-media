@@ -46,12 +46,12 @@ function sql() {
   const nur42501 = (t) => t.replaceAll('insufficient_privilege or check_violation or raise_exception', 'insufficient_privilege');
   s += als(A, nur42501(deny('Vorher: Nummer ändern scheitert (42501)', nummer('+4915555182011')) + deny('Vorher: sechzigmal Name ändern scheitert (42501)', viele)));
 
-  // Meldung von früher ohne Text, wie sie vor 182 entstand; eine entschiedene bleibt unberührt.
+  // Meldung von früher ohne Text, wie sie vor 182 entstand.
   const alt = (i, status) => `set local session_replication_role=replica;insert into public.comments(id,post_id,user_id,text) values('${id(i)}','${id(20)}','${K}','Früher ${i}');set local session_replication_role=origin;insert into public.reports(id,reported_by,target_type,target_id,reason) values('${id(i + 10)}','${D}','comment','${id(i)}','alt ${i}');update public.reports set status='${status}',beleg='{"weg":"alt"}' where id='${id(i + 10)}';`;
   s += `drop trigger if exists meldung_vorbelegen_text on public.reports;select set_config('request.jwt.claims','{"sub":"${D}","role":"authenticated"}',true);insert into public.posts(id,user_id,kind,description) values('${id(20)}','${A}','post','Früher 182');` + alt(21, 'eingegangen') + alt(22, 'erledigt') + `select set_config('request.jwt.claims','{}',true);`;
 
   s += datei(182) + '\n' + datei(182) + '\n'; // zweimal: idempotent
-  s += admin(check('Offene Meldung von früher bekommt den Text', `(select beleg->>'text' from public.reports where id='${id(31)}')='Früher 21'`) + check('Entschiedene Meldung bleibt unberührt', `(select not beleg ? 'text' from public.reports where id='${id(32)}')`));
+  s += admin(check('Offene Meldung von früher bekommt den Text', `(select beleg->>'text' from public.reports where id='${id(31)}')='Früher 21'`) + check('Auch die entschiedene, sonst unverändert', `(select beleg->>'text'='Früher 22' and status='erledigt' from public.reports where id='${id(32)}')`));
   s += als(D, deny('Gelöschten Kommentar melden geht nicht', `insert into public.reports(reported_by,target_type,target_id,reason) values('${D}','comment','${id(99)}','weg')`).replace('insufficient_privilege or', 'invalid_parameter_value or'));
 
   s += als(A, `${nummer('+4915555182012')};` + `get diagnostics n=row_count;` + check('Nummer ändern geht', 'n=1') +
@@ -75,6 +75,8 @@ function sql() {
   s += als(D, `insert into public.reports(reported_by,target_type,target_id,reason) values('${D}','comment','${F}','Probe 182 alt');`);
   s += admin(check('Direkte Meldung hält den Text gleich fest', `(select beleg->>'text'='Fremder 182' and beleg->>'weg'='alt' from public.reports where target_id='${F}')`) +
 `update public.comments set moderiert_am=now() where id='${G}';`);
+
+  s += als(K, deny('Ausgeblendeten Kommentar direkt melden: wie gelöscht', `insert into public.reports(reported_by,target_type,target_id,reason) values('${D}','comment','${G}','weg')`).replace('insufficient_privilege or', 'invalid_parameter_value or')).replaceAll(K, D);
 
   const loeschen = (i) => `delete from public.comments where id='${i}';get diagnostics n=row_count;`;
   s += als(D, loeschen(W) + check('Drittes Konto löscht nichts', 'n=0') + loeschen(R1) + check('Eigenen Kommentar löschen geht weiter', 'n=1'));

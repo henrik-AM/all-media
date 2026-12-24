@@ -91,7 +91,7 @@ export const CommentSheet = ({ targetId, onClose, onCountChange, springeZu }: Pr
   aktuell.current = comments;
   /** Beim Laden war die Grenze erreicht; die Listenlänge ist dann nicht die Gesamtzahl. */
   const vielleichtMehr = useRef(false);
-  const zaehlung = useRef(0);
+  const zaehlung = useRef(new Map<string, number>());
   const offenesZiel = useRef(targetId);
   offenesZiel.current = targetId;
   const faeden = useMemo(() => Kommentar.faeden(comments), [comments]);
@@ -186,15 +186,17 @@ export const CommentSheet = ({ targetId, onClose, onCountChange, springeZu }: Pr
   };
 
   /** Das Blatt lädt höchstens 200 Kommentare; waren es so viele, zählt die Datenbank. */
-  const zahlMelden = (beitrag: string, geladen: number) => {
-    const nr = ++zaehlung.current;
-    if (!vielleichtMehr.current || !supabase) return onCountChange?.(beitrag, geladen);
+  const zahlMelden = (beitrag: string, geladen: number | null) => {
+    const nr = (zaehlung.current.get(beitrag) ?? 0) + 1;
+    zaehlung.current.set(beitrag, nr);
+    if (geladen !== null && !vielleichtMehr.current) return onCountChange?.(beitrag, geladen);
+    if (!supabase) return;
     void supabase
       .from('comments')
       .select('id', { count: 'exact', head: true })
       .eq('post_id', beitrag)
       .then(({ count }) => {
-        if (count !== null && nr === zaehlung.current) onCountChange?.(beitrag, count);
+        if (count !== null && nr === zaehlung.current.get(beitrag)) onCountChange?.(beitrag, count);
       });
   };
 
@@ -231,6 +233,15 @@ export const CommentSheet = ({ targetId, onClose, onCountChange, springeZu }: Pr
       console.error('Kommentar senden fehlgeschlagen:', e?.message ?? e);
       setDraft(text);
       setHinweis('Der Kommentar ging nicht durch. Versuch es noch einmal.');
+      if (!ziel) return;
+      // Der Kommentar darüber kann auf einem anderen Gerät gelöscht worden sein:
+      // Faden neu holen, der Entwurf bleibt.
+      const neu = await ladeKommentare(supabase, ichId, targetId).catch(() => null);
+      if (!neu || offenesZiel.current !== targetId) return;
+      uebernehmen(neu);
+      if (neu.some((c) => c.id === antwort!.id)) return;
+      setAntwort(null);
+      setHinweis('Dieser Kommentar ist nicht mehr da. Dein Text geht jetzt als eigener Kommentar raus.');
       return;
     }
 
@@ -246,7 +257,7 @@ export const CommentSheet = ({ targetId, onClose, onCountChange, springeZu }: Pr
       antwortAuf: imFaden ? ziel!.antwortAuf : null,
       antwortAn: imFaden ? ziel!.antwortAn : null,
     };
-    if (offenesZiel.current !== targetId) return;
+    if (offenesZiel.current !== targetId) return zahlMelden(targetId, null);
     // Der Stand von jetzt: Während des Sendens kann ein Kommentar gelöscht worden sein.
     let next = [...aktuell.current, comment];
     for (const weg of [comment.antwortAuf, comment.antwortAn]) {
@@ -290,7 +301,8 @@ export const CommentSheet = ({ targetId, onClose, onCountChange, springeZu }: Pr
           } finally {
             loescht.current = false;
           }
-          if (offenesZiel.current !== beitrag) return;
+          // Blatt schon zu oder an einem anderen Beitrag: nur dessen Zahl nachziehen.
+          if (offenesZiel.current !== beitrag) return zahlMelden(beitrag, null);
           // Antworten bleiben stehen, wie in der Datenbank (Schema 158).
           const rest = Kommentar.ohneKommentar(aktuell.current, k.id);
           uebernehmen(rest);

@@ -91,6 +91,32 @@ const GRUPPEN = {
       pruefe('Antwort nach gelöschter Wurzel hängt an der Antwort', await warteAuf(async () => (await sql(`select reply_to from comments where post_id='${meiner}' and text like '%verspaetet'`))[0]?.reply_to === an));
       await sql(`delete from comments where post_id='${meiner}' and (id='${an}' or text like '%verspaetet') returning id`);
 
+      // Wurzel verschwindet auf einem anderen Gerät: Der Text bleibt, der zweite Versuch geht durch.
+      for (const [name, ganz] of [['nur die Wurzel', false], ['auch die Antwort', true]]) {
+        const wd = await kommentar(meiner, DU, wort + ' Wurzel drei'); const ad = await kommentar(meiner, DU, wort + ' Antwort drei', wd);
+        await oeffnen(s, meiner); await text(s, '1 Antwort ansehen', false).click();
+        await id(s, 'kommentar-antworten-' + ad).click(); await id(s, 'kommentar-eingabe').fill(wort + ' nochmal');
+        await sql(`delete from comments where id in ('${wd}'${ganz ? `,'${ad}'` : ''}) returning id`);
+        await id(s, 'kommentar-senden').click();
+        pruefe(`Fremd gelöscht (${name}): Entwurf bleibt mit Hinweis`, await warteAuf(() => sichtbar(text(s, ganz ? 'Dieser Kommentar ist nicht mehr da' : 'Der Kommentar ging nicht durch', false))) && /nochmal/.test(await id(s, 'kommentar-eingabe').inputValue()));
+        await s.waitForTimeout(600); await id(s, 'kommentar-senden').click();
+        pruefe('… der zweite Versuch geht durch', await warteAuf(async () => { const [z] = await sql(`select reply_to from comments where post_id='${meiner}' and text like '%nochmal'`); return !!z && z.reply_to === (ganz ? null : ad); }));
+        await sql(`delete from comments where post_id='${meiner}' and (id='${ad}' or text like '%nochmal') returning id`);
+      }
+
+      // Blatt zu, während das Löschen läuft: Die Zahl am Beitrag stimmt trotzdem.
+      const zu = await kommentar(meiner, DU, wort + ' zu');
+      await oeffnen(s, meiner); await id(s, 'kommentar-loeschen-' + zu).waitFor();
+      const vorher = (await sql(`select count(*)::int n from comments where post_id='${meiner}'`))[0].n;
+      const bremse = async (route) => { if (route.request().method() !== 'DELETE') return route.fallback(); const a = await route.fetch(); await s.waitForTimeout(1500); await route.fulfill({ response: a }); };
+      await ctx.route('**/rest/v1/comments*', bremse);
+      await id(s, 'kommentar-loeschen-' + zu).click(); await s.waitForTimeout(300); await s.mouse.click(20, 80);
+      pruefe('Blatt ist zu, bevor das Löschen fertig ist', await warteAuf(async () => !(await sichtbar(id(s, 'kommentar-eingabe'))), 1000));
+      await s.waitForTimeout(2200);
+      const zeile = async () => (await id(s, 'beitrag-' + meiner).innerText()).replace(/\s+/g, ' ');
+      pruefe('Zahl am Beitrag stimmt auch bei geschlossenem Blatt', await warteAuf(async () => new RegExp(`\\b${vorher - 1} Kommentar`).test(await zeile())), `erwartet ${vorher - 1}: ${await zeile()}`);
+      await ctx.unroute('**/rest/v1/comments*', bremse);
+
       // Mehr als 200: Das Blatt lädt 200, am Beitrag muss die ganze Zahl stehen.
       await sql(`insert into comments(post_id,user_id,text,created_at) select '${meiner}','${DU}','${wort} viele '||i,now()-interval '1 hour'+i*interval '1 second' from generate_series(1,230) i returning id`);
       await oeffnen(s, meiner);
