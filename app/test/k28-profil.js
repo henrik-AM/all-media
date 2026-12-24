@@ -113,7 +113,7 @@ function teilA() {
     /setOverlay\(\{ kind: 'profilBearbeiten' \}\)/.test(bearbeiten) &&
     /unten: <WeitereEinstellungenHinweis/.test(bearbeiten));
   pruefe('1.4/1.5 App: alle drei Profile nutzen dasselbe Blatt',
-    (APP.match(/onBearbeiten=\{profilBearbeiten\}/g) || []).length === 3);
+    (APP.match(/onBearbeiten=\{\(\) => profilBearbeiten\(\)\}/g) || []).length === 3);
 
   pruefe('1.3 Website: Hinweis im Blatt mit demselben Text', WEB.includes(`id="pbEinstellungen" type="button">${HINWEIS}<`));
   pruefe('1.3 Website: Hinweis öffnet die Seite „Profil bearbeiten“', /#pbEinstellungen[\s\S]{0,200}openProfilSeite\(\)/.test(WEB));
