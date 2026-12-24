@@ -57,6 +57,10 @@ export interface StoryEintrag {
   inMessenger?: boolean;
   /** G15-5: Story aus einem KI-gekennzeichneten Beitrag. */
   kiGeneriert?: boolean;
+  /** Ablauf (ISO); fehlt bei Highlights. */
+  bis?: string;
+  /** Stummgeschaltete Person, gesetzt von stummeAnsEnde(). */
+  stumm?: boolean;
   overlays?: StoryOverlays | null;
   markiert?: { userId: string; name: string }[];
 }
@@ -119,3 +123,15 @@ export function istMarkierungsHinweis(n: { hinweis?: string | null } | null | un
 export function markierungSatz(eigene: boolean, name?: string | null): string;
 export function markierungVorschau(eigene: boolean): string;
 export function markierungAnfrageText(eigene: boolean, name: string): string;
+
+/** Kasten 2 (Dezember 2026, Schema 188): Story-Like als Hinweis, Ablauf, Stumme. */
+type Hinweistraeger = { hinweis?: string | null } | null | undefined;
+export const HINWEIS_STORY_LIKE: 'story_like';
+export function istLikeHinweis(n: Hinweistraeger): boolean;
+export function istStoryHinweis(n: Hinweistraeger): boolean;
+export function storyHinweisSatz(n: Hinweistraeger, eigene: boolean, name?: string | null): string;
+export function storyHinweisVorschau(n: Hinweistraeger, eigene: boolean): string;
+export function abgelaufen(s: { bis?: string } | null | undefined, jetzt?: number): boolean;
+export function laufende<T extends StoryEintrag>(liste: T[], kennungIch?: string, jetzt?: number): T[];
+export function stummeAnsEnde<T extends StoryEintrag>(liste: T[], stumme?: Iterable<string>): T[];
+export function abspielliste<T extends StoryEintrag>(liste: T[], start: T, stumme?: Iterable<string>): T[];

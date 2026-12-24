@@ -402,7 +402,8 @@ const mitFrist = (versprechen, was, ms = 20000) =>
       if (sErr2) throw sErr2;
       try {
         await liker.client.from('story_likes').insert({ story_id: st2.id, user_id: liker.id });
-        for (const [st, erwartet] of [['niemand', false], ['alle', true]]) {
+        // Kasten 2.12 (Schema 188): Dritte sehen Story-Likes nie, auch nicht bei „alle“.
+        for (const [st, erwartet] of [['niemand', false], ['alle', false]]) {
           await stufe(liker, st);
           const sieht = (await ersteller.client.from('story_likes').select('user_id').eq('story_id', st2.id)).data?.length > 0;
           pruefe(`Story-Like Dritter bei „${st}“: ${erwartet ? 'lesbar' : 'gesperrt'}`, sieht === erwartet);

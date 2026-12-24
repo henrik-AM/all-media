@@ -328,7 +328,7 @@
     art: 'Das lässt sich nicht melden.',
     kategorie: 'Bitte wähle aus, worum es geht.',
     begruendung: 'Bitte schreib in mindestens 10 Zeichen, was los ist.',
-    gutglaeubig: 'Bitte bestätige, dass du nach bestem Wissen und Gewissen meldest.',
+    gutglaeubig: 'Die Bestätigung fehlt. Bitte lade die App neu und sende noch einmal.',
     ziel: 'Das gibt es nicht mehr, oder du kannst es nicht sehen.',
     selbst: 'Eigene Inhalte kannst du nicht melden.',
     zu_viele: 'Du hast in der letzten Stunde schon sehr viel gemeldet. Versuch es später noch einmal.',
@@ -395,8 +395,12 @@
     return art === 'problem' ? EINGANG.problem : EINGANG.meldung;
   }
 
-  /** Das Häkchen (Art. 16 Abs. 2 d DSA) — nie vorausgefüllt. */
-  var GUTGLAEUBIG = 'Ich melde nach bestem Wissen und Gewissen.';
+  /**
+   * Die Erklärung nach Art. 16 Abs. 2 d DSA. Seit Kasten 2.11 (Henrik,
+   * 23.12.2026) ein fester Satz direkt über „Senden“ statt eines Häkchens; das
+   * Absenden ist die Erklärung und schickt gutglaeubig = true.
+   */
+  var GUTGLAEUBIG = 'Mit dem Senden bestätigst du, dass deine Angaben nach bestem Wissen stimmen.';
 
   /** Bei Nachrichten: was mit der Meldung mitgeht (Fernmeldegeheimnis). */
   var NACHRICHT_HINWEIS =

@@ -285,6 +285,8 @@
         mediaUri: s.media_url || undefined,
         mediaType: s.media_type === 'video' ? 'video' : 'image',
         aufgenommen: s.created_at || undefined,
+        // Kasten 2.1: laufende() nimmt sie nach Ablauf aus den Leisten.
+        bis: s.expires_at || undefined,
         inVideos,
         inMessenger,
         overlays: s.overlays ? overlaysPruefen(s.overlays) : null,
@@ -375,6 +377,47 @@
     return [...(eigen || [platzhalter(kennungIch)]), ...fremd.flat()];
   }
 
+  /** Ist die Story abgelaufen? Ohne `bis` (Highlight, eigene frische Aufnahme) nie. */
+  function abgelaufen(s, jetzt) {
+    const bis = s && s.bis ? Date.parse(s.bis) : NaN;
+    return Number.isFinite(bis) && bis <= (jetzt === undefined ? Date.now() : jetzt);
+  }
+
+  /**
+   * Kasten 2.1: die Leiste ohne abgelaufene Storys. Bleibt alles, kommt
+   * dieselbe Liste zurück, damit nichts neu zeichnet. Läuft die letzte eigene
+   * ab, steht wieder der Platzhalter mit dem Plus.
+   */
+  function laufende(liste, kennungIch, jetzt) {
+    const rest = (liste || []).filter((s) => !abgelaufen(s, jetzt));
+    if (rest.length === (liste || []).length) return liste;
+    return rest.some((s) => s.own) ? rest : [platzhalter(kennungIch), ...rest];
+  }
+
+  /**
+   * Kasten 2.10: Storys stummgeschalteter Personen ans Ende, mit `stumm`.
+   * Beim Zeichnen angewandt, damit Umschalten sofort wirkt.
+   */
+  function stummeAnsEnde(liste, stumme) {
+    const menge = new Set(stumme || []);
+    const ist = (s) => !s.own && menge.has(s.userId);
+    return [
+      ...(liste || []).filter((s) => !ist(s)),
+      ...(liste || []).filter(ist).map((s) => Object.assign({}, s, { stumm: true })),
+    ];
+  }
+
+  /**
+   * Durch welche Storys der Betrachter aus der Leiste blättert: Stumme laufen
+   * nicht von selbst mit, angetippt nur die dieser Person.
+   */
+  function abspielliste(liste, start, stumme) {
+    const menge = new Set(stumme || []);
+    return menge.has(start.userId) && !start.own
+      ? vonPerson(liste, start.userId)
+      : (liste || []).filter((s) => s.own || !menge.has(s.userId));
+  }
+
   /** Die Storys einer Person, in Abspielreihenfolge. */
   function vonPerson(liste, userId) {
     return (liste || []).filter((s) => s.userId === userId && s.id !== 'eigene');
@@ -451,6 +494,34 @@
     return eigene ? 'In deiner Story markiert' : 'Hat dich in einer Story markiert';
   }
 
+  /*
+   * Kasten 2.5 (Schema 188): das Story-Like steht als eigener Hinweis im Chat,
+   * nicht als Nachricht „❤️“. Ein getipptes Herz bleibt damit ein Herz.
+   */
+  const HINWEIS_STORY_LIKE = 'story_like';
+
+  function istLikeHinweis(n) {
+    return Boolean(n) && n.hinweis === HINWEIS_STORY_LIKE;
+  }
+
+  /** Markierung oder Like: beide zeigen dieselbe Karte mit Vorschaubild. */
+  function istStoryHinweis(n) {
+    return istMarkierungsHinweis(n) || istLikeHinweis(n);
+  }
+
+  /** Der Satz auf der Karte; `name` ist immer das Gegenüber. */
+  function storyHinweisSatz(n, eigene, name) {
+    if (!istLikeHinweis(n)) return markierungSatz(eigene, name);
+    const wer = String(name || '').trim();
+    return eigene ? `Dir gefällt die Story von ${wer || 'dieser Person'}` : `${wer || 'Jemandem'} gefällt deine Story`;
+  }
+
+  /** Die Zeile in der Chatliste. */
+  function storyHinweisVorschau(n, eigene) {
+    if (!istLikeHinweis(n)) return markierungVorschau(eigene);
+    return eigene ? 'Story gefällt dir' : 'Gefällt deine Story';
+  }
+
   /** Steht auf der Karte, wenn die Story abgelaufen oder gelöscht ist. */
   const STORY_NICHT_VERFUEGBAR = 'Story nicht mehr verfügbar';
 
@@ -498,5 +569,14 @@
     markierungSatz,
     markierungVorschau,
     markierungAnfrageText,
+    HINWEIS_STORY_LIKE,
+    istLikeHinweis,
+    istStoryHinweis,
+    storyHinweisSatz,
+    storyHinweisVorschau,
+    abgelaufen,
+    laufende,
+    stummeAnsEnde,
+    abspielliste,
   };
 });
