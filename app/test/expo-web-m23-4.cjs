@@ -87,7 +87,7 @@ const GRUPPEN = {
     await zeile(s, 'Benachrichtigungen').click(); await id(s, 'chatwahl-aus').click();
     pruefe('4.1 „Aus“ hebt es auf', !!(await bis(async () => !(await mitglied(ZWEI)).is_muted)));
     // Die Stummliste in den Einstellungen zeigt und schaltet dasselbe.
-    await infoAuf(s, VIELE); await zeile(s, 'Benachrichtigungen').click(); await id(s, 'chatwahl-1w').click(); await bis(async () => (await mitglied(VIELE)).stumm_bis);
+    await infoAuf(s, VIELE); await zeile(s, 'Benachrichtigungen').click(); await id(s, 'chatwahl-1w').click(); await bis(async () => { const m = await mitglied(VIELE); return m.is_muted && Date.parse(m.stumm_bis) > Date.now() + 6 * 864e5; });
     await s.goto(`${BASIS}/?bereich=settings`); await A.angemeldet(s); await id(s, 'einstellung-messenger-Mitteilungen stummschalten').click();
     const ent = s.getByLabel(`${name} entstummen`).filter({ visible: true }).last();
     pruefe('Stummliste führt die in der Chatinfo stumme Gruppe', !!(await bis(() => da(ent)))); await ent.click();
