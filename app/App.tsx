@@ -2549,25 +2549,17 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
   }
 
   if (overlay?.kind === 'insights') {
-    /*
-     * Die offenen Insights einer Person, aelteste zuerst. Ist keiner mehr
-     * uebrig — weil er inzwischen abgelaufen ist —, gibt der Betrachter
-     * null zurueck und wir schliessen gleich wieder.
-     */
-    const offene = daten.insights
-      .filter((i) => i.senderId === overlay.userId && !i.gesehen)
-      .slice()
-      .reverse();
+    const jetzt = Date.now();
+    const verfuegbar = daten.insights.filter(i =>
+      i.senderId === overlay.userId && (!i.ablauf || Date.parse(i.ablauf) > jetzt));
+    const offene = verfuegbar.filter(i => !i.gesehen).reverse();
+    // Ein geöffnetes Insight bleibt abspielbar, wenn der Absender
+    // Mehrfachansicht gewählt hat. Neuere ungesehene Insights haben Vorrang.
+    const reihe = offene.length ? offene : verfuegbar.filter(i => !i.einmal && i.gesehen).reverse();
 
-    /*
-     * Ist keiner mehr uebrig, wird nicht waehrend des Zeichnens der Zustand
-     * geaendert — das ist in React ein Fehler und fuehrt zu einer Warnung
-     * oder einer Schleife. Stattdessen zeigt der Betrachter selbst, dass
-     * nichts mehr da ist, und schliesst auf Tippen.
-     */
     return (
       <InsightViewerScreen
-        insights={offene}
+        insights={reihe}
         onClose={() => setOverlay(null)}
         onNotice={setNotice}
       />

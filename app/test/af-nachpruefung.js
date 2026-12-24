@@ -5,18 +5,6 @@ const fs = require('node:fs'), path = require('node:path'), vm = require('node:v
 const ts = require('typescript');
 let n = 0;
 const test = async (name, fn) => { await fn(); console.log(`OK ${++n} ${name}`); };
-function hooks() {
-  const werte = [], effekte = [];
-  let index = 0;
-  const react = {
-    createContext: () => ({Provider:'Provider'}),
-    createElement: (type, props, ...children) => ({type, props:props || {}, children}),
-    useState: anfang => { const i=index++; if (!(i in werte)) werte[i]=typeof anfang==='function'?anfang():anfang; return [werte[i], w=>{werte[i]=typeof w==='function'?w(werte[i]):w;}]; },
-    useRef: v => react.useState({current:v})[0],
-    useCallback: f => f, useMemo: f => f(), useEffect: f => {effekte.push(f);},
-  };
-  return { react, werte, effekte, render:f=>{index=0;effekte.length=0;return f();} };
-}
 function modul(datei, laden, extra={}) {
   const ex = {};
   const code = ts.transpileModule(fs.readFileSync(path.join(__dirname,datei),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020,jsx:ts.JsxEmit.React,esModuleInterop:true}}).outputText;
@@ -34,7 +22,6 @@ function speicher(upload) {
   });
   return {f:ex.beitragSpeichern,schreib};
 }
-function texte(tree) { if(tree==null||typeof tree==='boolean')return '';if(typeof tree!=='object')return String(tree);if(Array.isArray(tree))return tree.map(texte).join('');return texte(tree.children); }
 (async()=>{
   await test('App-Uploadfehler: kein Post, verständlicher Fehler',async()=>{
     const p=speicher(async()=>({success:false,error:'Die Datei überschreitet 50 MB.'}));
@@ -59,25 +46,18 @@ function texte(tree) { if(tree==null||typeof tree==='boolean')return '';if(typeo
     assert.equal(state.kontoAnalyse,null);assert.equal(state.kontoAnalyseFehler,null);assert.equal(geoeffnet,0);
   });
   await test('Native Instant-Hintergrund lädt nur Stand; Ausfall zeigt unbekannt statt Null',async()=>{
-    const h=hooks(),aufrufe=[];
-    const ex=modul('../components/InstantsBereich.tsx',name=>{
-      if(name==='react')return h.react;
-      if(name==='react-native')return {AppState:{currentState:'active',addEventListener:()=>({remove(){}})},Text:'Text',View:'View'};
-      if(name==='expo-camera')return {useCameraPermissions:()=>[null,()=>{}]};
-      if(name.endsWith('SupabaseContext'))return {useSupabase:()=>({supabase:{}})};
-      if(name.endsWith('DatenContext'))return {useDaten:()=>({ichId:'a'})};
-      if(name.endsWith('/instants')&&name.includes('/lib/'))return {D:{stand:async()=>{aufrufe.push('stand');throw Error('Offline');}}};
-      if(name.includes('gemeinsam/instants'))return require('../../gemeinsam/instants');
-      if(name==='./AppText')return {Text:'Text',TextInput:'TextInput'};
-      if(name.endsWith('/design'))return {colors:{},useFarbthema(){},themenStyles:bauen=>bauen({})};
-      if(name==='./Druck')return {Druck:'Druck'};
-      if(name==='./SheetRahmen')return {SheetRahmen:'Sheet'};
-      throw Error('Unerwartetes Modul '+name);
-    },{setInterval:()=>1,clearInterval(){}});
-    h.render(()=>ex.InstantsBereich({}));const ab=h.effekte.map(f=>f());await new Promise(setImmediate);
-    const text=texte(h.render(()=>ex.InstantsBereich({})));
-    assert.deepEqual(aufrufe,['stand']);assert.match(text,/derzeit nicht verfügbar/);assert.ok(!text.includes('0 ungeöffnet'));
-    ab.forEach(f=>f?.());
+    const {instants,texte}=require('./_af_fix_ui');
+    const aufrufe=[];
+    const x=instants({postfach:async()=>{aufrufe.push('postfach');return [];},stand:async()=>{
+      aufrufe.push('stand');throw Error('Offline');
+    }});
+    x.render();
+    await x.h.flush();
+    const text=texte(x.render());
+    assert.deepEqual(aufrufe,['stand']);
+    assert.match(text,/Ungeöffnete Instants nicht verfügbar/);
+    assert.ok(!text.includes('0 ungeöffnet'));
+    x.h.stop();
   });
   console.log(`${n}/${n} Prüfungen bestanden`);
 })().catch(e=>{console.error(e);process.exit(1);});

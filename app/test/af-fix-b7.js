@@ -6,21 +6,22 @@ function web(api){const tree=ts.createSourceFile('app.js',quelle('web/public/app
  vm.createContext(env);vm.runInContext(f.getText(tree),env);env.openEngeFreunde();return felder;
 }
 (async()=>{
- await test('App Instants zeigt vor Antwort keine erfundene Null',async()=>{const x=instants();const t=texte(x.h.render(()=>x.ex.InstantsBereich({})));assert.ok(!t.includes('bearbeiten · 0'));assert.ok(!t.includes('Liste · 0'));assert.ok(t.includes('Wird geladen'));x.h.stop();});
- await test('App Instants zeigt nach Fehler unbekannt und sperrt die Kamera',async()=>{const x=instants({empfaengerzahl:async()=>{throw Error('Offline');}});let tree=x.h.render(()=>x.ex.InstantsBereich({}));finde(tree,t=>t.props.accessibilityLabel==='Instants öffnen').props.onPress();await tick();tree=x.h.render(()=>x.ex.InstantsBereich({}));assert.match(texte(tree),/An deine Liste · derzeit nicht verfügbar/);assert.equal(finde(tree,t=>t.type==='Druck'&&texte(t)==='Instant aufnehmen').props.disabled,true);x.h.stop();});
+ await test('App Instants zeigt vor Antwort keine erfundene Null',async()=>{const x=instants();const t=texte(x.render());assert.ok(!t.includes('bearbeiten · 0'));assert.ok(!t.includes('Liste · 0'));assert.ok(t.includes('Wird geladen'));x.h.stop();});
+ await test('App Instants zeigt nach Fehler unbekannt und sperrt die Kamera',async()=>{const x=instants({empfaengerzahl:async()=>{throw Error('Offline');}});let tree=x.render();finde(tree,t=>t.props.testID==='instants-postfach').props.onPress();await tick();tree=x.render();assert.match(texte(tree),/An deine Liste · derzeit nicht verfügbar/);assert.equal(finde(tree,t=>t.type==='Druck'&&texte(t)==='Instant aufnehmen').props.disabled,true);x.h.stop();});
  await test('App zeigt beim erneuten Laden und nach Fehler keine alte Instant-Zeile',async()=>{
    let versuch=0,fehler;
-   const x=instants({postfach:async()=>{
+   const x=instants({stand:async()=>1,postfach:async()=>{
      if(++versuch===1)return [{id:'alt',name:'Alter Absender'}];
      return new Promise((_r,j)=>fehler=j);
    }});
-   const render=()=>x.h.render(()=>x.ex.InstantsBereich({}));
-   const oeffnen=()=>finde(render(),t=>t.props.accessibilityLabel==='Instants öffnen').props.onPress();
+   const render=()=>x.render();
+   const oeffnen=()=>finde(render(),t=>t.props.testID==='instants-postfach').props.onPress();
    oeffnen();
    await tick();
    assert.match(texte(render()),/Alter Absender/);
    oeffnen();
    assert.ok(!texte(render()).includes('Alter Absender'));
+   await tick();
    fehler(Error('Offline'));
    await tick();
    assert.match(texte(render()),/Instants konnten nicht geladen werden/);

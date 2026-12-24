@@ -578,16 +578,17 @@ export function useAktionen(melden?: (text: string) => void): Aktionen {
           }
           return A.insightSenden(c, i, empfaenger, { ...felder, mediaUrl: adresse });
         }),
-      /*
-       * Ohne Meldung, wie beim Vermerk an einer Story: das passiert beim
-       * Durchblaettern nebenbei. Ins Protokoll gehoert es trotzdem.
-       */
       insightGesehen: async (id) => {
         if (!supabase || !ichId) return;
         try {
           await A.insightGesehen(supabase, ichId, id);
-        } catch (e: any) {
-          console.error('Insight als gesehen vermerken fehlgeschlagen:', e?.message ?? e);
+        } catch {
+          try {
+            await A.insightGesehen(supabase, ichId, id);
+          } catch (e: any) {
+            console.error('Insight als gesehen vermerken fehlgeschlagen:', e?.message ?? e);
+            melden?.('Das Öffnen des Insights konnte nicht gespeichert werden.');
+          }
         }
       },
       insightSpeichern: (id, behalten, zurueck) =>
