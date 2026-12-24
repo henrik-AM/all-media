@@ -81,6 +81,7 @@ const UMD_BAUSTEINE = [
   ['mitteilungseinstellungen', 'Mitteilungseinstellungen'],
   ['chat-hintergrund', 'ChatHintergrund'],
   ['nachrichtenfrist', 'Nachrichtenfrist'],
+  ['chateinstellungen', 'ChatEinstellungen'],
   ['chat-sicherung', 'ChatSicherung'],
   ['beitragschema', 'Beitragschema'],
   ['einzelbeitrag', 'Einzelbeitrag'],

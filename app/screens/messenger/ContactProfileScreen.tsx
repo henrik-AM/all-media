@@ -27,14 +27,15 @@ import { useSupabase } from '../../contexts/SupabaseContext';
 import { ladeNachrichten } from '../../lib/daten';
 import * as Aktion from '../../lib/aktionen';
 import { nachLeeren, reiterVon } from '../../lib/chatverlauf';
-import type { ListenArt } from './ChatListeScreen';
-import { useChatsperre } from '../../lib/chatsperre';
+import type { ChatUnterseite } from './ChatListeScreen';
+import { HAT_GALERIE, useChatEinstellungen } from '../../components/ChatEinstellungen';
 import { useAktionen } from '../../lib/useAktionen';
 import * as Krypto from '../../lib/krypto';
 import { Chat, Message } from '../../types';
 import { MeldenSheet } from '../../components/MeldenSheet';
 
 const StoryRegeln = require('../../../gemeinsam/story') as typeof import('../../../gemeinsam/story');
+const ChatRegeln = require('../../../gemeinsam/chateinstellungen') as typeof import('../../../gemeinsam/chateinstellungen');
 const Kontaktbild = require('../../../gemeinsam/kontaktbild') as typeof import('../../../gemeinsam/kontaktbild');
 
 import { BlockierenSheet } from '../../components/BlockierenSheet';
@@ -51,7 +52,7 @@ interface Props {
   /** Seine Nachrichten - fuer Medien, Markiertes und die Suche. */
   nachrichten?: Message[];
   /** Kasten 3 (Dezember 2026): Medien, Sterne oder Suche dieses Chats als eigene Ansicht. */
-  onOpenListe?: (art: ListenArt) => void;
+  onOpenListe?: (art: ChatUnterseite) => void;
   /** Das Profilbild groß — ohne Story am Bild. */
   onProfilbild?: () => void;
   /** Gemeinsame Gruppen. */
@@ -88,7 +89,6 @@ interface Props {
 
 type Offen =
   | { art: 'liste'; titel: string; zeilen: ListenZeile[]; leer: string }
-  | { art: 'wahl'; label: string; wahl: string[]; standard: string }
   | { art: 'info'; titel: string; text: string }
   | { art: 'melden' }
   | { art: 'blockieren' }
@@ -147,11 +147,6 @@ export const ContactProfileScreen = ({
   const insets = useSafeAreaInsets();
   const {
     markierte,
-    favoriten,
-    favoritUmschalten,
-    chatStummUmschalten,
-    chatStummAnzeige,
-    chatLeeren,
     geleerteChats,
     istBlockiert,
     blockiertBereiche,
@@ -200,8 +195,7 @@ export const ContactProfileScreen = ({
    * dorthin zurueck. Vorher war sie ein Schalter, der beim naechsten Start
    * wieder oben stand — auf der Website war von ihr nie etwas zu sehen.
    */
-  const [gesperrt, sperreUmlegen] = useChatsperre(chat?.id, ichId, false, onNotice);
-  const [wahlen, setWahlen] = useState<Record<string, string>>({});
+  const ce = useChatEinstellungen(chat, onNotice);
   /*
    * Hier stand `angezeigterName` — der umbenannte Kontakt als Zustand im
    * Bildschirm. Er ist am 07.09.2026 entfallen: der Name steht jetzt in der
@@ -326,21 +320,9 @@ export const ContactProfileScreen = ({
   const verlauf = nachLeeren(zusammen, chat ? geleerteChats[chat.id] : undefined);
   const medien = verlauf.filter((m) => reiterVon(m).length > 0);
   const mitStern = verlauf.filter((m) => markierte.includes(m.id));
-  /*
-   * Stumm kommt aus der Datenbank (chat_members.is_muted) und wird auch
-   * dorthin zurueckgeschrieben. chatStummAnzeige haelt den Wunsch im Geraet, damit
-   * die Zeile sofort umspringt - ohne den Umweg ueber ein Neuladen.
-   */
-  // Paket 7: Wunsch gilt nur, bis die (per Klingel neu geladene) Liste ihn kennt.
-  const stumm = !!chat && chatStummAnzeige(chat.id, Boolean(chat.muted));
-  const favorit = favoriten.includes(userId);
-
-  const wert = (label: string, standard: string) => wahlen[label] ?? standard;
-  const setzeWahl = (label: string, w: string) => setWahlen((prev) => ({ ...prev, [label]: w }));
-
   // Geladen ist hier nur das jüngste Fenster; die Liste selbst holt den ganzen Verlauf.
   const anzahl = (n: number) => (geladen.length < 500 ? String(n) : n ? `${n}+` : '');
-  const liste_ = (art: ListenArt) => (chat ? onOpenListe?.(art) : onNotice('Noch kein Chat mit dieser Person'));
+  const liste_ = (art: ChatUnterseite) => (chat ? onOpenListe?.(art) : onNotice('Noch kein Chat mit dieser Person'));
 
   const zeile = (label: string, neben: string, onPress: () => void, art?: 'gruen' | 'gefahr') => (
     <Druck key={label} style={({ pressed }) => [styles.zeile, pressed && styles.gedrueckt]} onPress={onPress}>
@@ -469,36 +451,16 @@ export const ContactProfileScreen = ({
 
         <View style={styles.liste}>
           {zeile('Medien, Links, Doks', anzahl(medien.length), () => liste_('medien'))}
-          {zeile('Speicher verwalten', `${verlauf.length} Nachrichten`, () =>
-            setOffen({
-              art: 'liste',
-              titel: 'Speicher in diesem Chat',
-              zeilen: [
-                { text: 'Nachrichten', neben: String(verlauf.length) },
-                { text: 'Medien', neben: String(medien.length) },
-                { text: 'Markiert', neben: String(mitStern.length) },
-              ],
-              leer: '',
-            })
-          )}
+          {zeile('Speicher verwalten', '', () => (chat ? onOpenListe?.('speicher') : onNotice('Noch kein Chat mit dieser Person')))}
           {zeile('Mit Stern markiert', anzahl(mitStern.length), () => liste_('sterne'))}
         </View>
 
         <View style={styles.liste}>
-          {zeile('Benachrichtigungen', stumm ? 'Aus' : 'An', () => {
-            if (!chat) return onNotice('Noch kein Chat mit dieser Person');
-            const jetzt = !stumm;
-            // Das Schreiben nach chat_members.is_muted macht der Kontext —
-            // hier stand es frueher ein zweites Mal, mit eigener Spaltenliste.
-            chatStummUmschalten(chat.id, Boolean(chat.muted));
-            onNotice(jetzt ? 'Benachrichtigungen aus' : 'Benachrichtigungen an');
-          })}
+          {zeile('Benachrichtigungen', ce.stummText, () => ce.auf('stumm'))}
           {bereich === 'messenger' && zeile('Chatdesign', chatHintergrund(einstellungen?.chatHintergrund).motiv, () =>
             setHintergrundOffen(true)
           )}
-          {zeile('In Fotos speichern', wert('In Fotos speichern', 'Aus'), () =>
-            setOffen({ art: 'wahl', label: 'In Fotos speichern', wahl: ['An', 'Aus'], standard: 'Aus' })
-          )}
+          {HAT_GALERIE && zeile('In Fotos speichern', ce.fotosText, () => ce.auf('fotos'))}
         </View>
 
         <View style={styles.liste}>
@@ -506,14 +468,12 @@ export const ContactProfileScreen = ({
           <View style={styles.zeile}>
             <Text style={styles.zeileText}>Chat sperren</Text>
             <Schalter
-              value={gesperrt}
+              value={ce.gesperrt}
               accessibilityLabel="Chat sperren"
-              onValueChange={sperreUmlegen}
+              onValueChange={() => void ce.sperreTippen()}
             />
           </View>
-          {zeile('Erweiterter Chat-Datenschutz', wert('Erweiterter Chat-Datenschutz', 'Aus'), () =>
-            setOffen({ art: 'wahl', label: 'Erweiterter Chat-Datenschutz', wahl: ['Aus', 'An'], standard: 'Aus' })
-          )}
+          {zeile('Erweiterter Chat-Datenschutz', ce.datenschutzText, () => ce.auf('datenschutz'))}
           {zeile(
             'Verschlüsselung',
             kryptoZustand.an ? 'Ende-zu-Ende' : 'Nicht aktiv',
@@ -580,31 +540,14 @@ export const ContactProfileScreen = ({
 
         <View style={styles.liste}>
           {imMessenger && zeile('Kontakt teilen', '', () => onNotice(TeilenLinks.profilLink(person.handle) || TeilenLinks.TEXTE.profilFehlt), 'gruen')}
-          {imMessenger && zeile(
-            favorit ? 'Aus Favoriten entfernen' : 'Zu Favoriten hinzufügen',
-            '',
-            () => {
-              const jetzt = favoritUmschalten(userId);
-              onNotice(jetzt ? `${name} ist jetzt ein Favorit` : 'Aus den Favoriten entfernt');
-            },
-            'gruen'
-          )}
+          {zeile(ce.favorit ? 'Aus Favoriten entfernen' : 'Zu Favoriten hinzufügen', '', ce.favoritUmlegen, 'gruen')}
           {zeile(
             'Chat exportieren',
             '',
-            () => onNotice(`${verlauf.length} Nachrichten gesichert`),
+            () => onNotice(ce.chat?.datenschutz ? ChatRegeln.DATENSCHUTZ_EXPORT : `${verlauf.length} Nachrichten gesichert`),
             'gruen'
           )}
-          {zeile(
-            'Chat leeren',
-            '',
-            () => {
-              if (!chat) return onNotice('Noch kein Chat mit dieser Person');
-              chatLeeren(chat.id);
-              onNotice('Chat geleert');
-            },
-            'gefahr'
-          )}
+          {zeile('Chat leeren', '', () => ce.auf('leeren'), 'gefahr')}
         </View>
 
         <View style={styles.liste}>
@@ -628,19 +571,7 @@ export const ContactProfileScreen = ({
         <EinstellungSheet titel={offen.titel} zeilen={offen.zeilen} leer={offen.leer} onClose={() => setOffen(null)} />
       )}
 
-      {offen?.art === 'wahl' && (
-        <EinstellungSheet
-          titel={offen.label}
-          wahl={offen.wahl}
-          aktuell={wert(offen.label, offen.standard)}
-          onWahl={(w) => {
-            setzeWahl(offen.label, w);
-            setOffen(null);
-            onNotice(`${offen.label}: ${w}`);
-          }}
-          onClose={() => setOffen(null)}
-        />
-      )}
+      {ce.blaetter}
 
       {offen?.art === 'info' && (
         <EinstellungSheet titel={offen.titel} info={offen.text} infoScroll={offen.titel === 'Verschlüsselung'} onClose={() => setOffen(null)} />

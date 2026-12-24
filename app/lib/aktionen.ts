@@ -30,6 +30,8 @@ import { captchaHolen } from './captcha';
 import { DOKUMENT_NIE_UEBERTRAGEN, dokumentGroessePruefen, dokumentHochladen, dokumentOeffnen, dokumentRunde } from './dokument';
 import { chatfotoHochladen, chatfotoLoeschen, chatfotoMerken, chatfotoOeffnen, fotoVorbereiten } from './chatfoto';
 // Kasten 1.3 (Nachtrag 10.10.2026): Texte der Seite „Profil bearbeiten“.
+const { DATENSCHUTZ_WEITERLEITEN } = require('../../gemeinsam/chateinstellungen') as typeof import('../../gemeinsam/chateinstellungen');
+import type { StummDauer } from '../../gemeinsam/chateinstellungen';
 const Profilfelder = require('../../gemeinsam/profilfelder') as typeof import('../../gemeinsam/profilfelder');
 const Sichtbarkeit = require('../../gemeinsam/sichtbarkeit') as typeof import('../../gemeinsam/sichtbarkeit');
 const Kontaktbild = require('../../gemeinsam/kontaktbild') as typeof import('../../gemeinsam/kontaktbild');
@@ -923,33 +925,6 @@ export async function kontaktBearbeiten(
 }
 
 /**
- * Einen Kontakt zum Liebling machen oder nicht mehr.
- *
- * Anders als die übrigen: es gibt keine eigene Tabelle, sondern eine Spalte
- * an `contacts`. Steht die Person nicht in den Kontakten, gibt es nichts
- * umzuschalten — das sagt die Funktion dann auch, statt still nichts zu tun.
- */
-export async function kontaktFavorit(client: SupabaseClient, ichId: string, zielId: string) {
-  const { data, error } = await client
-    .from('contacts')
-    .select('is_favorite')
-    .eq('user_id', ichId)
-    .eq('contact_id', zielId)
-    .maybeSingle();
-  if (error) throw error;
-  if (!data) throw new Error('Diese Person steht nicht in deinen Kontakten');
-
-  const danach = !data.is_favorite;
-  const { error: fehler } = await client
-    .from('contacts')
-    .update({ is_favorite: danach })
-    .eq('user_id', ichId)
-    .eq('contact_id', zielId);
-  if (fehler) throw fehler;
-  return danach;
-}
-
-/**
  * Vermerken, dass ich diese Story gesehen habe — das macht den Ring grau.
  *
  * Kein normales insert: hat man dieselbe Story schon einmal gesehen, gibt es
@@ -1832,29 +1807,55 @@ export async function chatVerlassen(client: SupabaseClient, ichId: string, chatI
 }
 
 /**
- * Chat leeren: die Unterhaltung bleibt, der Verlauf ist für mich weg.
- *
- * Die eigenen Nachrichten werden wirklich gelöscht — sie gehören mir. Für
- * alles andere wird ein Strich gezogen (`geleert_bis`); fremde Zeilen zu
- * löschen steht niemandem zu, und die Datenbank lässt es auch nicht zu.
- * In der App stand das Leeren bis hierher nur im Arbeitsspeicher.
+ * Chat leeren: nur für mich (Schema 187). Der Server zieht einen Strich
+ * (`geleert_bis`); Nachrichten werden nicht gelöscht, beim Gegenüber bleibt
+ * alles stehen. `bis` leert nur bis dahin. Gibt den gültigen Strich zurück.
  */
-export async function chatLeeren(client: SupabaseClient, ichId: string, chatId: string) {
-  const { error } = await client
-    .from('messages')
-    .delete()
-    .eq('chat_id', chatId)
-    .eq('sender_id', ichId);
+export async function chatLeeren(client: SupabaseClient, chatId: string, bis?: number): Promise<number> {
+  const { data, error } = await client.rpc('chat_leeren', { p_chat: chatId, p_bis: bis === undefined ? null : new Date(bis).toISOString() });
   if (error) throw error;
+  return Date.parse(data as string);
+}
 
-  const { error: fehlerStrich } = await client
-    .from('chat_members')
-    .update({ geleert_bis: new Date().toISOString() })
-    .eq('chat_id', chatId)
-    .eq('user_id', ichId);
-  if (fehlerStrich) throw fehlerStrich;
+/** Stummschalten mit Ende; das Ende rechnet der Server (Schema 187). */
+export async function stummSetzen(client: SupabaseClient, art: 'chat' | 'community', id: string, dauer: StummDauer): Promise<{ stumm: boolean; bis: string | null }> {
+  const { data, error } = await client.rpc('stumm_setzen', { p_art: art, p_id: id, p_dauer: dauer });
+  if (error) throw error;
+  return data as { stumm: boolean; bis: string | null };
+}
 
-  return true;
+export async function chatDatenschutzSetzen(client: SupabaseClient, chatId: string, an: boolean): Promise<boolean> {
+  const { data, error } = await client.rpc('chat_datenschutz_setzen', { p_chat: chatId, p_an: an });
+  if (error) throw error;
+  return Boolean(data);
+}
+
+export interface Chatspeicher {
+  nachrichten: number;
+  /** Nachrichten bis zum gefragten Zeitpunkt (Vorjahre). */
+  vorher: number;
+  summen: Partial<Record<SpeicherArt, { bytes: number; anzahl: number }>>;
+  dateien: { id: string; sender_id: string; created_at: string; art: SpeicherArt; bytes: number }[];
+}
+export type SpeicherArt = 'fotos' | 'videos' | 'dokumente' | 'sprache';
+
+export async function chatSpeicher(client: SupabaseClient, chatId: string, vor: number): Promise<Chatspeicher> {
+  const { data, error } = await client.rpc('chat_speicher', { p_chat: chatId, p_vor: new Date(vor).toISOString() });
+  if (error) throw error;
+  return data as Chatspeicher;
+}
+
+/** Nur bei mir löschen (Schema 187). Beim Gegenüber bleibt die Nachricht samt Datei. */
+export async function nachrichtenVerbergen(client: SupabaseClient, ids: string[]): Promise<void> {
+  const { error } = await client.rpc('nachrichten_verbergen', { p_ids: ids });
+  if (error) throw error;
+}
+
+/** Entsperrcode (sonst Spenden-PIN) prüfen; der Server zählt die Versuche. Ohne Code sagt er nur, ob es einen gibt. */
+export async function chatCodePruefen(client: SupabaseClient, code?: string): Promise<{ ok: boolean; grund?: string; meldung?: string }> {
+  const { data, error } = await client.rpc('chat_code_pruefen', { p_code: code ?? null });
+  if (error) throw error;
+  return data as { ok: boolean; grund?: string; meldung?: string };
 }
 
 /**
@@ -3392,6 +3393,13 @@ export async function nachrichtWeiterleiten(
   if (error) throw error;
 
   const alt = data as any;
+
+  // Frisch gefragt, nicht aus der Liste: Das Gegenüber kann es eben eingeschaltet haben.
+  if (alt.media_url) {
+    const { data: herkunft, error: fehlerHerkunft } = await client.from('chats').select('datenschutz').eq('id', alt.chat_id).single();
+    if (fehlerHerkunft) throw fehlerHerkunft;
+    if ((herkunft as any).datenschutz) throw new Error(DATENSCHUTZ_WEITERLEITEN);
+  }
 
   /*
    * Eine verschlüsselte Nachricht steht mit leerem `text` da. Ohne diesen

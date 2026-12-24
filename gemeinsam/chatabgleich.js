@@ -237,6 +237,7 @@
           z.is_locked ? 1 : 0,
           z.is_favorite ? 1 : 0,
           wert(z.geleert_bis),
+          wert(z.stumm_bis),
         ].join('|');
       })
       .sort()
@@ -367,6 +368,14 @@
     'verschluesselt',
     'memberIds',
     'userId',
+    // Kasten 4 (Dezember 2026): Diese Einstellungen kommen immer aus der
+    // Datenbank, sonst zeigte die Liste nach dem Umschalten den alten Stand.
+    'muted',
+    'stummBis',
+    'favorit',
+    'gesperrt',
+    'mitteilungenAus',
+    'datenschutz',
   ];
 
   /**

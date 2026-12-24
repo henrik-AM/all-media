@@ -21,8 +21,8 @@ import type { Merkzettel } from '../../lib/rueckweg';
 import { useScrollstelle } from '../../lib/scrollstelle';
 import * as Aktion from '../../lib/aktionen';
 import { nachLeeren, reiterVon } from '../../lib/chatverlauf';
-import type { ListenArt } from './ChatListeScreen';
-import { useChatsperre } from '../../lib/chatsperre';
+import type { ChatUnterseite } from './ChatListeScreen';
+import { HAT_GALERIE, useChatEinstellungen } from '../../components/ChatEinstellungen';
 import { Chat, Message } from '../../types';
 
 const Gruppe = require('../../../gemeinsam/gruppe') as typeof import('../../../gemeinsam/gruppe');
@@ -41,7 +41,7 @@ interface Props {
   onVerlassen: () => void;
   onNotice: (message: string) => void;
   /** Kasten 3 (Dezember 2026): Medien, Sterne oder Suche dieses Chats als eigene Ansicht. */
-  onOpenListe: (art: ListenArt) => void;
+  onOpenListe: (art: ChatUnterseite) => void;
   onProfilbild: () => void;
 }
 
@@ -74,13 +74,13 @@ export const GroupSettingsScreen = ({ chat, onBack, onCall, onOpenMitglied, onVe
   const { supabase } = useSupabase();
   const insets = useSafeAreaInsets();
   const imMessenger = useImMessenger();
-  const { markierte, chatStummUmschalten, chatStummAnzeige, chatLeeren, geleerteChats } = useProfil();
+  const { markierte, geleerteChats } = useProfil();
 
   const { einstellungen } = useEinstellungen();
   const [fristOffen, setFristOffen] = useState(false);
   const [offen, setOffen] = useState<Offen>(null);
   const [geladen, setGeladen] = useState<Message[]>([]);
-  const [gesperrt, sperreUmlegen] = useChatsperre(chat.id, ichId, Boolean(chat.gesperrt), onNotice);
+  const ce = useChatEinstellungen(chat, onNotice);
   const [verlaesst, setVerlaesst] = useState(false);
 
   // Der Verlauf für Medien, Markiertes und die Suche — wie im Kontaktprofil.
@@ -122,7 +122,6 @@ export const GroupSettingsScreen = ({ chat, onBack, onCall, onOpenMitglied, onVe
   const verlauf = nachLeeren(geladen, geleerteChats[chat.id]);
   const medien = verlauf.filter((m) => reiterVon(m).length > 0);
   const mitStern = verlauf.filter((m) => markierte.includes(m.id));
-  const stumm = chatStummAnzeige(chat.id, Boolean(chat.muted));
   // Geladen ist hier nur das jüngste Fenster; die Liste selbst holt den ganzen Verlauf.
   const anzahl = (n: number) => (geladen.length < 500 ? String(n) : n ? `${n}+` : '');
   const liste_ = onOpenListe;
@@ -193,25 +192,24 @@ export const GroupSettingsScreen = ({ chat, onBack, onCall, onOpenMitglied, onVe
         </View>
 
         <View style={styles.liste}>
+          {zeile('Speicher verwalten', '', () => onOpenListe('speicher'))}
           {zeile('Medien, Links, Doks', anzahl(medien.length), () => liste_('medien'))}
           {zeile('Mit Stern markiert', anzahl(mitStern.length), () => liste_('sterne'))}
         </View>
 
         <View style={styles.liste}>
-          {zeile('Benachrichtigungen', stumm ? 'Aus' : 'An', () => {
-            const jetzt = !stumm;
-            chatStummUmschalten(chat.id, Boolean(chat.muted));
-            onNotice(jetzt ? 'Benachrichtigungen aus' : 'Benachrichtigungen an');
-          })}
+          {zeile('Benachrichtigungen', ce.stummText, () => ce.auf('stumm'))}
+          {HAT_GALERIE && zeile('In Fotos speichern', ce.fotosText, () => ce.auf('fotos'))}
           {zeile(FRIST_TITEL, fristAnzeigen(einstellungen, chat.id, false, imMessenger), () => setFristOffen(true))}
           <View style={styles.zeile}>
             <Text style={styles.zeileText}>Chat sperren</Text>
             <Schalter
-              value={gesperrt}
+              value={ce.gesperrt}
               accessibilityLabel="Chat sperren"
-              onValueChange={sperreUmlegen}
+              onValueChange={() => void ce.sperreTippen()}
             />
           </View>
+          {zeile('Erweiterter Chat-Datenschutz', ce.datenschutzText, () => ce.auf('datenschutz'))}
         </View>
 
         <Text style={styles.gruppenKopf} testID="gruppe-mitglieder-kopf">
@@ -245,10 +243,8 @@ export const GroupSettingsScreen = ({ chat, onBack, onCall, onOpenMitglied, onVe
         </View>
 
         <View style={styles.liste}>
-          {zeile('Chat leeren', '', () => {
-            chatLeeren(chat.id);
-            onNotice('Chat geleert');
-          }, 'gefahr')}
+          {zeile(ce.favorit ? 'Aus Favoriten entfernen' : 'Zu Favoriten hinzufügen', '', ce.favoritUmlegen)}
+          {zeile('Chat leeren', '', () => ce.auf('leeren'), 'gefahr')}
           {zeile(verlaesst ? 'Wird verlassen …' : Gruppe.VERLASSEN, '', () => {
             if (!verlaesst) setOffen({ art: 'verlassen' });
           }, 'gefahr')}
@@ -268,6 +264,7 @@ export const GroupSettingsScreen = ({ chat, onBack, onCall, onOpenMitglied, onVe
         onClose={() => setOffen(null)}
       />
 
+      {ce.blaetter}
       {fristOffen && <NachrichtenfristSheet id={chat.id} community={!imMessenger} onClose={() => setFristOffen(false)} />}
     </View>
   );

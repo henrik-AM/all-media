@@ -51,7 +51,14 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AreaKey, NAV, SubKey, areaOf, defaultSub } from './constants/navigation';
 import { LoginScreen } from './screens/LoginScreen';
 import { ChatListScreen } from './screens/messenger/ChatListScreen';
-import { ChatListeScreen, ListenArt } from './screens/messenger/ChatListeScreen';
+import { ChatListeScreen, ChatUnterseite } from './screens/messenger/ChatListeScreen';
+import { ChatSpeicherScreen } from './screens/messenger/ChatSpeicherScreen';
+import { ChatsperreTor } from './components/ChatEntsperren';
+import { istOffen, oeffnen as chatEntsperrt, offeneChats, schliessen as chatsSchliessen, useSchlossStand, useSchlossWaechter } from './lib/chatschloss';
+import { useFotosSichern } from './lib/fotosSichern';
+import { nachLeeren } from './lib/chatverlauf';
+import { stummSetzen } from './lib/aktionen';
+import type { StummDauer } from '../gemeinsam/chateinstellungen';
 import type { Sprungbitte } from './lib/useChatVerlauf';
 import { ChatDetailScreen } from './screens/messenger/ChatDetailScreen';
 import { ContactsScreen } from './screens/messenger/ContactsScreen';
@@ -103,6 +110,7 @@ const StoryRegeln = require('../gemeinsam/story') as typeof import('../gemeinsam
 const Spende = require('../gemeinsam/spende') as typeof import('../gemeinsam/spende');
 // Kasten 27: Chatliste mit dem frischen Stand zusammenlegen — gemeinsam mit der Website.
 const ChatAbgleich = require('../gemeinsam/chatabgleich') as typeof import('../gemeinsam/chatabgleich');
+const ChatRegeln = require('../gemeinsam/chateinstellungen') as typeof import('../gemeinsam/chateinstellungen');
 // Kästen 28/9 und 15: Beitreten oder Anfrage, Meldung danach (Schema 97).
 const Beitritt = require('../gemeinsam/beitritt') as typeof import('../gemeinsam/beitritt');
 
@@ -110,7 +118,7 @@ type OverlayArt =
   /** `springeZu`: an dieser Nachricht öffnen (Kasten 3, Dezember 2026). */
   | { kind: 'chat'; chat: Chat; extra?: Message[]; kanalCommunity?: Community; springeZu?: Sprungbitte }
   /** Medien, Sterne oder Suche eines Chats. */
-  | { kind: 'chatListe'; chat: Chat; liste: ListenArt; kanalCommunity?: Community }
+  | { kind: 'chatListe'; chat: Chat; liste: ChatUnterseite; kanalCommunity?: Community }
   /**
    * `liste`: durch welche Storys geblättert wird. Aus der Leiste ist es die
    * ganze Leiste, von einem Ring am Profilbild nur diese Person (Kasten 11.1).
@@ -324,6 +332,7 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
    * Archivieren, Als gelesen markieren und Chat loeschen gab es gar nicht.
    */
   const [chatOptionen, setChatOptionen] = useState<Chat | null>(null);
+  const [stummFrage, setStummFrage] = useState(false);
   const [contacts, setContacts] = useState<Contact[]>([]);
   const [stories, setStories] = useState<Story[]>([]);
   /*
@@ -876,6 +885,31 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
   const inselZaehler: Partial<Record<SubKey, number>> =
     area === 'messenger' ? { chats: unreadCount } : {};
 
+  /*
+   * Chatsperre (Messenger-Feedback Dezember 2026, Kasten 4): Jede Ansicht, die
+   * einen gesperrten Chat zeigt, steht hinter ChatsperreTor. Der Chat schließt
+   * wieder, sobald ihn keine Ansicht im Rückweg mehr zeigt.
+   */
+  useSchlossStand();
+  useSchlossWaechter(eigenId);
+  useFotosSichern(sbClient, eigenId, useMemo(() => [...chats, ...daten.communityChats], [chats, daten.communityChats]));
+  const chatDerAnsicht = (o: Overlay | null): Chat | undefined => {
+    if (!o) return undefined;
+    if (o.kind === 'chat' || o.kind === 'chatListe' || o.kind === 'gruppe' || o.kind === 'communityChatInfo') {
+      return [...chats, ...daten.communityChats].find((c) => c.id === o.chat.id) ?? o.chat;
+    }
+    if ((o.kind === 'profile' && o.variant === 'kontakt') || o.kind === 'insights') {
+      return chats.find((c) => !c.isGroup && c.userId === o.userId);
+    }
+    return undefined;
+  };
+  useEffect(() => {
+    const sichtbar = new Set(kette(overlay).map((o) => chatDerAnsicht(o)?.id));
+    chatsSchliessen(offeneChats().filter((id) => !sichtbar.has(id)));
+    // Nur der Wechsel der Ansicht zählt, nicht jede neue Chatliste.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [overlay]);
+
   /** Alle Nachrichten eines Chats - fuer Medien, Markiertes und die Suche. */
   const nachrichtenVon = (chatId?: string): Message[] =>
     chatId ? [...(extraNachrichten[chatId] ?? [])] : [];
@@ -884,11 +918,13 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
   const oeffneChat = (chat: Chat, zusatz?: Message[], kanalCommunity?: Community, stelle?: Omit<Sprungbitte, 'nr'>) => {
     verlasseneChats.current.delete(chat.id); // wieder beigetreten
     setOverlay({
-      kind: 'chat', chat, extra: [...(extraNachrichten[chat.id] ?? []), ...(zusatz ?? [])], kanalCommunity,
+      kind: 'chat', chat, kanalCommunity,
+      // Nach „Chat leeren“ dürfen eben hineingeteilte Nachrichten nicht wieder auftauchen.
+      extra: nachLeeren([...(extraNachrichten[chat.id] ?? []), ...(zusatz ?? [])], profil.geleerteChats[chat.id]),
       ...(stelle ? { springeZu: { ...stelle, nr: Date.now() } } : {}),
     });
   };
-  const oeffneListe = (chat: Chat, liste: ListenArt, kanalCommunity?: Community) =>
+  const oeffneListe = (chat: Chat, liste: ChatUnterseite, kanalCommunity?: Community) =>
     setOverlay({ kind: 'chatListe', chat, liste, kanalCommunity });
   const profilbildGross = (userId: string, name: string, gruppe = false) =>
     setOverlay({ kind: 'avatarViewer', userId, name, gruppe });
@@ -1218,36 +1254,51 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
    * schief, wird zurueckgestellt: eine Liste, die "Archiviert" behauptet,
    * waehrend in der Datenbank nichts steht, ist der schlechtere Fall.
    */
-  const chatUmlegen = (chat: Chat, was: 'archiv' | 'stumm' | 'gelesen') => {
+  const chatUmlegen = (chat: Chat, was: 'archiv' | 'favorit' | 'gelesen') => {
     const felder: Record<string, Partial<Chat>> = {
       archiv: { archiviert: !chat.archiviert },
-      stumm: { muted: !chat.muted },
+      favorit: { favorit: !chat.favorit },
       gelesen: { unreadCount: chat.unreadCount > 0 ? 0 : 1 },
     };
     const neu = felder[was];
     const alt: Partial<Chat> = {
       archiv: { archiviert: chat.archiviert },
-      stumm: { muted: chat.muted },
+      favorit: { favorit: chat.favorit },
       gelesen: { unreadCount: chat.unreadCount },
     }[was];
 
-    const setzen = (werte: Partial<Chat>) =>
+    // Auch in den Listen des Kontexts: Communitys → Chats liest dort, und ein Nachladen brächte sonst den alten Stand zurück.
+    const setzen = (werte: Partial<Chat>) => {
       setChats((prev) => prev.map((c) => (c.id === chat.id ? { ...c, ...werte } : c)));
+      if (was === 'favorit') daten.chatAendern(chat.id, werte);
+    };
 
     setzen(neu);
     setNotice(
       was === 'archiv'
         ? chat.archiviert ? 'Aus dem Archiv geholt' : 'Chat archiviert'
-        : was === 'stumm'
-          ? chat.muted ? 'Stummschaltung aufgehoben' : 'Chat stummgeschaltet'
+        : was === 'favorit'
+          ? chat.favorit ? 'Aus den Favoriten entfernt' : `${chat.name} ist jetzt ein Favorit`
           : chat.unreadCount > 0 ? 'Als gelesen markiert' : 'Als ungelesen markiert'
     );
 
     // "gelesen" ist in der Datenbank herum: is_read true heisst gelesen,
     // unreadCount 0 heisst dasselbe.
     const wert =
-      was === 'archiv' ? !chat.archiviert : was === 'stumm' ? !chat.muted : chat.unreadCount > 0;
+      was === 'archiv' ? !chat.archiviert : was === 'favorit' ? !chat.favorit : chat.unreadCount > 0;
     aktion.chatEinstellung(chat.id, was, wert, () => setzen(alt));
+  };
+
+  const chatStummen = async (chat: Chat, dauer: StummDauer) => {
+    if (!sbClient) return;
+    try {
+      const r = await stummSetzen(sbClient, 'chat', chat.id, dauer);
+      daten.chatAendern(chat.id, { muted: r.stumm, stummBis: r.bis ?? undefined });
+      setNotice(r.stumm ? `Stummgeschaltet: ${ChatRegeln.stummText(true, r.bis)}` : 'Stummschaltung aufgehoben');
+    } catch (e: any) {
+      console.warn('Stummschalten:', e?.message ?? e);
+      setNotice('Das Stummschalten hat nicht geklappt');
+    }
   };
 
   /** Chat verlassen — die Unterhaltung bleibt beim Gegenueber stehen. */
@@ -2386,6 +2437,10 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
       />
     );
   }
+  const torChat = chatDerAnsicht(overlay);
+  if (overlay && torChat?.gesperrt && !istOffen(torChat.id)) {
+    return <ChatsperreTor key={torChat.id} onOffen={() => chatEntsperrt(torChat.id)} onZurueck={() => setOverlay(overlay.zurueck ?? null)} />;
+  }
   if (overlay?.kind === 'chat') {
     return (
       <ChatDetailScreen
@@ -2499,6 +2554,19 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
 
   if (overlay?.kind === 'chatListe') {
     const { chat, liste, kanalCommunity } = overlay;
+    if (liste === 'speicher') {
+      return (
+        <ChatSpeicherScreen
+          key={overlay.merk?.nr}
+          merk={overlay.merk}
+          chat={chat}
+          onBack={() => setOverlay(overlay.zurueck ?? null)}
+          onZurNachricht={(nachrichtId) => oeffneChat(chat, undefined, undefined, { nachrichtId })}
+          onEntfernt={(id) => setExtraNachrichten((prev) => ({ ...prev, [chat.id]: (prev[chat.id] ?? []).filter((m) => m.id !== id) }))}
+          onNotice={setNotice}
+        />
+      );
+    }
     return (
       <ChatListeScreen
         key={overlay.merk?.nr}
@@ -3301,11 +3369,17 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
                   : 'Online'
             : undefined
         }
-        items={[
+        // Dasselbe Blatt fragt nach der Dauer: iOS zeigte ein zweites über dem ersten nicht.
+        items={stummFrage ? ChatRegeln.STUMM_WAHL.filter((w) => w.dauer !== 'aus').map((w) => ({ key: w.dauer, label: w.label, icon: 'volume-mute-outline' as const })) : [
           {
             key: 'archiv',
             label: chatOptionen?.archiviert ? 'Aus dem Archiv holen' : 'Archivieren',
             icon: 'archive-outline',
+          },
+          {
+            key: 'favorit',
+            label: chatOptionen?.favorit ? 'Aus Favoriten entfernen' : 'Zu Favoriten hinzufügen',
+            icon: chatOptionen?.favorit ? 'pin' : 'pin-outline',
           },
           {
             key: 'stumm',
@@ -3355,8 +3429,12 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
         ]}
         onSelect={(key) => {
           const chat = chatOptionen;
+          if (key === 'stumm' && chat && !chat.muted) return setStummFrage(true);
           setChatOptionen(null);
+          setStummFrage(false);
           if (!chat) return;
+          if (key === 'stumm') return void chatStummen(chat, 'aus');
+          if (stummFrage) return void chatStummen(chat, key as StummDauer);
 
           if (key === 'einstellungen') {
             // Die Kontaktinfo ist die Chat-Einstellung — dort stehen
@@ -3368,9 +3446,9 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
           }
           if (key === 'loeschen') return chatLoeschen(chat);
           if (key === 'messenger') return void messengerAnfragen(chat);
-          chatUmlegen(chat, key as 'archiv' | 'stumm' | 'gelesen');
+          chatUmlegen(chat, key as 'archiv' | 'favorit' | 'gelesen');
         }}
-        onClose={() => setChatOptionen(null)}
+        onClose={() => { setChatOptionen(null); setStummFrage(false); }}
       />
 
       <NewGroupSheet

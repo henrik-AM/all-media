@@ -74,6 +74,7 @@ import { PttVerlaufSheet } from '../../components/PttVerlaufSheet';
 const Ptt = require('../../../gemeinsam/ptt') as typeof import('../../../gemeinsam/ptt');
 
 const StoryRegeln = require('../../../gemeinsam/story') as typeof import('../../../gemeinsam/story');
+const ChatRegeln = require('../../../gemeinsam/chateinstellungen') as typeof import('../../../gemeinsam/chateinstellungen');
 // Kasten 27: offenen Chat im Takt nachsehen — gemeinsam mit der Website.
 const ChatAbgleich = require('../../../gemeinsam/chatabgleich') as typeof import('../../../gemeinsam/chatabgleich');
 // Kasten 4/7 (28.09.): Ziehen zum Antworten, Karte geteilter Beitraege — gemeinsam mit der Website.
@@ -597,6 +598,8 @@ export const ChatDetailScreen = ({
    * hat niemand.
    */
   const nurMarkierung = messages.length > 0 && messages.every((m) => m.hinweis === 'story_markierung');
+  // `chat` ist der Stand beim Öffnen, das Gegenüber kann den Datenschutz inzwischen umgeschaltet haben.
+  const datenschutz = Boolean([...alleChats, ...communityChats].find((c) => c.id === chat.id)?.datenschutz ?? chat.datenschutz);
 
   // F-04: vor der Annahme ist genau eine Textnachricht frei (lib/ersteNachricht.ts).
   const wartet = chat.requestState === 'pending';
@@ -785,7 +788,7 @@ export const ChatDetailScreen = ({
 
     if (was === 'antworten') return setBezug({ art: 'antwort', nachricht: m });
     if (was === 'zitieren') return setBezug({ art: 'zitat', nachricht: m });
-    if (was === 'weiterleiten') return setWeiterleiten(m);
+    if (was === 'weiterleiten') return datenschutz && m.media ? onNotice?.(ChatRegeln.DATENSCHUTZ_WEITERLEITEN) : setWeiterleiten(m);
 
     if (was === 'bearbeiten') {
       setBearbeitet(m);
@@ -964,6 +967,16 @@ export const ChatDetailScreen = ({
             color={verpasst ? colors.danger : colors.text2}
           />
           <Text style={[styles.anrufText, verpasst && styles.anrufVerpasst]}>{anrufSatz}</Text>
+        </View>
+      );
+    }
+
+    // Kasten 4 (Dezember 2026): Umschalten des Datenschutzes, von der Datenbank eingetragen.
+    if (ChatRegeln.istDatenschutzHinweis(item)) {
+      return (
+        <View style={styles.anruf} testID="datenschutz-hinweis">
+          <Ionicons name="shield-checkmark-outline" size={15} color={colors.text2} />
+          <Text style={styles.anrufText}>{ChatRegeln.datenschutzSatz(item, out, sender?.name ?? chat.name)}</Text>
         </View>
       );
     }

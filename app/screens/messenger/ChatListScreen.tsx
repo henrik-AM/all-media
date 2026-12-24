@@ -30,6 +30,8 @@ const FILTERS: { key: Filter; label: string }[] = [
   { key: 'groups', label: 'Gruppen' },
 ];
 
+const ChatRegeln = require('../../../gemeinsam/chateinstellungen') as typeof import('../../../gemeinsam/chateinstellungen');
+
 const mediaIcon = (media?: string) =>
   media === 'image' ? 'image-outline' : media === 'audio' ? 'mic-outline' : null;
 
@@ -158,11 +160,11 @@ export const ChatListScreen = ({
         return { schluessel: chat?.id ?? instant.absender, name: chat?.name ?? instant.name, chat, instant };
       }).filter(zeile => zeile.name.toLowerCase().includes(q));
     }
-    return aktiveChats.filter(chat => {
+    return ChatRegeln.favoritenZuerst(aktiveChats.filter(chat => {
       if (filter === 'contacts' && chat.isGroup) return false;
       if (filter === 'groups' && !chat.isGroup) return false;
-      return chat.name.toLowerCase().includes(q) || chat.preview.toLowerCase().includes(q);
-    }).map(chat => ({ schluessel: chat.id, name: chat.name, chat, instant: undefined }));
+      return ChatRegeln.sucheTrifft(chat, q);
+    })).map(chat => ({ schluessel: chat.id, name: chat.name, chat, instant: undefined }));
   }, [allChats, filter, gefiltert, instantsJePerson, instantSuche, query]);
 
   const onRefresh = async () => {
@@ -240,10 +242,12 @@ export const ChatListScreen = ({
             <Text style={[styles.rowTime, unread && styles.rowTimeUnread]}>{item.time}</Text>
           </View>
           <View style={styles.rowBottom}>
-            {vorschauZeigen && icon && <Ionicons name={icon} size={14} color={colors.text3} />}
+            {vorschauZeigen && !item.gesperrt && icon && <Ionicons name={icon} size={14} color={colors.text3} />}
             <Text style={[styles.rowPreview, unread && styles.rowPreviewUnread]} numberOfLines={1}>
-              {vorschauZeigen ? item.preview : item.preview ? 'Neue Nachricht' : ''}
+              {ChatRegeln.vorschau(item, vorschauZeigen)}
             </Text>
+            {item.favorit && <Ionicons name="pin" size={15} color={colors.text3} accessibilityLabel="Favorit" testID="chat-favorit" />}
+            {item.gesperrt && <Ionicons name="lock-closed-outline" size={15} color={colors.text3} accessibilityLabel="Gesperrt" testID="chat-gesperrt" />}
             {item.muted && <Ionicons name="volume-mute-outline" size={15} color={colors.text3} />}
             {unread && erwaehnt.has(item.id) && (
               <View style={styles.badge} accessibilityLabel="Du wurdest erwähnt">

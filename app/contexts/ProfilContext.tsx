@@ -217,20 +217,10 @@ interface ProfilWert {
   /** Mit einem Stern markierte Nachrichten. */
   markierte: string[];
   markieren: (messageId: string) => boolean;
-  /** Favoriten und stummgeschaltete Chats. */
-  favoriten: string[];
-  favoritUmschalten: (userId: string) => boolean;
-  chatStumm: string[];
-  /**
-   * Paket 7: `serverWert` ist chat.muted aus der Chatliste. Ohne ihn bleibt
-   * das alte Umkehr-Verhalten (nur für Altaufrufer).
-   */
-  chatStummUmschalten: (chatId: string, serverWert?: boolean) => boolean;
-  /** Was die Zeile „Benachrichtigungen“ zeigen soll (Wunsch bis der Server ihn kennt). */
-  chatStummAnzeige: (chatId: string, serverWert: boolean) => boolean;
   /** Geleerte Chats und wann (ms) - Nachrichten von davor werden nicht mehr angezeigt. */
   geleerteChats: Record<string, number>;
-  chatLeeren: (chatId: string) => void;
+  /** Nur für mich; `bis` leert nur ältere Nachrichten. Wirft, wenn es nicht gespeichert ist. */
+  chatLeeren: (chatId: string, bis?: number) => Promise<void>;
 
   /* --- Weitere Optionen im Profil einer Person --- */
   istStumm: (userId: string) => boolean;
@@ -282,11 +272,11 @@ interface ProfilWert {
   /**
    * Den Stumm-Zustand einer Community im Bildschirmstand nachziehen.
    *
-   * Geschrieben wird im Blatt selbst (useAktionen.communityStumm); hier geht
+   * Geschrieben wird im Blatt selbst (CommunityOptionenSheet); hier geht
    * es nur darum, dass die Einstellungsliste „Gestummte Communitys" und der
    * Schalter dasselbe zeigen, ohne dass alles neu geladen werden muss.
    */
-  kanalStummSetzen: (id: string, stumm: boolean) => void;
+  kanalStummSetzen: (id: string, stumm: boolean, bis?: string) => void;
   /** Kasten 8.4: den gespeicherten PTT-Schalter in die Liste übernehmen. */
   kanalPttSetzen: (id: string, an: boolean) => void;
   /** Beim Oeffnen: die ungelesenen Nachrichten des Kanals auf null setzen. */
@@ -463,11 +453,7 @@ export const ProfilProvider = ({ children }: { children: React.ReactNode }) => {
   const [stumm, setStumm] = useState<string[]>([]);
   const [blockiertIn, setBlockiertIn] = useState<Record<string, BlockBereich[]>>({});
   const [markierte, setMarkierte] = useState<string[]>([]);
-  const [favoriten, setFavoriten] = useState<string[]>([]);
-  const [chatStumm, setChatStumm] = useState<string[]>([]);
   const [geleerteChats, setGeleerteChats] = useState<Record<string, number>>({});
-  const geleerteRef = useRef(geleerteChats);
-  geleerteRef.current = geleerteChats;
 
   /*
    * Wem man folgt - eine Liste fuer die ganze App, siehe ProfilWert.
@@ -515,7 +501,6 @@ export const ProfilProvider = ({ children }: { children: React.ReactNode }) => {
     setStumm(daten.stummgeschaltet);
     setBlockiertIn(daten.blockiertIn ?? {});
     setMarkierte(daten.markierte);
-    setFavoriten(daten.favoriten);
     setEigenesProfil(daten.eigenesProfil);
     // Das Raster zeigt, was man selbst veroeffentlicht hat - nicht mehr eine
     // erfundene Kachelfolge.
@@ -1017,8 +1002,8 @@ export const ProfilProvider = ({ children }: { children: React.ReactNode }) => {
     [supabase, daten.ichId, communities]
   );
 
-  const kanalStummSetzen = useCallback((id: string, stumm: boolean) => {
-    setCommunities((prev) => prev.map((c) => (c.id === id ? { ...c, stumm } : c)));
+  const kanalStummSetzen = useCallback((id: string, stumm: boolean, bis?: string) => {
+    setCommunities((prev) => prev.map((c) => (c.id === id ? { ...c, stumm, stummBis: bis } : c)));
   }, []);
   const kanalPttSetzen = useCallback((id: string, an: boolean) => {
     setCommunities((prev) => prev.map((c) => (c.id === id ? { ...c, pttBenachrichtigung: an } : c)));
@@ -1101,131 +1086,18 @@ export const ProfilProvider = ({ children }: { children: React.ReactNode }) => {
     [markierte, schreiben]
   );
 
-  const favoritUmschalten = useCallback(
-    mitRueckweg(favoriten, setFavoriten, 'Der Lieblingskontakt', Aktion.kontaktFavorit),
-    [favoriten, schreiben]
-  );
   /*
-   * Stumm und Geleert gehoeren an chat_members — pro Mitglied, nicht pro
-   * Chat. Beides lief in der App nur in der Anzeige: der stummgeschaltete
-   * Chat klingelte nach dem Neustart wieder, der geleerte war wieder voll.
-   * Die Website macht es in handleChatAction und handleClearChat.
+   * Erst die Datenbank, dann die Anzeige: Ihr Zeitpunkt gilt, nicht die Uhr des
+   * Geräts, sonst fehlte die nächste Nachricht oder eine alte bliebe stehen.
    */
-  /*
-   * Paket 7: chatStumm war eine Umkehr-Liste („Server-Wert umdrehen“). Seit
-   * die Klingel die Chatliste sofort neu lädt, kennt chat.muted den neuen
-   * Wert schon nach ~1 s — die Liste drehte ihn dann ein zweites Mal um, die
-   * Zeile sprang zurück auf „An“. Wünsche gelten nur für ihr Konto und bis
-   * zur Bestätigung. Danach gewinnt wieder der Server, auch wenn ein anderes
-   * Gerät später zum ursprünglichen Wert zurückschaltet.
-   */
-  type StummWunsch = { wert: boolean; basis: boolean; konto: string; nr: number; geschrieben?: boolean; geschriebenAm?: number };
-  const [chatStummWunsch, setChatStummWunsch] = useState<Record<string, StummWunsch>>({});
-  const chatStummOffen = useRef<Record<string, StummWunsch>>({});
-  const chatStummNummer = useRef(0);
-  const chatStummKonto = useRef({ id: daten.ichId });
-  const chatStummAuftraege = useRef(new Map<string, Promise<void>>());
-
-  useEffect(() => {
-    if (chatStummKonto.current.id !== daten.ichId) chatStummKonto.current = { id: daten.ichId };
-    const server = new Map([...daten.chats, ...daten.communityChats].map((c) => [c.id, Boolean(c.muted)]));
-    const vorher = chatStummOffen.current;
-    const neu: Record<string, StummWunsch> = {};
-    for (const [id, w] of Object.entries(vorher)) {
-      // Bestätigte Wünsche entfernen: Kehrt ein Zweitgerät später zum alten
-      // Wert zurück, darf der alte Wunsch nicht wieder wirksam werden.
-      const frisch = (daten.chatsGelesenSeit ?? 0) > (w.geschriebenAm ?? Infinity);
-      if (w.konto === daten.ichId && !(w.geschrieben && (frisch || (server.has(id) && server.get(id) === w.wert)))) neu[id] = w;
-    }
-    if (Object.keys(neu).length !== Object.keys(vorher).length) {
-      chatStummOffen.current = neu;
-      setChatStummWunsch(neu);
-    }
-  }, [daten.ichId, daten.chats, daten.communityChats, daten.chatsGelesenSeit, chatStummWunsch]);
-
-  const chatStummAnzeige = useCallback(
-    (id: string, serverWert: boolean) => {
-      const w = chatStummWunsch[id];
-      if (w?.konto === daten.ichId) return w.wert;
-      return chatStumm.includes(id) ? !serverWert : Boolean(serverWert);
-    },
-    [chatStummWunsch, chatStumm, daten.ichId]
-  );
-  const chatStummUmschaltenAlt = useCallback(
-    mitRueckweg(chatStumm, setChatStumm, 'Das Stummschalten', (c, ich, id) =>
-      Aktion.chatEinstellung(c, ich, id, 'stumm')
-    ),
-    [chatStumm, schreiben]
-  );
-  const chatStummUmschalten = useCallback(
-    (id: string, serverWert?: boolean) => {
-      if (serverWert === undefined) return chatStummUmschaltenAlt(id);
-      if (!supabase || !daten.ichId) return Boolean(serverWert);
-      const konto = daten.ichId;
-      const sitzung = chatStummKonto.current;
-      const basis = Boolean(serverWert);
-      const alt = chatStummOffen.current[id];
-      const aktuell = alt?.konto === konto ? alt.wert : basis;
-      const w: StummWunsch = { wert: !aktuell, basis, konto, nr: ++chatStummNummer.current };
-      chatStummOffen.current = { ...chatStummOffen.current, [id]: w };
-      setChatStummWunsch(chatStummOffen.current);
-      const schluessel = konto + ':' + id;
-      // Pro Konto/Chat seriell schreiben; eine langsamere ältere Antwort
-      // darf den letzten Tipp nicht am Server überschreiben.
-      const vorher = chatStummAuftraege.current.get(schluessel) ?? Promise.resolve();
-      const auftrag = vorher.catch(() => {}).then(async () => {
-        if (chatStummKonto.current !== sitzung || sitzung.id !== konto) return;
-        try {
-          await Aktion.chatEinstellung(supabase, konto, id, 'stumm', w.wert);
-          if (chatStummOffen.current[id]?.nr === w.nr) {
-            // Eine Zwischenantwort älterer Tipps bestätigt keinen neueren Wunsch.
-            const neu = { ...chatStummOffen.current, [id]: { ...w, geschrieben: true, geschriebenAm: Date.now() } };
-            chatStummOffen.current = neu;
-            setChatStummWunsch(neu);
-          }
-
-        } catch (e: any) {
-          console.error('Das Stummschalten fehlgeschlagen:', e?.message ?? e);
-          if (chatStummOffen.current[id]?.nr !== w.nr) return;
-          const neu = { ...chatStummOffen.current };
-          delete neu[id];
-          chatStummOffen.current = neu;
-          setChatStummWunsch(neu);
-        }
-        // Auch nach einem Schreibfehler den tatsächlich gespeicherten Stand holen.
-        // Lesefehler dürfen einen bereits erfolgreichen Wunsch nicht zurückdrehen.
-        if (chatStummKonto.current === sitzung) {
-          try {
-            const gelesen = await daten.chatsNeuLaden();
-            if (gelesen && chatStummKonto.current === sitzung && chatStummOffen.current[id]?.nr === w.nr) {
-              const neu = { ...chatStummOffen.current };
-              delete neu[id];
-              chatStummOffen.current = neu;
-              setChatStummWunsch(neu);
-            }
-          }
-          catch (e: any) { console.warn('Chatliste nach Stummschalten nicht geladen:', e?.message ?? e); }
-        }
-
-      });
-      chatStummAuftraege.current.set(schluessel, auftrag);
-      void auftrag.finally(() => {
-        if (chatStummAuftraege.current.get(schluessel) === auftrag) chatStummAuftraege.current.delete(schluessel);
-      });
-      return w.wert;
-    },
-    [chatStummUmschaltenAlt, supabase, daten.ichId, daten.chatsNeuLaden]
-  );
-
   const chatLeeren = useCallback(
-    (chatId: string) => {
-      const vorher = geleerteRef.current[chatId];
-      setGeleerteChats((prev) => ({ ...prev, [chatId]: Date.now() }));
-      schreiben('Das Leeren', (c, ich) => Aktion.chatLeeren(c, ich, chatId), () =>
-        setGeleerteChats(({ [chatId]: _weg, ...rest }) => (vorher === undefined ? rest : { ...rest, [chatId]: vorher }))
-      );
+    async (chatId: string, bis?: number) => {
+      if (!supabase) throw new Error('Dafür musst du angemeldet sein');
+      const strich = await Aktion.chatLeeren(supabase, chatId, bis);
+      setGeleerteChats((prev) => ({ ...prev, [chatId]: Math.max(prev[chatId] ?? 0, strich) }));
+      void daten.chatsNeuLaden();
     },
-    [schreiben]
+    [supabase, daten.chatsNeuLaden]
   );
 
   const istStumm = useCallback((id: string) => stumm.includes(id), [stumm]);
@@ -1323,11 +1195,6 @@ export const ProfilProvider = ({ children }: { children: React.ReactNode }) => {
       clipUmschalten,
       markierte,
       markieren,
-      favoriten,
-      favoritUmschalten,
-      chatStumm,
-      chatStummUmschalten,
-      chatStummAnzeige,
       geleerteChats,
       chatLeeren,
       istStumm,
@@ -1363,8 +1230,8 @@ export const ProfilProvider = ({ children }: { children: React.ReactNode }) => {
       eigeneBeitraege, eigeneVideos, clips, highlights, playlists, spende, raster,
       sammlungen, sammlungOeffnen, sammlungLoeschen, sammlungenLaden,
       beitragAnlegen, videoAnlegen, highlightAnlegen, playlistAnlegen, spendeSetzen,
-      clipUmschalten, markierte, markieren, favoriten, favoritUmschalten,
-      chatStumm, chatStummUmschalten, chatStummAnzeige, geleerteChats, chatLeeren, istStumm, istBlockiert, blockiertBereiche, blockiertIn, stummSchalten, blockierenSetzen, geteiltZaehler, geteilt, communities, communityErstellen, unterthemaErstellen, einladungAnnehmen, kanalBeitreten, kanalStummSetzen, kanalPttSetzen, kanalGelesen, communityMerken,
+      clipUmschalten, markierte, markieren,
+      geleerteChats, chatLeeren, istStumm, istBlockiert, blockiertBereiche, blockiertIn, stummSchalten, blockierenSetzen, geteiltZaehler, geteilt, communities, communityErstellen, unterthemaErstellen, einladungAnnehmen, kanalBeitreten, kanalStummSetzen, kanalPttSetzen, kanalGelesen, communityMerken,
       gefolgt, folgtPerson, angefragt, folgeZustand, folgenUmschalten, folgeanfragen, folgeanfrageEntscheiden,
       folgeanfragenAlleAngenommen, eigenesProfil, profilSpeichernWarten,
     ]

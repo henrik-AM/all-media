@@ -1,0 +1,123 @@
+/*
+ * „In Fotos speichern“ je Chat (Messenger-Feedback Dezember 2026, Kasten 4).
+ * Gilt je Gerät und Konto, deshalb AsyncStorage statt Datenbank. Der Browser
+ * hat keine Galerie, dort gibt es weder Schalter noch Lauf.
+ */
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { useEffect, useRef, useSyncExternalStore } from 'react';
+import { AppState, Platform } from 'react-native';
+import type { Chat, Message } from '../types';
+import type { FotoStand } from '../../gemeinsam/chateinstellungen';
+import { chatfotoOeffnen } from './chatfoto';
+import { seiteLaden } from './chatverlauf';
+import { frischeAdresse } from './medien';
+
+const Regeln = require('../../gemeinsam/chateinstellungen') as typeof import('../../gemeinsam/chateinstellungen');
+const Krypto = require('../../gemeinsam/krypto') as typeof import('../../gemeinsam/krypto');
+
+type Staende = Record<string, FotoStand>;
+const LEER: Staende = {};
+let konto: string | null = null;
+let staende: Staende = LEER;
+let kette: Promise<unknown> = Promise.resolve();
+const hoerer = new Set<() => void>();
+const abonnieren = (h: () => void) => { hoerer.add(h); return () => { hoerer.delete(h); }; };
+const ort = (k: string) => `fotosSichern:${k}`;
+
+const setzen = (neu: Staende) => { staende = neu; hoerer.forEach((h) => h()); };
+async function speichern(k: string, neu: Staende) {
+  await AsyncStorage.setItem(ort(k), JSON.stringify(neu));
+  if (konto === k) setzen(neu);
+}
+
+export const useFotosAn = (chatId?: string) =>
+  useSyncExternalStore(abonnieren, () => Boolean(chatId && staende[chatId]), () => false);
+
+const bibliothek = () => require('expo-media-library') as typeof import('expo-media-library');
+
+/** Wirft mit einem Satz für den Nutzer, wenn das Gerät den Zugriff verweigert. */
+export async function fotosSchalten(chatId: string, an: boolean): Promise<void> {
+  const k = konto;
+  if (!k) throw new Error('Dafür musst du angemeldet sein');
+  if (an) {
+    let erlaubt = false;
+    try { erlaubt = (await bibliothek().requestPermissionsAsync(true)).granted; } catch (e: any) { console.warn('Fotos-Zugriff:', e?.message ?? e); }
+    if (!erlaubt) throw new Error('All Media darf nicht in deine Fotos schreiben. Erlaube es in den Einstellungen deines Geräts unter All Media → Fotos.');
+  }
+  const neu = { ...staende };
+  if (an) neu[chatId] = neu[chatId] ?? { seit: new Date().toISOString(), fertig: [] };
+  else delete neu[chatId];
+  await speichern(k, neu);
+}
+
+async function sichern(client: SupabaseClient, m: Message) {
+  const { File, Paths } = require('expo-file-system') as typeof import('expo-file-system');
+  const adresse = await frischeAdresse(client, m.mediaUrl!);
+  if (Krypto.istVerschlosseneDatei(m.mediaUrl)) {
+    if (!m.mediaSitzung) throw new Error('Schlüssel fehlt noch');
+    await bibliothek().Asset.create(await chatfotoOeffnen(m.id, adresse, m.mediaSitzung));
+    return;
+  }
+  const endung = /\.(jpe?g|png|webp|heic|gif)(?:\?|$)/i.exec(m.mediaUrl!)?.[1] ?? 'jpg';
+  const datei = await File.downloadFileAsync(adresse, new File(Paths.cache, `foto-${m.id}.${endung}`), { idempotent: true });
+  try { await bibliothek().Asset.create(datei.uri); } finally { try { datei.delete(); } catch { /* Der Zwischenspeicher räumt sich selbst. */ } }
+}
+
+/**
+ * Läuft in App.tsx: Kommt in einem eingeschalteten Chat etwas an, landen die
+ * neuen Fotos in der Galerie. Jedes wird sofort vermerkt, damit es genau einmal
+ * dort liegt. Gesperrte Chats und solche mit Chat-Datenschutz bleiben draußen.
+ */
+export function useFotosSichern(client: SupabaseClient | null, ichId: string | null | undefined, chats: Chat[]) {
+  const da = useSyncExternalStore(abonnieren, () => staende, () => staende);
+  const gesehen = useRef(new Map<string, string>());
+  const fehlschlaege = useRef(new Map<string, number>());
+
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+    konto = ichId ?? null;
+    setzen(LEER);
+    gesehen.current.clear();
+    if (!ichId) return;
+    AsyncStorage.getItem(ort(ichId))
+      .then((roh) => { if (konto === ichId && roh) setzen(JSON.parse(roh)); })
+      .catch((e) => console.warn('Fotos-Einstellung lesen:', e?.message ?? e));
+  }, [ichId]);
+
+  useEffect(() => {
+    if (Platform.OS === 'web' || !client || !ichId) return;
+    const laufen = () => {
+      if (AppState.currentState !== 'active') return;
+      for (const chat of chats) {
+        if (!da[chat.id] || chat.gesperrt || chat.datenschutz) continue;
+        const marke = `${chat.letzteNachricht?.id}|${da[chat.id].seit}`;
+        if (gesehen.current.get(chat.id) === marke) continue;
+        gesehen.current.set(chat.id, marke);
+        kette = kette.then(async () => {
+          const alle = await seiteLaden(client, ichId, { chatId: chat.id, kanal: false });
+          const stand = staende[chat.id];
+          if (konto !== ichId || !stand) return;
+          for (const m of Regeln.fotosZuSichern(alle, stand, 'me')) {
+            if (konto !== ichId || !staende[chat.id]) return;
+            if ((fehlschlaege.current.get(m.id) ?? 0) >= 3) continue;
+            try {
+              await sichern(client, m);
+            } catch (e: any) {
+              fehlschlaege.current.set(m.id, (fehlschlaege.current.get(m.id) ?? 0) + 1);
+              gesehen.current.delete(chat.id);
+              console.warn('Foto sichern:', e?.message ?? e);
+              continue;
+            }
+            const jetzt = staende[chat.id];
+            if (konto === ichId && jetzt) await speichern(ichId, { ...staende, [chat.id]: Regeln.fotoGesichert(jetzt, m.id) });
+          }
+        }).catch((e: any) => { gesehen.current.delete(chat.id); console.warn('Fotos sichern:', e?.message ?? e); });
+      }
+    };
+    laufen();
+    // Nach einem Fehler oder aus dem Hintergrund zurück: noch einmal.
+    const uhr = setInterval(laufen, 20_000);
+    return () => clearInterval(uhr);
+  }, [client, ichId, chats, da]);
+}

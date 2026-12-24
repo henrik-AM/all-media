@@ -19,7 +19,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { AlleDaten, ladeAlles, ladeChatlisten, ladeChatlistenStand, ladePersonen, ladeBeitraege } from '../lib/daten';
-import type { Profile, Sichtbarkeit, User } from '../types';
+import type { Chat, Profile, Sichtbarkeit, User } from '../types';
 import { meinSchluessel } from '../lib/krypto';
 import { AuthContext } from './AuthContext';
 import { useSupabase } from './SupabaseContext';
@@ -77,7 +77,6 @@ const LEER: AlleDaten = {
   blockiertIn: {},
   stummgeschaltet: [],
   markierte: [],
-  favoriten: [],
   eigenesProfil: { name: '', bio: '', link: '', pronomen: '', links: [] },
   highlights: [],
   playlists: [],
@@ -120,6 +119,8 @@ interface DatenWert extends AlleDaten {
    * hat. `neuLaden` holt alles und waere dafuer zu schwer.
    */
   chatsNeuLaden: () => Promise<boolean>;
+  /** Eine eben gespeicherte Chat-Einstellung sofort überall zeigen; danach lädt die Liste nach. */
+  chatAendern: (id: string, werte: Partial<Chat>) => void;
   /** Beginn des zuletzt erfolgreich bestätigten Chatlisten-/Standabrufs. */
   chatsGelesenSeit: number;
   /**
@@ -323,6 +324,13 @@ export const DatenProvider = ({ children }: { children: React.ReactNode }) => {
     }
   }, [supabase, ichId]);
 
+  const chatAendern = useCallback((id: string, werte: Partial<Chat>) => {
+    const liste = (chats: Chat[]) => chats.map((c) => (c.id === id ? { ...c, ...werte } : c));
+    setDaten((d) => ({ ...d, chats: liste(d.chats), archivierteChats: liste(d.archivierteChats), communityChats: liste(d.communityChats) }));
+    // Zählt den Lauf hoch: Eine ältere Antwort, die noch unterwegs ist, überschreibt das nicht.
+    void chatsNeuLaden();
+  }, [chatsNeuLaden]);
+
   useEffect(() => {
     if (!supabase || !ichId) return;
     let aus = false;
@@ -520,6 +528,7 @@ export const DatenProvider = ({ children }: { children: React.ReactNode }) => {
         fehler,
         neuLaden: laden,
         chatsNeuLaden,
+        chatAendern,
         chatsGelesenSeit,
         keinInteresseMerken,
         personMerken,
@@ -527,7 +536,7 @@ export const DatenProvider = ({ children }: { children: React.ReactNode }) => {
         beitragNachladen,
       };
     },
-    [daten, sichtbarkeit, sichtbarkeitAendern, geseheneInsights, ichId, insightGesehenMerken, users, profile, laedt, fehler, laden, chatsNeuLaden, chatsGelesenSeit, keinInteresseMerken, personMerken, personenNachladen, beitragNachladen]
+    [daten, sichtbarkeit, sichtbarkeitAendern, geseheneInsights, ichId, insightGesehenMerken, users, profile, laedt, fehler, laden, chatsNeuLaden, chatAendern, chatsGelesenSeit, keinInteresseMerken, personMerken, personenNachladen, beitragNachladen]
   );
 
   return <DatenContext.Provider value={wert}>{children}</DatenContext.Provider>;

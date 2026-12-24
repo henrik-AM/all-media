@@ -5013,7 +5013,7 @@ async function openContactProfile(userId, optionen = {}) {
 
       <div class="kp__liste">
         ${imMessenger ? zeile('Kontakt teilen', '', 'is-gruen') : ''}
-        ${imMessenger ? zeile(kontakt?.favorit ? 'Aus Favoriten entfernen' : 'Zu Favoriten hinzufügen', '', 'is-gruen') : ''}
+        ${imMessenger ? zeile(chat?.favorit ? 'Aus Favoriten entfernen' : 'Zu Favoriten hinzufügen', '', 'is-gruen') : ''}
         ${zeile('Chat exportieren', '', 'is-gruen')}
         ${zeile('Chat leeren', '', 'is-danger')}
       </div>

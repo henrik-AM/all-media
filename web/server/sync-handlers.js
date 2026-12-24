@@ -39,6 +39,7 @@ const Zahlung = require('../../gemeinsam/zahlung');
 // Kasten RS 3: Melden und Moderation (Schema 102) — dieselben Regeln wie die App.
 const Meldung = require('../../gemeinsam/meldung');
 // Die Senderegel der Verschluesselung (AR-05) — dieselbe wie in App und Browser.
+const { DATENSCHUTZ_WEITERLEITEN } = require('../../gemeinsam/chateinstellungen');
 const Krypto = require('../../gemeinsam/krypto');
 const { schluesselHolen } = require('../../gemeinsam/kryptodaten');
 
@@ -354,35 +355,10 @@ const handleLeaveChat = handler('Chat löschen', async (client, nutzerId, chatId
   return { ok: true };
 });
 
-/**
- * Chat leeren: die Unterhaltung bleibt, der Verlauf ist für mich weg.
- *
- * Zwei Schritte, und beide sind nötig:
- *
- *   1. Die eigenen Nachrichten werden wirklich gelöscht. Sie gehören mir.
- *   2. Für alles andere wird ein Strich gezogen — `geleert_bis`. Was davor
- *      liegt, blende ich aus.
- *
- * Fremde Zeilen zu löschen steht niemandem zu, und die Regeln der Datenbank
- * lassen es auch nicht zu. Bis zum 01.09.2026 blieb es deshalb beim ersten
- * Schritt: der Chat war danach nicht leer, sondern einseitig ausgedünnt —
- * die Nachrichten des Gegenübers standen weiter da.
- */
-const handleClearChat = handler('Chat leeren', async (client, nutzerId, chatId) => {
-  const { error } = await client
-    .from('messages')
-    .delete()
-    .eq('chat_id', chatId)
-    .eq('sender_id', nutzerId);
+/** Chat leeren, nur für mich (Schema 187): ein Strich, gelöscht wird nichts. */
+const handleClearChat = handler('Chat leeren', async (client, _nutzerId, chatId) => {
+  const { error } = await client.rpc('chat_leeren', { p_chat: chatId });
   if (error) throw error;
-
-  const { error: fehlerStrich } = await client
-    .from('chat_members')
-    .update({ geleert_bis: new Date().toISOString() })
-    .eq('chat_id', chatId)
-    .eq('user_id', nutzerId);
-  if (fehlerStrich) throw fehlerStrich;
-
   return { ok: true };
 });
 
@@ -693,23 +669,32 @@ const handleMessengerAnfrageBeantworten = handler(
   }
 );
 
-/** Kontakt als Favorit merken. */
+/** Kontakt als Favorit: gemerkt wird der Zweierchat (chat_members.is_favorite, einzige Quelle seit Schema 187). */
 const handleContactFavorite = handler('Kontakt-Favorit', async (client, nutzerId, zielId) => {
-  const { data } = await client
-    .from('contacts')
-    .select('is_favorite')
+  const { data: meine, error } = await client
+    .from('chat_members')
+    .select('chat_id, is_favorite, chats!inner(is_group, bereich)')
     .eq('user_id', nutzerId)
-    .eq('contact_id', zielId)
-    .maybeSingle();
-  if (!data) return { ok: false, fehler: 'Diese Person steht nicht in deinen Kontakten' };
-
-  const neu = !data.is_favorite;
-  const { error } = await client
-    .from('contacts')
-    .update({ is_favorite: neu })
-    .eq('user_id', nutzerId)
-    .eq('contact_id', zielId);
+    .eq('chats.is_group', false)
+    .eq('chats.bereich', 'messenger');
   if (error) throw error;
+  const { data: gemeinsam, error: fehlerPaar } = await client
+    .from('chat_members')
+    .select('chat_id')
+    .eq('user_id', zielId)
+    .in('chat_id', (meine || []).map((z) => z.chat_id))
+    .limit(1);
+  if (fehlerPaar) throw fehlerPaar;
+  const chat = (meine || []).find((z) => z.chat_id === gemeinsam?.[0]?.chat_id);
+  if (!chat) return { ok: false, fehler: 'Noch kein Chat mit dieser Person. Schreib zuerst eine Nachricht.' };
+
+  const neu = !chat.is_favorite;
+  const { error: fehlerSetzen } = await client
+    .from('chat_members')
+    .update({ is_favorite: neu })
+    .eq('chat_id', chat.chat_id)
+    .eq('user_id', nutzerId);
+  if (fehlerSetzen) throw fehlerSetzen;
   return { ok: true, favorit: neu };
 });
 
@@ -2796,10 +2781,15 @@ const handleNachrichtWeiterleiten = handler(
 
     const { data, error } = await client
       .from('messages')
-      .select('text, media_url, media_type, file_name, file_size, sender_id, krypto')
+      .select('text, media_url, media_type, file_name, file_size, sender_id, krypto, chat_id')
       .eq('id', nachrichtId)
       .single();
     if (error) throw error;
+    if (data.media_url) {
+      const { data: herkunft, error: fehlerHerkunft } = await client.from('chats').select('datenschutz').eq('id', data.chat_id).single();
+      if (fehlerHerkunft) throw fehlerHerkunft;
+      if (herkunft.datenschutz) return { ok: false, fehler: DATENSCHUTZ_WEITERLEITEN };
+    }
     const quelleVerschluesselt = Number(data.krypto || 0) > 0;
     // Kasten 3, Dezember 2026: Die Datei läge offen im verschlossenen Chat, eine verschlossene
     // wäre im Ziel nicht lesbar. Die App lädt sie je Ziel neu hoch; alte Seiten können das nicht.

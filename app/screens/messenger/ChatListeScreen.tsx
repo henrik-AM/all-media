@@ -32,6 +32,8 @@ const ChatAbgleich = require('../../../gemeinsam/chatabgleich') as typeof import
 const NACHSEHEN_MS = 30000;
 
 export type ListenArt = 'medien' | 'sterne' | 'suche';
+/** Was die Infoseiten öffnen: eine der Listen oder „Speicher verwalten“ (ChatSpeicherScreen). */
+export type ChatUnterseite = ListenArt | 'speicher';
 const TITEL: Record<ListenArt, string> = { medien: 'Medien, Links, Doks', sterne: 'Mit Stern markiert', suche: 'Im Chat suchen' };
 const REITER: { key: Reiter; label: string; leer: string }[] = [
   { key: 'medien', label: 'Medien', leer: 'In diesem Chat liegen noch keine Medien.' },

@@ -122,8 +122,12 @@ ${als(a)} ${pruefe('Code nötig', "public.chat_code_pruefen() ->> 'grund' = 'cod
 ${pruefe('Richtig', "(public.chat_code_pruefen('geheim187') ->> 'ok')::boolean")}
 ${[1, 2, 3, 4, 5].map((i) => pruefe(`Falsch ${i}`, "public.chat_code_pruefen('falsch') ->> 'grund' = 'falsch'")).join('\n')}
 ${pruefe('Danach auch richtig gesperrt', "public.chat_code_pruefen('geheim187') ->> 'grund' = 'zu_viele_versuche'")}
+update public.chat_members set is_locked = true where chat_id = '${chat}' and user_id = '${a}';
+${pruefe('Mit Code sperren', `(select is_locked from public.chat_members where chat_id = '${chat}' and user_id = '${a}')`)}
 ${chef} delete from public.entsperrcodes where user_id = '${a}';
-${als(a)} ${pruefe('Ohne Code', "public.chat_code_pruefen('x') ->> 'grund' = 'kein_code'")}
+${als(a)} ${lehntAb('Ohne Code nicht sperren', `update public.chat_members set is_locked = true where chat_id = '${zweit}' and user_id = '${a}'`, '42501')}
+${lehntAb('Neuer Code nur frisch angemeldet', `perform public.entsperrcode_setzen('neu187')`, '42501')}
+${pruefe('Ohne Code', "public.chat_code_pruefen('x') ->> 'grund' = 'kein_code'")}
 
 ${chef} alter table public.messages disable trigger nachrichtenfrist;
 update public.messages set selbstloeschung_am = now() - interval '1 second' where id in ('${m(2)}', '${m(3)}');

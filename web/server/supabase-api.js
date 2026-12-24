@@ -47,6 +47,7 @@ const { neulingsliste, ordnenJeArt, punktekarte } = require('../../gemeinsam/ran
 // Dieselbe Datei rechnet in app/lib/daten.ts.
 const Lenkung = require('../../gemeinsam/lenkung');
 const StoryRegeln = require('../../gemeinsam/story');
+const ChatEinstellungen = require('../../gemeinsam/chateinstellungen');
 // Kasten 27: Stand und Reihenfolge offener Chats — gemeinsam mit der App.
 const ChatAbgleich = require('../../gemeinsam/chatabgleich');
 // Kasten 4/7 (28.09.): Bezug im Unterthema und die Karte geteilter Beitraege.
@@ -651,7 +652,9 @@ async function ladeChats(client, nutzerId, bereich = 'messenger', schluesselId =
         isGroup: Boolean(z.chats.is_group),
         bereich: z.chats.bereich || 'messenger',
         archiviert: Boolean(z.is_archived),
-        muted: Boolean(z.is_muted),
+        muted: ChatEinstellungen.stummAktiv(z.is_muted, z.stumm_bis),
+        stummBis: z.stumm_bis ?? undefined,
+        datenschutz: Boolean(z.chats.datenschutz),
         unread: z.is_read ? 0 : 1,
         favorit: Boolean(z.is_favorite),
         /*
@@ -751,7 +754,7 @@ async function ladeChatlistenStand(client, nutzerId) {
   if (!client) return null;
   const { data: mitglieder, error } = await client
     .from('chat_members')
-    .select('chat_id, is_read, is_archived, is_muted, notifications_off, is_locked, is_favorite, geleert_bis')
+    .select('chat_id, is_read, is_archived, is_muted, notifications_off, is_locked, is_favorite, geleert_bis, stumm_bis')
     .eq('user_id', nutzerId);
   if (error) throw error;
   const ids = (mitglieder || []).map((m) => m.chat_id);
@@ -951,7 +954,7 @@ async function ladeNachrichten(client, chatId, nutzerId, schluesselId = null, si
      * 'story_markierung' zeichnet der Browser eine Karte statt einer Blase.
      * Gleiche Regel in app/lib/daten.ts (ladeNachrichten).
      */
-    hinweis: StoryRegeln.istMarkierungsHinweis(n) ? 'story_markierung' : undefined,
+    hinweis: n.hinweis ?? undefined,
     /*
      * Die Nachrichten-Werkzeuge aus dem Handbuch (01.09.2026). Antwort und
      * Zitat sind getrennt: eine Antwort zeigt nur den Bezug, ein Zitat nimmt
@@ -1366,7 +1369,7 @@ async function ladeCommunities(client, nutzerId, wahl = {}) {
   // Kasten 8.4: der PTT-Schalter (Schema 90). Fehlt die Spalte noch (42703),
   // einmal ohne. Gleiche Regel in app/lib/daten.ts (ladeCommunities).
   const mitgliedschaft = (spalten) => client.from('community_members').select(spalten).eq('user_id', nutzerId);
-  let { data: meine, error: fehlerMeine } = await mitgliedschaft('community_id, is_muted, ptt_benachrichtigung');
+  let { data: meine, error: fehlerMeine } = await mitgliedschaft('community_id, is_muted, stumm_bis, ptt_benachrichtigung');
   if (fehlerMeine && fehlerMeine.code === '42703') ({ data: meine } = await mitgliedschaft('community_id, is_muted'));
   const pttAn = new Set((meine || []).filter((m) => m.ptt_benachrichtigung).map((m) => m.community_id));
   /*
@@ -1384,7 +1387,7 @@ async function ladeCommunities(client, nutzerId, wahl = {}) {
 
   const beigetreten = new Set((meine || []).map((m) => m.community_id));
   // Stumm ist eine Eigenschaft der Mitgliedschaft, nicht der Community.
-  const stumme = new Set((meine || []).filter((m) => m.is_muted).map((m) => m.community_id));
+  const stumme = new Set((meine || []).filter((m) => ChatEinstellungen.stummAktiv(m.is_muted, m.stumm_bis)).map((m) => m.community_id));
 
   // Kasten 28/10.2 und 16 (Schema 99): Bild, Biografie/Link/privat der
   // Unterthemen. Fehlt 99, bleibt es leer (gemeinsam/erstellen.js).

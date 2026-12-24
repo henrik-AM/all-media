@@ -91,7 +91,7 @@ export interface Message {
    * Nachricht, sondern ein Hinweis der Datenbank — bisher nur die
    * Story-Markierung. Der Chat zeigt dafuer eine Karte statt einer Blase.
    */
-  hinweis?: 'story_markierung';
+  hinweis?: 'story_markierung' | 'datenschutz_an' | 'datenschutz_aus';
 
   /*
    * Die Nachrichten-Werkzeuge aus dem Handbuch, nachgetragen am 01.09.2026.
@@ -225,6 +225,10 @@ export interface Chat {
   time: string;
   unreadCount: number;
   muted?: boolean;
+  /** Ende der Stummschaltung (ISO); fehlt es, gilt sie ohne Ende. */
+  stummBis?: string;
+  /** Erweiterter Chat-Datenschutz (chats.datenschutz, Schema 187), gilt für alle im Chat. */
+  datenschutz?: boolean;
   /*
    * Archiviert und Favorit stehen in chat_members — pro Mitglied, nicht pro
    * Chat. lib/daten.ts liest beides seit jeher; benutzt wurde es in der App
@@ -425,6 +429,8 @@ export interface Community {
    * `visibility === 'private'` und zeigte damit etwas voellig anderes an.
    */
   stumm?: boolean;
+  /** Ende der Stummschaltung (ISO); fehlt es, gilt sie ohne Ende. */
+  stummBis?: string;
   /**
    * Kasten 8.4 (Schema 90): „Push to Talk beitreten?" fuer diese Community
    * bekommen — community_members.ptt_benachrichtigung, Vorgabe aus.

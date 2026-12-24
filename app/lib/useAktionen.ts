@@ -284,7 +284,6 @@ export interface Aktionen {
   /** Ist der Community-Name noch frei? Bei Zweifeln true — siehe unten. */
   communityNameFrei: (name: string) => Promise<boolean>;
   /** Community stumm/laut. Gibt den Zustand danach zurueck, oder null. */
-  communityStumm: (communityId: string) => Promise<boolean | null>;
   /** Kasten 8.4: Push-to-Talk-Benachrichtigung je Community (Schema 90). */
   pttBenachrichtigung: (communityId: string, an: boolean) => Promise<boolean | null>;
   /*
@@ -659,8 +658,6 @@ export function useAktionen(melden?: (text: string) => void): Aktionen {
        * schlimmer: eine Stoerung der Verbindung wuerde dann jedes Anlegen
        * verhindern, mit der Begruendung, es gebe die Community schon.
        */
-      communityStumm: (communityId) =>
-        holen('Das Stummschalten', (c, i) => A.communityStumm(c, i, communityId)),
       pttBenachrichtigung: (communityId, an) =>
         holen('Die Einstellung', (c, i) => A.pttBenachrichtigungSetzen(c, i, communityId, an)),
       blockierenSetzen: (zielId, bereiche) =>

@@ -12,12 +12,16 @@ import { AuthContext } from '../contexts/AuthContext';
 import { useDaten } from '../contexts/DatenContext';
 import { useSupabase } from '../contexts/SupabaseContext';
 import { ladeNachrichten } from '../lib/daten';
+import { istOffen } from '../lib/chatschloss';
 import { colors, spacing, themenStyles, typography, useFarbthema } from '../constants/design';
 import type { Chat } from '../types';
 import { Text } from './AppText';
+import { ChatEntsperren } from './ChatEntsperren';
 import { AuswahlZeile, Karte } from './EinstellungBausteine';
 import { Druck } from './Druck';
 import { SheetRahmen } from './SheetRahmen';
+
+const ChatRegeln = require('../../gemeinsam/chateinstellungen') as typeof import('../../gemeinsam/chateinstellungen');
 
 export function ChatSicherungSheet({ chats, onClose }: { chats: Chat[]; onClose: () => void }) {
   useFarbthema();
@@ -39,6 +43,8 @@ export function ChatSicherungSheet({ chats, onClose }: { chats: Chat[]; onClose:
   const [meldung, setMeldung] = useState('');
   const [laeuft, setLaeuft] = useState(false);
   const aktiv = useRef(false);
+  /** Gesperrter Chat, der vor dem Sichern entsperrt werden muss. */
+  const [tor, setTor] = useState<Chat | null>(null);
 
   const lade = async (vorgang: () => Promise<void>) => {
     if (aktiv.current) return;
@@ -58,6 +64,10 @@ export function ChatSicherungSheet({ chats, onClose }: { chats: Chat[]; onClose:
 
   const vorbereiten = (chat: Chat) => lade(async () => {
     if (!supabase || !ichId || kontoRef.current !== ichId) throw new Error('Melde dich zum Sichern an.');
+    // Frisch gefragt: Das Gegenüber kann den Datenschutz eben eingeschaltet haben.
+    const { data, error } = await supabase.from('chats').select('datenschutz').eq('id', chat.id).single();
+    if (error) throw new Error('Das hat gerade nicht geklappt. Versuch es noch einmal.');
+    if (data.datenschutz) throw new Error(ChatRegeln.DATENSCHUTZ_EXPORT);
     const nachrichten = await ladeNachrichten(supabase, chat.id, ichId, true);
     if (kontoRef.current !== ichId) return;
     setPaket(erstellen(ichId, chat.name, nachrichten
@@ -147,9 +157,10 @@ export function ChatSicherungSheet({ chats, onClose }: { chats: Chat[]; onClose:
             setMeldung('Schlüssel kopiert.');
           }))}
           {knopf('Verschlüsselte Datei speichern', () => void dateiTeilen())}
-        </> : chats.length ? <Karte>
+        </> : tor ? <ChatEntsperren titel="Dieser Chat ist gesperrt" text={`Entsperre „${tor.name}“, um ihn zu sichern.`} grund="Chat entsperren"
+          onOffen={() => { const chat = tor; setTor(null); void vorbereiten(chat); }} /> : chats.length ? <Karte>
           {chats.map((chat, i) => <AuswahlZeile key={chat.id} label={chat.name} hinweis={chat.archiviert ? 'Archiviert' : undefined}
-            gewaehlt={false} letzte={i === chats.length - 1} onPress={() => void vorbereiten(chat)} />)}
+            gewaehlt={false} letzte={i === chats.length - 1} onPress={() => (chat.gesperrt && !istOffen(chat.id) ? setTor(chat) : void vorbereiten(chat))} />)}
         </Karte> : <Text style={styles.hinweis}>Du hast noch keine Messenger-Chats.</Text>)}
         {abschnitt === 'wiederherstellen' && <>
           {knopf(datei?.name ?? 'Sicherungsdatei auswählen', () => void dateiWahlen())}

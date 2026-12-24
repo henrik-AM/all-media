@@ -18,7 +18,8 @@
 --    Medium aus so einem Chat lässt sich nicht in einem anderen verwenden.
 -- 6. chat_code_pruefen (4.7/4.8): der eigene Entsperrcode, sonst die
 --    Spenden-PIN, für die Chatsperre im Browser. Schaltet keine
---    Bildschirmzeit frei und nimmt nie den Code der Eltern.
+--    Bildschirmzeit frei und nimmt nie den Code der Eltern. Sperren geht nur
+--    mit Code, sonst stünde der Chat im Browser vor einer Tür ohne Schlüssel.
 -- 7. Favoriten (4.12): Werte aus contacts nach chat_members übernommen.
 -- 8. Selbstlöschung (4.6): Die Datei einer abgelaufenen Nachricht wird zum
 --    Löschen vorgemerkt. Vorher verschwand nur die Zeile.
@@ -387,6 +388,51 @@ begin
 end $$;
 revoke execute on function public.chat_code_pruefen(text) from public, anon;
 grant  execute on function public.chat_code_pruefen(text) to authenticated;
+
+create or replace function intern.hat_chat_code(p_konto uuid)
+returns boolean language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.entsperrcodes where user_id = p_konto)
+      or exists (select 1 from public.spendencodes where user_id = p_konto);
+$$;
+revoke execute on function intern.hat_chat_code(uuid) from public, anon, authenticated;
+
+create or replace function intern.chatsperre_braucht_code()
+returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  if new.is_locked and not coalesce(old.is_locked, false) and not intern.hat_chat_code(new.user_id) then
+    raise exception 'Leg zuerst einen Entsperrcode fest' using errcode = '42501';
+  end if;
+  return new;
+end $$;
+revoke execute on function intern.chatsperre_braucht_code() from public, anon, authenticated;
+drop trigger if exists chatsperre_braucht_code on public.chat_members;
+create trigger chatsperre_braucht_code before update of is_locked on public.chat_members
+  for each row execute function intern.chatsperre_braucht_code();
+
+-- Wer seinen Code entfernt hat und noch gesperrte Chats besitzt, legt einen neuen
+-- nur nach frischer Anmeldung fest. Sonst öffnete ihn jeder am offenen Browser.
+create or replace function intern.neuer_code_bei_chatsperre()
+returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  if auth.uid() = new.user_id and not intern.hat_chat_code(new.user_id)
+     and exists (select 1 from public.chat_members m where m.user_id = new.user_id and m.is_locked)
+     and not public.frisch_angemeldet() then
+    raise exception 'Du hast gesperrte Chats. Melde dich neu an und leg den Code dann fest.' using errcode = '42501';
+  end if;
+  return new;
+end $$;
+revoke execute on function intern.neuer_code_bei_chatsperre() from public, anon, authenticated;
+drop trigger if exists neuer_code_bei_chatsperre on public.entsperrcodes;
+create trigger neuer_code_bei_chatsperre before insert on public.entsperrcodes
+  for each row execute function intern.neuer_code_bei_chatsperre();
+drop trigger if exists neuer_code_bei_chatsperre on public.spendencodes;
+create trigger neuer_code_bei_chatsperre before insert on public.spendencodes
+  for each row execute function intern.neuer_code_bei_chatsperre();
+
+-- Der Schalter hatte bis hierher keine Wirkung. Ohne Code bliebe so ein Chat im
+-- Browser für immer zu; deshalb steht er dort wieder auf aus.
+update public.chat_members m set is_locked = false
+ where m.is_locked and not intern.hat_chat_code(m.user_id);
 
 -- ------------------------------------------------------ 7: Favoriten
 -- Umzug, kein Abgleich: Der alte Wert geht dabei weg, sonst setzte ein zweites

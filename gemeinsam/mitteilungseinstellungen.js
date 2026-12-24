@@ -160,7 +160,7 @@
       const neuer = alt ? n?.id !== alt.id && zeit >= Date.parse(alt.zeit)
         : Number.isFinite(zeit) && (alteNachrichten.has(chat.id) || zeit >= letzterStand);
       if (n?.absender && n.absender !== ich && neuer
-        && (chat.unreadCount ?? chat.unread) > 0 && !chat.muted && !chat.mitteilungenAus
+        && (chat.unreadCount ?? chat.unread) > 0 && !(chat.muted && !(Date.parse(chat.stummBis || '') <= Date.now())) && !chat.mitteilungenAus
         && !stummeProfile.includes(n.absender)
         && !stumm(einstellungen, bereich, 'p', n.absender)
         && !(chat.isGroup && stumm(einstellungen, bereich, 'g', chat.id))) {

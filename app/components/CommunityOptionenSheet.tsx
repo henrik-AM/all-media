@@ -26,7 +26,14 @@ import { Druck } from './Druck';
 import { SheetRahmen } from './SheetRahmen';
 import { useFarbthema, colors, radius, spacing, themenStyles, typography } from '../constants/design';
 import { useAktionen } from '../lib/useAktionen';
+import { useSupabase } from '../contexts/SupabaseContext';
+import { stummSetzen } from '../lib/aktionen';
 import { Community } from '../types';
+import type { StummDauer } from '../../gemeinsam/chateinstellungen';
+import { AuswahlZeile } from './EinstellungBausteine';
+
+const ChatRegeln = require('../../gemeinsam/chateinstellungen') as typeof import('../../gemeinsam/chateinstellungen');
+
 
 interface Props {
   community: Community;
@@ -34,7 +41,7 @@ interface Props {
   /** Verlassen läuft über denselben Weg wie der Knopf im Kopf. */
   onVerlassen: () => void;
   /** Der neue Stumm-Zustand, damit die Liste außen ihn übernimmt. */
-  onStumm: (stumm: boolean) => void;
+  onStumm: (stumm: boolean, bis?: string) => void;
   /** Kasten 8.4: der neue PTT-Schalter, damit die Liste außen ihn übernimmt. */
   onPtt?: (an: boolean) => void;
   onNotice: (message: string) => void;
@@ -50,7 +57,9 @@ export const CommunityOptionenSheet = ({
 }: Props) => {
   useFarbthema();
   const aktionen = useAktionen(onNotice);
-  const [stumm, setStumm] = useState(Boolean(community.stumm));
+  const { supabase } = useSupabase();
+  const [stumm, setStumm] = useState({ an: Boolean(community.stumm), bis: community.stummBis });
+  const [wahlOffen, setWahlOffen] = useState(false);
   const [laeuft, setLaeuft] = useState(false);
   const [ptt, setPtt] = useState(Boolean(community.pttBenachrichtigung));
   const [pttLaeuft, setPttLaeuft] = useState(false);
@@ -74,19 +83,22 @@ export const CommunityOptionenSheet = ({
     onNotice(jetzt ? 'Push-to-Talk-Benachrichtigung an' : 'Push-to-Talk-Benachrichtigung aus');
   };
 
-  const umschalten = async () => {
-    if (laeuft) return;
+  /* Gilt für die Community mit allen Unterthemen (Schema 187, stumm_setzen). */
+  const stummWaehlen = async (dauer: StummDauer) => {
+    if (laeuft || !supabase) return;
     setLaeuft(true);
-    // Sofort umlegen, damit der Schalter nicht hängt — und zurückdrehen,
-    // wenn die Datenbank nein sagt.
-    const vorher = stumm;
-    setStumm(!vorher);
-    const jetzt = await aktionen.communityStumm(community.id);
-    setLaeuft(false);
-    if (jetzt === null) return setStumm(vorher);
-    setStumm(jetzt);
-    onStumm(jetzt);
-    onNotice(jetzt ? 'Benachrichtigungen aus' : 'Benachrichtigungen an');
+    try {
+      const r = await stummSetzen(supabase, 'community', community.id, dauer);
+      setStumm({ an: r.stumm, bis: r.bis ?? undefined });
+      onStumm(r.stumm, r.bis ?? undefined);
+      setWahlOffen(false);
+      onNotice(r.stumm ? 'Benachrichtigungen aus' : 'Benachrichtigungen an');
+    } catch (e: any) {
+      console.warn('Community stummschalten:', e?.message ?? e);
+      onNotice('Das Stummschalten hat nicht geklappt');
+    } finally {
+      setLaeuft(false);
+    }
   };
 
   return (
@@ -127,19 +139,24 @@ export const CommunityOptionenSheet = ({
           sich nicht merken lässt, ist schlimmer als keiner.
         */}
         {(community.joined || community.eigen) && (
-          <View style={styles.zeile}>
-            <View style={styles.symbol}>
-              <Ionicons name="notifications-outline" size={18} color={colors.text2} />
-            </View>
-            <Text style={[styles.textBlock, styles.label]}>Benachrichtigungen</Text>
-            {/* Gleicher Schalter wie in den Einstellungen (grau ↔ grün, E16-1.2). */}
-            <Schalter
-              value={!stumm}
-              onValueChange={umschalten}
-              disabled={laeuft}
-              accessibilityLabel="Benachrichtigungen"
-            />
-          </View>
+          <>
+            <Druck style={({ pressed }) => [styles.zeile, pressed && styles.gedrueckt]} onPress={() => setWahlOffen(!wahlOffen)} disabled={laeuft}
+              accessibilityRole="button" accessibilityState={{ expanded: wahlOffen }} accessibilityLabel="Benachrichtigungen" testID="community-stumm">
+              <View style={styles.symbol}>
+                <Ionicons name="notifications-outline" size={18} color={colors.text2} />
+              </View>
+              <View style={styles.textBlock}>
+                <Text style={styles.label}>Benachrichtigungen</Text>
+                <Text style={styles.neben}>{ChatRegeln.stummAktiv(stumm.an, stumm.bis) ? `Stumm · ${ChatRegeln.stummText(true, stumm.bis)}` : 'An'} · gilt auch für alle Unterthemen</Text>
+              </View>
+              <Ionicons name={wahlOffen ? 'chevron-up' : 'chevron-down'} size={17} color={colors.text3} />
+            </Druck>
+            {wahlOffen && ChatRegeln.STUMM_WAHL.map((w, i) => (
+              <AuswahlZeile key={w.dauer} label={w.label} letzte={i === 3} testID={`chatwahl-${w.dauer}`}
+                gewaehlt={ChatRegeln.stummAktiv(stumm.an, stumm.bis) ? w.dauer === 'immer' && !stumm.bis : w.dauer === 'aus'}
+                onPress={() => void stummWaehlen(w.dauer)} />
+            ))}
+          </>
         )}
 
         {(community.joined || community.eigen) && (

@@ -30,6 +30,8 @@ const FILTERS: { key: Filter; label: string }[] = [
   { key: 'groups', label: 'Gruppen' },
 ];
 
+const ChatRegeln = require('../../../gemeinsam/chateinstellungen') as typeof import('../../../gemeinsam/chateinstellungen');
+
 interface Props {
   /** Einen dieser Chats öffnen. */
   onOpenChat: (chat: Chat) => void;
@@ -71,15 +73,13 @@ export const CommunityChatsScreen = ({ onOpenChat, onNewChat, onChatOptionen }: 
 
   const liste = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return communityChats.filter((chat) => {
+    return ChatRegeln.favoritenZuerst(communityChats.filter((chat) => {
       if (chat.archiviert) return false;
       if (filter === 'chats' && chat.isGroup) return false;
       if (filter === 'groups' && !chat.isGroup) return false;
       if (!q) return true;
-      return (
-        chat.name.toLowerCase().includes(q) || (chat.preview || '').toLowerCase().includes(q)
-      );
-    });
+      return ChatRegeln.sucheTrifft(chat, q);
+    }));
   }, [communityChats, filter, query]);
 
   const renderChat = ({ item }: { item: Chat }) => {
@@ -113,8 +113,10 @@ export const CommunityChatsScreen = ({ onOpenChat, onNewChat, onChatOptionen }: 
           </View>
           <View style={styles.rowBottom}>
             <Text style={[styles.sub, unread && styles.subUnread]} numberOfLines={1}>
-              {vorschauZeigen ? item.preview : item.preview ? 'Neue Nachricht' : ''}
+              {ChatRegeln.vorschau(item, vorschauZeigen)}
             </Text>
+            {item.favorit && <Ionicons name="pin" size={15} color={colors.text3} accessibilityLabel="Favorit" testID="chat-favorit" />}
+            {item.gesperrt && <Ionicons name="lock-closed-outline" size={15} color={colors.text3} accessibilityLabel="Gesperrt" testID="chat-gesperrt" />}
             {item.muted && <Ionicons name="volume-mute-outline" size={15} color={colors.text3} />}
             {unread && (
               <LinearGradient

@@ -490,7 +490,7 @@ export async function ladeKontakte(client: SupabaseClient, ichId: string): Promi
   const { data, error } = await client
     .from('contacts')
     .select(
-      'contact_id, status, is_favorite, spitzname, notiz,' +
+      'contact_id, status, spitzname, notiz,' +
       ' profiles!contacts_contact_id_fkey(name)'
     )
     .eq('user_id', ichId);
@@ -533,13 +533,12 @@ export async function ladeKontakte(client: SupabaseClient, ichId: string): Promi
  * Neustart wieder leer waren — und die die Website gar nicht kannte.
  */
 export async function ladeEigeneListen(client: SupabaseClient, ichId: string) {
-  const [{ data: blocks }, { data: mutes }, { data: sterne }, { data: kontakte }] =
+  const [{ data: blocks }, { data: mutes }, { data: sterne }] =
     await Promise.all([
       // Einstellungsfeedback 11.26, Kasten 6.4 (E16-6): mit Bereich (Schema 149).
       client.from('blocks').select('blocked_user_id, bereich').eq('user_id', ichId),
       client.from('mutes').select('muted_user_id').eq('user_id', ichId),
       client.from('message_stars').select('message_id').eq('user_id', ichId),
-      client.from('contacts').select('contact_id').eq('user_id', ichId).eq('is_favorite', true),
     ]);
 
   const blockiertIn = BlockRegel.ausZeilen((blocks ?? []) as any[]);
@@ -549,7 +548,6 @@ export async function ladeEigeneListen(client: SupabaseClient, ichId: string) {
     blockiertIn,
     stummgeschaltet: (mutes ?? []).map((m: any) => m.muted_user_id) as string[],
     markierte: (sterne ?? []).map((s: any) => s.message_id) as string[],
-    favoriten: (kontakte ?? []).map((k: any) => k.contact_id) as string[],
   };
 }
 
@@ -758,7 +756,9 @@ export async function ladeChats(
         previewMedia: vorschau?.media_type ?? undefined,
         time: chatZeit(vorschau?.created_at ?? z.chats.updated_at),
         unreadCount: z.is_read ? 0 : 1,
-        muted: Boolean(z.is_muted),
+        muted: ChatEinstellungen.stummAktiv(z.is_muted, z.stumm_bis),
+        stummBis: z.stumm_bis ?? undefined,
+        datenschutz: Boolean(z.chats.datenschutz),
         archiviert: Boolean(z.is_archived),
         favorit: Boolean(z.is_favorite),
         /*
@@ -870,7 +870,7 @@ export async function ladeChatlistenStand(
 ): Promise<string | null> {
   const { data: mitglieder, error } = await client
     .from('chat_members')
-    .select('chat_id, is_read, is_archived, is_muted, notifications_off, is_locked, is_favorite, geleert_bis')
+    .select('chat_id, is_read, is_archived, is_muted, notifications_off, is_locked, is_favorite, geleert_bis, stumm_bis')
     .eq('user_id', ichId);
   if (error) return null;
   const ids = (mitglieder ?? []).map((m: any) => m.chat_id);
@@ -1095,7 +1095,7 @@ export async function ladeNachrichten(
      * Karte sagt dann „Story nicht mehr verfügbar“. Gleiche Regel in
      * web/server/supabase-api.js.
      */
-    hinweis: StoryRegeln.istMarkierungsHinweis(n) ? ('story_markierung' as const) : undefined,
+    hinweis: (n.hinweis ?? undefined) as Message['hinweis'],
     // Die Werkzeuge aus dem Handbuch — siehe Message in types/index.ts.
     antwortAuf: n.reply_to && bezug.has(n.reply_to)
       ? { id: n.reply_to, ...bezug.get(n.reply_to)! }
@@ -1170,6 +1170,7 @@ export interface StoryListen {
  * dort je einmal, und jede Anzeige entschied danach noch einmal selbst, ob
  * jemand „eine Story hat" (Kasten 11.1).
  */
+const ChatEinstellungen = require('../../gemeinsam/chateinstellungen') as typeof import('../../gemeinsam/chateinstellungen');
 const StoryRegeln = require('../../gemeinsam/story') as typeof import('../../gemeinsam/story');
 // Kasten 27: Takt, Stand und Reihenfolge offener Chats — gemeinsam mit der Website.
 const ChatAbgleich = require('../../gemeinsam/chatabgleich') as typeof import('../../gemeinsam/chatabgleich');
@@ -1645,7 +1646,7 @@ export async function ladeCommunities(
   // einmal ohne — sonst stuende man in keiner Community mehr als Mitglied.
   const mitgliedschaft = (spalten: string) =>
     client.from('community_members').select(spalten).eq('user_id', ichId);
-  let { data: meine, error: fehlerMeine } = await mitgliedschaft('community_id, is_muted, ptt_benachrichtigung');
+  let { data: meine, error: fehlerMeine } = await mitgliedschaft('community_id, is_muted, stumm_bis, ptt_benachrichtigung');
   if (fehlerMeine && (fehlerMeine as any).code === '42703') ({ data: meine } = await mitgliedschaft('community_id, is_muted'));
   const pttAn = new Set(((meine ?? []) as any[]).filter((m) => m.ptt_benachrichtigung).map((m) => m.community_id));
   /*
@@ -1663,7 +1664,7 @@ export async function ladeCommunities(
 
   const beigetreten = new Set((meine ?? []).map((m: any) => m.community_id));
   // Stumm ist eine Eigenschaft der Mitgliedschaft, nicht der Community.
-  const stumme = new Set((meine ?? []).filter((m: any) => m.is_muted).map((m: any) => m.community_id));
+  const stumme = new Map<string, string | undefined>((meine ?? []).filter((m: any) => ChatEinstellungen.stummAktiv(m.is_muted, m.stumm_bis)).map((m: any) => [m.community_id, m.stumm_bis ?? undefined]));
 
   // Kasten 28/10.2 und 16 (Schema 99): Bild, Biografie/Link/privat der
   // Unterthemen. Fehlt 99, bleibt es leer (gemeinsam/erstellen.js).
@@ -1684,6 +1685,7 @@ export async function ladeCommunities(
     offeneAnfragen: c.created_by === ichId ? offeneAnfragen.get(c.id) ?? 0 : 0,
     erstellerId: c.created_by === ichId ? ICH : c.created_by ?? undefined,
     stumm: stumme.has(c.id),
+    stummBis: stumme.get(c.id),
     pttBenachrichtigung: pttAn.has(c.id),
     unreadCount: 0,
     // Eine selbst angelegte Community lässt sich nicht verlassen — sie stünde
@@ -1995,7 +1997,6 @@ export interface AlleDaten {
   blockiertIn: Record<string, BlockBereich[]>;
   stummgeschaltet: string[];
   markierte: string[];
-  favoriten: string[];
   /** Eigenes Profil, fertig für die Bearbeitungsmaske. */
   eigenesProfil: { name: string; bio: string; link: string; pronomen: string; links: { url: string; titel: string }[] };
   highlights: string[];

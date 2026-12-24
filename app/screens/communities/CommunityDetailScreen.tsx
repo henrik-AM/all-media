@@ -315,7 +315,7 @@ export const CommunityDetailScreen = ({
           community={community}
           onClose={() => setOptionenOffen(false)}
           onVerlassen={onBeitreten}
-          onStumm={(stumm) => kanalStummSetzen(community.id, stumm)}
+          onStumm={(stumm, bis) => kanalStummSetzen(community.id, stumm, bis)}
           onPtt={(an) => kanalPttSetzen(community.id, an)}
           onNotice={onNotice}
         />

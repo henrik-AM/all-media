@@ -95,7 +95,7 @@ export const SpeicherSheet = ({ onClose, onOpenNachricht }: {
     return () => clearTimeout(t);
   }, [meldung]);
   const { supabase } = useSupabase();
-  const { chats, communityChats, users } = useDaten();
+  const { chats, archivierteChats, communityChats, users } = useDaten();
   const [daten, setDaten] = useState<Uebersicht | null>(null);
   const [fehler, setFehler] = useState('');
   const [geraet, setGeraet] = useState<{ bytes: number; dateien: number; eigene: number } | null>(null);
@@ -124,7 +124,8 @@ export const SpeicherSheet = ({ onClose, onOpenNachricht }: {
 
   useEffect(() => { void laden(); }, [laden]);
 
-  const chatName = (id: string) => [...chats, ...(communityChats ?? [])].find((c: any) => c.id === id)?.name ?? 'Unterthema';
+  const chatVon = (id: string) => [...chats, ...archivierteChats, ...communityChats].find((c) => c.id === id);
+  const chatName = (id: string) => chatVon(id)?.name ?? 'Unterthema';
 
   const leeren = () => {
     if (uploadIstAktiv()) return onNotice('Bitte erst das laufende Hochladen abwarten.');
@@ -289,7 +290,9 @@ export const SpeicherSheet = ({ onClose, onOpenNachricht }: {
             {daten.begrenzt && <Hinweis>{`Gezählt sind die neuesten 3000 Anhänge${daten.begrenztChats && daten.begrenztUnterthemen ? ' in Chats und in Unterthemen' : daten.begrenztChats ? ' in Chats' : ' in Unterthemen'} — ältere fehlen in dieser Übersicht.`}</Hinweis>}
 
             {(() => {
+              // Dateien eines gesperrten Chats stehen nur hinter seiner Sperre.
               const liste = daten.dateien
+                .filter((d) => !chatVon(d.chatId)?.gesperrt)
                 .filter((d) => (filterChat ? d.chatId === filterChat : d.bytes >= Medienwahl.GROSS_AB))
                 .filter((d) => filterArt === 'alle' || d.art === filterArt)
                 .slice(0, 60);
@@ -309,7 +312,7 @@ export const SpeicherSheet = ({ onClose, onOpenNachricht }: {
                     )}
                   </View>
                   <Karte>
-                    {liste.length === 0 && <Text style={styles.leer}>{filterChat ? 'Keine passenden Dateien in diesem Chat.' : 'Keine Datei ist so groß.'}</Text>}
+                    {liste.length === 0 && <Text style={styles.leer}>{filterChat && chatVon(filterChat)?.gesperrt ? 'Dieser Chat ist gesperrt. Seine Dateien findest du in der Kontaktinfo unter „Speicher verwalten“.' : filterChat ? 'Keine passenden Dateien in diesem Chat.' : 'Keine Datei ist so groß.'}</Text>}
                     {liste.map((g) => (
                       <View key={g.nachrichtId} style={styles.zeile} testID="speicher-gross">
                         {/* Kasten 3 (Dezember 2026): antippen führt zur Nachricht im Chat. Erst das Blatt zu, sonst läge es darüber. */}
@@ -341,7 +344,7 @@ export const SpeicherSheet = ({ onClose, onOpenNachricht }: {
                   </Karte>
                   {(() => {
                     const c = filterChat ? daten.chats.find((y) => y.chatId === filterChat) : null;
-                    return c && filterArt === 'alle' && c.anzahl > liste.length ? <Hinweis>{`Gezeigt: die ${liste.length} größten von ${c.anzahl} Dateien.`}</Hinweis> : null;
+                    return c && !chatVon(c.chatId)?.gesperrt && filterArt === 'alle' && c.anzahl > liste.length ? <Hinweis>{`Gezeigt: die ${liste.length} größten von ${c.anzahl} Dateien.`}</Hinweis> : null;
                   })()}
                 </>
               );

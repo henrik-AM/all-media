@@ -31,7 +31,7 @@
       [
         "expo-local-authentication",
         {
-          "faceIDPermission": "All Media fragt nach Face ID, wenn du in den Einstellungen die Bildschirmsperre eingeschaltet hast."
+          "faceIDPermission": "All Media fragt nach Face ID, wenn du die Bildschirmsperre eingeschaltet oder einen Chat gesperrt hast."
         }
       ],
       "expo-video",
@@ -56,6 +56,14 @@
         "expo-location",
         {
           "locationWhenInUsePermission": "All Media verwendet deinen Standort, wenn du ihn im Einzelchat oder auf der Friend-Map teilst."
+        }
+      ],
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "All Media braucht Zugriff auf deine Fotos, damit du Bilder und Videos für Storys, Beiträge und Chats auswählen kannst.",
+          "savePhotosPermission": "All Media speichert empfangene Fotos in deiner Galerie, wenn du es für einen Chat einschaltest.",
+          "granularPermissions": []
         }
       ],
       "expo-secure-store",
