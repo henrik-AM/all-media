@@ -4,9 +4,9 @@ const { konten } = require('../../app/test/_kontenpool');
 const sql = (q) => execFileSync('docker', ['exec', '-i', 'supabase_db_lokale-supabase', 'psql', '-U', 'postgres', '-qtAc', q], { encoding: 'utf8' }).trim();
 const { pruefId: P, partnerId: T } = konten();
 const story = async (wer, titel, { sek = 80000, vor = 60, art = 'image' } = {}) => {
-  const id = randomUUID(), pfad = `stories/${wer}-k2-${id}.${art === 'video' ? 'mp4' : 'png'}`, S = process.env.SUPABASE_URL, D = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  const datei = art === 'video' ? process.env.VIDEO : __dirname + '/../../app/test/_testbild.png';
-  const r = await fetch(`${S}/storage/v1/object/media/${pfad}`, { method: 'POST', headers: { apikey: D, Authorization: `Bearer ${D}`, 'Content-Type': art === 'video' ? 'video/mp4' : 'image/png' }, body: fs.readFileSync(datei) });
+  const id = randomUUID(), pfad = `stories/${wer}-k2-${id}.${art === 'video' ? 'mp4' : 'jpg'}`, S = process.env.SUPABASE_URL, D = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const datei = art === 'video' ? process.env.VIDEO : process.env.VIDEO.replace('.mp4', '.jpg');
+  const r = await fetch(`${S}/storage/v1/object/media/${pfad}`, { method: 'POST', headers: { apikey: D, Authorization: `Bearer ${D}`, 'Content-Type': art === 'video' ? 'video/mp4' : 'image/jpeg' }, body: fs.readFileSync(datei) });
   if (!r.ok) throw new Error(await r.text());
   sql(`insert into stories(id,user_id,media_url,media_type,caption,in_videos,in_messenger,created_at,expires_at) values('${id}','${wer}','${S}/storage/v1/object/public/media/${pfad}','${art}','Kasten 2 ${titel}',true,true,now()-interval '${vor} seconds',now()+interval '${sek} seconds')`); return id;
 };

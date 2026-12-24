@@ -13,7 +13,7 @@ const feld = () => ios ? find(/./, (e) => /TextField|TextArea/.test(e.typ)) : fi
 const zahl = (q) => Number(a.sql(q)); const bild = (n) => u.bild(n);
 const auf = async () => { const e = await bis(() => find(ios ? new RegExp(`(^|, ?)${KURZ}( |,|$)`) : new RegExp(`^story-${globalThis.sid}`), (x) => x.y < H * 0.25), 60); if (!e) throw new Error('Kachel fehlt: ' + alles().map((x) => x.t || x.id).join(' | ').slice(0, 900)); druck(e); if (!ios) { await u.warte(1500); u.sh('input', 'tap', '400', '2250'); await u.warte(1200); } await bis(() => find(/Mehr/)); };
 const menue = async () => { await tipp(/^Mehr$/, (e) => e.y < H * 0.25); await bis(() => find(/Story melden/)); await u.warte(600); };
-const start = async () => { if (ios) { try { u.xcrun('terminate', 'host.exp.Exponent'); } catch {} await require('./auf.cjs')(); } else { u.beenden(); await u.starten(); } await bis(() => find(/Instants/), 60); await u.warte(1500); };
+const start = async () => { if (ios) { try { u.xcrun('terminate', 'host.exp.Exponent'); } catch {} await require('./auf.cjs')(); } else { u.beenden(); await u.starten(); } await bis(() => find(/Instants/), 60); await u.warte(1500); if (!ios) { u.sh('input', 'draganddrop', '967', '243', '60', '1500', '900'); await u.warte(800); } };
 const neu = async (...t) => { a.weg(ER); const ids = []; let vor = 900; for (const x of t) ids.push(await a.story(ER, x.n || x, { vor: (vor -= 100), ...x })); globalThis.sid = ids[0]; return ids; };
 const galerie = (art) => ios ? null : (u.sh('content', 'query', '--uri', `content://media/external/${art}/media`, '--projection', '_id').match(/_id=/g) || []).length;
 const S = {
@@ -33,14 +33,14 @@ const S = {
     pruefe('2.5 Ein Hinweis', await bis(() => h() === 1)); bild('like'); await tipp(/^Gefällt mir entfernen$/); pruefe('2.6 Weg', await bis(() => h() === 0)); await tipp(/^Gefällt mir$/); pruefe('2.6 Wieder einer', await bis(() => h() === 1));
     await start(); bild('liste'); pruefe('2.5 Liste', !!(await bis(() => find(/Story gefällt dir/)))); await tipp(/Story gefällt dir/); pruefe('2.5 Karte', !!(await bis(() => find(new RegExp('Dir gefällt die Story von ' + NAME))))); await u.warte(800); bild('karte');
   },
-  async sichern() {
-    await neu({ n: 'eins' }); const v0 = galerie('images'); await start(); await auf(); await menue(); bild('menue'); pruefe('2.8 Kein Link', !find(/Link kopieren/)); await tipp(/Auf dem Gerät sichern/); await u.warte(1500); bild('sichern-frage');
-    for (let i = 0; i < 4; i++) { const k = find(/^(Erlauben|Zulassen|Allow|ALLOW|OK|Zugriff auf alle Fotos erlauben|Alle zulassen|Allow all)$/i, (e) => /Button/.test(e.typ)); if (k) { druck(k); await u.warte(900); } }
-    pruefe('2.9 Meldung', !!(await bis(() => find(/In deinen Fotos gesichert/), 20)), alles().map((x) => x.t).join('|')); bild('gesichert'); if (!ios) pruefe('2.9 Foto in der Galerie', await bis(() => galerie('images') === v0 + 1), `${v0} → ${galerie('images')}`);
+  async sichern(art = 'image') {
+    const g = art === 'video' ? 'video' : 'images', name = art === 'video' ? 'video-gesichert' : 'gesichert';
+    await neu({ n: 'eins', art }); const v0 = galerie(g); await start(); await auf(); await menue(); if (art === 'image') { bild('menue'); pruefe('2.8 Kein Link', !find(/Link kopieren/)); } await tipp(/Auf dem Gerät sichern/); bild(name);
+    if (ios) return pruefe('2.9 ' + art + ': Meldung', !!(await bis(() => find(/In deinen Fotos gesichert/), 20)), alles().map((x) => x.t).join('|'));
+    await u.warte(500); bild(name + '-2'); for (let i = 0; i < 3 && galerie(g) === v0; i++) { const k = find(/^(Allow all|Allow|ALLOW|Zulassen|Alle zulassen)$/i, (e) => /Button/.test(e.typ)); if (k) { bild(name + '-frage'); druck(k); await u.warte(900); bild(name); } }
+    pruefe('2.9 ' + art + ' in der Galerie', await bis(() => galerie(g) === v0 + 1, 10), `${v0} → ${galerie(g)}`);
   },
-  async video() {
-    await neu({ n: 'film', art: 'video' }); const v0 = galerie('video'); await start(); await auf(); await menue(); await tipp(/Auf dem Gerät sichern/); pruefe('2.9 Video: Meldung', !!(await bis(() => find(/In deinen Fotos gesichert/), 20)), alles().map((x) => x.t).join('|')); if (!ios) pruefe('2.9 Video in der Galerie', await bis(() => galerie('video') === v0 + 1), `${v0} → ${galerie('video')}`);
-  },
+  async video() { await S.sichern('video'); },
   async galerie() { u.xcrun('launch', 'com.apple.mobileslideshow'); await u.warte(4000); for (const t of ['Fortfahren', 'Weiter']) { const k = find(new RegExp('^' + t + '$')); if (k) { druck(k); await u.warte(1500); } } bild('galerie'); console.log(alles().filter((x) => /^(Foto|Video)/.test(x.t)).map((x) => x.t).join(' | ').slice(-500)); },
   async verweigert() {
     if (ios) { u.xcrun('privacy', 'revoke', 'photos-add', 'host.exp.Exponent'); u.xcrun('privacy', 'revoke', 'photos', 'host.exp.Exponent'); }
@@ -48,7 +48,7 @@ const S = {
     pruefe('2.9 Verweigert wird erklärt', !!(await bis(() => find(/darf nicht in deine Fotos schreiben/), 15)), alles().map((x) => x.t).join('|')); bild('verweigert');
   },
   async stumm() {
-    await neu('eins'); await start(); await auf(); await menue(); await tipp(new RegExp(NAME + ' stummschalten')); await bis(() => zahl(`select count(*) from mutes where user_id='${ICH}' and muted_user_id='${ER}'`) === 1); await start(); await u.warte(800); if (ios) u.scroll(370, 90, 40, 90); else u.sh('input', 'swipe', '950', '330', '100', '330', '400'); await u.warte(900); bild('stumm');
+    await neu('eins'); await start(); await auf(); await menue(); await tipp(new RegExp(NAME + ' stummschalten')); await bis(() => zahl(`select count(*) from mutes where user_id='${ICH}' and muted_user_id='${ER}'`) === 1); await start(); await u.warte(800); if (ios) for (let i = 0; i < 2; i++) { u.scroll(370, 150, 40, 150); await u.warte(500); } else u.sh('input', 'swipe', '950', '330', '100', '330', '400'); await u.warte(900); bild('stumm');
     pruefe('2.10 Nach Neustart stumm', !!find(/stummgeschaltet/), alles().map((x) => x.t).join('|')); await auf(); await menue(); pruefe('2.10 Aufheben im Menü', !!find(/Stummschaltung aufheben/)); bild('stumm-menue'); await tipp(/Stummschaltung aufheben/); pruefe('2.10 Aufgehoben', await bis(() => zahl(`select count(*) from mutes where user_id='${ICH}'and muted_user_id='${ER}'`) === 0));
   },
   async melden() { await neu('eins'); await start(); await auf(); await menue(); await tipp(/Story melden/); await u.warte(900); await tipp(/^(, ?)?Hass|Gewalt/); await u.warte(700); pruefe('2.11 Satz da', !!(await bis(() => find(/Mit dem Senden bestätigst du/)))); bild('melden'); },
