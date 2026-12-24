@@ -11,8 +11,12 @@ export interface BrowserAnsicht<T> {
   settingsVon: AreaKey | null;
   /** Der einzeln geöffnete Abschnitt der Einstellungen. */
   settingsNur: string | null;
+  /** Die offene Liste der Einstellungen („Mein Verlauf“). */
+  settingsListe: string | null;
   /** Profilsuche, die aus einer Liste der Einstellungen kam. */
   sucheVon: 'glocke' | 'gefolgt' | null;
+  /** Merkzettel der Feeds zu dieser Ansicht. */
+  feed: any;
 }
 
 export type BrowserZiel =

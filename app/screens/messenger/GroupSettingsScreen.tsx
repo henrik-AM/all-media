@@ -1,7 +1,7 @@
 import { useEinstellungen } from '../../contexts/EinstellungenContext';
 import { NachrichtenfristSheet } from '../../components/NachrichtenfristSheet';
 import { TITEL as FRIST_TITEL, anzeigen as fristAnzeigen } from '../../../gemeinsam/nachrichtenfrist';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { Text, TextInput } from '../../components/AppText';
 import { Schalter } from '../../components/Schalter';
@@ -21,6 +21,7 @@ import { ladeNachrichten } from '../../lib/daten';
 import type { Merkzettel } from '../../lib/rueckweg';
 import { useScrollstelle } from '../../lib/scrollstelle';
 import * as Aktion from '../../lib/aktionen';
+import { useChatsperre } from '../../lib/chatsperre';
 import { Chat, Message } from '../../types';
 
 const Gruppe = require('../../../gemeinsam/gruppe') as typeof import('../../../gemeinsam/gruppe');
@@ -77,17 +78,8 @@ export const GroupSettingsScreen = ({ chat, onBack, onCall, onOpenMitglied, onVe
   const [offen, setOffen] = useState<Offen>(null);
   const [suche, setSuche] = useState('');
   const [geladen, setGeladen] = useState<Message[]>([]);
-  const [gesperrt, setGesperrt] = useState(Boolean(chat.gesperrt));
+  const [gesperrt, sperreUmlegen] = useChatsperre(chat.id, ichId, Boolean(chat.gesperrt), onNotice);
   const [verlaesst, setVerlaesst] = useState(false);
-  const sperreBedient = useRef(false);
-  // Beim Zurückkommen kann `chat` älter sein als der Schalter: der Stand steht in der Datenbank.
-  useEffect(() => {
-    if (!supabase || !ichId) return;
-    let gilt = true;
-    supabase.from('chat_members').select('is_locked').eq('chat_id', chat.id).eq('user_id', ichId).maybeSingle()
-      .then(({ data, error }: any) => { if (gilt && !sperreBedient.current && !error && data) setGesperrt(Boolean(data.is_locked)); });
-    return () => { gilt = false; };
-  }, [supabase, ichId, chat.id]);
 
   // Der Verlauf für Medien, Markiertes und die Suche — wie im Kontaktprofil.
   useEffect(() => {
@@ -232,18 +224,7 @@ export const GroupSettingsScreen = ({ chat, onBack, onCall, onOpenMitglied, onVe
             <Schalter
               value={gesperrt}
               accessibilityLabel="Chat sperren"
-              onValueChange={() => {
-                if (!supabase || !ichId) return onNotice('Dafür musst du angemeldet sein');
-                sperreBedient.current = true;
-                const jetzt = !gesperrt;
-                setGesperrt(jetzt);
-                onNotice(jetzt ? 'Chat gesperrt' : 'Chatsperre aufgehoben');
-                Aktion.chatEinstellung(supabase, ichId, chat.id, 'sperren', jetzt).catch((e: any) => {
-                  console.error('Die Chatsperre fehlgeschlagen:', e?.message ?? e);
-                  setGesperrt(!jetzt);
-                  onNotice('Die Chatsperre hat nicht geklappt');
-                });
-              }}
+              onValueChange={sperreUmlegen}
             />
           </View>
         </View>

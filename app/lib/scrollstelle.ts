@@ -19,7 +19,7 @@ const RUHE = 1200;
 export function useScrollstelle(
   merk?: Pick<Merkzettel, 'y'>,
   /** Feeds bringen ihre eigene Liste mit und springen bei einem Ziel selbst. */
-  { liste, aus = false, hin }: { liste?: RefObject<{ scrollToOffset: (z: { offset: number; animated?: boolean }) => void } | null>; aus?: boolean; hin?: { current: (y: number) => void } } = {}
+  { liste, aus = false }: { liste?: RefObject<{ scrollToOffset: (z: { offset: number; animated?: boolean }) => void } | null>; aus?: boolean } = {}
 ) {
   const ref = useRef<ScrollViewInstance>(null);
   const ziel = useRef(aus ? 0 : merk?.y ?? 0);
@@ -49,12 +49,6 @@ export function useScrollstelle(
     const y = ziel.current;
     ziel.current = 0;
     springen(y);
-  };
-  // Der Inhalt wurde ausgetauscht: an diese Stelle, sobald er hoch genug ist.
-  if (hin) hin.current = (y) => {
-    ziel.current = y;
-    if (merk) merk.y = y;
-    if (y > 0) versuchen(); else springen(0);
   };
   return {
     ref,

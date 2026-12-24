@@ -562,6 +562,9 @@ interface Props {
   /** Der einzeln geöffnete Abschnitt, null = Übersicht. */
   nurAbschnitt: string | null;
   onNurAbschnitt: (id: string | null) => void;
+  /** Die offene Liste: ein eigener Schritt, damit das Zurück des Browsers sie schließt. */
+  liste: string | null;
+  onListe: (art: string | null) => void;
   onNotice: (message: string) => void;
   onLogout: () => void;
   chats?: Chat[];
@@ -597,14 +600,13 @@ interface Props {
   onOpenKachel?: (k: { id: string; kind: string }) => void;
 }
 
-export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, onSprungFertig, onProfilBearbeiten, onBack, pruefSicht, pruefListe, onOpenKachel, chats, onOpenChat, onArchiv, onProfileSuchen, profilListeZurueck, onProfilListeErreicht, onNachricht, merk, nurAbschnitt, onNurAbschnitt }: Props) => {
+export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, onSprungFertig, onProfilBearbeiten, onBack, pruefSicht, pruefListe, onOpenKachel, chats, onOpenChat, onArchiv, onProfileSuchen, profilListeZurueck, onProfilListeErreicht, onNachricht, merk, nurAbschnitt, onNurAbschnitt, liste, onListe }: Props) => {
   // Ein Sprung zu einem Abschnitt ist ein neuer Besuch, kein Zurückkommen.
   const [start] = useState<EinstellungenMerkzettel>(() => {
     if (merk && (sprung || profilListeZurueck)) Object.assign(merk, { y: 0, liste: null });
     return { ...merk };
   });
-  const stelleHin = useRef<(y: number) => void>(() => {});
-  const scrollstelle = useScrollstelle(merk, { hin: stelleHin });
+  const scrollstelle = useScrollstelle(merk);
   const isDark = useFarbthema();
   const { chats: aktiveChats, archivierteChats, users: alleNutzer, personenNachladen } = useDaten();
   const alleChats = chats ?? [...aktiveChats, ...archivierteChats];
@@ -634,16 +636,6 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
     }
     onProfilListeErreicht?.();
   }, [profilListeZurueck, onProfilListeErreicht]);
-  useEffect(() => {
-    if (!start.liste) return;
-    const { art, thema } = start.liste;
-    const punkt = SECTIONS.flatMap((s) => s.items).find((i) => i.liste === art);
-    if (!punkt) return;
-    setBlattThema(thema);
-    setOffen(punkt);
-    // Nur beim Aufbau: `start` ändert sich nie.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
   /** Vor dem Weitergehen aus einer Liste: Zurück öffnet sie wieder. */
   const verlaesstListe = useRef(false);
   const listeVerlassen = () => {
@@ -845,7 +837,6 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
   const spendenweg = useSpendenweg();
   const oeffne = (item: Item, thema?: string) => {
     setProfilMeldung('');
-    if (merk) merk.liste = null;
     if (item.liste === 'archiv') setArchivAuswahl(false);
     if (item.aktion === 'profilseite') {
       return onProfilBearbeiten ? onProfilBearbeiten() : onNotice('Profil bearbeiten ist hier nicht verfügbar');
@@ -985,14 +976,6 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
    * die volle Uebersicht fuehren." Gleiche Seite in web/public/app.js
    * (state.settingsNur).
    */
-  // Der Abschnitt ist ein eigener Schritt; App.tsx hält ihn für das Zurück des Browsers und von Android.
-  const nurVorher = useRef(nurAbschnitt);
-  useEffect(() => {
-    if (nurVorher.current === nurAbschnitt) return;
-    if (merk && !nurVorher.current) merk.uebersicht = merk.y;
-    nurVorher.current = nurAbschnitt;
-    stelleHin.current(nurAbschnitt ? 0 : merk?.uebersicht ?? 0);
-  }, [nurAbschnitt, merk]);
   const nur = SECTIONS.find((s) => s.id === nurAbschnitt) ?? null;
 
   /*
@@ -1016,14 +999,28 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
   };
   /** Kasten E16-1.4: Oberthema des gerade geöffneten Blatts (über dessen Titel). */
   const [blattThema, setBlattThema] = useState<string | null>(null);
-  // Der Merkzettel folgt der offenen Liste; nur selbst schließen vergisst sie.
-  // So stimmt er auch, wenn der Browser vor und zurück geht.
+  // `liste` ist der Stand im Rückweg. Ändert er sich von außen (Zurück im
+  // Browser, Zurückkommen aus einem Beitrag), folgt das Blatt.
+  const listeOffen = useRef<string | null>(null);
+  listeOffen.current = offen?.liste ?? null;
   useEffect(() => {
-    if (!merk) return;
-    if (offen?.liste) merk.liste = { art: offen.liste, thema: blattThema };
-    else if (!verlaesstListe.current) merk.liste = null;
+    if (liste === listeOffen.current) return;
+    const punkt = liste ? SECTIONS.flatMap((sec) => sec.items).find((x) => x.liste === liste) ?? null : null;
+    if (punkt) setBlattThema(start.liste?.art === liste ? start.liste.thema : SECTIONS.find((sec) => sec.items.includes(punkt))?.title ?? null);
+    setOffen(punkt);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [liste]);
+  // Und umgekehrt: hier geöffnet oder geschlossen. Beim Weitergehen bleibt sie vermerkt.
+  const ersteRunde = useRef(true);
+  useEffect(() => {
+    if (ersteRunde.current) { ersteRunde.current = false; return; }
+    if (offen?.liste) {
+      if (merk) merk.liste = { art: offen.liste, thema: blattThema };
+      onListe(offen.liste);
+    } else if (!verlaesstListe.current) onListe(null);
     verlaesstListe.current = false;
-  }, [merk, offen, blattThema]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [offen, blattThema]);
   const themaVon = (pruef: (i: Item) => boolean) => SECTIONS.find((sec) => sec.items.some(pruef))?.title ?? null;
   const [banne, setBanne] = useState<
     { id: string; bereich: string; grund: string; von: string; laeuft: boolean }[]

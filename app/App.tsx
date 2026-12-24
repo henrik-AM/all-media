@@ -203,6 +203,8 @@ interface BeitragDavor {
   /** Der Zurück-Pfeil der Einstellungen, wenn man von dort kam. */
   settingsVon: AreaKey | null;
   settingsNur: string | null;
+  settingsListe: string | null;
+  feed: Record<string, FeedMerkzettel>;
   sucheVon: VideoProfilListe | null;
 }
 
@@ -381,9 +383,10 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
   const [settingsSprung, setSettingsSprung] = useState<string | null>(null);
   /** Bereich, von dem man zu den Settings kam (messenger/videos/communities). */
   const [settingsNur, setSettingsNur] = useState<string | null>(null);
+  const [settingsListe, setSettingsListe] = useState<string | null>(null);
   const [settingsVonBereich, setSettingsVonBereich] = useState<AreaKey | null>(null);
   // Kasten M23-1: wo man in den Einstellungen stand, bevor ein Beitrag oder Chat aufging.
-  const settingsMerk = useRef<EinstellungenMerkzettel>({});
+  const settingsMerk = useRef<Record<string, EinstellungenMerkzettel>>({});
   const [teilenZiel, setTeilenZiel] = useState<TeilenZiel | null>(null);
   /*
    * Der Beitrag, bei dem der Feed aufgehen soll — gesetzt von einer Kachel im
@@ -559,6 +562,7 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
      */
     settingsMerk.current = {};
     setSettingsNur(null);
+    setSettingsListe(null);
     if (next === 'settings') {
       setSettingsSprung(null);
       setSettingsVonBereich(null);
@@ -1552,6 +1556,7 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
     if (key === 'bell') return setSheet('mitteilungen');
     if (key === 'create') return setSheet('erstellen');
     setSettingsNur(null);
+    setSettingsListe(null);
     setSettingsSprung(bereich === 'communities' ? 'communitys' : 'videos');
     setSettingsVonBereich(area);
     setArea('settings');
@@ -1632,6 +1637,7 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
     // Kasten 1.3: merken, wo man stand — der Pfeil am Beitrag führt dorthin.
     const hier = standort.current;
     if (hier.overlay || hier.area !== 'videos' || hier.beitrag !== id) setBeitragDavor(hier);
+    feedMerk.current = { ...feedMerk.current }; // der alte Stand gehört zu `hier`
     delete feedMerk.current[`${art === 'beitrag' ? 'home' : 'portrait'}:${id}`];
     setEinzelZiel(id);
     setOverlay(null);
@@ -1726,7 +1732,7 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
   }, [sbClient, eigenId]);
 
   const standort = useRef<BeitragDavor>(null!);
-  standort.current = { area, sub, overlay, beitrag: einzelZiel, davor: beitragDavor, settingsVon: settingsVonBereich, settingsNur, sucheVon: profilSucheVon };
+  standort.current = { area, sub, overlay, beitrag: einzelZiel, davor: beitragDavor, settingsVon: settingsVonBereich, settingsNur, settingsListe, sucheVon: profilSucheVon, feed: feedMerk.current };
 
   /** Eine frühere Stelle wieder öffnen — für den Pfeil am Beitrag und das Zurück des Browsers. */
   const stelleOeffnen = (stelle: BeitragDavor) => {
@@ -1738,18 +1744,20 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
     setOverlay((prev) => ohneChats(kette(prev).find((o) => nr && o.merk?.nr === nr) ?? stelle.overlay, verlasseneChats.current));
     setEinzelZiel(stelle.beitrag);
     // Wurde im Feed weitergewischt, gilt die gemerkte Stelle und nicht mehr der Beitrag, mit dem er aufging.
+    feedMerk.current = stelle.feed;
     const gemerkt = stelle.beitrag ? feedMerk.current[`${stelle.sub}:${stelle.beitrag}`] : undefined;
     setStartBeitrag(gemerkt?.y === undefined ? stelle.beitrag : null);
     setBeitragDavor(stelle.davor);
     setSettingsVonBereich(stelle.settingsVon);
     setSettingsNur(stelle.settingsNur);
+    setSettingsListe(stelle.settingsListe);
     setProfilSucheVon(stelle.sucheVon);
     if (stelle.area === 'videos' && stelle.sub === 'profile') profilBeitragOffen.current = false;
   };
   const beitragZurueck = beitragDavor && einzelZiel ? () => stelleOeffnen(beitragDavor) : undefined;
 
   useBrowserNavigation({
-    area, sub, overlay, beitrag: einzelZiel, davor: beitragDavor, settingsVon: settingsVonBereich, settingsNur, sucheVon: profilSucheVon,
+    area, sub, overlay, beitrag: einzelZiel, davor: beitragDavor, settingsVon: settingsVonBereich, settingsNur, settingsListe, sucheVon: profilSucheVon, feed: feedMerk.current,
     // Die Ansicht selbst, nicht ihr Inhalt: dasselbe Profil kann zweimal in
     // der Kette stehen, und eine Story blättert weiter, ohne ein Schritt zu sein.
     overlaySchluessel: ansichtNr(overlay, einzelZiel, beitragDavor),
@@ -1765,8 +1773,15 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
   }, zurueckGemeint);
 
   const abschnittWaehlen = (id: string | null) => {
-    if (!id) zurueckGemeint.current = true;
+    if (id) delete settingsMerk.current[id];
+    else zurueckGemeint.current = true;
+    setSettingsListe(null);
     setSettingsNur(id);
+  };
+  const listeMelden = (art: string | null) => {
+    if (art === settingsListe) return;
+    if (!art) zurueckGemeint.current = true;
+    setSettingsListe(art);
   };
   /** Aus der Profilsuche zurück in die Liste der Einstellungen, aus der sie aufging. */
   const sucheZurueck = area === 'videos' && sub === 'search' && profilSucheVon ? () => {
@@ -1827,6 +1842,7 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
      */
     if (ziel.art === 'meldung') {
       setSettingsNur(null);
+      setSettingsListe(null);
       setSettingsSprung(/Kontostatus/.test(text) ? 'kontostatus' : 'meinemeldungen');
       setSettingsVonBereich(area);
       return setArea('settings');
@@ -2812,6 +2828,7 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
             onOpenSettings={() => {
               setSettingsVonBereich('messenger');
               setSettingsNur(null);
+              setSettingsListe(null);
               setSettingsSprung('messenger');
               setArea('settings');
             }}
@@ -2972,7 +2989,11 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
 
     return (
       <SettingsScreen
-        merk={settingsMerk.current}
+        // Jeder Abschnitt ist eine eigene Seite mit eigener Stelle; offene Blätter gehen beim Wechsel zu.
+        key={settingsNur ?? 'alle'}
+        merk={(settingsMerk.current[settingsNur ?? ''] ??= {})}
+        liste={settingsListe}
+        onListe={listeMelden}
         nurAbschnitt={settingsNur}
         onNurAbschnitt={abschnittWaehlen}
         profilListeZurueck={profilListeZurueck}
