@@ -210,6 +210,23 @@ export const CameraScreen = ({
   const kameraAn = !!erlaubnis?.granted && !medium;
   useEffect(() => { if (!kameraAn) setKameraBereit(false); }, [kameraAn]);
 
+  /*
+   * Android baut die Vorschau bei Modus- und Kamerawechsel neu auf: `ratio`
+   * wirkt nur beim Anlegen, und der Bildschirmblitz wirft, solange noch die
+   * Rückkamera angebunden ist (ExpoCameraView.setCameraFlashMode). Dazwischen
+   * liegt eine Pause, denn die alte Vorschau löst beim Verschwinden alle
+   * Kameras (cleanupCamera → unbindAll), auch eine schon angebundene neue.
+   */
+  const sitz = Platform.OS === 'android' ? mode + richtung : '';
+  const [gebaut, setGebaut] = useState(sitz);
+  const umbau = gebaut !== sitz;
+  useEffect(() => {
+    if (!umbau) return;
+    setKameraBereit(false);
+    const uhr = setTimeout(() => setGebaut(sitz), 300);
+    return () => clearTimeout(uhr);
+  }, [umbau, sitz]);
+
   /** Bis zu 3 s auf die Vorschau warten, statt sofort aufzugeben. */
   const aufBereitWarten = async () => {
     for (let i = 0; i < 30 && !bereitRef.current; i++) {
@@ -637,7 +654,7 @@ export const CameraScreen = ({
     >
       {/* Das Bild: liegt hinter allem und reicht bis an die Ränder. */}
       <View style={[styles.bild, { left: bild.x, top: bild.y, width: bild.w, height: bild.h }]} testID="kamera-bild">
-        {kameraAn && bild.w > 0 && (
+        {kameraAn && !umbau && bild.w > 0 && (
           /*
            * 9.8: Die Vorschau bleibt während der Aufnahme stehen. Bis zum
            * 24.12.2026 trat hier „Wird verarbeitet …“ an ihre Stelle, sobald der
@@ -646,8 +663,6 @@ export const CameraScreen = ({
            * Foto meist schneller, mit Blitz geht dessen Messung voraus.
            */
           <CameraView
-            // Android behält nach `ratio` die eingepasste Darstellung; der Fotomodus braucht eine frische Vorschau.
-            key={Platform.OS === 'android' ? mode : 'kamera'}
             ref={kamera}
             style={styles.voll}
             facing={richtung}
@@ -747,7 +762,7 @@ export const CameraScreen = ({
               {modiAuf && (
                 <View style={styles.modiListe} testID="kamera-modi">
                   {modi.filter((m) => m !== mode).map((m) => (
-                    <Druck key={m} style={styles.modus} testID={`kamera-modus-${m}`} onPress={() => { if (Platform.OS === 'android') setKameraBereit(false); setMode(m); setModiAuf(false); }}>
+                    <Druck key={m} style={styles.modus} testID={`kamera-modus-${m}`} onPress={() => { setMode(m); setModiAuf(false); }}>
                       <Text style={styles.modusText}>{MODUS[m]}</Text>
                     </Druck>
                   ))}
