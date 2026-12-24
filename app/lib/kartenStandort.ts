@@ -17,6 +17,8 @@ export interface EigenerStand {
   id?: string;
   genau?: boolean;
   bis?: string | null;
+  /** Unabhängig von der Uhr des Geräts. */
+  rest_sekunden?: number | null;
   lat?: number | null;
   lng?: number | null;
   vor_sekunden?: number | null;

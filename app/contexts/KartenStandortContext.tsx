@@ -89,7 +89,6 @@ export const KartenStandortProvider = ({ children }: { children: React.ReactNode
 
   const id = stand?.aktiv ? stand.id ?? null : null;
   const genau = !!stand?.genau;
-  const bis = stand?.aktiv ? stand.bis ?? null : null;
 
   /** Einmal messen und, wenn es sich lohnt, schreiben. */
   const runde = useCallback(async () => {
@@ -135,13 +134,22 @@ export const KartenStandortProvider = ({ children }: { children: React.ReactNode
     return () => { clearInterval(takt); abo.remove(); };
   }, [id, runde, neuLaden]);
 
-  // Abgelaufen heißt aus, auch ohne den nächsten Takt.
+  // Auch ohne Freigabe hier: ein anderes Gerät kann inzwischen begonnen haben.
   useEffect(() => {
-    if (!bis) return;
-    const rest = new Date(bis).getTime() - Date.now();
-    const uhr = setTimeout(() => void neuLaden(), Math.max(0, rest) + 1000);
+    if (id) return;
+    const abo = AppState.addEventListener('change', (zustand) => { if (zustand === 'active') void neuLaden(); });
+    return () => abo.remove();
+  }, [id, neuLaden]);
+
+  // Abgelaufen heißt aus, auch ohne Netz; danach mit der Datenbank abgleichen.
+  useEffect(() => {
+    if (!stand?.aktiv || stand.rest_sekunden == null) return;
+    const uhr = setTimeout(() => {
+      uebernehmen({ aktiv: false, unter_18: stand.unter_18 });
+      void neuLaden();
+    }, Math.max(0, stand.rest_sekunden) * 1000 + 1000);
     return () => clearTimeout(uhr);
-  }, [bis, neuLaden]);
+  }, [stand, uebernehmen, neuLaden]);
 
   const starten = useCallback(async (wieGenau: boolean, minuten: number | null) => {
     if (!supabase || !konto) return 'Du bist nicht angemeldet.';
@@ -169,10 +177,13 @@ export const KartenStandortProvider = ({ children }: { children: React.ReactNode
     const nr = ++lauf.current;
     try {
       // Hat ein anderes Gerät inzwischen neu begonnen, ist trotzdem „aus“ gemeint.
-      if (!id || !(await K.freigabeBeenden(supabase, id))) {
+      // Als Erfolg gilt nur, was die Datenbank bestätigt.
+      let weg = !!id && (await K.freigabeBeenden(supabase, id));
+      for (let i = 0; i < 3 && !weg; i++) {
         const jetzt = await K.standLaden(supabase, konto);
-        if (jetzt.aktiv && jetzt.id) await K.freigabeBeenden(supabase, jetzt.id);
+        weg = !jetzt.aktiv || !jetzt.id || (await K.freigabeBeenden(supabase, jetzt.id));
       }
+      if (!weg) throw new Error('nicht beendet');
       void K.geraetVergessen(konto).catch(() => undefined);
       if (nr === lauf.current) uebernehmen({ aktiv: false, unter_18: !!stand?.unter_18 });
       return true;

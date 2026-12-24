@@ -161,6 +161,7 @@ ${pruefe('Ende nicht verraten', `(select rest_sekunden is null from public.karte
 ${alter('bis', "now() + interval '40 seconds'")} ${als(b)}
 ${pruefe('Kurz vor Schluss mit Restzeit', `(select rest_sekunden between 38 and 40 from public.karte_standorte_lesen('${b}') where user_id = '${a}')`)}
 ${als(a)}
+${pruefe('Stand nennt die Restzeit', `(public.karte_standort_stand('${a}') ->> 'rest_sekunden')::int between 38 and 40`)}
 ${pruefe('Beenden', `public.karte_standort_beenden(${id})`)}
 ${lehntAb('Verspätete Änderung schaltet nicht wieder ein', `perform public.karte_standort_start('${a}', ${id}, true, 60)`, '55000')}
 ${pruefe('Verspätetes Schreiben legt nichts an', `${schreibe(50.5, 8.7)} = 'aus' and not (public.karte_standort_stand('${a}') ->> 'aktiv')::boolean`)}

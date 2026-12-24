@@ -128,6 +128,7 @@ begin
   return jsonb_build_object(
     'aktiv', true, 'unter_18', intern.standort_unter_18(ich), 'id', z.id, 'genau', z.genau,
     'bis', case when ende = 'infinity'::timestamptz then null else ende end,
+    'rest_sekunden', case when ende < 'infinity'::timestamptz then floor(extract(epoch from ende - now()))::integer end,
     'lat', case when da then z.lat end, 'lng', case when da then z.lng end,
     'vor_sekunden', case when da then floor(extract(epoch from now() - z.geaendert))::integer end);
 end;
@@ -164,7 +165,12 @@ begin
   values (ich, p_genau, now() + make_interval(mins => p_minuten))
   on conflict (user_id) do update
     set id = gen_random_uuid(), genau = excluded.genau, beginn = now(), bis = excluded.bis,
-        lat = null, lng = null, geaendert = null;
+        lat = null, lng = null, geaendert = null
+    -- Zwei gleichzeitige Starts aus „aus“ fanden oben beide keine Zeile.
+    where s.id is not distinct from p_vorher;
+  if not found then
+    raise exception 'Deine Freigabe hat sich inzwischen geändert. Bitte noch einmal.' using errcode = '55000';
+  end if;
   return public.karte_standort_stand(ich);
 end;
 $$;

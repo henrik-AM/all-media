@@ -112,7 +112,14 @@ const GRUPPEN = {
     await warteAuf(async () => (await zeileDb())?.lat != null, 25000);
     await sql(`update intern.karten_standorte set bis = now() + interval '12 seconds' where user_id='${ICH}' returning user_id`);
     await s.reload(); await A.angemeldet(s); await A.bereich(s, 'messenger', 'friendmap');
-    pruefe('Nach Ablauf steht die Karte von selbst auf aus', !!(await warteAuf(async () => /^Aus\./.test(await status(s).catch(() => '')), 25000)) && (await nadel(s, 'Du').count()) === 0);
+    await warteAuf(async () => /ngefähr/i.test(await status(s).catch(() => ''))); await ctx.setOffline(true);
+    pruefe('Nach Ablauf steht die Karte auch ohne Netz auf aus', !!(await warteAuf(async () => /^Aus\./.test(await status(s).catch(() => '')), 25000)) && (await nadel(s, 'Du').count()) === 0);
+    await ctx.setOffline(false);
+    // Ein anderes Gerät beginnt, während hier „Aus“ steht: beim Öffnen der Karte richtig.
+    await weg(); await A.bereich(s, 'videos');
+    await sql(`insert into intern.karten_standorte(user_id,genau,bis) values('${ICH}',false,now() + interval '1 hour') returning user_id`);
+    await A.bereich(s, 'messenger', 'friendmap');
+    pruefe('Auf anderem Gerät begonnen: beim Öffnen der Karte sichtbar', !!(await warteAuf(async () => /anderen Gerät/.test(await id(s, 'friendmap-ortung').innerText().catch(() => '')))));
     return ctx;
   }),
 

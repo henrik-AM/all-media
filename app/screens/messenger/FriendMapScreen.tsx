@@ -168,6 +168,13 @@ export const FriendMapScreen = ({ onOpenProfile, onNotice, pruefStilOffen }: Pro
   const ichNadel = an && eigen.ort && alterIch !== null && alterIch < KartenStandort.HOECHSTALTER
     ? nadel(ICH, eigen.ort.lat, eigen.ort.lng) : null;
 
+  // Wer inzwischen nicht mehr teilt, steht auch im offenen Stapelblatt nicht mehr.
+  const stapelJetzt = (stapel ?? []).filter((id) => (id === ICH ? !!ichNadel : pins.some((p) => p.id === id)));
+
+  // Beim Öffnen der Karte: der eigene Stand kann sich auf einem anderen Gerät geändert haben.
+  const eigenLaden = eigen.neuLaden;
+  useEffect(() => { void eigenLaden(); }, [eigenLaden]);
+
   // Wer eben eingeschaltet hat, soll sich sehen, sobald der erste Ort da ist.
   const hinzoomen = useRef(false);
   const habeOrt = !!ichNadel;
@@ -337,12 +344,12 @@ export const FriendMapScreen = ({ onOpenProfile, onNotice, pruefStilOffen }: Pro
 
       {/* M23-11.4: Personen am selben Fleck trennt auch die groesste Zoomstufe nicht. */}
       <SheetRahmen
-        visible={!!stapel}
-        title={stapel ? `${stapel.length} Personen an diesem Ort` : ''}
+        visible={!!stapel && stapelJetzt.length > 0}
+        title={stapelJetzt.length === 1 ? '1 Person an diesem Ort' : `${stapelJetzt.length} Personen an diesem Ort`}
         onClose={() => setStapel(null)}
       >
         <ScrollView contentContainerStyle={styles.stapelInhalt}>
-          {(stapel ?? []).map((id) =>
+          {stapelJetzt.map((id) =>
             zeile(id, () => {
               setStapel(null);
               if (id !== ICH) zeigeAufKarte(id);
