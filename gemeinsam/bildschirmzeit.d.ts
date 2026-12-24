@@ -154,6 +154,10 @@ export function uhrText(sekunden: number): string;
 export function mehrGenutzt(freigaben: BzFreigabe[], ziel: BzZiel, tag: string | null, seitMs: number | null): number;
 export function auszeitBeginn(jetztMs: number, ortMinute: number, von: number): number;
 export function tageListe(zeilen: { tag: string; bereich: string; sekunden: number }[], heute: string, anzahl: number): BzTag[];
+export function verlaufMitWoche(
+  zeilen: { tag: string; bereich: string; sekunden: number }[],
+  woche: { tag: string; bereich: string; sekunden: number }[],
+): { tag: string; bereich: string; sekunden: number }[];
 export function analyse(eingabe: {
   zeilen: { tag: string; bereich: string; sekunden: number }[];
   heute: string;

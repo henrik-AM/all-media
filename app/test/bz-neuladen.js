@@ -114,6 +114,8 @@ async function teilB() {
   let kindAbrufe = 0;
   let kindAusfall = false;
   let kindVerboten = false;
+  let kindWoche = [];
+  let speichernDauert = null;
   const gespeichert = [];
   const kind = { id: 'kind-1', name: 'Prüfkind', handle: 'pruefkind' };
   const nutzung = { videos: 120 };
@@ -136,9 +138,15 @@ async function teilB() {
         kindAbrufe++;
         if (kindVerboten) return { ok: false, grund: 'nicht_erlaubt' };
         if (kindAusfall) return { ok: false, grund: 'probe' };
-        return { ...stand(), ziel: kind.id, ich: false, kinder: [], nutzung: { videos: kindSekunden }, regeln: { gesamt: { werktag: kindLimit, wochenende: null } } };
+        return { ...stand(), ziel: kind.id, ich: false, kinder: [], woche: kindWoche, nutzung: { videos: kindSekunden }, regeln: { gesamt: { werktag: kindLimit, wochenende: null } } };
       },
-      '/api/bildschirmzeit/regeln': (a) => { gespeichert.push(JSON.parse(a.postData())); return { ok: true }; },
+      '/api/bildschirmzeit/regeln': async (a) => {
+        const { regeln: neue, kind: fuer } = JSON.parse(a.postData());
+        gespeichert.push({ regeln: neue, kind: fuer });
+        if (speichernDauert) await speichernDauert;
+        if (fuer === kind.id) kindLimit = neue.gesamt.werktag;
+        return { ok: true };
+      },
       '/api/bildschirmzeit/verlauf': { ok: true, tag: TAG, zeilen: [{ tag: TAG, bereich: 'videos', sekunden: 600 }] },
       '/api/bildschirmzeit/zaehlen': (a) => {
         for (const s of JSON.parse(a.postData() || '{}').stuecke || []) nutzung[s.bereich] = (nutzung[s.bereich] || 0) + s.sekunden;
@@ -240,6 +248,14 @@ async function teilB() {
     await vor(100);
     const zeitNeu = await heute.textContent();
     pruefe('Offene Analyse zeigt die neue Nutzung trotz älterem Verlauf', /10 Min/.test(zeitAlt) && /20 Min/.test(zeitNeu), `${zeitAlt} → ${zeitNeu}`);
+    // Runde 3, Befund 4: gestern wuchs nach dem Laden des Verlaufs weiter (Blatt über Mitternacht offen).
+    await seite.locator('[data-bz-zeitraum="woche"]').click();
+    const wocheAlt = await heute.textContent();
+    kindWoche = [{ tag: '2026-11-09', bereich: 'videos', sekunden: 1800 }];
+    await vor(100);
+    const wocheNeu = await heute.textContent();
+    pruefe('Analyse übernimmt gestern aus dem frischen Wochenstand', /^20 Min/.test(wocheAlt.trim()) && /^50 Min/.test(wocheNeu.trim()), `${wocheAlt} → ${wocheNeu}`);
+    await seite.locator('[data-bz-zeitraum="heute"]').click();
     // Gegenprüfung OF Allein 2, Befund 1: Aussetzer beim Nachladen.
     kindAusfall = true;
     const vorAusfall = kindAbrufe;
@@ -249,6 +265,34 @@ async function teilB() {
     pruefe('Aussetzer: das Tageslimit des Kindes steht noch', /30 Min/.test(await limit.textContent()));
     kindAusfall = false;
     await vor(100);
+    // Runde 3, Befund 2: Während „Werktags“ gespeichert wird, ist schon „Am Wochenende“ in Arbeit.
+    await limit.click();
+    const walze = (feld) => seite.locator(`[data-bz-feld="${feld}"]`);
+    const drehen = async (feld, schritte) => {
+      const w = seite.locator(`.walze[data-walze="${feld}"][data-teil="h"]`);
+      for (let i = 0; i < schritte; i++) await w.press('ArrowUp');
+    };
+    let fertig;
+    speichernDauert = new Promise((r) => { fertig = r; });
+    await walze('gw').click();
+    await drehen('gw', 3);
+    await vor(2);
+    await seite.locator('[data-bz-speichern="gw"]').click();
+    await walze('gwe').click();
+    await drehen('gwe', 5);
+    await vor(2);
+    fertig();
+    speichernDauert = null;
+    await vor(4);
+    const zweites = seite.locator('[data-bz-speichern="gwe"]');
+    pruefe('Erstes Limit bestätigt gespeichert', /Werktags: 3 Std\. 30 Min/.test(await zweites.evaluate((n) => n.closest('.sheet').textContent)));
+    pruefe('Speicherantwort lässt das nächste offene Feld samt Entwurf stehen',
+      gespeichert.at(-1).regeln.gesamt.werktag === 210 && await zweites.count() === 1 && await zweites.isEnabled());
+    await zweites.click();
+    await vor(4);
+    pruefe('… und speichert genau diesen Entwurf', gespeichert.at(-1).regeln.gesamt.wochenende === 330 && gespeichert.at(-1).regeln.gesamt.werktag === 210,
+      JSON.stringify(gespeichert.at(-1).regeln.gesamt));
+    await seite.locator('[data-bz-blatt="limits"]').evaluate((n) => n.closest('.sheet').querySelector('[data-sheet-close]').click());
     kindVerboten = true;
     await vor(100);
     const liste = seite.locator('[data-bz-blatt="kinder"]');

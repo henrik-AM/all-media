@@ -30,7 +30,7 @@ const { attrappe, bestand } = require('./_attrappe');
       '/api/profile/u-anna': { id: 'u-anna', name: 'Anna Schmidt', handle: 'anna', initials: 'AS', bio: '', color: '#1261d7', followers: 0, following: 0, posts: 0, playlists: [], highlights: [], grid: [], spende },
       '/api/spendenstand/u-anna': () => {
         standAbrufe++;
-        return { ok: true, stand: { summe_cent: cent, spender: 2 } };
+        return cent === null ? { ok: false } : { ok: true, stand: { summe_cent: cent, spender: 2 } };
       },
     });
     const fehler = [];
@@ -79,6 +79,13 @@ const { attrappe, bestand } = require('./_attrappe');
       });
       await page.locator('[data-spendecent="100"]').click();
       await karte.locator('.spende__zahlen').filter({ hasText: '3,50 €' }).waitFor();
+    });
+    await test('Unbekannter Stand nach der Vormerkung: kein alter Fortschrittsbalken', async () => {
+      const balken = karte.locator('.spende__balken');
+      assert.equal(await balken.isVisible(), true);
+      cent = null;
+      await page.evaluate(() => document.querySelectorAll('[data-spendeziel]').forEach((n) => n.dispatchEvent(new Event('spendenstand'))));
+      await balken.waitFor({ state: 'hidden' });
     });
     await test('Keine JavaScriptfehler', async () => assert.deepEqual(fehler, []));
     console.log(`${n}/${n} Browserprüfungen bestanden (Attrappe: nur Darstellung, keine DB)`);

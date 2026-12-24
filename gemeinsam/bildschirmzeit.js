@@ -887,6 +887,21 @@
   }
 
   /** Wie woche(), aber über `anzahl` Tage bis einschließlich `heute`. */
+  /**
+   * Verlauf um den frischeren Wochenstand ergänzen: Je Tag und Bereich gilt der
+   * größere Wert, denn gemessene Zeit wächst nur. Sonst fehlte über Mitternacht
+   * die Nutzung, die seit dem Laden des Verlaufs dazukam.
+   */
+  function verlaufMitWoche(zeilen, woche) {
+    const je = new Map();
+    for (const z of [...(zeilen || []), ...(woche || [])]) {
+      const schluessel = `${z.tag}|${z.bereich}`;
+      const alt = je.get(schluessel);
+      if (!alt || Number(z.sekunden) > Number(alt.sekunden)) je.set(schluessel, z);
+    }
+    return [...je.values()];
+  }
+
   function tageListe(zeilen, heute, anzahl) {
     const NAMEN = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
     const [y, m, d] = String(heute).split('-').map(Number);
@@ -1230,6 +1245,7 @@
     bereichWertText,
     woche,
     tageListe,
+    verlaufMitWoche,
     analyse,
     pauseZaehlt,
     uhr,

@@ -213,18 +213,27 @@ export const BildschirmzeitSheet = ({ ansicht, onClose }: Props) => {
   const regelnRef = useRef(regeln);
   regelnRef.current = regeln;
   const kette = useRef<Promise<unknown>>(Promise.resolve());
+  // Das offene Feld samt Entwurf: Eine Speicherantwort räumt nur auf, was zu ihr gehört.
+  const eingabeRef = useRef({ feld: offenesFeld, entwurf });
+  eingabeRef.current = { feld: offenesFeld, entwurf };
   // Das Zielkonto gilt ab dem Tippen; wechselt es inzwischen, wird verworfen (R1/3).
   const aendern = (f: (r: Regeln) => void, danach?: string): Promise<boolean> => {
     const fuer = kind?.id ?? null;
+    const eingabe = eingabeRef.current;
     const lauf = kette.current
-      .then(() => (kindRef.current === fuer ? aendernJetzt(f, danach, fuer) : false))
+      .then(() => (kindRef.current === fuer ? aendernJetzt(f, danach, fuer, eingabe) : false))
       .catch(() => false);
     kette.current = lauf;
     return lauf;
   };
 
   /** Eine Änderung speichern, mit Grund im Blatt bei Ablehnung. */
-  const aendernJetzt = async (f: (r: Regeln) => void, danach: string | undefined, fuer: string | null) => {
+  const aendernJetzt = async (
+    f: (r: Regeln) => void,
+    danach: string | undefined,
+    fuer: string | null,
+    eingabe: { feld: string | null; entwurf: typeof entwurf },
+  ) => {
     // Ohne geladenen Stand würde der Regelsatz des Kindes aus Vorgaben neu gebaut.
     if (fuer && !kindStandRef.current) {
       setMeldung('Der Stand deines Kindes ist noch nicht geladen. Versuch es gleich noch einmal.');
@@ -247,8 +256,10 @@ export const BildschirmzeitSheet = ({ ansicht, onClose }: Props) => {
     regelnRef.current = Bildschirmzeit.normalisieren(neu);
     setMeldung(null);
     setErfolg(danach ?? null);
-    setOffenesFeld(null);
-    setEntwurf({});
+    if (eingabeRef.current.feld === eingabe.feld && eingabeRef.current.entwurf === eingabe.entwurf) {
+      setOffenesFeld(null);
+      setEntwurf({});
+    }
     if (fuer) {
       // Sofort übernehmen; ein älterer Abruf zählt nicht mehr, das Nachladen bestätigt nur.
       kindAbruf.current.nummer++;
@@ -416,7 +427,7 @@ export const BildschirmzeitSheet = ({ ansicht, onClose }: Props) => {
     // Ohne Verlauf liegen nur 7 Tage vor — dann nie über 30 Tage rechnen (R1/7).
     const tage = Math.min(Bildschirmzeit.ZEITRAEUME.find((z) => z.key === zeitraum)!.tage, verlauf ? 30 : 7);
     if (!verlauf && !verlaufFehler) return hinweis('Wird geladen …');
-    const zeilen = verlauf?.zeilen ?? aktuellerStand.woche;
+    const zeilen = verlauf ? Bildschirmzeit.verlaufMitWoche(verlauf.zeilen, aktuellerStand.woche) : aktuellerStand.woche;
     const heute = kind ? aktuellerStand.tag : verlauf?.tag ?? aktuellerStand.tag;
     const a = Bildschirmzeit.analyse({ zeilen, heute, tage, regeln, heuteNutzung: nutzung });
     const limit = Bildschirmzeit.heutigesLimit(regeln.gesamt, false);

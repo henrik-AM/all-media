@@ -107,7 +107,7 @@ function grundantwort(pfad, methode) {
 async function attrappe(page, daten, antworten = {}) {
   await medienEgressSchuetzen(page);
   const aufrufe = [];
-  await page.route('**/api/**', (route) => {
+  await page.route('**/api/**', async (route) => {
     const anfrage = route.request();
     const pfad = new URL(anfrage.url()).pathname;
     aufrufe.push({ methode: anfrage.method(), pfad, body: anfrage.postData() });
@@ -120,7 +120,7 @@ async function attrappe(page, daten, antworten = {}) {
     }
     const vorgabe = antworten[pfad] !== undefined ? antworten[pfad] : grundantwort(pfad, anfrage.method());
     if (vorgabe !== undefined) {
-      return route.fulfill({ json: typeof vorgabe === 'function' ? vorgabe(anfrage) : vorgabe });
+      return route.fulfill({ json: typeof vorgabe === 'function' ? await vorgabe(anfrage) : vorgabe });
     }
     return route.fulfill({ json: {} });
   });

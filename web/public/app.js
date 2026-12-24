@@ -9309,9 +9309,11 @@ function openBildschirmzeit(ansicht) {
   // Kind oder verlässt das Menü, wird die Änderung verworfen (Gegenprüfung R1/3).
   const aendern = (f, danach) => {
     const fuer = kind?.id || null;
-    return (kette = kette.then(() => aendernJetzt(f, danach, fuer)).catch(() => {}));
+    // Eine Speicherantwort räumt nur das Feld auf, das zu ihr gehört.
+    const eingabe = { feld: offenesFeld, entwurf };
+    return (kette = kette.then(() => aendernJetzt(f, danach, fuer, eingabe)).catch(() => {}));
   };
-  const aendernJetzt = async (f, danach, fuer) => {
+  const aendernJetzt = async (f, danach, fuer, eingabe) => {
     if ((kind?.id || null) !== fuer) return;
     // Ohne geladenen Stand würde der Regelsatz des Kindes aus Vorgaben neu gebaut.
     if (fuer && !kindStand) {
@@ -9332,8 +9334,10 @@ function openBildschirmzeit(ansicht) {
     meldung = a?.ok ? '' : bzMeldungText(a);
     erfolg = a?.ok ? danach || '' : '';
     if (a?.ok) {
-      offenesFeld = null;
-      entwurf = {};
+      if (offenesFeld === eingabe.feld && entwurf === eingabe.entwurf) {
+        offenesFeld = null;
+        entwurf = {};
+      }
       // Sofort übernehmen; das Nachladen danach bestätigt nur.
       const st = aktuell();
       if (st) st.regeln = BZ.normalisieren(neu);
@@ -9382,20 +9386,24 @@ function openBildschirmzeit(ansicht) {
       ${offen ? `<div class="bz__walzen"><div class="walzen">${walzen}</div>
         <button class="prof__btn is-primary bz__speichern" data-bz-speichern="${esc(feld)}" disabled>Speichern</button></div>` : ''}`;
   };
+  // Beim Neuzeichnen zeigt das offene Feld weiter den Entwurf, nicht den gespeicherten Wert.
+  const ausEntwurf = (feld, teil, wert) => (offenesFeld === feld ? entwurf[teil] ?? wert : wert);
   const dauerWalzen = (feld, minuten, max) => {
-    const h = Math.floor(minuten / 60);
-    const m = minuten % 60;
+    const h = ausEntwurf(feld, 'h', Math.floor(minuten / 60));
+    const m = ausEntwurf(feld, 'm', minuten % 60);
     return (max >= 60
       ? walzeHtml(feld, 'h', bisZahl(0, Math.floor(max / 60)), h, String, 'Stunden') + '<span class="walzen__einheit">Std.</span>'
       : '') + walzeHtml(feld, 'm', bisZahl(0, 59), m, String, 'Minuten') + '<span class="walzen__einheit">Min.</span>';
   };
   const uhrWalzen = (feld, zeit) => {
-    const [h, m] = zeit.split(':').map(Number);
+    const [std, min] = zeit.split(':').map(Number);
+    const h = ausEntwurf(feld, 'h', std);
+    const m = ausEntwurf(feld, 'm', min);
     return walzeHtml(feld, 'h', bisZahl(0, 23), h, zwei2, 'Stunde') + '<span class="walzen__doppelpunkt">:</span>' +
       walzeHtml(feld, 'm', bisZahl(0, 59), m, zwei2, 'Minute') + '<span class="walzen__einheit">Uhr</span>';
   };
   const zahlWalze = (feld, wert, von, bis, einheit, label) =>
-    walzeHtml(feld, 'n', bisZahl(von, bis), wert, String, label) + `<span class="walzen__einheit">${esc(einheit)}</span>`;
+    walzeHtml(feld, 'n', bisZahl(von, bis), ausEntwurf(feld, 'n', wert), String, label) + `<span class="walzen__einheit">${esc(einheit)}</span>`;
 
   /*
    * Was die Walzen eines Feldes meinen und wie gespeichert wird. Jedes Feld:
@@ -9458,7 +9466,7 @@ function openBildschirmzeit(ansicht) {
     // Ohne Verlauf liegen nur 7 Tage vor — dann nie über 30 Tage rechnen (R1/7).
     const tage = Math.min(BZ.ZEITRAEUME.find((z) => z.key === zeitraum).tage, verlauf ? 30 : 7);
     const heute = kind ? st.tag : verlauf?.tag || st.tag;
-    const a = BZ.analyse({ zeilen: verlauf?.zeilen || st.woche, heute, tage, regeln: r, heuteNutzung: n });
+    const a = BZ.analyse({ zeilen: verlauf ? BZ.verlaufMitWoche(verlauf.zeilen, st.woche) : st.woche, heute, tage, regeln: r, heuteNutzung: n });
     const limit = BZ.heutigesLimit(r.gesamt, false);
     const balken = tage === 1
       ? a.bereiche.map((b) => ({ key: b.key, unten: b.label.split(' ')[0], wert: b.sekunden }))
@@ -9721,6 +9729,10 @@ function openBildschirmzeit(ansicht) {
       const f = fd[feld];
       const knopf = blatt.querySelector(`[data-bz-speichern="${feld}"]`);
       if (f && knopf) knopf.disabled = f.wert(entwurf) === f.aktuell;
+    });
+    blatt.querySelectorAll('[data-bz-speichern]').forEach((b) => {
+      const offen = fd[b.dataset.bzSpeichern];
+      if (offen) b.disabled = offen.wert(entwurf) === offen.aktuell;
     });
     blatt.querySelectorAll('[data-bz-speichern]').forEach((b) =>
       b.addEventListener('click', () => {
@@ -19447,9 +19459,9 @@ function bindSpendeKarte(wurzel, spende) {
       if (!stand || !b.isConnected || nummer !== abruf) return;
       b.querySelector('.spende__zahlen').textContent = stand.zahlenText;
       const balken = b.querySelector('.spende__balken');
-      if (balken && stand.prozent !== null) {
-        balken.querySelector('.spende__fuellung').style.width = `${stand.prozent}%`;
-        balken.hidden = false;
+      if (balken) {
+        balken.hidden = stand.prozent === null; // unbekannter Stand: kein alter Fortschritt
+        if (stand.prozent !== null) balken.querySelector('.spende__fuellung').style.width = `${stand.prozent}%`;
       }
     };
     void zeigen();
@@ -20110,9 +20122,10 @@ function openClip(clipId) {
     /* Live-Kommentare: alle vier Sekunden nachladen, wie in der App. */
     if (istLive()) {
       let fehlschlaege = 0;
+      // An diesen Player gebunden: Nach Escape kann im Overlay schon der nächste Stream stehen.
+      const zeilen = overlay.querySelector('#liveZeilen');
       const holen = async () => {
-        const zeilen = overlay.querySelector('#liveZeilen');
-        if (!zeilen) return clearInterval(liveUhr);
+        if (!zeilen?.isConnected) return clearInterval(liveUhr);
         try {
           const postId = clip.id;
           const nummer = ++liveAbruf;
@@ -20404,6 +20417,7 @@ function openOrtFotos(ort, fotos) {
           res.beitrag.mediaUri = bild;
           neuesFoto = true;
           liste.unshift(res.beitrag);
+          fotos.unshift(res.beitrag); // auch für „Alle Fotos“ nach dem Rückweg
           state.posts.unshift(res.beitrag);
           toast('Foto hinzugefügt');
           zeichnen(liste);

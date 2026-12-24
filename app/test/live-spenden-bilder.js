@@ -125,6 +125,32 @@ const { attrappe, bestand } = require('./_attrappe');
       assert.ok(n >= 2);
       await page.unroute('**/api/stream/live-1/kommentare');
     });
+    await test('Stream A per Escape geschlossen: seine Uhr schreibt nicht in Stream B', async () => {
+      const abrufeJe = { 'live-1': 0, 'live-2': 0 };
+      await page.route('**/api/stream/*/kommentare', (r) => {
+        const id = r.request().url().split('/').at(-2);
+        abrufeJe[id]++;
+        return r.fulfill({ json: { ok: true, kommentare: [], spendenCent: id === 'live-1' ? 9900 : 100 } });
+      });
+      await page.evaluate(() => {
+        state.clips.push({ ...state.clips.find((c) => c.id === 'live-1'), id: 'live-2' });
+        openClip('live-1');
+      });
+      const summe = page.locator('#clipLiveSpenden');
+      await summe.filter({ hasText: '99 €' }).waitFor();
+      await page.keyboard.press('Escape');
+      await page.evaluate(() => openClip('live-2'));
+      const vorher = abrufeJe['live-1'];
+      const ende = Date.now() + 9000;
+      await summe.filter({ hasText: /^1 €/ }).waitFor();
+      while (Date.now() < ende) {
+        assert.match(await summe.textContent(), /^\s*1 €/);
+        await page.waitForTimeout(50);
+      }
+      assert.equal(abrufeJe['live-1'], vorher);
+      assert.ok(abrufeJe['live-2'] >= 2);
+      await page.unroute('**/api/stream/*/kommentare');
+    });
     await test('Keine Seitenfehler', async () => assert.deepEqual(fehler, []));
   } finally {
     await browser.close();
