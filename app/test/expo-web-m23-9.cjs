@@ -234,6 +234,43 @@ const gruppen = {
     pruefe('Formular geschlossen: Aufnahme noch da', await id(s, 'medium-ebene').waitFor().then(() => true, () => false));
     return ctx;
   },
+  /** Nichts geht verloren, nichts läuft doppelt (Gegenprüfung Runde 1). */
+  async halt(g) {
+    const [ctx, s] = await start(g); await kamera(s);
+    // Zwei Drücke im selben Augenblick: eine Aufnahme.
+    await s.evaluate(() => { window.__bilder = 0; const alt = HTMLCanvasElement.prototype.toDataURL; HTMLCanvasElement.prototype.toDataURL = function (...a) { window.__bilder++; return alt.apply(this, a); }; });
+    const k = await kasten(s, 'kamera-ausloeser'); await s.mouse.dblclick(k.x + 35, k.y + 35, { delay: 5 }); await aufnahme(s);
+    pruefe('Doppeldruck nimmt einmal auf', (await s.evaluate(() => window.__bilder)) <= 1, String(await s.evaluate(() => window.__bilder)));
+    // Browser-Zurück: Frage → Aufnahme → Sucher.
+    await id(s, 'medium-weiter').click(); await id(s, 'ziel-ebene').waitFor(); await s.goBack().catch(() => {}); await s.waitForTimeout(900);
+    pruefe('Browser-Zurück: von der Frage zur Aufnahme', await sichtbar(id(s, 'medium-ebene')) && !(await sichtbar(id(s, 'ziel-ebene'))));
+    // Posten scheitert: Bearbeitung und Aufnahme kommen zurück.
+    await ctx.route('**/rest/v1/stories*', (r) => (r.request().method() === 'POST' ? r.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"Prüffehler"}' }) : r.fallback()));
+    await id(s, 'medium-weiter').click(); await id(s, 'ziel-story').click(); await id(s, 'story-zurueck').waitFor();
+    await s.getByText('Aa', { exact: true }).filter({ visible: true }).last().click(); await s.getByPlaceholder('Text eingeben').fill('bleibt stehen'); await s.getByText('Fertig', { exact: true }).filter({ visible: true }).last().click(); await s.waitForTimeout(300);
+    await A.idBeginn(s, 'story-ziel-').first().click(); await s.waitForTimeout(500);
+    pruefe('Posten gescheitert: Bearbeitung wieder da, mit Text', await id(s, 'story-zurueck').waitFor().then(() => true, () => false) && await sichtbar(s.getByText('bleibt stehen').last()));
+    await id(s, 'story-zurueck').click(); await s.waitForTimeout(600); pruefe('… und die Aufnahme auch', await sichtbar(id(s, 'medium-ebene')) || await sichtbar(id(s, 'ziel-ebene')));
+    await ctx.unroute('**/rest/v1/stories*');
+    if (await sichtbar(id(s, 'ziel-ebene'))) await id(s, 'ziel-zurueck').click();
+    await s.goBack().catch(() => {}); pruefe('Browser-Zurück: von der Aufnahme zum Sucher', await bereit(s).then(() => true, () => false) && !(await sichtbar(id(s, 'medium-ebene'))));
+    // Stopp, während der Browser noch nach dem Mikrofon fragt.
+    await s.evaluate(() => { const alt = navigator.mediaDevices.getUserMedia; navigator.mediaDevices.getUserMedia = async (w) => { if (w?.audio && !w?.video) { await new Promise((r) => setTimeout(r, 1500)); throw new Error('kein Mikro'); } return alt(w); }; window.__starts = 0; const st = MediaRecorder.prototype.start; MediaRecorder.prototype.start = function (...a) { window.__starts++; return st.apply(this, a); }; });
+    await id(s, 'kamera-modus').click(); await id(s, 'kamera-modus-video').click(); await s.waitForTimeout(400);
+    await id(s, 'kamera-ausloeser').click(); await id(s, 'kamera-laeuft').waitFor(); await id(s, 'kamera-ausloeser').click(); await s.waitForTimeout(2200);
+    pruefe('Stopp während der Mikrofonfrage: keine Aufnahme startet', (await s.evaluate(() => window.__starts)) === 0 && !(await sichtbar(id(s, 'kamera-laeuft'))));
+    await id(s, 'kamera-ausloeser').click(); await s.waitForTimeout(3500); await id(s, 'kamera-ausloeser').click();
+    pruefe('Danach geht eine Aufnahme', await id(s, 'medium-ebene').waitFor().then(() => true, () => false));
+    // Browser-Zurück im Beitragsformular.
+    await id(s, 'medium-verwerfen').click(); await A.bereich(s, 'videos', 'profile'); await id(s, 'profil-erstellen').click(); await id(s, 'erstellen-punkt-post').click(); await bereit(s); await foto(s); await id(s, 'medium-weiter').click();
+    await s.getByText('Weiter zur Beschreibung').filter({ visible: true }).last().click(); await id(s, 'formular-beschreibung').waitFor(); await s.waitForTimeout(500); await s.goBack().catch(() => {});
+    pruefe('Browser-Zurück im Formular: Aufnahme noch da', await id(s, 'medium-ebene').waitFor().then(() => true, () => false));
+    // Und in der Kamera des Chats.
+    await s.goBack().catch(() => {}); await bereit(s); await s.goBack().catch(() => {}); await s.waitForTimeout(700); await A.bereich(s, 'messenger', 'chats'); await A.idBeginn(s, 'chat-').first().click(); await id(s, 'chat-kamera').click(); await bereit(s); await foto(s);
+    await s.goBack().catch(() => {}); await s.waitForTimeout(800); pruefe('Browser-Zurück im Chat: Sucher statt verlassener Chat', await sichtbar(id(s, 'kamera-ausloeser')) && !(await sichtbar(id(s, 'medium-ebene'))));
+    await s.goBack().catch(() => {}); await s.waitForTimeout(800); pruefe('Noch einmal: Kamera zu, Chat offen', !(await sichtbar(id(s, 'kamera-ausloeser'))) && await sichtbar(id(s, 'chat-eingabe')));
+    return ctx;
+  },
   /** 9.1, 9.2 quer gehaltenes Telefon. */
   async quer(g) {
     if (g !== 'handy') return A.fenster(g);

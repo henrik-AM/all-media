@@ -18,7 +18,7 @@ import { useDaten } from '../../contexts/DatenContext';
 import { useProfil } from '../../contexts/ProfilContext';
 import { useSupabase } from '../../contexts/SupabaseContext';
 import { ladeSoundStellen } from '../../lib/daten';
-import { CameraScreen } from '../messenger/CameraScreen';
+import { CameraScreen, kameraZurueck } from '../messenger/CameraScreen';
 import type { KameraMedium } from '../../lib/kameraRegeln';
 import { Clip, Hashtag, Place, Post, Sound, User, Video } from '../../types';
 import { useKachelHoehe } from '../../lib/raster';
@@ -499,7 +499,6 @@ const OrtFotos = ({
    * weiter. Jetzt geht die eigene Kamera auf, dieselbe wie im Messenger.
    */
   const [kameraAuf, setKameraAuf] = useState(false);
-  const kameraZurueck = useRef<(() => boolean) | null>(null);
   /** Kasten 9.10: bleibt, bis das Foto veröffentlicht ist. */
   const [medium, setMedium] = useState<KameraMedium | null>(null);
 
@@ -526,9 +525,10 @@ const OrtFotos = ({
     const uri = kiFrage;
     setKiFrage(null);
     if (!uri) return;
+    const gesendet = medium;
     // R3/5: erst nach dem Speichern melden; ein Fehler kommt als Fehler an.
     beitragAnlegen({ beschreibung: 'Aufnahme an diesem Ort', ort: platz.name, mediaUri: uri, kiGeneriert })
-      .then(() => { setMedium(null); onNotice('Foto hinzugefügt'); })
+      .then(() => { setMedium((m) => (m === gesendet ? null : m)); onNotice('Foto hinzugefügt'); })
       .catch((e: any) => { onNotice(e?.message || 'Das Foto ließ sich nicht hinzufügen'); zurAufnahme(); });
   };
 
@@ -599,7 +599,7 @@ const OrtFotos = ({
         visible={kameraAuf}
         animationType="slide"
         statusBarTranslucent
-        onRequestClose={() => { if (!kameraZurueck.current?.()) setKameraAuf(false); }}
+        onRequestClose={() => { kameraZurueck.current?.(); }}
       >
         <CameraScreen
           onClose={() => setKameraAuf(false)}
@@ -608,7 +608,6 @@ const OrtFotos = ({
           imFenster
           medium={medium}
           onMedium={setMedium}
-          zurueckRef={kameraZurueck}
           onNotice={onNotice}
         />
         {/* Kasten 21: Vollbild-Fenster — Farbfilter-Fläche als letztes Kind. */}

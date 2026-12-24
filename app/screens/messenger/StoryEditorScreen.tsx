@@ -69,6 +69,8 @@ interface Props {
   mediaTyp: 'image' | 'video';
   /** Der in der Kamera gewählte Filter (Kasten 9.6). */
   startFilter?: string;
+  /** Bearbeitung eines gescheiterten Postens; geht dem Filter vor. */
+  startStand?: StoryOverlays;
   /** Woher die Story kommt — bestimmt die Zielwahl (11.5). */
   bereich: 'messenger' | 'videos';
   /** Story-Sichtbarkeit auf „Alle"? Nur dann darf sie unter Videos stehen. */
@@ -149,6 +151,7 @@ export const StoryEditorScreen = ({
   uri,
   mediaTyp,
   startFilter = 'keiner',
+  startStand,
   bereich,
   darfVideos,
   onAbbrechen,
@@ -159,9 +162,9 @@ export const StoryEditorScreen = ({
   const insets = useSafeAreaInsets();
   const aktion = useAktionen(onNotice);
   const [flaeche, setFlaeche] = useState({ w: BEZUG_BREITE, h: 700 });
-  const [filter, setFilter] = useState(startFilter);
-  const [texte, setTexte] = useState<StoryText[]>([]);
-  const [markiert, setMarkiert] = useState<{ userId: string; name: string; x: number; y: number }[]>([]);
+  const [filter, setFilter] = useState(startStand?.filter ?? startFilter);
+  const [texte, setTexte] = useState<StoryText[]>(startStand?.texte ?? []);
+  const [markiert, setMarkiert] = useState<{ userId: string; name: string; x: number; y: number }[]>(startStand?.markiert ?? []);
   const [werkzeug, setWerkzeug] = useState<Werkzeug>(null);
   /** Welcher Text gerade bearbeitet wird (Index), -1 = ein neuer. */
   const [bearbeitet, setBearbeitet] = useState<number | null>(null);

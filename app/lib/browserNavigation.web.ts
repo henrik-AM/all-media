@@ -69,7 +69,11 @@ export function useBrowserNavigation<T>(
   anwenden: (ansicht: BrowserAnsicht<T>) => BrowserAnsicht<T>,
   /** Gesetzt, wenn ein Pfeil den Bereich gewechselt hat — die Leiste geht immer vorwärts. */
   zurueckGemeint: { current: boolean },
+  /** Schließt etwas innerhalb der Ansicht (Kasten 9: Kamera). true: die Ansicht bleibt stehen. */
+  abfangen?: () => boolean,
 ) {
+  const abfangenRef = useRef(abfangen);
+  abfangenRef.current = abfangen;
   // Persönliche Inhalte bleiben im Arbeitsspeicher dieser Sitzung.
   const durchlauf = useRef(Math.random().toString(36));
   const eintraege = useRef(new Map<number, Eintrag<T>>());
@@ -154,6 +158,11 @@ export function useBrowserNavigation<T>(
       if (unterwegs.current) return angekommen.current();
       const eigen = event.state?.allMedia === durchlauf.current;
       const nr: number = eigen ? event.state.nr : 0;
+      if (eigen && eintraege.current.get(stelle.current)?.vorher === nr && abfangenRef.current?.()) {
+        unterwegs.current = setTimeout(angekommen.current, ZURUECK_FRIST);
+        history.go(1);
+        return;
+      }
       const eintrag = eigen ? eintraege.current.get(nr) : null;
       const tab = browserTab();
       const ziel = eintrag?.stand ?? {

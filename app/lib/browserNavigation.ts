@@ -29,4 +29,5 @@ export function useBrowserNavigation<T>(
   _ansicht: BrowserAnsicht<T>,
   _anwenden: (ansicht: BrowserAnsicht<T>) => BrowserAnsicht<T>,
   _zurueckGemeint: { current: boolean },
+  _abfangen?: () => boolean,
 ) {}

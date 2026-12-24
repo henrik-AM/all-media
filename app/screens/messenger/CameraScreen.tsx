@@ -1,8 +1,8 @@
 import { aktuelleVorgabe, iosAufnahme, videoQualitaet } from '../../lib/medienwahl';
 import * as Reel from '../../../gemeinsam/reel';
-import React, { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Linking, PanResponder, Platform, StatusBar, View, type GestureResponderEvent } from 'react-native';
-import { webVideoStarten, type WebAufnahme } from '../../lib/webVideoAufnahme';
+import { webVideoGeht, webVideoStarten, type WebAufnahme } from '../../lib/webVideoAufnahme';
 import { webKameraLesen, webKameraStellen, webVorne, type WebKamera } from '../../lib/webKamera';
 import { fotoAufbereiten } from '../../lib/aufnahmeBild';
 import {
@@ -36,6 +36,12 @@ const StoryRegeln = require('../../../gemeinsam/story') as typeof import('../../
 
 type Mode = 'photo' | 'video';
 type Stufe = ReturnType<typeof videoQualitaet>;
+
+/**
+ * Ein Schritt zurück in der offenen Kamera: Blatt → Zielfrage → Aufnahme → Sucher.
+ * Für Zurück-Taste, Escape, Browser-Zurück und `onRequestClose`; false = nichts mehr zu schließen.
+ */
+export const kameraZurueck: { current: (() => boolean) | null } = { current: null };
 
 interface Props {
   /** Als Unterpunkt der oberen Leiste, also ohne Schliessen-Schaltflaeche. */
@@ -75,8 +81,6 @@ interface Props {
    */
   medium?: KameraMedium | null;
   onMedium?: (m: KameraMedium | null) => void;
-  /** Zurück-Taste: führt erst von der Zielfrage zur Aufnahme und von dort zur Kamera. */
-  zurueckRef?: RefObject<(() => boolean) | null>;
   onNotice: (message: string) => void;
 }
 
@@ -125,7 +129,6 @@ export const CameraScreen = ({
   imFenster = false,
   medium: mediumAussen,
   onMedium,
-  zurueckRef,
   onNotice: onNoticeAussen,
 }: Props) => {
   const [meldung, setMeldung] = useState<string | null>(null);
@@ -135,8 +138,10 @@ export const CameraScreen = ({
   const insets = useSafeAreaInsets();
   const aktionen = useAktionen(onNotice);
   const { neuLaden, users } = useDaten();
-  const modi: Mode[] = nurFoto ? ['photo'] : zielVideo ? ['video'] : ['photo', 'video'];
-  const [mode, setMode] = useState<Mode>(zielVideo ? 'video' : nurFoto ? 'photo' : startModus ?? 'photo');
+  // Bunny nimmt nur MP4 an. Browser, die keines aufnehmen (Firefox), bieten Video gar nicht erst an.
+  const videoGeht = Platform.OS !== 'web' || webVideoGeht();
+  const modi: Mode[] = nurFoto || (!videoGeht && !zielVideo) ? ['photo'] : zielVideo ? ['video'] : ['photo', 'video'];
+  const [mode, setMode] = useState<Mode>(zielVideo ? 'video' : nurFoto || !videoGeht ? 'photo' : startModus ?? 'photo');
   const [modiAuf, setModiAuf] = useState(false);
   const [feldAuf, setFeldAuf] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -183,7 +188,11 @@ export const CameraScreen = ({
   const [zaehler, setZaehler] = useState<number | null>(null);
   const zaehlung = useRef(0);
   const [grad, setGrad] = useState(0);
-  const gesperrt = busy || laeuft || zaehler !== null;
+  /** Der laufende Auslöseversuch; 0 = keiner. Ein Ref, damit auch zwei schnelle Drücke nur einen starten. */
+  const versuch = useRef(0);
+  const [startet, setStartet] = useState(false);
+  const stoppWunsch = useRef(false);
+  const gesperrt = busy || laeuft || startet || zaehler !== null;
 
   /*
    * Kasten 11.7: beim Öffnen gleich fragen. Vorher kam die Frage erst mit dem
@@ -356,17 +365,20 @@ export const CameraScreen = ({
     try {
       // Ohne Bearbeitung liefert iOS die ursprüngliche MP4 statt eines neu verpackten
       // QuickTime-Videos; dafür braucht es die Erlaubnis für die Mediathek.
+      let original = false;
       const videos = kuerzen || zielStory || mode === 'video';
       if (videos && !kuerzen) {
         const zugriff = await ImagePicker.requestMediaLibraryPermissionsAsync();
-        if (!zugriff.granted) { onNotice('Zugriff auf die Galerie nicht möglich'); return; }
+        // Für die Story geht es auch ohne: iOS verpackt das Video dann neu, Fotos betrifft es gar nicht.
+        if (!zugriff.granted && !zielStory) { onNotice('Zugriff auf die Galerie nicht möglich'); return; }
+        original = zugriff.granted;
       }
       const ergebnis = await ImagePicker.launchImageLibraryAsync({
         // Kasten 15: für die Story Foto ODER Video, wie bei Instagram.
         mediaTypes: kuerzen ? ['videos'] : zielStory ? ['images', 'videos'] : mode === 'photo' ? ['images'] : ['videos'],
         // Kasten 9.7: Die Bearbeitung von iOS schnitt jedes Foto quadratisch zu. Nur zum Kürzen eines Videos bleibt sie.
         allowsEditing: kuerzen,
-        ...(videos && !kuerzen ? { videoExportPreset: ImagePicker.VideoExportPreset.Passthrough } : {}),
+        ...(original ? { videoExportPreset: ImagePicker.VideoExportPreset.Passthrough } : {}),
         quality: 1,
         ...(kuerzen ? { videoMaxDuration: StoryRegeln.VIDEO_SEKUNDEN_HOECHSTENS } : {}),
       });
@@ -381,13 +393,13 @@ export const CameraScreen = ({
       // duration kommt in Millisekunden.
       const dauer = wahl.duration ? wahl.duration / 1000 : null;
       const passt = uebernehmen({ uri: wahl.uri, typ: 'video', sekunden: dauer, bytes: wahl.fileSize ?? null, breite: wahl.width || undefined, hoehe: wahl.height || undefined });
-      nochmal = !passt && Platform.OS === 'ios' && !kuerzen && zielStory && (dauer ?? 0) > StoryRegeln.VIDEO_SEKUNDEN_HOECHSTENS;
+      nochmal = !passt && Platform.OS === 'ios' && !kuerzen && zielStory;
     } catch {
       onNotice('Dieses Medium ließ sich nicht öffnen');
     } finally {
       if (!weg.current) setBusy(false);
     }
-    if (nochmal && !weg.current) { onNotice('Zu lang für eine Story. Wähle es noch einmal und kürze es.'); await ausGalerie(true); }
+    if (nochmal && !weg.current) { onNotice('Zu groß für eine Story. Wähle das Video noch einmal und kürze es.'); await ausGalerie(true); }
   };
 
   /**
@@ -398,11 +410,24 @@ export const CameraScreen = ({
    */
   const ausloesen = async () => {
     if (laeuft) {
+      stoppWunsch.current = true;
       if (Platform.OS === 'web') webAufnahme.current?.stop();
       else kamera.current?.stopRecording();
       return;
     }
-    if (zaehler !== null) { zaehlung.current++; setZaehler(null); return; }
+    if (zaehler !== null) { zaehlung.current++; versuch.current = 0; setZaehler(null); return; }
+    if (versuch.current) return;
+    const nr = ++zaehlung.current;
+    versuch.current = nr;
+    try {
+      await aufnehmen(nr);
+    } finally {
+      if (versuch.current === nr) versuch.current = 0;
+      if (!weg.current) setStartet(false);
+    }
+  };
+
+  const aufnehmen = async (nr: number) => {
     // Kasten 11.7: abgelehnt heißt Hinweis mit Knopf in die Einstellungen.
     if (!(await erlaubnisSichern('kamera', erlaubnis, erlaubnisFragen, 'für die Aufnahme'))) {
       return onNotice('Ohne Kamerazugriff geht die Aufnahme nicht');
@@ -410,7 +435,6 @@ export const CameraScreen = ({
     setFeldAuf(false);
     setModiAuf(false);
     if (timer) {
-      const nr = ++zaehlung.current;
       for (let i = timer; i > 0; i--) {
         setZaehler(i);
         await new Promise((r) => setTimeout(r, 1000));
@@ -418,15 +442,20 @@ export const CameraScreen = ({
       }
       setZaehler(null);
     }
-    if (!kamera.current || !(await aufBereitWarten()) || !kamera.current) {
+    setStartet(true);
+    if (!(await aufBereitWarten()) || !kamera.current) {
+      if (weg.current) return;
       return onNotice('Die Kamera startet nicht. Schließe andere Apps, die sie nutzen, und versuche es noch einmal.');
     }
+    if (weg.current) return;
     if (mode === 'video') await videoAufnehmen(kamera.current);
     else await fotoAufnehmen(kamera.current);
   };
 
   const videoAufnehmen = async (sicht: CameraView) => {
+    if (!videoGeht) return onNotice('Dieser Browser kann keine Videos aufnehmen. Wähle eins aus der Galerie.');
     const grenze = zielVideo ? Reel.MAX_SEKUNDEN : StoryRegeln.VIDEO_SEKUNDEN_HOECHSTENS;
+    stoppWunsch.current = false;
     setLaeuft(true);
     setSekunden(0);
     const beginn = Date.now();
@@ -434,7 +463,8 @@ export const CameraScreen = ({
     try {
       if (Platform.OS === 'web') {
         if (webLicht) await webStellen(true);
-        webAufnahme.current = await webVideoStarten(grenze, StoryRegeln.VIDEO_BYTES_HOECHSTENS);
+        webAufnahme.current = await webVideoStarten(grenze, StoryRegeln.VIDEO_BYTES_HOECHSTENS, () => stoppWunsch.current || weg.current);
+        if (!webAufnahme.current) return; // schon vor dem Start beendet
         const video = await webAufnahme.current.ergebnis;
         if (weg.current) return;
         const k = webKameraLesen();
@@ -550,15 +580,29 @@ export const CameraScreen = ({
   // Ein Chat nimmt Fotos an, Videos überträgt er noch nicht.
   const ziele = ZIELE.filter((z) => z.key !== 'chat' || medium?.typ === 'image');
 
+  const verwerfen = () => {
+    // Im Browser hält die Adresse die ganze Aufnahme im Speicher.
+    if (Platform.OS === 'web' && medium?.uri.startsWith('blob:')) URL.revokeObjectURL(medium.uri);
+    mediumSetzen(null);
+  };
+
   const zurueck = () => {
     if (wartet) return true;
+    if (insightOffen) { setInsightOffen(false); return true; }
     if (medium && zielFrage) { setZielFrage(false); return true; }
-    if (medium) { mediumSetzen(null); return true; }
+    if (medium) { verwerfen(); return true; }
     if (feldAuf || modiAuf) { setFeldAuf(false); setModiAuf(false); return true; }
-    return false;
+    if (!imFenster) return false;
+    if (!laeuft) onClose();
+    return true;
   };
-  if (zurueckRef) zurueckRef.current = zurueck;
-  useEffect(() => () => { if (zurueckRef) zurueckRef.current = null; }, [zurueckRef]);
+  const zurueckRef = useRef(zurueck);
+  zurueckRef.current = zurueck;
+  useEffect(() => {
+    const meins = () => zurueckRef.current();
+    kameraZurueck.current = meins;
+    return () => { if (kameraZurueck.current === meins) kameraZurueck.current = null; };
+  }, []);
 
   /**
    * Den Insight wegschicken und melden, was mit den Ketten passiert ist.
@@ -818,7 +862,7 @@ export const CameraScreen = ({
       </View>
 
       {medium && !zielFrage && (
-        <MediumEbene medium={medium} unten={unten} wartet={wartet} onVerwerfen={() => mediumSetzen(null)} onWeiter={() => void weiter()} />
+        <MediumEbene medium={medium} unten={unten} wartet={wartet} onVerwerfen={verwerfen} onWeiter={() => void weiter()} />
       )}
       {medium && zielFrage && (
         <ZielEbene medium={medium} ziele={ziele} oben={insets.top} unten={unten} wartet={wartet} onZurueck={() => setZielFrage(false)} onZiel={(k) => void zielGewaehlt(k)} />

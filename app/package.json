@@ -219,7 +219,7 @@
     "test:sitzungsspeicher-einheit": "node test/_sitzungsspeicher_einheit.js",
     "test:expo-web-of2": "ALL_MEDIA_EXPO_WEB=1 bash ../scripts/lokale-supabase/pruefen-lokal.sh -- node test/expo-web-of2.cjs",
     "test:kamera-regeln": "node test/kamera-regeln.cjs",
-    "test:expo-web-m23-9": "ALL_MEDIA_EXPO_WEB=1 bash ../scripts/lokale-supabase/pruefen-lokal.sh -- node test/expo-web-m23-9.cjs",
+    "test:expo-web-m23-9": "ALL_MEDIA_EXPO_WEB=1 bash ../scripts/lokale-supabase/pruefen-lokal.sh -- bash test/expo-web-m23-9.sh",
     "test:expo-web-m23-10": "ALL_MEDIA_EXPO_WEB=1 bash ../scripts/lokale-supabase/pruefen-lokal.sh -- bash test/expo-web-m23-10.sh",
     "test:expo-web-of1": "ALL_MEDIA_EXPO_WEB=1 bash ../scripts/lokale-supabase/pruefen-lokal.sh -- node test/expo-web-of1.cjs",
     "test:bunny-upload": "node test/bunny-upload.js",

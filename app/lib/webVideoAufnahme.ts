@@ -17,13 +17,18 @@ export interface WebAufnahme {
   ergebnis: Promise<{ uri: string; bytes: number; sekunden: number; typ: string }>;
 }
 
+const MP4 = ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4'];
+const kann = (typ: string) => typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported?.(typ);
+/** WebM ließe sich aufnehmen und ansehen, aber nicht hochladen: der Medienspeicher weist es ab. */
+export const webVideoGeht = () => MP4.some(kann);
+
 function aufnahmeOptionen(): MediaRecorderOptions {
-  const wahl = ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp8,opus', 'video/webm'];
-  const mimeType = wahl.find((t) => typeof MediaRecorder.isTypeSupported === 'function' && MediaRecorder.isTypeSupported(t));
+  const mimeType = MP4.find(kann);
   return { ...(mimeType ? { mimeType } : {}), ...(StoryRegeln.VIDEO_BITRATE_WEB ? { videoBitsPerSecond: StoryRegeln.VIDEO_BITRATE_WEB } : {}) };
 }
 
-export async function webVideoStarten(maxSekunden: number, maxBytes: number): Promise<WebAufnahme> {
+/** null: `abgebrochen` meldete schon vor dem Start ja (Stopp oder Verlassen während der Mikrofonfrage). */
+export async function webVideoStarten(maxSekunden: number, maxBytes: number, abgebrochen: () => boolean): Promise<WebAufnahme | null> {
   const bild = kameraStrom();
   if (!bild) throw new Error('Kein Kamerastrom');
   // Ton getrennt holen: expo-camera oeffnet die Kamera im Web ohne Mikrofon.
@@ -33,8 +38,16 @@ export async function webVideoStarten(maxSekunden: number, maxBytes: number): Pr
   } catch {
     ton = null; // ohne Mikrofon stumm, wie in der App
   }
+  const tonAus = () => ton?.getTracks().forEach((t) => t.stop());
+  if (abgebrochen()) { tonAus(); return null; }
   const spuren = new MediaStream([...bild.getVideoTracks(), ...(ton?.getAudioTracks() ?? [])]);
-  const aufnehmer = new MediaRecorder(spuren, aufnahmeOptionen());
+  let aufnehmer: MediaRecorder;
+  try {
+    aufnehmer = new MediaRecorder(spuren, aufnahmeOptionen());
+  } catch (e) {
+    tonAus();
+    throw e;
+  }
   const stuecke: Blob[] = [];
   let groesse = 0;
   const beginn = Date.now();
@@ -45,10 +58,10 @@ export async function webVideoStarten(maxSekunden: number, maxBytes: number): Pr
       groesse += e.data.size;
       if (groesse >= maxBytes && aufnehmer.state === 'recording') aufnehmer.stop();
     };
-    aufnehmer.onerror = () => fehler(new Error('Aufnahme fehlgeschlagen'));
+    aufnehmer.onerror = () => { tonAus(); fehler(new Error('Aufnahme fehlgeschlagen')); };
     aufnehmer.onstop = () => {
       clearTimeout(uhr);
-      ton?.getTracks().forEach((t) => t.stop());
+      tonAus();
       const typ = (aufnehmer.mimeType || 'video/webm').split(';')[0];
       const blob = new Blob(stuecke, { type: typ });
       if (!blob.size) return fehler(new Error('Leere Aufnahme'));

@@ -64,7 +64,7 @@ import { StoryViewerScreen } from './screens/messenger/StoryViewerScreen';
 import { StoryEditorScreen, StoryFertig } from './screens/messenger/StoryEditorScreen';
 import { StoryContext, StoryWert } from './contexts/StoryContext';
 import { InsightViewerScreen } from './screens/messenger/InsightViewerScreen';
-import { CameraScreen } from './screens/messenger/CameraScreen';
+import { CameraScreen, kameraZurueck } from './screens/messenger/CameraScreen';
 import { CallScreen } from './screens/messenger/CallScreen';
 import { CommunitiesScreen } from './screens/communities/CommunitiesScreen';
 import { CommunityChatsScreen } from './screens/communities/CommunityChatsScreen';
@@ -122,7 +122,7 @@ type OverlayArt =
       bereich?: 'messenger' | 'videos';
     }
   /** Kasten 11.6: die Aufnahme bearbeiten, bevor sie Story wird. */
-  | { kind: 'storyEditor'; uri: string; mediaTyp: 'image' | 'video'; filter?: string; bereich: 'messenger' | 'videos' }
+  | { kind: 'storyEditor'; uri: string; mediaTyp: 'image' | 'video'; filter?: string; stand?: StoryFertig['overlays']; bereich: 'messenger' | 'videos' }
   /**
    * variant entscheidet, welches Profil gezeigt wird: im Messenger das
    * Kontaktprofil (Nummer, Medien, Blockieren), sonst das oeffentliche
@@ -431,7 +431,6 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
     kameraMediumRef.current = medium ? { fuer, medium } : null;
     setKameraMediumStand(kameraMediumRef.current);
   };
-  const kameraZurueck = useRef<(() => boolean) | null>(null);
   /*
    * Weitergeleitete Beitraege. Sie muessen die Shell ueberleben: der Chat
    * baut seine Nachrichten beim Oeffnen neu auf, ein Beitrag, den man vorher
@@ -1444,6 +1443,7 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
    * im eigenen Ring, obwohl beide in der Datenbank standen.
    */
   const storyPosten = async (uri: string, mediaTyp: 'image' | 'video', fertig: StoryFertig) => {
+    const davor = { overlay, area, sub, medium: kameraMediumRef.current };
     setOverlay((prev) => zurueckVor(prev, ['storyEditor', 'camera', 'story']));
     setKameraMedium('', null);
     if (area === 'messenger' && sub === 'camera') setSub('chats');
@@ -1491,6 +1491,13 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
       setStories(raus);
       setStoriesVideos(raus);
       setStoriesVideosAlle(raus);
+      // Kasten 9.10: Aufnahme und Bearbeitung kommen zurück, außer es liegt schon eine neue da.
+      if (!kameraMediumRef.current && davor.overlay?.kind === 'storyEditor') {
+        if (davor.medium) setKameraMedium(davor.medium.fuer, davor.medium.medium);
+        setArea(davor.area);
+        setSubs((prev) => ({ ...prev, [davor.area]: davor.sub }));
+        setOverlay({ ...davor.overlay, stand: fertig.overlays });
+      }
       return;
     }
     storysAendern((prev) => prev.map((s) => (s.id === vorlaeufig ? { ...s, id } : s)));
@@ -1866,7 +1873,17 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
     const gezeigt = offen === ansicht.overlay ? ansicht : { ...ansicht, overlay: offen, overlaySchluessel: ansichtNr(offen, ansicht.beitrag, ansicht.davor) };
     stelleOeffnen(gezeigt);
     return gezeigt;
-  }, zurueckGemeint);
+  }, zurueckGemeint, () => {
+    // Browser-Zurück geht in der Kamera dieselben Schritte wie die Zurück-Taste.
+    if (aufnahmeFuerChat) { setAufnahmeFuerChat(null); return true; }
+    if ((formular || karussellStart) && /^camera\//.test(kameraMediumRef.current?.fuer ?? '')) {
+      setFormular(null);
+      setKarussellStart(null);
+      zurAufnahme();
+      return true;
+    }
+    return !!kameraZurueck.current?.();
+  });
 
   const abschnittWaehlen = (id: string | null) => {
     if (id) delete settingsMerk.current[id];
@@ -2637,6 +2654,7 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
         bereich={bereich}
         darfVideos={darfInVideos}
         startFilter={overlay.filter}
+        startStand={overlay.stand}
         // Kasten 9.10: zurück zur Aufnahme; dort steht „Verwerfen“.
         onAbbrechen={() => setOverlay((prev) => zurueckVor(prev, ['storyEditor']))}
         onPosten={(fertig) => storyPosten(uri, mediaTyp, fertig)}
@@ -2702,7 +2720,6 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
         nurFoto={!!zielChat}
         medium={kameraMedium?.fuer === kameraFuer ? kameraMedium.medium : null}
         onMedium={(m) => setKameraMedium(kameraFuer, m)}
-        zurueckRef={kameraZurueck}
         onNotice={setNotice}
       />
     );
@@ -2959,7 +2976,6 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
             onAnChat={setAufnahmeFuerChat}
             medium={kameraMedium?.fuer === 'messenger' ? kameraMedium.medium : null}
             onMedium={(m) => setKameraMedium('messenger', m)}
-            zurueckRef={kameraZurueck}
             onNotice={setNotice}
           />
         );
@@ -3385,11 +3401,16 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
         titel="An welchen Chat?"
         onClose={() => setAufnahmeFuerChat(null)}
         onSenden={async (userIds, _ziel, bereiche) => {
+          const gesendet = kameraMediumRef.current?.medium;
           const ergebnis = aufnahmeFuerChat
             ? await aufnahmeAnPersonen(userIds, aufnahmeFuerChat, bereiche)
             : { gesendet: [], fehlgeschlagen: [] };
           // Offen lassen, solange jemand es nicht bekommen hat: das Blatt zeigt den Grund.
-          if (!ergebnis.fehlgeschlagen.length) { setAufnahmeFuerChat(null); setKameraMedium('', null); }
+          if (!ergebnis.fehlgeschlagen.length) {
+            setAufnahmeFuerChat(null);
+            // Das Blatt lässt sich während des Sendens schließen; eine neue Aufnahme bleibt.
+            if (kameraMediumRef.current?.medium === gesendet) setKameraMedium('', null);
+          }
           return ergebnis;
         }}
       />

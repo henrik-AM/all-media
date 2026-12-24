@@ -45,7 +45,7 @@ import { StandortAnsicht } from '../../components/StandortAnsicht';
 
 const Krypto = require('../../../gemeinsam/krypto') as typeof import('../../../gemeinsam/krypto');
 const OrtSuche = require('../../../gemeinsam/ortsuche') as typeof import('../../../gemeinsam/ortsuche');
-import { CameraScreen } from './CameraScreen';
+import { CameraScreen, kameraZurueck } from './CameraScreen';
 import { NachrichtSheet, NachrichtAktion } from '../../components/NachrichtSheet';
 import { WeiterleitenSheet } from '../../components/WeiterleitenSheet';
 import { MeldenSheet, MeldeZiel } from '../../components/MeldenSheet';
@@ -198,7 +198,6 @@ export const ChatDetailScreen = ({
   // Kasten 28/6.5: Karte eines frei gewaehlten Ortes.
   const [ortAnsicht, setOrtAnsicht] = useState<{ name: string; adresse?: string; lat: number; lng: number } | null>(null);
   const [kameraAuf, setKameraAuf] = useState(false);
-  const kameraZurueck = useRef<(() => boolean) | null>(null);
   /*
    * Kasten RS 3: eine fremde Nachricht melden — im Messenger, im Community-
    * Chat (art 'message') und im Unterthema (art 'kanal_nachricht'). Nur hier,
@@ -2172,13 +2171,12 @@ export const ChatDetailScreen = ({
         visible={kameraAuf}
         animationType="slide"
         statusBarTranslucent
-        onRequestClose={() => { if (!kameraZurueck.current?.()) setKameraAuf(false); }}
+        onRequestClose={() => { kameraZurueck.current?.(); }}
       >
         <CameraScreen
           onClose={() => setKameraAuf(false)}
           nurFoto
           imFenster
-          zurueckRef={kameraZurueck}
           // Kasten 9.10: Das Fenster schließt erst, wenn das Foto angekommen ist.
           direktZu={async (uri, _sekunden, melden) => {
             const gesendet = await anhangSenden({ text: 'Foto', media: 'image', bildUri: uri }, melden);
