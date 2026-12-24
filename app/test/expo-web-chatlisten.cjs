@@ -114,8 +114,10 @@ const GRUPPEN = {
       await id(p, 'datei-zu').click();
 
       const vorher = (await sql(`select count(*)::int n from community_channel_messages where channel_id='${o.KANAL}'`))[0].n;
+      // Mitschreiben: 10 MB in den Browser zu reichen dauert manchmal länger, als die Meldung steht.
+      await s.evaluate(() => { window.ABSAGE = 0; new MutationObserver(() => { if (!window.ABSAGE && document.body.innerText.includes('höchstens 10 MB')) window.ABSAGE = Date.now(); }).observe(document.body, { childList: true, subtree: true, characterData: true }); });
       await senden(s, 'riesig.zip', 'application/zip', Buffer.alloc(10 * 1024 * 1024 + 5));
-      pruefe('Über 10 MB: Absage mit Grund, keine Nachricht', !!(await warteAuf(() => sichtbar(s.getByText('höchstens 10 MB', { exact: false }).last()), 8000))
+      pruefe('Über 10 MB: Absage mit Grund, keine Nachricht', !!(await warteAuf(() => s.evaluate(() => window.ABSAGE), 15000))
         && (await sql(`select count(*)::int n from community_channel_messages where channel_id='${o.KANAL}'`))[0].n === vorher);
       await sql(`insert into messages(chat_id,sender_id,text,media_type,file_name,file_size) values('${o.VIELE}','${ICH}','uralt.pdf','file','uralt.pdf',99) returning id`);
       await chatAuf(p, o.name); await karte('uralt.pdf').click();
