@@ -55,25 +55,31 @@ export const KontoFreigabe = ({ children }: { children: React.ReactNode }) => {
   const { neuLaden } = useDaten();
   const [stand, setStand] = useState<Kontostand | null>(null);
   const warFrei = useRef(true);
+  const laufNr = useRef(0);
 
   const pruefen = useCallback(async () => {
     if (!supabase || !user) return;
+    const lauf = ++laufNr.current;
     const neu = await kontostandLaden(supabase);
+    // Nur die jüngste Abfrage zählt, und nur wenn noch dieses Konto angemeldet ist (Codex 2.2).
+    // Ohne Antwort nicht nach der Sitzung fragen: Offline wartet das auf eine Erneuerung.
+    const sitzung = neu ? (await supabase.auth.getSession()).data.session : null;
+    if (lauf !== laufNr.current || (sitzung && sitzung.user.id !== user.id)) return;
     // Ein Netzfehler sperrt niemanden aus; die Datenbank tut es ohnehin.
     // Der letzte bekannte Stand bleibt stehen, sonst öffnete ein Funkloch die leere App.
     // Nach einem Kaltstart ohne Netz gilt der zuletzt gemerkte Sperrstand dieses Kontos.
     const merk = `all-media.kontostand.${user.id}`;
     if (neu) {
       setStand(neu);
-      // Nur was die Sperre zeigt; kein Geburtsdatum aufs Gerät.
-      const { geburtsdatum: _datum, ...rest } = neu;
+      // Nur der Sperrstand; kein Datum, keine Begründung, kein Elternname aufs Gerät.
+      const rest = { stand: neu.stand, land: neu.land, mindestalter: neu.mindestalter };
       const sperrt = neu.stand !== 'frei' && neu.stand !== 'abgemeldet';
       await (sperrt ? sitzungsspeicher.setItem(merk, JSON.stringify(rest)) : sitzungsspeicher.removeItem(merk)).catch(() => {});
       return;
     }
     let gemerkt: Kontostand | null = null;
     try { gemerkt = JSON.parse((await sitzungsspeicher.getItem(merk)) || 'null'); } catch { /* unlesbar: wie nicht gemerkt */ }
-    setStand((alt) => alt ?? gemerkt ?? { stand: 'frei' });
+    if (lauf === laufNr.current) setStand((alt) => alt ?? gemerkt ?? { stand: 'frei' });
   }, [supabase, user?.id]);
 
   useEffect(() => {

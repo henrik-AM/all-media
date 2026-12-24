@@ -554,10 +554,14 @@ begin
     select r.ziel_profil, g.land, g.mindestalter, 'frei'
       from public.altersgrenze_fuer((select phone from public.profiles where id = r.ziel_profil)) g
     on conflict (user_id) do nothing;
+    -- Erst die Zeile sperren; pausiert wird nur zusammen mit einem offenen Vorgang (Codex 2.1).
+    perform 1 from public.konto_alter where user_id = r.ziel_profil for update;
     insert into public.alter_pruefungen (user_id, meldung_id, vorher, begruendung, pausiert_von)
     select k.user_id, p_id, k.status, begr, ich from public.konto_alter k
-     where k.user_id = r.ziel_profil and k.status <> 'alter_pruefen' for update;
-    update public.konto_alter set status = 'alter_pruefen' where user_id = r.ziel_profil;
+     where k.user_id = r.ziel_profil and k.status <> 'alter_pruefen';
+    if found then
+      update public.konto_alter set status = 'alter_pruefen' where user_id = r.ziel_profil;
+    end if;
   end if;
 
   update public.reports
@@ -645,6 +649,29 @@ begin
   return jsonb_build_object('ok', true);
 end $function$;
 
+-- Kontostatus (aus Schema 102): Eine abgeschlossene Altersprüfung steht als erledigt da.
+create or replace function public.mich_betreffende_entscheidungen()
+returns table (id uuid, art text, kategorie text, massnahme text, begruendung text, grundlage text,
+               sperre_bis timestamptz, entschieden timestamptz, widerspruch_bis timestamptz,
+               beschwerde_status text)
+language sql stable security definer set search_path = public as $$
+  select r.id, r.target_type, r.kategorie, r.massnahme,
+         case when r.massnahme = 'alter_pruefen' and exists (
+                select 1 from public.alter_pruefungen a where a.meldung_id = r.id and a.ergebnis = 'bestaetigt')
+              then 'Erledigt, dein Alter ist bestätigt. Damals: ' else '' end || r.begruendung,
+         r.grundlage, r.sperre_bis, r.entschieden_am, r.entschieden_am + interval '6 months',
+         (select b.status from public.beschwerden b where b.meldung_id = r.id and b.von = auth.uid())
+    from public.reports r
+   where r.ziel_profil = auth.uid()
+     and r.status = 'entschieden'
+     and r.massnahme is not null and r.massnahme <> 'keine'
+     and r.mitteilung_zurueck is null
+   order by r.entschieden_am desc
+   limit 200;
+$$;
+revoke execute on function public.mich_betreffende_entscheidungen() from public, anon;
+grant execute on function public.mich_betreffende_entscheidungen() to authenticated;
+
 -- Ein jüngeres Datum darf man selbst angeben: Dann entscheidet ein Elternteil.
 -- Ein älteres oder ein Datum über der Grenze öffnet das Konto NIE von selbst.
 create or replace function public.alter_pruefung_datum(p_datum date, p_eltern text default null)
@@ -685,7 +712,8 @@ begin
 
   update public.konto_alter
      set geburtsdatum = p_datum, mindestalter = greatest(grenze.mindestalter, k.mindestalter),
-         land = case when grenze.mindestalter >= k.mindestalter then grenze.land else k.land end,
+         -- Das Land mit der Untergrenze bleibt stehen, sonst ginge sie beim nächsten Mal verloren.
+         land = coalesce(unten.land, case when grenze.mindestalter >= k.mindestalter then grenze.land else k.land end),
          status = 'wartet', eltern_id = eltern, entschieden_am = null,
          angefragt_am = case when eltern is not null then now() end
    where user_id = ich;
@@ -746,7 +774,7 @@ begin
     if a.antwort is null or a.geprueft_am is not null then
       return jsonb_build_object('ok', false, 'grund', 'ohne_stellungnahme');
     end if;
-    if a.pausiert_von = ich or exists (select 1 from public.reports where id = a.meldung_id and entschieden_von = ich) then
+    if coalesce(a.pausiert_von, (select entschieden_von from public.reports where id = a.meldung_id)) = ich then
       return jsonb_build_object('ok', false, 'grund', 'zweitpruefung');
     end if;
     update public.alter_pruefungen set geprueft_text = left(begr, 2000), geprueft_am = now() where id = a.id;
@@ -756,7 +784,9 @@ begin
      where id = a.id;
     update public.konto_alter set status = a.vorher where user_id = a.user_id and status = 'alter_pruefen';
     perform public.rechtsmitteilung(a.user_id,
-      'Dein Alter ist geklärt, dein Konto ist wieder offen. Mehr dazu unter Kontostatus. Begründung: ' || begr, a.meldung_id);
+      case when public.konto_stand(a.user_id) = 'frei' then 'Dein Alter ist geklärt, dein Konto ist wieder offen.'
+           else 'Dein Alter ist geklärt. Dein Konto braucht noch einen Schritt, die App zeigt ihn dir an.' end
+      || ' Mehr dazu unter Kontostatus. Begründung: ' || begr, a.meldung_id);
   end if;
   insert into public.moderation_protokoll (wer, was, meldung_id, daten)
   values (ich, 'alter_' || p_ergebnis, a.meldung_id, jsonb_build_object('pruefung', a.id, 'begruendung', left(begr, 2000)));

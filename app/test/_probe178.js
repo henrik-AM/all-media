@@ -94,11 +94,13 @@ function sql() {
   s += als(M, check('A12: Moderation sieht die Stellungnahme', `public.alter_pruefungen_liste()->0->>'antwort' like 'Ich bin 36%'`) + check('A12: Ablehnen braucht zweite Person', `${urteil('bleibt')}->>'grund'='zweitpruefung'`));
   // Codex 1.2: Ein Widerspruch leert reports.entschieden_von; die erste Person darf trotzdem nicht selbst prüfen.
   s += admin(`update public.reports set entschieden_von=null where id=(select meldung_id from public.alter_pruefungen where user_id='${K}' and ergebnis is null);`);
+  s += als(M2, check('A12: Zweite Person ist nicht als erste vermerkt', `not (public.alter_pruefungen_liste()->0->>'entschieden_von_mir')::boolean`));
   s += als(M, check('A12: Auch nach Widerspruch zweite Person nötig', `${urteil('bleibt')}->>'grund'='zweitpruefung'`) + check('A12: Liste kennt die erste Person noch', `(public.alter_pruefungen_liste()->0->>'entschieden_von_mir')::boolean`));
   s += als(M2, check('A12: Zweite Person lässt es ruhen', `(${urteil('bleibt')}->>'ok')::boolean`));
   s += als(K, check('A12: Ergebnis sichtbar', `public.mein_kontostand()#>>'{pruefung,geprueft}' is not null`) + check('A12: Danach neue Stellungnahme möglich', `(public.alter_pruefung_aeussern('Hier noch ein Hinweis dazu.')->>'ok')::boolean`));
   s += als(M2, check('A12: Alter bestätigt', `(${urteil('bestaetigt')}->>'ok')::boolean`));
   s += admin(check('A12: Mitteilung führt zum Kontostatus', `(select text like '%Kontostatus%' from public.notifications where user_id='${K}' and art='system' and text like 'Dein Alter ist geklärt%' limit 1)`));
+  s += admin(`update public.reports set entschieden_von='${M}' where id in (select meldung_id from public.alter_pruefungen where user_id='${K}');`) + als(K, check('A12: Kontostatus zeigt die Prüfung als erledigt', `exists(select 1 from public.mich_betreffende_entscheidungen() where massnahme='alter_pruefen' and begruendung like 'Erledigt%')`));
   s += admin(check('A12: Konto wieder frei', stand(K, 'frei')) + check('A12: Ergebnis protokolliert', `(select count(*)=2 from public.moderation_protokoll where was in ('alter_bleibt','alter_bestaetigt') and wer='${M2}')`));
   // zweiter Durchgang: jüngeres Datum → Elternteil entscheidet
   s += als(X, check('A12: Erneut meldbar', `(${melden('zu_jung', 'user', K)}->>'ok')::boolean`)) + merke + als(M, check('A12: Erneut pausiert', `(${entscheiden()}->>'ok')::boolean`));
