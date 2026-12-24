@@ -18,9 +18,9 @@ import { passwortBestaetigen } from '../lib/sicherheit';
 import { Druck } from './Druck';
 import { GeheimFeld, HauptKnopf, LeiserKnopf, Meldung, SchrittKopf } from './GeheimnisFelder';
 
-interface Props { titel: string; text: string; grund: string; onOffen: () => void }
+interface Props { titel: string; text: string; grund: string; knopf?: string; onOffen: () => void }
 
-export const ChatEntsperren = ({ titel, text, grund, onOffen }: Props) => {
+export const ChatEntsperren = ({ titel, text, grund, knopf = 'Entsperren', onOffen }: Props) => {
   const { supabase } = useSupabase();
   const { user } = useContext(AuthContext);
   const [weg, setWeg] = useState<'laedt' | 'geraet' | 'code' | 'passwort'>('laedt');
@@ -89,7 +89,7 @@ export const ChatEntsperren = ({ titel, text, grund, onOffen }: Props) => {
       {weg === 'geraet' && (
         <>
           <Meldung fehler={fehler} />
-          <HauptKnopf text="Entsperren" onPress={() => void fragen()} kennung="chat-entsperren-geraet" />
+          <HauptKnopf text={knopf} onPress={() => void fragen()} kennung="chat-entsperren-geraet" />
           <LeiserKnopf text="Entsperrcode eingeben" onPress={() => { setFehler(''); void codeWeg(); }} kennung="chat-entsperren-codeweg" />
         </>
       )}
@@ -105,7 +105,7 @@ export const ChatEntsperren = ({ titel, text, grund, onOffen }: Props) => {
       {(weg === 'code' || weg === 'passwort') && (
         <>
           <Meldung fehler={fehler} />
-          <HauptKnopf text="Entsperren" onPress={() => void pruefen()} arbeitet={arbeitet} aus={weg === 'code' ? !code.trim() : !passwort} kennung="chat-entsperren-pruefen" />
+          <HauptKnopf text={knopf} onPress={() => void pruefen()} arbeitet={arbeitet} aus={weg === 'code' ? !code.trim() : !passwort} kennung="chat-entsperren-pruefen" />
         </>
       )}
     </View>

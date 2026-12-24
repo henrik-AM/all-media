@@ -145,6 +145,7 @@ export function useChatEinstellungen(anfang: Chat | undefined, onNotice: (text: 
         titel={gesperrt ? 'Chatsperre aufheben' : 'Chat sperren'}
         text={gesperrt ? 'Bestätige, dass du es bist. Danach ist der Chat wieder ohne Entsperren lesbar.' : 'Bestätige, dass du es bist. Danach öffnet sich der Chat nur noch mit Face ID, Gerätecode oder im Browser mit deinem Entsperrcode.'}
         grund={gesperrt ? 'Chatsperre aufheben' : 'Chat sperren'}
+        knopf={gesperrt ? 'Sperre aufheben' : 'Chat sperren'}
         onOffen={() => void tun(async () => {
           if (!daten.ichId) throw new Error('Dafür musst du angemeldet sein');
           // Wer gerade bestätigt hat, soll nicht sofort vor der eigenen Tür stehen.
