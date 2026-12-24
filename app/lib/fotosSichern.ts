@@ -124,7 +124,7 @@ export function useFotosSichern(client: SupabaseClient | null, ichId: string | n
             if (konto !== ichId || !staende[chat.id]) return;
             if ((fehlschlaege.current.get(m.id) ?? 0) >= 3) continue;
             try {
-              if (!(await sichern(client, m, () => darfNoch(chat.id)))) return;
+              if (!(await sichern(client, m, () => darfNoch(chat.id)))) { gesehen.current.delete(chat.id); return; }
             } catch (e: any) {
               fehlschlaege.current.set(m.id, (fehlschlaege.current.get(m.id) ?? 0) + 1);
               gesehen.current.delete(chat.id);

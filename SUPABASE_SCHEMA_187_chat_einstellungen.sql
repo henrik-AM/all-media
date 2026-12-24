@@ -434,6 +434,18 @@ create trigger neuer_code_bei_chatsperre before insert on public.spendencodes
 update public.chat_members m set is_locked = false
  where m.is_locked and not intern.hat_chat_code(m.user_id);
 
+-- ------------------------------------------------- 7a: Stummliste
+-- Gruppen aus der Stummliste der Einstellungen („ms:<bereich>:g:<chat>“) stehen
+-- ab jetzt nur noch in chat_members. Einmaliger Umzug; der alte Eintrag geht
+-- dabei weg, auch bei inzwischen verlassenen Gruppen.
+with alt as (
+  delete from public.user_settings s
+   where s.schluessel ~ '^ms:(messenger|communities):g:'
+  returning s.user_id, s.wert, split_part(s.schluessel, ':', 4) as chat
+)
+update public.chat_members cm set is_muted = true, stumm_bis = null
+  from alt where alt.wert = 'an' and cm.user_id = alt.user_id and cm.chat_id::text = alt.chat;
+
 -- ------------------------------------------------------ 7: Favoriten
 -- Umzug, kein Abgleich: Der alte Wert geht dabei weg, sonst setzte ein zweites
 -- Einspielen einen inzwischen entfernten Favoriten wieder.

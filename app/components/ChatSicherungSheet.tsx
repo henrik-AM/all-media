@@ -89,6 +89,9 @@ export function ChatSicherungSheet({ chats, onClose }: { chats: Chat[]; onClose:
   });
 
   const dateiTeilen = () => lade(async () => {
+    // Lag die App länger im Hintergrund, ist der gesperrte Chat wieder zu — seine Sicherung auch.
+    const quelle = chats.find((c) => c.id === paketChat.current);
+    if (paket && quelle?.gesperrt && !istOffen(quelle.id)) { setPaket(null); setTor(quelle); return; }
     if (paket && paketChat.current) await exportErlaubt(paketChat.current);
     // Browser: kein Dateisystem, kein Datei-Teilen über expo-sharing (Paket B Teil 2).
     if (Platform.OS === 'web') {
