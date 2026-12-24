@@ -2,12 +2,11 @@
  * G15-6 „Eigenes Gesicht in fremden Inhalten melden“ — Verhaltensprüfung,
  * LOKALE Supabase, drei Konten aus dem Kontenpool.
  *
- *   A  Prüfkonto Platz 1 (zeigt das Gesicht: Beitrag mit Bild + Story)
- *   B  Partnerkonto Platz 1 (meldet über die App-Webfassung)
- *   M  Prüfkonto Platz 2 (lokal Moderator, Website-Moderation)
+ *   A  Prüfkonto des Prüfplatzes (zeigt das Gesicht: Beitrag mit Bild + Story)
+ *   B  Partnerkonto des Prüfplatzes (meldet über die App-Webfassung)
+ *   M  Wegwerfkonto (lokal Moderator, Website-Moderation)
  *
- *   (cd app && npx expo start --web --port 8098)
- *   scripts/lokale-supabase/pruefen-lokal.sh -- node test/g15-6-gesicht-melden.js
+ *   ALL_MEDIA_EXPO_WEB=1 APP_WEB=http://localhost:3200 scripts/lokale-supabase/pruefen-lokal.sh -- node test/g15-6-gesicht-melden.js
  *
  * Prüft:
  *   6.1  Melden-Blatt bei Beitrag und Story bietet „Mein Gesicht ohne
@@ -25,17 +24,12 @@ const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { chromium } = require('playwright-core');
 const { createClient } = require('@supabase/supabase-js');
-const { konten, PLAETZE } = require('./_kontenpool');
+const { konten } = require('./_kontenpool');
 const { TESTKONTO_PASS, PRUEFKONTO_PASS } = require('./_testpasswoerter');
 
 const k = konten();
-// Moderator: Prüfkonto eines anderen Platzes (Passwort der Plätze 2–4: AM_POOL_PASS).
-const k2 = PLAETZE[k.platz === 3 ? 4 : 3];
-const MOD_PASS = (require('node:fs').readFileSync(path.join(__dirname, '..', '.env.local'), 'utf8').match(/^AM_POOL_PASS=(.*)$/m) || [])[1] || process.env.AM_POOL_PASS;
-const { nurTestkonto } = require('./_nur_testkonten');
-process.env.AM_TEST_MAIL = nurTestkonto(k2.pruef);
-process.env.AM_TEST_PASS = MOD_PASS;
-const { anmelden: webAnmelden } = require('./_konto');
+const W = require('./_wegwerfkonto');
+const { frage } = require('./_aufraeumen');
 
 const APP = process.env.APP_WEB || 'http://localhost:8098';
 const WEB = process.env.BASE || 'http://localhost:3200';
@@ -161,13 +155,13 @@ async function main() {
   const B = await db(k.partner, TESTKONTO_PASS);
   const a = k.pruefId;
   const b = k.partnerId;
-  const m = k2.pruefId;
+  // Moderator: eigenes Wegwerfkonto, nie das Konto eines fremden Prüfplatzes.
+  const mod = await W.anlegen(frage, 'g156');
+  const m = mod.id;
   const browser = await chromium.launch({ args: ['--disable-background-networking', '--disable-features=LocalNetworkAccessChecks'] }); // sonst sperrt Chromium die lokale Supabase
   const fehler = [];
   // Ausgangszustand merken und am Ende wiederherstellen.
   const folgteVorher = sqlWert(`select count(*) from public.follows where follower_id='${b}' and followee_id='${a}'`) !== '0';
-  const warMod = sqlWert(`select exists(select 1 from public.moderatoren where user_id='${m}')`) === 't';
-  const gebVorher = sqlWert(`select coalesce((select geburtsdatum::text from public.konto_alter where user_id='${m}'),'')`);
   try {
     // ---------- Ausgang: A veröffentlicht einen Beitrag mit Bild, dazu eine Story ----------
     const pa = await appSeite(browser, k.pruef, PRUEFKONTO_PASS, fehler);
@@ -184,13 +178,10 @@ async function main() {
 
     // ---------- 6.1 B meldet den Beitrag über die Oberfläche ----------
     const pb = await appSeite(browser, k.partner, TESTKONTO_PASS, fehler);
-    await fremdesProfil(pb);
-    await pb.getByText(T_POST, { exact: false }).first().waitFor({ timeout: 10000 }).catch(() => {});
-    // Kachel öffnen → Vollansicht mit „Mehr“.
-    const kachel = pb.locator(`img[src*="${post.media_url.split('/').pop().split('?')[0]}"]`).first();
-    if (await kachel.count()) await kachel.click();
-    else await pb.getByTestId('ki-label-kachel').first().click().catch(() => {});
-    await pb.waitForTimeout(2000);
+    // Über den Teilen-Link: Die Kachel im fremden Profil hat keine Beschriftung und lokal kein Bild.
+    await pb.goto(APP + '/?beitrag=' + post.id, { waitUntil: 'load' });
+    await pb.getByText(T_POST, { exact: false }).first().waitFor({ timeout: 40000 });
+    await pb.waitForTimeout(1500);
     await (await knopfAn(pb, T_POST, 'Mehr')).click();
     await pb.getByText('Melden', { exact: true }).last().click();
     await pb.getByText('Beitrag melden', { exact: true }).waitFor();
@@ -278,7 +269,7 @@ async function main() {
     await pruefe('R1/B4 Textnachricht melden: Gesicht-Grund fehlt, übrige da', async () =>
       assert.equal(await pb.getByTestId('melden-kategorie-eigenes_gesicht').count(), 0));
     const chatOeffnen = async () => {
-      await pb.reload({ waitUntil: 'load' });
+      await pb.goto(APP, { waitUntil: 'load' });
       await pb.getByText('Messenger', { exact: true }).last().waitFor({ timeout: 60000 });
       await pb.getByText('Messenger', { exact: true }).last().click();
       await pb.waitForTimeout(2000);
@@ -331,7 +322,7 @@ async function main() {
     // ---------- 6.2 Moderation (Website) ----------
     sql(`insert into public.moderatoren(user_id) values('${m}') on conflict do nothing;` +
       `insert into public.konto_alter(user_id,geburtsdatum,land,mindestalter,status) values('${m}','1990-01-01','DE',16,'frei') on conflict (user_id) do update set geburtsdatum=coalesce(public.konto_alter.geburtsdatum,excluded.geburtsdatum);`);
-    const M = await db(k2.pruef, MOD_PASS);
+    const M = await db(mod.email, mod.passwort);
     await pruefe('6.2 M ist (lokal) Moderator', async () => assert.equal((await M.rpc('ist_moderator')).data, true));
     const liste = (await M.rpc('meldungen_liste', { p_status: 'eingegangen' })).data || [];
     const eintrag = liste.find((x) => x.ziel === post.id && x.kategorie === 'eigenes_gesicht');
@@ -342,47 +333,43 @@ async function main() {
     const pw = await ctx.newPage();
     pw.setDefaultTimeout(20000);
     pw.on('pageerror', (e) => fehler.push('web: ' + e.message));
-    await pw.goto(WEB, { waitUntil: 'load' });
-    const an = await webAnmelden(pw, { reset: false });
-    assert.ok(an.ok, 'Website-Anmeldung M: ' + an.fehler);
-    await pw.reload({ waitUntil: 'load' });
-    await pw.waitForTimeout(1500);
-    await pw.evaluate(() => zuDenEinstellungen('hilfe')); // eslint-disable-line no-undef
-    await pw.click('[data-setting="Moderation"]');
-    await pw.waitForSelector(`[data-modmeldung="${eintrag.id}"]`, { timeout: 20000 });
-    await pw.waitForTimeout(1500);
+    await pw.goto(APP, { waitUntil: 'load' });
+    await pw.getByText('E-Mail', { exact: true }).click();
+    await pw.locator('input[type=email]').fill(mod.email);
+    await pw.locator('input[type=password]').fill(mod.passwort);
+    await pw.getByText('Anmelden', { exact: true }).click();
+    await pw.getByTestId('bereich-settings').click({ timeout: 60000 });
+    await pw.getByTestId('moderation-oeffnen').click();
+    const reihe = pw.locator('section button').filter({ has: pw.locator('strong') }).filter({ hasText: GRUND }).filter({ hasText: 'Beitrag' }).filter({ hasText: name }).first();
+    await reihe.waitFor({ timeout: 20000 });
     await bild(pw, '07-m-moderation-liste');
-    const zeileText = await pw.textContent(`[data-modmeldung="${eintrag.id}"]`);
+    const zeileText = await reihe.innerText();
     await pruefe('6.2 Website-Moderation: Zeile „Mein Gesicht ohne Erlaubnis · Beitrag · <Name>“', async () =>
       assert.ok(zeileText.includes(GRUND) && zeileText.includes('Beitrag') && zeileText.includes(name), zeileText));
-    await pw.click(`[data-modmeldung="${eintrag.id}"]`);
-    await pw.waitForSelector('[data-modmedium]');
-    await pw.click('[data-modmedium]');
-    await pw.waitForSelector('[data-modmedium-ziel] img, [data-modmedium-ziel] video', { timeout: 20000 });
+    await reihe.click();
+    const detail = await pw.locator('article').innerText();
+    const [medienAntwort] = await Promise.all([
+      pw.waitForResponse((r) => r.url().includes('/api/moderation/') && /medium/.test(r.url()), { timeout: 20000 }),
+      pw.locator('article button').filter({ hasText: /anzeigen|öffnen/ }).first().click(),
+    ]);
+    const inhalt = await medienAntwort.text();
     await pw.waitForTimeout(1500);
-    await pw.$eval('[data-modmedium-ziel]', (e) => e.scrollIntoView({ block: 'center' }));
-    await pw.waitForTimeout(500);
     await bild(pw, '08-m-moderation-detail-bild');
-    const masse = await pw.$eval('[data-modmedium-ziel] img, [data-modmedium-ziel] video', (e) => ({ tag: e.tagName, w: e.naturalWidth || e.videoWidth || 0, h: e.naturalHeight || e.videoHeight || 0, src: (e.currentSrc || e.src || '').slice(0, 80), bw: e.getBoundingClientRect().width }));
-    console.log('  Medium in der Moderation:', JSON.stringify(masse));
-    // Lokal liefert der Prüfbrowser für Bunny-Adressen einen 1×1-Platzhalter;
-    // geprüft wird, dass GENAU die gemeldete Datei geöffnet wird.
     const datei = post.media_url.split('/').pop().split('?')[0].replace(/\.[a-z0-9]+$/i, '');
-    const geladen = masse.w > 0 && masse.src.includes(datei.slice(0, 40));
-    const detail = await pw.textContent('.sheet:last-of-type, [data-moderation]');
     await pruefe('6.2 Website-Moderation: Detail nennt Grund und Begründung, „Inhalt anzeigen“ öffnet genau die gemeldete Datei', async () =>
-      assert.ok(geladen && detail.includes(GRUND) && detail.includes(BEGR.slice(0, 20)), `bild=${geladen}`));
+      assert.ok(medienAntwort.ok() && inhalt.includes(datei) && detail.includes(GRUND) && detail.includes(BEGR.slice(0, 20)), `${medienAntwort.status()} ${inhalt.slice(0, 200)}`));
     // R1/B3 + B6: Vorlage folgt der Maßnahme; Entscheidung „Nichts tun“ absenden.
-    await pw.check('[name="modMassnahme"][value="entfernen"]');
-    const vEnt = await pw.inputValue('#modBegruendung');
-    await pw.check('[name="modMassnahme"][value="keine"]');
-    const vKeine = await pw.inputValue('#modBegruendung');
-    await pw.$eval('#modBegruendung', (e) => e.scrollIntoView({ block: 'center' }));
+    const feld = pw.getByRole('textbox', { name: 'Begründung' });
+    await pw.getByLabel('Maßnahme').selectOption('entfernen');
+    const vEnt = await feld.inputValue();
+    await pw.getByLabel('Maßnahme').selectOption('keine');
+    const vKeine = await feld.inputValue();
+    await feld.scrollIntoViewIfNeeded();
     await bild(pw, '09-m-vorlage-keine');
     await pruefe('R1/B3 Website-Moderation: Vorlage bei „Nichts tun“ neutral, bei Entfernen mit Verstoß', async () =>
       assert.ok(vEnt.startsWith('Der Inhalt zeigt') && vKeine.includes('bleibt') && !vKeine.startsWith('Der Inhalt zeigt'), `${vEnt} || ${vKeine}`));
-    await pw.fill('#modBegruendung', vKeine + 'die Person ist laut Prüfung nicht erkennbar (Probe G15-6).');
-    await pw.click('#modEntscheiden');
+    await feld.fill(vKeine + 'die Person ist laut Prüfung nicht erkennbar (Probe G15-6).');
+    await pw.getByRole('button', { name: 'Entscheidung speichern' }).click();
     await pw.waitForTimeout(3000);
     const nachEnt = sqlWert(`select r.status||':'||coalesce(r.massnahme,'-')||'|'||(select count(*) from public.notifications n where n.user_id='${b}' and n.art='system' and n.target_id=r.id)||'|'||(select count(*) from public.notifications n where n.user_id='${a}' and n.art='system' and n.target_id=r.id) from public.reports r where r.id='${eintrag.id}'`);
     await bild(pw, '10-m-nach-entscheidung');
@@ -399,8 +386,7 @@ async function main() {
         console.error('Aufräumen:', s, e.message);
       }
     }
-    if (!warMod) sql(`delete from public.moderatoren where user_id='${m}'`);
-    if (!gebVorher) sql(`update public.konto_alter set geburtsdatum=null where user_id='${m}'`);
+    await W.weg(frage, m);
     await browser.close();
   }
   console.log(`\n${pruefungen}/${gesamt} Prüfungen bestanden`);
