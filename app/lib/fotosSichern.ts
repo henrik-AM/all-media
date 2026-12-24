@@ -43,7 +43,10 @@ export async function fotosSchalten(chatId: string, an: boolean): Promise<void> 
   if (an) {
     let erlaubt = false;
     try { erlaubt = (await bibliothek().requestPermissionsAsync(true)).granted; } catch (e: any) { console.warn('Fotos-Zugriff:', e?.message ?? e); }
-    if (!erlaubt) throw new Error('All Media darf nicht in deine Fotos schreiben. Erlaube es in den Einstellungen deines Geräts unter All Media → Fotos.');
+    if (!erlaubt) {
+      if (staende[chatId]) await speichern(k, LEER);
+      throw new Error('All Media darf nicht in deine Fotos schreiben. Erlaube es in den Einstellungen deines Geräts unter All Media → Fotos.');
+    }
   }
   const neu = { ...staende };
   if (an) neu[chatId] = neu[chatId] ?? { seit: new Date().toISOString(), fertig: [] };
@@ -81,7 +84,14 @@ export function useFotosSichern(client: SupabaseClient | null, ichId: string | n
     gesehen.current.clear();
     if (!ichId) return;
     AsyncStorage.getItem(ort(ichId))
-      .then((roh) => { if (konto === ichId && roh) setzen(JSON.parse(roh)); })
+      .then(async (roh) => {
+        const gelesen: Staende = roh ? JSON.parse(roh) : LEER;
+        if (!Object.keys(gelesen).length) return;
+        // In den Geräteeinstellungen entzogen: Dann steht der Schalter ehrlich auf „Aus“.
+        const darf = (await bibliothek().getPermissionsAsync(true)).granted;
+        if (konto !== ichId) return;
+        if (darf) setzen(gelesen); else await speichern(ichId, LEER);
+      })
       .catch((e) => console.warn('Fotos-Einstellung lesen:', e?.message ?? e));
   }, [ichId]);
 

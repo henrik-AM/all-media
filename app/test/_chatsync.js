@@ -107,6 +107,8 @@ function teilEins() {
   const jetzt = ChatAbgleich.chatlisteAbgleichen(vorher, frisch);
   pruefe('Neu: Vorschau „cxv", Uhrzeit und Ungelesen aus der Datenbank',
     jetzt[0].preview === 'cxv' && jetzt[0].time === '10:01' && jetzt[0].unreadCount === 1);
+  pruefe('Neu: letzteNachricht wandert mit (daran erkennt „In Fotos speichern“ neue Fotos)', ChatAbgleich.chatlisteAbgleichen(
+    [{ ...vorher[0], letzteNachricht: { id: 'n1' } }], [{ ...frisch[0], letzteNachricht: { id: 'n2' } }])[0].letzteNachricht.id === 'n2');
   const lokalUmgelegt = [{ ...vorher[0], archiviert: true }];
   pruefe('Eigener, eben umgelegter Schalter springt nicht zurück',
     ChatAbgleich.chatlisteAbgleichen(lokalUmgelegt, frisch)[0].archiviert === true);

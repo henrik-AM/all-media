@@ -362,6 +362,8 @@
     'preview',
     'previewMedia',
     'time',
+    // „In Fotos speichern“ erkennt daran neue Nachrichten.
+    'letzteNachricht',
     'unreadCount',
     'requestState',
     'messengerAnfrage',
