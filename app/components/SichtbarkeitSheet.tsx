@@ -87,7 +87,9 @@ export const SichtbarkeitSheet = ({
   status,
 }: Props) => {
   useFarbthema();
-  const { contacts, users, sichtbarkeit, sichtbarkeitAendern } = useDaten();
+  const { contacts, users, sichtbarkeit, sichtbarkeitFehlt, sichtbarkeitAendern, neuLaden } = useDaten();
+  /** Nicht geladen und nichts gewählt: dann keine Stufe behaupten, sondern noch einmal holen. */
+  const unbekannt = !!sichtbarkeitFehlt && !sichtbarkeit[bereich];
   const { stufe, erlaubt, gesperrt } = sichtVon(sichtbarkeit, bereich);
   const [suche, setSuche] = useState('');
   const [fehler, setFehler] = useState(false);
@@ -96,17 +98,15 @@ export const SichtbarkeitSheet = ({
   useEffect(() => {
     offen.current = visible;
     setFehler(false);
+    if (visible && unbekannt) void neuLaden();
     return () => { offen.current = false; };
+    // Nur beim Öffnen: scheitert es wieder, nicht endlos nachfassen.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible, bereich]);
 
-  /** Je Stufe bzw. Person der letzte Tipp: eine schon überholte Wahl meldet keinen Fehler. */
-  const letzter = useRef<Record<string, number>>({});
   const aendern = async (was: SichtAenderung) => {
     setFehler(false);
-    const ziel = `${bereich}:${'stufe' in was ? 'stufe' : `${was.liste}:${was.person}`}`;
-    const nr = (letzter.current[ziel] ?? 0) + 1;
-    letzter.current[ziel] = nr;
-    if ((await sichtbarkeitAendern(bereich, was)) || letzter.current[ziel] !== nr) return;
+    if (await sichtbarkeitAendern(bereich, was)) return;
     if (offen.current) {
       setFehler(true);
       // Die Meldung steht über den Stufen; aus der Personenliste sähe man sie nicht.
@@ -186,7 +186,7 @@ export const SichtbarkeitSheet = ({
         )}
         {/* E16-6 (6.10): klare Zusammenfassung der aktuellen Wahl. */}
         <Text style={styles.zusammenfassung} testID="sicht-zusammenfassung">
-          {Sichtbarkeit.zusammenfassung(stufe, ausnahmen.length, bereich)}
+          {unbekannt ? 'Deine gespeicherte Auswahl ließ sich nicht laden.' : Sichtbarkeit.zusammenfassung(stufe, ausnahmen.length, bereich)}
         </Text>
         {fehler && (
           <Text style={styles.fehler} testID="sicht-fehler" accessibilityRole="alert">{FEHLER}</Text>
@@ -199,7 +199,7 @@ export const SichtbarkeitSheet = ({
               key={st.key}
               label={st.label}
               hinweis={st.hinweis}
-              gewaehlt={st.key === stufe}
+              gewaehlt={!unbekannt && st.key === stufe}
               // Auch die schon markierte: vor dem ersten Laden ist das nur die Vorgabe.
               onPress={() => void aendern({ stufe: st.key })}
               letzte={nr === stufen.length - 1}

@@ -868,7 +868,7 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
    * angezeigt und geaendert. Ein zweiter Stand im Bildschirm waere genau der
    * Weg, auf dem Anzeige und Wirklichkeit auseinanderlaufen.
    */
-  const { sichtbarkeit, ichId, neuLaden } = useDaten();
+  const { sichtbarkeit, sichtbarkeitFehlt, ichId, neuLaden } = useDaten();
   const { supabase } = useSupabase();
   const [glockenAbruf, setGlockenAbruf] = useState(0);
   useEffect(() => {
@@ -1128,6 +1128,7 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
 
   /** Was rechts neben dem Punkt steht. */
   const sichtText = (bereich?: SichtbarkeitBereich) => {
+    if (sichtbarkeitFehlt && !sichtbarkeit[bereich ?? '']) return 'Nicht geladen';
     const s = sicht(bereich);
     // Name und Zahl aus gemeinsam/sichtbarkeit.js — dieselbe Rechnung wie auf
     // der Website (sichtText). Seit Kasten 19 kennt sie auch „Nur Follower“.

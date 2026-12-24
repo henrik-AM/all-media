@@ -232,7 +232,11 @@ interface Formular {
   vorbelegung?: Record<string, string>;
   absenden: (werte: Record<string, string>) => string | null | Promise<string | null>;
   /** Was über den Feldern steht (Profilbild in „Profil bearbeiten"). */
-  kopf?: React.ReactNode | ((werte: Record<string, string>) => React.ReactNode);
+  kopf?: React.ReactNode;
+  /** Meldet jeden Stand der Felder (siehe FormularSheet). */
+  onWerte?: (werte: Record<string, string>) => void;
+  /** Wenn das Blatt geschlossen wird, auch nach dem Speichern. */
+  onZu?: () => void;
   /** Tastatur erst beim Antippen (siehe FormularSheet). */
   ohneFokus?: boolean;
   /** Was unter den Feldern steht (Hinweis auf die Einstellungen, Kasten 1.3). */
@@ -1579,8 +1583,12 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
    * Einstellungen, derselbe Weg in die Datenbank (`profilSpeichernWarten`). Die
    * Website macht es seit laengerem so (`openProfilBearbeiten`).
    */
-  /** Getipptes aus dem Blatt, solange die Seite „Profilbild bearbeiten“ davor liegt. */
-  const profilEntwurf = useRef<Record<string, string> | null>(null);
+  /**
+   * Stand der Felder, solange das Blatt offen ist oder die Seite „Profilbild
+   * bearbeiten“ davor liegt. Auch das Vor des Browsers führt auf diese Seite.
+   */
+  const profilEntwurf = useRef<{ konto: string; werte: Record<string, string> } | null>(null);
+  const warProfilbild = useRef(false);
   const profilBearbeiten = (entwurf?: Record<string, string>) => {
     // Das Blatt übernimmt die Werte nur beim Öffnen: vor dem Laden bliebe es
     // leer, und Speichern würde Biografie und Link überschreiben (24.12.2026).
@@ -1605,23 +1613,25 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
     const zuDenEinstellungen = () => {
       // Sonst verschwände ein Fehler mit dem Blatt.
       if (speichert) return;
+      profilEntwurf.current = null;
       setFormular(null);
       setOverlay({ kind: 'profilBearbeiten' });
     };
     setFormular({
       title: 'Profil bearbeiten',
       // Kasten 12.5: das Profilbild gehört mit hierher.
-      kopf: (werte) => (
+      kopf: (
         <ProfilbildKopf
           name={profil.eigenesProfil.name}
           onBearbeiten={() => {
             if (speichert) return;
-            profilEntwurf.current = werte;
             setFormular(null);
             setOverlay({ kind: 'profilbild' });
           }}
         />
       ),
+      onWerte: (werte) => { profilEntwurf.current = { konto: daten.ichId, werte }; },
+      onZu: () => { profilEntwurf.current = null; },
       ohneFokus: true,
       unten: <WeitereEinstellungenHinweis onPress={zuDenEinstellungen} />,
       felder: [
@@ -1647,6 +1657,7 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
           speichert = false;
         });
         if (fehler) return fehler;
+        profilEntwurf.current = null;
         setFormular(null);
         setNotice('Profil gespeichert');
         return null;
@@ -1655,10 +1666,12 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
   };
   // Von der Bildseite zurück (Pfeil, Browser, Android): das Blatt mit dem Getippten wieder öffnen.
   useEffect(() => {
-    if (overlay?.kind === 'profilbild') return;
+    const davor = warProfilbild.current;
+    warProfilbild.current = overlay?.kind === 'profilbild';
+    if (!davor || warProfilbild.current) return;
     const entwurf = profilEntwurf.current;
-    profilEntwurf.current = null;
-    if (entwurf && !overlay) profilBearbeiten(entwurf);
+    if (entwurf && !overlay && entwurf.konto === daten.ichId) profilBearbeiten(entwurf.werte);
+    else profilEntwurf.current = null;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [overlay]);
 
@@ -3350,7 +3363,8 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
           felder={formular.felder}
           knopf={formular.knopf}
           vorbelegung={formular.vorbelegung}
-          onClose={() => setFormular(null)}
+          onClose={() => { formular.onZu?.(); setFormular(null); }}
+          onWerte={formular.onWerte}
           onSubmit={formular.absenden}
           onNotice={setNotice}
           kopf={formular.kopf}

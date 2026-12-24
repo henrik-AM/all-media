@@ -56,7 +56,9 @@ interface Props {
    * Im Blatt selbst statt als zweites Blatt: zwei Modals uebereinander
    * zeigt iOS nicht zuverlaessig an.
    */
-  kopf?: React.ReactNode | ((werte: Record<string, string>) => React.ReactNode);
+  kopf?: React.ReactNode;
+  /** Meldet jeden Stand der Felder, damit ein Entwurf das Blatt überlebt. */
+  onWerte?: (werte: Record<string, string>) => void;
   /** Tastatur erst beim Antippen: das Blatt soll zuerst ganz zu sehen sein. */
   ohneFokus?: boolean;
   /** Was unter den Feldern steht — beim Profil der Hinweis auf die Einstellungen (Kasten 1.3). */
@@ -67,7 +69,7 @@ interface Props {
  * Ein Blatt mit Eingabefeldern - fuer Highlight, Playlist, Spendenaktion,
  * neuen Kanal und die Beschreibung zu einer Aufnahme.
  */
-export const FormularSheet = ({ visible, title, felder, knopf = 'Fertig', vorbelegung, onClose, onSubmit, kopf, ohneFokus, unten }: Props) => {
+export const FormularSheet = ({ visible, title, felder, knopf = 'Fertig', vorbelegung, onClose, onSubmit, onWerte, kopf, ohneFokus, unten }: Props) => {
   useFarbthema();
   const [werte, setWerte] = useState<Record<string, string>>({});
   /*
@@ -88,6 +90,11 @@ export const FormularSheet = ({ visible, title, felder, knopf = 'Fertig', vorbel
     // ein neues Objekt und wuerde das Feld beim Tippen staendig zuruecksetzen.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible, title]);
+
+  useEffect(() => {
+    if (Object.keys(werte).length) onWerte?.(werte);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [werte]);
 
   const { rolle, feld, fokus } = useZumFeld(visible);
 
@@ -140,7 +147,7 @@ export const FormularSheet = ({ visible, title, felder, knopf = 'Fertig', vorbel
         Ein zweites KeyboardAvoidingView hier innen hob doppelt.
       */}
       <ScrollView ref={rolle} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.inhalt}>
-        {typeof kopf === 'function' ? kopf(werte) : kopf}
+        {kopf}
         {felder.map((f, i) => (
           <View key={f.key} style={styles.feld} {...feld(f.key)}>
             <Text style={styles.label}>{f.label}</Text>

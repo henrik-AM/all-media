@@ -59,6 +59,13 @@ const GRUPPEN = {
     pruefe('10.1 Zurück: Blatt offen, Getipptes erhalten', (await id(s, 'formular-bio').inputValue()) === 'Getippt, nicht gespeichert');
     await id(s, 'profilbild-bearbeiten').click(); await id(s, 'profilbild-seite').waitFor(); await s.goBack();
     pruefe('10.1 Ebenso mit dem Zurück des Browsers', !!(await bis(async () => (await sichtbar(id(s, 'formular-bio'))) && (await id(s, 'formular-bio').inputValue()) === 'Getippt, nicht gespeichert')));
+    // Codex R2: Vor und wieder Zurück behält auch das zuletzt Getippte.
+    await id(s, 'formular-bio').fill('Zweiter Entwurf'); await s.waitForTimeout(600);
+    await s.goForward(); await id(s, 'profilbild-seite').waitFor(); await s.waitForTimeout(600); await s.goBack();
+    pruefe('10.1 Zurück, vor, zurück: Entwurf erhalten', !!(await bis(async () => (await sichtbar(id(s, 'formular-bio'))) && (await id(s, 'formular-bio').inputValue()) === 'Zweiter Entwurf')));
+    await id(s, 'blatt-zurueck').click(); await s.waitForTimeout(600); await s.goForward(); await id(s, 'profilbild-seite').waitFor(); await s.waitForTimeout(600); await s.goBack(); await s.waitForTimeout(800);
+    pruefe('10.1 Bewusst geschlossen: Blatt und Entwurf kommen nicht wieder', !(await sichtbar(id(s, 'formular-bio'))));
+    await text(s, 'Profil bearbeiten').click(); await id(s, 'formular-bio').waitFor(); pruefe('10.1 Neu geöffnet zeigt den gespeicherten Stand', (await id(s, 'formular-bio').inputValue()) !== 'Zweiter Entwurf');
     await id(s, 'profil-weitere-einstellungen').click(); await id(s, 'profilseite').waitFor();
     const mass = await id(s, 'profilseite-zurueck').boundingBox();
     pruefe('10.2 Zurück-Pfeil mindestens 44 × 44', mass.width >= 44 && mass.height >= 44, JSON.stringify(mass));
@@ -112,6 +119,11 @@ const GRUPPEN = {
       await bis(async () => (await stufeDb('standort')) === 'alle_bis_auf'); await s.waitForTimeout(400);
       pruefe('Überholte Wahl scheitert: keine Fehlermeldung, letzte gespeichert', !erster && (await stufeDb('standort')) === 'alle_bis_auf' && !(await sichtbar(id(s, 'sicht-fehler'))));
       await s.unroute(VS, einmal);
+      // Codex R2: dasselbe, wenn das Blatt dazwischen zu und wieder auf geht.
+      erster = true; await s.route(VS, einmal); await tippzeit(s, 'alle'); await id(s, 'blatt-zurueck').click(); await s.waitForTimeout(300);
+      await zeile(s, 'Standort-Sichtbarkeit').click(); await id(s, 'stufe-niemand').waitFor(); await tippzeit(s, 'niemand');
+      const gemeldet = await bis(() => sichtbar(text(s, 'Das ließ sich nicht speichern', false)), 2500);
+      pruefe('Überholte Wahl nach Schließen und Öffnen: keine Meldung', !erster && !gemeldet && (await stufeDb('standort')) === 'niemand'); await s.unroute(VS, einmal);
 
       // Codex R1: Stufen nicht lesbar → der bisherige Stand bleibt, statt still „Alle“ zu zeigen.
       let gescheitert = 0;
@@ -125,6 +137,13 @@ const GRUPPEN = {
       pruefe('Stufen nicht lesbar: Anzeige bleibt beim gespeicherten Stand', gescheitert >= 2 && /Niemand/.test(await zeile(s, 'Story-Sichtbarkeit').innerText()), `${gescheitert} gescheiterte Abrufe`);
       await s.unroute(VS, unlesbar); await sql(`update profiles set privat=${privat} where id='${ICH}' returning id`);
       await A.bereich(s, 'messenger', 'profile'); await zeile(s, 'Standort-Sichtbarkeit').click(); await id(s, 'stufe-alle').waitFor();
+
+      // Codex R2: beim Neustart nicht lesbar → nichts behaupten; das Öffnen des Blatts holt es nach.
+      const VE = /rest\/v1\/visibility_exceptions/; await id(s, 'blatt-zurueck').click(); await s.route(VE, unlesbar); await profil(s);
+      pruefe('Neustart, Stufen nicht lesbar: „Nicht geladen“ statt „Alle“', !!(await bis(async () => /Nicht geladen/.test(await zeile(s, 'Story-Sichtbarkeit').innerText()))));
+      await s.unroute(VE, unlesbar); await zeile(s, 'Story-Sichtbarkeit').click();
+      pruefe('Blatt öffnen lädt nach und zeigt die gespeicherte Stufe', !!(await bis(async () => (await id(s, 'stufe-niemand').getAttribute('aria-checked')) === 'true')));
+      await id(s, 'blatt-zurueck').click(); await zeile(s, 'Standort-Sichtbarkeit').click(); await id(s, 'stufe-alle').waitFor();
 
       // Schnell hintereinander: die letzte Wahl gilt, auch bei der Personenliste.
       await tippzeit(s, 'alle'); await tippzeit(s, 'niemand'); await tippzeit(s, 'alle_bis_auf'); await tippzeit(s, 'niemand_bis_auf');
@@ -232,6 +251,15 @@ const GRUPPEN = {
       pruefe('Neuladen bei hängendem Schreiben: Schalter bleibt „an“', neu && (await schalter()) === 'true', `geladen ${neu}`);
       los(); await bis(async () => (await wertDb('lesebestaetigung')) === 'an'); pruefe('… und gespeichert ist dasselbe', (await wertDb('lesebestaetigung')) === 'an' && (await schalter()) === 'true');
       await s.unroute(US, halt); await zeile(s, 'lesebestaetigung').click(); await bis(async () => (await wertDb('lesebestaetigung')) === 'aus');
+      // Codex R2: „an“ unterwegs, Chat geöffnet, dann „aus“; nur das erste Schreiben kommt an.
+      const [n3] = await sql(`insert into messages(chat_id,sender_id,text) values('${chat}','${DU}','M23 doppelt') returning id`); nachrichten.push(n3.id);
+      await profil(s); const tore = []; const einzeln = async (r) => { if (r.request().method() === 'GET') return r.fallback(); await new Promise((x) => tore.push(x)); return r.fallback(); };
+      await s.route(US, einzeln); await zeile(s, 'lesebestaetigung').click(); await A.bereich(s, 'messenger', 'chats'); await id(s, 'chat-' + chat).click(); await id(s, 'chat-eingabe').waitFor(); await s.waitForTimeout(800);
+      await s.goBack(); await id(s, 'ansicht-profile').click(); await zeile(s, 'lesebestaetigung').click(); await bis(async () => tore.length === 1); tore[0]();
+      await bis(async () => tore.length === 2); await s.waitForTimeout(1500); const mitte = await wertDb('lesebestaetigung');
+      const ungelesen = async () => (await sql(`select (read_at is not null)::int n from messages where id='${n3.id}'`))[0].n === 0;
+      const erst = await ungelesen(); tore[1](); await bis(async () => (await wertDb('lesebestaetigung')) === 'aus'); await s.waitForTimeout(1500);
+      pruefe('10.11 An, Chat geöffnet, wieder aus: kein „gelesen“', mitte === 'an' && erst && (await ungelesen()), `${mitte} ${erst}`); await s.unroute(US, einzeln);
       await profil(s); for (let i = 0; i < 4; i++) await zeile(s, 'lesebestaetigung').click();
       await s.waitForTimeout(3000); pruefe('Viermal schnell umgelegt: Anzeige und Datenbank gleich', (await wertDb('lesebestaetigung')) === ((await schalter()) === 'true' ? 'an' : 'aus') && (await schalter()) === 'false');
     } finally { if (nachrichten.length) await sql(`delete from messages where id in (${nachrichten.map((n) => `'${n}'`)}) returning id`); await sauberLesen(); }

@@ -109,7 +109,8 @@ interface DatenWert extends AlleDaten {
   /**
    * Sichtbarkeit ändern: sofort überall anzeigen, im Hintergrund speichern
    * (Messenger-Feedback Dezember 2026, Kasten 10). Gibt `false`, wenn es nicht
-   * gespeichert wurde — dann steht wieder der bestätigte Stand da.
+   * gespeichert wurde — dann steht wieder der bestätigte Stand da. Eine schon
+   * überholte Wahl meldet nichts.
    */
   sichtbarkeitAendern: (bereich: Aktion.SichtbarkeitBereich, was: SichtAenderung) => Promise<boolean>;
   insightGesehenMerken: (id: string) => void;
@@ -195,11 +196,15 @@ export const DatenProvider = ({ children }: { children: React.ReactNode }) => {
    */
   const sichtBestaetigt = useRef(new Set<number>());
   const sichtReihe = useRef<Record<string, Promise<unknown>>>({});
+  /** Je Stufe bzw. Person die jüngste Wahl: scheitert eine schon überholte, gibt es nichts zu melden. */
+  const sichtLetzte = useRef<Record<string, number>>({});
 
   const sichtbarkeitAendern = useCallback(
     (bereich: Aktion.SichtbarkeitBereich, was: SichtAenderung): Promise<boolean> => {
       if (!supabase || !ichId) return Promise.resolve(false);
       const nr = ++sichtNr.current;
+      const ziel = `${ichId}:${bereich}:${'stufe' in was ? 'stufe' : `${was.liste}:${was.person}`}`;
+      sichtLetzte.current[ziel] = nr;
       setOffeneSicht((o) => [...o, { nr, konto: ichId, bereich, was }]);
       // Je Bereich nacheinander: sonst kann die vorletzte Wahl zuletzt ankommen.
       const schluessel = `${ichId}:${bereich}`;
@@ -216,7 +221,7 @@ export const DatenProvider = ({ children }: { children: React.ReactNode }) => {
         } finally {
           if (!gespeichert) setOffeneSicht((o) => o.filter((x) => x.nr !== nr));
         }
-        return gespeichert;
+        return gespeichert || sichtLetzte.current[ziel] !== nr;
       });
       sichtReihe.current[schluessel] = lauf;
       return lauf;
@@ -244,7 +249,7 @@ export const DatenProvider = ({ children }: { children: React.ReactNode }) => {
       const inhalt = await vorgang.antwort;
       if (ladeVorgang.current === vorgang && kontoRef.current === ichId) {
         if (inhalt.sichtbarkeitFehlt) {
-          setDaten((d) => (d.ichId === ichId ? { ...inhalt, sichtbarkeit: d.sichtbarkeit } : inhalt));
+          setDaten((d) => (d.ichId === ichId ? { ...inhalt, sichtbarkeit: d.sichtbarkeit, sichtbarkeitFehlt: d.sichtbarkeitFehlt } : inhalt));
           return; // die bestätigten Änderungen bleiben in der Schicht
         }
         setDaten(inhalt);
