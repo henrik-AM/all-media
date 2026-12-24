@@ -65,8 +65,8 @@ pruefe('istMarkierungsHinweis erkennt nur story_markierung',
 
 console.log('\n16  Laden');
 pruefe('NACHRICHT_SPALTEN holt hinweis', /' hinweis,'/.test(SPALTEN));
-pruefe('App: ladeNachrichten setzt hinweis', /hinweis: StoryRegeln\.istMarkierungsHinweis\(n\)/.test(DATEN));
-pruefe('Website-Server: setzt hinweis', /hinweis: StoryRegeln\.istMarkierungsHinweis\(n\)/.test(API));
+pruefe('App: ladeNachrichten setzt hinweis', /hinweis: \(n\.hinweis \?\? undefined\)/.test(DATEN));
+pruefe('Website-Server: setzt hinweis', /hinweis: n\.hinweis \?\? undefined/.test(API));
 pruefe('App: Chatliste nennt die Markierung statt leerer Zeile',
   /StoryRegeln\.markierungVorschau\(vorschau\.sender_id === ichId\)/.test(DATEN));
 pruefe('Website-Server: Chatliste nennt die Markierung',
