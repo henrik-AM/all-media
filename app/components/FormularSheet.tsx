@@ -200,6 +200,7 @@ export const FormularSheet = ({ visible, title, felder, knopf = 'Fertig', vorbel
                 secureTextEntry={f.typ === 'geheim'}
                 autoCapitalize={f.typ === 'geheim' ? 'none' : undefined}
                 autoCorrect={f.typ === 'geheim' ? false : undefined}
+                editable={!speichert}
                 autoFocus={i === 0}
               />
               ) : (
@@ -219,6 +220,7 @@ export const FormularSheet = ({ visible, title, felder, knopf = 'Fertig', vorbel
                 secureTextEntry={f.typ === 'geheim'}
                 autoCapitalize={f.typ === 'geheim' ? 'none' : undefined}
                 autoCorrect={f.typ === 'geheim' ? false : undefined}
+                editable={!speichert}
                 autoFocus={i === 0}
                 returnKeyType={i === felder.length - 1 ? 'done' : 'next'}
                 onSubmitEditing={i === felder.length - 1 ? absenden : undefined}

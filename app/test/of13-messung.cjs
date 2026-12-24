@@ -77,8 +77,19 @@ const GRUPPEN = {
   async f02b(g) {
     const [ctx, s] = await start(g, 'messenger', 'profile'); await s.waitForTimeout(2000); await text(s, 'Profil bearbeiten').click(); await id(s, 'formular-bio').waitFor();
     await s.route(/rest\/v1\/profiles/, async (r) => { if (r.request().method() !== 'PATCH') return r.fallback(); await new Promise((w) => setTimeout(w, 1500)); return r.fulfill({ status: 403, contentType: 'application/json', body: '{"code":"42501","message":"OF13 abgelehnt"}' }); });
-    await id(s, 'formular-bio').fill('OF13 nein'); await id(s, 'formular-absenden').click(); await id(s, 'profil-weitere-einstellungen').click(); await s.waitForTimeout(2300); pruefe('F-02 Link während des Speicherns: Fehler bleibt im Blatt sichtbar', await sichtbar(s.getByText('OF13 abgelehnt')));
+    await id(s, 'formular-bio').fill('OF13 nein'); await id(s, 'formular-absenden').click(); await s.waitForTimeout(200); pruefe('F-02 Felder ruhen während des Speicherns', !(await id(s, 'formular-bio').isEditable())); await id(s, 'profil-weitere-einstellungen').click(); await s.waitForTimeout(2300); pruefe('F-02 Felder nach dem Fehler wieder bearbeitbar', await id(s, 'formular-bio').isEditable()); pruefe('F-02 Link während des Speicherns: Fehler bleibt im Blatt sichtbar', await sichtbar(s.getByText('OF13 abgelehnt')));
     await id(s, 'profil-weitere-einstellungen').click(); pruefe('F-02 danach führt der Link weiter', await warteAuf(() => sichtbar(id(s, 'profilseite')))); return ctx;
+  },
+  async f04c(g) {
+    await nichts(); const [{ phone }] = await sql(`select phone from profiles where id='${PARTNER}'`); const [ctx, s] = await start(g, 'messenger', 'chats'); const feld = id(s, 'chat-eingabe');
+    try {
+      await s.getByLabel(/^(Neuer Chat|Kontakt hinzufügen|Neu)/).filter({ visible: true }).first().click(); await s.waitForTimeout(500); if (!(await sichtbar(s.getByPlaceholder('Telefonnummer')))) await text(s, 'Kontakt hinzufügen').click();
+      await s.getByPlaceholder('Telefonnummer').fill(phone); await text(s, 'Anfrage senden').click(); await feld.waitFor(); await warteAuf(() => feld.isEditable()); const [c] = await chatZeile();
+      let gesendet = 0; await s.route(/rest\/v1\/(messages|rpc\/nachricht)/, async (r) => { if (r.request().method() === 'POST' && ++gesendet) await new Promise((w) => setTimeout(w, 7000)); return r.fallback(); });
+      await feld.fill('OF13 eins'); await id(s, 'chat-senden').click(); await s.waitForTimeout(300); await s.goBack(); await id(s, 'chat-' + c.id).click(); await feld.waitFor(); const offen = await warteAuf(() => feld.isEditable(), 3000); if (offen) { await feld.fill('OF13 zwei'); await id(s, 'chat-senden').click(); }
+      await s.waitForTimeout(8000); const n = (await chatZeile())[0].n; console.log('  offen', !!offen, 'POST', gesendet, 'gespeichert', n); pruefe('F-04 Verlassen und zurück: nur eine Nachricht', !!offen && gesendet === 1 && n === 1);
+    } finally { await nichts(); }
+    return ctx;
   },
   async f05(g) {
     const [ctx, s] = await start(g); 

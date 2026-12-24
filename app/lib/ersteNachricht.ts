@@ -4,6 +4,13 @@ import { useSupabase } from '../contexts/SupabaseContext';
 const NOCHMAL_MS = 5000;
 
 /**
+ * Chats, deren erste Nachricht gerade gesendet wird. Außerhalb des Bildschirms:
+ * Wer den Chat verlässt und zurückkommt, könnte sonst eine zweite losschicken,
+ * bevor die erste gespeichert ist.
+ */
+export const ersteUnterwegs = new Set<string>();
+
+/**
  * Darf in einem Chat mit laufender eigener Anfrage noch die erste Nachricht raus?
  *
  * F-04 (24.12.2026): Nach „Kontakt hinzufügen“ öffnet sich der Chat, das Feld
