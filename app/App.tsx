@@ -1572,10 +1572,13 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
    * in einem fremden Bereich und musste sich zurueckarbeiten.
    *
    * Es ist trotzdem nur ein Formular: dieselben Felder wie in den
-   * Einstellungen, derselbe Weg in die Datenbank (`profilSpeichern`). Die
+   * Einstellungen, derselbe Weg in die Datenbank (`profilSpeichernWarten`). Die
    * Website macht es seit laengerem so (`openProfilBearbeiten`).
    */
   const profilBearbeiten = () => {
+    // Das Blatt übernimmt die Werte nur beim Öffnen: vor dem Laden bliebe es
+    // leer, und Speichern würde Biografie und Link überschreiben (24.12.2026).
+    if (!profil.eigenesProfil.name) return setNotice('Dein Profil lädt noch');
     /*
      * Kasten 1.3–1.5 (Feedback 28.09.2026): „Erstelle noch so ne kleine
      * Schrift wie ‚weitere Bearbeitungen unter Einstellungen'. Wenn man da

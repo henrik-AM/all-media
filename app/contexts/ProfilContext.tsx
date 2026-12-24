@@ -339,11 +339,9 @@ interface ProfilWert {
    * jetzt hier, damit ihn Profil, Einstellungen und Feed gleich sehen.
    */
   eigenesProfil: EigenesProfil;
-  profilSpeichern: (werte: Partial<EigenesProfil>) => void;
   /**
-   * Wie profilSpeichern, aber mit Ergebnis: null bei Erfolg, sonst der Grund.
-   * Für die Seite „Profil bearbeiten“ (Kasten 1.3) — dort steht ein Fehler
-   * auf der Seite, nicht in einer Meldung hinter ihr.
+   * Name, Bio, Links speichern. Ergebnis: null bei Erfolg, sonst der Grund —
+   * er steht auf der Seite bzw. im Blatt, nicht in einer Meldung dahinter.
    */
   profilSpeichernWarten: (werte: Partial<EigenesProfil>) => Promise<string | null>;
 }
@@ -536,32 +534,6 @@ export const ProfilProvider = ({ children }: { children: React.ReactNode }) => {
     setEigeneBeitraege([]);
     setEigeneVideos([]);
   }, [daten.geladen]);
-
-  const profilSpeichern = useCallback(
-    (werte: Partial<EigenesProfil>) => {
-      const vorherStand = eigenesProfil;
-      setEigenesProfil((vorher) => {
-        return profilZusammen(vorher, werte);
-      });
-
-      /*
-       * Und in die Datenbank. Henrik wollte ausdruecklich „Name, Info/Bio,
-       * Link ueber eine Bearbeitungseinstellung aendern koennen" — das
-       * Formular gab es, gespeichert wurde aber nichts. Nach dem naechsten
-       * Start stand wieder der alte Name da.
-       *
-       * `bildUri` bleibt draussen: das ist ein Pfad auf diesem Geraet und
-       * gehoert nicht in eine Spalte, die andere Geraete lesen.
-       */
-      const { bildUri, ...felder } = werte;
-      if (Object.keys(felder).length === 0) return;
-
-      schreiben('Das Profil', (c, ich) => Aktion.profilAendern(c, ich, felder), () =>
-        setEigenesProfil(vorherStand)
-      );
-    },
-    [eigenesProfil, schreiben]
-  );
 
   const profilSpeichernWarten = useCallback(
     async (werte: Partial<EigenesProfil>): Promise<string | null> => {
@@ -1381,7 +1353,6 @@ export const ProfilProvider = ({ children }: { children: React.ReactNode }) => {
       folgeanfrageEntscheiden,
       folgeanfragenAlleAngenommen,
       eigenesProfil,
-      profilSpeichern,
       profilSpeichernWarten,
     }),
     [
@@ -1392,7 +1363,7 @@ export const ProfilProvider = ({ children }: { children: React.ReactNode }) => {
       clipUmschalten, markierte, markieren, favoriten, favoritUmschalten,
       chatStumm, chatStummUmschalten, chatStummAnzeige, geleerteChats, chatLeeren, istStumm, istBlockiert, blockiertBereiche, blockiertIn, stummSchalten, blockierenSetzen, geteiltZaehler, geteilt, communities, communityErstellen, unterthemaErstellen, einladungAnnehmen, kanalBeitreten, kanalStummSetzen, kanalPttSetzen, kanalGelesen, communityMerken,
       gefolgt, folgtPerson, angefragt, folgeZustand, folgenUmschalten, folgeanfragen, folgeanfrageEntscheiden,
-      folgeanfragenAlleAngenommen, eigenesProfil, profilSpeichern, profilSpeichernWarten,
+      folgeanfragenAlleAngenommen, eigenesProfil, profilSpeichernWarten,
     ]
   );
 
