@@ -38,6 +38,13 @@ interface Props {
 export const SheetRahmen = ({ visible, title, onClose, hoch, begrenzt, children, fuss }: Props) => {
   useFarbthema();
   const insets = useSafeAreaInsets();
+  /*
+   * Android rechnet die offene Tastatur in den unteren Rand ein, obwohl das
+   * Fenster schon kleiner ist: zwischen „Speichern“ und Tastatur klaffte eine
+   * Lücke, und für die Felder blieb nichts übrig (24.12.2026). Eine
+   * Bedienleiste ist nie so hoch.
+   */
+  const unten = Platform.OS === 'android' && insets.bottom > 100 ? 0 : insets.bottom;
   const passtEin = !hoch && (begrenzt || !!fuss);
   // Kasten E16-1.4: Oberthema klein über dem Titel, wenn die Einstellungen es setzen.
   const thema = useOberthema();
@@ -59,8 +66,10 @@ export const SheetRahmen = ({ visible, title, onClose, hoch, begrenzt, children,
         suchte, sah den Senden-Knopf nicht mehr (26.09.2026). Wie beim
         Kontakt-Blatt muss das KeyboardAvoidingView den ganzen Bildschirm
         umfassen, sonst kann es das Blatt nicht anheben.
+        Nur iOS: Android verkleinert das Fenster selbst; beides zusammen lief um
+        die Wette, und „Speichern“ stand mal halb unter der Tastatur (24.12.2026).
       */}
-      <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+      <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <Druck style={[styles.backdrop, { minHeight: insets.top + spacing.sm }]} onPress={onClose} />
         <Animated.View
           style={[
@@ -68,7 +77,7 @@ export const SheetRahmen = ({ visible, title, onClose, hoch, begrenzt, children,
             Platform.OS === 'web' && { width: '100%', maxWidth: browserBreite(Infinity), alignSelf: 'center' },
             hoch && styles.sheetHoch,
             passtEin && styles.schrumpft,
-            { paddingBottom: fuss ? 0 : insets.bottom + spacing.md },
+            { paddingBottom: fuss ? 0 : unten + spacing.md },
             ziehStil,
           ]}
         >
@@ -90,7 +99,7 @@ export const SheetRahmen = ({ visible, title, onClose, hoch, begrenzt, children,
 
           <View style={hoch ? styles.inhaltHoch : passtEin ? styles.schrumpft : undefined}>{children}</View>
 
-          {fuss ? <View style={[styles.fuss, { paddingBottom: insets.bottom + spacing.md }]}>{fuss}</View> : null}
+          {fuss ? <View style={[styles.fuss, { paddingBottom: unten + spacing.md }]}>{fuss}</View> : null}
           {/*
             Das Blatt laeuft unter der Tastatur weiter. Deren Glas (iOS 26)
             ist durchsichtig, und darunter lag bis zum 28.09.2026 die Seite -

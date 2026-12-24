@@ -1,15 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Keyboard,
-  Platform,
   ScrollView,
   StyleSheet,
   View,
-  type ScrollViewInstance,
 } from 'react-native';
 import { Text, TextInput } from './AppText';
 import { Druck } from './Druck';
 import { SheetRahmen } from './SheetRahmen';
+import { useZumFeld } from '../lib/zumFeld';
 import { AuswahlZeile, Karte } from './EinstellungBausteine';
 import { MarkierungsEingabe } from './MarkierungsEingabe';
 import { useFarbthema, colors, radius, spacing, themenStyles, typography } from '../constants/design';
@@ -90,28 +89,7 @@ export const FormularSheet = ({ visible, title, felder, knopf = 'Fertig', vorbel
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible, title]);
 
-  /*
-   * Das angetippte Feld bleibt über „Speichern“ und der Tastatur sichtbar: geht
-   * sie auf, schrumpft die Rollfläche, und auf dem iPhone SE lag „Biografie“
-   * dann ganz unter dem Knopf (24.12.2026). Im Browser rollt der Browser selbst.
-   */
-  const rolle = useRef<ScrollViewInstance>(null);
-  const feldOben = useRef<Record<string, number>>({});
-  const imFokus = useRef<string | null>(null);
-  const zumFeld = () => {
-    const y = imFokus.current ? feldOben.current[imFokus.current] : undefined;
-    if (Platform.OS !== 'web' && y !== undefined) rolle.current?.scrollTo({ y, animated: true });
-  };
-  // Erst wenn sie ganz da ist: vorher begrenzt iOS das Rollen auf die alte Höhe.
-  useEffect(() => {
-    if (!visible) return;
-    const lauscher = Keyboard.addListener('keyboardDidShow', zumFeld);
-    return () => lauscher.remove();
-  }, [visible]);
-  const fokus = (key: string) => ({
-    onFocus: () => { imFokus.current = key; zumFeld(); },
-    onBlur: () => { if (imFokus.current === key) imFokus.current = null; },
-  });
+  const { rolle, feld, fokus } = useZumFeld(visible);
 
   const absenden = async () => {
     if (sperre.current) return;
@@ -164,7 +142,7 @@ export const FormularSheet = ({ visible, title, felder, knopf = 'Fertig', vorbel
       <ScrollView ref={rolle} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.inhalt}>
         {typeof kopf === 'function' ? kopf(werte) : kopf}
         {felder.map((f, i) => (
-          <View key={f.key} style={styles.feld} onLayout={(e) => { feldOben.current[f.key] = e.nativeEvent.layout.y; }}>
+          <View key={f.key} style={styles.feld} {...feld(f.key)}>
             <Text style={styles.label}>{f.label}</Text>
             {f.typ === 'auswahl' && (f.auswahl?.length ?? 0) <= 4 ? (
               /*

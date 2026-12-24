@@ -11,6 +11,8 @@ interface Props {
   onChangeText: (text: string) => void;
   placeholder?: string;
   onAdd?: () => void;
+  onFocus?: () => void;
+  onBlur?: () => void;
 }
 
 /**
@@ -21,7 +23,7 @@ interface Props {
  * Der Plus-Knopf trägt den Markenverlauf und einen farbigen Schatten. Er ist
  * damit die einzige echte Farbfläche auf dem Bildschirm und wird zum Blickziel.
  */
-export const SearchBar = ({ value, onChangeText, placeholder = 'Suchen', onAdd }: Props) => {
+export const SearchBar = ({ value, onChangeText, placeholder = 'Suchen', onAdd, onFocus, onBlur }: Props) => {
   useFarbthema();
   return (
     <View style={styles.row}>
@@ -32,6 +34,8 @@ export const SearchBar = ({ value, onChangeText, placeholder = 'Suchen', onAdd }
           style={styles.input}
           value={value}
           onChangeText={onChangeText}
+          onFocus={onFocus}
+          onBlur={onBlur}
           placeholder={placeholder}
           placeholderTextColor={colors.text3}
           autoCorrect={false}

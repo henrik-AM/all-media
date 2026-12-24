@@ -32,6 +32,7 @@ import { Avatar } from './Avatar';
 import { Druck } from './Druck';
 import { SearchBar } from './SearchBar';
 import { SheetRahmen } from './SheetRahmen';
+import { useZumFeld } from '../lib/zumFeld';
 import { AuswahlZeile, Gruppentitel, Karte } from './EinstellungBausteine';
 import { useFarbthema, colors, radius, spacing, themenStyles, typography } from '../constants/design';
 import { sichtVon, useDaten, type SichtAenderung } from '../contexts/DatenContext';
@@ -90,6 +91,7 @@ export const SichtbarkeitSheet = ({
   const { stufe, erlaubt, gesperrt } = sichtVon(sichtbarkeit, bereich);
   const [suche, setSuche] = useState('');
   const [fehler, setFehler] = useState(false);
+  const { rolle, feld, fokus } = useZumFeld(visible);
   const offen = useRef(false);
   useEffect(() => {
     offen.current = visible;
@@ -100,7 +102,11 @@ export const SichtbarkeitSheet = ({
   const aendern = async (was: SichtAenderung) => {
     setFehler(false);
     if (await sichtbarkeitAendern(bereich, was)) return;
-    if (offen.current) setFehler(true);
+    if (offen.current) {
+      setFehler(true);
+      // Die Meldung steht über den Stufen; aus der Personenliste sähe man sie nicht.
+      rolle.current?.scrollTo({ y: 0, animated: true });
+    }
     else onNotice?.(FEHLER);
   };
 
@@ -150,7 +156,7 @@ export const SichtbarkeitSheet = ({
 
   return (
     <SheetRahmen visible={visible} title={titel} onClose={onClose} hoch={brauchtListe || !!status} begrenzt>
-      <ScrollView contentContainerStyle={styles.inhalt} keyboardShouldPersistTaps="handled">
+      <ScrollView ref={rolle} contentContainerStyle={styles.inhalt} keyboardShouldPersistTaps="handled">
         {/*
           * Kasten 19.1 (Henrik, 01.10.2026): „Der Besitzer des Beitrages darf
           * immer sehen, wer seinen Beitrag geliked hat. Die Regelung zählt nur
@@ -212,10 +218,11 @@ export const SichtbarkeitSheet = ({
               * bekommen, in das er etwas haette tippen koennen. Der Zustand
               * stand seit jeher auf dem leeren Text.
               */}
-            <View style={styles.sucheFeld}>
+            <View style={styles.sucheFeld} {...feld('suche')}>
               <SearchBar
                 value={suche}
                 onChangeText={setSuche}
+                {...fokus('suche')}
                 placeholder={weitere ? 'Person suchen …' : 'Kontakt suchen …'}
               />
             </View>
