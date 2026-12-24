@@ -33,6 +33,8 @@ export interface TeilenErgebnis {
 
 interface Props {
   ziel: TeilenZiel | null;
+  /** Wer es bei einem früheren Versuch schon bekommen hat: steht gleich als erledigt da. */
+  schonGesendet?: string[];
   contacts: Contact[];
   /** Überschreibt die Zeile über dem Raster — etwa für eine Aufnahme. */
   titel?: string;
@@ -74,7 +76,7 @@ interface Person {
  * Namen man nie gesucht hat. Jetzt wählt ein Tipp nur aus; Fremde findet nur,
  * wer den genauen @nutzernamen eingibt.
  */
-export const TeilenSheet = ({ ziel, contacts, titel, bereichFuer, onClose, onSenden, onCommunitys }: Props) => {
+export const TeilenSheet = ({ ziel, schonGesendet, contacts, titel, bereichFuer, onClose, onSenden, onCommunitys }: Props) => {
   useFarbthema();
   const { users: alleNutzer, communityChats, chats, gefolgt, communities } = useDaten();
   const aktion = useAktionen();
@@ -147,6 +149,18 @@ export const TeilenSheet = ({ ziel, contacts, titel, bereichFuer, onClose, onSen
     const hinter = gruppen[0]?.art === 'kontakte' ? 1 : 0;
     return [...gruppen.slice(0, hinter), block, ...gruppen.slice(hinter)];
   }, [gruppen, ganze]);
+
+  // Jedes Öffnen beginnt frisch, auch wenn das Blatt von außen zuging (Browser-Zurück).
+  const offen = !!ziel;
+  useEffect(() => {
+    setGewaehlt([]);
+    setGesendet(offen ? schonGesendet ?? [] : []);
+    setGewaehltC([]);
+    setGesendetC([]);
+    setSuche('');
+    setMeldung([]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [offen]);
 
   if (!ziel) return null;
 

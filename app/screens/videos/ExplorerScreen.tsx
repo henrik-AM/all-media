@@ -509,8 +509,11 @@ const OrtFotos = ({
    * Wahl veröffentlicht nichts.
    */
   const [kiFrage, setKiFrage] = useState<string | null>(null);
+  /** Vom „Weiter“ bis zum Ergebnis: solange führt Zurück nicht aus dem Ort heraus, sonst wäre das Foto weg. */
+  const [vorgang, setVorgang] = useState(false);
   const uebernehmen = (uri: string) => {
     setKameraAuf(false);
+    setVorgang(true);
     // Erst nach dem Schließen der Kamera öffnen: zwei RN-Modals zugleich
     // zeigt iOS nicht übereinander.
     setTimeout(() => setKiFrage(uri), 450);
@@ -519,15 +522,19 @@ const OrtFotos = ({
   /** Frage geschlossen oder Hochladen gescheitert: zurück zur Aufnahme. */
   const zurAufnahme = () => {
     setKiFrage(null);
-    setTimeout(() => setKameraAuf(true), 450);
+    setTimeout(() => { setVorgang(false); setKameraAuf(true); }, 450);
   };
   // Browser-Zurück bei der Frage: zur Aufnahme, nicht aus dem Ort heraus.
   useEffect(() => {
-    if (!kiFrage) return;
-    const meins = () => { zurAufnahme(); return true; };
+    if (!vorgang) return;
+    const meins = () => {
+      if (kiFrage) zurAufnahme();
+      else onNotice('Einen Moment, dein Foto wird noch verarbeitet');
+      return true;
+    };
     kameraZurueck.current = meins;
     return () => { if (kameraZurueck.current === meins) kameraZurueck.current = null; };
-  }, [kiFrage]);
+  }, [kiFrage, vorgang]);
   const veroeffentlichen = (kiGeneriert: boolean) => {
     const uri = kiFrage;
     setKiFrage(null);
@@ -535,19 +542,19 @@ const OrtFotos = ({
     const gesendet = medium;
     // R3/5: erst nach dem Speichern melden; ein Fehler kommt als Fehler an.
     beitragAnlegen({ beschreibung: 'Aufnahme an diesem Ort', ort: platz.name, mediaUri: uri, kiGeneriert })
-      .then(() => { setMedium((m) => (m === gesendet ? null : m)); onNotice('Foto hinzugefügt'); })
+      .then(() => { setMedium((m) => (m === gesendet ? null : m)); setVorgang(false); onNotice('Foto hinzugefügt'); })
       .catch((e: any) => { onNotice(e?.message || 'Das Foto ließ sich nicht hinzufügen'); zurAufnahme(); });
   };
 
   return (
     <View style={[styles.screen, { paddingTop: insets.top }]}>
       <View style={styles.fotosBar}>
-        <Druck onPress={onBack} hitSlop={10} accessibilityLabel="Zurück">
+        <Druck onPress={() => { if (!vorgang || !kameraZurueck.current?.()) onBack(); }} hitSlop={10} accessibilityLabel="Zurück">
           <Ionicons name="arrow-back" size={24} color={colors.text} />
         </Druck>
         <Text style={styles.fotosTitel}>Alle Fotos</Text>
         {/* Punkt 10, zweiter Teil: "Möglichkeit für User, Fotos hochzuladen." */}
-        <Druck onPress={() => setKameraAuf(true)} hitSlop={10} accessibilityLabel="Foto hinzufügen">
+        <Druck onPress={() => setKameraAuf(true)} disabled={vorgang} hitSlop={10} accessibilityLabel="Foto hinzufügen">
           <Ionicons name="add" size={26} color={colors.text} />
         </Druck>
       </View>

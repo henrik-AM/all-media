@@ -41,6 +41,8 @@ type Stufe = ReturnType<typeof videoQualitaet>;
  * Ein Schritt zurück in der offenen Kamera: Blatt → Zielfrage → Aufnahme → Sucher.
  * Für Zurück-Taste, Escape, Browser-Zurück und `onRequestClose`; false = nichts mehr zu schließen.
  */
+/** Läuft gerade Timer, Foto oder Video? Dann darf sich nichts davorschieben. */
+export const kameraBelegt = { current: false };
 export const kameraZurueck: { current: (() => boolean) | null } = { current: null };
 
 interface Props {
@@ -194,6 +196,10 @@ export const CameraScreen = ({
   /** Die laufende Videoaufnahme: `stopp` gilt auch, bevor der Browser das Mikrofon freigibt. */
   const lauf = useRef({ stopp: false, los: () => {} });
   const gesperrt = busy || laeuft || startet || zaehler !== null;
+  useEffect(() => {
+    kameraBelegt.current = gesperrt;
+    return () => { kameraBelegt.current = false; };
+  }, [gesperrt]);
 
   /*
    * Kasten 11.7: beim Öffnen gleich fragen. Vorher kam die Frage erst mit dem

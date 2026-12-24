@@ -64,7 +64,7 @@ import { StoryViewerScreen } from './screens/messenger/StoryViewerScreen';
 import { StoryEditorScreen, StoryFertig } from './screens/messenger/StoryEditorScreen';
 import { StoryContext, StoryWert } from './contexts/StoryContext';
 import { InsightViewerScreen } from './screens/messenger/InsightViewerScreen';
-import { CameraScreen, kameraZurueck } from './screens/messenger/CameraScreen';
+import { CameraScreen, kameraBelegt, kameraZurueck } from './screens/messenger/CameraScreen';
 import { CallScreen } from './screens/messenger/CallScreen';
 import { CommunitiesScreen } from './screens/communities/CommunitiesScreen';
 import { CommunityChatsScreen } from './screens/communities/CommunityChatsScreen';
@@ -430,8 +430,10 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
   /** Die Kamera, aus der das offene Beitragsformular aufging; für den Browserverlauf ist es dieselbe Ansicht. */
   const [beitragKamera, setBeitragKamera] = useState<Overlay | null>(null);
   const formularSendet = useRef(false);
-  /** Gescheiterte Story: kommt wieder, sobald keine neuere Aufnahme mehr offen ist. */
-  const [offeneStory, setOffeneStory] = useState<(() => void) | null>(null);
+  /** Gescheiterte Storys: kommen einzeln wieder, sobald keine neuere Aufnahme offen ist und keine läuft. */
+  const [offeneStorys, setOffeneStorys] = useState<(() => void)[]>([]);
+  /** Wer eine Aufnahme schon hat: Nach einem Teilerfolg bekommt sie niemand doppelt. */
+  const zugestellt = useRef(new WeakMap<KameraMedium, string[]>());
   const setKameraMedium = (fuer: string, medium: KameraMedium | null) => {
     kameraMediumRef.current = medium ? { fuer, medium } : null;
     setKameraMediumStand(kameraMediumRef.current);
@@ -1498,12 +1500,12 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
       setStoriesVideosAlle(raus);
       // Kasten 9.10: Aufnahme und Bearbeitung kommen zurück.
       const editor = davor.overlay;
-      if (editor?.kind === 'storyEditor') setOffeneStory(() => () => {
+      if (editor?.kind === 'storyEditor') setOffeneStorys((prev) => [...prev, () => {
         if (davor.medium) setKameraMedium(davor.medium.fuer, davor.medium.medium);
         setArea(davor.area);
         setSubs((prev) => ({ ...prev, [davor.area]: davor.sub }));
         setOverlay({ ...editor, stand: fertig.overlays });
-      });
+      }]);
       return;
     }
     storysAendern((prev) => prev.map((s) => (s.id === vorlaeufig ? { ...s, id } : s)));
@@ -2202,10 +2204,16 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
   const kameraVerlassen = !!kameraMedium && !formular && !karussellStart
     && !(kameraMedium.fuer === 'messenger' ? area === 'messenger' && sub === 'camera' : kette(overlay).some((o) => ansichtSchluessel(o) === kameraMedium.fuer));
   useEffect(() => {
-    if (!offeneStory || kameraMedium || formular || overlay?.kind === 'storyEditor') return;
-    setOffeneStory(null);
-    offeneStory();
-  }, [offeneStory, kameraMedium, formular, overlay]);
+    const [erste] = offeneStorys;
+    if (!erste || kameraMedium || formular || overlay?.kind === 'storyEditor') return;
+    const uhr = setInterval(() => {
+      if (kameraBelegt.current) return;
+      clearInterval(uhr);
+      setOffeneStorys((prev) => prev.slice(1));
+      erste();
+    }, 300);
+    return () => clearInterval(uhr);
+  }, [offeneStorys, kameraMedium, formular, overlay]);
   useEffect(() => { if (kameraVerlassen) setKameraMedium('', null); }, [kameraVerlassen]);
 
   /**
@@ -3415,12 +3423,17 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
         contacts={contacts}
         bereichFuer={bereichFuer}
         titel="An welchen Chat?"
+        schonGesendet={kameraMedium ? zugestellt.current.get(kameraMedium.medium) : undefined}
         onClose={() => setAufnahmeFuerChat(null)}
         onSenden={async (userIds, _ziel, bereiche) => {
           const gesendet = kameraMediumRef.current?.medium;
-          const ergebnis = aufnahmeFuerChat
-            ? await aufnahmeAnPersonen(userIds, aufnahmeFuerChat, bereiche)
+          const schon = (gesendet && zugestellt.current.get(gesendet)) ?? [];
+          const neue = userIds.filter((u) => !schon.includes(u));
+          const ergebnis = aufnahmeFuerChat && neue.length
+            ? await aufnahmeAnPersonen(neue, aufnahmeFuerChat, bereiche)
             : { gesendet: [], fehlgeschlagen: [] };
+          ergebnis.gesendet = [...userIds.filter((u) => schon.includes(u)), ...ergebnis.gesendet];
+          if (gesendet) zugestellt.current.set(gesendet, [...new Set([...schon, ...ergebnis.gesendet])]);
           // Offen lassen, solange jemand es nicht bekommen hat: das Blatt zeigt den Grund.
           if (!ergebnis.fehlgeschlagen.length) {
             setAufnahmeFuerChat(null);

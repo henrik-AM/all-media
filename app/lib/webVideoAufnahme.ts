@@ -69,6 +69,12 @@ export async function webVideoStarten(maxSekunden: number, maxBytes: number, abg
     };
   });
   const uhr = setTimeout(() => aufnehmer.state === 'recording' && aufnehmer.stop(), maxSekunden * 1000);
-  aufnehmer.start(1000);
+  try {
+    aufnehmer.start(1000);
+  } catch (e) {
+    clearTimeout(uhr);
+    tonAus();
+    throw e;
+  }
   return { stop: () => aufnehmer.state === 'recording' && aufnehmer.stop(), ergebnis };
 }
