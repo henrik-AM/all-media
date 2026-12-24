@@ -29,6 +29,7 @@ const foto = async () => { await u.tipp('kamera-ausloeser'); return u.finde('med
   }
   await modus('photo'); await setze('stil', 'sepia'); await foto(); await u.tipp('medium-weiter'); await u.finde('ziel-ebene'); u.bild('ziel');
   taste(4); await u.warte(900); pruefe('Zurück-Taste: von der Frage zur Aufnahme', da('medium-ebene') && !da('ziel-ebene'));
+  await u.tipp('medium-weiter'); await u.tipp('ziel-chat'); const blatt = await u.finde((e) => /An welchen Chat/.test(e.text), 25).catch(() => null); u.bild('chatwahl'); pruefe('Filter ins Bild gerechnet, Chatauswahl offen', !!blatt); taste(4); await u.warte(1200); pruefe('Zurück-Taste: Auswahl zu, Aufnahme da', da('ziel-ebene') || da('medium-ebene')); if (da('ziel-ebene')) { taste(4); await u.warte(900); }
   await u.tipp('medium-weiter'); await u.tipp('ziel-story'); await u.finde('story-zurueck'); await u.warte(1500); u.bild('story');
   taste(4); await u.warte(1500); pruefe('Zurück-Taste: von der Story zur Aufnahme', da('medium-ebene') || da('ziel-ebene'), u.liste().slice(0, 300));
   if (da('ziel-ebene')) taste(4); await u.warte(900); taste(4); await u.warte(1500); pruefe('Zurück-Taste: zur Kamera', da('kamera-ausloeser') && !da('medium-ebene'));

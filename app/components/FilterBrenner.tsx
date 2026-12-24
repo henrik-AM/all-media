@@ -48,7 +48,7 @@ export const FilterBrenner = forwardRef<Brenner>(function FilterBrenner(_props, 
         });
       }).finally(() => setAuftrag(null));
       const datei = new File(Paths.cache, `filter-${Date.now()}.jpg`);
-      datei.write(daten.slice(daten.indexOf(',') + 1), { encoding: 'base64' });
+      await datei.write(daten.slice(daten.indexOf(',') + 1), { encoding: 'base64' });
       return datei.uri;
     },
   }), []);

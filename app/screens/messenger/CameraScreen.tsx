@@ -191,7 +191,8 @@ export const CameraScreen = ({
   /** Der laufende Auslöseversuch; 0 = keiner. Ein Ref, damit auch zwei schnelle Drücke nur einen starten. */
   const versuch = useRef(0);
   const [startet, setStartet] = useState(false);
-  const stoppWunsch = useRef(false);
+  /** Die laufende Videoaufnahme: `stopp` gilt auch, bevor der Browser das Mikrofon freigibt. */
+  const lauf = useRef({ stopp: false, los: () => {} });
   const gesperrt = busy || laeuft || startet || zaehler !== null;
 
   /*
@@ -380,7 +381,8 @@ export const CameraScreen = ({
         allowsEditing: kuerzen,
         ...(original ? { videoExportPreset: ImagePicker.VideoExportPreset.Passthrough } : {}),
         quality: 1,
-        ...(kuerzen ? { videoMaxDuration: StoryRegeln.VIDEO_SEKUNDEN_HOECHSTENS } : {}),
+        // Ohne eigene Vorgabe reicht iOS das ungekürzte Original weiter (MediaHandler, passthrough).
+        ...(kuerzen ? { videoExportPreset: ImagePicker.VideoExportPreset.H264_1920x1080, videoMaxDuration: StoryRegeln.VIDEO_SEKUNDEN_HOECHSTENS } : {}),
       });
       if (ergebnis.canceled || !ergebnis.assets.length) return;
       const wahl = ergebnis.assets[0];
@@ -390,8 +392,8 @@ export const CameraScreen = ({
         uebernehmen({ ...foto, typ: 'image' });
         return;
       }
-      // duration kommt in Millisekunden.
-      const dauer = wahl.duration ? wahl.duration / 1000 : null;
+      // duration kommt vom Gerät in Millisekunden, im Browser in Sekunden.
+      const dauer = wahl.duration ? wahl.duration / (Platform.OS === 'web' ? 1 : 1000) : null;
       const passt = uebernehmen({ uri: wahl.uri, typ: 'video', sekunden: dauer, bytes: wahl.fileSize ?? null, breite: wahl.width || undefined, hoehe: wahl.height || undefined });
       nochmal = !passt && Platform.OS === 'ios' && !kuerzen && zielStory;
     } catch {
@@ -410,7 +412,8 @@ export const CameraScreen = ({
    */
   const ausloesen = async () => {
     if (laeuft) {
-      stoppWunsch.current = true;
+      lauf.current.stopp = true;
+      lauf.current.los();
       if (Platform.OS === 'web') webAufnahme.current?.stop();
       else kamera.current?.stopRecording();
       return;
@@ -455,7 +458,9 @@ export const CameraScreen = ({
   const videoAufnehmen = async (sicht: CameraView) => {
     if (!videoGeht) return onNotice('Dieser Browser kann keine Videos aufnehmen. Wähle eins aus der Galerie.');
     const grenze = zielVideo ? Reel.MAX_SEKUNDEN : StoryRegeln.VIDEO_SEKUNDEN_HOECHSTENS;
-    stoppWunsch.current = false;
+    const meiner = { stopp: false, los: () => {} };
+    lauf.current = meiner;
+    const vorherStopp = new Promise<null>((los) => { meiner.los = () => los(null); });
     setLaeuft(true);
     setSekunden(0);
     const beginn = Date.now();
@@ -463,7 +468,10 @@ export const CameraScreen = ({
     try {
       if (Platform.OS === 'web') {
         if (webLicht) await webStellen(true);
-        webAufnahme.current = await webVideoStarten(grenze, StoryRegeln.VIDEO_BYTES_HOECHSTENS, () => stoppWunsch.current || weg.current);
+        // Stopp während der Mikrofonfrage gibt die Kamera sofort frei; die späte Antwort räumt sich selbst weg.
+        webAufnahme.current = await Promise.race([
+          webVideoStarten(grenze, StoryRegeln.VIDEO_BYTES_HOECHSTENS, () => meiner.stopp || weg.current), vorherStopp,
+        ]);
         if (!webAufnahme.current) return; // schon vor dem Start beendet
         const video = await webAufnahme.current.ergebnis;
         if (weg.current) return;

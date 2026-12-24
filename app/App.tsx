@@ -427,6 +427,11 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
    */
   const [kameraMedium, setKameraMediumStand] = useState<{ fuer: string; medium: KameraMedium } | null>(null);
   const kameraMediumRef = useRef(kameraMedium);
+  /** Die Kamera, aus der das offene Beitragsformular aufging; für den Browserverlauf ist es dieselbe Ansicht. */
+  const [beitragKamera, setBeitragKamera] = useState<Overlay | null>(null);
+  const formularSendet = useRef(false);
+  /** Gescheiterte Story: kommt wieder, sobald keine neuere Aufnahme mehr offen ist. */
+  const [offeneStory, setOffeneStory] = useState<(() => void) | null>(null);
   const setKameraMedium = (fuer: string, medium: KameraMedium | null) => {
     kameraMediumRef.current = medium ? { fuer, medium } : null;
     setKameraMediumStand(kameraMediumRef.current);
@@ -1491,13 +1496,14 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
       setStories(raus);
       setStoriesVideos(raus);
       setStoriesVideosAlle(raus);
-      // Kasten 9.10: Aufnahme und Bearbeitung kommen zurück, außer es liegt schon eine neue da.
-      if (!kameraMediumRef.current && davor.overlay?.kind === 'storyEditor') {
+      // Kasten 9.10: Aufnahme und Bearbeitung kommen zurück.
+      const editor = davor.overlay;
+      if (editor?.kind === 'storyEditor') setOffeneStory(() => () => {
         if (davor.medium) setKameraMedium(davor.medium.fuer, davor.medium.medium);
         setArea(davor.area);
         setSubs((prev) => ({ ...prev, [davor.area]: davor.sub }));
-        setOverlay({ ...davor.overlay, stand: fertig.overlays });
-      }
+        setOverlay({ ...editor, stand: fertig.overlays });
+      });
       return;
     }
     storysAendern((prev) => prev.map((s) => (s.id === vorlaeufig ? { ...s, id } : s)));
@@ -1859,11 +1865,12 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
   };
   const beitragZurueck = beitragDavor && einzelZiel ? () => stelleOeffnen(beitragDavor) : undefined;
 
+  const ausKamera = (formular || karussellStart) && kameraMedium ? beitragKamera : null;
   useBrowserNavigation({
-    area, sub, overlay, beitrag: einzelZiel, davor: beitragDavor, settingsVon: settingsVonBereich, settingsNur, settingsListe, sucheVon: profilSucheVon, feed: feedMerk.current,
+    area, sub, overlay: ausKamera ?? overlay, beitrag: einzelZiel, davor: beitragDavor, settingsVon: settingsVonBereich, settingsNur, settingsListe, sucheVon: profilSucheVon, feed: feedMerk.current,
     // Die Ansicht selbst, nicht ihr Inhalt: dasselbe Profil kann zweimal in
     // der Kette stehen, und eine Story blättert weiter, ohne ein Schritt zu sein.
-    overlaySchluessel: ansichtNr(overlay, einzelZiel, beitragDavor),
+    overlaySchluessel: ansichtNr(ausKamera ?? overlay, einzelZiel, beitragDavor),
   }, (ansicht) => {
     setSheet(null);
     setFormular(null);
@@ -1876,7 +1883,8 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
   }, zurueckGemeint, () => {
     // Browser-Zurück geht in der Kamera dieselben Schritte wie die Zurück-Taste.
     if (aufnahmeFuerChat) { setAufnahmeFuerChat(null); return true; }
-    if ((formular || karussellStart) && /^camera\//.test(kameraMediumRef.current?.fuer ?? '')) {
+    if (formularSendet.current) return true;
+    if (ausKamera) {
       setFormular(null);
       setKarussellStart(null);
       zurAufnahme();
@@ -2187,12 +2195,17 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
 
   /** Beitragsformular abgebrochen: zurück zur Aufnahme, sofern es aus der Kamera kam. */
   const zurAufnahme = () => {
-    const art = kameraMediumRef.current?.fuer.match(/^camera\/(post|reels|landscape)$/)?.[1];
-    if (art) setOverlay({ kind: 'camera', zielBeitrag: art as 'post' | 'reels' | 'landscape' });
+    if (beitragKamera && kameraMediumRef.current) setOverlay(beitragKamera);
+    setBeitragKamera(null);
   };
   // Ist die Kamera samt allem, was aus ihr aufging, verlassen, gilt auch ihre Aufnahme als verworfen.
   const kameraVerlassen = !!kameraMedium && !formular && !karussellStart
     && !(kameraMedium.fuer === 'messenger' ? area === 'messenger' && sub === 'camera' : kette(overlay).some((o) => ansichtSchluessel(o) === kameraMedium.fuer));
+  useEffect(() => {
+    if (!offeneStory || kameraMedium || formular || overlay?.kind === 'storyEditor') return;
+    setOffeneStory(null);
+    offeneStory();
+  }, [offeneStory, kameraMedium, formular, overlay]);
   useEffect(() => { if (kameraVerlassen) setKameraMedium('', null); }, [kameraVerlassen]);
 
   /**
@@ -2269,6 +2282,8 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
         },
       ],
       absenden: async ({ beschreibung, ort, music, soundAb: abText, zeitpunkt, ki }) => {
+        const gesendet = kameraMediumRef.current?.medium;
+        const aufnahmeWeg = () => { if (kameraMediumRef.current?.medium === gesendet) setKameraMedium('', null); };
         const spaeter = geplantAb(zeitpunkt);
         const soundAb = SoundStellen.abAus(abText, music);
         const kiGeneriert = KiKennzeichnung.ausAuswahl(ki);
@@ -2292,7 +2307,7 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
             kiGeneriert,
           });
           if (!id) return 'Die Aufnahme ließ sich nicht speichern';
-          setKameraMedium('', null);
+          aufnahmeWeg();
           setNotice(`Geplant für ${zeitpunktText(zeitpunkt)}`);
           return null;
         }
@@ -2301,7 +2316,7 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
         else await profil.videoAnlegen({ beschreibung, ort, quer, mediaUri: uri, music, soundAb, sekunden, kiGeneriert });
 
         // Gleich dorthin, wo das Neue jetzt steht.
-        setKameraMedium('', null);
+        aufnahmeWeg();
         setArea('videos');
         setSubs((prev) => ({ ...prev, videos: istBild ? 'home' : quer ? 'landscape' : 'portrait' }));
         setNotice(istBild ? 'Beitrag veröffentlicht' : 'Video veröffentlicht');
@@ -2705,6 +2720,7 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
             ? (uri) => aufnahmeInChat(zielChat, uri)
             : zielBeitrag
               ? (uri, sekunden) => {
+                  setBeitragKamera(overlay);
                   setOverlay(null);
                   beitragBeschreiben(zielBeitrag, uri, sekunden);
                   return false; // Die Aufnahme bleibt, bis der Beitrag steht (Abbrechen führt zu ihr zurück).
@@ -3484,7 +3500,10 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
           vorbelegung={formular.vorbelegung}
           onClose={() => { formular.onZu?.(); setFormular(null); zurAufnahme(); }}
           onWerte={formular.onWerte}
-          onSubmit={formular.absenden}
+          onSubmit={async (werte) => {
+            formularSendet.current = true;
+            try { return await formular.absenden(werte); } finally { formularSendet.current = false; }
+          }}
           onNotice={setNotice}
           kopf={formular.kopf}
           ohneFokus={formular.ohneFokus}

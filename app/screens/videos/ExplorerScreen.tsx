@@ -521,6 +521,13 @@ const OrtFotos = ({
     setKiFrage(null);
     setTimeout(() => setKameraAuf(true), 450);
   };
+  // Browser-Zurück bei der Frage: zur Aufnahme, nicht aus dem Ort heraus.
+  useEffect(() => {
+    if (!kiFrage) return;
+    const meins = () => { zurAufnahme(); return true; };
+    kameraZurueck.current = meins;
+    return () => { if (kameraZurueck.current === meins) kameraZurueck.current = null; };
+  }, [kiFrage]);
   const veroeffentlichen = (kiGeneriert: boolean) => {
     const uri = kiFrage;
     setKiFrage(null);
