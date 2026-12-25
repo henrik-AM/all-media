@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { ActivityIndicator, Image, View } from 'react-native';
+import { ActivityIndicator, View } from 'react-native';
+import { GifBild } from './GifBild';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { GifVerweis } from '../../gemeinsam/chatkarten';
 import { colors, radius, spacing, themenStyles, typography, useFarbthema } from '../constants/design';
@@ -35,7 +36,7 @@ export function KlipyGif({ gif, client, ichId, laden, onLongPress }: {
   if (stand === 'bereit' && zugestimmt && (laden || frei) && !fehler) {
     return (
       <Druck onLongPress={onLongPress} delayLongPress={450} accessibilityRole="image" accessibilityLabel={`GIF: ${gif.titel}`} testID="klipy-gif">
-        <Image source={{ uri: gif.url }} style={[styles.bild, groesse]} resizeMode="cover" onError={() => setFehler(true)} />
+        <GifBild uri={gif.url} style={[styles.bild, groesse]} onError={() => setFehler(true)} />
       </Druck>
     );
   }

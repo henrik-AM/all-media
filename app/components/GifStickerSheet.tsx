@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Image, ScrollView, TextInput, View, useWindowDimensions } from 'react-native';
+import { GifBild } from './GifBild';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { StickerForm } from '../../gemeinsam/chatkarten';
@@ -240,7 +241,7 @@ export const GifStickerSheet = ({ visible, client, ichId, onClose, onEmoji, onAn
                   {liste.map((g) => (
                     <Druck key={g.id} disabled={!!laeuft} accessibilityRole="button" accessibilityLabel={`GIF senden: ${g.titel}`} testID="gif-treffer"
                       onPress={() => senden(g.id, { text: ChatKarten.gifAlsText(g), media: 'gif' })}>
-                      <Image source={{ uri: g.klein }} style={[styles.gifBild, { width: spalte, height: Math.round(spalte * g.hoehe / g.breite) }, laeuft === g.id && styles.blass]} />
+                      <GifBild uri={g.klein} style={[styles.gifBild, { width: spalte, height: Math.round(spalte * g.hoehe / g.breite) }, laeuft === g.id && styles.blass]} />
                       {laeuft === g.id ? <ActivityIndicator style={styles.dreher} color={colors.brand} /> : null}
                     </Druck>
                   ))}

@@ -1,5 +1,6 @@
 import * as ImagePicker from 'expo-image-picker';
 import { erlaubnisSichern } from './kameraErlaubnis';
+import { dateiInhalt } from './dateiInhalt';
 
 /**
  * Kamera oeffnen und die Aufnahme zurueckgeben - oder null, wenn abgebrochen
@@ -77,7 +78,7 @@ export async function gifAusGalerie(fehler: (text: string) => void): Promise<{ u
     if (ergebnis.canceled || !ergebnis.assets.length) return null;
     const a = ergebnis.assets[0];
     // Der Inhalt zählt, nicht der Name: Ein umbenanntes Foto bliebe sonst als „GIF“ stehen.
-    const kopf = new Uint8Array(await (await fetch(a.uri)).arrayBuffer()).subarray(0, 4);
+    const kopf = new Uint8Array(await dateiInhalt(a.uri)).subarray(0, 4);
     if (!(kopf[0] === 0x47 && kopf[1] === 0x49 && kopf[2] === 0x46 && kopf[3] === 0x38)) {
       fehler('Das ist kein GIF. Fotos sendest du über das Plus.');
       return null;

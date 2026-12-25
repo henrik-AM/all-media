@@ -2,6 +2,7 @@ import React from 'react';
 import { Image, StyleSheet, View, ViewStyle } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { GifBild } from './GifBild';
 
 /*
  * Fläche für Beiträge, für die noch kein echtes Bild vorliegt.
@@ -67,6 +68,7 @@ export const Motiv = ({ id, icon, iconSize = 32, dunkel = false, style, bild, fu
    */
   const zeigbar = bild && !/\.(mp4|mov|m4v|webm)(\?.*)?$/i.test(bild) ? bild : undefined;
 
+  if (zeigbar && /\.gif(\?.*)?$/i.test(zeigbar)) return <GifBild uri={zeigbar} style={[styles.flaeche, style as object]} fuellen={fuellen} />;
   if (zeigbar) {
     return <Image source={{ uri: zeigbar }} style={[styles.flaeche, style as object]} resizeMode={fuellen} />;
   }

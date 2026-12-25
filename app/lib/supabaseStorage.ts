@@ -24,6 +24,7 @@ import { SupabaseClient } from '@supabase/supabase-js';
 import { signiereEine, medienServerBasis, medienAnfrage, uploadStandSetzen, uploadIstAktiv } from './medien';
 import * as MedienUpload from '../../gemeinsam/upload';
 import { bildVorbereiten } from './medienwahl';
+import { dateiInhalt } from './dateiInhalt';
 
 const Krypto = require('../../gemeinsam/krypto') as typeof import('../../gemeinsam/krypto');
 
@@ -179,9 +180,7 @@ export async function ladeHoch(
         && /\.(jpe?g|png|heic|heif|webp)$/i.test(quelle.split('?')[0])) {
         quelle = await bildVorbereiten(quelle);
       }
-      const antwort = await fetch(quelle);
-      if (!antwort.ok) throw new Error(`Die Aufnahme ließ sich nicht lesen (${antwort.status})`);
-      inhalt = await antwort.arrayBuffer();
+      inhalt = await dateiInhalt(quelle);
       if (grenze && inhalt.byteLength > grenze.bytes) throw new Error(grenze.zuGross(inhalt.byteLength));
       typ = typVon(dateiname, new Uint8Array(inhalt));
       if (foto.verschluss) {
