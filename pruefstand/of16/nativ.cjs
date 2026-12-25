@@ -80,10 +80,16 @@ const G = {
     pruefe('Gespeichert: quadratisch', x.w === x.h && x.w > 600, JSON.stringify(x)); pruefe('Kein Ort im Bild', !x.ort, JSON.stringify(x));
     pruefe('Gedreht: gelb rot blau grün', e === 'gelb rot blau gruen', e); await weg(wort);
   },
+  /** Härtester Fall: 48 Megapixel, Filter, Medienqualität „Original“. Die Einstellung kommt danach zurück. */
   async gross() {
+    const vorher = (await sql(`select wert from user_settings where user_id='${ICH}' and schluessel='medienqualitaet'`))[0]?.wert;
+    const setzen = (w) => sql(w == null ? `delete from user_settings where user_id='${ICH}' and schluessel='medienqualitaet' returning 1` : `insert into user_settings(user_id,schluessel,wert) values('${ICH}','medienqualitaet','${w}') on conflict (user_id,schluessel) do update set wert=excluded.wert returning 1`);
+    try { await setzen('Original'); await los16(); await G.grossLauf(); } finally { await setzen(vorher); }
+  },
+  async grossLauf() {
     const wort = 'OF16 Gross ' + process.env.GERAET; await weg(wort); await oeffnen('post'); await galerie('gross'); await tipp('medium-bearbeiten', 40); await tipp('editor-filter-sepia', 40); await tipp('editor-fertig');
     pruefe('48 Megapixel: Filter eingerechnet', await bis(() => da('medium-weiter') && !da('editor-bild'), 60), text()); await u.warte(800); u.bild('gross-ergebnis');
-    await tipp('medium-weiter'); await tipp(/Weiter zur Beschreibung/); await formular(wort); const [, , x] = await fertigStellen(wort); pruefe('Gespeichert: 4:3, nicht leer', Math.abs(x.w / x.h - 4 / 3) < 0.02 && x.bytes > 20000, JSON.stringify(x)); await weg(wort);
+    await tipp('medium-weiter'); await tipp(/Weiter zur Beschreibung/); await formular(wort); const [, , x] = await fertigStellen(wort); pruefe('Gespeichert: 4:3, über 10 Megapixel, nicht leer', x.w * x.h > 10e6 && Math.abs(x.w / x.h - 4 / 3) < 0.02 && x.bytes > 20000, JSON.stringify(x)); await weg(wort);
   },
   async video() {
     const wort = 'OF16 Reel ' + process.env.GERAET; await weg(wort); await oeffnen('reels'); await galerie('video'); await tipp('medium-bearbeiten', 30); if (!IOS) { await u.warte(6000); xy(540, 900); await u.warte(800); } await bis(() => da('editor-von') && !da(/^0:00,0 – 0:00,0/), 30); await u.warte(1500); u.bild('video-editor');

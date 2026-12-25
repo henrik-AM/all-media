@@ -142,7 +142,8 @@ export const MediumEbene = ({ medium, unten, wartet, onVerwerfen, onBearbeiten, 
     <View style={[teile.fuss, { paddingBottom: unten + spacing.lg }]}>
       <Druck style={teile.knopf} onPress={onVerwerfen} disabled={!!wartet} testID="medium-verwerfen" accessibilityLabel="Aufnahme verwerfen">
         <Ionicons name="trash-outline" size={19} color={WEISS} />
-        <Text style={teile.knopfText}>Verwerfen</Text>
+        {/* Zu dritt passen die Knöpfe nur ohne diese Aufschrift nebeneinander. */}
+        {!onBearbeiten && <Text style={teile.knopfText}>Verwerfen</Text>}
       </Druck>
       {onBearbeiten && (
         <Druck style={teile.knopf} onPress={onBearbeiten} disabled={!!wartet} testID="medium-bearbeiten" accessibilityLabel="Aufnahme bearbeiten">
