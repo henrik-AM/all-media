@@ -83,7 +83,7 @@ export const GeplantSheet = ({ entwurf, plaene, hinweis, onSpeichern, onLoeschen
           {fehlerZeile}
           {seite.art === 'loeschen'
             ? <WalzenKnopf text={laeuft ? 'Wird gelöscht …' : 'Löschen'} aktiv={!laeuft} onPress={() => { const p = seite.plan; if (p) void ausfuehren(() => onLoeschen(p)); }} kennung="geplant-loeschen-ja" />
-            : <WalzenKnopf text={laeuft ? 'Wird gespeichert …' : 'Planen'} aktiv={!laeuft} onPress={speichern} kennung="geplant-speichern" />}
+            : <WalzenKnopf text={laeuft ? 'Wird gespeichert …' : seite.plan && !seite.plan.grund ? 'Speichern' : 'Planen'} aktiv={!laeuft} onPress={speichern} kennung="geplant-speichern" />}
         </>
       )}
     >

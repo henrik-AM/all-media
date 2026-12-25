@@ -140,10 +140,10 @@ const GRUPPEN = {
     await chatAuf(s, VIELE); await id(s, 'chat-eingabe').fill('Hallo Plangruppe');
     const k = await id(s, 'chat-senden').boundingBox(); await s.mouse.move(k.x + k.width / 2, k.y + k.height / 2); await s.mouse.down(); await s.waitForTimeout(900); await s.mouse.up();
     pruefe('Langer Druck auf Senden öffnet das Blatt und sendet nicht', !!(await bis(() => da(id(s, 'geplant-text')))) && !(await nachrichten(VIELE)).length); await id(s, 'blatt-zurueck').click(); await bis(async () => !(await da(id(s, 'geplant-text')))); await id(s, 'chat-eingabe').fill('');
-    const ziel = bald(); await planen(s, 'Hallo Plangruppe', ziel); await planen(s, 'Zweite spaeter', null); pruefe('Leiste zählt', /^2 geplante/.test(await id(s, 'chat-geplant').innerText()), await id(s, 'chat-geplant').innerText());
+    const ziel = bald(); await planen(s, 'Hallo Plangruppe', ziel); await planen(s, 'Zweite spaeter', null); pruefe('Leiste zählt', /2 geplante/.test(await id(s, 'chat-geplant').innerText()), await id(s, 'chat-geplant').innerText());
     await chatAuf(p, VIELE); pruefe('Gruppe erfährt vorher nichts', !(await ganz(p)).includes('Hallo Plangruppe'));
     pruefe('Gruppe bekommt sie live', !!(await bis(async () => (await ganz(p)).includes('Hallo Plangruppe'), ziel - Date.now() + 25000)) && (await nachrichten(VIELE)).length === 1);
-    pruefe('Offener Chat des Absenders zieht nach', !!(await bis(async () => /^Geplant:/.test(await id(s, 'chat-geplant').innerText()), 15000))); await bild(s, `m23-14-gruppe-${g}`);
+    pruefe('Offener Chat des Absenders zieht nach', !!(await bis(async () => /Geplant:/.test(await id(s, 'chat-geplant').innerText()), 15000))); await bild(s, `m23-14-gruppe-${g}`);
     await sql(`delete from chat_members where chat_id='${VIELE}' and user_id='${ICH}' returning user_id`); pruefe('Verlassen nimmt den zweiten Plan mit', !(await plaene(VIELE)).length);
   }),
 

@@ -1,6 +1,6 @@
 /** Datum und Uhrzeit wählen: für Ereignisse und geplante Nachrichten. */
 import React, { useState } from 'react';
-import { View } from 'react-native';
+import { Keyboard, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useFarbthema, colors, radius, spacing, themenStyles, typography } from '../constants/design';
 import { Text } from './AppText';
@@ -72,7 +72,8 @@ export const Zeitpunkt = ({ name, wert, onChange, offen, setOffen }: {
   // Die Uhrzeit gibt es an diesem Tag nicht (Beginn der Sommerzeit): Die Walze zeigt dann die, die gilt.
   const [neu, setNeu] = useState(0);
   const uhrSetzen = (t: string) => { const d = mitZeit(wert, t); onChange(d); if (ChatKarten.uhr(d) !== t) setNeu((n) => n + 1); };
-  const um = (teil: string) => setOffen(offen === kennung + teil ? null : kennung + teil);
+  // Die offene Tastatur ließe vom Kalender nur zwei Wochen übrig.
+  const um = (teil: string) => { Keyboard.dismiss(); setOffen(offen === kennung + teil ? null : kennung + teil); };
   return (
     <>
       <View style={styles.reihe}>

@@ -42,16 +42,26 @@ export const Walze = ({ werte, wert, text, onWahl, label, kennung, breite = 72 }
   const index = Math.max(0, werte.indexOf(wert));
   const [mitte, setMitte] = useState(index);
   const ziehen = useRef(false);
+  /*
+   * Angetippte Zeile, zu der die Walze gerade rollt. Stellte der Effekt unten
+   * währenddessen nach oder änderte sich contentOffset, rastete iOS eine Zeile
+   * zu weit ein: 13 → 12 ergab 11 (25.12.2026).
+   */
+  const unterwegs = useRef<number | null>(null);
+  const start = useRef({ x: 0, y: index * ZEILE }).current;
 
   // Von außen geänderter Wert (z. B. Begrenzung durch die andere Walze): hinrollen.
   useEffect(() => {
     if (ziehen.current) return;
     setMitte(index);
+    if (unterwegs.current === index) return;
+    unterwegs.current = null;
     ref.current?.scrollTo({ y: index * ZEILE, animated: false });
   }, [index]);
 
   const einrasten = (y: number) => {
     ziehen.current = false;
+    unterwegs.current = null;
     const i = Math.max(0, Math.min(werte.length - 1, Math.round(y / ZEILE)));
     setMitte(i);
     if (werte[i] !== wert) onWahl(werte[i]);
@@ -60,6 +70,7 @@ export const Walze = ({ werte, wert, text, onWahl, label, kennung, breite = 72 }
 
   const waehle = (i: number) => {
     const j = Math.max(0, Math.min(werte.length - 1, i));
+    unterwegs.current = j;
     ref.current?.scrollTo({ y: j * ZEILE, animated: true });
     setMitte(j);
     if (werte[j] !== wert) onWahl(werte[j]);
@@ -82,12 +93,13 @@ export const Walze = ({ werte, wert, text, onWahl, label, kennung, breite = 72 }
         showsVerticalScrollIndicator={false}
         snapToInterval={ZEILE}
         decelerationRate="fast"
-        contentOffset={{ x: 0, y: index * ZEILE }}
+        contentOffset={start}
         contentContainerStyle={{ paddingVertical: ZEILE * ((SICHTBAR - 1) / 2) }}
         scrollEventThrottle={32}
         nestedScrollEnabled
         onScrollBeginDrag={() => {
           ziehen.current = true;
+          unterwegs.current = null;
         }}
         onScroll={(e) => {
           const i = Math.round(e.nativeEvent.contentOffset.y / ZEILE);
