@@ -80,6 +80,7 @@ const GRUPPEN = {
     } finally {
       await sql(`delete from messages where reply_to_story in ('${sid}','${alt}') returning id`); await sql(`delete from stories where id in ('${sid}','${alt}') returning id`);
       await sql(`delete from notifications where target_id='${sid}' returning id`);
+      for (const x of [sid, alt]) await fetch(`${SUPABASE}/storage/v1/object/media/${pfad(x)}`, { method: 'DELETE', headers: { apikey: DIENST, Authorization: `Bearer ${DIENST}` } });
       for (const x of andere) await sql(`update stories set expires_at='${x.bis}' where id='${x.id}' returning id`);
     }
   },
