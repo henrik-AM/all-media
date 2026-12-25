@@ -52,6 +52,24 @@ const S = {
     pruefe('2.10 Nach Neustart stumm', !!find(/stummgeschaltet/), alles().map((x) => x.t).join('|')); await auf(); await menue(); pruefe('2.10 Aufheben im Menü', !!find(/Stummschaltung aufheben/)); bild('stumm-menue'); await tipp(/Stummschaltung aufheben/); pruefe('2.10 Aufgehoben', await bis(() => zahl(`select count(*) from mutes where user_id='${ICH}'and muted_user_id='${ER}'`) === 0));
   },
   async melden() { await neu('eins'); await start(); await auf(); await menue(); await tipp(/Story melden/); await u.warte(900); await tipp(/^(, ?)?Hass|Gewalt/); await u.warte(700); pruefe('2.11 Satz da', !!(await bis(() => find(/Mit dem Senden bestätigst du/)))); bild('melden'); },
+  async ansichten() { // eigene Story: das andere Konto hat sie gesehen und geliket
+    a.weg(ICH); a.weg(ER); const e = await a.story(ICH, 'mein', { vor: 900 }); a.sql(`insert into story_views(story_id,user_id) values('${e}','${ER}') on conflict do nothing`); a.sql(`insert into story_likes(story_id,user_id) values('${e}','${ER}') on conflict do nothing`);
+    await start(); await tipp(/^(Weitere Story hinzufügen, )?Deine Story$/, (x) => x.y < H * 0.25); if (!ios) { await u.warte(1200); bild('eigene'); u.sh('input', 'tap', '200', '2250'); } else await tipp(/Ansichten|Ansicht/, (x) => x.y > H * 0.6);
+    pruefe('2.12 Herz in der Ansichtenliste', !!(await bis(() => find(/gefällt/i), 20)), alles().map((x) => x.t).filter(Boolean).join('|')); bild('ansichten'); a.weg(ICH);
+  },
+  async videos() { // Like aus Videos: Mitteilung statt Chat
+    const [e] = await neu('eins'); a.sql(`delete from contacts where (user_id='${ICH}' and contact_id='${ER}') or (user_id='${ER}' and contact_id='${ICH}')`); a.sql(`insert into follows(follower_id,followee_id,angenommen) values('${ICH}','${ER}',true) on conflict (follower_id,followee_id) do update set angenommen=true`);
+    if (ios) { try { u.xcrun('terminate', 'host.exp.Exponent'); } catch {} await require('./auf.cjs')(); await bis(() => find(/Instants/), 60); } else await start(); await tipp(/(^|, )Videos/, (x) => x.y > H * 0.85); await u.warte(2500); await auf(); if (ios) druck(await bis(feld)); await bis(tastatur); bild('videos-tastatur'); await tipp(/^Gefällt mir$/); await u.warte(1500);
+    pruefe('2.7 Kein Chat-Hinweis', zahl(`select count(*) from messages where reply_to_story='${e}'`) === 0); pruefe('2.7 Eine Mitteilung', zahl(`select count(*) from notifications where user_id='${ER}' and target_id='${e}'`) === 1); bild('videos-like'); a.auf();
+  },
+  async beitrag() { // „Herunterladen“ am Beitrag nutzt denselben Weg
+    const sid = await a.story(ER, 'bild'); const url = a.sql(`select media_url from stories where id='${sid}'`); a.sql(`insert into follows(follower_id,followee_id,angenommen) values('${ICH}','${ER}',true) on conflict (follower_id,followee_id) do update set angenommen=true`);
+    const b = a.sql(`insert into posts(user_id,caption,media_url,media_type) values('${ER}','Kasten 2 Beitrag','${url}','image') returning id`); const v0 = galerie('images');
+    try { await start(); await tipp(/(^|, )Videos/, (x) => x.y > H * 0.85); await u.warte(3000); let e; for (let i = 0; i < 6 && !(e = find(/Kasten 2 Beitrag/)); i++) { if (ios) u.scroll(200, 700, 200, 300); else u.sh('input', 'swipe', '540', '1800', '540', '900', '400'); await u.warte(900); } bild('beitrag');
+      const m = alles().filter((x) => /^(Mehr|Optionen|Beitrag-Optionen|Weitere Optionen)/.test(x.t) && x.y > 0 && x.y < (e?.y ?? H)).pop(); if (!m) throw new Error('Menü fehlt ' + alles().map((x) => x.t).filter(Boolean).join('|').slice(0, 600)); druck(m); await u.warte(1200); await tipp(/^(Herunterladen|Sichern|Auf dem Gerät sichern)/); await u.warte(400); bild('beitrag-gesichert');
+      if (ios) pruefe('2.9 Beitrag: Meldung', !!(await bis(() => find(/In deinen Fotos gesichert/), 15)), alles().map((x) => x.t).join('|')); else pruefe('2.9 Beitrag in der Galerie', await bis(() => galerie('images') === v0 + 1), `${v0} → ${galerie('images')}`);
+    } finally { a.sql(`delete from posts where id='${b}'`); }
+  },
   async ablauf() { await neu({ n: 'kurz', sek: ios ? 45 : 60 }); await start(); pruefe('2.1 Kachel da', !!(await bis(() => find(ios ? new RegExp(`(^|, ?)${KURZ}( |,|$)`) : new RegExp('^story-' + globalThis.sid), (x) => x.y < H * 0.25)))); pruefe('2.1 Verschwindet bei offener App', await bis(() => alles().length > 5 && !find(ios ? new RegExp(`(^|, ?)${KURZ}( |,|$)`) : new RegExp('^story-' + globalThis.sid), (x) => x.y < H * 0.25), 180)); bild('abgelaufen'); },
 };
 (async () => { for (const n of process.argv.slice(3)) { console.log(wo + ' ' + n); try { await S[n](); } catch (e) { pruefe(n + ' läuft durch', false, e.message); bild('abbruch-' + n); } } })().finally(() => { a.weg(ER); console.log(`  ${wo}: ${gut} von ${alle}`); });
