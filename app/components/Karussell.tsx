@@ -1,4 +1,4 @@
-import React,{useRef,useState} from 'react';
+import React,{useEffect,useRef,useState} from 'react';
 import { Platform, View, Image, FlatList, Pressable, useWindowDimensions } from 'react-native';
 import { Text } from './AppText';
 import { useBrowserTasten } from '../lib/browserTasten';
@@ -33,9 +33,22 @@ function Streifen({medien,sichtbar,voll=false,start=0,onPosition}:{medien:K.Medi
   </View>
  </View>;
 }
-export function Karussell({beitrag,sichtbar}:{beitrag:Parameters<typeof K.liste>[0];sichtbar:boolean}){
+export function Karussell({beitrag,sichtbar:gemeldet}:{beitrag:Parameters<typeof K.liste>[0];sichtbar:boolean}){
  const medien=K.liste(beitrag),[voll,setVoll]=useState(false),[bei,setBei]=useState(0);
- return <View style={{width:'100%'}}>
+ /*
+  * OF Allein 16: Im Browser meldet die Liste einen Beitrag, der ganz zu sehen ist,
+  * nach dem Rollen mitunter als unsichtbar; das Karussell blieb dann leer. Dort
+  * entscheidet der Browser selbst, was im Bild ist.
+  */
+ const huelle=useRef<React.ComponentRef<typeof View>>(null),[imBild,setImBild]=useState(false);
+ useEffect(()=>{
+  if(Platform.OS!=='web')return;
+  const b=new IntersectionObserver(e=>setImBild(e[e.length-1].isIntersecting),{threshold:.3});
+  b.observe(huelle.current as unknown as Element);
+  return()=>b.disconnect();
+ },[]);
+ const sichtbar=Platform.OS==='web'?imBild:gemeldet;
+ return <View ref={huelle} style={{width:'100%'}}>
   <Streifen medien={medien} sichtbar={sichtbar&&!voll} onPosition={setBei}/>
   <Pressable accessibilityRole="button" accessibilityLabel="Medien im Vollbild öffnen" onPress={()=>setVoll(true)} style={{position:'absolute',top:8,right:8,padding:10,backgroundColor:'#0009'}}><Text style={{color:'white'}}>Vollbild</Text></Pressable>
   <Modal visible={voll} animationType="fade" onRequestClose={()=>setVoll(false)}>
