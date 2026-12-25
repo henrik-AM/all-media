@@ -250,9 +250,9 @@ export const AnhangSheet = ({
                   style={({ pressed }) => [styles.zeile, pressed && styles.gedrueckt]}
                   onPress={() => {
                     onAnhang({
-                      text: `Kontakt: ${person.name}`,
+                      text: `Kontakt: ${c.profilname || person.name}`,
                       personId: person.id,
-                      kontakt: { id: person.id, name: person.name, handle: person.handle },
+                      kontakt: { id: person.id, name: c.profilname || person.name, handle: person.handle },
                     });
                     onNotice('Kontakt gesendet');
                     schliessen();

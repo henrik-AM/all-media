@@ -61,6 +61,8 @@ export const SCHALTER_STANDARD: Record<string, boolean> = {
   instantsEmpfangen: true,
   // Adressbuch abgleichen (Schema 87). Leer heißt: noch nicht gefragt.
   kontakteAbgleich: false,
+  // Kasten 5.6: Kontakte dürfen meine Nummer in Kontaktkarten weitergeben (Schema 191).
+  nummerWeitergeben: false,
 };
 
 type EinstellungenWert = {

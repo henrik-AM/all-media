@@ -75,7 +75,7 @@ export const ProfilOptionenSheet = ({ visible, userId, onClose, onNotice, onBloc
     sendeSperre.current = true;
     setSendet(true);
     try {
-      await nachrichtSenden(supabase, ichId, chat.id, `Kontakt: ${name}`, { kontaktId: userId });
+      await nachrichtSenden(supabase, ichId, chat.id, '', { kontaktId: userId });
       onNotice(`Profil an ${alleNutzer[empfaenger]?.name ?? 'Kontakt'} gesendet`);
       schliessen();
     } catch (fehler) {

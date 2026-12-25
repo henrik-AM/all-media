@@ -1443,24 +1443,11 @@ export function kommentarLike(client: SupabaseClient, ichId: string, kommentarId
   return umschalten(client, 'comment_likes', { comment_id: kommentarId, user_id: ichId });
 }
 
-/**
- * Einen Beitrag an Personen schicken — als Nachricht in ihren Chat, und als
- * gezählte Weiterleitung.
- *
- * Zwei Dinge, die zusammengehören: die Website macht in handleShareToChats
- * genau dasselbe. Fehlte hier der Eintrag in `shares`, stünde unter dem
- * Beitrag weiter dieselbe Zahl.
- */
-export async function teilen(
-  client: SupabaseClient,
-  ichId: string,
-  beitragId: string,
-  empfaenger: string[],
-  vorschau = 'Beitrag geteilt',
-  bereich: string | Record<string, string> = 'messenger'
+/** Schickt je Person einzeln in den Zweierchat des gewählten Bereichs. */
+async function jePerson(
+  client: SupabaseClient, ichId: string, empfaenger: string[], bereich: string | Record<string, string>,
+  senden: (chatId: string) => Promise<unknown>
 ): Promise<{ gesendet: string[]; fehlgeschlagen: { id: string; grund: string }[] }> {
-  if (empfaenger.length === 0) throw new Error('Bitte mindestens eine Person auswählen');
-
   /*
    * Scheitert eine Person, gehen die anderen trotzdem raus, und je
    * gescheiterter Person steht der Grund in `fehlgeschlagen`. Bis zum
@@ -1505,13 +1492,36 @@ export async function teilen(
         continue;
       }
 
-      await nachrichtSenden(client, ichId, chatId, vorschau, { geteilterBeitragId: beitragId });
+      await senden(chatId);
       gesendet.push(zielId);
     } catch (e: any) {
       console.error('Teilen an', zielId, 'fehlgeschlagen:', e?.message ?? e);
       fehlgeschlagen.push({ id: zielId, grund: Teilen.grund(e) });
     }
   }
+  return { gesendet, fehlgeschlagen };
+}
+
+/**
+ * Einen Beitrag an Personen schicken — als Nachricht in ihren Chat, und als
+ * gezählte Weiterleitung.
+ *
+ * Zwei Dinge, die zusammengehören: die Website macht in handleShareToChats
+ * genau dasselbe. Fehlte hier der Eintrag in `shares`, stünde unter dem
+ * Beitrag weiter dieselbe Zahl.
+ */
+export async function teilen(
+  client: SupabaseClient,
+  ichId: string,
+  beitragId: string,
+  empfaenger: string[],
+  vorschau = 'Beitrag geteilt',
+  bereich: string | Record<string, string> = 'messenger'
+): Promise<{ gesendet: string[]; fehlgeschlagen: { id: string; grund: string }[] }> {
+  if (empfaenger.length === 0) throw new Error('Bitte mindestens eine Person auswählen');
+
+  const { gesendet, fehlgeschlagen } = await jePerson(client, ichId, empfaenger, bereich, (chatId) =>
+    nachrichtSenden(client, ichId, chatId, vorschau, { geteilterBeitragId: beitragId }));
 
   if (gesendet.length) {
     const { error } = await client
@@ -1521,6 +1531,52 @@ export async function teilen(
   }
 
   return { gesendet, fehlgeschlagen };
+}
+
+/**
+ * Eine Kontaktkarte an Personen und Gruppen (Messenger-Feedback Dezember 2026,
+ * Kasten 5.5). Den Text setzt nachrichtSenden aus dem echten Profilnamen.
+ */
+export async function kontaktTeilen(
+  client: SupabaseClient, ichId: string, personId: string, empfaenger: string[], bereiche: Record<string, string>
+) {
+  return jePerson(client, ichId, empfaenger, bereiche, (chatId) => nachrichtSenden(client, ichId, chatId, '', { kontaktId: personId }));
+}
+
+export async function kontaktInGruppen(client: SupabaseClient, ichId: string, personId: string, chatIds: string[]) {
+  const gesendet: string[] = [];
+  const fehlgeschlagen: { id: string; grund: string }[] = [];
+  for (const id of chatIds) {
+    try {
+      await nachrichtSenden(client, ichId, id, '', { kontaktId: personId });
+      gesendet.push(id);
+    } catch (e: any) {
+      console.error('Kontakt in Gruppe fehlgeschlagen:', e?.message ?? e);
+      fehlgeschlagen.push({ id, grund: Teilen.grund(e) });
+    }
+  }
+  return { gesendet, fehlgeschlagen };
+}
+
+/**
+ * „Kontakt: Name“ mit dem Namen, den die Person sich selbst gibt. In der
+ * Oberfläche steht der eigene Name für sie, und den darf niemand sonst lesen.
+ */
+async function kontaktText(client: SupabaseClient, personId: string): Promise<string> {
+  const { data, error } = await client.from('profiles').select('name').eq('id', personId).single();
+  if (error) throw error;
+  return `Kontakt: ${(data as { name: string }).name}`;
+}
+
+/** Nummern zu Kontaktkarten, soweit freigegeben (Schema 191). */
+export async function kartenNummern(client: SupabaseClient, ids: string[]): Promise<Record<string, string>> {
+  const alle: Record<string, string> = {};
+  for (let i = 0; i < ids.length; i += 200) {
+    const { data, error } = await client.rpc('kontaktkarten_nummern', { p_nachrichten: ids.slice(i, i + 200) });
+    if (error) throw error;
+    Object.assign(alle, data);
+  }
+  return alle;
 }
 
 /**
@@ -1971,6 +2027,7 @@ export async function nachrichtSenden(
   /** Gesetzt, wenn das Foto in `anhang.url` schon verschlossen hochgeladen ist (chatfotoSenden). */
   verschluss: Verschluss | null = null
 ): Promise<{ id: string; created_at: string }> {
+  if (anhang.kontaktId) text = await kontaktText(client, anhang.kontaktId);
   const paket = await fuerChatVerschliessen(client, chatId, ichId, text, { antwortAuf: anhang.antwortAuf, zitatVon: anhang.zitatVon }, verschluss);
   // Seit dem Hochladen hat das Gegenüber ein Gerät angemeldet: kein offenes Foto an eine verschlüsselte Nachricht hängen.
   if (paket.kuverts.length && anhang.url && !verschluss) throw new VerschluesselnFehler();
@@ -2744,6 +2801,7 @@ export async function kanalNachricht(
    */
   antwortAuf: string | null = null
 ): Promise<{ id: string; created_at: string; ohneBezug?: boolean }> {
+  if (anhang.kontaktId) text = await kontaktText(client, anhang.kontaktId);
   const zeile: Record<string, unknown> = {
     channel_id: kanalId,
     sender_id: ichId,
@@ -3376,7 +3434,7 @@ export async function nachrichtWeiterleiten(
   const { data, error } = await client
     .from('messages')
     .select(
-      'id, chat_id, reply_to, quote_of, created_at, krypto_gesendet_am, text, media_url, media_type, file_name, file_size, sender_id,' +
+      'id, chat_id, reply_to, quote_of, created_at, krypto_gesendet_am, text, media_url, media_type, file_name, file_size, sender_id, contact_user_id,' +
       ' krypto, chiffre, krypto_nonce, absender_schluessel'
     )
     .eq('id', nachrichtId)
@@ -3459,6 +3517,8 @@ export async function nachrichtWeiterleiten(
    * vorherigen Zielen alles aus. Ein späterer Schreibfehler kann weiterhin
    * einen Teilabschluss erzeugen; mehrere Requests sind keine Transaktion.
    */
+  // Ältere Karten tragen im Text noch den eigenen Namen für die Person.
+  if (alt.contact_user_id) text = await kontaktText(client, alt.contact_user_id);
   const plan = [];
   for (const chat_id of chatIds) {
     const paket = await fuerChatVerschliessen(client, chat_id, ichId, text);
@@ -3476,6 +3536,7 @@ export async function nachrichtWeiterleiten(
         media_type: alt.media_type,
         file_name: alt.file_name,
         file_size: alt.file_size,
+        contact_user_id: alt.contact_user_id,
         forwarded_from: alt.sender_id,
       })
       .select('id')

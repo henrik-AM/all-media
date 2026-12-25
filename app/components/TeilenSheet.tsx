@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from './AppText';
 import { Druck } from './Druck';
@@ -15,7 +15,8 @@ import { Chat, Contact } from '../types';
 const Teilen = require('../../gemeinsam/teilen') as typeof import('../../gemeinsam/teilen');
 
 export interface TeilenZiel {
-  art: 'post' | 'video';
+  /** 'kontakt' (Messenger-Feedback Dezember 2026, Kasten 5.5): `id` ist die geteilte Person. */
+  art: 'post' | 'video' | 'kontakt';
   id: string;
   titel: string;
   autor: string;
@@ -57,6 +58,10 @@ interface Props {
    * zeigt das Blatt keine Communitys — etwa für ein Foto aus der Kamera,
    * das kein Beitrag ist.
    */
+  /** Gruppenchats im Messenger als weitere Ziele (Kasten 5.5). */
+  onGruppen?: (chatIds: string[]) => Promise<TeilenErgebnis>;
+  /** Weitere Wege über der Auswahl, etwa „Link kopieren“. */
+  oben?: React.ReactNode;
   onCommunitys?: (communityIds: string[], ziel: TeilenZiel, kanaele: Record<string, string>) => Promise<TeilenErgebnis>;
 }
 
@@ -76,7 +81,7 @@ interface Person {
  * Namen man nie gesucht hat. Jetzt wählt ein Tipp nur aus; Fremde findet nur,
  * wer den genauen @nutzernamen eingibt.
  */
-export const TeilenSheet = ({ ziel, schonGesendet, contacts, titel, bereichFuer, onClose, onSenden, onCommunitys }: Props) => {
+export const TeilenSheet = ({ ziel, schonGesendet, contacts, titel, bereichFuer, onClose, onSenden, onCommunitys, onGruppen, oben }: Props) => {
   useFarbthema();
   const { users: alleNutzer, communityChats, chats, gefolgt, communities } = useDaten();
   const aktion = useAktionen();
@@ -90,6 +95,9 @@ export const TeilenSheet = ({ ziel, schonGesendet, contacts, titel, bereichFuer,
   // Ganze Communitys getrennt von Personen: andere Kennungen, anderer Weg.
   const [gewaehltC, setGewaehltC] = useState<string[]>([]);
   const [gesendetC, setGesendetC] = useState<string[]>([]);
+  const [gewaehltG, setGewaehltG] = useState<string[]>([]);
+  const [gesendetG, setGesendetG] = useState<string[]>([]);
+  const sperreRef = useRef(false);
   // Gewähltes Unterthema je Community; ohne Eintrag gilt das erste (29.09.2026).
   const [kanalWahl, setKanalWahl] = useState<Record<string, string>>({});
 
@@ -125,6 +133,8 @@ export const TeilenSheet = ({ ziel, schonGesendet, contacts, titel, bereichFuer,
 
   const gruppen = useMemo(() => {
     const liste = Teilen.gruppen({
+      // Eine Person schickt man nicht an sie selbst.
+      ich: ziel?.art === 'kontakt' ? ziel.id : undefined,
       kontakte: contacts.map((c) => c.id),
       community: communityChats.filter((c) => !c.isGroup && c.userId).map((c) => c.userId as string),
       gefolgt,
@@ -133,10 +143,16 @@ export const TeilenSheet = ({ ziel, schonGesendet, contacts, titel, bereichFuer,
     }) as { art: string; titel: string; ids: string[] }[];
     const drin = new Set(liste.flatMap((g) => g.ids));
     // Der Fremde steht nur da, wenn er nicht schon in einer Gruppe steht.
-    if (treffer && !drin.has(treffer)) liste.push({ art: 'nutzername', titel: 'Nutzername', ids: [treffer] });
+    if (treffer && !drin.has(treffer) && !(ziel?.art === 'kontakt' && treffer === ziel.id)) liste.push({ art: 'nutzername', titel: 'Nutzername', ids: [treffer] });
     return liste;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [contacts, communityChats, gefolgt, alleNutzer, fremde, suche, treffer]);
+  }, [contacts, communityChats, gefolgt, alleNutzer, fremde, suche, treffer, ziel]);
+
+  const gruppenchats = useMemo(
+    () => (onGruppen ? chats.filter((c) => c.isGroup && Teilen.passt({ name: c.name }, suche)) : []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [!!onGruppen, chats, suche]
+  );
 
   const ganze = useMemo(
     () => (onCommunitys ? Teilen.communitys(communities, suche) : []),
@@ -144,11 +160,14 @@ export const TeilenSheet = ({ ziel, schonGesendet, contacts, titel, bereichFuer,
   );
 
   const abschnitte = useMemo(() => {
-    if (!ganze.length) return gruppen;
-    const block = { art: 'communitys', titel: Teilen.GRUPPEN.communitys, ids: [] as string[] };
+    const bloecke = [
+      ...(gruppenchats.length ? [{ art: 'gruppenchats', titel: Teilen.GRUPPEN.gruppenchats, ids: [] as string[] }] : []),
+      ...(ganze.length ? [{ art: 'communitys', titel: Teilen.GRUPPEN.communitys, ids: [] as string[] }] : []),
+    ];
+    if (!bloecke.length) return gruppen;
     const hinter = gruppen[0]?.art === 'kontakte' ? 1 : 0;
-    return [...gruppen.slice(0, hinter), block, ...gruppen.slice(hinter)];
-  }, [gruppen, ganze]);
+    return [...gruppen.slice(0, hinter), ...bloecke, ...gruppen.slice(hinter)];
+  }, [gruppen, ganze, gruppenchats]);
 
   // Jedes Öffnen beginnt frisch, auch wenn das Blatt von außen zuging (Browser-Zurück).
   const offen = !!ziel;
@@ -157,6 +176,8 @@ export const TeilenSheet = ({ ziel, schonGesendet, contacts, titel, bereichFuer,
     setGesendet(offen ? schonGesendet ?? [] : []);
     setGewaehltC([]);
     setGesendetC([]);
+    setGewaehltG([]);
+    setGesendetG([]);
     setSuche('');
     setMeldung([]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -174,28 +195,39 @@ export const TeilenSheet = ({ ziel, schonGesendet, contacts, titel, bereichFuer,
     onClose();
   };
 
+  const anzahlGewaehlt = gewaehlt.length + gewaehltC.length + gewaehltG.length;
+
   const senden = async () => {
-    if ((!gewaehlt.length && !gewaehltC.length) || sendet) return;
+    // Die Ref, nicht nur der Zustand: Zwei schnelle Tipps kommen vor dem nächsten Zeichnen an.
+    if (!anzahlGewaehlt || sperreRef.current) return;
+    sperreRef.current = true;
     const bereiche: Record<string, TeilenBereich> = {};
     for (const id of gewaehlt) bereiche[id] = bereichFuer?.(id) ?? 'messenger';
     setSendet(true);
     setMeldung([]);
     const leer: TeilenErgebnis = { gesendet: [], fehlgeschlagen: [] };
-    const [ergebnis, inCommunitys] = await Promise.all([
+    const [ergebnis, inCommunitys, inGruppen] = await Promise.all([
       gewaehlt.length ? onSenden(gewaehlt, ziel, bereiche) : leer,
       gewaehltC.length && onCommunitys ? onCommunitys(gewaehltC, ziel, kanalWahl) : leer,
-    ]);
-    setSendet(false);
+      gewaehltG.length && onGruppen ? onGruppen(gewaehltG) : leer,
+    ]).finally(() => {
+      sperreRef.current = false;
+      setSendet(false);
+    });
     setGesendet((g) => [...g, ...ergebnis.gesendet]);
     setGewaehlt((g) => g.filter((id) => !ergebnis.gesendet.includes(id)));
     setGesendetC((g) => [...g, ...inCommunitys.gesendet]);
     setGewaehltC((g) => g.filter((id) => !inCommunitys.gesendet.includes(id)));
+    setGesendetG((g) => [...g, ...inGruppen.gesendet]);
+    setGewaehltG((g) => g.filter((id) => !inGruppen.gesendet.includes(id)));
 
     const nameC = (id: string) => ganze.find((c) => c.id === id)?.name ?? communities.find((c) => c.id === id)?.name ?? '?';
     const gruende = [
       ...(ergebnis.grund ? [ergebnis.grund] : []),
       ...(inCommunitys.grund ? [inCommunitys.grund] : []),
       ...ergebnis.fehlgeschlagen.map((f) => `${wer(f.id)?.name ?? '?'}: ${f.grund}`),
+      ...(inGruppen.grund && inGruppen.grund !== ergebnis.grund ? [inGruppen.grund] : []),
+      ...inGruppen.fehlgeschlagen.map((f) => `${chats.find((c) => c.id === f.id)?.name ?? '?'}: ${f.grund}`),
       ...inCommunitys.fehlgeschlagen.map((f) => `${nameC(f.id)}: ${f.grund}`),
     ];
     if (gruende.length) return setMeldung(gruende);
@@ -274,6 +306,40 @@ export const TeilenSheet = ({ ziel, schonGesendet, contacts, titel, bereichFuer,
     </>
   );
 
+  /** Gruppenchats: das Gruppenbild, Auswahl wie bei Personen. */
+  const gruppenRaster = () => (
+    <View style={styles.raster}>
+      {gruppenchats.map((c) => {
+        const fertig = gesendetG.includes(c.id);
+        const an = gewaehltG.includes(c.id);
+        return (
+          <Druck
+            key={c.id}
+            testID={`teilen-gruppe-${c.id}`}
+            style={[styles.kachel, fertig && styles.kachelFertig]}
+            disabled={fertig}
+            accessibilityLabel={`Gruppe ${c.name}`}
+            accessibilityState={{ selected: an, disabled: fertig }}
+            onPress={() => {
+              setMeldung([]);
+              setGewaehltG((prev) => (prev.includes(c.id) ? prev.filter((x) => x !== c.id) : [...prev, c.id]));
+            }}
+          >
+            <View style={an && styles.bildGewaehlt}>
+              <Avatar id={c.id} name={c.name} size={sizes.avatarLg} group />
+            </View>
+            {(fertig || an) && (
+              <View style={styles.haken}>
+                <Ionicons name="checkmark" size={13} color={colors.white} />
+              </View>
+            )}
+            <Text style={styles.name} numberOfLines={1}>{c.name}</Text>
+          </Druck>
+        );
+      })}
+    </View>
+  );
+
   const raster = (ids: string[]) => (
     <View style={styles.raster}>
       {ids.map((id) => {
@@ -338,7 +404,7 @@ export const TeilenSheet = ({ ziel, schonGesendet, contacts, titel, bereichFuer,
   return (
     <SheetRahmen
       visible
-      title={titel ?? (ziel.art === 'video' ? 'Video teilen' : 'Beitrag teilen')}
+      title={titel ?? (ziel.art === 'kontakt' ? 'Kontakt teilen' : ziel.art === 'video' ? 'Video teilen' : 'Beitrag teilen')}
       onClose={schliessen}
       hoch
       fuss={
@@ -353,14 +419,14 @@ export const TeilenSheet = ({ ziel, schonGesendet, contacts, titel, bereichFuer,
             </View>
           )}
           <Druck
-            style={[styles.knopf, (!gewaehlt.length && !gewaehltC.length || sendet) && styles.knopfAus]}
-            disabled={(!gewaehlt.length && !gewaehltC.length) || sendet}
+            style={[styles.knopf, (!anzahlGewaehlt || sendet) && styles.knopfAus]}
+            disabled={!anzahlGewaehlt || sendet}
             onPress={senden}
             accessibilityLabel="Senden"
             testID="teilen-senden"
           >
             <Text style={styles.knopfText}>
-              {sendet ? 'Wird gesendet …' : Teilen.knopf(gewaehlt.length, gewaehltC.length)}
+              {sendet ? 'Wird gesendet …' : Teilen.knopf(gewaehlt.length, gewaehltC.length, gewaehltG.length)}
             </Text>
           </Druck>
         </View>
@@ -370,14 +436,15 @@ export const TeilenSheet = ({ ziel, schonGesendet, contacts, titel, bereichFuer,
         <SearchBar value={suche} onChangeText={setSuche} placeholder="Name oder @nutzername" />
       </View>
       <ScrollView contentContainerStyle={styles.inhalt} keyboardShouldPersistTaps="handled">
+        {oben}
         {/* Ganze Communitys direkt hinter den eigenen Kontakten, sonst ganz vorn. */}
         {abschnitte.map((g) => (
           <View key={g.art}>
             <Text style={styles.kopf}>{g.titel}</Text>
-            {g.art === 'communitys' ? communityRaster() : raster(g.ids)}
+            {g.art === 'communitys' ? communityRaster() : g.art === 'gruppenchats' ? gruppenRaster() : raster(g.ids)}
           </View>
         ))}
-        {gruppen.length === 0 && ganze.length === 0 && (
+        {abschnitte.length === 0 && (
           <Text style={styles.leer}>
             {suche
               ? 'Niemand gefunden. Fremde findest du über den genauen @nutzernamen.'

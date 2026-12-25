@@ -154,6 +154,9 @@
    * können“. Schlüssel = Einstellungsschlüssel.
    */
   var INFO = {
+    nummerWeitergeben:
+      'Nummer in Kontaktkarten: Teilt ein Kontakt, der deine Telefonnummer hat, dich als Kontakt im Messenger, steht deine Nummer mit auf der Karte. ' +
+      'Aus heißt: Die Karte zeigt nur Name und Benutzername. Schaltest du es aus, verschwindet die Nummer auch aus Karten, die schon verschickt sind.',
     kontakteAbgleich:
       'Kontakte abgleichen: All Media liest die Telefonnummern aus deinem Adressbuch, um dir Personen vorzuschlagen, die du kennst. ' +
       'Gespeichert wird nur ein Abgleichswert der Nummern, keine Namen. Ausschalten löscht die gespeicherten Nummern sofort. ' +

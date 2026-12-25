@@ -1091,7 +1091,7 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
       senderId: 'me',
       text: vorschau,
       time: now(),
-      geteilt: ziel,
+      geteilt: ziel as Message['geteilt'],
     };
     setExtraNachrichten((prev) => ({ ...prev, [chat!.id]: [...(prev[chat!.id] ?? []), nachricht] }));
   };
@@ -2684,6 +2684,7 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
           }}
           onProfilbild={() => profilbildGross(overlay.userId, daten.users[overlay.userId]?.name ?? 'Profil')}
           onOpenPublicProfile={openPublicProfile}
+          bereichFuer={bereichFuer}
           onNotice={setNotice}
           onBlockiert={(id, bereiche) => {
             // Kasten 6.4 (E16-6): Messenger-Sperre nimmt die Person aus den Kontakten (wie die Datenbank).

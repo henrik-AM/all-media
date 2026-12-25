@@ -40,6 +40,7 @@ import { AbstimmungKarte, EreignisKarte, StandortanfrageKarte, StelleSheet, WerS
 import { KarteErstellenSheet } from '../../components/KarteErstellenSheet';
 import { EinstellungSheet } from '../../components/EinstellungSheet';
 import { satzVon, useChatKarten } from '../../lib/useChatKarten';
+import { useKartenNummern } from '../../lib/useKartenNummern';
 import { inKalender } from '../../lib/kalender';
 import type { EreignisEntwurf, Stelle } from '../../../gemeinsam/chatkarten';
 import { LiveStandortChat } from '../../components/LiveStandortChat';
@@ -299,6 +300,7 @@ export const ChatDetailScreen = ({
    */
   const karten = useChatKarten({ client: supabase, ichId, kanal: istKanal, messages, onNotice });
   const kartenNachsehen = karten.nachsehen;
+  const kartenNummern = useKartenNummern(supabase, !istKanal, messages);
   const [formular, setFormular] = useState<{ art: 'abstimmung' | 'ereignis'; vorlage?: EreignisEntwurf; aendert?: Message } | null>(null);
   const [absagen, setAbsagen] = useState<Message | null>(null);
   const [absageFehler, setAbsageFehler] = useState<string | null>(null);
@@ -1411,6 +1413,7 @@ export const ChatDetailScreen = ({
             <View style={styles.kontaktText}>
               <Text style={styles.kontaktName}>{item.kontakt.name}</Text>
               <Text style={styles.kontaktHandle}>{item.kontakt.handle}</Text>
+              {!!kartenNummern[item.id] && <Text style={styles.kontaktHandle} testID="karte-nummer">{kartenNummern[item.id]}</Text>}
             </View>
           </Druck>
         ) : item.geteilt ? (

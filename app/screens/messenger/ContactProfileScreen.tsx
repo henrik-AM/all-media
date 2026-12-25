@@ -3,7 +3,6 @@ import { ChatHintergrundSheet } from '../../components/ChatHintergrundSheet';
 import { NachrichtenfristSheet } from '../../components/NachrichtenfristSheet';
 import { TITEL as FRIST_TITEL, anzeigen as fristAnzeigen } from '../../../gemeinsam/nachrichtenfrist';
 import { normalisieren as chatHintergrund } from '../../../gemeinsam/chat-hintergrund';
-import * as TeilenLinks from '../../../gemeinsam/teilen-links';
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Linking, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '../../components/AppText';
@@ -17,6 +16,7 @@ import { StoryAvatar } from '../../components/StoryAvatar';
 import type { Merkzettel } from '../../lib/rueckweg';
 import { useScrollstelle } from '../../lib/scrollstelle';
 import { EinstellungSheet, ListenZeile } from '../../components/EinstellungSheet';
+import { KontaktTeilenSheet } from '../../components/KontaktTeilenSheet';
 import { KontaktBearbeitenSheet } from '../../components/KontaktBearbeitenSheet';
 import { useProfil } from '../../contexts/ProfilContext';
 import { useFarbthema, colors, radius, spacing, themenStyles, typography } from '../../constants/design';
@@ -80,6 +80,8 @@ interface Props {
   onMessengerAnfragen?: () => void;
   onMessengerAntworten?: (annehmen: boolean) => void;
   onZumMessenger?: () => void;
+  /** In welcher Chatliste eine Person die geteilte Karte bekommt. */
+  bereichFuer?: (userId: string) => 'messenger' | 'community';
   /** Kasten 6.4 (E16-6): nach dem Blockieren-Blatt — die Bereiche danach. */
   onBlockiert?: (userId: string, bereiche: BlockBereich[]) => void;
 }
@@ -91,6 +93,7 @@ type Offen =
   | { art: 'blockieren' }
   | { art: 'bearbeiten' }
   | { art: 'details' }
+  | { art: 'teilen' }
   | null;
 
 
@@ -122,6 +125,7 @@ export const ContactProfileScreen = ({
   onMessengerAnfragen,
   onMessengerAntworten,
   onZumMessenger,
+  bereichFuer,
   onBlockiert,
 }: Props) => {
   const { einstellungen } = useEinstellungen();
@@ -521,7 +525,7 @@ export const ContactProfileScreen = ({
         )}
 
         <View style={styles.liste}>
-          {imMessenger && zeile('Kontakt teilen', '', () => onNotice(TeilenLinks.profilLink(person.handle) || TeilenLinks.TEXTE.profilFehlt), 'gruen')}
+          {imMessenger && zeile('Kontakt teilen', '', () => setOffen({ art: 'teilen' }), 'gruen')}
           {zeile(ce.favorit ? 'Aus Favoriten entfernen' : 'Zu Favoriten hinzufügen', '', ce.favoritUmlegen, 'gruen')}
           {zeile(
             'Chat exportieren',
@@ -580,6 +584,10 @@ export const ContactProfileScreen = ({
           zeilen={details}
           onClose={() => setOffen(null)}
         />
+      )}
+
+      {offen?.art === 'teilen' && (
+        <KontaktTeilenSheet userId={userId} bereichFuer={bereichFuer} onClose={() => setOffen(null)} onNotice={onNotice} />
       )}
 
       {offen?.art === 'bearbeiten' && (

@@ -10083,6 +10083,7 @@ const SETTINGS = [
        */
       // Kasten 4.7 (Q29/Q30): „i“ im Kreis mit kurzer Erklärung.
       { label: 'Kontakte abgleichen', icon: 'people', toggle: 'kontakteAbgleich', erklaerung: window.Sicherheit?.INFO.kontakteAbgleich },
+      { label: 'Nummer in Kontaktkarten', icon: 'people', toggle: 'nummerWeitergeben', erklaerung: window.Sicherheit?.INFO.nummerWeitergeben },
       { label: 'Bildschirmsperre', icon: 'lock', toggle: 'bildschirmsperre', erklaerung: window.Sicherheit?.INFO.bildschirmsperre },
     ],
   },
@@ -10308,6 +10309,7 @@ const SCHALTER_STANDARD = {
   instantsEmpfangen: true,
   // Adressbuch abgleichen (Schema 87). Leer heißt: noch nicht gefragt.
   kontakteAbgleich: false,
+  nummerWeitergeben: false,
 };
 
 const schalterAn = (schluessel) => {

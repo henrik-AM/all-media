@@ -49,6 +49,7 @@
     communitys: 'Communitys',
     community: 'Personen aus Communitys',
     gefolgt: 'Gefolgt',
+    gruppenchats: 'Gruppen',
   };
 
   /** Wie `Benutzername.normal`: ohne führendes @, klein, beschnitten. */
@@ -156,10 +157,11 @@
   }
 
   /** Die Beschriftung des Senden-Knopfs — Personen und ganze Communitys. */
-  function knopf(anzahl, communityAnzahl) {
+  function knopf(anzahl, communityAnzahl, gruppenAnzahl) {
     var teile = [];
     if (anzahl) teile.push(anzahl === 1 ? '1 Person' : anzahl + ' Personen');
     if (communityAnzahl) teile.push(communityAnzahl === 1 ? '1 Community' : communityAnzahl + ' Communitys');
+    if (gruppenAnzahl) teile.push(gruppenAnzahl === 1 ? '1 Gruppe' : gruppenAnzahl + ' Gruppen');
     if (!teile.length) return 'Senden';
     return 'An ' + teile.join(' und ') + ' senden';
   }

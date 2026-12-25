@@ -312,6 +312,7 @@ const SECTIONS: Section[] = [
        * Website, die aber nur ausschalten kann.
        */
       { label: 'Kontakte abgleichen', icon: 'people-circle-outline', toggle: 'kontakteAbgleich', erklaerung: SicherheitTexte.INFO.kontakteAbgleich },
+      { label: 'Nummer in Kontaktkarten', icon: 'call-outline', toggle: 'nummerWeitergeben', erklaerung: SicherheitTexte.INFO.nummerWeitergeben },
       { label: 'Bildschirmsperre', icon: 'finger-print-outline', toggle: 'bildschirmsperre', erklaerung: SicherheitTexte.INFO.bildschirmsperre },
     ],
   },
