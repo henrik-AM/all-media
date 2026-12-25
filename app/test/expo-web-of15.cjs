@@ -3,7 +3,7 @@
  * OF Allein 15 im Browser, lokale Supabase, zwei Konten: Story nach dem Posten ändern,
  * Abstimmung im Livestream, gemeinsame Freunde unter Videos. Räumt eigene Zeilen weg.
  *
- *   npm run test:expo-web-of15        NUR=story|live|gleichzeitig|freunde, GROESSE=handy|desktop
+ *   npm run test:expo-web-of15        NUR=story|video|live|gleichzeitig|freunde, GROESSE=handy|desktop
  *
  * NICHT hier: Kamera, Hochladen und Android-Zurück (Geräte); Datenbankregeln im Einzelnen (_probe194.js).
  */
@@ -85,6 +85,38 @@ const GRUPPEN = {
     }
   },
 
+  /** Video-Story mit vorhandenem Text, Filter und Markierung: vorausgefüllt, Video läuft im Editor, keine zweite Meldung. */
+  async video(g) {
+    const sid = randomUUID(), pfad = `stories/${ICH}-of15-${sid}.mp4`; const vor = { filter: 'kino', texte: [{ text: 'Schon da', x: 0.5, y: 0.3, farbe: '#FFFFFF', schrift: 'klassisch', groesse: 28, hintergrund: false }], markiert: [{ userId: DU, name: 'x', x: 0.5, y: 0.6 }] };
+    const andere = await sql(`select id, expires_at::text bis from stories where user_id='${ICH}' and expires_at > now()`);
+    const melde = async () => [await zahl(`select count(*)::int n from notifications where user_id='${DU}' and target_id='${sid}'`), await zahl(`select count(*)::int n from messages where reply_to_story='${sid}'`)].join();
+    try {
+      if (andere.length) await sql(`update stories set expires_at=now()-interval '1 second' where id in (${andere.map((x) => `'${x.id}'`)}) returning id`);
+      await sql(`insert into follows(follower_id,followee_id,angenommen) values('${ICH}','${DU}',true) on conflict (follower_id,followee_id) do update set angenommen=true returning follower_id`);
+      const r = await fetch(`${SUPABASE}/storage/v1/object/media/${pfad}`, { method: 'POST', headers: { apikey: DIENST, Authorization: `Bearer ${DIENST}`, 'Content-Type': 'video/mp4', 'x-upsert': 'true' }, body: require('node:fs').readFileSync(require('node:path').join(__dirname, '_testvideo.mp4')) }); if (!r.ok) throw new Error(await r.text());
+      await sql(`insert into stories(id,user_id,media_url,media_type,caption,in_videos,in_messenger,created_at,expires_at) values('${sid}','${ICH}','${SUPABASE}/storage/v1/object/public/media/${pfad}','video','',true,false,now()-interval '1 minute',now()+interval '20 hours') returning id`);
+      const [ctx, s] = await start(g);
+      const erst = await rpc(s, 'story_bearbeiten', { p_story: sid, p_overlays: vor, p_stand: null }); if (erst.status !== 200) throw new Error(JSON.stringify(erst));
+      const [a] = await sql(`select media_url, expires_at::text ablauf from stories where id='${sid}'`); const gemeldet = await melde();
+      await videos(s); await oeffnen(s, sid); await menue(s); await id(s, 'story-option-bearbeiten').click(); await id(s, 'story-speichern').waitFor();
+      const laeuft = () => s.locator('video').filter({ visible: true }).last().evaluate((v) => v.videoWidth > 0 && v.currentTime > 0).catch(() => false);
+      pruefe('Video-Story: Video läuft im Editor', !!(await bis(laeuft)));
+      pruefe('Vorhandener Text und Markierung stehen schon da', (await da(text(s, 'Schon da'))) && (await da(s.getByText(/^@/).filter({ visible: true }).last()))); await bild(s, `of15-video-editor-${g}`);
+      await text(s, 'Schon da').click(); await s.getByLabel('Story-Text').fill('Neu'); await text(s, 'Fertig').click(); await id(s, 'story-speichern').click(); await id(s, 'story-betrachter').waitFor();
+      const n = await bis(async () => { const [x] = await sql(`select overlays o, media_url, expires_at::text ablauf from stories where id='${sid}'`); return x.o.texte?.[0]?.text === 'Neu' && x; });
+      pruefe('Gespeichert: ein Text, Filter und Markierung bleiben', !!n && n.o.texte.length === 1 && n.o.filter === 'kino' && n.o.markiert?.[0]?.userId === DU, JSON.stringify(n));
+      pruefe('Medium und Ablauf gleich', !!n && n.media_url === a.media_url && n.ablauf === a.ablauf);
+      pruefe('Schon Markierte: keine zweite Meldung', gemeldet === '1,1' && (await melde()) === gemeldet, `${gemeldet} → ${await melde()}`);
+      // expo-video fängt play() nicht ab, wenn das Menü das eben geöffnete Video sofort anhält (VideoPlayer.web.js); folgenlos.
+      ctx.protokoll.fehler = ctx.protokoll.fehler.filter((f) => !/play\(\) request was interrupted by a call to pause/.test(f));
+      return ctx;
+    } finally {
+      await sql(`delete from messages where reply_to_story='${sid}' returning id`); await sql(`delete from stories where id='${sid}' returning id`); await sql(`delete from notifications where target_id='${sid}' returning id`);
+      await fetch(`${SUPABASE}/storage/v1/object/media/${pfad}`, { method: 'DELETE', headers: { apikey: DIENST, Authorization: `Bearer ${DIENST}` } });
+      for (const x of andere) await sql(`update stories set expires_at='${x.bis}' where id='${x.id}' returning id`);
+    }
+  },
+
   async live(g) {
     const weg = () => sql(`delete from posts where user_id='${ICH}' and title='Livestream' returning id`);
     try {
@@ -105,8 +137,10 @@ const GRUPPEN = {
       pruefe('Streamer sieht die Stimme ohne Neuladen', !!(await bis(async () => /1 Stimme/.test(await id(s, 'live-umfrage').innerText())))); await bild(s, `of15-live-stand-${g}`);
       await karte.getByTestId('umfrage-antwort-0').click();
       pruefe('Umentscheiden: weiter eine Stimme', !!(await bis(async () => (await zahl(`select count(*)::int n from stream_umfrage_stimmen t join stream_umfragen u on u.id=t.umfrage_id where u.post_id='${pid}' and t.antwort=0`)) === 1)) && /1 Stimme/.test(await karte.innerText()));
+      // Der erste Aufruf fällt aus: Er wird wiederholt, sonst bliebe die Abstimmung nach der Sendung offen.
+      let ausfall = 0; await s.route('**/rpc/stream_umfrage_beenden', (r) => { ausfall++; return r.abort(); }, { times: 1 });
       await text(s, 'Livestream beenden').click();
-      pruefe('Sendung beendet: sofort geschlossen', !!(await bis(async () => (await zahl(`select count(*)::int n from stream_umfragen where post_id='${pid}' and beendet_am is not null`)) === 1)));
+      pruefe('Sendung beendet: geschlossen, auch nach einem Netzausfall', !!(await bis(async () => (await zahl(`select count(*)::int n from stream_umfragen where post_id='${pid}' and beendet_am is not null`)) === 1)) && ausfall === 1);
       pruefe('Zuschauer sieht „beendet“ ohne Neuladen', !!(await bis(async () => /beendet/.test(await karte.innerText().catch(() => ''))))); await bild(d, `of15-live-ende-${g}`);
       const uid = (await sql(`select id from stream_umfragen where post_id='${pid}'`))[0].id;
       pruefe('Späte Stimme abgelehnt', (await rpc(d, 'stream_umfrage_stimmen', { p_umfrage: uid, p_antwort: 1 })).status >= 400);

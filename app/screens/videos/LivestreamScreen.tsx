@@ -219,13 +219,25 @@ export const LivestreamScreen = ({ onEnd, onStart, onNotice }: Props) => {
     }
   };
 
+  /*
+   * Schon mit dem Ende der Sendung zu, nicht erst nach der Wahl zur Aufzeichnung.
+   * Ein Aussetzer im Netz darf sie nicht offen lassen: alle drei Sekunden noch einmal.
+   */
+  const offeneUmfrage = vorbei && umfrage && !umfrage.beendet ? umfrage.id : null;
+  const schliessen = useRef(live.beenden);
+  schliessen.current = live.beenden;
+  useEffect(() => {
+    if (!offeneUmfrage) return;
+    void schliessen.current(offeneUmfrage);
+    const uhr = setInterval(() => void schliessen.current(offeneUmfrage), 3000);
+    return () => clearInterval(uhr);
+  }, [offeneUmfrage]);
+
   const beenden = () => {
     stand.current.vorbei = true;
     stand.current.sekunden = Math.max(1, stand.current.sekunden);
     setUmfrageBlatt(false);
     if (auto) return void abschliessen(true);
-    // Schon mit dem Ende der Sendung zu, nicht erst nach der Wahl zur Aufzeichnung.
-    void umfrageBeenden();
     setVorbei(true);
   };
 

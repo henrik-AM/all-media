@@ -1,5 +1,5 @@
 /**
- * OF Allein 15 auf dem Gerät (lokale Supabase): GERAET=ios|android, NUR=story,live,zuschauer,freunde.
+ * OF Allein 15 auf dem Gerät (lokale Supabase): GERAET=ios|android, NUR=story,video,live,zuschauer,freunde.
  * Echter Upload: Metro mit EXPO_PUBLIC_WEB_URL auf den Prüfserver ohne Bunny (Dateien im lokalen Speicher).
  * iPhone-Simulator hat keine Kamera (Galerie), der Emulator nimmt mit der nachgebildeten Kamera auf.
  */
@@ -27,6 +27,8 @@ const tipp = async (was, sek = 15, wahl = 'pop') => { const e = await bis(() => 
 const rolle = async (was, n = 20) => { const m = IOS ? 860 : 2400; for (let i = 0; i < n; i++) { if (alleE().some((x) => passt(was)(x) && x.y > m * 0.15 && x.y < m * 0.85)) return; if (IOS) u.axe('swipe', '--start-x', '200', '--start-y', '620', '--end-x', '200', '--end-y', '340', '--duration', '0.8'); else u.sh('input', 'swipe', '540', '1700', '540', '1000', '500'); await u.warte(600); } throw Error(`${was} nicht erblättert`); };
 const schreibe = async (t) => { await u.warte(900); if (IOS) await require('./ios-tippen.cjs').tippen(t); else await u.text(t); await u.warte(500); };
 const tastaturZu = async () => { if (IOS) { const k = alleE().find((e) => e.typ === 'Button' && /^(Suchen|search|Search)$/.test(e.text) && e.y > 500); if (k) { xy(k.x, k.y); await u.warte(900); } } if (!IOS && /mInputShown=true/.test(u.sh('dumpsys', 'input_method'))) { u.sh('input', 'keyevent', '4'); await u.warte(700); } };
+/** Fehlt etwas wirklich? Nur gültig, wenn der Anker in derselben Ansicht steht. */
+const fehltNeben = (was, anker) => bis(() => { const e = alleE(); return e.some(passt(anker)) && !e.some(passt(was)); }, 8);
 const text = () => alleE().map((e) => e.text || e.id).filter(Boolean).join(' · ');
 const los = async () => {
   try { IOS ? u.xcrun('terminate', 'host.exp.Exponent') : u.beenden(); } catch {}
@@ -43,7 +45,7 @@ const suche = async (wort) => { await tipp('bereich-videos'); await tipp('ansich
 
 /** Android: Die Sendeuhr tickt jede Sekunde, uiautomator liefert deshalb nie eine Ansicht. Tippen nach Bild (1080x2400), Belege aus Datenbank und Bildern. */
 async function liveNachBild(pid) {
-  const P = JSON.parse(process.env.PUNKTE || '{}'); u.bild('live-1'); if (!P.start) return;
+  const P = JSON.parse(process.env.PUNKTE || '{"start":[540,1978],"frage":[540,1592],"a0":[540,1063],"a1":[540,1205],"senden":[540,1406],"ende":[540,2236]}'); u.bild('live-1'); if (!P.start) return;
   xy(...P.start); await u.warte(1500); u.bild('live-2'); if (!P.frage) return;
   xy(...P.frage); await schreibe('Welche Farbe'); u.bild('live-3'); if (!P.a0) return;
   xy(...P.a0); await schreibe('Rot'); u.bild('live-4'); if (!P.a1) return; xy(...P.a1); await schreibe('Blau'); u.bild('live-blatt'); if (!P.senden) return; xy(...P.senden);
@@ -71,7 +73,7 @@ const G = {
       // Android: Solange der Zeitbalken läuft, liefert uiautomator keine Ansicht. „Mehr“ sitzt oben rechts (Bild story-tipp), das Menü hält an.
       if (!IOS) { u.bild('story-tipp'); xy(1016, 251); await u.warte(900); }
       if (IOS) await tipp(/^Mehr$/); pruefe('Punkt „Story bearbeiten“', await bis(() => da('story-option-bearbeiten')), text()); u.bild('story-menue'); await tipp('story-option-bearbeiten');
-      await bis(() => da('story-speichern')); await tipp(/^Text hinzufügen/); await bis(() => da(/^Story-Text/)); await schreibe('Nachgetragen'); await u.warte(2500); u.bild('story-text'); if (process.env.HALT) { console.log(alleE().map((e) => `${e.id}|${e.text}|${Math.round(e.y)}`).join('\n')); if (!IOS) console.log(u.sh('dumpsys', 'input_method').match(/mInputShown=\w+/)?.[0]); process.exit(0); } await tipp(/^Fertig$/);
+      await bis(() => da('story-speichern')); await tipp(/^Text hinzufügen/); await bis(() => da(/^Story-Text/)); await schreibe('Nachgetragen'); await u.warte(2500); u.bild('story-text'); await tipp(/^Fertig$/);
       await tipp(/^Filter$/); await tipp(/^Filter Warm/); await tipp(/^Filter$/); u.bild('story-editor');
       if (IOS) await tipp('story-zurueck'); else { u.sh('input', 'keyevent', '4'); await u.warte(900); }
       pruefe(IOS ? 'Zurück mit Änderung fragt nach' : 'Android-Zurück mit Änderung fragt nach', await bis(() => da('aktion-weg') || da(/verwerfen/i)), text()); u.bild('story-frage');
@@ -84,6 +86,23 @@ const G = {
       // Die Story liefe sonst in die der anderen weiter.
       await los();
     } finally { if (sid) await sql(`delete from stories where id='${sid}' returning id`); for (const x of andere) await sql(`update stories set expires_at='${x.bis}' where id='${x.id}' returning id`); }
+  },
+  /** Video-Story mit vorhandenem Text: Editor zeigt Video und Text, Speichern lässt Medium und Ablauf gleich. */
+  async video() {
+    const andere = await sql(`select id, expires_at::text bis from stories where user_id='${ICH}' and expires_at > now()`); const sid = require('node:crypto').randomUUID(), pfad = `stories/${ICH}-of15-${sid}.mp4`; const D = process.env.SUPABASE_SERVICE_ROLE_KEY, kopf = { apikey: D, Authorization: 'Bearer ' + D };
+    try {
+      if (andere.length) await sql(`update stories set expires_at=now()-interval '1 second' where id in (${andere.map((x) => `'${x.id}'`)}) returning id`);
+      const r = await fetch(`${URL_}/storage/v1/object/media/${pfad}`, { method: 'POST', headers: { ...kopf, 'Content-Type': 'video/mp4' }, body: fs.readFileSync(path.join(__dirname, '../../app/test/_testvideo.mp4')) }); if (!r.ok) throw Error(await r.text());
+      const o = { filter: 'kino', texte: [{ text: 'Schon da', x: 0.5, y: 0.3, farbe: '#FFFFFF', schrift: 'klassisch', groesse: 28, hintergrund: false }], markiert: [] };
+      const [a] = await sql(`insert into stories(id,user_id,media_url,media_type,caption,in_videos,in_messenger,overlays,created_at,expires_at) values('${sid}','${ICH}','${URL_}/storage/v1/object/public/media/${pfad}','video','',true,false,'${JSON.stringify(o)}',now(),now()+interval '20 hours') returning media_url, expires_at::text ablauf`);
+      await los(); await tipp('bereich-videos'); await tipp('ansicht-home'); await tipp('story-' + sid, 25); await u.warte(1500); if (IOS) await tipp(/^Mehr$/); else { xy(1016, 251); await u.warte(900); }
+      await tipp('story-option-bearbeiten'); await u.warte(2500); u.bild('video-editor-1'); await u.warte(700); u.bild('video-editor-2'); console.log('     Video im Editor: Bilder video-editor-1/-2 vergleichen');
+      if (IOS) { pruefe('Text ist vorausgefüllt', await bis(() => da(/Schon da/)), text()); await tipp(/^Filter$/); await tipp(/^Filter Warm/); await tipp('story-speichern'); }
+      // Android: Im Editor läuft das Video, uiautomator liefert keine Ansicht. Punkte aus Bild story-editor.
+      else { xy(870, 206); await u.warte(900); u.bild('video-filter'); const f = await bis(() => alleE().find(passt(/^Filter Warm/)), 25); if (f) xy(f.x, f.y); else throw Error('Filterleiste nicht lesbar'); await u.warte(500); await tipp('story-speichern', 25); }
+      const n = await bis(async () => { const [x] = await sql(`select overlays o, media_url, expires_at::text ablauf, bearbeitet_am from stories where id='${sid}'`); return x.bearbeitet_am && x; }, 20);
+      pruefe('Video-Story gespeichert: Text bleibt, Filter neu, Medium und Ablauf gleich', n && n.o.texte?.[0]?.text === 'Schon da' && n.o.filter === 'warm' && n.media_url === a.media_url && n.ablauf === a.ablauf, JSON.stringify(n)); await los();
+    } finally { await sql(`delete from stories where id='${sid}' returning id`); await fetch(`${URL_}/storage/v1/object/media/${pfad}`, { method: 'DELETE', headers: kopf }); for (const x of andere) await sql(`update stories set expires_at='${x.bis}' where id='${x.id}' returning id`); }
   },
   async live() {
     const weg = () => sql(`delete from posts where user_id='${ICH}' and title='Livestream' returning id`);
@@ -103,7 +122,7 @@ const G = {
     try {
       pid = (await sql(`insert into posts(user_id,kind,format,title) values('${DU}','clip','live','${wort}') returning id`))[0].id; const um = await partner('stream_umfrage_starten', { p_post: pid, p_frage: 'Tee oder Kaffee?', p_antworten: ['Tee', 'Kaffee'] });
       await los(); await suche(wort); await tipp(new RegExp(wort + '.*'), 15, 'pop'); if (!(await bis(() => da('umfrage-antwort-1'), 10))) await rolle('umfrage-antwort-1');
-      pruefe('Zuschauer: Frage ohne Prozente', da(/Tee oder Kaffee/) && !da(/\d %/), text()); await tipp('umfrage-antwort-1');
+      pruefe('Zuschauer: Frage ohne Prozente', await fehltNeben(/\d %/, /Tee oder Kaffee/), text()); await tipp('umfrage-antwort-1');
       pruefe('Stimme gezählt, Ergebnis da', await bis(async () => (await zahl(`select count(*)::int n from stream_umfrage_stimmen where umfrage_id='${um.id}' and user_id='${ICH}' and antwort=1`)) === 1) && await bis(() => da(/100 %/)), text()); u.bild('zuschauer');
       await partner('stream_umfrage_beenden', { p_umfrage: um.id }); pruefe('„beendet“ ohne Neuladen', await bis(() => da(/beendet/)), text()); u.bild('zuschauer-ende');
     } finally { if (pid) await sql(`delete from posts where id='${pid}' returning id`); }
@@ -115,10 +134,10 @@ const G = {
       await weg(); await schalterWeg(); for (const [x, y] of [[ICH, FREUND], [FREUND, ICH], [DU, FREUND], [FREUND, DU], [ICH, DU]]) await sql(`insert into follows(follower_id,followee_id,angenommen) values('${x}','${y}',true) returning follower_id`);
       const [{ handle }] = await sql(`select handle from profiles where id='${DU}'`); const profil = async () => { await suche(handle.slice(1)); const z = new RegExp('(^|\\s)' + handle + '(\\s|$)'); await rolle(z); await tipp(z, 15, 'shift'); await bis(() => da('profil-folgen')); await u.warte(1500); };
       await los(); await profil(); pruefe('Gemeinsame Freunde im Profil', await bis(() => da('gemeinsame-freunde')), text()); u.bild('freunde');
-      await tipp('gemeinsame-freunde'); pruefe('Liste offen', await bis(() => da('gemeinsamer-freund-' + FREUND)), text()); u.bild('freunde-blatt'); await tipp('gemeinsamer-freund-' + FREUND); pruefe('Profil geöffnet', await bis(() => !da('gemeinsamer-freund-' + FREUND) && da('profil-folgen')), text());
+      await tipp('gemeinsame-freunde'); pruefe('Liste offen', await bis(() => da('gemeinsamer-freund-' + FREUND)), text()); u.bild('freunde-blatt'); await tipp('gemeinsamer-freund-' + FREUND); pruefe('Profil geöffnet', await fehltNeben('gemeinsamer-freund-' + FREUND, 'profil-folgen'), text());
       await los(); await tipp('bereich-settings'); await rolle('einstellung-videos-gemeinsameFreunde', 40); u.bild('freunde-schalter'); const e = alleE().find((x) => x.id === 'einstellung-videos-gemeinsameFreunde'); const schalter = alleE().filter((x) => (IOS ? /Switch|CheckBox/.test(x.typ) : x.art === 'Switch') && Math.abs(x.y - e.y) < (IOS ? 25 : 70)).pop(); xy(schalter?.x ?? (IOS ? 355 : 960), e.y);
       pruefe('Schalter aus: gespeichert', await bis(async () => (await zahl(`select count(*)::int n from user_settings where user_id='${ICH}' and schluessel='gemeinsameFreunde' and wert='aus'`)) === 1), text());
-      await profil(); pruefe('… und im Profil verschwunden', !da('gemeinsame-freunde'), text());
+      await profil(); pruefe('… und im Profil verschwunden', await fehltNeben('gemeinsame-freunde', 'profil-folgen'), text());
     } finally { await weg(); await schalterWeg(); for (const f of alt) await sql(`insert into follows(follower_id,followee_id,angenommen) values('${f.follower_id}','${f.followee_id}',${f.angenommen}) on conflict do nothing returning follower_id`); }
   },
 };
