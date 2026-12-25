@@ -10159,6 +10159,7 @@ const SETTINGS = [
       // Q55 (Kasten 4.1): Spenden-PIN steht kontoweit unter Allgemein, hier nicht doppelt.
       { label: 'Insights', icon: 'compass', liste: 'insights' },
       { label: 'Enge Freunde', icon: 'people', aktion: 'engefreunde' },
+      { label: 'Gemeinsame Freunde', icon: 'people', toggle: 'gemeinsameFreunde', erklaerung: window.Sicherheit?.INFO.gemeinsameFreunde },
       { label: 'Instants empfangen', icon: 'camera', toggle: 'instantsEmpfangen' },
       { label: 'Konto-Analysen', icon: 'compass', liste: 'kontoanalysen' },
       { label: 'Wem ich folge', icon: 'person', liste: 'gefolgt' },
@@ -10313,6 +10314,8 @@ const SCHALTER_STANDARD = {
   // Adressbuch abgleichen (Schema 87). Leer heißt: noch nicht gefragt.
   kontakteAbgleich: false,
   nummerWeitergeben: false,
+  // Gemeinsame Freunde unter Videos sehen und dort genannt werden (Schema 194).
+  gemeinsameFreunde: true,
 };
 
 const schalterAn = (schluessel) => {

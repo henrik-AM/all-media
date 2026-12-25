@@ -287,6 +287,8 @@
         aufgenommen: s.created_at || undefined,
         // Kasten 2.1: laufende() nimmt sie nach Ablauf aus den Leisten.
         bis: s.expires_at || undefined,
+        // OF Allein 15 (Schema 194): letzte Bearbeitung, unverändert zurückzuschicken.
+        bearbeitetAm: s.bearbeitet_am || undefined,
         inVideos,
         inMessenger,
         overlays: s.overlays ? overlaysPruefen(s.overlays) : null,
@@ -381,6 +383,17 @@
   function abgelaufen(s, jetzt) {
     const bis = s && s.bis ? Date.parse(s.bis) : NaN;
     return Number.isFinite(bis) && bis <= (jetzt === undefined ? Date.now() : jetzt);
+  }
+
+  /** So lange lässt sich eine Story nach dem Posten ändern. Die Grenze zieht die Datenbank (Schema 194). */
+  const BEARBEITEN_MS = 60 * 60 * 1000;
+
+  /** Eigene, fertig gepostete Story in ihrer ersten Stunde? */
+  function bearbeitbar(s, jetzt) {
+    const t = jetzt === undefined ? Date.now() : jetzt;
+    const seit = s && s.aufgenommen ? Date.parse(s.aufgenommen) : NaN;
+    return Boolean(s && s.own && s.mediaUri && !/^(neu-|eigene$)/.test(s.id))
+      && Number.isFinite(seit) && t < seit + BEARBEITEN_MS && !abgelaufen(s, t);
   }
 
   /**
@@ -593,6 +606,8 @@
     storyHinweisSatz,
     storyHinweisVorschau,
     abgelaufen,
+    BEARBEITEN_MS,
+    bearbeitbar,
     laufende,
     stummeAnsEnde,
     abspielliste,

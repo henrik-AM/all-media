@@ -26,12 +26,14 @@ import { Umfrage } from '../types';
 interface Props {
   umfrage: Umfrage;
   onStimme: (optionId: string) => void;
+  /** Für die Person, die gefragt hat: Zahlen sofort zeigen, selbst nicht abstimmen. */
+  nurStand?: boolean;
 }
 
-export const UmfrageKarte = ({ umfrage, onStimme }: Props) => {
+export const UmfrageKarte = ({ umfrage, onStimme, nurStand = false }: Props) => {
   useFarbthema();
   const hatGestimmt = umfrage.antworten.some((a) => a.gewaehlt);
-  const zeigeZahlen = hatGestimmt || umfrage.beendet;
+  const zeigeZahlen = hatGestimmt || umfrage.beendet || nurStand;
 
   return (
     <View style={styles.karte}>
@@ -43,7 +45,10 @@ export const UmfrageKarte = ({ umfrage, onStimme }: Props) => {
           <Druck
             key={a.id}
             style={[styles.antwort, a.gewaehlt && styles.antwortGewaehlt]}
-            disabled={umfrage.beendet}
+            disabled={umfrage.beendet || nurStand}
+            accessibilityRole="button"
+            accessibilityState={{ selected: a.gewaehlt, disabled: umfrage.beendet || nurStand }}
+            testID={`umfrage-antwort-${a.id}`}
             onPress={() => onStimme(a.id)}
           >
             {/* Der Balken liegt hinter dem Text, nicht daneben — so bleibt
@@ -63,7 +68,7 @@ export const UmfrageKarte = ({ umfrage, onStimme }: Props) => {
       <Text style={styles.fuss}>
         {umfrage.gesamt} {umfrage.gesamt === 1 ? 'Stimme' : 'Stimmen'}
         {umfrage.beendet ? '  ·  beendet' : umfrage.mehrfach ? '  ·  Mehrfachauswahl' : ''}
-        {!hatGestimmt && !umfrage.beendet ? '  ·  tippe zum Abstimmen' : ''}
+        {!hatGestimmt && !umfrage.beendet && !nurStand ? '  ·  tippe zum Abstimmen' : ''}
       </Text>
     </View>
   );

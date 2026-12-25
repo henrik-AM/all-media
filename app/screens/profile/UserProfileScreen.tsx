@@ -24,6 +24,7 @@ import * as Aktion from '../../lib/aktionen';
 import { ladePerson } from '../../lib/daten';
 import type { Merkzettel } from '../../lib/rueckweg';
 import { useScrollstelle } from '../../lib/scrollstelle';
+import { GemeinsameFreunde } from '../../components/GemeinsameFreunde';
 import { SpendeKarte } from '../../components/SpendeKarte';
 import { SammlungOrdner } from '../../components/SammlungOrdner';
 import { HighlightBetrachter } from '../../components/HighlightBetrachter';
@@ -59,6 +60,9 @@ interface Props {
    * Blatt vorausgewählt.
    */
   bereich?: 'videos' | 'communitys';
+  /** „Gemeinsame Freunde“ zeigen — nur im Bereich Videos (Henrik, 15.12.2026). */
+  gemeinsameFreunde?: boolean;
+  onOpenProfil?: (userId: string) => void;
   onOpenFollowers?: (userId: string) => void;
   onOpenFollowing?: (userId: string) => void;
   /**
@@ -71,7 +75,7 @@ interface Props {
   merk?: Merkzettel;
 }
 
-export const UserProfileScreen = ({ userId, onBack, onMessage, onAvatarPress, onBlockiert, bereich = 'videos', onOpenFollowers, onOpenFollowing, onOpenKachel, onNotice, merk }: Props) => {
+export const UserProfileScreen = ({ userId, onBack, onMessage, onAvatarPress, onBlockiert, bereich = 'videos', gemeinsameFreunde = false, onOpenProfil, onOpenFollowers, onOpenFollowing, onOpenKachel, onNotice, merk }: Props) => {
   useFarbthema();
   const scrollstelle = useScrollstelle(merk);
   const { profile: alleProfile, users: alleNutzer, ichId, personMerken, contacts, chats } = useDaten();
@@ -423,6 +427,10 @@ export const UserProfileScreen = ({ userId, onBack, onMessage, onAvatarPress, on
           */}
           <ProfilLinks links={profile.links ?? (profile.link ? [{ url: profile.link, titel: '' }] : [])} onNotice={onNotice} />
         </View>
+
+        {gemeinsameFreunde && !hierBlockiert && inhaltSichtbar && userId !== ichId ? (
+          <GemeinsameFreunde key={userId} userId={userId} name={person.name} onOpenProfil={onOpenProfil} />
+        ) : null}
 
         {hierBlockiert ? (
           <View style={styles.hinweis}>

@@ -29,6 +29,7 @@ import { profilOeffnerSetzen } from './lib/markierung';
 import { NewGroupSheet } from './components/NewGroupSheet';
 import { TeilenBereich, TeilenSheet, TeilenZiel } from './components/TeilenSheet';
 import { useAktionen } from './lib/useAktionen';
+import { storyBearbeiten } from './lib/aktionen';
 import { kommentarOrt, ladeCommunityZuUnterthema, ladeEinstellungen, ladeMitteilungen } from './lib/daten';
 import { KontoWechsel } from './components/KontoWechsel';
 import { KontoFreigabe } from './components/KontoFreigabe';
@@ -133,7 +134,9 @@ type OverlayArt =
       bereich?: 'messenger' | 'videos';
     }
   /** Kasten 11.6: die Aufnahme bearbeiten, bevor sie Story wird. */
-  | { kind: 'storyEditor'; uri: string; mediaTyp: 'image' | 'video'; filter?: string; stand?: StoryFertig['overlays']; bereich: 'messenger' | 'videos' }
+  | { kind: 'storyEditor'; uri: string; mediaTyp: 'image' | 'video'; filter?: string; stand?: StoryFertig['overlays']; bereich: 'messenger' | 'videos';
+      /** Eine gepostete Story ändern: ihre Kennung und der geladene Stand (Schema 194). */
+      aendern?: { id: string; stand?: string } }
   /**
    * variant entscheidet, welches Profil gezeigt wird: im Messenger das
    * Kontaktprofil (Nummer, Medien, Blockieren), sonst das oeffentliche
@@ -1597,6 +1600,22 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
     );
   };
 
+  /** Gepostete Story ändern (OF Allein 15). Der Entwurf bleibt bei einem Fehler stehen. */
+  const storyAendern = async (id: string, stand: string | undefined, overlays: StoryFertig['overlays']): Promise<string | null> => {
+    if (!sbClient) return 'Dafür musst du angemeldet sein.';
+    try {
+      const neu = await storyBearbeiten(sbClient, id, overlays, stand);
+      storysAendern((prev) => prev.map((s) => (s.id === id ? { ...s, overlays: neu.overlays, bearbeitetAm: neu.bearbeitetAm } : s)));
+      setOverlay((prev) => zurueckVor(prev, ['storyEditor']));
+      setNotice(neu.abgelehnt
+        ? `Story geändert. ${neu.abgelehnt === 1 ? 'Eine Person lässt' : `${neu.abgelehnt} Personen lassen`} sich nicht markieren.`
+        : 'Story geändert');
+      return null;
+    } catch (e: any) {
+      return e?.message || 'Das ließ sich nicht speichern. Versuch es noch einmal.';
+    }
+  };
+
   /** Kasten 11.4: genau die gelöschte Story heraus, nicht „die eigene". */
   const storyEntfernen = (story: Story) => {
     const vorher = { messenger: stories, videos: storiesVideos, alle: storiesVideosAlle };
@@ -2763,6 +2782,9 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
          * kannte.
          */
         bereich={area === 'communities' ? 'communitys' : 'videos'}
+        // Nur im Bereich Videos: `bereich` steht auch für aus dem Messenger geöffnete Profile auf „videos“.
+        gemeinsameFreunde={area === 'videos'}
+        onOpenProfil={openPublicProfile}
         onBlockiert={(userId, bereiche) => {
           if (bereiche.includes('messenger')) setContacts((prev) => prev.filter((c) => c.id !== userId));
         }}
@@ -2785,7 +2807,7 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
           const aktuell = overlay.bereich === 'videos' ? storiesVideosAlle : stories;
           const basis = overlay.liste ?? (area === 'videos' ? storiesVideos : stories);
           return basis
-            .map((s) => aktuell.find((a) => a.id === s.id) ?? (overlay.bereich ? undefined : s))
+            .map((s) => aktuell.find((a) => a.id === s.id) ?? (overlay.bereich ? undefined : storiesVideosAlle.find((a) => a.id === s.id) ?? s))
             .filter((s): s is Story => Boolean(s) && !StoryRegeln.abgelaufen(s));
         })()}
         onWeitere={() => setOverlay({ kind: 'camera', zielStory: true })}
@@ -2815,6 +2837,18 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
           setOverlay(overlay.zurueck ?? null);
         }}
         onDelete={storyEntfernen}
+        onBearbeiten={(s) => {
+          // Danach geht es zu genau dieser Story zurück, nicht zur zuerst geöffneten.
+          setOverlay({ ...overlay, story: s });
+          setOverlay({
+            kind: 'storyEditor',
+            uri: s.mediaUri ?? '',
+            mediaTyp: s.mediaType ?? 'image',
+            stand: StoryRegeln.overlaysPruefen(s.overlays),
+            bereich: area === 'videos' ? 'videos' : 'messenger',
+            aendern: { id: s.id, stand: s.bearbeitetAm },
+          });
+        }}
         onReply={replyToStory}
         contacts={contacts}
         /*
@@ -2833,9 +2867,10 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
   }
 
   if (overlay?.kind === 'storyEditor') {
-    const { uri, mediaTyp, bereich } = overlay;
+    const { uri, mediaTyp, bereich, aendern } = overlay;
     return (
       <StoryEditorScreen
+        onSpeichern={aendern ? (overlays) => storyAendern(aendern.id, aendern.stand, overlays) : undefined}
         uri={uri}
         mediaTyp={mediaTyp}
         bereich={bereich}

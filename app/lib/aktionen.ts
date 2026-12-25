@@ -2535,6 +2535,26 @@ export async function storyAnlegen(
 }
 
 /**
+ * Text, Filter und Markierungen der eigenen Story ändern (Schema 194). Frist,
+ * Rechte und Mitteilungen regelt die Datenbank; `stand` ist `bearbeitetAm`,
+ * wie es geladen wurde.
+ */
+export async function storyBearbeiten(
+  client: SupabaseClient,
+  storyId: string,
+  overlays: import('../../gemeinsam/story').StoryOverlays,
+  stand?: string
+): Promise<{ overlays: import('../../gemeinsam/story').StoryOverlays | null; bearbeitetAm?: string; abgelehnt: number }> {
+  const { data, error } = await client.rpc('story_bearbeiten', {
+    p_story: storyId,
+    p_overlays: StoryRegeln.overlaysPruefen(overlays),
+    p_stand: stand ?? null,
+  });
+  if (error) throw schemaFehlt(error) ? new Error('Bearbeiten geht gerade noch nicht.') : error;
+  return { overlays: data.overlays, bearbeitetAm: data.bearbeitet_am ?? undefined, abgelehnt: data.abgelehnt };
+}
+
+/**
  * Wen darf ich in einer Story markieren? (Kasten 11.6)
  *
  * Die Liste kommt aus der Datenbank (`story_markierbar`), weil dort die

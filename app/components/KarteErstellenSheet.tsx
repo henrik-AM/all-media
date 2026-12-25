@@ -22,12 +22,14 @@ interface Props {
   vorlage?: EreignisEntwurf;
   /** Ändert ein vorhandenes Ereignis. */
   aendern?: boolean;
+  /** Livestream (OF Allein 15): eine Antwort je Person, das Ergebnis geht hierhin statt als Nachricht. */
+  onAbstimmung?: (frage: string, antworten: string[]) => Promise<string | null>;
   /** Gibt den Fehlersatz zurück oder null; bei null schließt der Aufrufer das Blatt. */
-  onFertig: (text: string) => Promise<string | null>;
+  onFertig?: (text: string) => Promise<string | null>;
   onClose: () => void;
 }
 
-export const KarteErstellenSheet = ({ art, vorlage, aendern, onFertig, onClose }: Props) => {
+export const KarteErstellenSheet = ({ art, vorlage, aendern, onAbstimmung, onFertig, onClose }: Props) => {
   useFarbthema();
   const [frage, setFrage] = useState('');
   const [antworten, setAntworten] = useState(['', '']);
@@ -67,7 +69,10 @@ export const KarteErstellenSheet = ({ art, vorlage, aendern, onFertig, onClose }
     if (pruefung.fehler) return setFehler(pruefung.fehler);
     sendet.current = true;
     setLaeuft(true);
-    const grund = await onFertig(art === 'abstimmung' ? ChatKarten.abstimmungAlsText(poll) : ChatKarten.ereignisAlsText(termin));
+    const sauber = onAbstimmung ? ChatKarten.abstimmungPruefen(poll) : null;
+    const grund = onAbstimmung && sauber
+      ? await onAbstimmung(sauber.frage ?? '', sauber.antworten ?? [])
+      : await onFertig?.(art === 'abstimmung' ? ChatKarten.abstimmungAlsText(poll) : ChatKarten.ereignisAlsText(termin)) ?? null;
     if (grund === null) return;
     sendet.current = false;
     setLaeuft(false);
@@ -99,7 +104,7 @@ export const KarteErstellenSheet = ({ art, vorlage, aendern, onFertig, onClose }
       fuss={
         <>
           {fehler ? <Text style={styles.fehler} accessibilityRole="alert" testID="karte-fehler">{fehler}</Text> : null}
-          <WalzenKnopf text={laeuft ? 'Wird gesendet …' : aendern ? 'Speichern' : 'Senden'} aktiv={!laeuft} onPress={() => { void fertig(); }} kennung="karte-senden" />
+          <WalzenKnopf text={onAbstimmung ? (laeuft ? 'Wird gestartet …' : 'Starten') : laeuft ? 'Wird gesendet …' : aendern ? 'Speichern' : 'Senden'} aktiv={!laeuft} onPress={() => { void fertig(); }} kennung="karte-senden" />
         </>
       }
     >
@@ -113,10 +118,12 @@ export const KarteErstellenSheet = ({ art, vorlage, aendern, onFertig, onClose }
                 {feld({ wert: a, setzen: (t) => antwortSetzen(i, t), platz: `Antwort ${i + 1}`, max: G.antwort, id: `abstimmung-antwort-${i}` })}
               </React.Fragment>
             ))}
-            <View style={styles.reihe}>
-              <Text style={styles.reiheName}>Mehrere Antworten erlauben</Text>
-              <Schalter value={mehrfach} onValueChange={setMehrfach} accessibilityLabel="Mehrere Antworten erlauben" testID="abstimmung-mehrfach" />
-            </View>
+            {onAbstimmung ? null : (
+              <View style={styles.reihe}>
+                <Text style={styles.reiheName}>Mehrere Antworten erlauben</Text>
+                <Schalter value={mehrfach} onValueChange={setMehrfach} accessibilityLabel="Mehrere Antworten erlauben" testID="abstimmung-mehrfach" />
+              </View>
+            )}
           </>
         ) : (
           <>

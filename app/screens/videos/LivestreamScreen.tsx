@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { FlatList, StyleSheet, View, type TextInputInstance } from 'react-native';
+import { FlatList, ScrollView, StyleSheet, View, type TextInputInstance } from 'react-native';
 import { Text, TextInput } from '../../components/AppText';
 import { Schalter } from '../../components/Schalter';
 import { Druck } from '../../components/Druck';
@@ -12,6 +12,9 @@ import { useEinstellungen } from '../../contexts/EinstellungenContext';
 import { useAktionen } from '../../lib/useAktionen';
 import { ladeSpendenSumme, ladeStreamKommentare } from '../../lib/daten';
 import * as Aktion from '../../lib/aktionen';
+import { UmfrageKarte } from '../../components/UmfrageKarte';
+import { KarteErstellenSheet } from '../../components/KarteErstellenSheet';
+import { useLiveUmfrage } from '../../lib/liveUmfrage';
 import { LiveAntwortLeiste, LiveKommentarZeile } from '../../components/LiveAntwort';
 
 // Spendentexte („vorgemerkt, nicht bezahlt“) — einmal für App und Website.
@@ -149,6 +152,16 @@ export const LivestreamScreen = ({ onEnd, onStart, onNotice }: Props) => {
 
   /** Solange der Wortfilter antwortet: kein zweites Senden. */
   const prueft = useRef(false);
+  // OF Allein 15: Abstimmung während der Sendung.
+  const live = useLiveUmfrage(supabase, postId);
+  const { umfrage } = live;
+  const [umfrageBlatt, setUmfrageBlatt] = useState(false);
+  const umfrageBeenden = async () => {
+    if (!umfrage || umfrage.beendet) return;
+    const grund = await live.beenden(umfrage.id);
+    if (grund) onNotice?.(grund);
+  };
+
   const senden = async () => {
     const text = entwurf.trim();
     if (!text || !postId || prueft.current) return;
@@ -209,7 +222,10 @@ export const LivestreamScreen = ({ onEnd, onStart, onNotice }: Props) => {
   const beenden = () => {
     stand.current.vorbei = true;
     stand.current.sekunden = Math.max(1, stand.current.sekunden);
+    setUmfrageBlatt(false);
     if (auto) return void abschliessen(true);
+    // Schon mit dem Ende der Sendung zu, nicht erst nach der Wahl zur Aufzeichnung.
+    void umfrageBeenden();
     setVorbei(true);
   };
 
@@ -229,6 +245,12 @@ export const LivestreamScreen = ({ onEnd, onStart, onNotice }: Props) => {
           </Text>
         </View>
       </View>
+
+      {umfrage ? (
+        <ScrollView style={styles.umfrage} testID="live-umfrage">
+          <UmfrageKarte umfrage={umfrage} onStimme={() => {}} nurStand />
+        </ScrollView>
+      ) : null}
 
       {/*
         * Die Live-Kommentarspalte. Sie steht ueber der Leiste und nicht in
@@ -317,6 +339,15 @@ export const LivestreamScreen = ({ onEnd, onStart, onNotice }: Props) => {
           </>
         ) : (
           <>
+            <Druck
+              style={styles.zweit}
+              onPress={() => (umfrage && !umfrage.beendet ? void umfrageBeenden() : setUmfrageBlatt(true))}
+              disabled={!postId}
+              accessibilityRole="button"
+              testID="live-umfrage-knopf"
+            >
+              <Text style={styles.stopText}>{umfrage && !umfrage.beendet ? 'Abstimmung beenden' : 'Abstimmung starten'}</Text>
+            </Druck>
             <View style={styles.auto}>
               <Text style={styles.autoText}>Aufzeichnung automatisch veröffentlichen</Text>
               <Schalter
@@ -331,11 +362,23 @@ export const LivestreamScreen = ({ onEnd, onStart, onNotice }: Props) => {
           </>
         )}
       </View>
+      {umfrageBlatt ? (
+        <KarteErstellenSheet
+          art="abstimmung"
+          onAbstimmung={async (frage, antworten) => {
+            const grund = await live.starten(frage, antworten);
+            if (!grund) setUmfrageBlatt(false);
+            return grund;
+          }}
+          onClose={() => setUmfrageBlatt(false)}
+        />
+      ) : null}
     </View>
   );
 };
 
 const styles = themenStyles((colors) => ({
+  umfrage: { flexGrow: 0, flexShrink: 1, maxHeight: 230 },
   spalte: { maxHeight: 190, paddingHorizontal: spacing.lg, paddingTop: spacing.sm },
   spalteLeer: { ...typography.small, color: '#6B7280', paddingVertical: spacing.sm },
   kommentar: { flexDirection: 'row', gap: 6, paddingVertical: 3 },

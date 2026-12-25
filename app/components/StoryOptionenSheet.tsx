@@ -17,6 +17,8 @@ import { useAktionen } from '../lib/useAktionen';
 import * as Aktion from '../lib/aktionen';
 import { Story } from '../types';
 
+const StoryRegeln = require('../../gemeinsam/story') as typeof import('../../gemeinsam/story');
+
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
 /* --------------------------------------------------- Wer sie gesehen hat */
@@ -119,10 +121,12 @@ interface OptionenProps {
   eigene: boolean;
   onClose: () => void;
   onDelete: () => void;
+  /** Text, Filter und Markierungen ändern; der Punkt steht nur in der ersten Stunde da. */
+  onBearbeiten?: () => void;
   onNotice: (message: string) => void;
 }
 
-export const StoryOptionenSheet = ({ story, eigene, onClose, onDelete, onNotice }: OptionenProps) => {
+export const StoryOptionenSheet = ({ story, eigene, onClose, onDelete, onBearbeiten, onNotice }: OptionenProps) => {
   useFarbthema();
   const { users: alleNutzer } = useDaten();
   const { stummSchalten, istStumm } = useProfil();
@@ -184,6 +188,9 @@ export const StoryOptionenSheet = ({ story, eigene, onClose, onDelete, onNotice 
 
   const punkte: { key: string; label: string; icon: IconName; gefahr?: boolean }[] = eigene
     ? [
+        ...(onBearbeiten && StoryRegeln.bearbeitbar(story)
+          ? [{ key: 'bearbeiten', label: 'Story bearbeiten', icon: 'create-outline' as IconName }]
+          : []),
         { key: 'sichtbar', label: 'Wer darf sie sehen', icon: 'eye-outline' },
         { key: 'highlight', label: 'Zu Highlight hinzufügen', icon: 'star-outline' },
         { key: 'sichern', label: 'Auf dem Gerät sichern', icon: 'bookmark-outline' },
@@ -202,6 +209,10 @@ export const StoryOptionenSheet = ({ story, eigene, onClose, onDelete, onNotice 
       ];
 
   const waehlen = (key: string) => {
+    if (key === 'bearbeiten') {
+      onClose();
+      return onBearbeiten?.();
+    }
     if (key === 'loeschen') {
       onDelete();
       return onClose();
@@ -270,6 +281,7 @@ export const StoryOptionenSheet = ({ story, eigene, onClose, onDelete, onNotice 
               key={p.key}
               style={({ pressed }) => [styles.zeile, pressed && styles.gedrueckt]}
               onPress={() => waehlen(p.key)}
+              testID={`story-option-${p.key}`}
             >
               <View style={styles.symbol}>
                 <Ionicons name={p.icon} size={18} color={p.gefahr ? colors.danger : colors.text2} />

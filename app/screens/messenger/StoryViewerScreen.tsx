@@ -58,6 +58,8 @@ interface Props {
    * 29.09.2026 löschte der Knopf immer die erste eigene, weil es nur eine gab.
    */
   onDelete?: (story: Story) => void;
+  /** Text, Filter und Markierungen der eigenen Story ändern (OF Allein 15). */
+  onBearbeiten?: (story: Story) => void;
   /** Eine weitere eigene Story aufnehmen (Kasten 11.4). */
   onWeitere?: () => void;
   onClose: () => void;
@@ -103,6 +105,7 @@ export const StoryViewerScreen = ({
   onLiked,
   onNotice,
   onDelete,
+  onBearbeiten,
   onWeitere,
   contacts = [],
   onOpenProfile,
@@ -445,7 +448,7 @@ export const StoryViewerScreen = ({
             {istEigene ? (highlight ? 'Dein Highlight' : 'Deine Story') : person?.name ?? current.name}
           </Text>
           <Text style={styles.time} numberOfLines={1} testID={highlight ? 'highlight-kopf' : undefined}>
-            {highlight ? `${highlight.name} · ${alter()}` : alter()}
+            {highlight ? `${highlight.name} · ${alter()}` : `${alter()}${current.bearbeitetAm ? ' · Bearbeitet' : ''}`}
           </Text>
           {/* G15-5 (Gegenprüfung R1/8): Story aus einem KI-Beitrag. */}
           {current.kiGeneriert ? <KiLabel art="zeile" /> : null}
@@ -698,6 +701,7 @@ export const StoryViewerScreen = ({
           story={current}
           eigene={istEigene}
           onClose={() => setOptionenOffen(false)}
+          onBearbeiten={onBearbeiten && !highlight ? () => onBearbeiten(current) : undefined}
           onDelete={() => {
             onDelete?.(current);
             onClose();

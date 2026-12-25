@@ -59,6 +59,8 @@ export interface StoryEintrag {
   kiGeneriert?: boolean;
   /** Ablauf (ISO); fehlt bei Highlights. */
   bis?: string;
+  /** Letzte Bearbeitung nach dem Posten (Schema 194). */
+  bearbeitetAm?: string;
   /** Stummgeschaltete Person, gesetzt von stummeAnsEnde(). */
   stumm?: boolean;
   overlays?: StoryOverlays | null;
@@ -96,6 +98,8 @@ export const MARKIERUNGEN_HOECHSTENS: number;
 export function schriftZu(key?: string | null): StorySchrift;
 export function overlaysPruefen(roh: any): StoryOverlays;
 export function hatOverlays(o: any): boolean;
+export const BEARBEITEN_MS: number;
+export function bearbeitbar(s: Partial<StoryEintrag> | null | undefined, jetzt?: number): boolean;
 export function zielWahl(bereich: 'messenger' | 'videos', darfVideos: boolean): StoryZiel[];
 export function listenBilden<T extends StoryEintrag = StoryEintrag>(eingabe: {
   roh: any[];

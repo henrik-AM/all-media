@@ -20,7 +20,9 @@ import { BeitragOptionenSheet } from '../../components/BeitragOptionenSheet';
 import { OrtSoundZeile } from '../../components/OrtSoundZeile';
 import { useSupabase } from '../../contexts/SupabaseContext';
 import { useAktionen } from '../../lib/useAktionen';
-import { ladeSpendenSumme, ladeStreamKommentare } from '../../lib/daten';
+import { ICH, ladeSpendenSumme, ladeStreamKommentare } from '../../lib/daten';
+import { useLiveUmfrage } from '../../lib/liveUmfrage';
+import { UmfrageKarte } from '../../components/UmfrageKarte';
 import { EinstellungSheet } from '../../components/EinstellungSheet';
 import { CommentSheet } from '../../components/CommentSheet';
 import { LiveAntwortLeiste, LiveKommentar, LiveKommentarZeile } from '../../components/LiveAntwort';
@@ -208,6 +210,9 @@ export const ClipPlayerScreen = ({ clipId, kommentar, onBack, onOpenProfile, onO
 
   /** Solange der Wortfilter antwortet: kein zweites Senden. */
   const livePrueft = useRef(false);
+  // OF Allein 15: Abstimmung des Livestreams.
+  const live = useLiveUmfrage(supabase, livePostId);
+
   const liveSenden = async () => {
     const text = liveEntwurf.trim();
     if (!text || !clip || livePrueft.current) return;
@@ -673,6 +678,18 @@ export const ClipPlayerScreen = ({ clipId, kommentar, onBack, onOpenProfile, onO
               <Text style={styles.liveLeer} testID="live-spendenstand">{Spende.liveText(spendenCent)}</Text>
             )}
 
+            {live.umfrage ? (
+              <View style={styles.liveUmfrage} testID="live-umfrage">
+                <UmfrageKarte
+                  umfrage={live.umfrage}
+                  nurStand={clip.userId === ICH}
+                  onStimme={(antwort) => {
+                    void live.stimmen(live.umfrage!.id, antwort).then((grund) => { if (grund) onNotice(grund); });
+                  }}
+                />
+              </View>
+            ) : null}
+
             <Druck onPress={() => !liveOffen && setLiveOffen(true)} disabled={liveOffen}>
               {liveKommentare.length === 0 ? (
                 <Text style={styles.liveLeer}>Noch hat niemand etwas geschrieben.</Text>
@@ -938,6 +955,7 @@ const styles = themenStyles((colors) => ({
     backgroundColor: colors.brand,
   },
   spendeText: { ...typography.small, color: colors.white, fontWeight: '600' },
+  liveUmfrage: { marginHorizontal: -spacing.lg },
   liveLeer: { ...typography.small, color: colors.text3, paddingVertical: 4 },
   liveZeile: { flexDirection: 'row', gap: 6 },
   liveName: { ...typography.small, color: colors.brand, fontWeight: '700' },

@@ -481,6 +481,8 @@ export interface Story {
   aufgenommen?: string;
   /** Kasten 2.1: Ablauf (ISO). Fehlt bei Highlights, die laufen nicht ab. */
   bis?: string;
+  /** Letzte Bearbeitung nach dem Posten (Schema 194). */
+  bearbeitetAm?: string;
   /** Kasten 11.4: Videos spielen im Betrachter ab, statt als Standbild. */
   mediaType?: 'image' | 'video';
   /** Kasten 11.5: das Ziel der Story. */

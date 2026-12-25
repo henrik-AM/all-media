@@ -52,6 +52,8 @@ import { useFarbthema, colors, radius, spacing, themenStyles, typography } from 
 import { useAktionen } from '../../lib/useAktionen';
 import { StoryOverlays, StoryText } from '../../types';
 import { MarkierungsEingabe } from '../../components/MarkierungsEingabe';
+import { ActionSheet } from '../../components/ActionSheet';
+import { kameraZurueck } from './CameraScreen';
 
 const StoryRegeln = require('../../../gemeinsam/story') as typeof import('../../../gemeinsam/story');
 
@@ -76,7 +78,13 @@ interface Props {
   /** Story-Sichtbarkeit auf „Alle"? Nur dann darf sie unter Videos stehen. */
   darfVideos: boolean;
   onAbbrechen: () => void;
-  onPosten: (fertig: StoryFertig) => void;
+  onPosten?: (fertig: StoryFertig) => void;
+  /**
+   * Eine schon gepostete Story ändern (OF Allein 15): ein Knopf „Speichern“
+   * statt der Zielwahl. Gibt den Fehlersatz zurück oder null; bei null
+   * schließt der Aufrufer.
+   */
+  onSpeichern?: (overlays: StoryOverlays) => Promise<string | null>;
   onNotice: (m: string) => void;
 }
 
@@ -156,6 +164,7 @@ export const StoryEditorScreen = ({
   darfVideos,
   onAbbrechen,
   onPosten,
+  onSpeichern,
   onNotice,
 }: Props) => {
   useFarbthema();
@@ -233,8 +242,42 @@ export const StoryEditorScreen = ({
 
   const posten = (ziel: Ziel) => {
     const overlays = StoryRegeln.overlaysPruefen({ filter, texte, markiert });
-    onPosten({ ziel, overlays, markiert: markiert.map((m) => m.userId) });
+    onPosten?.({ ziel, overlays, markiert: markiert.map((m) => m.userId) });
   };
+
+  // ------------------------------------------- Ändern nach dem Posten --
+  const jetzt = JSON.stringify(StoryRegeln.overlaysPruefen({ filter, texte, markiert }));
+  const vorher = useRef(jetzt).current;
+  const [speichert, setSpeichert] = useState(false);
+  const [fehler, setFehler] = useState('');
+  const [verwerfen, setVerwerfen] = useState(false);
+  useEffect(() => setFehler(''), [jetzt]);
+  const speichern = async () => {
+    if (!onSpeichern || speichert) return;
+    if (jetzt === vorher) return onAbbrechen();
+    setSpeichert(true);
+    const grund = await onSpeichern(JSON.parse(jetzt));
+    if (grund === null) return;
+    setSpeichert(false);
+    setFehler(grund);
+  };
+  /** Pfeil, Android-Zurück und Escape: erst das Textfeld zu, dann nachfragen, wenn etwas verloren ginge. */
+  const zurueck = () => {
+    if (speichert) return true;
+    if (onSpeichern && werkzeug === 'text') { setBearbeitet(null); setWerkzeug(null); return true; }
+    if (onSpeichern && jetzt !== vorher) { setVerwerfen(true); return true; }
+    onAbbrechen();
+    return true;
+  };
+  const zurueckRef = useRef(zurueck);
+  zurueckRef.current = zurueck;
+  const aendert = !!onSpeichern;
+  useEffect(() => {
+    if (!aendert) return;
+    const meins = () => zurueckRef.current();
+    kameraZurueck.current = meins;
+    return () => { if (kameraZurueck.current === meins) kameraZurueck.current = null; };
+  }, [aendert]);
 
   return (
     <KeyboardAvoidingView
@@ -242,7 +285,7 @@ export const StoryEditorScreen = ({
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
       <View style={[styles.kopf, { paddingTop: insets.top + spacing.sm }]}>
-        <Druck onPress={onAbbrechen} hitSlop={10} accessibilityLabel="Zurück zur Aufnahme" testID="story-zurueck">
+        <Druck onPress={zurueck} hitSlop={10} accessibilityLabel={aendert ? 'Zurück zur Story' : 'Zurück zur Aufnahme'} testID="story-zurueck">
           <Ionicons name="arrow-back" size={28} color={colors.white} />
         </Druck>
         <View style={{ flex: 1 }} />
@@ -481,8 +524,26 @@ export const StoryEditorScreen = ({
         </View>
       )}
 
+      {aendert && werkzeug !== 'text' ? (
+        <View style={[styles.fuss, { paddingBottom: insets.bottom + spacing.sm }]}>
+          {fehler ? <Text style={styles.hinweis} accessibilityRole="alert" testID="story-fehler">{fehler}</Text> : null}
+          <View style={styles.zielReihe}>
+            <Druck style={[styles.ziel, styles.zielHaupt]} onPress={() => { void speichern(); }} disabled={speichert} accessibilityRole="button" testID="story-speichern">
+              <Text style={styles.zielText}>{speichert ? 'Wird gespeichert …' : 'Speichern'}</Text>
+            </Druck>
+          </View>
+        </View>
+      ) : null}
+      <ActionSheet
+        visible={verwerfen}
+        title="Änderungen verwerfen?"
+        items={[{ key: 'weg', label: 'Verwerfen', icon: 'trash-outline', gefahr: true }]}
+        onSelect={() => { setVerwerfen(false); onAbbrechen(); }}
+        onClose={() => setVerwerfen(false)}
+      />
+
       {/* Kasten 11.5: das Ziel. Zwei Knöpfe, jeder postet sofort. */}
-      {werkzeug !== 'text' && (
+      {!aendert && werkzeug !== 'text' && (
         <View style={[styles.fuss, { paddingBottom: insets.bottom + spacing.sm }]}>
           {bereich === 'videos' && !darfVideos ? (
             <Text style={styles.hinweis}>

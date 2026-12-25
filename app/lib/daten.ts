@@ -1191,7 +1191,9 @@ const ChatKarten = require('../../gemeinsam/chatkarten') as typeof import('../..
 const Chatblase = require('../../gemeinsam/chatblase') as typeof import('../../gemeinsam/chatblase');
 const Kontaktbild = require('../../gemeinsam/kontaktbild') as typeof import('../../gemeinsam/kontaktbild');
 
-/** Spalten mit und ohne die Felder aus dem Story-Schema (Kasten 11). */
+/** Spalten mit und ohne die Felder aus dem Story-Schema (Kasten 11) und aus Schema 194. */
+const STORY_SPALTEN_194 =
+  'id, user_id, media_url, media_type, caption, created_at, expires_at, in_videos, in_messenger, overlays, ki_generiert, bearbeitet_am, profiles!stories_user_id_fkey(name)';
 const STORY_SPALTEN_NEU =
   'id, user_id, media_url, media_type, caption, created_at, expires_at, in_videos, in_messenger, overlays, ki_generiert, profiles!stories_user_id_fkey(name)';
 const STORY_SPALTEN_ALT =
@@ -1220,7 +1222,8 @@ export async function ladeStorys(client: SupabaseClient, ichId: string): Promise
     return (nurLeiste ? alle.is('in_leiste', true) : alle).order('created_at', { ascending: false }).limit(300);
   };
 
-  let { data, error } = await abfrage(STORY_SPALTEN_NEU, true);
+  let { data, error } = await abfrage(STORY_SPALTEN_194, true);
+  if (error && spalteFehlt(error)) ({ data, error } = await abfrage(STORY_SPALTEN_NEU, true));
   if (error && spalteFehlt(error)) ({ data, error } = await abfrage(STORY_SPALTEN_NEU));
   if (error && spalteFehlt(error)) ({ data, error } = await abfrage(STORY_SPALTEN_ALT));
   if (error) throw error;

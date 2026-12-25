@@ -395,6 +395,7 @@ const SECTIONS: Section[] = [
       // Q55 (Kasten 4.1): Spenden-PIN steht kontoweit unter Allgemein, hier nicht doppelt.
       { label: 'Insights', icon: 'compass-outline', liste: 'insights' },
       { label: 'Enge Freunde', icon: 'people-outline', aktion: 'engefreunde' },
+      { label: 'Gemeinsame Freunde', icon: 'people-circle-outline', toggle: 'gemeinsameFreunde', erklaerung: SicherheitTexte.INFO.gemeinsameFreunde },
       { label: 'Instants empfangen', icon: 'camera-outline', toggle: 'instantsEmpfangen' },
       { label: 'Konto-Analysen', icon: 'analytics-outline', liste: 'kontoanalysen' },
       { label: 'Wem ich folge', icon: 'person-outline', liste: 'gefolgt' },

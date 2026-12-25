@@ -154,6 +154,9 @@
    * können“. Schlüssel = Einstellungsschlüssel.
    */
   var INFO = {
+    gemeinsameFreunde:
+      'Gemeinsame Freunde: Auf Profilen unter Videos siehst du, mit wem ihr beide befreundet seid. Befreundet heißt: Ihr folgt euch gegenseitig. ' +
+      'Aus heißt: Du siehst keine gemeinsamen Freunde und wirst anderen dort nicht genannt. Private Profile und Blockierungen gelten immer.',
     nummerWeitergeben:
       'Nummer in Kontaktkarten: Teilt ein Kontakt, der deine Telefonnummer hat, dich als Kontakt im Messenger, steht deine Nummer mit auf der Karte. ' +
       'Aus heißt: Die Karte zeigt nur Name und Benutzername. Schaltest du es aus, verschwindet die Nummer auch aus Karten, die schon verschickt sind.',

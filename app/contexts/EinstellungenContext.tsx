@@ -63,6 +63,8 @@ export const SCHALTER_STANDARD: Record<string, boolean> = {
   kontakteAbgleich: false,
   // Kasten 5.6: Kontakte dürfen meine Nummer in Kontaktkarten weitergeben (Schema 191).
   nummerWeitergeben: false,
+  // Gemeinsame Freunde unter Videos sehen und dort genannt werden (Schema 194).
+  gemeinsameFreunde: true,
 };
 
 type EinstellungenWert = {

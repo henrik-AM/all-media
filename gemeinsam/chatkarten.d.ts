@@ -17,7 +17,7 @@ export type Stelle =
 export const GRENZEN: { frage: number; antwort: number; antwortenMin: number; antwortenMax: number; name: number; ort: number; info: number };
 export const ZUSAGEN: string[];
 export const DAUERN: { minuten: number; name: string }[];
-export function abstimmungPruefen(a: { frage: string; antworten: string[]; mehrfach?: boolean }): { fehler?: string };
+export function abstimmungPruefen(a: { frage: string; antworten: string[]; mehrfach?: boolean }): { fehler?: string; frage?: string; antworten?: string[]; mehrfach?: boolean };
 export function abstimmungAlsText(a: { frage: string; antworten: string[]; mehrfach?: boolean }): string;
 export function ereignisPruefen(e: EreignisEntwurf): { fehler?: string };
 export function ereignisAlsText(e: EreignisEntwurf): string;
