@@ -104,6 +104,32 @@ const G = {
     // Der Server packt MOV seit jeher in MP4 um (web/server/mov.js); gleich bleiben müssen die kodierten Spuren.
     const h = (d) => ['v', 'a'].map((k) => require('node:child_process').execFileSync('ffmpeg', ['-v', 'error', '-i', d, '-map', '0:' + k, '-c', 'copy', '-f', 'md5', '-']).toString().trim()).join(); pruefe('Unbearbeitet: Bild- und Tonspur unverändert', h(f) === h(process.env.MEDIEN + '/reel.mov'), h(f) + ' ' + h(process.env.MEDIEN + '/reel.mov')); await weg(wort);
   },
+  /** Querformat mit einem Video über 50 MB: erst abgelehnt, gekürzt geht es durch. Danach ist das nächste Formular leer. */
+  async quer() {
+    const wort = 'OF16 Quer ' + process.env.GERAET; await weg(wort); await oeffnen('landscape'); await galerie('schwer'); await tipp('medium-weiter', 60); u.bild('quer-meldung');
+    pruefe('Meldung nennt Größe und Ausweg', await bis(() => da(/zu groß \(63 MB/), 4), text()); await u.warte(1000);
+    pruefe('Über 50 MB: kein Formular', !da('formular-beschreibung') && da('medium-weiter'), text()); u.bild('quer-zu-gross');
+    await tipp('medium-bearbeiten'); if (!IOS) { await u.warte(6000); xy(540, 900); await u.warte(800); } await bis(() => da('editor-von'), 40); const zeiten = () => alleE().find(passt('editor-zeiten'))?.text; pruefe('Länge gelesen (40 s)', /0:00,0 – 0:40,0/.test(await bis(zeiten)), zeiten());
+    await zieh('editor-bis', -0.85); const z = await bis(zeiten); u.bild('quer-schnitt'); const t = Date.now(); await tipp('editor-fertig'); pruefe('63 MB geschnitten', await bis(() => da('medium-weiter') && !da('editor-von'), 90), text()); console.log('       ', z, Date.now() - t, 'ms');
+    await tipp('medium-weiter'); await formular(wort); const [b, , x] = await fertigStellen(wort); const ende = z.match(/\d+:\d+,\d/g)[1].split(':'), soll = ende[0] * 60 + Number(ende[1].replace(',', '.'));
+    pruefe('Gespeichert: Querformat, gewählte Länge, mit Ton', x.w > x.h && Math.abs(x.sekunden - soll) < 0.3 && x.ton && x.bytes < 50e6, JSON.stringify([z, x, b.duration])); await weg(wort);
+    await u.warte(2500); await oeffnen('reels'); await galerie('video'); await tipp('medium-weiter', 40); await bis(() => da('formular-beschreibung')); await u.warte(800); u.bild('quer-naechstes'); pruefe('Nächstes Formular ist leer', !da(new RegExp(wort)), text());
+  },
+  /** Mehrere Medien am Gerät: je Medium bearbeitet, umgeordnet, veröffentlicht; gemessen an den gespeicherten Dateien. */
+  async mehrere() {
+    const wort = 'OF16 Mehr ' + process.env.GERAET; await weg(wort); await oeffnen('post'); await galerie('foto'); await tipp('medium-weiter', 30); await tipp(/Bilder und Videos hinzufügen/, 20); await u.warte(3000); u.bild('auswahl-mehr');
+    if (!POS.mehr) throw Error('Lage fehlt: mehr'); for (const q of POS.mehr) { xy(...q); await u.warte(700); } u.bild('auswahl-mehr-2');
+    if (IOS) xy(...POS.fertig); else { const k = alleE().find((e) => /^(Done|Fertig|Add|Hinzufügen)/.test(e.text)); xy(k.x, k.y); }
+    await bis(() => da('medium-bearbeiten-3'), 40); u.bild('mehr-liste');
+    await tipp('medium-bearbeiten-1'); await tipp('editor-format-1:1', 20); await tipp('editor-fertig'); await bis(() => da('medium-bearbeitet-1') && !da('editor-bild'), 40);
+    const vid = [2, 3].find((n) => da(new RegExp(`^${n}\\. Video`))); if (!vid) throw Error('kein Video in der Liste: ' + text());
+    await tipp('medium-bearbeiten-' + vid); if (!IOS) { await u.warte(6000); xy(540, 900); await u.warte(800); } await tipp('editor-ton', 30); await tipp('editor-fertig'); await bis(() => da('medium-bearbeitet-' + vid) && !da('editor-ton'), 60);
+    // Medium 1 (quadratisch) nach hinten: Die Bearbeitung muss mitwandern.
+    await tipp(/^Medium 1 nach hinten/); await u.warte(500); pruefe('Bearbeitung wandert mit', da('medium-bearbeitet-2'), text()); u.bild('mehr-umgeordnet');
+    await tipp(/Weiter zur Beschreibung/); await formular(wort); const [b] = await fertigStellen(wort); const D = process.env.SUPABASE_SERVICE_ROLE_KEY, x = [];
+    for (const m of b.medien) { const r = await fetch(`${URL_}/storage/v1/object/media/${m.url.split('/media/')[1]}`, { headers: { apikey: D, Authorization: 'Bearer ' + D } }), f = path.join(require('node:os').tmpdir(), `of16-${process.env.GERAET}-${m.url.split('/').pop()}`); fs.writeFileSync(f, Buffer.from(await r.arrayBuffer())); x.push({ typ: m.typ, ...lesen(f) }); }
+    const v = x.filter((m) => m.typ === 'video'); pruefe('Drei Medien, das quadratische an zweiter Stelle', x.length === 3 && x[1].typ === 'image' && x[1].w === x[1].h && !x.some((m, i) => i !== 1 && m.w === m.h), JSON.stringify(x)); pruefe('Video ohne Tonspur, nichts mit Ort', v.length === 1 && !v[0].ton && !x.some((m) => m.ort), JSON.stringify(x)); await weg(wort);
+  },
   /** Anzeige eines Karussells aus Bild, Bild, Video im eigenen Profil; Beleg per Bild (karussell-1 bis -3). */
   async karussell() {
     const wort = 'OF16 Schau ' + process.env.GERAET, D = process.env.SUPABASE_SERVICE_ROLE_KEY, kopf = { apikey: D, Authorization: 'Bearer ' + D }, dateien = []; await weg(wort);

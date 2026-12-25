@@ -64,7 +64,13 @@ async function alsPartner(g, b, anzahl = 1) {
   const post = id(s, 'beitrag-' + b.id);
   // Geladen heißt nicht zu sehen: Das Medium muss die Mitte der Fläche wirklich ausfüllen.
   const zuSehen = (i) => warteAuf(() => post.evaluate((e, tag) => { const k = e.querySelector('[aria-label="Nächstes Medium"]').getBoundingClientRect(); return [...e.querySelectorAll(tag)].some((m) => { const r = m.getBoundingClientRect(); return r.height > 200 && r.x < innerWidth / 2 && r.right > innerWidth / 2 && r.y < k.y && r.bottom > k.y - 100; }); }, b.medien[i].typ === 'video' ? 'video' : 'img'), 6000);
-  if (anzahl > 1) { await post.waitFor(); let n = (await zuSehen(0)) ? 1 : 0; for (let i = 1; i < anzahl; i++) { await post.getByLabel('Nächstes Medium').click(); await s.waitForTimeout(700); if (await zuSehen(i)) n++; } pruefe('Karussell: jedes Medium ist zu sehen', n === anzahl, `${n} von ${anzahl}`); }
+  if (anzahl > 1) { await post.waitFor(); let n = (await zuSehen(0)) ? 1 : 0; for (let i = 1; i < anzahl; i++) { await post.getByLabel('Nächstes Medium').click(); await s.waitForTimeout(700); if (await zuSehen(i)) n++; } pruefe('Karussell: jedes Medium ist zu sehen', n === anzahl, `${n} von ${anzahl}`);
+    // Vollbild öffnet beim gezeigten Medium; einmal zurückblättern, wieder vor, Video abspielen.
+    await post.getByLabel('Medien im Vollbild öffnen').click(); await text(s, 'Vollbild schließen').waitFor(); await s.waitForTimeout(700);
+    const gross = (tag) => warteAuf(() => s.evaluate((t) => [...document.querySelectorAll(t)].some((m) => { const r = m.getBoundingClientRect(), o = document.elementFromPoint(innerWidth / 2, r.y + r.height / 2); return r.height > 300 && r.x < innerWidth / 2 && r.right > innerWidth / 2 && !!o && [...document.querySelectorAll('[role="dialog"],[aria-modal="true"]')].some((d) => d.contains(m) && d.contains(o)); }), tag), 6000);
+    const v3 = await gross('video'); await bild(s, 'partner-vollbild', g); await s.getByLabel('Vorheriges Medium').last().click(); await s.waitForTimeout(700); const v2 = await gross('img'); await s.getByLabel('Nächstes Medium').last().click(); await s.waitForTimeout(700);
+    await s.getByLabel('Video abspielen').last().click(); const laeuft = await warteAuf(() => s.evaluate(() => [...document.querySelectorAll('video')].some((x) => !x.paused && x.currentTime > 0.3)), 6000);
+    pruefe('Vollbild: Video, Bild davor, Video spielt', v3 && v2 && laeuft, JSON.stringify([v3, v2, laeuft])); await text(s, 'Vollbild schließen').click(); }
   await warteAuf(async () => namen.every((n) => da[n]), 15000); await s.waitForTimeout(600); await bild(s, `partner-${b.kind}`, g);
   const dateien = [];
   for (const n of namen) {

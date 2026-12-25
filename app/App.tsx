@@ -426,6 +426,12 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
   const beitragEntwurf = useRef<{ medien: EntwurfMedium[] | null; werte: Record<string, string>; aus: string }>({ medien: null, werte: {}, aus: '' });
   const [formular, setFormular] = useState<Formular | null>(null);
   const [hilfeBlatt, setHilfeBlatt] = useState(false);
+  // Beim Kontowechsel bleibt diese Oberfläche in der App stehen; ein offener Entwurf gehört dem vorigen Konto.
+  useEffect(() => {
+    beitragEntwurf.current = { medien: null, werte: {}, aus: '' };
+    setKarussellStart(null);
+    setFormular((f) => (f?.entwurf ? null : f));
+  }, [user?.id]);
   // Kästen 28/10.2 und 16: Community bzw. Unterthema erstellen (eigene Seite).
   const [erstellen, setErstellen] = useState<
     { art: 'community' } | { art: 'unterthema'; communityId: string } | null
