@@ -29,6 +29,8 @@ interface Beleg {
   thema?: string;
   link?: string;
   datei?: string;
+  /** Bearbeitung einer Story (Schema 194). */
+  bearbeitung?: { texte?: { text: string }[] } | null;
   klartext_gemeldet?: string;
   klartext_server?: string;
   krypto?: number;
@@ -392,6 +394,7 @@ function BelegAnsicht({ meldung: m, client, mediumErlaubt = false }: {
   if (!b) return <p>Kein Inhalt gesichert.</p>;
   const felder = [
     ['Titel', b.titel], ['Beschreibung', b.beschreibung], ['Text', b.text],
+    ['Text in der Story', (b.bearbeitung?.texte ?? []).map((t) => t.text).join(' · ')],
     ['Name', b.name], ['Benutzername', b.handle], ['Info', b.info || b.bio],
     ['Thema', b.thema], ['Link', b.link], ['Datei', b.datei],
     ['Gemeldeter Text', b.klartext_gemeldet], ['Text (unverschlüsselt)', b.klartext_server],
