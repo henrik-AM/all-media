@@ -40,13 +40,19 @@ function erzeugen(ordner) {
     kaputt: machen('kaputt.mp4', (d) => fs.writeFileSync(d, 'kein Video')), falsch: machen('falsch.jpg', (d) => fs.writeFileSync(d, 'kein Foto')),
   };
 }
+/** Steht im EXIF-Block eine Ortsangabe (GPS-Zeiger 0x8825)? Das iPhone schreibt in jedes JPEG einen Block ohne Ort. */
+function gps(roh) {
+  const i = roh.indexOf('Exif\0\0'); if (i < 0) return false;
+  const t = roh.subarray(i + 6), le = t.toString('latin1', 0, 2) === 'II', w = (o) => (le ? t.readUInt16LE(o) : t.readUInt16BE(o)), d = (o) => (le ? t.readUInt32LE(o) : t.readUInt32BE(o));
+  const ab = d(4); for (let n = 0; n < w(ab); n++) if (w(ab + 2 + n * 12) === 0x8825) return true; return false;
+}
 /** Maße (aufrecht), Ton, Länge, Drehung, Orts- und EXIF-Spuren einer Datei. */
 function lesen(datei) {
   const j = JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-show_streams', '-show_format', '-of', 'json', datei]));
   const v = j.streams.find((s) => s.codec_type === 'video'), drehung = Number(v.side_data_list?.find((s) => s.rotation !== undefined)?.rotation ?? 0), roh = fs.readFileSync(datei);
   const q = Math.abs(drehung) % 180 === 90;
   return { w: q ? v.height : v.width, h: q ? v.width : v.height, drehung, codec: v.codec_name, ton: j.streams.some((s) => s.codec_type === 'audio'), sekunden: Number(j.format.duration), bytes: roh.length,
-    exif: roh.includes('Exif\0\0'), ort: roh.includes('+52.5') || roh.includes('ISO6709') || JSON.stringify(j).includes('52.5') };
+    exif: roh.includes('Exif\0\0'), ort: gps(roh) || roh.includes('+52.5') || roh.includes('ISO6709') || JSON.stringify(j).includes('52.5') };
 }
 /** Grundfarbe an einer Stelle (0–1): r, g, b, gelb … */
 function farbe(datei, x, y) {

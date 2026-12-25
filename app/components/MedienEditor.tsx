@@ -349,7 +349,8 @@ const stile = StyleSheet.create({
   rund: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.14)' },
   zurueck: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, height: 32 },
   zeiten: { flexDirection: 'row', justifyContent: 'space-between' },
-  leiste: { height: 48, justifyContent: 'center' },
+  // Eingerückt: Am Bildrand wertet Android das Ziehen am Griff als Zurück-Geste.
+  leiste: { height: 48, justifyContent: 'center', marginHorizontal: 32 },
   bahn: { position: 'absolute', height: 36, borderRadius: 4, backgroundColor: 'rgba(255,255,255,0.16)' },
   bereich: { position: 'absolute', height: 36, backgroundColor: 'rgba(255,255,255,0.38)' },
   zeiger: { position: 'absolute', width: 2, height: 36, backgroundColor: '#FF3B30' },

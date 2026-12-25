@@ -231,7 +231,8 @@ const gruppen = {
     pruefe('Karussell abgebrochen: Aufnahme noch da', await id(s, 'medium-ebene').waitFor().then(() => true, () => false));
     await id(s, 'medium-weiter').click(); await s.getByText('Weiter zur Beschreibung').filter({ visible: true }).last().click(); await id(s, 'formular-beschreibung').waitFor();
     await s.waitForTimeout(500); await s.keyboard.press('Escape'); await s.waitForTimeout(800); await s.screenshot({ path: `${process.env.BILDER}/formularzu-${g}.png` });
-    pruefe('Formular geschlossen: Aufnahme noch da', await id(s, 'medium-ebene').waitFor().then(() => true, () => false));
+    // OF Allein 16: zuerst zur Medienliste, damit Auswahl und Bearbeitung bleiben.
+    pruefe('Formular geschlossen: Medienliste und Aufnahme noch da', await (async () => { await id(s, 'medium-bearbeiten-1').waitFor(); await s.getByText('Abbrechen', { exact: true }).filter({ visible: true }).last().click(); await id(s, 'medium-ebene').waitFor(); })().then(() => true, () => false));
     return ctx;
   },
   /** Nichts geht verloren, nichts läuft doppelt (Gegenprüfung Runde 1). */
@@ -288,7 +289,8 @@ const gruppen = {
     // Browser-Zurück im Beitragsformular, auch wenn Videos die erste Ansicht des Verlaufs ist.
     await s.goto(A.BASIS + '/?bereich=videos&ansicht=profile'); await id(s, 'profil-erstellen').waitFor(); await id(s, 'profil-erstellen').click(); await id(s, 'erstellen-punkt-post').click(); await bereit(s); await foto(s); await id(s, 'medium-weiter').click();
     await s.getByText('Weiter zur Beschreibung').filter({ visible: true }).last().click(); await id(s, 'formular-beschreibung').waitFor(); await s.waitForTimeout(500); await s.goBack().catch(() => {});
-    pruefe('Browser-Zurück im Formular: Aufnahme noch da', await id(s, 'medium-ebene').waitFor().then(() => true, () => false));
+    // OF Allein 16: zuerst zur Medienliste, damit Auswahl und Bearbeitung bleiben.
+    pruefe('Browser-Zurück im Formular: Medienliste und Aufnahme noch da', await (async () => { await id(s, 'medium-bearbeiten-1').waitFor(); await s.getByText('Abbrechen', { exact: true }).filter({ visible: true }).last().click(); await id(s, 'medium-ebene').waitFor(); })().then(() => true, () => false));
     pruefe('Weiter im Formular, veröffentlichen schließt alles', await (async () => { await id(s, 'medium-weiter').click(); await s.getByText('Weiter zur Beschreibung').filter({ visible: true }).last().click(); await id(s, 'formular-beschreibung').fill('Kasten 9 Prüfung'); await s.getByText('Nein', { exact: true }).filter({ visible: true }).last().click(); await id(s, 'formular-absenden').click(); return !!(await warteAuf(async () => !(await sichtbar(id(s, 'formular-absenden'))) && !(await sichtbar(id(s, 'medium-ebene'))) && await sichtbar(id(s, 'bereich-videos')))); })());
     await sql(`delete from public.posts where user_id='${ICH}' and description='Kasten 9 Prüfung'; select 1 as ok`);
     await A.bereich(s, 'videos', 'profile'); await id(s, 'profil-erstellen').click(); await id(s, 'erstellen-punkt-post').click(); await bereit(s); await foto(s);
