@@ -194,6 +194,8 @@ const BZ_STAND = {
     console.log('\nB. Eltern nehmen die Zustimmung zurück');
     await a.evaluate(() => openBildschirmzeit('kinder'));
     await a.waitForSelector('[data-bz-kind="k1"]', { timeout: 8000 });
+    pruefe('OF Allein 17: Elterntelefon steht im Kinder-Bereich', (await a.getAttribute('[data-hilfe-eltern] a', 'href').catch(() => '')) === 'tel:08001110550');
+    await bild(a, 'b-kinder');
     await a.click('[data-bz-kind="k1"]');
     const knopf = await a.waitForSelector('[data-bz-widerruf]', { timeout: 8000 }).then(() => true, () => false);
     pruefe('Kind-Menü zeigt Zustimmung und Knopf', knopf && /Freigegeben/.test(await a.textContent('.sheet-backdrop:last-of-type')));
