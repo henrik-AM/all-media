@@ -91,6 +91,32 @@ const G = {
     pruefe('48 Megapixel: Filter eingerechnet', await bis(() => da('medium-weiter') && !da('editor-bild'), 60), text()); await u.warte(800); u.bild('gross-ergebnis');
     await tipp('medium-weiter'); await tipp(/Weiter zur Beschreibung/); await formular(wort); const [, , x] = await fertigStellen(wort); pruefe('Gespeichert: 4:3, über 10 Megapixel, nicht leer', x.w * x.h > 10e6 && Math.abs(x.w / x.h - 4 / 3) < 0.02 && x.bytes > 20000, JSON.stringify(x)); await weg(wort);
   },
+  /** Rückweg aus dem Formular ohne Verlust; ein unbearbeitetes Video kommt Byte für Byte an. */
+  async zurueck() {
+    const wort = 'OF16 Rueck ' + process.env.GERAET; await weg(wort); await oeffnen('post'); await galerie('foto'); await tipp('medium-bearbeiten', 30); await tipp('editor-format-1:1', 20); await tipp('editor-fertig'); await bis(() => da('medium-weiter') && !da('editor-bild'), 40);
+    await tipp('medium-weiter'); await tipp(/Weiter zur Beschreibung/, 20); await tipp('formular-beschreibung', 20); await schreibe('bleibt stehen');
+    if (IOS) await tipp(/^(Zurück|Schließen)$/); else { await tastaturZu(); u.sh('input', 'keyevent', '4'); }
+    await u.warte(1200); pruefe('Zurück im Karussell, Bearbeitung noch da', await bis(() => da('medium-bearbeitet-1')), text()); u.bild('zurueck-karussell');
+    await tipp(/Weiter zur Beschreibung/); await bis(() => da('formular-beschreibung')); await u.warte(800); u.bild('zurueck-formular'); pruefe('Eingabe noch da', da(/bleibt stehen/), text());
+  },
+  async original() {
+    const wort = 'OF16 Orig ' + process.env.GERAET; await weg(wort); await oeffnen('reels'); await galerie('video'); await tipp('medium-weiter', 40); await formular(wort); const [, f, x] = await fertigStellen(wort);
+    // Der Server packt MOV seit jeher in MP4 um (web/server/mov.js); gleich bleiben müssen die kodierten Spuren.
+    const h = (d) => ['v', 'a'].map((k) => require('node:child_process').execFileSync('ffmpeg', ['-v', 'error', '-i', d, '-map', '0:' + k, '-c', 'copy', '-f', 'md5', '-']).toString().trim()).join(); pruefe('Unbearbeitet: Bild- und Tonspur unverändert', h(f) === h(process.env.MEDIEN + '/reel.mov'), h(f) + ' ' + h(process.env.MEDIEN + '/reel.mov')); await weg(wort);
+  },
+  /** Anzeige eines Karussells aus Bild, Bild, Video im eigenen Profil; Beleg per Bild (karussell-1 bis -3). */
+  async karussell() {
+    const wort = 'OF16 Schau ' + process.env.GERAET, D = process.env.SUPABASE_SERVICE_ROLE_KEY, kopf = { apikey: D, Authorization: 'Bearer ' + D }, dateien = []; await weg(wort);
+    const lege = async (f, typ) => { const n = `posts/${ICH}-of16-${require('node:crypto').randomUUID()}${path.extname(f)}`; const r = await fetch(`${URL_}/storage/v1/object/media/${n}`, { method: 'POST', headers: { ...kopf, 'Content-Type': typ }, body: fs.readFileSync(f) }); if (!r.ok) throw Error(await r.text()); dateien.push(n); return `${URL_}/storage/v1/object/public/media/${n}`; };
+    try {
+      const M = process.env.MEDIEN, a = await lege(M + '/hoch.jpg', 'image/jpeg'), q = await lege(M + '/quer.jpg', 'image/jpeg'), v = await lege(path.join(__dirname, '../../app/test/_testvideo.mp4'), 'video/mp4');
+      await sql(`insert into posts(user_id,kind,description,media_url,medien) values('${ICH}','post','${wort}','${a}','${JSON.stringify([{ url: a, typ: 'image' }, { url: q, typ: 'image' }, { url: v, typ: 'video' }])}'::jsonb) returning id`);
+      await los16(); await tipp('bereich-videos'); await tipp('ansicht-profile'); await u.warte(2500); u.bild('karussell-profil');
+      if (!POS.kachel) throw Error('Lage der ersten Kachel fehlt'); xy(...POS.kachel); await u.warte(2500);
+      pruefe('Karussell offen', await bis(() => da(/Nächstes Medium/)), text()); u.bild('karussell-1');
+      await tipp(/Nächstes Medium/); await u.warte(1200); u.bild('karussell-2'); await tipp(/Nächstes Medium/); await u.warte(1800); u.bild('karussell-3'); pruefe('Drittes Medium: Video mit Abspielen', da(/Video abspielen/), text());
+    } finally { await weg(wort); if (dateien.length) await fetch(`${URL_}/storage/v1/object/media`, { method: 'DELETE', headers: { ...kopf, 'Content-Type': 'application/json' }, body: JSON.stringify({ prefixes: dateien }) }); }
+  },
   async video() {
     const wort = 'OF16 Reel ' + process.env.GERAET; await weg(wort); await oeffnen('reels'); await galerie('video'); await tipp('medium-bearbeiten', 30); if (!IOS) { await u.warte(6000); xy(540, 900); await u.warte(800); } await bis(() => da('editor-von') && !da(/^0:00,0 – 0:00,0/), 30); await u.warte(1500); u.bild('video-editor');
     const zeiten = () => alleE().find(passt('editor-zeiten'))?.text; const anfang = await bis(zeiten); pruefe('Länge gelesen (12 s)', /0:00,0 – 0:12,0/.test(anfang), anfang);
