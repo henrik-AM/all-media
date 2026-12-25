@@ -5,6 +5,7 @@ import { Druck } from '../../components/Druck';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Avatar } from '../../components/Avatar';
 import { EmptyState } from '../../components/EmptyState';
+import { HilfeStattTreffer } from '../../components/HilfeKarte';
 import { SearchBar } from '../../components/SearchBar';
 import { useFarbthema, colors, radius, spacing, themenStyles, typography } from '../../constants/design';
 import { useDaten } from '../../contexts/DatenContext';
@@ -17,6 +18,7 @@ import type { FreundZustand } from '../../../gemeinsam/freundschaft';
 const Beitritt = require('../../../gemeinsam/beitritt') as typeof import('../../../gemeinsam/beitritt');
 // Kasten 28/15.4: Befreunden — Zustände und Sätze gleich mit der Website.
 const Freundschaft = require('../../../gemeinsam/freundschaft') as typeof import('../../../gemeinsam/freundschaft');
+const Hilfe = require('../../../gemeinsam/hilfe') as typeof import('../../../gemeinsam/hilfe');
 
 type Filter = 'all' | 'channels' | 'people';
 
@@ -100,8 +102,10 @@ export const CommunitySearchScreen = ({
     communities: [],
     personen: [],
   });
+  // OF Allein 17: bei Suizid und Selbstverletzung Hilfe statt Treffer — und keine Anfrage.
+  const krise = Hilfe.istKrise(suchwort);
   useEffect(() => {
-    if (!Beitritt.suchmuster(suchwort)) return;
+    if (krise || !Beitritt.suchmuster(suchwort)) return;
     let aktuell = true;
     const warten = setTimeout(() => {
       suchen(suchwort).then((r) => {
@@ -112,7 +116,7 @@ export const CommunitySearchScreen = ({
       aktuell = false;
       clearTimeout(warten);
     };
-  }, [suchwort, suchen]);
+  }, [suchwort, suchen, krise]);
   const trefferGelten = Boolean(Beitritt.suchmuster(suchwort)) && treffer.wort === suchwort;
 
   // Geladene zuerst (dort steht der aktuelle Beitrittsstand), Datenbanktreffer dahinter.
@@ -265,7 +269,7 @@ export const CommunitySearchScreen = ({
             placeholder={istCommunitys ? 'Suche nach Communitys...' : 'Suche nach Profilen...'}
           />
         </View>
-        {liste.length ? (
+        {krise ? <HilfeStattTreffer /> : liste.length ? (
           <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
             {istCommunitys
               ? (liste as Community[]).map(communityZeile)
@@ -313,7 +317,7 @@ export const CommunitySearchScreen = ({
         </View>
       </View>
 
-      {empty ? (
+      {krise ? <HilfeStattTreffer /> : empty ? (
         <EmptyState icon="search-outline" title="Nichts gefunden" text={`Für „${query}" gibt es keinen Treffer.`} />
       ) : (
         <ScrollView contentContainerStyle={styles.content}>

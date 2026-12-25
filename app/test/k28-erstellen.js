@@ -149,7 +149,7 @@ function teilA() {
   pruefe('10.2 App: privates Unterthema nie still öffentlich anlegen', /if \(brauchtZusatz\) throw new Error\(Erstellen\.FEHLT_SCHEMA\)/.test(aktionen));
   pruefe('16.3 App: Bild aus der Datenbank, unterschrieben', /Erstellen\.zusatzLaden\(client/.test(daten) && /bild: zusatz\.bild\[c\.id\]/.test(daten));
   pruefe('16.3 App: Bild auf der Homeseite, Schloss bei privatem Unterthema', /community\.bild \?/.test(detail) && /ut\.privat &&/.test(detail));
-  pruefe('App: gescannter Einladungscode wird angenommen', /Erstellen\.codeAus\(text\)/.test(scanner) && /profil\.einladungAnnehmen\(code\)/.test(app));
+  pruefe('App: gescannter Einladungscode fragt vor dem Beitritt', /Erstellen\.codeAus\(text\)/.test(scanner) && /profil\.einladungAnsehen\(code\)/.test(app) && /knopf: 'Beitreten'/.test(app));
 
   // Website
   const web = lies('web/public/app.js');
@@ -215,7 +215,7 @@ async function teilB() {
         c.channels.push({ id: 'c-neu-geheim', slug: 'geheim', name: k.name, topics: [], bio: k.bio, link: k.link, privat: k.privat, eigen: true });
         return { ok: true, id: 'c-neu-geheim', name: k.name, hinweis: null };
       },
-      '/api/einladung/abcdefghijkmnpqr': { ok: true, communityId: 'c-oeff', kanalId: null },
+      '/api/einladung/abcdefghijkmnpqr': { ok: true, communityId: 'c-oeff', kanalId: null, name: 'Fotografie', unterthema: null, privat: false, mitglieder: 3, mitglied: false },
     });
     // Das Bild selbst und den QR-Code (die Attrappe antwortet sonst mit JSON).
     await seite.route('**/storage/v1/object/public/media/avatars/**', (r) => r.fulfill({ body: pixel, contentType: 'image/png' }));
@@ -369,6 +369,9 @@ async function teilB() {
 
     /* ---------- Einladungslink öffnen */
     await seite.goto(BASE + '/?einladung=abcdefghijkmnpqr', { waitUntil: 'load' });
+    await seite.waitForSelector('#nachfrageJa', { timeout: 10000 });
+    pruefe('Einladungslink: vor „Beitreten“ kein Beitritt', !aufrufe.some((a) => a.pfad === '/api/einladung/abcdefghijkmnpqr' && a.methode === 'POST'));
+    await seite.click('#nachfrageJa');
     await seite.waitForSelector('#communityKopf', { timeout: 10000 }).catch(() => {});
     pruefe('Einladungslink: POST /api/einladung/<code> und Homeseite der Community',
       aufrufe.some((a) => a.pfad === '/api/einladung/abcdefghijkmnpqr' && a.methode === 'POST') &&

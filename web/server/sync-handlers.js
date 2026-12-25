@@ -1090,6 +1090,17 @@ const handleEinladungSpeichern = handler(
 );
 
 /** Eine Einladung annehmen — die Datenbank entscheidet (einladung_annehmen). */
+/** Wohin die Einladung führt, ohne beizutreten (einladung_ansehen, Schema 193). */
+const handleEinladungAnsehen = handler('Einladung ansehen', async (client, _nutzerId, code) => {
+  const { data, error } = await client.rpc('einladung_ansehen', { p_code: code });
+  if (error && Erstellen.fehltSchema(error)) return { ok: false, fehler: Erstellen.FEHLT_SCHEMA };
+  if (error) throw error;
+  return {
+    ok: true, communityId: data.community_id, name: data.name, unterthema: data.unterthema || null,
+    privat: data.privat === true, mitglieder: Number(data.mitglieder || 0), mitglied: data.mitglied === true,
+  };
+});
+
 const handleEinladungAnnehmen = handler('Einladung annehmen', async (client, _nutzerId, code) => {
   const { data, error } = await client.rpc('einladung_annehmen', { p_code: code });
   if (error && Erstellen.fehltSchema(error)) return { ok: false, fehler: Erstellen.FEHLT_SCHEMA };
@@ -3062,26 +3073,14 @@ const handleAltersangabe = handler('Altersangabe', async (client, nutzerId, gebu
 
 // --------------------------------------------------------- Wortfilter --
 //
-//  Die Liste steht in der Datenbank, damit sie sich ändern lässt, ohne App
-//  und Website neu auszurollen. Die Prüfung läuft auf Wortgrenzen: sonst
-//  gälte „Spastik" als Verstoß und ein medizinischer Beitrag ließe sich
-//  nicht schreiben.
+//  Die Regel steht seit Schema 193 in der Datenbank (intern.wortfilter), für
+//  App und Website gleich; Auslöser setzen sie beim Speichern durch.
 
 const handleWortfilter = handler('Wortfilter', async (client, _nutzerId, text) => {
   if (!text || !String(text).trim()) return { ok: true, treffer: null };
-
-  const { data, error } = await client.from('filter_words').select('wort, schwere');
+  const { data, error } = await client.rpc('wortfilter_pruefen', { p_text: String(text), p_wo: 'kommentar' });
   if (error) throw error;
-
-  const klein = String(text).toLowerCase();
-  for (const eintrag of data || []) {
-    const muster = new RegExp(
-      `(^|[^a-zäöüß])${eintrag.wort.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^a-zäöüß]|$)`,
-      'i'
-    );
-    if (muster.test(klein)) return { ok: true, treffer: eintrag };
-  }
-  return { ok: true, treffer: null };
+  return { ok: true, treffer: data ? { wort: data } : null };
 });
 
 // ------------------------------------------------------- Push-to-Talk --
@@ -3229,6 +3228,7 @@ module.exports = {
   fuerMenschen,
   handleEinladungSpeichern,
   handleEinladungAnnehmen,
+  handleEinladungAnsehen,
   handleUpdateProfile,
   handleFollowUser,
   handleFolgeanfrageAnnehmen,

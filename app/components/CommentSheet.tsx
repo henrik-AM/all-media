@@ -3,6 +3,7 @@ import {
   FlatList,
   Keyboard,
   KeyboardAvoidingView,
+  ScrollView,
   Platform,
   StyleSheet,
 
@@ -12,6 +13,7 @@ import { Modal } from './SperrModal';
 import { ZiehZumAntworten } from './ZiehZumAntworten';
 import { Druck } from './Druck';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { HilfeKarte } from './HilfeKarte';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar } from './Avatar';
 import { StoryAvatar } from './StoryAvatar';
@@ -32,6 +34,7 @@ import { MarkierungsEingabe } from './MarkierungsEingabe';
 import { MeldenSheet } from './MeldenSheet';
 
 // Nachtrag 4.3b: Fäden, „@name", Klappknopf — dieselben Regeln wie die Website.
+const Hilfe = require('../../gemeinsam/hilfe') as typeof import('../../gemeinsam/hilfe');
 const Kommentar = require('../../gemeinsam/kommentar') as typeof import('../../gemeinsam/kommentar');
 
 interface Props {
@@ -58,6 +61,8 @@ export const CommentSheet = ({ targetId, onClose, onCountChange, springeZu }: Pr
    * bis zum 28.09.2026 gar nichts - der Senden-Knopf wirkte kaputt.
    */
   const [hinweis, setHinweis] = useState('');
+  /** Nach einem Kommentar, der nach einer Krise klingt (OF Allein 17). Nur hier, wird nirgends gemerkt. */
+  const [hilfe, setHilfe] = useState(false);
   const aktionen = useAktionen(setHinweis);
   const [comments, setComments] = useState<Comment[]>([]);
   /*
@@ -216,7 +221,7 @@ export const CommentSheet = ({ targetId, onClose, onCountChange, springeZu }: Pr
      */
     const treffer = await aktionen.wortfilter(text);
     if (treffer) {
-      setHinweis(`„${treffer.wort}" geht hier nicht. Formuliere es bitte anders.`);
+      setHinweis(Aktion.wortfilterText(treffer.wort));
       return;
     }
 
@@ -232,7 +237,8 @@ export const CommentSheet = ({ targetId, onClose, onCountChange, springeZu }: Pr
     } catch (e: any) {
       console.error('Kommentar senden fehlgeschlagen:', e?.message ?? e);
       setDraft(text);
-      setHinweis('Der Kommentar ging nicht durch. Versuch es noch einmal.');
+      setHinweis(e?.hint === 'wortfilter' ? e.message : 'Der Kommentar ging nicht durch. Versuch es noch einmal.');
+      if (e?.hint === 'wortfilter') return;
       if (!ziel) return;
       // Der Kommentar darüber kann auf einem anderen Gerät gelöscht worden sein:
       // Faden neu holen, der Entwurf bleibt.
@@ -245,6 +251,10 @@ export const CommentSheet = ({ targetId, onClose, onCountChange, springeZu }: Pr
       return;
     }
 
+    if (Hilfe.istKrise(text)) {
+      Keyboard.dismiss();
+      setHilfe(true);
+    }
     const imFaden = !!ziel && !data.ohneFaden;
     if (data.ohneFaden) setHinweis(Kommentar.OHNE_FADEN);
     const comment: Comment = {
@@ -483,6 +493,14 @@ export const CommentSheet = ({ targetId, onClose, onCountChange, springeZu }: Pr
           }
         />
 
+        {hilfe ? (
+          <View style={styles.hilfe}>
+            <ScrollView keyboardShouldPersistTaps="handled"><HilfeKarte /></ScrollView>
+            <Druck style={styles.hilfeZu} onPress={() => setHilfe(false)} accessibilityRole="button" testID="hilfe-schliessen">
+              <Text style={styles.hilfeZuText}>Schließen</Text>
+            </Druck>
+          </View>
+        ) : null}
         {hinweis ? (
           <Text style={styles.fehler} accessibilityLiveRegion="polite">
             {hinweis}
@@ -637,6 +655,9 @@ const styles = themenStyles((colors) => ({
     justifyContent: 'center',
   },
   sendDisabled: { opacity: 0.4 },
+  hilfe: { maxHeight: '65%', paddingHorizontal: 16, paddingTop: 8 },
+  hilfeZu: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  hilfeZuText: { ...typography.name, color: colors.brand },
   fehler: {
     paddingHorizontal: spacing.lg,
     paddingTop: 8,

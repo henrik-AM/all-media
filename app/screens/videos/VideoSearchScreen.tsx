@@ -8,6 +8,7 @@ import { KiLabel } from '../../components/KiLabel';
 import { Avatar } from '../../components/Avatar';
 import { StoryAvatar } from '../../components/StoryAvatar';
 import { EmptyState } from '../../components/EmptyState';
+import { HilfeStattTreffer } from '../../components/HilfeKarte';
 import { SearchBar } from '../../components/SearchBar';
 import { useFarbthema, colors, radius, spacing, themenStyles, typography } from '../../constants/design';
 import { useDaten } from '../../contexts/DatenContext';
@@ -17,6 +18,7 @@ import { useProfil } from '../../contexts/ProfilContext';
 import { useKachelHoehe } from '../../lib/raster';
 import { nachInteresse, VORSCHAU } from '../../lib/interesse';
 
+const Hilfe = require('../../../gemeinsam/hilfe') as typeof import('../../../gemeinsam/hilfe');
 const Profilglocke = require('../../../gemeinsam/profilglocke') as typeof import('../../../gemeinsam/profilglocke');
 
 interface Props {
@@ -238,7 +240,7 @@ export const VideoSearchScreen = ({ onOpenProfile, onOpenExplorer, onOpenEintrag
         />
       </View>
 
-      {total === 0 ? (
+      {Hilfe.istKrise(query) ? <HilfeStattTreffer /> : total === 0 ? (
         <EmptyState icon="search-outline" title="Nichts gefunden" text={`Für „${query}" gibt es keinen Treffer.`} />
       ) : (
         <ScrollView contentContainerStyle={styles.content}>

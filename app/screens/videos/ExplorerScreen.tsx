@@ -12,6 +12,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar } from '../../components/Avatar';
 import { KiLabel } from '../../components/KiLabel';
 import { StoryAvatar } from '../../components/StoryAvatar';
+import { HilfeKarte } from '../../components/HilfeKarte';
 import { EmptyState } from '../../components/EmptyState';
 import { useFarbthema, colors, radius, sizes, spacing, themenStyles, typography } from '../../constants/design';
 import { useDaten } from '../../contexts/DatenContext';
@@ -27,6 +28,7 @@ import { amOrt, ortZeigen, soundFinden } from '../../lib/ziele';
 import { OrtSoundZeile } from '../../components/OrtSoundZeile';
 import { FarbfilterSchicht } from '../../components/Farbfilter';
 import { ActionSheet } from '../../components/ActionSheet';
+const Hilfe = require('../../../gemeinsam/hilfe') as typeof import('../../../gemeinsam/hilfe');
 const KiKennzeichnung = require('../../../gemeinsam/kikennzeichnung') as typeof import('../../../gemeinsam/kikennzeichnung');
 // Gemeinsam mit der Website: welche Liedzeile gerade dran ist, und welche Orte nah liegen.
 const Liedtext = require('../../../gemeinsam/liedtext') as typeof import('../../../gemeinsam/liedtext');
@@ -127,6 +129,8 @@ const ExplorerSeite = ({
   const insets = useSafeAreaInsets();
   const { clips, eigeneBeitraege, eigeneVideos, folgtPerson } = useProfil();
   const uebersicht = istUebersicht(ziel);
+  /** OF Allein 17: Hilfe statt Treffer, bei der Suche wie beim Hashtag. */
+  const krise = Hilfe.istKrise(ziel.suche) || (ziel.art === 'hashtag' && Hilfe.istKrise(ziel.wert));
 
   const [nurFotos, setNurFotos] = useState(false);
   const platz = ziel.art === 'standort' ? ortZeigen(alleOrte, ziel.wert) : undefined;
@@ -263,7 +267,7 @@ const ExplorerSeite = ({
       </View>
 
       <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + spacing.xl }}>
-        {!uebersicht && !ziel.nur && ziel.art === 'hashtag' && <HashtagKopf tag={ziel.wert} />}
+        {!krise && !uebersicht && !ziel.nur && ziel.art === 'hashtag' && <HashtagKopf tag={ziel.wert} />}
         {!uebersicht && !ziel.nur && ziel.art === 'standort' && platz && (
           <StandortKopf
             platz={platz}
@@ -274,11 +278,13 @@ const ExplorerSeite = ({
           />
         )}
         {!uebersicht && !ziel.nur && ziel.art === 'sound' && sound && <SoundKopf sound={sound} />}
-        {!!ziel.suche?.trim() && uebersicht && (
+        {!krise && !!ziel.suche?.trim() && uebersicht && (
           <Text style={styles.sucheHinweis}>Treffer für „{ziel.suche.trim()}"</Text>
         )}
 
-        {leer ? (
+        {krise ? (
+          <View style={{ padding: spacing.lg }}><HilfeKarte art="suche" /></View>
+        ) : leer ? (
           <EmptyState icon="search-outline" title="Noch nichts hier" text="Dazu gibt es bisher keine Beiträge." />
         ) : liste ? (
           <UebersichtListe liste={liste} onWeiter={onWeiter} onOpenProfile={onOpenProfile} />

@@ -264,6 +264,8 @@ interface ProfilWert {
     code: string
   ) => Promise<{ fehler?: string; id?: string; hinweis?: string }>;
   /** Kästen 28/10.2 und 16: Einladung annehmen (QR-Code). */
+  /** Erst ansehen, dann entscheiden (OF Allein 17). Trägt nichts ein. */
+  einladungAnsehen: (code: string) => Promise<{ fehler: string } | Aktion.EinladungVorschau>;
   einladungAnnehmen: (code: string) => Promise<{ fehler?: string; communityId?: string; kanalId?: string | null }>;
   /** Kasten 28/10.2: Unterthema mit Biografie, Link, privat, Einladung. */
   unterthemaErstellen: (
@@ -942,6 +944,18 @@ export const ProfilProvider = ({ children }: { children: React.ReactNode }) => {
     [supabase, daten, communities]
   );
 
+  const einladungAnsehen = useCallback(
+    async (code: string): Promise<{ fehler: string } | Aktion.EinladungVorschau> => {
+      if (!supabase) return { fehler: 'Dafür musst du angemeldet sein' };
+      try {
+        return await Aktion.einladungAnsehen(supabase, code);
+      } catch (e: any) {
+        return { fehler: e?.message || 'Diese Einladung gibt es nicht mehr' };
+      }
+    },
+    [supabase]
+  );
+
   /** Kästen 28/10.2 und 16: Einladung (QR-Code) annehmen — die Datenbank entscheidet. */
   const einladungAnnehmen = useCallback(
     async (code: string): Promise<{ fehler?: string; communityId?: string; kanalId?: string | null }> => {
@@ -1210,6 +1224,7 @@ export const ProfilProvider = ({ children }: { children: React.ReactNode }) => {
       communities,
       communityErstellen,
       unterthemaErstellen,
+      einladungAnsehen,
       einladungAnnehmen,
       kanalBeitreten,
       kanalStummSetzen,

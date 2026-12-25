@@ -6066,3 +6066,12 @@ button.item.einst-zeile[data-speicher-chat] { width: 100%; text-align: left; }
 .datenexport dl { border: 1px solid var(--border); border-radius: 12px; padding: 12px; }
 .datenexport + .sheet__footer { display: flex; flex-wrap: wrap; gap: 8px; }
 .datenexport + .sheet__footer .prof__btn { flex: 1 1 auto; }
+
+/* OF Allein 17: Hilfe in schwierigen Momenten — bewusst ohne Warnfarbe. */
+.hilfe { display: flex; flex-direction: column; gap: 10px; margin: 12px 16px; padding: 16px; border-radius: 12px; background: var(--surface-2); color: var(--text); }
+.hilfe h3, .hilfe p { margin: 0; }
+.hilfe small { color: var(--text-2); line-height: 1.4; }
+.hilfe__stelle { display: flex; flex-direction: column; gap: 2px; padding: 12px; border-radius: 12px; background: var(--surface); color: var(--text); text-decoration: none; }
+.hilfe__stelle strong, .hilfe__link { color: var(--brand); }
+.hilfe__link { display: flex; align-items: center; min-height: 44px; font-weight: 600; text-decoration: none; }
+.hilfe__link--mitte { justify-content: center; width: 100%; }

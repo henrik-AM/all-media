@@ -7,6 +7,7 @@ import { Motiv } from '../../components/Motiv';
 import { Avatar } from '../../components/Avatar';
 import { KiLabel } from '../../components/KiLabel';
 import { StoryAvatar } from '../../components/StoryAvatar';
+import { HilfeStattTreffer } from '../../components/HilfeKarte';
 import { EmptyState } from '../../components/EmptyState';
 import { FilterPillen } from '../../components/FilterPillen';
 import { SearchBar } from '../../components/SearchBar';
@@ -43,6 +44,8 @@ const FILTER: { key: ClipFilter; label: string }[] = [
 
 const passtZu = (filter: ClipFilter, art: string) => filter === 'alle' || art === filter;
 
+const Hilfe = require('../../../gemeinsam/hilfe') as typeof import('../../../gemeinsam/hilfe');
+
 /** Prototyp-Frame "Videos - Querformat": Suchleiste plus Videoliste. */
 export const LandscapeVideosScreen = ({ onOpenClip, onNotice }: Props) => {
   useFarbthema();
@@ -73,7 +76,7 @@ export const LandscapeVideosScreen = ({ onOpenClip, onNotice }: Props) => {
 
       <FilterPillen pillen={FILTER} aktiv={filter} onChange={setFilter} />
 
-      {list.length === 0 ? (
+      {Hilfe.istKrise(query) ? <HilfeStattTreffer /> : list.length === 0 ? (
         <EmptyState
           icon="tv-outline"
           title="Kein Video gefunden"

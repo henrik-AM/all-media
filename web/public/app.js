@@ -6261,7 +6261,7 @@ async function openComments(targetId, onCountChange, springeZu) {
        */
       const pruefung = await api('/api/wortfilter', { text });
       if (pruefung?.treffer) {
-        return melden(`„${pruefung.treffer.wort}" geht hier nicht. Formuliere es bitte anders.`);
+        return melden(`„${pruefung.treffer.wort}“ geht hier nicht. Formuliere es bitte anders.`);
       }
 
       // Nachtrag 4.3b: als Antwort — Wurzel und angesprochener Kommentar.
@@ -6275,6 +6275,7 @@ async function openComments(targetId, onCountChange, springeZu) {
       if (!r.ok) return melden('Der Kommentar ging nicht durch. Versuch es noch einmal.');
       const neu = await r.json();
       if (!neu || neu.ok === false || !neu.id) return melden('Der Kommentar ging nicht durch. Versuch es noch einmal.');
+      if (window.Hilfe.istKrise(text)) openHilfe();
       list = [...list, neu];
       antwortAn = null;
       entwurf = '';
@@ -10256,6 +10257,7 @@ const SETTINGS = [
        * und — nur für Moderatoren — die Moderation. Gleiche Einträge in der
        * App (SettingsScreen, Hilfe); die Moderation gibt es nur hier.
        */
+      { label: window.Hilfe?.TEXTE.knopf, icon: 'heart', aktion: 'krisenhilfe' },
       { label: 'Problem melden', icon: 'shield', aktion: 'problem' },
       { label: 'Meine Meldungen', icon: 'flag', aktion: 'meinemeldungen' },
       { label: 'Kontostatus', icon: 'info', aktion: 'kontostatus' },
@@ -13046,6 +13048,7 @@ function openEinstellung(punkt, nachher) {
   if (punkt.aktion === 'zahlungsmethoden') return spendenweg(null, 'methoden');
   if (punkt.aktion === 'lenkung') return openLenkung();
   // Kasten RS 3: Melden und Moderation.
+  if (punkt.aktion === 'krisenhilfe') return openHilfe();
   if (punkt.aktion === 'problem') return openMeldenBlatt({ art: 'problem' });
   if (punkt.aktion === 'meinemeldungen') return openKontostatus('meine');
   if (punkt.aktion === 'kontostatus') return openKontostatus('kontostatus');
@@ -15244,7 +15247,9 @@ function renderLandscapeVideos() {
     </div>
     <div class="scroll">
       ${
-        list.length
+        window.Hilfe.istKrise(state.clipQuery)
+          ? hilfeHtml('suche')
+          : list.length
           ? list
               .map((c) => {
                 const u = user(c.userId);
@@ -15720,7 +15725,9 @@ function renderVideoSearch() {
     </div>
     <div class="scroll">
       ${
-        total
+        window.Hilfe.istKrise(q)
+          ? hilfeHtml('suche')
+          : total
           ? section(
               'Reels',
               reels.length
@@ -16263,7 +16270,8 @@ function openMeldenBlatt(ziel, danach) {
           body.innerHTML = `<div class="melden__fertig" data-melden-bestaetigung>
               <span class="melden__fertigicon">${ICONS.check}</span>
               <p>${esc(M.eingangText(art, z.alterWeg))}</p>
-            </div>`;
+            </div>${art === 'problem' ? '' : z.kat === 'selbstverletzung' ? hilfeHtml() : `<button class="hilfe__link hilfe__link--mitte" data-melden-hilfe>${esc(window.Hilfe.TEXTE.knopf)}</button>`}`;
+          body.querySelector('[data-melden-hilfe]')?.addEventListener('click', (e) => { e.currentTarget.outerHTML = hilfeHtml(); });
           fuss.hidden = false;
           fuss.innerHTML = `<button class="prof__btn is-primary" id="meldenFertig">Fertig</button>`;
           fuss.querySelector('#meldenFertig').addEventListener('click', close);
@@ -17352,7 +17360,7 @@ async function openBeitragOptionen(beitrag) {
 /*
  * Kästen 28/10.2 und 16: ein Einladungslink (?einladung=<code>) aus
  * „Einladungslink senden“ oder dem QR-Code der Erstellen-Seite. Der
- * Parameter verschwindet danach, sonst nähme jedes Neuladen ihn wieder an.
+ * Parameter verschwindet danach, sonst fragte jedes Neuladen wieder.
  * Ohne Anmeldung kommt bootstrap() nicht bis hierher — der Parameter bleibt
  * stehen und wird nach der Anmeldung angenommen.
  */
@@ -17366,8 +17374,17 @@ function einladungAusLink() {
   einladungAnnehmen(code);
 }
 
-/** Einladung annehmen und die Community (bzw. das Unterthema) öffnen. */
+/**
+ * Einladung annehmen und die Community (bzw. das Unterthema) öffnen.
+ * OF Allein 17: erst zeigen, wohin sie führt; Mitglied nur über „Beitreten“.
+ */
 async function einladungAnnehmen(code) {
+  const e = await fetch(`/api/einladung/${encodeURIComponent(code)}`).then((r) => r.json()).catch(() => null);
+  if (!e?.ok) return toast(e?.error || 'Diese Einladung gibt es nicht mehr');
+  if (!e.mitglied) {
+    const text = `${e.name}${e.unterthema ? ` · Unterthema: ${e.unterthema}` : ''}. ${e.privat ? 'Private' : 'Öffentliche'} Community · ${Beitritt.anzahlText(e.mitglieder)}. Du trittst erst bei, wenn du auf „Beitreten“ tippst.`;
+    if (!(await bestaetigen('Einladung', text, 'Beitreten'))) return;
+  }
   const res = await api(`/api/einladung/${encodeURIComponent(code)}`);
   if (!res.ok) return toast(res.error || 'Diese Einladung gibt es nicht mehr');
   state.area = 'communities';
@@ -21251,6 +21268,30 @@ function bestaetigen(titel, text, knopf = 'Weiter') {
   });
 }
 
+/**
+ * OF Allein 17: Hilfe in schwierigen Momenten. Texte, Nummern und Erkennung aus
+ * gemeinsam/hilfe.js, wie in der App (HilfeKarte.tsx). Geprüft wird nur hier im
+ * Browser; nichts wird gespeichert oder gemeldet.
+ */
+function hilfeHtml(art = 'blatt') {
+  const H = window.Hilfe;
+  return `<section class="hilfe" data-hilfe>
+    <h3>${esc(H.TEXTE.titel)}</h3>
+    <p>${esc(H.TEXTE.text)}</p>
+    ${H.STELLEN.map(hilfeStelleHtml).join('')}
+    ${H.LINKS.map((l) => `<a class="hilfe__link" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.name)}</a>`).join('')}
+    <small>${esc(H.TEXTE.andere)}</small>
+    ${art === 'suche' ? `<small>${esc(H.TEXTE.suche)}</small>` : ''}
+  </section>`;
+}
+
+const hilfeStelleHtml = (s) => `<a class="hilfe__stelle" href="${esc(window.Hilfe.telLink(s.nummer))}">
+  <b>${esc(s.name)}</b><strong>${esc(s.nummer)}</strong><small>${esc(s.zeit)}</small></a>`;
+
+function openHilfe() {
+  openSheet(window.Hilfe.TEXTE.knopf, `<div class="sheet__body">${hilfeHtml()}</div>`, () => {}, { schliessen: true });
+}
+
 function openFormular(titel, felder, senden, knopf = 'Fertig', optionen = {}) {
   const feldHtml = (f) => {
     const gemeinsam = `id="f_${f.key}" placeholder="${esc(f.platzhalter || '')}"`;
@@ -23233,7 +23274,7 @@ let commSucheTakt = null;
 function commDatenbankSuche(roh, neuZeichnen) {
   const q = roh.trim().toLowerCase();
   clearTimeout(commSucheTakt);
-  if (!Beitritt.suchmuster(q) || (state.commTreffer && state.commTreffer.wort === q)) return;
+  if (window.Hilfe.istKrise(q) || !Beitritt.suchmuster(q) || (state.commTreffer && state.commTreffer.wort === q)) return;
   commSucheTakt = setTimeout(async () => {
     const r = await fetch(`/api/community-suche?q=${encodeURIComponent(q)}`)
       .then((x) => x.json())
@@ -23343,7 +23384,9 @@ function renderCommunitySearch() {
     </div>
     <div class="scroll">
       ${
-        chans.length || people.length
+        window.Hilfe.istKrise(q)
+          ? hilfeHtml('suche')
+          : chans.length || people.length
           ? // Punkt 55: die Liste heisst nach dem, was drinsteht. "Kanäle"
             // ist der Name der Unterthemen INNERHALB einer Community - hier
             // stehen aber die Communitys selbst.
@@ -23444,7 +23487,9 @@ function renderCommunitySuchSeite() {
     </div>
     <div class="scroll" data-commsuchseite="${istCommunitys ? 'channels' : 'people'}">
       ${
-        liste.length
+        window.Hilfe.istKrise(q)
+          ? hilfeHtml('suche')
+          : liste.length
           ? `<ul class="rows">${(istCommunitys ? liste.map(communityRow) : liste.map(commProfilZeile)).join('')}</ul>`
           : `<div class="empty">${ICONS.search}
               <div class="empty__title">Nichts gefunden</div>

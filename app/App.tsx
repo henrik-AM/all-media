@@ -57,7 +57,9 @@ import { ChatsperreTor } from './components/ChatEntsperren';
 import { istOffen, oeffnen as chatEntsperrt, offeneChats, schliessen as chatsSchliessen, useSchlossStand, useSchlossWaechter } from './lib/chatschloss';
 import { useFotosSichern } from './lib/fotosSichern';
 import { nachLeeren } from './lib/chatverlauf';
-import { stummSetzen } from './lib/aktionen';
+import { stummSetzen, wortfilterText } from './lib/aktionen';
+import { HilfeBlatt } from './components/HilfeKarte';
+import { EinladungVorschau } from './components/EinladungVorschau';
 import type { StummDauer } from '../gemeinsam/chateinstellungen';
 import type { Sprungbitte } from './lib/useChatVerlauf';
 import { ChatDetailScreen } from './screens/messenger/ChatDetailScreen';
@@ -112,6 +114,7 @@ const Spende = require('../gemeinsam/spende') as typeof import('../gemeinsam/spe
 const ChatAbgleich = require('../gemeinsam/chatabgleich') as typeof import('../gemeinsam/chatabgleich');
 const ChatRegeln = require('../gemeinsam/chateinstellungen') as typeof import('../gemeinsam/chateinstellungen');
 // Kästen 28/9 und 15: Beitreten oder Anfrage, Meldung danach (Schema 97).
+const Hilfe = require('../gemeinsam/hilfe') as typeof import('../gemeinsam/hilfe');
 const Beitritt = require('../gemeinsam/beitritt') as typeof import('../gemeinsam/beitritt');
 
 type OverlayArt =
@@ -414,6 +417,7 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
   const [profilBereich, setProfilBereich] = useState<MitteilungsBereich>('videos');
   const [karussellStart,setKarussellStart]=useState<Medium[]|null>(null);
   const [formular, setFormular] = useState<Formular | null>(null);
+  const [hilfeBlatt, setHilfeBlatt] = useState(false);
   // Kästen 28/10.2 und 16: Community bzw. Unterthema erstellen (eigene Seite).
   const [erstellen, setErstellen] = useState<
     { art: 'community' } | { art: 'unterthema'; communityId: string } | null
@@ -1865,28 +1869,51 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
     }
   };
 
+  /**
+   * Eine Einladung (Link oder QR-Code) zeigt erst, wohin sie führt. Mitglied
+   * wird man nur über „Beitreten“ (OF Allein 17, DSA-Leitlinien Rn. 78 f).
+   * Wer schon dabei ist, landet gleich in der Community.
+   */
   const einladungOeffnen = async (code: string, kanalOeffnen = false) => {
-    const ergebnis = await profil.einladungAnnehmen(code);
+    // Der QR-Scanner schließt gerade: iOS zeigt kein zweites Modal darüber.
+    const [e] = await Promise.all([profil.einladungAnsehen(code), new Promise((r) => setTimeout(r, 450))]);
     if (aktuelleAnmeldung.current !== eigenId) return;
+    if ('fehler' in e) return setNotice(e.fehler);
+    if (e.mitglied) return void einladungAnnehmen(code, kanalOeffnen);
+    setFormular({
+      title: 'Einladung',
+      felder: [],
+      knopf: 'Beitreten',
+      kopf: <EinladungVorschau e={e} />,
+      absenden: () => einladungAnnehmen(code, kanalOeffnen),
+    });
+  };
+
+  /** Gibt einen Fehlertext zurück, dann bleibt die Rückfrage offen. */
+  const einladungAnnehmen = async (code: string, kanalOeffnen: boolean): Promise<string | null> => {
+    const ergebnis = await profil.einladungAnnehmen(code);
+    if (aktuelleAnmeldung.current !== eigenId) return null;
     if (ergebnis.fehler || !ergebnis.communityId) {
-      return setNotice(ergebnis.fehler ?? 'Diese Einladung gibt es nicht mehr');
+      return ergebnis.fehler ?? 'Diese Einladung gibt es nicht mehr';
     }
     setNotice('Einladung angenommen');
     setArea('communities');
     if (kanalOeffnen && ergebnis.kanalId && sbClient && eigenId) {
       try {
         const community = await ladeCommunityZuUnterthema(sbClient, eigenId, ergebnis.kanalId);
-        if (aktuelleAnmeldung.current !== eigenId) return;
+        if (aktuelleAnmeldung.current !== eigenId) return null;
         const unterthema = community?.unterthemen?.find((kanal) => kanal.id === ergebnis.kanalId);
         if (community && unterthema) {
           communityMerken(community, true);
-          return oeffneUnterthema(community, unterthema);
+          oeffneUnterthema(community, unterthema);
+          return null;
         }
       } catch {
-        if (aktuelleAnmeldung.current !== eigenId) return;
+        if (aktuelleAnmeldung.current !== eigenId) return null;
       }
     }
     setOverlay({ kind: 'community', communityId: ergebnis.communityId });
+    return null;
   };
 
   const browserLinkBearbeitet = useRef<string | null>(null);
@@ -2228,6 +2255,8 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
           ];
 
           void (async () => {
+            const treffer = await aktion.wortfilter(frage, 'beitrag');
+            if (treffer) return setNotice(wortfilterText(treffer.wort));
             const beitragId = await aktion.beitragMitId({ beschreibung: frage, ort: '' });
             if (!beitragId) return;
 
@@ -2370,6 +2399,10 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
         const gesendet = kameraMediumRef.current?.medium;
         const aufnahmeWeg = () => { if (kameraMediumRef.current?.medium === gesendet) setKameraMedium('', null); };
         const spaeter = geplantAb(zeitpunkt);
+        // Vor dem Hochladen: Die Datenbank lehnt es ohnehin ab (Schema 193), dann wäre die Datei umsonst oben.
+        const treffer = await aktion.wortfilter(beschreibung, 'beitrag');
+        if (treffer) return wortfilterText(treffer.wort);
+        const hilfeDanach = () => { if (Hilfe.istKrise(beschreibung)) setTimeout(() => setHilfeBlatt(true), 450); };
         const soundAb = SoundStellen.abAus(abText, music);
         const kiGeneriert = KiKennzeichnung.ausAuswahl(ki);
 
@@ -2394,6 +2427,7 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
           if (!id) return 'Die Aufnahme ließ sich nicht speichern';
           aufnahmeWeg();
           setNotice(`Geplant für ${zeitpunktText(zeitpunkt)}`);
+          hilfeDanach();
           return null;
         }
 
@@ -2405,6 +2439,7 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
         setArea('videos');
         setSubs((prev) => ({ ...prev, videos: istBild ? 'home' : quer ? 'landscape' : 'portrait' }));
         setNotice(istBild ? 'Beitrag veröffentlicht' : 'Video veröffentlicht');
+        hilfeDanach();
         return null;
       },
     });
@@ -3632,6 +3667,8 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
           unten={formular.unten}
         />
       )}
+      {/* OF Allein 17: nach einem Beitrag, der nach einer Krise klingt. Der Beitrag ist veröffentlicht wie sonst auch. */}
+      {hilfeBlatt && <HilfeBlatt onClose={() => setHilfeBlatt(false)} />}
       {karussellStart && <KarussellEditor start={karussellStart} onClose={() => { setKarussellStart(null); zurAufnahme(); }} onFertig={(m) => { setKarussellStart(null); beitragBeschreiben('post', m[0].url, undefined, m); }} />}
 
       {/*

@@ -2787,6 +2787,26 @@ export async function einladungSpeichern(
   }
 }
 
+/** Wohin eine Einladung führt. Trägt nichts ein (einladung_ansehen, Schema 193). */
+export interface EinladungVorschau {
+  communityId: string;
+  kanalId: string | null;
+  name: string;
+  unterthema: string | null;
+  privat: boolean;
+  mitglieder: number;
+  mitglied: boolean;
+}
+
+export async function einladungAnsehen(client: SupabaseClient, code: string): Promise<EinladungVorschau> {
+  const { data, error } = await client.rpc('einladung_ansehen', { p_code: code });
+  if (error) throw new Error(error.message);
+  return {
+    communityId: data.community_id, kanalId: data.channel_id ?? null, name: data.name, unterthema: data.unterthema ?? null,
+    privat: data.privat === true, mitglieder: Number(data.mitglieder ?? 0), mitglied: data.mitglied === true,
+  };
+}
+
 /**
  * Eine Einladung annehmen (Link oder QR-Code). Gibt Community und ggf.
  * Unterthema zurück. Die Datenbank entscheidet (einladung_annehmen).
@@ -3950,45 +3970,30 @@ export async function profilAufrufVermerken(
 
 // --------------------------------------------------------- Wortfilter --
 
+/** Wo der Text stehen soll — „mild“ gilt nur für Kommentare (Schema 193). */
+export type WortfilterStelle = 'kommentar' | 'beitrag' | 'name';
+
 /**
- * Enthält der Text ein Wort von der Filterliste?
+ * Enthält der Text ein Wort von der Filterliste? Gibt es zurück, oder null.
  *
- * Gibt das gefundene Wort und die Schwere zurück, oder null. Die Liste steht
- * in der Datenbank, damit sie sich ändern lässt, ohne App und Website neu
- * auszurollen.
- *
- * Die Prüfung läuft auf Wortgrenzen. Ohne das würde „Spastik" als Verstoß
- * gelten und ein medizinischer Beitrag ließe sich nicht schreiben.
- */
-/*
- * `_ichId` wird nicht gebraucht — der Filter gilt für alle gleich. Der
- * Platzhalter steht trotzdem da, weil jede andere der einundsechzig Aktionen
- * in dieser Datei (client, ichId, …) heißt. Als einzige Ausnahme war das eine
- * Falle: der erste Prüflauf, der sie aufrief, schob ihr die Nutzerkennung als
- * zu prüfenden Text unter und meldete brav „kein Treffer".
+ * Die Regel steht seit Schema 193 allein in der Datenbank (intern.wortfilter):
+ * Auslöser setzen sie durch, diese Abfrage sagt es nur früher — vor dem
+ * Hochladen. Nie mit Chattext aufrufen.
  */
 export async function wortfilter(
   client: SupabaseClient,
   _ichId: string,
-  text: string
-): Promise<{ wort: string; schwere: string } | null> {
+  text: string,
+  wo: WortfilterStelle = 'kommentar'
+): Promise<{ wort: string } | null> {
   if (!text.trim()) return null;
-
-  const { data, error } = await client.from('filter_words').select('wort, schwere');
+  const { data, error } = await client.rpc('wortfilter_pruefen', { p_text: text, p_wo: wo });
   if (error) throw error;
-
-  const woerter = (data as { wort: string; schwere: string }[]) || [];
-  const klein = text.toLowerCase();
-
-  for (const eintrag of woerter) {
-    const muster = new RegExp(
-      `(^|[^a-zäöüß])${eintrag.wort.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^a-zäöüß]|$)`,
-      'i'
-    );
-    if (muster.test(klein)) return eintrag;
-  }
-  return null;
+  return data ? { wort: data as string } : null;
 }
+
+/** Ein Satz für alle Stellen; wortgleich mit dem Auslöser in Schema 193. */
+export const wortfilterText = (wort: string) => `„${wort}“ geht hier nicht. Formuliere es bitte anders.`;
 
 // ------------------------------------------------------- Push-to-Talk --
 

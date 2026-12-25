@@ -8,6 +8,7 @@ import { useFarbthema, colors, radius, spacing, themenStyles, typography } from 
 import { STICKER as EMOJIS } from '../constants/sticker';
 import { ausGalerie, gifAusGalerie } from '../lib/aufnehmen';
 import { browserBreite } from '../lib/browserBreite';
+import { HilfeKarte } from './HilfeKarte';
 import { GifTreffer, gifsSuchen, gifZugangLaden, gifZustimmen, useGifZugang } from '../lib/gifSuche';
 import { frischeAdresse } from '../lib/medien';
 import { Ausschnitt, EigenerSticker, stickerErstellen, stickerLaden, stickerLoeschen, stickerVorbild } from '../lib/sticker';
@@ -17,6 +18,7 @@ import { Druck } from './Druck';
 import { SheetRahmen } from './SheetRahmen';
 import { StickerZuschnitt, formRundung } from './StickerZuschnitt';
 
+const Hilfe = require('../../gemeinsam/hilfe') as typeof import('../../gemeinsam/hilfe');
 const ChatKarten = require('../../gemeinsam/chatkarten') as typeof import('../../gemeinsam/chatkarten');
 
 type Reiter = 'emoji' | 'sticker' | 'gif';
@@ -82,6 +84,8 @@ export const GifStickerSheet = ({ visible, client, ichId, onClose, onEmoji, onAn
 
   const gifHolen = useCallback(async (q: string, s: number) => {
     anfrage.current?.abort();
+    // OF Allein 17: solche Wörter gehen nicht an KLIPY; statt GIFs steht dort Hilfe.
+    if (Hilfe.istKrise(q)) { setTreffer([]); setMehr(false); setGesucht(q); setSeite(1); setGifStand('da'); return; }
     const steuerung = new AbortController();
     anfrage.current = steuerung;
     setGifStand('laedt');
@@ -240,7 +244,7 @@ export const GifStickerSheet = ({ visible, client, ichId, onClose, onEmoji, onAn
             ) : null}
           </View>
           <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.gifInhalt} testID="gif-liste">
-            <Text style={styles.kopf}>{gesucht ? `Treffer für „${gesucht}“` : 'Vorschläge'}</Text>
+            {Hilfe.istKrise(gesucht) ? <HilfeKarte art="suche" /> : <Text style={styles.kopf}>{gesucht ? `Treffer für „${gesucht}“` : 'Vorschläge'}</Text>}
             <View style={styles.gifSpalten}>
               {spalten.map((liste, k) => (
                 <View key={k} style={{ width: spalte, gap: spacing.sm }}>
@@ -256,7 +260,7 @@ export const GifStickerSheet = ({ visible, client, ichId, onClose, onEmoji, onAn
             </View>
             {gifStand === 'laedt' ? <ActivityIndicator color={colors.brand} />
               : gifStand === 'fehler' ? <Druck onPress={() => { setMeldung(''); void gifHolen(gesucht, seite); }} style={styles.mehr} accessibilityRole="button" testID="gif-nochmal"><Text style={styles.galerieText}>Erneut versuchen</Text></Druck>
-              : !treffer.length ? <Text style={styles.text}>Nichts gefunden. Versuch es mit einem anderen Wort.</Text>
+              : !treffer.length ? Hilfe.istKrise(gesucht) ? null : <Text style={styles.text}>Nichts gefunden. Versuch es mit einem anderen Wort.</Text>
               : mehr ? <Druck onPress={() => void gifHolen(gesucht, seite + 1)} style={styles.mehr} accessibilityRole="button" testID="gif-mehr"><Text style={styles.galerieText}>Mehr anzeigen</Text></Druck> : null}
             <Druck onPress={() => void gifZustimmen(false)} style={styles.mehr} accessibilityRole="button" testID="gif-widerrufen">
               <Text style={styles.klein}>KLIPY nicht mehr verwenden</Text>

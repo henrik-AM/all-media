@@ -150,6 +150,8 @@ export const LivestreamScreen = ({ onEnd, onStart, onNotice }: Props) => {
   const senden = async () => {
     const text = entwurf.trim();
     if (!text || !postId) return;
+    const treffer = await aktionen.wortfilter(text);
+    if (treffer) return onNotice?.(Aktion.wortfilterText(treffer.wort));
     setEntwurf('');
     const bezug = antwortAn?.id ?? null;
     setAntwortAn(null);

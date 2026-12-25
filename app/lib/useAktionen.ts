@@ -280,7 +280,7 @@ export interface Aktionen {
   telefon: (nummer: string) => Promise<{ ok: boolean; wert: string }>;
 
   /** Gibt das beanstandete Wort zurueck, oder null. */
-  wortfilter: (text: string) => Promise<{ wort: string; schwere: string } | null>;
+  wortfilter: (text: string, wo?: A.WortfilterStelle) => Promise<{ wort: string } | null>;
 
   /** Ist der Community-Name noch frei? Bei Zweifeln true — siehe unten. */
   communityNameFrei: (name: string) => Promise<boolean>;
@@ -640,10 +640,10 @@ export function useAktionen(melden?: (text: string) => void): Aktionen {
        * er gefunden hat. Was daraus folgt, entscheidet der Bildschirm: im
        * Chat ein Hinweis, beim Beitrag eine Ablehnung.
        */
-      wortfilter: async (text) => {
+      wortfilter: async (text, wo) => {
         if (!supabase) return null;
         try {
-          return await A.wortfilter(supabase, ichId, text);
+          return await A.wortfilter(supabase, ichId, text, wo);
         } catch (e: any) {
           console.error('Wortfilter fehlgeschlagen:', e?.message ?? e);
           return null;

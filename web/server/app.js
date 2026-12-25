@@ -3845,6 +3845,12 @@ app.post('/api/communities/:id/channels', route(async (req) => {
  * Kästen 28/10.2 und 16: eine Einladung (Link ?einladung=… oder QR-Code)
  * annehmen. Mitglied macht die Datenbank (einladung_annehmen, Schema 99).
  */
+app.get('/api/einladung/:code', route(async (req) => {
+  const code = Erstellen.codeAus(String(req.params.code || ''));
+  if (!code) return { ok: false, error: 'Diese Einladung gibt es nicht mehr' };
+  return antwort(await syncHandlers.handleEinladungAnsehen(req.db, req.nutzerId, code));
+}));
+
 app.post('/api/einladung/:code', route(async (req) => {
   const code = Erstellen.codeAus(String(req.params.code || ''));
   if (!code) return { ok: false, error: 'Diese Einladung gibt es nicht mehr' };

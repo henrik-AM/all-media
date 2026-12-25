@@ -30,6 +30,7 @@ import { Schalter } from './Schalter';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { Druck } from './Druck';
+import { HilfeEltern } from './HilfeKarte';
 import { SheetRahmen } from './SheetRahmen';
 import { DauerWalze, UhrzeitWalze, WalzenKnopf, ZahlWalze } from './Drehwalze';
 import { useFarbthema, colors, radius, spacing, themenStyles, typography } from '../constants/design';
@@ -842,6 +843,7 @@ export const BildschirmzeitSheet = ({ ansicht, onClose }: Props) => {
               zu('menue');
             }, undefined, k.id)
           )}
+          <HilfeEltern />
         </>
       );
     }

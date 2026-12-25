@@ -3,16 +3,21 @@ import { Keyboard, ScrollView, StyleSheet, View, type ScrollViewInstance } from 
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Text, TextInput } from './AppText';
 import { Druck } from './Druck';
+import { HilfeKarte } from './HilfeKarte';
 import { SheetRahmen } from './SheetRahmen';
 import { colors, radius, spacing, themenStyles, typography, useFarbthema } from '../constants/design';
 import { hilfeSuchen } from '../lib/hilfethemen';
+
+const Hilfe = require('../../gemeinsam/hilfe') as typeof import('../../gemeinsam/hilfe');
 
 export const HilfebereichSheet = ({ onClose }: { onClose: () => void }) => {
   useFarbthema();
   const [suche, setSuche] = useState('');
   const [offen, setOffen] = useState<string | null>(null);
   const liste = useRef<ScrollViewInstance>(null);
-  const kapitel = hilfeSuchen(suche);
+  const krise = Hilfe.istKrise(suche);
+  const [hilfe, setHilfe] = useState(false);
+  const kapitel = krise ? [] : hilfeSuchen(suche);
 
   const sucheAendern = (text: string) => {
     setSuche(text);
@@ -51,10 +56,25 @@ export const HilfebereichSheet = ({ onClose }: { onClose: () => void }) => {
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={styles.inhalt}
       >
-        <Text accessibilityRole="header" accessibilityLiveRegion="polite" style={styles.haupttitel}>
+        {/* OF Allein 17 (DSA-Leitlinien Rn. 78): der direkte Weg zu Hilfsangeboten. */}
+        {!suche.trim() && (
+          <Druck
+            style={styles.hilfeKnopf}
+            onPress={() => setHilfe((an) => !an)}
+            accessibilityRole="button"
+            accessibilityState={{ expanded: hilfe }}
+            testID="hilfe-knopf"
+          >
+            <Ionicons name="heart-outline" color={colors.brand} size={20} />
+            <Text style={styles.artikeltitel}>{Hilfe.TEXTE.knopf}</Text>
+            <Ionicons name={hilfe ? 'chevron-up' : 'chevron-down'} color={colors.text2} size={16} />
+          </Druck>
+        )}
+        {(krise || (hilfe && !suche.trim())) && <HilfeKarte art={krise ? 'suche' : 'blatt'} />}
+        {!krise && <Text accessibilityRole="header" accessibilityLiveRegion="polite" style={styles.haupttitel}>
           {suche.trim() ? 'Suchergebnisse' : 'Inhaltsverzeichnis'}
-        </Text>
-        {kapitel.length === 0 && (
+        </Text>}
+        {!krise && kapitel.length === 0 && (
           <Text style={styles.artikeltext}>Keine passenden Themen. Versuche ein kürzeres Stichwort, etwa „Konto“ oder „Meldung“.</Text>
         )}
         {kapitel.map((gruppe) => (
@@ -110,6 +130,10 @@ const styles = themenStyles((farben) => ({
   kapiteltitel: { ...typography.small, color: farben.text2, fontWeight: '700' },
   karte: { borderWidth: StyleSheet.hairlineWidth, borderColor: farben.border, borderRadius: radius.md },
   trennlinie: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: farben.border },
+  hilfeKnopf: {
+    flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.md, minHeight: 52,
+    borderRadius: radius.md, borderWidth: 1, borderColor: farben.brand,
+  },
   zeile: {
     flexDirection: 'row', alignItems: 'center', gap: spacing.sm,
     paddingHorizontal: spacing.md, paddingVertical: spacing.sm, minHeight: 46,

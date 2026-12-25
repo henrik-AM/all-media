@@ -32,6 +32,7 @@ import {
   useVideoEinstellungen,
 } from '../../lib/videoEinstellungen';
 import { gefaelltRest } from '../../lib/kommentare';
+import * as Aktion from '../../lib/aktionen';
 import { MarkierterText } from '../../components/MarkierterText';
 
 // Spendentexte („vorgemerkt, nicht bezahlt“) — einmal für App und Website.
@@ -208,6 +209,8 @@ export const ClipPlayerScreen = ({ clipId, kommentar, onBack, onOpenProfile, onO
   const liveSenden = async () => {
     const text = liveEntwurf.trim();
     if (!text || !clip) return;
+    const treffer = await aktionen.wortfilter(text);
+    if (treffer) return onNotice?.(Aktion.wortfilterText(treffer.wort));
     setLiveEntwurf('');
     const bezug = liveAntwortAn?.id ?? null;
     setLiveAntwortAn(null);

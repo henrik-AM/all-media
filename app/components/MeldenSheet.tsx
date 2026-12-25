@@ -29,12 +29,14 @@ import { Keyboard, Linking, ScrollView, StyleSheet, View } from 'react-native';
 import { Text, TextInput } from './AppText';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Druck } from './Druck';
+import { HilfeKarte } from './HilfeKarte';
 import { SheetRahmen } from './SheetRahmen';
 import { useFarbthema, colors, radius, spacing, themenStyles, typography } from '../constants/design';
 import { AuthContext } from '../contexts/AuthContext';
 import { useSupabase } from '../contexts/SupabaseContext';
 import * as Aktion from '../lib/aktionen';
 
+const Hilfe = require('../../gemeinsam/hilfe') as typeof import('../../gemeinsam/hilfe');
 const Meldung = require('../../gemeinsam/meldung') as typeof import('../../gemeinsam/meldung');
 type MeldeArt = import('../../gemeinsam/meldung').MeldeArt;
 type KategorieKey = import('../../gemeinsam/meldung').KategorieKey;
@@ -76,6 +78,7 @@ export const MeldenSheet = ({ ziel, onClose }: Props) => {
   const [fehler, setFehler] = useState('');
   const [sendet, setSendet] = useState(false);
   const [alterWeg, setAlterWeg] = useState(false);
+  const [hilfe, setHilfe] = useState(false);
   /*
    * Doppeltipp-Sperre (Gate 2, Fund 23): `sendet` ist erst nach dem nächsten
    * Zeichnen gesetzt — zwei schnelle Tipps sahen beide `false` und schickten
@@ -96,6 +99,7 @@ export const MeldenSheet = ({ ziel, onClose }: Props) => {
     setFehler('');
     setSendet(false);
     setAlterWeg(false);
+    setHilfe(false);
     laeuft.current = false;
   }, [ziel?.art, ziel?.id]);
 
@@ -186,14 +190,22 @@ export const MeldenSheet = ({ ziel, onClose }: Props) => {
           ))}
         </ScrollView>
       ) : schritt === 'fertig' ? (
-        <View style={styles.fertig} testID="melden-bestaetigung">
+        <ScrollView contentContainerStyle={styles.fertig} testID="melden-bestaetigung">
           <Ionicons name="checkmark-circle" size={48} color={colors.success} />
           <Text style={styles.fertigText}>
             {art === 'problem' && !alterWeg
               ? 'Deine Meldung wurde gespeichert. Den Stand siehst du unter „Meine Meldungen“.'
               : Meldung.eingangText(art, alterWeg)}
           </Text>
-        </View>
+          {/* OF Allein 17: nach dem Melden der direkte Weg zu Hilfe; offen, wenn es darum ging. */}
+          {art !== 'problem' && (kat === 'selbstverletzung' || hilfe ? (
+            <View style={styles.hilfe}><HilfeKarte /></View>
+          ) : (
+            <Druck style={styles.hilfeKnopf} onPress={() => setHilfe(true)} accessibilityRole="button" testID="melden-hilfe">
+              <Text style={styles.aendern}>{Hilfe.TEXTE.knopf}</Text>
+            </Druck>
+          ))}
+        </ScrollView>
       ) : (
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.inhalt}>
           {art !== 'problem' && (
@@ -306,6 +318,8 @@ const styles = themenStyles((colors) => ({
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.md,
   },
+  hilfe: { alignSelf: 'stretch' },
+  hilfeKnopf: { minHeight: 44, justifyContent: 'center' },
   gewaehltText: { ...typography.body, color: colors.text, flex: 1 },
   fett: { fontWeight: '700' },
   aendern: { ...typography.small, color: colors.brand, fontWeight: '700' },
