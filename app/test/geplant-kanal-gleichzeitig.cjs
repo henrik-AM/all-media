@@ -121,7 +121,8 @@ const planRuf = (id, text) => `public.kanalnachricht_planen('${a}','${KANAL}','$
     pruefe('pg_cron stellt zur vollen Minute zu', zahl(e) === 1 && verzug < 5, `${verzug} s`); console.log(`       Verzug ${verzug.toFixed(2)} s`);
   } finally {
     sql(`select cron.alter_job(jobid, active := true) ${JOB}`);
-    sql(`delete from public.communities where id in (${comms.map((c) => `'${c}'`).join()})`);
+    const liste = comms.map((c) => `'${c}'`).join();
+    sql(`delete from public.communities where id in (${liste}); delete from public.notifications where target_id in (${liste})`);
   }
   console.log(`\n  ${gut} von ${alle} Prüfungen bestanden`); process.exitCode = gut === alle ? 0 : 1;
 })().catch((e) => { console.error(e.message); process.exitCode = 1; });
