@@ -33,7 +33,6 @@ import {
   KeyboardAvoidingView,
   LayoutChangeEvent,
   PanResponder,
-  Platform,
   ScrollView,
   StyleSheet,
 
@@ -209,6 +208,12 @@ export const StoryEditorScreen = ({
     setEntwurf(index !== null && index >= 0 ? { ...texte[index] } : neuerText());
   };
 
+  /** Angefangenen Text beim Wechsel des Werkzeugs übernehmen statt verwerfen. */
+  const werkzeugWechseln = (neu: 'filter' | 'markieren') => {
+    if (werkzeug === 'text') textFertig();
+    setWerkzeug(werkzeug === neu ? null : neu);
+  };
+
   const textFertig = () => {
     const t = { ...entwurf, text: entwurf.text.trim().slice(0, StoryRegeln.TEXT_LAENGE) };
     setTexte((vorher) => {
@@ -282,7 +287,8 @@ export const StoryEditorScreen = ({
   return (
     <KeyboardAvoidingView
       style={styles.container}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      // Auch auf Android: Das Fenster schrumpft nicht mit, „Fertig“ lag dort hinter der Tastatur.
+      behavior="padding"
     >
       <View style={[styles.kopf, { paddingTop: insets.top + spacing.sm }]}>
         <Druck onPress={zurueck} hitSlop={10} accessibilityLabel={aendert ? 'Zurück zur Story' : 'Zurück zur Aufnahme'} testID="story-zurueck">
@@ -298,14 +304,14 @@ export const StoryEditorScreen = ({
         </Druck>
         <Druck
           style={[styles.werkzeug, werkzeug === 'filter' && styles.werkzeugAn]}
-          onPress={() => setWerkzeug(werkzeug === 'filter' ? null : 'filter')}
+          onPress={() => werkzeugWechseln('filter')}
           accessibilityLabel="Filter"
         >
           <Ionicons name="color-filter-outline" size={22} color={colors.white} />
         </Druck>
         <Druck
           style={[styles.werkzeug, werkzeug === 'markieren' && styles.werkzeugAn]}
-          onPress={() => setWerkzeug(werkzeug === 'markieren' ? null : 'markieren')}
+          onPress={() => werkzeugWechseln('markieren')}
           accessibilityLabel="Personen markieren"
         >
           <Ionicons name="at" size={22} color={colors.white} />
