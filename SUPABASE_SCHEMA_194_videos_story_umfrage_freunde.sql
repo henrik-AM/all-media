@@ -167,7 +167,7 @@ returns numeric language sql immutable set search_path = '' as $$
 $$;
 
 /*
- * Dieselbe Form wie overlaysPruefen() in gemeinsam/story.js; story-bearbeiten.test.js
+ * Dieselbe Form wie overlaysPruefen() in gemeinsam/story.js; story-bearbeiten-einheit.js
  * vergleicht die Listen. Schilder nur für p_personen, Namen aus dem Profil.
  * NULL, wenn nichts übrig bleibt.
  */

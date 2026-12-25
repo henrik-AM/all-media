@@ -221,6 +221,8 @@
     "test:bunny": "node test/_bunny_einheit.js",
     "test:mov-einheit": "node test/_mov_einheit.js",
     "test:sitzungsspeicher-einheit": "node test/_sitzungsspeicher_einheit.js",
+    "test:expo-web-of15": "ALL_MEDIA_EXPO_WEB=1 ../scripts/lokale-supabase/pruefen-lokal.sh -- test/expo-web-of15.sh",
+    "test:story-bearbeiten": "node --test test/story-bearbeiten-einheit.js",
     "test:expo-web-of2": "ALL_MEDIA_EXPO_WEB=1 bash ../scripts/lokale-supabase/pruefen-lokal.sh -- node test/expo-web-of2.cjs",
     "test:kamera-regeln": "node test/kamera-regeln.cjs",
     "test:expo-web-m23-2": "ALL_MEDIA_EXPO_WEB=1 ../scripts/lokale-supabase/pruefen-lokal.sh -- test/expo-web-m23-2.sh",
