@@ -41,9 +41,11 @@ interface Props {
   onClose: () => void;
   /** Der rohe Inhalt des Codes — was daraus wird, entscheidet der Aufrufer. */
   onCode: (text: string) => void;
+  /** Nur iOS: der Scanner ist wirklich weg, ein neues Fenster darf aufgehen. */
+  onWeg?: () => void;
 }
 
-export const QrScanner = ({ visible, onClose, onCode }: Props) => {
+export const QrScanner = ({ visible, onClose, onCode, onWeg }: Props) => {
   useFarbthema();
   const [erlaubnis, erlaubnisFragen] = useCameraPermissions();
   const insets = useSafeAreaInsets();
@@ -61,6 +63,7 @@ export const QrScanner = ({ visible, onClose, onCode }: Props) => {
       animationType="slide"
       statusBarTranslucent
       onRequestClose={schliessen}
+      onDismiss={onWeg}
       onShow={() => {
         gelesen.current = false;
         setZeigeHinweis(false);

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
@@ -79,6 +79,18 @@ export const AddContactSheet = ({ visible, contacts, onClose, onAdd, onNotice, o
   const [scannen, setScannen] = useState(false);
   const [eigenerCode, setEigenerCode] = useState(false);
 
+  /*
+   * OF Allein 17: Die Einladung fragt in einem eigenen Fenster nach. iOS zeigt es
+   * nur, wenn Scanner und Blatt ganz zu sind — sonst fehlt es stumm. Darum dort
+   * nacheinander: Scanner weg → Blatt zu → Blatt weg → Einladung.
+   */
+  const einladung = useRef<string | null>(null);
+  const einladungWeiter = () => {
+    const code = einladung.current;
+    einladung.current = null;
+    if (code) onEinladung?.(code);
+  };
+
   const eigeneNummer = users[ICH]?.phone ?? '';
 
   /*
@@ -117,7 +129,7 @@ export const AddContactSheet = ({ visible, contacts, onClose, onAdd, onNotice, o
   };
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} onDismiss={einladungWeiter}>
       {/*
         Die Tastatur hat frueher das Eingabefeld verdeckt. Ursache: das
         KeyboardAvoidingView umschloss nur das Blatt selbst. Es muss den
@@ -224,12 +236,17 @@ export const AddContactSheet = ({ visible, contacts, onClose, onAdd, onNotice, o
       <QrScanner
         visible={scannen}
         onClose={() => setScannen(false)}
+        onWeg={() => { if (einladung.current) onClose(); }}
         onCode={(text) => {
           setScannen(false);
           // Kästen 28/10.2 und 16: Einladung in eine Community oder ein
-          // Unterthema — gleich annehmen. Gleiche Weiche auf der Website.
-          const einladung = Erstellen.codeAus(text);
-          if (einladung && onEinladung) return onEinladung(einladung);
+          // Unterthema — erst nachfragen. Gleiche Weiche auf der Website.
+          const code = Erstellen.codeAus(text);
+          if (code && onEinladung) {
+            einladung.current = code;
+            if (Platform.OS !== 'ios') einladungWeiter();
+            return;
+          }
           const nummer = QrKontakt.nummerAus(text);
           // Ein fremder Code — Fahrkarte, Werbeplakat — ist kein Fehler des
           // Nutzers, nur der falsche Code. Deshalb ein Satz und kein Alarm.

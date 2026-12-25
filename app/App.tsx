@@ -1875,11 +1875,13 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
    * Wer schon dabei ist, landet gleich in der Community.
    */
   const einladungOeffnen = async (code: string, kanalOeffnen = false) => {
-    // Der QR-Scanner schließt gerade: iOS zeigt kein zweites Modal darüber.
-    const [e] = await Promise.all([profil.einladungAnsehen(code), new Promise((r) => setTimeout(r, 450))]);
+    const e = await profil.einladungAnsehen(code);
     if (aktuelleAnmeldung.current !== eigenId) return;
     if ('fehler' in e) return setNotice(e.fehler);
-    if (e.mitglied) return void einladungAnnehmen(code, kanalOeffnen);
+    if (e.mitglied) {
+      const fehler = await einladungAnnehmen(code, kanalOeffnen);
+      return fehler ? setNotice(fehler) : undefined;
+    }
     setFormular({
       title: 'Einladung',
       felder: [],

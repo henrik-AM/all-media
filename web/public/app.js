@@ -9588,7 +9588,8 @@ function openBildschirmzeit(ansicht) {
       const kinder = bz.stand?.kinder || [];
       if (!kinder.length) return hinweis('Mit deinem Konto ist kein Kinderkonto verknüpft.');
       return hinweis('Was du hier festlegst, kann dein Kind nur strenger machen. Entsperren geht mit deinem Entsperrcode.') +
-        kinder.map((k) => zeile(k.name, k.handle, `data-bz-kind="${esc(k.id)}"`)).join('');
+        kinder.map((k) => zeile(k.name, k.handle, `data-bz-kind="${esc(k.id)}"`)).join('') +
+        `<div class="hilfe" data-hilfe-eltern><p>${esc(window.Hilfe.TEXTE.eltern)}</p>${hilfeStelleHtml(window.Hilfe.ELTERN)}</div>`;
     }
     if (seite === 'uebersicht') return analyseHtml(st, r, n);
     if (seite === 'limits') {

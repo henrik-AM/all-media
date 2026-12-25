@@ -137,9 +137,17 @@ export const FormularSheet = ({ visible, title, felder, knopf = 'Fertig', vorbel
       title={title}
       onClose={() => { if (!sperre.current) onClose(); }}
       fuss={
-        <Druck testID="formular-absenden" style={styles.knopf} disabled={speichert} onPress={absenden}>
-          <Text style={styles.knopfText}>{speichert ? 'Wird gespeichert …' : knopf}</Text>
-        </Druck>
+        <>
+          {/* Über dem Knopf statt am Ende der Liste: dort lag der Satz bei langen Formularen außer Sicht. */}
+          {!!fehler && (
+            <Text testID="formular-fehler" style={styles.fehler} accessibilityRole="alert">
+              {fehler}
+            </Text>
+          )}
+          <Druck testID="formular-absenden" style={styles.knopf} disabled={speichert} onPress={absenden}>
+            <Text style={styles.knopfText}>{speichert ? 'Wird gespeichert …' : knopf}</Text>
+          </Druck>
+        </>
       }
     >
       {/*
@@ -243,11 +251,6 @@ export const FormularSheet = ({ visible, title, felder, knopf = 'Fertig', vorbel
             </View>
           ))}
         {unten}
-        {!!fehler && (
-          <Text testID="formular-fehler" style={styles.fehler} accessibilityRole="alert">
-            {fehler}
-          </Text>
-        )}
       </ScrollView>
     </SheetRahmen>
   );
@@ -300,9 +303,8 @@ const styles = themenStyles((colors) => ({
     color: colors.danger,
     backgroundColor: colors.dangerSoft,
     borderRadius: radius.md,
-    marginHorizontal: spacing.lg,
-    marginTop: spacing.sm,
     paddingHorizontal: spacing.md,
     paddingVertical: 10,
+    marginBottom: spacing.sm,
   },
 }));
