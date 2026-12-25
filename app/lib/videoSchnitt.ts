@@ -1,0 +1,98 @@
+/**
+ * OF Allein 16: Video kürzen und Ton entfernen, ohne neu zu kodieren.
+ *
+ * Mediabunny (MPL-2.0, reines JavaScript, läuft in Expo Go) kopiert die fertig
+ * kodierten Bilder in eine neue MP4. Weggeschnittenes und die Tonspur stehen
+ * danach nicht mehr in der Datei, ebenso wenig der Aufnahmeort. Alles bleibt auf
+ * dem Gerät; kein Server rechnet mit.
+ */
+import { Platform } from 'react-native';
+import type { Input } from 'mediabunny';
+import type { Schnitt } from './medienBearbeitung';
+
+export interface VideoAngaben { sekunden: number; ton: boolean; marken: number[]; bytes: number; breite: number; hoehe: number }
+
+// Erst beim Öffnen des Editors laden: die Website holt sich das als eigenes Stück.
+const laden = () => import('mediabunny');
+
+async function oeffnen(uri: string): Promise<{ M: typeof import('mediabunny'); input: Input; bytes: number; zu: () => void }> {
+  const M = await laden();
+  const formats = [M.MP4, M.QTFF];
+  if (Platform.OS === 'web') {
+    const blob = await (await fetch(uri)).blob();
+    const input = new M.Input({ formats, source: new M.BlobSource(blob) });
+    return { M, input, bytes: blob.size, zu: () => input.dispose() };
+  }
+  // Häppchenweise aus der Datei: ein langes Video passt nicht am Stück in den Speicher.
+  const { File } = require('expo-file-system') as typeof import('expo-file-system');
+  const datei = new File(uri);
+  const bytes = Number(datei.size);
+  const griff = datei.open();
+  let kette: Promise<unknown> = Promise.resolve();
+  const input = new M.Input({
+    formats,
+    source: new M.CustomSource({
+      getSize: () => bytes,
+      // Stelle und Lesen gehören zusammen, deshalb nacheinander.
+      read: (von, bis) => {
+        const teil = kette.then(async () => { griff.offset = von; return griff.readBytes(bis - von); });
+        kette = teil.catch(() => {});
+        return teil;
+      },
+      maxCacheSize: 4 * 1024 * 1024,
+    }),
+  });
+  return { M, input, bytes, zu: () => { input.dispose(); void kette.then(() => griff.close()); } };
+}
+
+/** Länge, Ton und mögliche Anfänge. Wirft bei Dateien, die sich hier nicht schneiden lassen (z. B. WebM). */
+export async function videoLesen(uri: string): Promise<VideoAngaben> {
+  const { M, input, bytes, zu } = await oeffnen(uri);
+  try {
+    const spur = await input.getPrimaryVideoTrack();
+    if (!spur) throw new Error('Keine Bildspur');
+    const senke = new M.EncodedPacketSink(spur);
+    const marken: number[] = [];
+    for (let p = await senke.getFirstPacket({ metadataOnly: true }); p; p = await senke.getNextKeyPacket(p, { metadataOnly: true })) marken.push(Math.max(0, p.timestamp));
+    if (!marken.length) throw new Error('Keine Bilder');
+    return {
+      sekunden: await input.computeDuration(), ton: !!(await input.getPrimaryAudioTrack()), marken, bytes,
+      breite: await spur.getDisplayWidth(), hoehe: await spur.getDisplayHeight(),
+    };
+  } finally { zu(); }
+}
+
+/** Das Ergebnis als neue MP4. `abbruch` beendet die Arbeit und hinterlässt keine Datei. */
+export async function videoSchneiden(uri: string, s: Schnitt, abbruch?: AbortSignal): Promise<{ uri: string; sekunden: number; bytes: number }> {
+  const { M, input, zu } = await oeffnen(uri);
+  const pruefe = () => { if (abbruch?.aborted) throw new Error('abgebrochen'); };
+  try {
+    const ziel = new M.BufferTarget();
+    const lauf = await M.Conversion.init({
+      input,
+      output: new M.Output({ format: new M.Mp4OutputFormat({ fastStart: 'in-memory' }), target: ziel }),
+      trim: { start: s.von, end: s.bis },
+      audio: { discard: s.ohneTon },
+      // Keine Angaben aus dem Original, vor allem keinen Ort.
+      tags: () => ({}),
+      showWarnings: false,
+    });
+    // Fiele eine Spur still weg, wäre das Ergebnis stumm oder schwarz, ohne dass es jemand gesagt hätte.
+    if (!lauf.isValid || lauf.discardedTracks.some((t) => t.reason !== 'discarded_by_user')) throw new Error('Spur nicht übertragbar');
+    pruefe();
+    const stopp = () => { void lauf.cancel(); };
+    abbruch?.addEventListener('abort', stopp);
+    try { await lauf.execute(); } finally { abbruch?.removeEventListener('abort', stopp); }
+    pruefe();
+    const daten = ziel.buffer!;
+    const probe = new M.Input({ formats: [M.MP4], source: new M.BufferSource(daten) });
+    const sekunden = await probe.computeDuration();
+    probe.dispose();
+    if (Platform.OS === 'web') return { uri: URL.createObjectURL(new Blob([daten], { type: 'video/mp4' })), sekunden, bytes: daten.byteLength };
+    const { File, Paths } = require('expo-file-system') as typeof import('expo-file-system');
+    const datei = new File(Paths.cache, `schnitt-${Date.now()}.mp4`);
+    await datei.write(new Uint8Array(daten));
+    pruefe();
+    return { uri: datei.uri, sekunden, bytes: daten.byteLength };
+  } finally { zu(); }
+}

@@ -3,6 +3,7 @@ import { View } from 'react-native';
 import { WebView as WebViewRoh } from 'react-native-webview';
 import type { WebViewProps } from 'react-native-webview';
 import { filterFlaechen, ZEICHNEN } from '../lib/filterZeichnen';
+import { passFaktor } from '../lib/medienBearbeitung';
 
 const WebView = WebViewRoh as unknown as React.ComponentClass<WebViewProps>;
 
@@ -30,7 +31,14 @@ export const FilterBrenner = forwardRef<Brenner>(function FilterBrenner(_props, 
       if (!flaechen.length) return uri;
       const { ImageManipulator, SaveFormat } = require('expo-image-manipulator') as typeof import('expo-image-manipulator');
       const { File, Paths } = require('expo-file-system') as typeof import('expo-file-system');
-      const bild = await ImageManipulator.manipulate(uri).renderAsync();
+      let bild = await ImageManipulator.manipulate(uri).renderAsync();
+      // Eine größere Zeichenfläche bleibt in der WebView leer (OF Allein 16).
+      const f = passFaktor(bild.width, bild.height);
+      if (f < 1) {
+        const gross = bild;
+        bild = await ImageManipulator.manipulate(uri).resize({ width: Math.floor(gross.width * f), height: Math.floor(gross.height * f) }).renderAsync();
+        gross.release?.();
+      }
       const { base64 } = await bild.saveAsync({ base64: true, compress: 0.92, format: SaveFormat.JPEG });
       bild.release?.();
       const html = `<html><body><img id="b" src="data:image/jpeg;base64,${base64}"><script>
