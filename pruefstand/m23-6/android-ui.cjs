@@ -43,7 +43,7 @@ const bild = (name) => { const d = path.join(__dirname, 'android'); fs.mkdirSync
 async function starten() {
   for (let i = 0; i < 4; i++) {
     await warte(1500);
-    sh('am', 'start', '-a', 'android.intent.action.VIEW', '-d', 'exp://127.0.0.1:' + (process.env.EXPO_PORT || 8094) + '', APP);
+    sh('am', 'start', '-a', 'android.intent.action.VIEW', '-d', 'exp://127.0.0.1:' + (process.env.EXPO_PORT_ANDROID || process.env.EXPO_PORT || 8094) + '', APP);
     await warte(3500);
     if (new RegExp('ResumedActivity.*' + APP).test(sh('dumpsys', 'activity', 'activities'))) return;
     console.log('     App-Start wiederholt');

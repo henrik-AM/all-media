@@ -23,7 +23,9 @@ const passt = (was) => (e) => (was instanceof RegExp ? was.test(e.t) || was.test
 const find = (g, was, f = () => true) => G[g].alle().filter((e) => passt(was)(e) && e.y > 0 && e.y < G[g].H && f(e)).pop();
 const da = (g, was, n = 25, f) => bis(() => find(g, was, f), n);
 const zeig = (g) => G[g].alle().map((e) => e.t || e.id).filter(Boolean).join(' ¦ ');
-const tipp = async (g, was, f, d) => { const e = await da(g, was, 30, f); if (!e) throw new Error(`${g}: ${was} fehlt — ${zeig(g).slice(0, 600)}`); G[g].druck(e, d); await warte(700); return e; };
+// Android läuft im Entwicklermodus (Expo Go behält sonst das alte Bündel); dessen Fehlerstreifen liegt über Leiste und Eingabe.
+const streifenWeg = async () => { for (let i = 0; i < 4; i++) { const e = N.elemente().find((x) => /Medienadressen unterschreiben/.test(x.text + x.info)); if (!e) return; N.sh('input', 'tap', '996', String(Math.round(e.y))); await warte(500); } };
+const tipp = async (g, was, f, d) => { if (g === 'android') await streifenWeg(); const e = await da(g, was, 30, f); if (!e) throw new Error(`${g}: ${was} fehlt — ${zeig(g).slice(0, 600)}`); G[g].druck(e, d); await warte(700); return e; };
 const schreib = async (g, feld, w) => { await tipp(g, feld); await warte(500); await G[g].text(w); await warte(400); };
 const weg = () => sql(`delete from blocks where user_id in ('${P}','${T}') and blocked_user_id in ('${P}','${T}'); delete from chats c where not c.is_group and exists(select 1 from chat_members where chat_id=c.id and user_id='${P}') and exists(select 1 from chat_members where chat_id=c.id and user_id='${T}'); delete from contacts where (user_id='${P}' and contact_id='${T}') or (user_id='${T}' and contact_id='${P}')`);
 const neuerChat = () => { weg(); const c = randomUUID(); sql(`insert into contacts(user_id,contact_id,status) values('${P}','${T}','friend'),('${T}','${P}','friend'); insert into chats(id,is_group,created_by) values('${c}',false,'${P}'); insert into chat_members(chat_id,user_id) values('${c}','${P}'),('${c}','${T}') on conflict do nothing`); return c; };
