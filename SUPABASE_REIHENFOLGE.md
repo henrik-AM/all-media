@@ -966,5 +966,6 @@ Auslöser `geplante_beim_verlassen` an `chat_members`. Nach 191, **vor** dem Cod
 Auslöser `geplante_kanal_beim_verlassen` an `community_members` und `unterthema_mitglieder`.
 Nach 192, **vor** dem Code. `intern.kanal_schreiben_erlaubt()` wiederholt die INSERT-Regeln von
 `community_channel_messages` ohne Sitzung: Ändert sich dort etwas, hier nachziehen
-(`test:probe196` vergleicht beide). Wird `intern.datenauskunft` oder `zuruecksetzen()` neu
+(`test:probe196` vergleicht beide). Trägt auch Datenschutz Fassung 13 ein
+(`gilt_ab` vor dem Einspielen auf den Live-Tag setzen; Prüfsumme gilt nur mit 10 aus 192, 11 aus 193, 12 aus 194). Wird `intern.datenauskunft` oder `zuruecksetzen()` neu
 eingespielt → 196 erneut.
