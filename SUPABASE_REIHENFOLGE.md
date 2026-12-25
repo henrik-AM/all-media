@@ -950,5 +950,6 @@ Nach Schema 162 anwenden. Fügt die Ablaufzeit nur für neu versendete Nachricht
 `intern.geplante_nachrichten` und `intern.geplante_nachtraege` (kein Direktzugriff), Zustellung
 jede Minute über pg_cron (`all-media-geplante-nachrichten` → `intern.geplante_zustellen()`),
 `nachricht_planen()`, `geplante_nachrichten()`, `geplante_abbrechen()`, `geplante_nachtraege()`,
-Auslöser `geplante_beim_verlassen` an `chat_members`. Nach 191, **vor** dem Code. Wird
+Auslöser `geplante_beim_verlassen` an `chat_members`. Nach 191, **vor** dem Code. Trägt auch die Datenschutzhinweise Fassung 10 ein (`gilt_ab` vor dem
+  Einspielen auf den Live-Tag setzen und prüfen, ob 10 noch frei ist). Wird
 `intern.datenauskunft` oder `zuruecksetzen()` neu eingespielt → 192 erneut.
