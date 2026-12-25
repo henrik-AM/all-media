@@ -47,6 +47,8 @@ interface Props {
    */
   onStandortAnfragen?: () => void;
   onLiveStandort?: () => void;
+  /** Kasten 6 (Dezember 2026): Formular für eine Abstimmung oder ein Ereignis. */
+  onKarte: (art: 'abstimmung' | 'ereignis') => void;
   /**
    * Anhang-Arten, die es hier nicht gibt.
    *
@@ -73,6 +75,8 @@ const FARBEN: Record<string, string> = {
   liveStandort: '#00A5A8',
   standortAnfragen: '#FF8A00',
   kontakt: '#009DE2',
+  abstimmung: '#E2A100',
+  ereignis: '#E5484D',
 };
 
 /** Kurze Beschriftungen unter den Kreisen; die langen bleiben für VoiceOver. */
@@ -83,6 +87,8 @@ const KURZ: Record<string, string> = {
   liveStandort: 'Live-Standort',
   standortAnfragen: 'Standort anfragen',
   kontakt: 'Kontakt',
+  abstimmung: 'Abstimmung',
+  ereignis: 'Ereignis',
 };
 
 const PUNKTE: { key: string; label: string; icon: IconName }[] = [
@@ -102,6 +108,8 @@ const PUNKTE: { key: string; label: string; icon: IconName }[] = [
   { key: 'liveStandort', label: 'Live-Standort teilen', icon: 'navigate-outline' },
   { key: 'standortAnfragen', label: 'Standort anfragen', icon: 'help-circle-outline' },
   { key: 'kontakt', label: 'Kontakt senden', icon: 'person-outline' },
+  { key: 'abstimmung', label: 'Abstimmung erstellen', icon: 'stats-chart-outline' },
+  { key: 'ereignis', label: 'Ereignis erstellen', icon: 'calendar-outline' },
 ];
 
 /** Das Plus in der Nachrichtenzeile: Foto, Standort oder Kontakt. */
@@ -113,6 +121,7 @@ export const AnhangSheet = ({
   onAnhang,
   onStandortAnfragen,
   onLiveStandort,
+  onKarte,
   ohne = [],
   onNotice,
 }: Props) => {
@@ -184,6 +193,10 @@ export const AnhangSheet = ({
                 if (p.key === 'liveStandort') {
                   schliessen();
                   return onLiveStandort?.();
+                }
+                if (p.key === 'abstimmung' || p.key === 'ereignis') {
+                  schliessen();
+                  return onKarte(p.key);
                 }
                 if (p.key === 'standortAnfragen') {
                   onStandortAnfragen?.();

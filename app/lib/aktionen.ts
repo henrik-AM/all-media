@@ -4168,45 +4168,39 @@ export async function zahlungsmethodeLoeschen(client: SupabaseClient, id: string
 
 // ------------------------------------------------------ Standortanfrage --
 
-/** Den Standort von jemandem anfragen — aus dem Privatchat heraus. */
-export async function standortAnfragen(
-  client: SupabaseClient,
-  ichId: string,
-  chatId: string,
-  zielId: string
-) {
-  const { data, error } = await client
-    .from('location_requests')
-    .insert({ chat_id: chatId, sender_id: ichId, ziel_id: zielId })
-    .select('id, created_at')
-    .single();
+/*
+ * Alles über Funktionen der Datenbank (Schema 189): Sie prüfen Kontakt,
+ * Blockierung, Sichtbarkeit und Eltern-Konto und legen die Karte im Chat an.
+ */
+async function karte<T>(client: SupabaseClient, funktion: string, werte: Record<string, unknown>): Promise<T> {
+  const { data, error } = await client.rpc(funktion, werte);
   if (error) throw error;
-  return data as { id: string; created_at: string };
+  return data as T;
 }
 
-/**
- * Eine Standortanfrage beantworten.
- *
- * `stunden` begrenzt die Freigabe. Ohne Angabe gilt sie ohne Frist — beides
- * steht so im Handbuch („Begrenzter Live-Standort/Live-Standort ohne Frist").
- */
-export async function standortAntwort(
-  client: SupabaseClient,
-  ichId: string,
-  anfrageId: string,
-  annehmen: boolean,
-  stunden?: number
-) {
-  const { error } = await client
-    .from('location_requests')
-    .update({
-      zustand: annehmen ? 'angenommen' : 'abgelehnt',
-      bis_at: annehmen && stunden ? new Date(Date.now() + stunden * 3600_000).toISOString() : null,
-    })
-    .eq('id', anfrageId)
-    .eq('ziel_id', ichId);
-  if (error) throw error;
-  return annehmen;
+/** Den Standort des Gegenübers anfragen — nur im Zweierchat des Messengers. */
+export const standortAnfragen = (client: SupabaseClient, ichId: string, chatId: string) =>
+  karte<string>(client, 'standortanfrage_stellen', { p_konto: ichId, p_chat: chatId });
+
+/** Annehmen startet die Freigabe im selben Schritt und gibt deren Kennung zurück. */
+export const standortAnnehmen = (client: SupabaseClient, ichId: string, anfrageId: string, minuten: number) =>
+  karte<string>(client, 'standortanfrage_annehmen', { p_konto: ichId, p_id: anfrageId, p_minuten: minuten });
+
+/** Ablehnen (gefragte Person) oder zurücknehmen (fragende Person). */
+export const standortSchliessen = (client: SupabaseClient, ichId: string, anfrageId: string) =>
+  karte<string>(client, 'standortanfrage_schliessen', { p_konto: ichId, p_id: anfrageId });
+
+// --------------------------------------------- Abstimmung und Ereignis --
+
+/** Die eigene Stimme oder Zusage setzen; leer nimmt sie zurück. */
+export const kartenAntwort = (client: SupabaseClient, ichId: string, nachrichtId: string, kanal: boolean, auswahl: number[]) =>
+  karte<null>(client, 'chat_antwort_setzen', { p_konto: ichId, p_nachricht: nachrichtId, p_kanal: kanal, p_auswahl: auswahl });
+
+/** Ein eigenes Ereignis ändern oder absagen. Im Zweierchat wird der Text neu verschlossen. */
+export async function ereignisAendern(client: SupabaseClient, ichId: string, nachrichtId: string, kanal: boolean, text: string) {
+  if (kanal) await karte(client, 'kanal_ereignis_aendern', { p_konto: ichId, p_nachricht: nachrichtId, p_text: text });
+  else await nachrichtBearbeiten(client, ichId, nachrichtId, text);
+  return true;
 }
 
 /**

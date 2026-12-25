@@ -15,6 +15,7 @@
  * zu erfinden führt dazu, dass jede Abfrage still fehlschlägt.
  */
 
+import type { Standortanfrage, Stimme } from '../../gemeinsam/chatkarten';
 import { SupabaseClient } from '@supabase/supabase-js';
 import { signiereMedien } from './medien';
 const Beitragschema = require('../../gemeinsam/beitragschema') as typeof import('../../gemeinsam/beitragschema');
@@ -749,9 +750,11 @@ export async function ladeChats(
              * Inhalt — eine leere Zeile. Gleiche Regel in
              * web/server/supabase-api.js.
              */
-            StoryRegeln.istStoryHinweis(vorschau)
+            ChatKarten.istAnfrage(vorschau)
+            ? ChatKarten.anfrageVorschau(vorschau.sender_id === ichId)
+            : StoryRegeln.istStoryHinweis(vorschau)
             ? StoryRegeln.storyHinweisVorschau(vorschau, vorschau.sender_id === ichId)
-            : Chatblase.geteiltVorschau(vorschau, geteiltSichtbar) ?? vorschau?.text ?? '',
+            : Chatblase.geteiltVorschau(vorschau, geteiltSichtbar) ?? ChatKarten.vorschau(vorschau?.text) ?? vorschau?.text ?? '',
         letzteNachricht: vorschau ? { id: vorschau.id, absender: vorschau.sender_id, zeit: vorschau.created_at } : undefined,
         previewMedia: vorschau?.media_type ?? undefined,
         time: chatZeit(vorschau?.created_at ?? z.chats.updated_at),
@@ -1176,6 +1179,7 @@ const StoryRegeln = require('../../gemeinsam/story') as typeof import('../../gem
 // Kasten 27: Takt, Stand und Reihenfolge offener Chats — gemeinsam mit der Website.
 const ChatAbgleich = require('../../gemeinsam/chatabgleich') as typeof import('../../gemeinsam/chatabgleich');
 // Kasten 4/7 (28.09.): Bezug im Unterthema und die Karte geteilter Beitraege.
+const ChatKarten = require('../../gemeinsam/chatkarten') as typeof import('../../gemeinsam/chatkarten');
 const Chatblase = require('../../gemeinsam/chatblase') as typeof import('../../gemeinsam/chatblase');
 const Kontaktbild = require('../../gemeinsam/kontaktbild') as typeof import('../../gemeinsam/kontaktbild');
 
@@ -1736,7 +1740,7 @@ export async function ladeKanalNachrichten(
    * ausgeliefert —, faellt die Abfrage mit 42703 um und das ganze
    * Unterthema saehe leer aus. Dann ohne genau diese Gruppe nochmal.
    */
-  let zusatz = ['reply_to', 'anruf_art, anruf_status, anruf_dauer', 'ptt_sitzung', 'selbstloeschung_am'];
+  let zusatz = ['reply_to', 'anruf_art, anruf_status, anruf_dauer', 'ptt_sitzung', 'selbstloeschung_am', 'edited_at'];
   const holen = () => {
     const abfrage = client
       .from('community_channel_messages')
@@ -1827,6 +1831,9 @@ export async function ladeKanalNachrichten(
       : undefined,
     // Kasten 8.5: die eine Zeile „Push to Talk" je Sitzung (Schema 90).
     pttSitzung: Boolean(m.ptt_sitzung) || undefined,
+    // Nur Ereignisse lassen sich hier ändern (Schema 189).
+    bearbeitet: Boolean(m.edited_at),
+    bearbeitetAm: m.edited_at ?? undefined,
     zeitpunkt: m.created_at,
   })));
 }
@@ -2711,24 +2718,44 @@ export async function ladePtt(client: SupabaseClient, communityId: string) {
   })));
 }
 
-/** Offene Standortanfragen in einem Chat. */
-export async function ladeStandortanfragen(client: SupabaseClient, chatId: string) {
-  const { data, error } = await client
-    .from('location_requests')
-    .select('id, sender_id, ziel_id, zustand, bis_at, created_at')
-    .eq('chat_id', chatId)
-    .order('created_at', { ascending: false })
-    .limit(20);
-  if (error) throw error;
+/** Eine Antwort auf eine Karte. `name` nur, wenn das Profil lesbar ist. */
+export interface KartenStimme extends Stimme { name?: string }
+export interface KartenStand {
+  stimmen: Record<string, KartenStimme[]>;
+  anfragen: Record<string, Standortanfrage>;
+}
 
-  return ((data ?? []) as any[]).map((a) => ({
-    id: a.id,
-    senderId: a.sender_id,
-    zielId: a.ziel_id,
-    zustand: a.zustand as 'offen' | 'angenommen' | 'abgelehnt',
-    bis: a.bis_at,
-    zeit: chatZeit(a.created_at),
-  }));
+/**
+ * Stimmen, Zusagen und Standortanfragen zu den Karten eines Chats (Schema 189).
+ * Eigene Abfrage neben dem Verlauf: Eine Stimme ändert keine Nachricht, auch
+ * nicht bei einer Abstimmung von vor drei Wochen.
+ */
+export async function ladeKartenStand(
+  client: SupabaseClient, ichId: string, kanal: boolean, karten: string[], anfragen: string[]
+): Promise<KartenStand> {
+  const spalte = kanal ? 'kanal_message_id' : 'message_id';
+  const stand: KartenStand = { stimmen: {}, anfragen: {} };
+  for (let i = 0; i < karten.length; i += 100) {
+    for (let ab = 0; ; ab += 1000) {
+      const { data, error } = await client.from('chat_antworten')
+        .select(`${spalte}, user_id, auswahl, profiles!user_id(name)`)
+        .in(spalte, karten.slice(i, i + 100)).order('id').range(ab, ab + 999);
+      if (error) throw error;
+      for (const z of (data ?? []) as any[]) {
+        (stand.stimmen[z[spalte]] ??= []).push({ userId: z.user_id === ichId ? ICH : z.user_id, auswahl: z.auswahl, name: z.profiles?.name });
+      }
+      if ((data ?? []).length < 1000) break;
+    }
+  }
+  for (let i = 0; i < anfragen.length; i += 100) {
+    const { data, error } = await client.from('location_requests')
+      .select('id, message_id, zustand, created_at, minuten').in('message_id', anfragen.slice(i, i + 100));
+    if (error) throw error;
+    for (const z of (data ?? []) as any[]) {
+      stand.anfragen[z.message_id] = { id: z.id, zustand: z.zustand, angelegt: z.created_at, minuten: z.minuten ?? undefined };
+    }
+  }
+  return stand;
 }
 
 /** Vorgemerkte Summe eines sichtbaren Livestreams, in Cent. */

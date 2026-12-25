@@ -345,12 +345,6 @@ export interface Aktionen {
     empfaengerName?: string
   ) => Promise<boolean>;
 
-  standortAnfragen: (chatId: string, zielId: string) => Promise<string | null>;
-  standortAntwort: (
-    anfrageId: string,
-    annehmen: boolean,
-    stunden?: number
-  ) => Promise<boolean | null>;
 
   /** Ist überhaupt jemand angemeldet? Ohne das schreibt hier nichts. */
   bereit: boolean;
@@ -780,16 +774,6 @@ export function useAktionen(melden?: (text: string) => void): Aktionen {
         );
         return Boolean(zeile);
       },
-
-      // ---------------------------------------------------- Standortanfrage --
-      standortAnfragen: async (chatId, zielId) => {
-        const zeile = await holen('Die Anfrage', (c, i) =>
-          A.standortAnfragen(c, i, chatId, zielId)
-        );
-        return zeile?.id ?? null;
-      },
-      standortAntwort: (anfrageId, annehmen, stunden) =>
-        holen('Die Antwort', (c, i) => A.standortAntwort(c, i, anfrageId, annehmen, stunden)),
 
       teilen: async (beitragId, empfaenger, vorschau, bereich) => {
         if (!supabase || !ichId) {

@@ -6,6 +6,7 @@ import {
   FlatList,
   Image,
   KeyboardAvoidingView,
+  Linking,
   Platform,
   StyleSheet,
 
@@ -35,6 +36,12 @@ import { ChatSuchleiste } from '../../components/ChatSuchleiste';
 import { useMitNachrichtZu, Sprungbitte, useChatVerlauf } from '../../lib/useChatVerlauf';
 import type { Merkzettel } from '../../lib/rueckweg';
 import { AnhangSheet } from '../../components/AnhangSheet';
+import { AbstimmungKarte, EreignisKarte, StandortanfrageKarte, StelleSheet, WerSheet } from '../../components/ChatKarten';
+import { KarteErstellenSheet } from '../../components/KarteErstellenSheet';
+import { EinstellungSheet } from '../../components/EinstellungSheet';
+import { satzVon, useChatKarten } from '../../lib/useChatKarten';
+import { inKalender } from '../../lib/kalender';
+import type { EreignisEntwurf, Stelle } from '../../../gemeinsam/chatkarten';
 import { LiveStandortChat } from '../../components/LiveStandortChat';
 import { beiAblauf, faelligeEntfernen } from '../../../gemeinsam/nachrichtenfrist';
 import { NachrichtenfristSheet } from '../../components/NachrichtenfristSheet';
@@ -44,6 +51,7 @@ import { GifStickerSheet } from '../../components/GifStickerSheet';
 import { StandortAnsicht } from '../../components/StandortAnsicht';
 
 const Krypto = require('../../../gemeinsam/krypto') as typeof import('../../../gemeinsam/krypto');
+const ChatKarten = require('../../../gemeinsam/chatkarten') as typeof import('../../../gemeinsam/chatkarten');
 const OrtSuche = require('../../../gemeinsam/ortsuche') as typeof import('../../../gemeinsam/ortsuche');
 import { CameraScreen, kameraZurueck } from './CameraScreen';
 import { NachrichtSheet, NachrichtAktion } from '../../components/NachrichtSheet';
@@ -62,6 +70,7 @@ import { ersteIstUnterwegs, ersteUnterwegsSetzen, useErsteNachrichtFrei } from '
 // Kasten 5: der Satz zum Anrufeintrag, gleich mit der Website.
 const Anruf = require('../../../gemeinsam/anruf') as typeof import('../../../gemeinsam/anruf');
 import * as Aktion from '../../lib/aktionen';
+import * as Clipboard from 'expo-clipboard';
 import { FarbfilterSchicht } from '../../components/Farbfilter';
 import { MarkierterText } from '../../components/MarkierterText';
 import { MarkierungsEingabe } from '../../components/MarkierungsEingabe';
@@ -107,6 +116,8 @@ interface Props {
   merk?: Merkzettel;
   /** Medien, Links, Doks dieses Unterthemas — es hat keine Infoseite. */
   onOpenMedien?: () => void;
+  /** Eine angetippte Nummer als Kontakt anlegen. */
+  onKontaktAnlegen?: (nummer: string) => void;
   /** Das Bild im Kopf groß. */
   onProfilbild?: () => void;
   onBack: () => void;
@@ -169,6 +180,7 @@ export const ChatDetailScreen = ({
   springeZu,
   merk,
   onOpenMedien,
+  onKontaktAnlegen,
   onProfilbild,
   onBack,
   onCall,
@@ -277,6 +289,20 @@ export const ChatDetailScreen = ({
     ? einstellungen?.chatHintergrund : undefined);
   const liveStandortMoeglich = !istKanal && !chat.isGroup && !!chat.userId
     && !communityChats.some((c) => c.id === chat.id);
+
+  /*
+   * Kasten 6 (Dezember 2026): Abstimmung, Ereignis, Standortanfrage. Die Karte
+   * steckt im Text der Nachricht, die Stimmen liegen daneben (useChatKarten).
+   */
+  const karten = useChatKarten({ client: supabase, ichId, kanal: istKanal, messages, onNotice });
+  const kartenNachsehen = karten.nachsehen;
+  const [formular, setFormular] = useState<{ art: 'abstimmung' | 'ereignis'; vorlage?: EreignisEntwurf; aendert?: Message } | null>(null);
+  const [absagen, setAbsagen] = useState<Message | null>(null);
+  const [absageFehler, setAbsageFehler] = useState<string | null>(null);
+  const [wer, setWer] = useState<string | null>(null);
+  const [stelle, setStelle] = useState<Stelle | null>(null);
+  /** Die Anfrage, für die gerade eine Dauer gewählt wird. */
+  const [annahme, setAnnahme] = useState<string | null>(null);
 
   /** Kasten 8.6: die angetippte Sitzung „Push to Talk", deren Verlauf offen ist. */
   const [pttVerlauf, setPttVerlauf] = useState<{ id: string; zeitpunkt?: string } | null>(null);
@@ -453,6 +479,7 @@ export const ChatDetailScreen = ({
       if (ausstehend || (!klingelDa && Date.now() - weitZuletzt >= 30000)) geklingelt = true;
       if (!geklingelt && !ChatAbgleich.faellig('chat', klingelDa && !ChatAbgleich.offeneKuvertIds(messagesRef.current).length, letzteAbfrage, Date.now())) return;
       laeuft = true;
+      kartenNachsehen();
       letzteAbfrage = Date.now();
       ausstehend = geklingelt;
       if (geklingelt) weitZuletzt = Date.now();
@@ -542,7 +569,7 @@ export const ChatDetailScreen = ({
       horcher.remove();
       klingelAus();
     };
-  }, [supabase, ichId, chat.id, istKanal, nachUnten, altesNachsehen, fensterGeaendert]);
+  }, [supabase, ichId, chat.id, istKanal, nachUnten, altesNachsehen, fensterGeaendert, kartenNachsehen]);
 
   // Bis die Anfrage angenommen ist, bleibt es bei der einen Nachricht, die
   // schon mit der Anfrage rausging.
@@ -790,7 +817,14 @@ export const ChatDetailScreen = ({
     if (was === 'zitieren') return setBezug({ art: 'zitat', nachricht: m });
     if (was === 'weiterleiten') return datenschutz && m.media ? onNotice?.(ChatRegeln.DATENSCHUTZ_WEITERLEITEN) : setWeiterleiten(m);
 
+    if (was === 'ereignis') {
+      const vorlage = ChatKarten.ereignisAus(m.text, m.zeitpunkt);
+      return vorlage ? wennFrei(() => setFormular({ art: 'ereignis', vorlage })) : undefined;
+    }
+
     if (was === 'bearbeiten') {
+      const karte = ChatKarten.ausText(m.text);
+      if (karte?.art === 'ereignis') return setFormular({ art: 'ereignis', vorlage: karte, aendert: m });
       setBearbeitet(m);
       setDraft(m.text);
       return;
@@ -901,11 +935,51 @@ export const ChatDetailScreen = ({
     return { grund: fragt ? 'Größe wird geprüft …' : e.grund, bytes, art: p.art };
   };
 
+  const nameVon = (id: string) => id === CURRENT_USER_ID ? 'Du'
+    : alleNutzer[id]?.name ?? Object.values(karten.stand.stimmen).flat().find((s) => s.userId === id)?.name ?? 'Unbekannt';
+
+  /** Ein Ereignis ändern oder absagen; null heißt: gespeichert. */
+  const ereignisSpeichern = async (m: Message, text: string): Promise<string | null> => {
+    if (!supabase || !ichId) return 'Dafür musst du angemeldet sein';
+    try {
+      await Aktion.ereignisAendern(supabase, ichId, m.id, istKanal, text);
+    } catch (e: any) {
+      return satzVon(e, 'Die Änderung kam nicht an. Bitte erneut versuchen.');
+    }
+    setMessages((prev) => prev.map((x) => (x.id === m.id ? { ...x, text, bearbeitet: true } : x)));
+    return null;
+  };
+
+  const anfrageSchliessen = async (id: string, vonMir: boolean) => {
+    if (!supabase || !ichId) return;
+    try {
+      await Aktion.standortSchliessen(supabase, ichId, id);
+    } catch (e: any) {
+      onNotice?.(satzVon(e, vonMir ? 'Das Zurücknehmen kam nicht an' : 'Das Ablehnen kam nicht an'));
+    }
+    kartenNachsehen();
+  };
+
+  /** Startet die Freigabe erst, wenn das Gerät den Standort herausgibt (LiveStandortChat). */
+  const anfrageAnnehmen = annahme && supabase && ichId
+    ? async (minuten: number) => {
+        try {
+          return await Aktion.standortAnnehmen(supabase, ichId, annahme, minuten);
+        } catch (e: any) {
+          throw new Error(satzVon(e, 'Die Zusage kam nicht an. Bitte erneut versuchen.'));
+        } finally {
+          kartenNachsehen();
+        }
+      }
+    : null;
+
   const renderMessage = ({ item, index }: { item: Message; index: number }) => {
     const out = item.senderId === CURRENT_USER_ID;
     const zurueck = anhangZurueck(item.id);
     // Kasten 28/6.5: ein frei gewaehlter Ort steht im (ggf. entschluesselten)
     // Text — gemeinsam/ortsuche.js macht daraus dieselbe Karte.
+    const karte = item.media || item.zurueckgenommen ? null : ChatKarten.ausText(item.text);
+    const lang = () => { haptic.medium(); setGewaehlt(item); };
     const ortDerBlase = item.standort ?? (item.media ? null : OrtSuche.ausText(item.text));
     const sender = alleNutzer[item.senderId];
     // Der Anhang, den es wirklich zu sehen gibt (Henrik 7.9.): frisch vom
@@ -968,6 +1042,21 @@ export const ChatDetailScreen = ({
           />
           <Text style={[styles.anrufText, verpasst && styles.anrufVerpasst]}>{anrufSatz}</Text>
         </View>
+      );
+    }
+
+    if (ChatKarten.istAnfrage(item)) {
+      const anfrage = karten.stand.anfragen[item.id];
+      return (
+        <StandortanfrageKarte
+          anfrage={anfrage}
+          vonMir={out}
+          name={sender?.name ?? chat.name}
+          zeit={item.time}
+          hervor={hervor === item.id}
+          onAnnehmen={liveStandortMoeglich && !gesperrt ? () => { setAnnahme(anfrage!.id); setLiveStandortAuswahl(chat.id); } : undefined}
+          onSchliessen={() => { void anfrageSchliessen(anfrage!.id, out); }}
+        />
       );
     }
 
@@ -1129,7 +1218,7 @@ export const ChatDetailScreen = ({
                 <Text style={styles.bezugAutor}>{item.antwortAuf.autor}</Text>
               ) : null}
               <Text style={styles.bezugZeile} numberOfLines={2}>
-                {item.antwortAuf.text ||
+                {ChatKarten.vorschau(item.antwortAuf.text) || item.antwortAuf.text ||
                   ((item.antwortAuf as { fehlt?: boolean }).fehlt ? Chatblase.BEZUG_WEG : 'Zurückgenommen')}
               </Text>
             </View>
@@ -1139,7 +1228,7 @@ export const ChatDetailScreen = ({
         {item.zitat ? (
           <View style={styles.zitat}>
             <Text style={styles.zitatAutor}>{item.zitat.autor} schrieb:</Text>
-            <Text style={styles.zitatText}>„{item.zitat.text}"</Text>
+            <Text style={styles.zitatText}>„{ChatKarten.vorschau(item.zitat.text) ?? item.zitat.text}"</Text>
           </View>
         ) : null}
 
@@ -1234,6 +1323,35 @@ export const ChatDetailScreen = ({
               />
             ) : null}
           </View>
+        ) : karte ? (
+          karte.art === 'abstimmung' ? (
+            <AbstimmungKarte
+              karte={karte}
+              stimmen={karten.stand.stimmen[item.id]}
+              gruppe={chat.isGroup || istKanal}
+              gesperrt={gesperrt || wartet}
+              onStimmen={(auswahl) => karten.stimmen(item.id, auswahl)}
+              onWer={() => setWer(item.id)}
+              onLang={lang}
+            />
+          ) : (
+            <EreignisKarte
+              karte={karte}
+              stimmen={karten.stand.stimmen[item.id]}
+              gruppe={chat.isGroup || istKanal}
+              gesperrt={gesperrt || wartet}
+              eigene={out}
+              onStimmen={(auswahl) => karten.stimmen(item.id, auswahl)}
+              onWer={() => setWer(item.id)}
+              onLang={lang}
+              onAendern={() => setFormular({ art: 'ereignis', vorlage: karte, aendert: item })}
+              onAbsagen={() => { setAbsageFehler(null); setAbsagen(item); }}
+              onKalender={() => {
+                inKalender(karte, item.id).then((satz) => { if (satz) onNotice?.(satz); })
+                  .catch(() => onNotice?.('Die Kalenderdatei ließ sich nicht erstellen'));
+              }}
+            />
+          )
         ) : ortDerBlase ? (
           <Druck
             style={styles.ortKarte}
@@ -1450,6 +1568,8 @@ export const ChatDetailScreen = ({
             style={[styles.messageText, out && styles.messageTextOut]}
             linkStil={out ? styles.markierungOut : undefined}
             text={item.text}
+            // Kasten 6.9: Nummern und Termine antippbar.
+            stellen={{ zeitpunkt: item.zeitpunkt, onStelle: setStelle, onLang: lang }}
           />
         )}
 
@@ -1774,7 +1894,8 @@ export const ChatDetailScreen = ({
           empfaenger={chat.userId}
           name={chat.name}
           auswahlOffen={liveStandortAuswahl === chat.id}
-          onAuswahlZu={() => setLiveStandortAuswahl(null)}
+          onAuswahlZu={() => { setLiveStandortAuswahl(null); setAnnahme(null); }}
+          annehmen={anfrageAnnehmen}
           onNotice={onNotice}
         />
       )}
@@ -1984,7 +2105,7 @@ export const ChatDetailScreen = ({
                     : 'Antworten'}
               </Text>
               <Text style={styles.bezugZeile} numberOfLines={1}>
-                {(bearbeitet ?? bezug?.nachricht)?.text || 'Anhang'}
+                {ChatKarten.vorschau((bearbeitet ?? bezug?.nachricht)?.text) || (bearbeitet ?? bezug?.nachricht)?.text || 'Anhang'}
               </Text>
             </View>
             <Druck
@@ -2116,6 +2237,8 @@ export const ChatDetailScreen = ({
         visible={!!gewaehlt}
         eigene={gewaehlt?.senderId === CURRENT_USER_ID}
         hinweis={!!gewaehlt?.hinweis}
+        fest={!!gewaehlt && (() => { const k = ChatKarten.ausText(gewaehlt.text); return k?.art === 'abstimmung' || (k?.art === 'ereignis' && k.abgesagt); })()}
+        mitTermin={!!gewaehlt && !gewaehlt.media && !gewaehlt.zurueckgenommen && !!ChatKarten.ereignisAus(gewaehlt.text, gewaehlt.zeitpunkt)}
         markiert={!!gewaehlt && markierte.includes(gewaehlt.id)}
         reaktion={
           (gewaehlt?.reaktionen ?? []).find((r) => r.userId === CURRENT_USER_ID)?.emoji ?? null
@@ -2151,17 +2274,85 @@ export const ChatDetailScreen = ({
         // in Unterthema UND Gruppe gibt es kein Gegenueber (vorher stand er in
         // Gruppen und antwortete nur „In einer Gruppe geht das nicht").
         // Gleiche Regel in web/public/app.js (zielChat).
-        ohne={istKanal || !chat.userId ? ['standortAnfragen'] : []}
+        // Annehmen startet die Live-Freigabe, darum gibt es beides nur zusammen (Kasten 6).
+        ohne={liveStandortMoeglich ? [] : ['standortAnfragen']}
+        onKarte={(art) => setFormular({ art })}
         onClose={() => setAnhangOffen(false)}
         onLiveStandort={liveStandortMoeglich ? () => setLiveStandortAuswahl(chat.id) : undefined}
         onStandortAnfragen={async () => {
-          if (!chat.userId) return onNotice?.('In einer Gruppe geht das nicht');
-          const id = await aktionen.standortAnfragen(chat.id, chat.userId);
-          if (id) onNotice?.(`Standort bei ${chat.name} angefragt`);
+          if (!supabase || !ichId) return onNotice?.('Dafür musst du angemeldet sein');
+          try {
+            await Aktion.standortAnfragen(supabase, ichId, chat.id);
+            onNotice?.(`Standort bei ${chat.name} angefragt`);
+          } catch (e: any) {
+            onNotice?.(satzVon(e, 'Die Anfrage kam nicht an'));
+          }
         }}
         onAnhang={anhangSenden}
         onNotice={(text) => onNotice?.(text)}
       />
+
+      {formular ? (
+        <KarteErstellenSheet
+          art={formular.art}
+          vorlage={formular.vorlage}
+          aendern={!!formular.aendert}
+          onClose={() => setFormular(null)}
+          onFertig={async (text) => {
+            let grund: string | null = null;
+            if (formular.aendert) grund = await ereignisSpeichern(formular.aendert, text);
+            else if (!(await anhangSenden({ text }, (satz) => { grund = satz; }))) grund ??= 'Das ging nicht raus. Bitte erneut versuchen.';
+            if (grund === null) setFormular(null);
+            return grund;
+          }}
+        />
+      ) : null}
+
+      {absagen ? (
+        <EinstellungSheet
+          titel="Ereignis absagen?"
+          info="Alle im Chat sehen die Absage. Sie lässt sich nicht zurücknehmen."
+          fehler={absageFehler}
+          knopf="Ereignis absagen"
+          onKnopf={async () => {
+            const karte = ChatKarten.ausText(absagen.text);
+            if (karte?.art !== 'ereignis') return setAbsagen(null);
+            const grund = await ereignisSpeichern(absagen, ChatKarten.ereignisAlsText({ ...karte, abgesagt: true }));
+            if (grund) return setAbsageFehler(grund);
+            setAbsagen(null);
+          }}
+          onClose={() => setAbsagen(null)}
+        />
+      ) : null}
+
+      {(() => {
+        const m = wer ? messages.find((x) => x.id === wer) : undefined;
+        const karte = m && !m.zurueckgenommen ? ChatKarten.ausText(m.text) : null;
+        return karte ? <WerSheet karte={karte} stimmen={karten.stand.stimmen[m!.id]} nameVon={nameVon} onClose={() => setWer(null)} /> : null;
+      })()}
+
+      {stelle ? (
+        <StelleSheet
+          stelle={stelle}
+          onClose={() => setStelle(null)}
+          onAnrufen={() => {
+            if (stelle.art !== 'telefon') return;
+            setStelle(null);
+            Linking.openURL(`tel:${stelle.nummer}`).catch(() => onNotice?.('Auf diesem Gerät lässt sich nicht telefonieren'));
+          }}
+          onKontakt={onKontaktAnlegen && stelle.art === 'telefon' ? () => { setStelle(null); onKontaktAnlegen(stelle.nummer); } : undefined}
+          onEreignis={gesperrt || wartet ? undefined : () => {
+            if (stelle.art !== 'termin') return;
+            setStelle(null);
+            setFormular({ art: 'ereignis', vorlage: { name: '', beginn: stelle.beginn, ende: stelle.ende } });
+          }}
+          onKopieren={() => {
+            setStelle(null);
+            Clipboard.setStringAsync(stelle.art === 'telefon' ? stelle.nummer : stelle.text)
+              .then(() => onNotice?.('Kopiert'), () => onNotice?.('Kopieren ging nicht'));
+          }}
+        />
+      ) : null}
 
       <StandortAnsicht ort={ortAnsicht} onClose={() => setOrtAnsicht(null)} />
 

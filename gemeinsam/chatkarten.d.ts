@@ -31,6 +31,8 @@ export function uhr(d: Date): string;
 export function alsIcs(e: Ereignis, id: string, jetzt?: Date): string;
 export function anfrageZustand(a: Standortanfrage, jetzt?: number): Standortanfrage['zustand'];
 export function anfrageSatz(a: Standortanfrage | undefined, vonMir: boolean, name: string, jetzt?: number): { kopf: string; stand: string };
+export function istAnfrage(m?: { hinweis?: string | null } | null): boolean;
+export function anfrageVorschau(vonMir: boolean): string;
 export function dauerName(minuten: number): string;
 export function erkennen(text?: string | null, bezug?: string | Date): Stelle[];
 export function ereignisAus(text?: string | null, bezug?: string | Date): EreignisEntwurf | null;

@@ -317,6 +317,8 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
   /** Ein Zurück-Pfeil hat den Bereich gewechselt (siehe browserNavigation.web). */
   const zurueckGemeint = useRef(false);
   const [sheet, setSheet] = useState<Sheet>(null);
+  /** Aus einer Chatnachricht angetippt; füllt „Kontakt hinzufügen“ vor. */
+  const [kontaktNummer, setKontaktNummer] = useState<string>();
   /*
    * Chats, Kontakte und Storys liegen in der Schale, damit eine Aenderung an
    * einer Stelle ueberall ankommt. Ihr Ausgangsstand kommt aus der Datenbank.
@@ -1242,6 +1244,7 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
 
     setContacts((prev) => [...prev, contact]);
     setSheet(null);
+    setKontaktNummer(undefined);
 
     const vorhanden = chats.find((c) => c.id === ergebnis.chatId);
     const chat: Chat = vorhanden ?? {
@@ -2474,6 +2477,7 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
         geoeffneteKanalCommunity={overlay.kanalCommunity}
         springeZu={overlay.springeZu}
         merk={overlay.merk}
+        onKontaktAnlegen={(nummer) => { setKontaktNummer(nummer); setSheet('contact'); }}
         onOpenMedien={() => oeffneListe(overlay.chat, 'medien', overlay.kanalCommunity ?? daten.communities.find((c) => (c.unterthemen ?? []).some((u) => u.id === overlay.chat.id)))}
         onProfilbild={() => profilbildGross(overlay.chat.isGroup ? overlay.chat.id : overlay.chat.userId ?? overlay.chat.id, overlay.chat.name, overlay.chat.isGroup)}
         onBack={() => {
@@ -3488,7 +3492,8 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
       <AddContactSheet
         visible={sheet === 'contact'}
         contacts={contacts}
-        onClose={() => setSheet(null)}
+        nummer={kontaktNummer}
+        onClose={() => { setSheet(null); setKontaktNummer(undefined); }}
         onAdd={addContact}
         onNotice={setNotice}
         onEinladung={(code) => {

@@ -9,6 +9,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Message } from '../types';
 import { ladeKanalNachrichten, ladeNachrichten, type Verlaufsstelle } from './daten';
 
+const ChatKarten = require('../../gemeinsam/chatkarten') as typeof import('../../gemeinsam/chatkarten');
 const ChatAbgleich = require('../../gemeinsam/chatabgleich') as typeof import('../../gemeinsam/chatabgleich');
 
 export interface ChatOrt { chatId: string; kanal: boolean }
@@ -71,7 +72,7 @@ export async function altbestandStand(client: SupabaseClient, ort: ChatOrt, von:
   for (let ab = 0; ; ab += 1000) {
     let abfrage = client
       .from(ort.kanal ? 'community_channel_messages' : 'messages')
-      .select(ort.kanal ? 'id' : 'id, edited_at, deleted_at')
+      .select(ort.kanal ? 'id, edited_at' : 'id, edited_at, deleted_at')
       .eq(ort.kanal ? 'channel_id' : 'chat_id', ort.chatId)
       .gte('created_at', von.zeitpunkt);
     if (vor) abfrage = abfrage.lt('created_at', vor.zeitpunkt);
@@ -199,10 +200,11 @@ export function reiterVon(m: Message): Reiter[] {
 export function kurztext(m: Message): string {
   if (m.geteilt) return m.geteilt.weg ? 'Beitrag nicht mehr verfügbar' : [m.geteilt.autor, m.geteilt.titel || m.geteilt.beschreibung].filter(Boolean).join(': ') || 'Beitrag';
   if (m.zurueckgenommen) return 'Nachricht zurückgenommen';
+  if (ChatKarten.istAnfrage(m)) return 'Standortanfrage';
   if (m.standort) return m.standort.name;
   if (m.kontakt) return m.kontakt.name;
   if (m.media === 'file') return m.datei?.name ?? m.text ?? 'Datei';
-  return m.text || (m.media === 'video' ? 'Video' : m.media === 'gif' ? 'GIF' : m.media === 'audio' ? 'Sprachnachricht' : m.media ? 'Foto' : 'Nachricht');
+  return ChatKarten.vorschau(m.text) || m.text || (m.media === 'video' ? 'Video' : m.media === 'gif' ? 'GIF' : m.media === 'audio' ? 'Sprachnachricht' : m.media ? 'Foto' : 'Nachricht');
 }
 
 export const monatVon = (m: Message) =>

@@ -91,7 +91,7 @@ export interface Message {
    * Nachricht, sondern ein Hinweis der Datenbank, z. B. Story-Markierung
    * oder Story-Like (Schema 188). Der Chat zeigt dafuer eine Karte statt einer Blase.
    */
-  hinweis?: 'story_markierung' | 'story_like' | 'datenschutz_an' | 'datenschutz_aus';
+  hinweis?: 'story_markierung' | 'story_like' | 'datenschutz_an' | 'datenschutz_aus' | 'standortanfrage';
 
   /*
    * Die Nachrichten-Werkzeuge aus dem Handbuch, nachgetragen am 01.09.2026.

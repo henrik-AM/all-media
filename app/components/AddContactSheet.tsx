@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
@@ -55,9 +55,11 @@ interface Props {
   onNotice: (message: string) => void;
   /** Kästen 28/10.2 und 16: ein gescannter Einladungscode einer Community. */
   onEinladung?: (code: string) => void;
+  /** Aus einer Nachricht angetippt: steht schon im Feld. */
+  nummer?: string;
 }
 
-export const AddContactSheet = ({ visible, contacts, onClose, onAdd, onNotice, onEinladung }: Props) => {
+export const AddContactSheet = ({ visible, contacts, onClose, onAdd, onNotice, onEinladung, nummer }: Props) => {
   useFarbthema();
   const { users } = useDaten();
   /*
@@ -69,6 +71,7 @@ export const AddContactSheet = ({ visible, contacts, onClose, onAdd, onNotice, o
   const aktionen = useAktionen(setHinweis);
   const insets = useSafeAreaInsets();
   const [eingabe, setEingabe] = useState('');
+  useEffect(() => { if (visible && nummer) { setEingabe(nummer); setHinweis(''); } }, [visible, nummer]);
   // Die eine Nachricht, die schon mit der Anfrage rausgeht. Auf der Website
   // gab es sie seit jeher, in der App nicht — siehe den Hinweis unten.
   const [nachricht, setNachricht] = useState('');

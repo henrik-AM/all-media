@@ -97,9 +97,9 @@
    */
   var KLINGEL_BUENDELN_MS = 250;
 
-  /** Die Spalten der Standabfrage auf `messages` (Kanäle: nur id, created_at). */
+  /** Die Spalten der Standabfrage auf `messages` (Kanäle: ohne Löschen und Lesen). */
   var STAND_SPALTEN = 'id, created_at, edited_at, deleted_at, read_at';
-  var STAND_SPALTEN_KANAL = 'id, created_at';
+  var STAND_SPALTEN_KANAL = 'id, created_at, edited_at';
 
   function wert(x) {
     return x === null || x === undefined ? '' : String(x);

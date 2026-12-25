@@ -232,6 +232,10 @@
     return { kopf: kopf, stand: stand };
   }
 
+  /** Die Zeile, die eine Standortanfrage trägt (von der Datenbank angelegt, ohne Text). */
+  function istAnfrage(m) { return Boolean(m) && m.hinweis === 'standortanfrage'; }
+  function anfrageVorschau(vonMir) { return vonMir ? 'Du hast den Standort angefragt' : 'Fragt nach deinem Standort'; }
+
   // ------------------------------------ Telefonnummern und Termine im Text --
 
   var MONATE = ['januar', 'februar', 'märz', 'april', 'mai', 'juni', 'juli', 'august', 'september', 'oktober', 'november', 'dezember'];
@@ -351,6 +355,7 @@
     ereignisPruefen: ereignisPruefen, ereignisAlsText: ereignisAlsText,
     ausText: ausText, vorschau: vorschau, werten: werten, tippen: tippen, zeitraum: zeitraum, tag: tag, uhr: uhr, alsIcs: alsIcs,
     anfrageZustand: anfrageZustand, anfrageSatz: anfrageSatz, dauerName: dauerName,
+    istAnfrage: istAnfrage, anfrageVorschau: anfrageVorschau,
     erkennen: erkennen, ereignisAus: ereignisAus,
   };
 });

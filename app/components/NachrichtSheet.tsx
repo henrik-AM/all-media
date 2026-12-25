@@ -47,7 +47,8 @@ export type NachrichtAktion =
   | 'bearbeiten'
   | 'markieren'
   | 'zuruecknehmen'
-  | 'melden';
+  | 'melden'
+  | 'ereignis';
 
 interface Props {
   visible: boolean;
@@ -63,6 +64,10 @@ interface Props {
    * fremden Chat eine Falschaussage. Reaktion, Stern und Zurücknehmen bleiben.
    */
   hinweis?: boolean;
+  /** Eine Abstimmung bleibt, wie sie ist: Sonst stünden Stimmen unter einer anderen Frage. */
+  fest?: boolean;
+  /** Datum und Uhrzeit im Text: daraus lässt sich ein Ereignis machen. */
+  mitTermin?: boolean;
   /** Die eigene Reaktion, damit sie hervorgehoben dasteht. */
   reaktion?: string | null;
   onAktion: (was: NachrichtAktion) => void;
@@ -75,6 +80,8 @@ export const NachrichtSheet = ({
   eigene,
   markiert,
   hinweis = false,
+  fest = false,
+  mitTermin = false,
   reaktion,
   onAktion,
   onReaktion,
@@ -99,7 +106,7 @@ export const NachrichtSheet = ({
   // Bearbeiten und Zurücknehmen nur bei eigenen. Fremde Nachrichten zu
   // ändern wäre kein Werkzeug, sondern eine Fälschung.
   if (eigene) {
-    if (!hinweis) punkte.splice(3, 0, { key: 'bearbeiten', label: 'Bearbeiten', icon: 'create-outline' });
+    if (!hinweis && !fest) punkte.splice(3, 0, { key: 'bearbeiten', label: 'Bearbeiten', icon: 'create-outline' });
     punkte.push({
       key: 'zuruecknehmen',
       label: 'Zurücknehmen',
@@ -107,6 +114,7 @@ export const NachrichtSheet = ({
       gefahr: true,
     });
   }
+  if (mitTermin) punkte.splice(hinweis ? 0 : 3, 0, { key: 'ereignis', label: 'Ereignis erstellen', icon: 'calendar-outline' });
   // Kasten RS 3: fremde Nachrichten melden (DSA Art. 16). Hinweise der
   // Datenbank sind keine Nachricht eines Menschen, dort gibt es nichts zu melden.
   if (!eigene && !hinweis) punkte.push({ key: 'melden', label: 'Melden', icon: 'flag-outline', gefahr: true });

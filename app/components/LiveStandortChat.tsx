@@ -15,6 +15,8 @@ interface Props {
   name: string;
   auswahlOffen: boolean;
   onAuswahlZu: () => void;
+  /** Die Auswahl beantwortet eine Anfrage: `annehmen` startet die Freigabe in der Datenbank und gibt ihre Kennung zurück. */
+  annehmen?: ((minuten: number) => Promise<string>) | null;
   onNotice?: (text: string) => void;
 }
 
@@ -24,7 +26,7 @@ async function rpc<T>(client: SupabaseClient, funktion: string, args: Record<str
   return data as T;
 }
 
-export function LiveStandortChat({ chatId, empfaenger, name, auswahlOffen, onAuswahlZu, onNotice }: Props) {
+export function LiveStandortChat({ chatId, empfaenger, name, auswahlOffen, onAuswahlZu, annehmen, onNotice }: Props) {
   useFarbthema();
   const { supabase } = useSupabase();
   const [standort, setStandort] = useState<Standort | null>(null);
@@ -67,15 +69,18 @@ export function LiveStandortChat({ chatId, empfaenger, name, auswahlOffen, onAus
     };
   }, [chatId, supabase]);
 
-  function start(minuten: number) {
+  async function start(minuten: number) {
     onAuswahlZu();
-    if (!supabase || stopp.current) return;
+    // Wer schon teilt und dann annimmt: Die neue Freigabe löst die laufende ab.
+    if (annehmen && stopp.current) await stopp.current();
+    if (!montiert.current) return;
+    if (!supabase || stopp.current) return void (annehmen && onNotice?.('Beende erst deine laufende Freigabe.'));
     setStatus('startet');
     stopp.current = freigeben({
       minuten,
-      start: (dauer) => rpc(supabase, 'live_standort_start', {
+      start: annehmen ?? ((dauer) => rpc(supabase, 'live_standort_start', {
         p_chat: chatId, p_empfaenger: empfaenger, p_minuten: dauer,
-      }),
+      })),
       schreiben: (id, p) => rpc(supabase, 'live_standort_schreiben', {
         p_id: id, p_lat: p.lat, p_lng: p.lng,
       }),
@@ -130,7 +135,7 @@ export function LiveStandortChat({ chatId, empfaenger, name, auswahlOffen, onAus
           wahl={laufzeiten.map((dauer) => dauer.label)}
           onWahl={(label) => {
             const dauer = laufzeiten.find((wahl) => wahl.label === label);
-            if (dauer) start(dauer.minuten);
+            if (dauer) void start(dauer.minuten);
           }}
           onClose={onAuswahlZu}
         />
