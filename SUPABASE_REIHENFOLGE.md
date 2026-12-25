@@ -137,6 +137,7 @@ Die Spalte „gilt" nennt die Datei, die zuletzt läuft und damit gewinnt.
 | Funktion public.handle_aendern() | SUPABASE_SCHEMA_4.sql → SUPABASE_SCHEMA_173_nutzernamen_reservieren.sql | **SUPABASE_SCHEMA_173_nutzernamen_reservieren.sql** |
 | Funktion public.freier_handle() | SUPABASE_SCHEMA_3.sql → SUPABASE_SCHEMA_173_nutzernamen_reservieren.sql | **SUPABASE_SCHEMA_173_nutzernamen_reservieren.sql** |
 | Funktion public.handle_new_user() | SUPABASE_SCHEMA.sql → SUPABASE_SCHEMA_3.sql → SUPABASE_SCHEMA_4.sql → SUPABASE_SCHEMA_34_telefon_pflicht.sql → SUPABASE_SCHEMA_173_nutzernamen_reservieren.sql | **SUPABASE_SCHEMA_173_nutzernamen_reservieren.sql** (Telefonlogik aus 34 unverändert) |
+| Funktion public.einladung_annehmen() | SUPABASE_SCHEMA_99_erstellen_einladung.sql → SUPABASE_SCHEMA_193_jugendschutz_hilfe.sql | **SUPABASE_SCHEMA_193_jugendschutz_hilfe.sql** (Prüfung in `intern.einladung_pruefen()`) |
 | Funktion public.kommentar_bezug_fest() | SUPABASE_SCHEMA_92_kommentar_antworten.sql → SUPABASE_SCHEMA_158_kommentarantworten_erhalten.sql | **SUPABASE_SCHEMA_158_kommentarantworten_erhalten.sql** |
 | Funktion public.liker_namen() | SUPABASE_SCHEMA_20_sichtbarkeit_rest.sql → SUPABASE_SCHEMA_23_audit.sql → SUPABASE_SCHEMA_65_likes_sichtbarkeit.sql | **SUPABASE_SCHEMA_65_likes_sichtbarkeit.sql** (nur noch Gefolgte, Besitzer sieht alle) |
 | Funktion public.mitteilung_weg_bei_kommentar_antwort() | SUPABASE_SCHEMA_92_kommentar_antworten.sql → SUPABASE_SCHEMA_159_kommentarantwort_mitteilung.sql | **SUPABASE_SCHEMA_159_kommentarantwort_mitteilung.sql** |
@@ -953,3 +954,5 @@ jede Minute über pg_cron (`all-media-geplante-nachrichten` → `intern.geplante
 Auslöser `geplante_beim_verlassen` an `chat_members`. Nach 191, **vor** dem Code. Trägt auch die Datenschutzhinweise Fassung 10 ein (`gilt_ab` vor dem
   Einspielen auf den Live-Tag setzen und prüfen, ob 10 noch frei ist). Wird
 `intern.datenauskunft` oder `zuruecksetzen()` neu eingespielt → 192 erneut.
+
+193 (25.12.2026, OF Allein 17): `SUPABASE_SCHEMA_193_jugendschutz_hilfe.sql` — Wortfilter in der Datenbank (`intern.wortfilter()`, Auslöser `wortfilter` auf `comments`, `stream_comments`, `posts`, `profiles`; nie auf Chats), Vorabfrage `wortfilter_pruefen()`, Spalte `filter_words.teilwort`, 13 Zeilen Québec (14 Jahre) in `altersgrenzen`, `einladung_ansehen()` und `intern.einladung_pruefen()`. Ersetzt `einladung_annehmen` (99); `handle_frei`, `handle_aendern`, `handle_new_user`, `intern.handle_ersatz` (173) am Anker ergänzt. Nach 192, **vor** Server und App. **52 neu eingespielt löscht die Québec-Zeilen; 11, 99 oder 173 neu eingespielt → 193 nachziehen.** Probe `app/test/_probe193.js`.

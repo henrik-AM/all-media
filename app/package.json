@@ -234,6 +234,7 @@
     "test:probe192": "node test/_probe192.js",
     "test:geplant-gleichzeitig": "node test/geplant-gleichzeitig.cjs",
     "test:expo-web-m23-14": "ALL_MEDIA_EXPO_WEB=1 ../scripts/lokale-supabase/pruefen-lokal.sh -- test/expo-web-m23-14.sh",
+    "test:probe193": "node test/_probe193.js",
     "test:chatkarten": "node test/chatkarten.js",
     "test:expo-web-m23-5": "ALL_MEDIA_EXPO_WEB=1 ../scripts/lokale-supabase/pruefen-lokal.sh -- test/expo-web-m23-5.sh",
     "test:chatexport-einheit": "node test/chatexport-einheit.js",

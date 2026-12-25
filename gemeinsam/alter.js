@@ -30,6 +30,13 @@
  * die Eltern), Indiens DPDP-Gesetz (unter 18) und Brasiliens ECA Digital.
  * Vor dem Launch gehört die Tabelle einmal vor jemanden, der das beruflich
  * beurteilt. Unbekannte Länder bekommen die strengste EU-Grenze, 16.
+ *
+ * Amtlich nachgelesen am 25.12.2026 (OF Allein 17, Schema 193):
+ *   Québec 14   Loi P-39.1, Art. 4.1, laut Commission d'accès à l'information
+ *               https://www.cai.gouv.qc.ca/protection-renseignements-personnels/information-entreprises-privees/consentement-personnes-entreprises
+ *   China 14    Gesetz zum Schutz persönlicher Informationen, Art. 31
+ *               https://www.cac.gov.cn/2021-08/20/c_1631050028355286.htm
+ *   Ortsvorwahlen von Québec: https://reports.nanpa.com/public/npa_report.csv
  */
 
 (function (global, factory) {
@@ -53,8 +60,8 @@
   var GRENZEN = [
     ['DE', '49', 16, null, 'Deutschland'],
     ['AT', '43', 14, null, 'Österreich'],
-    // Die Schweiz nennt im Datenschutzgesetz keine feste Zahl; 16 ist die
-    // vorsichtige Wahl, bis das jemand anders beurteilt.
+    // GESETZT, keine Gesetzeszahl: Für die Schweiz haben wir keine feste
+    // Grenze im Datenschutzrecht gefunden; 16 ist unsere vorsichtige Wahl.
     ['CH', '41', 16, null, 'Schweiz'],
     ['LI', '423', 16, null, 'Liechtenstein'],
     ['BE', '32', 13, null, 'Belgien'],
@@ -85,15 +92,25 @@
     ['NO', '47', 13, null, 'Norwegen'],
     ['IS', '354', 13, null, 'Island'],
     ['GB', '44', 13, null, 'Vereinigtes Königreich'],
-    // +1 teilen sich die USA und Kanada; beide 13.
+    // +1 teilen sich die USA, Kanada und mehrere Karibikstaaten. Für die
+    // Karibik fehlt eine amtliche Zahl, sie läuft hier mit. Québec: siehe unten.
     ['US', '1', 13, null, 'USA/Kanada'],
     ['AU', '61', 16, 16, 'Australien'],
+    // GESETZT, keine Gesetzeszahl: keine feste Grenze im Privacy Act gefunden.
     ['NZ', '64', 13, null, 'Neuseeland'],
     ['IN', '91', 18, null, 'Indien'],
     ['BR', '55', 16, null, 'Brasilien'],
     ['KR', '82', 14, null, 'Südkorea'],
     ['CN', '86', 14, null, 'China'],
   ];
+
+  /*
+   * Québec: eine Zeile je Ortsvorwahl, die längste Vorwahl gewinnt. 273 ist
+   * zugeteilt, aber noch nicht in Betrieb. Gleiche Zeilen in Schema 193.
+   */
+  ['263', '273', '354', '367', '418', '438', '450', '468', '514', '579', '581', '819', '873'].forEach(function (v) {
+    GRENZEN.push(['CA-QC-' + v, '1' + v, 14, null, 'Québec (Kanada)']);
+  });
 
   /** Für jede Nummer, deren Vorwahl oben fehlt. */
   var UNBEKANNT = ['XX', '', 16, null, 'anderes Land'];

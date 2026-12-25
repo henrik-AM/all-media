@@ -152,7 +152,7 @@ function geborenVor(jahre) {
       abweichend.map((z) => z.land).join(', ')
     );
 
-    for (const [telefon, land] of [['+423 1234567', 'LI'], ['0151 2345678', 'DE'], ['+81 90 12345678', 'XX'], ['+1 555 1234567', 'US']]) {
+    for (const [telefon, land] of [['+423 1234567', 'LI'], ['0151 2345678', 'DE'], ['+81 90 12345678', 'XX'], ['+1 555 1234567', 'US'], ['+1 (514) 123-4567', 'CA-QC-514'], ['001 418 1234567', 'CA-QC-418'], ['0151 4181234', 'DE']]) {
       const r = await frage(`select (public.altersgrenze_fuer(${sql(telefon)})).land as land`);
       pruefe(`${telefon} → ${land} in der Datenbank und in alter.js`, r?.[0]?.land === land && Alter.grenzeFuer(telefon).land === land, `DB ${r?.[0]?.land}, JS ${Alter.grenzeFuer(telefon).land}`);
     }
