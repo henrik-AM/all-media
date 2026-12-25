@@ -237,12 +237,13 @@
       // Fassung 5 (23.12.2026): Fotos in Zweierchats verschlüsselt, was beim Melden mitgeht, Schema 176.
       // Fassung 6 (23.12.2026): App-Updates über Expo, Website über Cloudflare, Prüfung des Alters (G15-2 A7/A12).
       // Fassung 7 (24.12.2026): Standort auf der Friend-Map, was Eltern davon sehen (Messenger Kasten 12), Schema 186.
+      // Fassung 12 (26.12.2026): Abstimmungen im Livestream, gemeinsame Freunde (OF Allein 15), Schema 194.
       // Fassung 11 (26.12.2026): Wortfilter und Hilfe bei Krisenwörtern (OF Allein 17), Schema 193.
       // Fassung 10 (25.12.2026): geplante Nachrichten (Messenger Kasten 14), Schema 192.
       // Fassung 9 (25.12.2026): eigene Angaben zu Kontakten, Nummer in Kontaktkarten, Chat-Export (Messenger Kasten 5), Schema 191.
       // Fassung 8 (25.12.2026): Sticker und eigene Sammlung, GIF-Suche über KLIPY (Messenger Kasten 7), Schema 190.
       // KLIPY-Angaben: klipy.com/support/privacy-policy (Stand 24.12.2026), gelesen 25.12.2026.
-      version: 11,
+      version: 12,
       abschnitte: [
         { titel: 'Wer verantwortlich ist', text: [
           'Verantwortlich für deine Daten ist ' + BETREIBER.name + ', ' + BETREIBER.anschrift + ', ' + BETREIBER.email + '.',
@@ -260,6 +261,8 @@
           'Telefonnummer in Kontaktkarten: Teilt jemand deinen Kontakt, steht deine Nummer nur dann auf der Karte, wenn du das unter Einstellungen, Datenschutz eingeschaltet hast und die teilende Person deine Nummer schon hat. Schaltest du es aus, verschwindet sie auch aus alten Karten.',
           'Chat exportieren: Die Datei entsteht nur auf dem Gerät der Person, die exportiert. Wir bekommen sie nicht. Wohin sie danach gesendet oder gespeichert wird, entscheidet diese Person.',
           'Nutzung: welche Beiträge du ansiehst, wie lange, was du likst, wem du folgst und wessen Profil du aufrufst — um deinen Feed zu ordnen und dir Statistiken zu zeigen (Art. 6 Abs. 1 b und f).',
+          'Abstimmungen im Livestream: Stimmst du ab, speichern wir deine Antwort mit deinem Konto, damit jede Person nur einmal zählt. In der App sehen andere nur, wie viele Stimmen es gibt, nicht, wer wie gestimmt hat; auch die Person, die sendet, sieht es nicht. Solange die Abstimmung läuft, kannst du deine Stimme ändern. Wird die Sendung als Video veröffentlicht oder gelöscht, löschen wir die Abstimmung und alle Stimmen. Löschst du dein Konto, löschen wir deine Stimmen (Art. 6 Abs. 1 b DSGVO).',
+          'Gemeinsame Freunde: Auf Profilen unter Videos zeigen wir angemeldeten Personen, mit wem beide befreundet sind. Befreundet heißt: Ihr folgt euch gegenseitig. Genannt werden Name, Benutzername und, wenn es für die Person sichtbar ist, das Profilbild. Private Profile und Blockierungen gelten immer. Das ist eingeschaltet, bis du es unter Einstellungen → Videos → „Gemeinsame Freunde“ ausschaltest. Dann siehst du dort keine gemeinsamen Freunde und wirst anderen nicht genannt (Art. 6 Abs. 1 b und f DSGVO).',
           'Telefonbuch-Abgleich: Nur wenn du ihn einschaltest, schickt die App die Telefonnummern aus deinem Telefonbuch (ohne Namen) verschlüsselt an unseren Server, um Bekannte zu finden. Der Server speichert davon nur einen Hashwert (SHA-256), nie die Nummer selbst. Davon betroffen sind auch Menschen, die All Media nicht nutzen (Art. 14 DSGVO). Höchstens fünf Abgleiche pro Tag.',
           'Standort: nur, wenn du ihn in einem Chat oder auf der Friend-Map teilst oder einen Ort suchst, und nur mit deiner Erlaubnis im Betriebssystem.',
           'Standort auf der Friend-Map: Das Teilen ist aus, bis du es einschaltest (Einwilligung, Art. 6 Abs. 1 a DSGVO). Du wählst, wie lange, für welche Kontakte und ob genau oder ungefähr; bei „Ungefähr“ rundet dein Gerät den Ort auf etwa 5 Kilometer, bevor er übertragen wird. Aktualisiert wird nur, solange die App geöffnet ist. Sehen können ihn nur Personen, mit denen du gegenseitig als Kontakt verbunden bist. Unter 18 geht das Teilen höchstens 24 Stunden am Stück. Ein verknüpftes Elternkonto sieht den Ort nie. Beenden kannst du es jederzeit, dann löschen wir den Ort sofort.',
@@ -511,7 +514,7 @@
     kurz_erklaert: '8bbbd3a159c055f7',
     nutzungsbedingungen: '6f99ea16d649181b',
     community_richtlinien: '78549dde77a7bbe0',
-    datenschutz: '300f799855567d45',
+    datenschutz: '403a7ffd979da816',
     eltern_info: '06452cd90d4973d6',
     impressum: 'de376c5e63a63a01',
     kinderschutz: '8d5531d4ef88510d',

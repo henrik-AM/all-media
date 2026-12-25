@@ -564,6 +564,27 @@ begin
   end if;
 end $$;
 
+-- ---------------------------------------------------------------------------
+-- Rechtstexte: Datenschutz Fassung 12
+-- gilt_ab vor dem Einspielen auf den Live-Tag setzen. Die Prüfsumme enthält den Text
+-- der Fassungen davor: Ändert sich dort etwas, hier neu berechnen (test:recht nennt sie).
+-- ---------------------------------------------------------------------------
+
+insert into public.rechtstext_fassungen (dokument, version, pruefsumme, art, gilt_ab) values
+  ('datenschutz', 12, '403a7ffd979da816', 'kenntnis', '2026-12-26')
+on conflict (dokument, version) do nothing;
+
+-- Nur Prüfkonten; echte Konten bestätigen selbst.
+insert into public.einwilligungen (user_id, dokument, version, pruefsumme, art, durch, quelle)
+select distinct e.user_id, f.dokument, f.version, f.pruefsumme, f.art, e.user_id, 'altbestand'
+  from (values ('datenschutz', 11, 12)) as v(dokument, alt, neu)
+  join public.einwilligungen e on e.dokument = v.dokument and e.version = v.alt and e.art in ('zustimmung', 'kenntnis')
+  join public.rechtstext_fassungen f on f.dokument = v.dokument and f.version = v.neu
+ where public.ist_testkonto(e.user_id)
+   and not exists (select 1 from public.einwilligungen x
+                    where x.user_id = e.user_id and x.dokument = v.dokument and x.version = v.neu);
+
+
 -- ---------------------------------------------------------------- Nachweis --
 do $$
 begin
