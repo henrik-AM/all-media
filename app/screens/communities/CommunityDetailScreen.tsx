@@ -14,6 +14,8 @@ import { useProfil } from '../../contexts/ProfilContext';
 import { MeldenSheet } from '../../components/MeldenSheet';
 import { ladePtt } from '../../lib/daten';
 import { useSupabase } from '../../contexts/SupabaseContext';
+import { useDaten } from '../../contexts/DatenContext';
+import { useGescheiterteKanaele } from '../../lib/geplant';
 import { CommunityMitgliederScreen } from './CommunityMitgliederScreen';
 import type { MitgliedZeile } from '../../lib/aktionen';
 import type { Merkzettel } from '../../lib/rueckweg';
@@ -104,6 +106,8 @@ export const CommunityDetailScreen = ({
   const scrollstelle = useScrollstelle(merk);
   const insets = useSafeAreaInsets();
   const unterthemen = community.unterthemen ?? [];
+  // OF Allein 14: Eine geplante Nachricht ging nicht hinaus. Das Unterthema zeigt, welche.
+  const geplantOffen = useGescheiterteKanaele(useDaten().ichId);
   const { kanalStummSetzen, kanalPttSetzen } = useProfil();
   const [optionenOffen, setOptionenOffen] = useState(Boolean(optionenOffenStart));
   // Kasten RS 3: eine fremde Community melden (art 'community', Schema 102).
@@ -282,6 +286,7 @@ export const CommunityDetailScreen = ({
                 <Text style={styles.themaName}># {ut.name}</Text>
                 {/* Kasten 28/10.2: privates Unterthema (nur mit Einladung). */}
                 {ut.privat && <Ionicons name="lock-closed" size={13} color={colors.text3} accessibilityLabel="Privat" />}
+                {geplantOffen.has(ut.id) && <Ionicons name="alert-circle-outline" size={15} color={colors.danger} accessibilityLabel="Geplante Nachricht nicht gesendet" testID="unterthema-geplant-offen" />}
               </View>
               <Text style={styles.themaSub} numberOfLines={1}>
                 {[ut.bio, ut.link].filter(Boolean).join(' · ') || (ut.themen.length ? ut.themen.join(' · ') : 'Noch keine Themen')}

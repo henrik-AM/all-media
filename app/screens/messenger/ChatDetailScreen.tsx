@@ -306,9 +306,10 @@ export const ChatDetailScreen = ({
   const kartenNachsehen = karten.nachsehen;
   const kartenNummern = useKartenNummern(supabase, !istKanal, messages);
   const [formular, setFormular] = useState<{ art: 'abstimmung' | 'ereignis'; vorlage?: EreignisEntwurf; aendert?: Message } | null>(null);
-  // Kasten 14: Pläne gibt es nur im Messenger, zu zweit und in Gruppen.
-  const imMessenger = !istKanal && !communityChats.some((c) => c.id === chat.id);
-  const geplant = useGeplante(supabase, ichId, imMessenger ? chat.id : null, messages);
+  // Pläne gibt es im Messenger (Kasten 14) und in Unterthemen (OF Allein 14), nicht in Community-Chats.
+  const mitPlaenen = istKanal || !communityChats.some((c) => c.id === chat.id);
+  const planOrt = { id: chat.id, kanal: istKanal };
+  const geplant = useGeplante(supabase, ichId, mitPlaenen ? chat.id : null, istKanal, messages);
   /** Offenes Blatt; `entwurf` null zeigt die Liste. `id` bleibt bei einem zweiten Versuch gleich. */
   const [planBlatt, setPlanBlatt] = useState<{ entwurf: string | null; id: string } | null>(null);
   const [absagen, setAbsagen] = useState<Message | null>(null);
@@ -798,18 +799,18 @@ export const ChatDetailScreen = ({
     scrollToEnd();
   };
 
-  const planbar = imMessenger && !gesperrt && !wartet && !bearbeitet;
+  const planbar = mitPlaenen && !gesperrt && !wartet && !bearbeitet;
   const planenOeffnen = () => { if (planbar) setPlanBlatt({ entwurf: draft.trim(), id: randomUUID() }); };
   const planSpeichern: React.ComponentProps<typeof GeplantSheet>['onSpeichern'] = async (plan, text, wann) => {
     if (!supabase || !ichId || !planBlatt) return 'Dafür musst du angemeldet sein';
     const id = plan?.id ?? planBlatt.id;
     try {
-      let a = await nachrichtPlanen(supabase, ichId, chat.id, id, text, wann, plan?.version);
+      let a = await nachrichtPlanen(supabase, ichId, planOrt, id, text, wann, plan?.version);
       if (plan && a.zustand === 'veraltet') {
         // Hat nur das Auffrischen der Schlüssel die Fassung erhöht, gilt die Änderung trotzdem.
         const neu = (await geplant.laden()).find((p) => p.id === id);
         if (neu && neu.text === plan.text && neu.faellig.getTime() === plan.faellig.getTime()) {
-          a = await nachrichtPlanen(supabase, ichId, chat.id, id, text, wann, neu.version);
+          a = await nachrichtPlanen(supabase, ichId, planOrt, id, text, wann, neu.version);
         }
       }
       void geplant.laden().catch(() => {});
@@ -830,7 +831,7 @@ export const ChatDetailScreen = ({
   const planLoeschen: React.ComponentProps<typeof GeplantSheet>['onLoeschen'] = async (plan) => {
     if (!supabase || !ichId) return 'Dafür musst du angemeldet sein';
     try {
-      const a = await planAbbrechen(supabase, ichId, plan.id);
+      const a = await planAbbrechen(supabase, ichId, plan.id, istKanal);
       await geplant.laden().catch(() => {});
       if (a === 'zugestellt') return 'Zu spät: Diese Nachricht wurde gerade gesendet.';
       onNotice?.('Geplante Nachricht gelöscht');

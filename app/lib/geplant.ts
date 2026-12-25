@@ -9,6 +9,9 @@
  * Meldet jemand im Chat danach ein Gerät an, fehlt ihm ein Kuvert:
  *  - vor der Zustellung verschließt `geplanteLaden` den Plan neu,
  *  - danach legt `kuvertsNachlegen` das Kuvert nach.
+ *
+ * Unterthemen einer Community (OF Allein 14, Schema 196) sind nicht
+ * verschlüsselt: derselbe Ablauf ohne Kuverts, mit eigenen Funktionen.
  */
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
@@ -18,6 +21,7 @@ import { markierteIds } from './aktionen';
 
 export interface GeplanteNachricht {
   id: string;
+  /** Chat oder Unterthema. */
   chatId: string;
   faellig: Date;
   /** null: auf diesem Gerät nicht lesbar. */
@@ -26,43 +30,60 @@ export interface GeplanteNachricht {
   /** Warum sie nicht hinausging; null, solange sie geplant ist. */
   grund: string | null;
 }
+/** `kanal`: Unterthema einer Community statt Chat im Messenger. */
+export type PlanOrt = { id: string; kanal: boolean };
 type Antwort = { zustand: 'geplant' | 'zugestellt' | 'weg' | 'veraltet'; version?: number };
 
 /** Ein Satz je Grund. „empfang“ verrät nicht, ob jemand blockiert oder gegangen ist. */
 export const PLAN_GRUND: Record<string, string> = {
   empfang: 'Nicht gesendet. In diesem Chat ließ sie sich nicht zustellen.',
+  kanal: 'Nicht gesendet. In diesem Unterthema ließ sie sich nicht zustellen.',
   schluessel: 'Nicht gesendet. Im Chat hat ein Gerät gewechselt. Plane sie bitte neu.',
   verspaetet: 'Nicht gesendet. Der Zeitpunkt war schon über eine Stunde vorbei.',
   fehler: 'Nicht gesendet. Plane sie bitte neu.',
 };
 
-// ------------------------------------------------------ Hinweis in der Chatliste --
+// ----------------------- Hinweis in der Chatliste und der Liste der Unterthemen --
 
-let gescheitert: { konto: string; chats: ReadonlySet<string> } = { konto: '', chats: new Set() };
+type Offen = { konto: string; orte: ReadonlySet<string> };
+/** Getrennt: Das Laden der einen Seite darf die Hinweise der anderen nicht löschen. */
+const gescheitert: { chats: Offen; kanaele: Offen } = { chats: { konto: '', orte: new Set() }, kanaele: { konto: '', orte: new Set() } };
 const hoerer = new Set<() => void>();
-function gescheitertSetzen(konto: string, plaene: GeplanteNachricht[], chatId: string | null) {
-  const chats = new Set(chatId && gescheitert.konto === konto ? gescheitert.chats : []);
-  if (chatId) chats.delete(chatId);
-  for (const p of plaene) if (p.grund) chats.add(p.chatId);
-  if (gescheitert.konto === konto && chats.size === gescheitert.chats.size && [...chats].every((c) => gescheitert.chats.has(c))) return;
-  gescheitert = { konto, chats };
+function gescheitertSetzen(seite: keyof typeof gescheitert, konto: string, plaene: GeplanteNachricht[], ortId: string | null) {
+  const alt = gescheitert[seite];
+  const orte = new Set(ortId && alt.konto === konto ? alt.orte : []);
+  if (ortId) orte.delete(ortId);
+  for (const p of plaene) if (p.grund) orte.add(p.chatId);
+  if (alt.konto === konto && orte.size === alt.orte.size && [...orte].every((c) => alt.orte.has(c))) return;
+  gescheitert[seite] = { konto, orte };
   hoerer.forEach((f) => f());
 }
 const LEER: ReadonlySet<string> = new Set();
-/** Chats, in denen eine geplante Nachricht nicht hinausging. */
-export const useGescheiterteChats = (ichId: string | null) =>
+const useGescheitert = (seite: keyof typeof gescheitert, ichId: string | null) =>
   useSyncExternalStore(
     (f) => { hoerer.add(f); return () => { hoerer.delete(f); }; },
-    () => (gescheitert.konto === ichId ? gescheitert.chats : LEER),
+    () => (gescheitert[seite].konto === ichId ? gescheitert[seite].orte : LEER),
     () => LEER
   );
+/** Chats, in denen eine geplante Nachricht nicht hinausging. */
+export const useGescheiterteChats = (ichId: string | null) => useGescheitert('chats', ichId);
+/** Unterthemen, in denen eine geplante Nachricht nicht hinausging. */
+export const useGescheiterteKanaele = (ichId: string | null) => useGescheitert('kanaele', ichId);
 
 // ----------------------------------------------------------- Schreiben und Lesen --
 
 /** `version` fehlt beim ersten Planen. Dieselbe `id` legt auch bei Wiederholung nichts doppelt an. */
 export async function nachrichtPlanen(
-  client: SupabaseClient, ichId: string, chatId: string, id: string, text: string, faellig: Date, version?: number
+  client: SupabaseClient, ichId: string, ort: PlanOrt, id: string, text: string, faellig: Date, version?: number
 ): Promise<Antwort> {
+  const chatId = ort.id;
+  if (ort.kanal) {
+    const { data, error } = await client.rpc('kanalnachricht_planen', {
+      p_konto: ichId, p_kanal: ort.id, p_id: id, p_faellig: faellig.toISOString(), p_text: text, p_version: version ?? null,
+    });
+    if (error) throw error;
+    return data as Antwort;
+  }
   const zu = await fuerChatVerschliessen(client, chatId, ichId, text, { kennung: id, zeit: faellig.toISOString() });
   const paket = zu.spalten.krypto
     ? {
@@ -99,7 +120,7 @@ export async function geplanteLaden(client: SupabaseClient, ichId: string, chatI
   for (const { neu, plan } of zeilen) {
     if (!neu || plan.text === null || plan.faellig.getTime() <= Date.now()) continue;
     try {
-      await nachrichtPlanen(client, ichId, plan.chatId, plan.id, plan.text, plan.faellig, plan.version);
+      await nachrichtPlanen(client, ichId, { id: plan.chatId, kanal: false }, plan.id, plan.text, plan.faellig, plan.version);
       erneuert = true;
     } catch (e: any) {
       // Bleibt wie sie ist; die Zustellung prüft selbst, wer sie öffnen kann.
@@ -108,12 +129,24 @@ export async function geplanteLaden(client: SupabaseClient, ichId: string, chatI
   }
   if (erneuert) zeilen = await holen();
   const plaene = zeilen.map((z) => z.plan);
-  gescheitertSetzen(ichId, plaene, chatId);
+  gescheitertSetzen('chats', ichId, plaene, chatId);
   return plaene;
 }
 
-export async function planAbbrechen(client: SupabaseClient, ichId: string, id: string): Promise<'abgebrochen' | 'zugestellt' | 'weg'> {
-  const { data, error } = await client.rpc('geplante_abbrechen', { p_konto: ichId, p_id: id });
+/** Pläne eines Unterthemas (`kanalId` null: aller). */
+export async function kanalPlaeneLaden(client: SupabaseClient, ichId: string, kanalId: string | null): Promise<GeplanteNachricht[]> {
+  const { data, error } = await client.rpc('geplante_kanalnachrichten', { p_konto: ichId, p_kanal: kanalId });
+  if (error) throw error;
+  const plaene = ((data ?? []) as any[]).map((z): GeplanteNachricht => ({
+    id: z.id, chatId: z.channel_id, faellig: new Date(z.faellig), text: String(z.text), version: z.version,
+    grund: z.zustand === 'gescheitert' ? String(z.grund) : null,
+  }));
+  gescheitertSetzen('kanaele', ichId, plaene, kanalId);
+  return plaene;
+}
+
+export async function planAbbrechen(client: SupabaseClient, ichId: string, id: string, kanal: boolean): Promise<'abgebrochen' | 'zugestellt' | 'weg'> {
+  const { data, error } = await client.rpc(kanal ? 'geplante_kanalnachricht_abbrechen' : 'geplante_abbrechen', { p_konto: ichId, p_id: id });
   if (error) throw error;
   return data as 'abgebrochen' | 'zugestellt' | 'weg';
 }
@@ -152,6 +185,11 @@ export function useGeplantAuffrischen(client: SupabaseClient | null, ichId: stri
         await kuvertsNachlegen(client, ichId);
       } catch (e: any) {
         console.warn('Geplante Nachrichten nicht aufgefrischt:', e?.message ?? e);
+      }
+      try {
+        await kanalPlaeneLaden(client, ichId, null);
+      } catch (e: any) {
+        console.warn('Geplante Nachrichten in Unterthemen nicht aufgefrischt:', e?.message ?? e);
       } finally {
         laeuft = false;
       }
@@ -163,15 +201,15 @@ export function useGeplantAuffrischen(client: SupabaseClient | null, ichId: stri
   }, [client, ichId]);
 }
 
-/** Die Pläne dieses Chats. `nachrichten` sagt, wann einer davon angekommen ist. */
-export function useGeplante(client: SupabaseClient | null, ichId: string | null, chatId: string | null, nachrichten: { id: string }[]) {
+/** Die Pläne dieses Chats oder Unterthemas. `nachrichten` sagt, wann einer davon angekommen ist. */
+export function useGeplante(client: SupabaseClient | null, ichId: string | null, chatId: string | null, kanal: boolean, nachrichten: { id: string }[]) {
   const [plaene, setPlaene] = useState<GeplanteNachricht[]>([]);
   const lauf = useRef(0);
   const laden = useRef(async () => [] as GeplanteNachricht[]);
   laden.current = async () => {
     if (!client || !ichId || !chatId) return [];
     const nr = ++lauf.current;
-    const neu = await geplanteLaden(client, ichId, chatId);
+    const neu = await (kanal ? kanalPlaeneLaden : geplanteLaden)(client, ichId, chatId);
     if (nr === lauf.current) setPlaene(neu);
     return neu;
   };
@@ -182,7 +220,7 @@ export function useGeplante(client: SupabaseClient | null, ichId: string | null,
     still();
     const horcher = AppState.addEventListener('change', (z) => { if (z === 'active') still(); });
     return () => { lauf.current++; horcher.remove(); };
-  }, [client, ichId, chatId]);
+  }, [client, ichId, chatId, kanal]);
 
   // Kurz nach dem nächsten Zeitpunkt nachsehen, danach jede Minute, bis er durch ist.
   useEffect(() => {
