@@ -5,7 +5,7 @@ import { TITEL as FRIST_TITEL, anzeigen as fristAnzeigen } from '../../../gemein
 import { normalisieren as chatHintergrund } from '../../../gemeinsam/chat-hintergrund';
 import * as TeilenLinks from '../../../gemeinsam/teilen-links';
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Linking, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '../../components/AppText';
 import { Schalter } from '../../components/Schalter';
 import { Druck } from '../../components/Druck';
@@ -17,19 +17,15 @@ import { StoryAvatar } from '../../components/StoryAvatar';
 import type { Merkzettel } from '../../lib/rueckweg';
 import { useScrollstelle } from '../../lib/scrollstelle';
 import { EinstellungSheet, ListenZeile } from '../../components/EinstellungSheet';
-import { FormularSheet } from '../../components/FormularSheet';
-import { ActionSheet } from '../../components/ActionSheet';
-import { fotoHochladen } from '../../lib/profilbild';
+import { KontaktBearbeitenSheet } from '../../components/KontaktBearbeitenSheet';
 import { useProfil } from '../../contexts/ProfilContext';
 import { useFarbthema, colors, radius, spacing, themenStyles, typography } from '../../constants/design';
 import { useDaten } from '../../contexts/DatenContext';
 import { useSupabase } from '../../contexts/SupabaseContext';
 import { ladeNachrichten } from '../../lib/daten';
-import * as Aktion from '../../lib/aktionen';
 import { nachLeeren, reiterVon } from '../../lib/chatverlauf';
 import type { ChatUnterseite } from './ChatListeScreen';
 import { HAT_GALERIE, useChatEinstellungen } from '../../components/ChatEinstellungen';
-import { useAktionen } from '../../lib/useAktionen';
 import * as Krypto from '../../lib/krypto';
 import { Chat, Message } from '../../types';
 import { MeldenSheet } from '../../components/MeldenSheet';
@@ -37,6 +33,7 @@ import { MeldenSheet } from '../../components/MeldenSheet';
 const StoryRegeln = require('../../../gemeinsam/story') as typeof import('../../../gemeinsam/story');
 const ChatRegeln = require('../../../gemeinsam/chateinstellungen') as typeof import('../../../gemeinsam/chateinstellungen');
 const Kontaktbild = require('../../../gemeinsam/kontaktbild') as typeof import('../../../gemeinsam/kontaktbild');
+const Angaben = require('../../../gemeinsam/kontaktangaben') as typeof import('../../../gemeinsam/kontaktangaben');
 
 import { BlockierenSheet } from '../../components/BlockierenSheet';
 import type { BlockBereich } from '../../../gemeinsam/blockieren';
@@ -93,6 +90,7 @@ type Offen =
   | { art: 'melden' }
   | { art: 'blockieren' }
   | { art: 'bearbeiten' }
+  | { art: 'details' }
   | null;
 
 
@@ -137,11 +135,8 @@ export const ContactProfileScreen = ({
     users: alleNutzer,
     contacts: alleKontakte,
     ichId,
-    neuLaden,
-    kontaktBilder,
     personenNachladen,
   } = useDaten();
-  const aktionen = useAktionen(onNotice);
   const kontakt = alleKontakte.find((k) => k.id === userId);
   const { supabase } = useSupabase();
   const insets = useSafeAreaInsets();
@@ -165,31 +160,6 @@ export const ContactProfileScreen = ({
   const [geladen, setGeladen] = useState<Message[]>([]);
 
   const [offen, setOffen] = useState<Offen>(null);
-  /* Kasten 28/7.8: „Foto bearbeiten" — eigenes Kontaktbild, nur für mich. */
-  const [fotoWahl, setFotoWahl] = useState(false);
-  const [fotoLaedt, setFotoLaedt] = useState(false);
-  const eigenesFoto = Boolean(kontaktBilder[userId]);
-  const fotoAendern = async (quelle: 'galerie' | 'kamera' | 'entfernen') => {
-    if (!supabase || !ichId) return onNotice('Dafür musst du angemeldet sein');
-    setFotoLaedt(true);
-    try {
-      if (quelle === 'entfernen') {
-        await Aktion.kontaktBildSetzen(supabase, ichId, userId, null);
-        onNotice(Kontaktbild.ENTFERNT);
-      } else {
-        // Hochladen nur über die vorhandene Medienstelle (Ordner avatars).
-        const foto = await fotoHochladen(supabase, quelle, 'avatars', `${ichId}-kontakt.jpg`, onNotice);
-        if (!foto) return;
-        await Aktion.kontaktBildSetzen(supabase, ichId, userId, foto.url);
-        onNotice(Kontaktbild.GESPEICHERT);
-      }
-      await neuLaden();
-    } catch (e: any) {
-      onNotice(e?.message ?? Kontaktbild.NICHT_GESPEICHERT);
-    } finally {
-      setFotoLaedt(false);
-    }
-  };
   /*
    * Die Sperre kommt aus der Datenbank (chat_members.is_locked) und geht auch
    * dorthin zurueck. Vorher war sie ein Schalter, der beim naechsten Start
@@ -324,6 +294,29 @@ export const ContactProfileScreen = ({
   const anzahl = (n: number) => (geladen.length < 500 ? String(n) : n ? `${n}+` : '');
   const liste_ = (art: ChatUnterseite) => (chat ? onOpenListe?.(art) : onNotice('Noch kein Chat mit dieser Person'));
 
+  const seit = kontakt?.status === 'friend' ? Date.parse(kontakt.seit ?? '') : NaN;
+  const eigene: ListenZeile[] = kontakt ? ([
+    ['Name bei dir', kontakt.spitzname],
+    ['Geburtstag', Angaben.geburtstagAnzeige(kontakt.geburtstag)],
+    ['E-Mail', kontakt.email],
+    ['Adresse', kontakt.adresse],
+    ['Firma', kontakt.firma],
+    ['Notiz', kontakt.notiz],
+  ] as const).flatMap(([text, neben]) => (neben ? [{ text, neben }] : [])) : [];
+  const details: ListenZeile[] = [
+    { text: 'Name', neben: kontakt?.profilname || name },
+    { text: 'Benutzername', neben: person.handle },
+    { text: 'Telefonnummer', neben: person.phone || 'Nicht freigegeben' },
+    { text: 'Info', neben: bio || 'Keine Info' },
+    ...(links.length ? links.map((l, i) => ({
+      text: l.titel || 'Link', neben: l.url, schluessel: `link-${i}`,
+      onPress: () => void Linking.openURL(l.url).catch(() => onNotice('Der Link ließ sich nicht öffnen')),
+    })) : [{ text: 'Links', neben: 'Keine' }]),
+    { text: 'Gemeinsame Gruppen', neben: gruppen.length ? gruppen.map((g) => g.name).join(', ') : 'Keine' },
+    { text: 'Kontakt seit', neben: Number.isFinite(seit) ? new Date(seit).toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' }) : 'Nicht in deinen Kontakten' },
+    ...(eigene.length ? [{ text: 'Nur für dich', kopf: true }, ...eigene] : []),
+  ];
+
   const zeile = (label: string, neben: string, onPress: () => void, art?: 'gruen' | 'gefahr') => (
     <Druck key={label} style={({ pressed }) => [styles.zeile, pressed && styles.gedrueckt]} onPress={onPress}>
       <Text style={[styles.zeileText, art === 'gruen' && styles.gruen, art === 'gefahr' && styles.gefahrText]}>{label}</Text>
@@ -364,14 +357,13 @@ export const ContactProfileScreen = ({
           {!imMessenger && <Text style={styles.nummer}>{person.handle}</Text>}
           {/* Kasten 28/7.8: wie Apple Kontakte — eigenes Foto, nur ich sehe es. */}
           {imMessenger && <Druck
-            onPress={() => setFotoWahl(true)}
-            disabled={fotoLaedt}
+            onPress={() => setOffen({ art: 'bearbeiten' })}
             hitSlop={6}
             accessibilityRole="button"
             accessibilityLabel={Kontaktbild.FOTO_BEARBEITEN}
             testID="kontaktbild-bearbeiten"
           >
-            <Text style={styles.fotoBearbeiten}>{fotoLaedt ? 'Wird gespeichert …' : Kontaktbild.FOTO_BEARBEITEN}</Text>
+            <Text style={styles.fotoBearbeiten}>{Kontaktbild.FOTO_BEARBEITEN}</Text>
           </Druck>}
         </View>
 
@@ -505,17 +497,7 @@ export const ContactProfileScreen = ({
         </View>
 
         <View style={styles.liste}>
-          {imMessenger && zeile('Kontaktdetails', person.handle, () =>
-            setOffen({
-              art: 'liste',
-              titel: 'Kontaktdetails',
-              zeilen: [
-                { text: 'Benutzername', neben: person.handle },
-                { text: 'Telefonnummer', neben: person.phone ?? 'nicht hinterlegt' },
-              ],
-              leer: '',
-            })
-          )}
+          {imMessenger && zeile('Kontaktdetails', person.handle, () => setOffen({ art: 'details' }))}
         </View>
 
         {/* Gemeinsame Gruppen sind Messenger-Gruppen — unter Communitys nicht. */}
@@ -591,62 +573,22 @@ export const ContactProfileScreen = ({
         />
       )}
 
-      <ActionSheet
-        visible={fotoWahl}
-        title={Kontaktbild.FOTO_BEARBEITEN}
-        items={[
-          { key: 'galerie', label: Kontaktbild.AUS_MEDIATHEK, icon: 'images-outline' },
-          { key: 'kamera', label: Kontaktbild.AUFNEHMEN, icon: 'camera-outline' },
-          ...(eigenesFoto
-            ? [{ key: 'entfernen', label: Kontaktbild.ENTFERNEN, icon: 'trash-outline' as const, gefahr: true }]
-            : []),
-        ]}
-        onSelect={(key) => {
-          setFotoWahl(false);
-          void fotoAendern(key as 'galerie' | 'kamera' | 'entfernen');
-        }}
-        onClose={() => setFotoWahl(false)}
-      />
+      {offen?.art === 'details' && (
+        // Kasten 5.1: alles zur Person an einer Stelle; was ich selbst eingetragen habe, steht getrennt.
+        <EinstellungSheet
+          titel="Kontaktdetails"
+          zeilen={details}
+          onClose={() => setOffen(null)}
+        />
+      )}
 
       {offen?.art === 'bearbeiten' && (
-        /*
-         * Henrik, 07.09.2026: "Kontaktinfo-Änderungen (z.B. Name) speichern/
-         * synchronisieren nicht."
-         *
-         * Hier stand `setAngezeigterName(neu)` und darunter die Meldung
-         * "Kontakt gespeichert" — ein Zustand im Bildschirm und ein Satz, der
-         * etwas behauptete, das nicht stattfand. Beim nächsten Öffnen stand
-         * wieder der alte Name da, die Chatliste daneben hatte ihn nie
-         * gesehen, und die Notiz wurde gar nicht erst gelesen.
-         *
-         * Jetzt geht beides nach `contacts` (Schema 33), und danach lädt der
-         * Bestand neu: der neue Name steht damit auch in der Chatliste, im
-         * Chatkopf und in der Nutzerliste (siehe daten.ts, alleDaten).
-         */
-        <FormularSheet
-          visible
-          title="Kontakt bearbeiten"
-          felder={[
-            { key: 'name', label: 'Angezeigter Name', platzhalter: name, pflicht: true },
-            { key: 'notiz', label: 'Notiz (nur für dich)' },
-          ]}
-          vorbelegung={{ name, notiz: kontakt?.notiz ?? '' }}
-          knopf="Speichern"
+        <KontaktBearbeitenSheet
+          userId={userId}
+          name={name}
+          kontakt={kontakt?.status === 'friend' ? kontakt : undefined}
+          chat={ce.chat}
           onClose={() => setOffen(null)}
-          onSubmit={({ name: neu, notiz }) => {
-            void (async () => {
-              const ok = await aktionen.kontaktBearbeiten(userId, {
-                spitzname: neu,
-                notiz: notiz ?? '',
-              });
-              // Gemeldet wird erst, wenn es wirklich geschrieben ist.
-              // Schlug es fehl, hat useAktionen schon gesagt warum.
-              if (!ok) return;
-              await neuLaden();
-              onNotice('Kontakt gespeichert');
-            })();
-            return null;
-          }}
           onNotice={onNotice}
         />
       )}

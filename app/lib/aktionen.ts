@@ -546,6 +546,7 @@ export async function pttBenachrichtigungSetzen(
  * Datenbank. Gleicher Ablauf: handleBlockSetzen in web/server/sync-handlers.js.
  */
 export type { BlockBereich } from '../../gemeinsam/blockieren';
+import type { Angaben } from '../../gemeinsam/kontaktangaben';
 import type { BlockBereich, BlockFakten } from '../../gemeinsam/blockieren';
 const BlockRegel = require('../../gemeinsam/blockieren') as typeof import('../../gemeinsam/blockieren');
 
@@ -922,6 +923,27 @@ export async function kontaktBearbeiten(
     throw new Error('Diese Person steht nicht in deinen Kontakten');
   }
   return true;
+}
+
+/**
+ * Alles aus „Kontakt bearbeiten“ in einem Schritt (Schema 191). Wirft bei
+ * jedem Fehler; dann steht nichts davon.
+ */
+export async function kontaktSpeichern(
+  client: SupabaseClient, ichId: string, zielId: string, angaben: Angaben,
+  mehr: { bild?: string | null; chatId?: string; favorit?: boolean } = {}
+): Promise<void> {
+  const { error } = await client.rpc('kontakt_speichern', {
+    p_konto: ichId, p_kontakt: zielId, p_angaben: angaben,
+    p_bild: mehr.bild === undefined ? null : mehr.bild ?? '',
+    p_chat: mehr.chatId ?? null, p_favorit: mehr.favorit ?? null,
+  });
+  if (error) throw error;
+}
+
+export async function kontaktEntfernen(client: SupabaseClient, ichId: string, zielId: string): Promise<void> {
+  const { error } = await client.rpc('kontakt_entfernen', { p_konto: ichId, p_kontakt: zielId });
+  if (error) throw error;
 }
 
 /**

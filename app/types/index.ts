@@ -276,6 +276,17 @@ export interface Contact {
   phone?: string;
   /** Freie Notiz zum Kontakt. Nur fuer mich, die andere Seite sieht sie nie. */
   notiz?: string;
+  /** Mein eigener Name für die Person, leer ohne. `name` ist die aufgelöste Anzeige. */
+  spitzname?: string;
+  /** Wie die Person sich selbst nennt. */
+  profilname?: string;
+  /** Kontakt seit (contacts.created_at). */
+  seit?: string;
+  /* Schema 191: eigene Angaben, sieht nur das eigene Konto. */
+  geburtstag?: string;
+  email?: string;
+  adresse?: string;
+  firma?: string;
 }
 
 export interface Profile {

@@ -22,7 +22,18 @@ export async function fotoHochladen(
   dateiname: string,
   fehler: (text: string) => void
 ): Promise<{ url: string; anzeige: string | null } | null> {
-  let uri: string | null = null;
+  const uri = await fotoWaehlen(quelle, fehler);
+  if (!uri) return null;
+  const hoch = await ladeHoch(client, uri, ordner, dateiname);
+  if (!hoch.success || !hoch.url) {
+    fehler(hoch.error ?? 'Das Bild ließ sich nicht hochladen');
+    return null;
+  }
+  return { url: hoch.url, anzeige: hoch.anzeige };
+}
+
+/** Nur wählen, noch nichts hochladen: Beim Kontakt entscheidet erst „Speichern“. */
+export async function fotoWaehlen(quelle: 'galerie' | 'kamera', fehler: (text: string) => void): Promise<string | null> {
   try {
     const erlaubnis =
       quelle === 'kamera'
@@ -43,16 +54,9 @@ export async function fotoHochladen(
         ? await ImagePicker.launchCameraAsync(optionen)
         : await ImagePicker.launchImageLibraryAsync(optionen);
     if (ergebnis.canceled || !ergebnis.assets.length) return null;
-    uri = ergebnis.assets[0].uri;
+    return ergebnis.assets[0].uri;
   } catch {
     fehler(quelle === 'kamera' ? 'Zugriff auf die Kamera nicht möglich' : 'Zugriff auf die Mediathek nicht möglich');
     return null;
   }
-
-  const hoch = await ladeHoch(client, uri, ordner, dateiname);
-  if (!hoch.success || !hoch.url) {
-    fehler(hoch.error ?? 'Das Bild ließ sich nicht hochladen');
-    return null;
-  }
-  return { url: hoch.url, anzeige: hoch.anzeige };
 }

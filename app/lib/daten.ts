@@ -491,7 +491,7 @@ export async function ladeKontakte(client: SupabaseClient, ichId: string): Promi
   const { data, error } = await client
     .from('contacts')
     .select(
-      'contact_id, status, spitzname, notiz,' +
+      'contact_id, status, spitzname, notiz, created_at, geburtstag, email, adresse, firma,' +
       ' profiles!contacts_contact_id_fkey(name)'
     )
     .eq('user_id', ichId);
@@ -524,6 +524,13 @@ export async function ladeKontakte(client: SupabaseClient, ichId: string): Promi
     about: texte.get(k.contact_id)?.about ?? '',
     phone: (nummern ?? {})[k.contact_id] ?? undefined,
     notiz: k.notiz ?? undefined,
+    spitzname: k.spitzname ?? undefined,
+    profilname: k.profiles?.name ?? undefined,
+    seit: k.created_at ?? undefined,
+    geburtstag: k.geburtstag ?? undefined,
+    email: k.email ?? undefined,
+    adresse: k.adresse ?? undefined,
+    firma: k.firma ?? undefined,
   }));
 }
 
