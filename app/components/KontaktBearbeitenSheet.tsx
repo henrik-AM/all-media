@@ -193,12 +193,12 @@ export const KontaktBearbeitenSheet = ({ userId, name, kontakt, chat, onClose, o
           <Hinweis>{Regeln.KEIN_KONTAKT}</Hinweis>
         )}
         {chat && (
-          <Karte>
+          <View style={styles.karte}><Karte>
             <View style={styles.zeile}>
               <Text style={styles.zeileText}>Favorit</Text>
               <Schalter value={favorit} onValueChange={setFavorit} disabled={arbeitet} accessibilityLabel="Favorit" testID="kontakt-favorit" />
             </View>
-          </Karte>
+          </Karte></View>
         )}
         {kontakt && (
           <Druck style={styles.entfernen} onPress={entfernen} disabled={arbeitet} accessibilityRole="button" testID="kontakt-entfernen">
@@ -227,5 +227,6 @@ const styles = themenStyles((colors) => ({
   mehrzeilig: { minHeight: 76, textAlignVertical: 'top' },
   zeile: { flexDirection: 'row', alignItems: 'center', minHeight: 50, paddingHorizontal: spacing.lg, gap: spacing.md },
   zeileText: { flex: 1, ...typography.body, color: colors.text },
+  karte: { marginTop: spacing.md },
   entfernen: { minHeight: 50, flexDirection: 'row', alignItems: 'center', paddingHorizontal: spacing.lg, marginTop: spacing.sm },
 }));

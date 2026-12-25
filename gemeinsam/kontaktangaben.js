@@ -12,7 +12,7 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  var NUR_DU = 'Nur du siehst diese Angaben, auch nicht die Person selbst.';
+  var NUR_DU = 'Nur du siehst diese Angaben, die Person selbst nicht.';
   var KEIN_KONTAKT = 'Diese Person steht nicht in deinen Kontakten. Eigene Angaben gehen erst, wenn du sie als Kontakt hast.';
   var ENTFERNEN_FRAGE =
     'Dein Name für die Person, deine Angaben und dein Kontaktbild werden gelöscht. Sie sieht deine Telefonnummer dann nicht mehr. Der Chat bleibt.';

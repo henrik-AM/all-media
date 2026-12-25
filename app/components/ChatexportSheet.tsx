@@ -3,7 +3,7 @@ import { ActivityIndicator, Platform, ScrollView, View } from 'react-native';
 import { Text } from './AppText';
 import { Karte, ListenKnopf } from './EinstellungBausteine';
 import { SheetRahmen } from './SheetRahmen';
-import { radius, spacing, themenStyles, typography, useFarbthema } from '../constants/design';
+import { spacing, themenStyles, typography, useFarbthema } from '../constants/design';
 import { useDaten } from '../contexts/DatenContext';
 import { useSupabase } from '../contexts/SupabaseContext';
 import { ABGEBROCHEN, chatExportieren, exportFehler, exportVergessen, exportWeitergeben, type Chatexport } from '../lib/chatexport';
@@ -128,8 +128,8 @@ export const ChatexportSheet = ({ chat, vorjahre, onClose }: {
 };
 
 const styles = themenStyles((farben) => ({
-  inhalt: { padding: spacing.lg, gap: spacing.md },
-  text: { ...typography.body, color: farben.text },
-  lauf: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  fehler: { ...typography.body, color: farben.danger, borderRadius: radius.md },
+  inhalt: { paddingVertical: spacing.lg, gap: spacing.md },
+  text: { ...typography.body, color: farben.text, paddingHorizontal: spacing.lg },
+  lauf: { flexDirection: 'row', alignItems: 'center', paddingLeft: spacing.lg },
+  fehler: { ...typography.body, color: farben.danger, paddingHorizontal: spacing.lg },
 }));
