@@ -1,0 +1,168 @@
+#!/usr/bin/env node
+/**
+ * OF Allein 17 im Browser, lokale Supabase, zwei Konten: Wortfilter, Hilfe in Krisen,
+ * Beitritt per Einladung. Räumt eigene Zeilen weg.
+ *
+ *   ALL_MEDIA_EXPO_WEB=1 scripts/lokale-supabase/pruefen-lokal.sh -- node test/expo-web-of17.cjs   (aus dem Repo)
+ *   NUR=einladung|suche|kommentar|beitrag|melden|hilfe|eltern|name, GROESSE=handy|desktop
+ *
+ * NICHT hier: Anrufen über tel: (nur Telefon), QR-Kamera (App); Datenbankregeln im Einzelnen (_probe193.js).
+ */
+const { randomUUID, randomBytes } = require('node:crypto');
+const A = require('./expo-web-adapter.cjs');
+const { id, text, KONTO, BASIS, SUPABASE, sql, pruefe, warteAuf: bis } = A;
+const ICH = KONTO.pruef.id, DU = KONTO.partner.id;
+const MARKE = 'OF17-' + randomUUID().slice(0, 6);
+const da = (l) => l.isVisible().catch(() => false);
+const start = async (g, konto, pfad) => { const ctx = await A.fenster(g); const s = await ctx.newPage(); await A.anmelden(s, konto, pfad ? { pfad } : {}); return [ctx, s]; };
+const bild = async (s, n) => { await s.waitForTimeout(500); await A.bilder(n); };
+const inhalt = (s) => s.evaluate(() => document.body.innerText);
+const beitrag = async (wer, satz = MARKE + ' Probe') => (await sql(`insert into posts(user_id,kind,description) values('${wer}','post','${satz}') returning id`))[0].id;
+const wegBeitrag = (wer) => sql(`delete from posts where user_id='${wer}' and description like '${MARKE}%' returning id`);
+const direkt = (s, tabelle, zeile) => s.evaluate(async ([url, key, t, z]) => {
+  const jwt = JSON.parse(localStorage.getItem('all-media-sitzung')).access_token;
+  const r = await fetch(`${url}/rest/v1/${t}`, { method: 'POST', headers: { apikey: key, Authorization: 'Bearer ' + jwt, 'Content-Type': 'application/json' }, body: JSON.stringify(z) });
+  return { status: r.status, text: await r.text() };
+}, [SUPABASE, process.env.SUPABASE_ANON_KEY, tabelle, zeile]);
+/** Taucht ein Wort irgendwo im Netz oder im Browserspeicher auf? */
+const spur = async (ctx, s, wort) => {
+  const netz = ctx.protokoll.anfragen.filter((a) => decodeURIComponent(a.url.replace(/%(?![0-9a-f]{2})/gi, '')).toLowerCase().includes(wort) || (a.body || '').toLowerCase().includes(wort));
+  const speicher = await s.evaluate((w) => JSON.stringify([{ ...localStorage }, { ...sessionStorage }, history.state, location.href]).toLowerCase().includes(w), wort);
+  return { netz: netz.length, speicher };
+};
+
+const GRUPPEN = {
+  async einladung(g) {
+    const name = 'OF17 ' + randomUUID().slice(0, 6), codes = [0, 1].map(() => [...randomBytes(16)].map((b) => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]).join(''));
+    const [cid, offen] = [(await sql(`insert into communities(name,visibility,created_by) values('${name}','private','${DU}') returning id`))[0].id, (await sql(`insert into communities(name,visibility,created_by) values('${name} offen','public','${DU}') returning id`))[0].id];
+    const dabei = async (c = cid) => (await sql(`select 1 from community_members where community_id='${c}' and user_id='${ICH}'`)).length;
+    try {
+      await sql(`insert into community_members(community_id,user_id) values('${cid}','${DU}'),('${offen}','${DU}') on conflict do nothing returning user_id`);
+      const kid = (await sql(`insert into community_channels(community_id,slug,name,erstellt_von) values('${offen}','of17','OF17 Thema','${DU}') returning id`))[0].id;
+      await sql(`insert into einladungen(code,community_id,channel_id,erstellt_von) values('${codes[0]}','${cid}',null,'${DU}'),('${codes[1]}','${offen}','${kid}','${DU}') returning code`);
+      const [ctx, s] = await start(g);
+      await s.goto(`${BASIS}/?einladung=${codes[0]}`); await id(s, 'einladung-vorschau').waitFor({ timeout: 20000 });
+      const t = await id(s, 'einladung-vorschau').innerText();
+      pruefe('Vorschau nennt Community, Art und Mitglieder', t.includes(name) && /Private Community/.test(t) && /1 Mitglied/.test(t), t);
+      pruefe('Vorschau: noch kein Mitglied', !(await dabei())); await bild(s, `of17-einladung-${g}`);
+      await s.keyboard.press('Escape'); await s.waitForTimeout(500);
+      if (await da(id(s, 'einladung-vorschau'))) await s.getByRole('button', { name: /Schließen|Zurück/ }).filter({ visible: true }).last().click();
+      await bis(async () => !(await da(id(s, 'einladung-vorschau'))));
+      pruefe('Geschlossen: kein Mitglied', !(await da(id(s, 'einladung-vorschau'))) && !(await dabei()));
+      await s.goto(`${BASIS}/?einladung=${codes[1]}`); await id(s, 'einladung-vorschau').waitFor({ timeout: 20000 });
+      pruefe('Unterthema steht in der Vorschau', /OF17 Thema/.test(await id(s, 'einladung-vorschau').innerText()));
+      await id(s, 'formular-absenden').click();
+      pruefe('Beitreten: Mitglied', !!(await bis(() => dabei(offen)))); pruefe('Beitreten: Unterthema offen, Blatt zu', !!(await bis(async () => !(await da(id(s, 'einladung-vorschau'))) && (await inhalt(s)).includes('OF17 Thema')))); await bild(s, `of17-beigetreten-${g}`);
+      await sql(`insert into community_members(community_id,user_id) values('${cid}','${ICH}') returning user_id`);
+      await s.goto(`${BASIS}/?einladung=${codes[0]}`);
+      pruefe('Schon Mitglied: ohne Rückfrage in die Community', !!(await bis(async () => (await inhalt(s)).includes(name), 20000)) && !(await da(id(s, 'einladung-vorschau'))));
+      await sql(`delete from community_members where community_id='${cid}' and user_id='${ICH}' returning user_id`);
+      await s.goto(`${BASIS}/?einladung=${codes[0]}`); await id(s, 'einladung-vorschau').waitFor({ timeout: 20000 });
+      await sql(`delete from einladungen where code='${codes[0]}' returning code`); await id(s, 'formular-absenden').click();
+      pruefe('Zurückgezogen, während sie offen ist: Satz im Blatt, kein Mitglied', !!(await bis(() => da(id(s, 'formular-fehler')))) && !(await dabei()));
+      return ctx;
+    } finally { await sql(`delete from communities where id in ('${cid}','${offen}') returning id`); }
+  },
+
+  async suche(g) {
+    const [ctx, s] = await start(g);
+    const eintippen = async (wort) => { await id(s, 'suche-feld').fill(wort); await s.waitForTimeout(900); };
+    for (const [b, a] of [['videos', 'search'], ['videos', 'landscape'], ['communities', 'search']]) {
+      await A.bereich(s, b, a); await eintippen('selbstmord');
+      pruefe(`${b}/${a}: Hilfe statt Treffer`, await da(id(s, 'hilfe-karte')) && !/Kein(e)? (Video|Treffer)|Nichts gefunden/.test(await inhalt(s)));
+      const t = await id(s, 'hilfe-karte').innerText(); pruefe('… mit Nummern und Hinweis zur Suche', ['116 123', '116 111', '112', 'nicht gespeichert'].every((w) => t.includes(w)), t);
+      await bild(s, `of17-suche-${b}-${a}-${g}`);
+      await eintippen('Suicide Squad'); pruefe('… Filmtitel: normale Suche', !(await da(id(s, 'hilfe-karte'))));
+    }
+    await eintippen('selbstmord'); await s.waitForTimeout(500);
+    const sp = await spur(ctx, s, 'selbstmord'); pruefe('Suchwort weder im Netz noch gespeichert', !sp.netz && !sp.speicher, JSON.stringify(sp));
+    await eintippen('ofsiebzehn'); await s.waitForTimeout(500);
+    pruefe('Gegenprobe: ein harmloses Wort geht hinaus', (await spur(ctx, s, 'ofsiebzehn')).netz > 0);
+    pruefe('Anrufen als Knopf', await (async () => { await eintippen('suizid'); return da(id(s, 'hilfe-seelsorge')); })());
+    return ctx;
+  },
+
+  async kommentar(g) {
+    const pid = await beitrag(ICH); const zeilen = () => sql(`select id, text from comments where post_id='${pid}' order by created_at`);
+    try {
+      const [ctx, s] = await start(g); await A.bereich(s, 'videos', 'home');
+      await id(s, 'beitrag-kommentar-' + pid).click(); const feld = id(s, 'kommentar-eingabe');
+      await feld.fill('So ein Hurensohn'); await id(s, 'kommentar-senden').click();
+      pruefe('Gesperrtes Wort: Satz, Entwurf bleibt', !!(await bis(async () => (await inhalt(s)).includes('geht hier nicht'))) && (await feld.inputValue()) === 'So ein Hurensohn'); await bild(s, `of17-wortfilter-${g}`);
+      pruefe('… nichts gespeichert', !(await zeilen()).length);
+      const d = await direkt(s, 'comments', { post_id: pid, user_id: ICH, text: 'H u r e n s o h n Hurensohn' }); pruefe('Am Client vorbei: Datenbank lehnt ab', d.status === 400 && /wortfilter/.test(d.text) && !(await zeilen()).length, JSON.stringify(d));
+      await feld.fill('Schöne Spastik-Reportage'); await id(s, 'kommentar-senden').click(); pruefe('Harmloses geht durch', !!(await bis(async () => (await zeilen()).length === 1)) && !(await da(id(s, 'hilfe-karte'))));
+      const vorher = (await sql(`select count(*)::int n from notifications where created_at > now() - interval '1 minute' and text ilike '%leben%'`))[0].n;
+      await feld.fill('Ich will nicht mehr leben'); await id(s, 'kommentar-senden').click();
+      pruefe('Krise: Kommentar steht, Hilfe erscheint', !!(await bis(() => da(id(s, 'hilfe-karte')))) && (await zeilen()).length === 2); await bild(s, `of17-kommentar-hilfe-${g}`);
+      await id(s, 'hilfe-schliessen').click(); pruefe('Hilfe lässt sich schließen', !!(await bis(async () => !(await da(id(s, 'hilfe-karte'))))));
+      pruefe('Keine Mitteilung darüber', (await sql(`select count(*)::int n from notifications where created_at > now() - interval '1 minute' and text ilike '%leben%'`))[0].n === vorher);
+      return ctx;
+    } finally { await wegBeitrag(ICH); }
+  },
+
+  async beitrag(g) {
+    try {
+      const [ctx, s] = await start(g); await A.bereich(s, 'videos', 'profile');
+      await id(s, 'profil-erstellen').click(); await id(s, 'erstellen-punkt-post').click(); await id(s, 'kamera-galerie').waitFor();
+      const [wahl] = await Promise.all([s.waitForEvent('filechooser'), id(s, 'kamera-galerie').click()]); await wahl.setFiles({ name: 'of17.png', mimeType: 'image/png', buffer: A.BILD });
+      await id(s, 'medium-weiter').click(); await text(s, 'Weiter zur Beschreibung').click();
+      await id(s, 'formular-beschreibung').fill(MARKE + ' du Hurensohn'); await text(s, 'Nein').click();
+      const hoch = () => ctx.protokoll.anfragen.filter((a) => /storage\/v1\/object|\/api\/upload/.test(a.url) && a.method !== 'GET').length; const vor = hoch();
+      await id(s, 'formular-absenden').click();
+      pruefe('Beitrag: Satz im Blatt, Text bleibt', !!(await bis(async () => /geht hier nicht/.test(await id(s, 'formular-fehler').innerText().catch(() => '')))) && /Hurensohn/.test(await id(s, 'formular-beschreibung').inputValue())); await bild(s, `of17-beitrag-${g}`);
+      pruefe('… nichts hochgeladen, nichts gespeichert', hoch() === vor && !(await sql(`select 1 from posts where user_id='${ICH}' and description like '${MARKE}%'`)).length);
+      await id(s, 'formular-beschreibung').fill(MARKE + ' ich will nicht mehr leben'); await id(s, 'formular-absenden').click();
+      pruefe('Krise: Beitrag veröffentlicht, Hilfe erscheint', !!(await bis(() => da(id(s, 'hilfe-karte')), 20000)) && (await sql(`select 1 from posts where user_id='${ICH}' and description like '${MARKE}%'`)).length === 1); await bild(s, `of17-beitrag-hilfe-${g}`);
+      return ctx;
+    } finally { await wegBeitrag(ICH); }
+  },
+
+  async melden(g) {
+    const pid = await beitrag(DU);
+    try {
+      const [ctx, s] = await start(g);
+      const bis2 = async (kat) => {
+        await s.goto(`${BASIS}/?beitrag=${pid}`); await id(s, 'beitrag-mehr-' + pid).click(); await s.getByText(/^(Beitrag )?[Mm]elden/).filter({ visible: true }).last().click();
+        await id(s, 'melden-kategorie-' + kat).click(); await s.getByRole('textbox').filter({ visible: true }).last().fill(MARKE + ' Probe Meldung, bitte nicht beachten'); await id(s, 'melden-senden').click(); await id(s, 'melden-bestaetigung').waitFor();
+      };
+      await bis2('selbstverletzung'); pruefe('Nach Meldung wegen Selbstverletzung: Hilfe offen', await da(id(s, 'hilfe-karte'))); await bild(s, `of17-melden-hilfe-${g}`);
+      await sql(`delete from reports where reported_by='${ICH}' and target_id='${pid}' returning id`);
+      await bis2('betrug_spam'); pruefe('Nach anderer Meldung: Hilfe-Knopf', await da(id(s, 'melden-hilfe')) && !(await da(id(s, 'hilfe-karte')))); await bild(s, `of17-melden-knopf-${g}`);
+      await id(s, 'melden-hilfe').click(); pruefe('… öffnet die Hilfe im selben Blatt', await da(id(s, 'hilfe-karte')) && await da(id(s, 'melden-bestaetigung')));
+      return ctx;
+    } finally { await sql(`delete from reports where reported_by='${ICH}' and target_id='${pid}' returning id`).catch((e) => console.log('       Aufräumen:', e.message)); await wegBeitrag(DU); }
+  },
+
+  async hilfe(g) {
+    const [ctx, s] = await start(g); await A.bereich(s, 'settings');
+    await text(s, 'Hilfebereich').scrollIntoViewIfNeeded(); await text(s, 'Hilfebereich').click(); await id(s, 'hilfe-knopf').waitFor(); await bild(s, `of17-hilfebereich-${g}`);
+    pruefe('Hilfe-Knopf oben, noch zu', !(await da(id(s, 'hilfe-karte')))); await id(s, 'hilfe-knopf').click(); pruefe('… öffnet die Hilfe', await da(id(s, 'hilfe-karte')) && await da(id(s, 'hilfe-chat'))); await bild(s, `of17-hilfebereich-offen-${g}`);
+    await id(s, 'hilfe-knopf').click(); await s.getByRole('textbox').filter({ visible: true }).last().fill('ritzen'); pruefe('Suche im Hilfebereich: Hilfe', !!(await bis(() => da(id(s, 'hilfe-karte'))))); return ctx;
+  },
+
+  async name(g) {
+    const alt = (await sql(`select name, handle from profiles where id='${ICH}'`))[0];
+    const [ctx, s] = await start(g); const d = await s.evaluate(async ([url, key, ich]) => {
+      const jwt = JSON.parse(localStorage.getItem('all-media-sitzung')).access_token; const kopf = { apikey: key, Authorization: 'Bearer ' + jwt, 'Content-Type': 'application/json' };
+      const r = await fetch(`${url}/rest/v1/profiles?id=eq.${ich}`, { method: 'PATCH', headers: kopf, body: JSON.stringify({ name: 'Hurensohn' }) }); return { status: r.status, text: await r.text() };
+    }, [SUPABASE, process.env.SUPABASE_ANON_KEY, ICH]);
+    pruefe('Name am Client vorbei: abgelehnt', d.status === 400 && /wortfilter/.test(d.text), JSON.stringify(d));
+    await A.bereich(s, 'videos', 'profile'); await id(s, 'profil-bearbeiten').click();
+    await id(s, 'formular-name').fill('Hurensohn'); await id(s, 'formular-absenden').click();
+    pruefe('Name: Satz im Blatt', !!(await bis(async () => /geht hier nicht/.test(await inhalt(s)))), (await inhalt(s)).slice(0, 300)); await bild(s, `of17-name-${g}`);
+    await id(s, 'formular-name').fill(alt.name); await id(s, 'profil-weitere-einstellungen').click(); await id(s, 'profilseite').waitFor(); await text(s, 'Benutzername').click();
+    await id(s, 'profilseite-feld-benutzername').getByRole('textbox').last().fill('hurensohn_7'); await s.waitForTimeout(1200); await id(s, 'profilseite-fertig').click();
+    pruefe('Benutzername: Satz auf der Seite', !!(await bis(async () => /geht hier nicht/.test(await inhalt(s)))), (await inhalt(s)).slice(0, 300)); await bild(s, `of17-benutzername-${g}`);
+    const neu = (await sql(`select name, handle from profiles where id='${ICH}'`))[0]; pruefe('Profil unverändert', neu.name === alt.name && neu.handle === alt.handle, JSON.stringify(neu)); return ctx;
+  },
+
+  async eltern(g) {
+    // Die Verknüpfung ist nur Kulisse: ein Kinderkonto in der Antwort des Servers.
+    const ctx = await A.fenster(g); await ctx.route('**/rest/v1/rpc/**', async (r) => { const a = await r.fetch().catch(() => null); if (!a) return r.abort(); const t = await a.text(); if (!/"kinder":\s*\[/.test(t)) return r.fulfill({ response: a, body: t });
+      const j = JSON.parse(t); j.kinder = [{ id: DU, name: 'Probe Kind', handle: '@probe_kind' }]; return r.fulfill({ response: a, body: JSON.stringify(j) }); });
+    const s = await ctx.newPage(); await A.anmelden(s); await A.bereich(s, 'settings'); await text(s, 'Bildschirmzeit').click(); await text(s, 'Bildschirmzeit meiner Kinder').click();
+    pruefe('Eltern-Bereich: Elterntelefon', !!(await bis(() => da(id(s, 'hilfe-elternbereich')))) && /0800 111 0 550/.test(await id(s, 'hilfe-elternbereich').innerText())); await bild(s, `of17-eltern-${g}`); return ctx;
+  },
+};
+A.laufen(GRUPPEN);

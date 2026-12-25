@@ -1,0 +1,46 @@
+
+Insight Time
+  OK   Ein Insight aus der App landet in der Datenbank
+  OK   Der Empfänger steht dabei
+  OK   Die Insight-Kette wird fortgeschrieben
+  OK   Einen Insight behalten
+  OK   Und das steht auch so in der Datenbank
+  OK   Einen Insight wiederholen legt einen neuen an
+  OK   Eine feste Empfängerliste lässt sich merken
+
+Nachrichten
+  OK   Eine Nachricht zum Arbeiten steht bereit
+  OK   Eine eigene Nachricht bearbeiten
+  OK   Der neue Text steht in der Datenbank
+  OK   Eine Reaktion setzen
+  OK   Die Reaktion steht am richtigen Platz
+  OK   Dieselbe Reaktion noch einmal nimmt sie zurück  — null
+  OK   Eine Nachricht weiterleiten
+  OK   Eine Nachricht zurücknehmen
+
+Standort
+  OK   Standort anfragen: ohne gegenseitigen Kontakt abgelehnt  — Hier lässt sich kein Standort anfragen.
+
+Umfragen
+  OK   Eine Umfrage an einen Beitrag hängen
+  OK   Beide Antworten stehen dabei  — 2 Antworten
+  OK   Abstimmen
+  OK   Die Stimme ist gezählt
+
+Sichtbarkeit, Alter, Wortfilter
+  OK   Die Sichtbarkeit einer Story einstellen
+  OK   Eine Person davon ausnehmen
+  OK   Die Stufe steht in der Datenbank
+  OK   Und die ausgenommene Person auch
+  OK   Der Wortfilter greift bei einem gelisteten Wort  — idiot
+  OK   Und lässt einen harmlosen Satz durch  — null
+
+Community, Stream, Spenden
+  OK   Eine Sprachnachricht in die Community
+  OK   Ein Kommentar am Livestream
+  OK   Zahlungsmethode und Spendencode für die Spende da
+  OK   Eine Spende an eine Person
+  OK   Die Spende ist vorgemerkt, nicht bezahlt  — {"id":"3c3ca75e-fd8f-4fbc-8d80-5f0f9dd89533","created_at":"2026-12-25T12:41:28.322399+00:00","zahlungsstatus":"vorgemerkt"}
+
+Konsolenfehler: keine
+Alles aus dem Handbuch kommt in der Datenbank an.

@@ -1,0 +1,57 @@
+
+A  Baustein und Verdrahtung (ohne Netz)
+  OK   4.3b Fäden: Wurzeln oben, Antworten darunter in Reihenfolge
+  OK   4.3b Fäden: Antwort ohne geladene Wurzel steht oben statt zu verschwinden
+  OK   4.3b Eine Ebene: Antwort auf eine Antwort hängt an derselben Wurzel
+  OK   4.3b Antwort auf Kommentar oben: Wurzel = er selbst
+  OK   4.3b „@name " vorbelegt, beim eigenen Kommentar nicht
+  OK   4.3b Klapptext „N Antworten ansehen" / „Antworten ausblenden"
+  OK   4.3b Fehlende Spalte (vor Schema 92) wird erkannt, fremde Fehler nicht
+  OK   4.3d Mitteilungssatz
+  OK   4.3c Live-Zitat aus der geladenen Spalte, fehlendes Original ehrlich
+  OK   4.3b App: CommentSheet zieht (ZiehZumAntworten) und hat „Antworten" je Kommentar
+  OK   4.3b App: Fäden, Klappknopf, Einrückung, Antwort-Leiste
+  OK   4.3b App: Senden mit Wurzel + angesprochenem Kommentar
+  OK   4.3b App: Kommentare laden nachsichtig (ohne Schema 92 nicht leer)
+  OK   4.3b Alle drei Kommentarorte nutzen dasselbe Blatt (Bildbeitrag, Reel, Querformat)
+  OK   4.3c App: Host und Zuschauer ziehen in der Live-Spalte
+  OK   4.3c App: Live-Antwort sendet reply_to, lädt nachsichtig
+  OK   4.3a App: alle Chats (Messenger, Community einzeln/Gruppe, Unterthema) in ChatDetailScreen mit ZiehZumAntworten
+  OK   4.3a App: Anhang nach dem Ziehen geht als Antwort raus
+  OK   4.3d App: Glocke sagt „hat auf deinen Kommentar geantwortet"
+  OK   4.3b Website: Kommentarzeile ziehbar mit „Antworten"-Knopf, gebunden über antwortenBinden
+  OK   4.3b Website: Fäden, Klappknopf, Vorbelegung, Senden mit Bezug
+  OK   4.3b Website: kommentar.js eingebunden
+  OK   4.3b Baustein in UMD_BAUSTEINE
+  OK   4.3b Server: lädt nachsichtig, legt mit reply_to/antwort_an an, Route reicht Bezug durch
+  OK   4.3c Website: Host und Zuschauer zeichnen ziehbare Live-Zeilen
+  OK   4.3a Website: Anhang nach dem Ziehen geht als Antwort raus (Chat + Unterthema)
+  OK   4.3d Website: Glocke sagt „hat auf deinen Kommentar geantwortet"
+  OK   4.3d Schema 92: reply_to cascade, antwort_an set null, stream reply_to set null
+  OK   4.3d Schema 92: Regeln einschränkend (restrictive), nicht verodert
+  OK   4.3d Schema 92: Blockieren, Freigabe, Testkonten, Sichtbarkeit im Auslöser
+  OK   4.3d Schema 92: EXECUTE entzogen (keine Funktion an PUBLIC/anon)
+  OK   4.3d Schema 92: Mitteilungsarten-Liste nicht angefasst (Gewinner bleibt 90), art/target schon dort
+  OK   4.3d Schema 92: Doppelte Glocke vermieden (Erwähnung + „kommentiert")
+  OK   4.3a Website: frei gewählter Ort geht mit dem Bezug raus
+  OK   4.3d Mitteilung → Beitrag + Kommentarblatt beim Kommentar (App + Website, gleiche Abfrage)
+
+B  Wirkung mit zwei Testkonten (Supabase, braucht Schema 92)
+  OK   Beide Testkonten melden sich an
+  OK   @prueflauf legt zwei eigene, sichtbare Beiträge an
+  OK   @test sieht beide Beiträge
+  OK   @test kommentiert den Beitrag (Wurzel)
+  OK   @prueflauf antwortet mit „@name" (reply_to + antwort_an)
+  OK   @test liest den Faden: Antwort hängt an seiner Wurzel
+  OK   4.3d @test bekommt genau EINE Mitteilung „hat auf deinen Kommentar geantwortet" (keine Erwähnung dazu)
+  OK   @test antwortet auf die Antwort → hängt an derselben Wurzel
+  OK   4.3d @prueflauf bekommt die Antwort-Mitteilung, aber kein zweites „hat deinen Beitrag kommentiert"
+  OK   Abgewiesen: Antwort mit einer Antwort als Wurzel (eine Ebene)
+  OK   Abgewiesen: Antwort über Beiträge hinweg
+  FEHL Abgewiesen: Bezug nachträglich ändern  — angenommen
+  FEHL 4.3c Live: Antwort mit Zitat im selben Stream  — new row violates row-level security policy "nur_sichtbare_beitraege" for table "stream_comments"
+  FEHL Wurzel gelöscht; beide Antworten bleiben ohne Bezug erhalten  — []
+  OK   Aufräumen: Antwort-Mitteilung nach Löschen des Beitrags weg
+  FEHL Aufräumen: beide Prüfbeiträge gelöscht (gegengeprüft)  — []
+
+47/51 Prüfungen bestanden

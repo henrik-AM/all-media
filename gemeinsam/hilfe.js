@@ -14,7 +14,7 @@
  *
  * WOHER DIE NUMMERN SIND (abgerufen am 25.12.2026)
  *   TelefonSeelsorge       https://www.telefonseelsorge.de/
- *   Nummer gegen Kummer    https://www.nummergegenkummer.de/kinder-und-jugendberatung/kinder-und-jugendtelefon/
+ *   Nummer gegen Kummer    https://www.nummergegenkummer.de/kinder-und-jugendberatung/faq-kinder-und-jugendtelefon/
  *   Elterntelefon          https://www.nummergegenkummer.de/elternberatung/elterntelefon/
  *   112 und 110            auf derselben Seite der Nummer gegen Kummer
  *   Andere Länder          https://www.telefonseelsorge.de/internationale-hilfe/

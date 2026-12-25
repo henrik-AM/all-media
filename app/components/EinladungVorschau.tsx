@@ -20,7 +20,7 @@ export const EinladungVorschau = ({ e }: { e: Vorschau }) => {
 };
 
 const styles = themenStyles((farben) => ({
-  block: { gap: spacing.sm, paddingBottom: spacing.md },
+  block: { gap: spacing.sm, paddingHorizontal: spacing.lg, paddingVertical: spacing.md },
   name: { ...typography.h2, color: farben.text },
   text: { ...typography.body, color: farben.text },
   leise: { ...typography.body, color: farben.text2 },
