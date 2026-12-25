@@ -50,7 +50,7 @@ document.querySelector('#sendBtn').onclick=()=>sendMessage(ziel);
 `;
 const html=`<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/styles.css"></head>
 <body><main style="max-width:420px;margin:24px auto;padding:16px"><p>OFFLINE · Paket 6 · Komponentenprüfung</p><h2>Verschlüsselter Chat</h2><p id="nummer"></p><div id="messages"></div><div class="composer"><input id="msgInput" aria-label="Nachricht"><button id="sendBtn">Senden</button></div><p id="hinweis" role="status"></p></main>
-<script src="/gemeinsam/tweetnacl.js"></script><script src="/gemeinsam/krypto.js"></script><script src="/gemeinsam/story.js"></script><script src="/icons.js"></script><script src="/krypto.js"></script><script src="/paket6-funktionen.js"></script></body></html>`;
+<script src="/gemeinsam/tweetnacl.js"></script><script src="/gemeinsam/krypto.js"></script><script src="/gemeinsam/story.js"></script><script src="/gemeinsam/chatkarten.js"></script><script src="/icons.js"></script><script src="/krypto.js"></script><script src="/paket6-funktionen.js"></script></body></html>`;
 const server=http.createServer((req,res)=>{
   if(req.url==='/paket6'){res.setHeader('Content-Type','text/html; charset=utf-8');return res.end(html);}
   if(req.url==='/paket6-funktionen.js'){res.setHeader('Content-Type','application/javascript; charset=utf-8');return res.end(harness);}

@@ -246,6 +246,6 @@ ${pruefe('Gelöschte Nachricht nimmt Stimmen und Anfragen mit', `not exists (sel
 do $$ begin raise exception '${marker}'; end $$;`;
   const ergebnis = await frage(sql, { erwarteterFehler: new RegExp(marker) });
   assert.match(ergebnis?.message ?? JSON.stringify(ergebnis), new RegExp(marker));
-  console.log(`${anzahl}/${anzahl} OK (Schema 189, verworfen)`);
+  console.log(`${anzahl} von ${anzahl} Prüfungen bestanden (Schema 189, verworfen)`);
 }
 main().catch((e) => { console.error(e.message.slice(0, 900)); process.exitCode = 1; });
