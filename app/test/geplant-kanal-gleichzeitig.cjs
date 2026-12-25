@@ -77,6 +77,27 @@ const planRuf = (id, text) => `public.kanalnachricht_planen('${a}','${KANAL}','$
     pruefe('Austritt während des Planens nimmt den Plan mit', nr.ok && raus.ok && planDa(f) === 0, JSON.stringify([nr, raus]));
     sql(`insert into public.community_members (community_id, user_id) values ('${COMM}','${a}') on conflict do nothing`);
 
+    // Dasselbe beim Ausschluss aus einem privaten Unterthema.
+    const g = randomUUID(), gk = randomUUID(); kanalNeu(gk); sql(`update public.community_channels set privat = true where id = '${gk}'; insert into public.unterthema_mitglieder (channel_id, user_id) values ('${gk}','${a}')`);
+    const neu2 = nebenbei(`begin; ${als} select public.kanalnachricht_planen('${a}','${gk}','${g}', now() + interval '1 hour', 'Frisch'); select pg_sleep(1.2); commit;`); await warte(500);
+    const raus2 = await nebenbei(`delete from public.unterthema_mitglieder where channel_id='${gk}' and user_id='${a}'`); const nr2 = await neu2;
+    pruefe('Ausschluss während des Planens nimmt den Plan mit', nr2.ok && raus2.ok && planDa(g) === 0, JSON.stringify([nr2, raus2]));
+
+    // Planen gegen Löschen der Community: höchstens abgelehnt, nie verklemmt.
+    const klemm = [];
+    for (let i = 0; i < 12; i++) {
+      const c = randomUUID(), k = randomUUID(), q = randomUUID(); comms.push(c); commNeu(c); kanalNeu(k, c);
+      const [r, s] = await Promise.all([nebenbei(`begin; ${als} select public.kanalnachricht_planen('${a}','${k}','${q}', now() + interval '1 hour', 'x'); commit;`), nebenbei(`delete from public.communities where id='${c}'`)]);
+      if (!s.ok || /deadlock/.test(r.fehler) || (!r.ok && !/lässt sich keine Nachricht planen/.test(r.fehler)) || planDa(q)) klemm.push(r.fehler + s.fehler);
+    }
+    pruefe('Community löschen gegen Planen ohne Verklemmen', !klemm.length, klemm.join().slice(0, 400));
+
+    // Kontolöschung hält das Profil und will danach die Mitgliedszeile: Planen wartet am Profil und hält nichts.
+    const h = randomUUID();
+    const loesch = nebenbei(`begin; select 1 from public.profiles where id='${a}' for update; select pg_sleep(1.2); select 1 from public.community_members where community_id='${COMM}' and user_id='${a}' for update; rollback;`); await warte(500);
+    const pl = await nebenbei(`begin; ${als} select public.kanalnachricht_planen('${a}','${KANAL}','${h}', now() + interval '1 hour', 'Waehrenddessen'); commit;`); const lo = await loesch;
+    pruefe('Planen während der Kontolöschung verklemmt nicht', pl.ok && lo.ok, JSON.stringify([pl, lo]));
+
     // Je zwölfmal gegen die Zustellung: nie ein Deadlock, nie eine Nachricht ohne Ziel.
     for (const [name, weg] of [
       ['Austritt', (c) => `delete from public.community_members where community_id='${c}' and user_id='${a}'`],

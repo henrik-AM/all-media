@@ -172,6 +172,7 @@ declare
   ich uuid := auth.uid();
   alt intern.geplante_kanalnachrichten;
   neu integer;
+  comm uuid;
 begin
   if ich is null or ich is distinct from p_konto or not public.konto_freigegeben() then
     raise exception 'Nicht erlaubt' using errcode = '42501';
@@ -185,9 +186,14 @@ begin
   if btrim(coalesce(p_text, '')) = '' or char_length(p_text) > 20000 then
     raise exception 'Die Nachricht ist leer oder zu lang.' using errcode = '22023';
   end if;
-  -- Hält einen gleichzeitigen Austritt auf: Er räumt diesen Plan danach mit ab.
-  perform 1 from public.community_members m
-    where m.user_id = ich and m.community_id = (select k.community_id from public.community_channels k where k.id = p_kanal) for key share;
+  -- Gleiche Folge wie die Zustellung und jedes Löschen, sonst 40P01. Die beiden Mitgliedszeilen
+  -- halten Austritt und Ausschluss auf: Sie räumen diesen Plan danach mit ab.
+  perform 1 from public.profiles x where x.id = ich for key share;
+  select k.community_id into comm from public.community_channels k where k.id = p_kanal;
+  perform 1 from public.communities c where c.id = comm for key share;
+  perform 1 from public.community_channels k where k.id = p_kanal for key share;
+  perform 1 from public.community_members m where m.community_id = comm and m.user_id = ich for key share;
+  perform 1 from public.unterthema_mitglieder m where m.channel_id = p_kanal and m.user_id = ich for key share;
   -- Ein Satz für alle Gründe: Er verrät nicht, ob es das Unterthema gibt.
   if not intern.kanal_schreiben_erlaubt(p_kanal, ich) then
     raise exception 'In diesem Unterthema lässt sich keine Nachricht planen.' using errcode = '42501';
