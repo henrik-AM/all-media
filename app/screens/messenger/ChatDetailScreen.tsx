@@ -1750,8 +1750,9 @@ export const ChatDetailScreen = ({
                 : alleNutzer[anhangBezug.nachricht.senderId]?.name ?? '',
           }
         : undefined;
-    // Das Nachsehen kann die Nachricht schon gebracht haben, bevor das Senden zurückkam.
-    setMessages((prev) => prev.some((x) => x.id === id) ? prev : [
+    // Das Nachsehen kann die Nachricht schon gebracht haben, bevor das Senden zurückkam —
+    // verschlüsselt und noch ohne Kuvert, also unlesbar. Der eigene Inhalt ersetzt sie.
+    setMessages((prev) => prev.some((x) => x.id === id) ? prev.map((x) => (x.id === id ? { ...x, ...teil, kuvertFehlt: undefined } : x)) : [
       ...prev,
       {
         id,

@@ -325,6 +325,18 @@ begin
 end;
 $$;
 
+/** Die Karte geht mit ihrer Anfrage (Konto gelöscht oder zurückgesetzt), sonst bliebe sie ohne Stand stehen. */
+create or replace function intern.standortanfrage_karte_weg()
+returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  delete from public.messages m where m.id = old.message_id;
+  return null;
+end;
+$$;
+drop trigger if exists standortanfrage_karte_weg on public.location_requests;
+create trigger standortanfrage_karte_weg after delete on public.location_requests
+  for each row when (old.message_id is not null) execute function intern.standortanfrage_karte_weg();
+
 create or replace function intern.chat_klingel_standortanfrage()
 returns trigger language plpgsql security definer set search_path = '' as $$
 begin
@@ -344,7 +356,7 @@ grant execute on function public.chat_antwort_setzen(uuid, uuid, boolean, intege
   public.standortanfrage_annehmen(uuid, uuid, integer), public.standortanfrage_schliessen(uuid, uuid) to authenticated;
 revoke execute on function intern.ist_chatkarte(text), intern.chat_antworten_weg(), intern.chatkarte_fest(), intern.chat_klingel_antwort(),
   intern.datenschutz_hinweis_fest(), intern.standortanfrage_erlaubt(uuid, uuid, uuid),
-  intern.chat_klingel_standortanfrage() from public, anon, authenticated;
+  intern.chat_klingel_standortanfrage(), intern.standortanfrage_karte_weg() from public, anon, authenticated;
 
 -- ------------------------------------------- 4. Auskunft und Zurücksetzen --
 
@@ -362,13 +374,6 @@ begin
   if position('chat_antworten' in d) = 0 then
     d := regexp_replace(d, '(\n\s*delete from public\.location_requests)', E'\n  delete from public.chat_antworten where user_id = ziel;\\1');
     if position('chat_antworten' in d) = 0 then raise exception 'zuruecksetzen: Anker nicht gefunden'; end if;
-    execute d;
-  end if;
-  -- Die Karte geht mit ihrer Anfrage, sonst bliebe sie dem Gegenüber ohne Stand stehen.
-  if position('r.message_id' in d) = 0 then
-    d := regexp_replace(d, '(\n\s*delete from public\.location_requests)',
-      E'\n  delete from public.messages m using public.location_requests r where r.message_id = m.id and ziel in (r.sender_id, r.ziel_id);\\1');
-    if position('r.message_id' in d) = 0 then raise exception 'zuruecksetzen: Anker nicht gefunden'; end if;
     execute d;
   end if;
 end $$;

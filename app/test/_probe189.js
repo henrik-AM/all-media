@@ -239,6 +239,37 @@ ${als(b)}
 ${pruefe('Abgelaufene Nachricht: Stimmen unsichtbar', `not exists (select 1 from public.chat_antworten where message_id = '${gPoll}')`)}
 ${verboten('Abgelaufene Nachricht: keine Stimme', stimme(b, gPoll, '{0}'))}
 ${chef}
+-- Kontolöschung, je in einer verworfenen Unter-Transaktion: b hat gefragt, a wurde gefragt
+${[['Fragende', b, a], ['Gefragte', a, b]].map(([wer, weg, bleibt]) => zaehl(`do $w$ declare n int; m int; begin
+    insert into public.chat_antworten (message_id, user_id, auswahl) values ('${ereignis}', '${weg}', '{0}') on conflict do nothing;
+    select count(*) into n from public.location_requests where chat_id = '${chat}';
+    perform public.konto_loeschen_ausfuehren('${weg}');
+    select count(*) into m from public.messages where chat_id = '${chat}' and hinweis = 'standortanfrage';
+    if n = 0 or m > 0 or exists (select 1 from public.profiles where id = '${weg}') or not exists (select 1 from public.profiles where id = '${bleibt}')
+       or exists (select 1 from public.location_requests where chat_id = '${chat}') or exists (select 1 from public.chat_antworten where user_id = '${weg}') then
+      raise exception 'FEHLT: ${wer} löscht das Konto (Anfragen vorher %, Karten danach %)', n, m;
+    end if;
+    raise exception 'ZURUECK';
+  exception when others then if sqlerrm <> 'ZURUECK' then raise; end if; end $w$;`)).join('\n')}
+
+-- Blockierte in Gruppe und Unterthema: Die Markierung in einer Karte meldet nicht mehr als in einer gewöhnlichen Nachricht
+delete from public.blocks where user_id in ('${a}','${b}');
+insert into public.blocks (user_id, blocked_user_id, bereich) select '${a}','${b}', unnest(array['messenger','videos','communitys']);
+${still}
+${als(b)}
+insert into public.messages (chat_id, sender_id, text) values ('${gruppe}', '${b}', E'📊 Abstimmung: Kommt ' || (select handle from public.profiles where id = '${a}') || E'?\\n• ja\\n• nein');
+insert into public.community_channel_messages (id, channel_id, sender_id, text) values ('${id(20)}', '${kanal}', '${b}', E'📅 Ereignis: Probe');
+${tu(`perform public.kanal_ereignis_aendern('${b}', '${id(20)}', '📅 Ereignis: Mit ' || (select handle from public.profiles where id = '${a}'))`)}
+${chef}
+${pruefe('Blockierte markieren in Karten: keine Mitteilung', `${nichts} = 0`)}
+delete from public.blocks where user_id = '${a}';
+${als(b)}
+insert into public.messages (chat_id, sender_id, text) values ('${gruppe}', '${b}', E'📊 Abstimmung: Kommt ' || (select handle from public.profiles where id = '${a}') || E'?\\n• ja\\n• nein');
+insert into public.community_channel_messages (id, channel_id, sender_id, text) values ('${id(21)}', '${kanal}', '${b}', E'📅 Ereignis: Probe');
+${tu(`perform public.kanal_ereignis_aendern('${b}', '${id(21)}', '📅 Ereignis: Mit ' || (select handle from public.profiles where id = '${a}'))`)}
+${chef}
+${pruefe('Gegenprobe ohne Blockierung: die Markierung meldet sich', `${nichts} >= 1 and (select count(*) from public.markierungen where markiert_id = '${a}' and created_at >= now()) = 2`)}
+${still}
 ${als(b)} ${tu(`perform public.zuruecksetzen('${b}')`)} ${chef}
 ${pruefe('Zurücksetzen nimmt Karte und Anfrage mit', `${karten} = 0 and not exists (select 1 from public.location_requests where chat_id = '${chat}')`)}
 delete from public.messages where chat_id = '${chat}' or id = '${gPoll}';

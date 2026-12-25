@@ -90,12 +90,18 @@ A.laufen({
     await A.bilder(`m23-6-abstimmung-${g}`);
     await ks.getByTestId('antwort-0').click();
     pruefe('6.2 Noch einmal tippen nimmt zurück', !!(await bis(async () => (await etikett(kp.getByTestId('antwort-0'))) === `${a}, 0 Stimmen`, 15000)));
+    // Die Antwort auf das Senden hängt, das Nachsehen bringt die Karte zuerst: Sie steht trotzdem nur einmal da.
+    const e = wort(); await s.route(/rest\/v1\/messages/, async (r) => { if (r.request().method() !== 'POST') return r.continue(); const a = await r.fetch(); await new Promise((w) => setTimeout(w, 9000)); await r.fulfill({ response: a }).catch(() => {}); });
+    await plus(s, 'abstimmung'); await id(s, 'abstimmung-frage').fill(e); await id(s, 'abstimmung-antwort-0').fill('ja'); await id(s, 'abstimmung-antwort-1').fill('nein'); await id(s, 'karte-senden').click();
+    const wieoft = () => s.getByTestId('karte-abstimmung').filter({ hasText: e }).count(); const blasen = () => s.locator('[data-testid^="nachricht-"]').count(); const vorher = await bis(async () => (await blasen()) === 2 && (await id(s, 'karte-senden').count()) > 0, 8500);
+    await bis(async () => !(await da(id(s, 'karte-senden'))), 15000); await s.waitForTimeout(500);
+    pruefe('6.1 Nachsehen schneller als das Senden: Karte steht einmal da', !!vorher && (await wieoft()) === 1 && (await blasen()) === 2, `vorher ${vorher}, Karten ${await wieoft()}, Blasen ${await blasen()}`); await s.unroute(/rest\/v1\/messages/);
     const m = wort(); await umfrage(s, m, ['eins', 'zwei', 'drei', 'vier', 'fünf', 'sechs', 'sieben', 'acht', 'neun', 'zehn', 'elf', 'zwölf'], true);
     const mp = karte(p, 'abstimmung', m); await bis(() => da(mp), 15000);
     for (const i of [11, 0, 5]) await mp.getByTestId(`antwort-${i}`).click();
     const ms = karte(s, 'abstimmung', m);
     pruefe('6.1 Zwölf Antworten, mehrere wählbar', !!(await bis(async () => (await Promise.all([0, 5, 11].map((i) => etikett(ms.getByTestId(`antwort-${i}`))))).every((x) => /, 1 Stimme$/.test(x)), 15000)));
-    pruefe('6.1 Doppeltipp auf Senden: je eine Karte', (await zahl(`select count(*)::int n from messages where chat_id='${o.ZWEI}'`)) === 2);
+    pruefe('6.1 Doppeltipp auf Senden: je eine Karte', (await zahl(`select count(*)::int n from messages where chat_id='${o.ZWEI}'`)) === 3);
     // Kein Netz beim Abstimmen: Das Häkchen geht zurück. Danach kommt die Auswahl erst spät an.
     const gewaehlt = async () => (await Promise.all([0, 3, 5, 11].map(async (i) => ((await an(mp.getByTestId(`antwort-${i}`))) ? i : null)))).filter((x) => x !== null).join();
     await p.route(/rpc\/chat_antwort_setzen|rest\/v1\/chat_antworten/, (r) => r.abort());
@@ -218,6 +224,13 @@ A.laufen({
     await s.waitForTimeout(1100); await plus(s, 'standortAnfragen'); await bis(() => da(ap().getByTestId('anfrage-annehmen')), 15000); await ap().getByTestId('anfrage-annehmen').click(); await as().getByTestId('anfrage-zuruecknehmen').click(); await bis(async () => /zurückgenommen/.test(await stand(as()))); await text(p, '1 Stunde').click();
     pruefe('6.7 Gescheitertes Annehmen beendet die laufende Freigabe nicht', !!(await bis(() => da(p.getByText('Diese Anfrage ist nicht mehr offen.').last()))) && !!(await bis(() => da(text(p, 'Du teilst deinen Live-Standort')))) && (await laeuft()) === 1);
     await p.waitForTimeout(6000); pruefe('… und sie sendet weiter', (await laeuft()) === 1 && await da(text(p, 'Du teilst deinen Live-Standort')));
+    // Beenden scheitert, während eine zweite Anfrage angenommen wird, und dann scheitert auch die: Die Leiste sagt es, statt „Du teilst“ zu behaupten.
+    await s.waitForTimeout(1100); await plus(s, 'standortAnfragen'); await bis(() => da(ap().getByTestId('anfrage-annehmen')), 15000);
+    await p.route(/rpc\/live_standort_beenden/, (r) => r.abort()); let los; const halt = new Promise((w) => { los = w; });
+    await p.route(/rpc\/standortanfrage_annehmen/, async (r) => { await halt; await r.abort(); });
+    await ap().getByTestId('anfrage-annehmen').click(); await text(p, '1 Stunde').click(); await bis(() => da(text(p, 'Ortung startet …'))); await text(p, 'Teilen beenden').click(); await p.waitForTimeout(1500); los();
+    pruefe('6.7 Beenden und Annehmen gescheitert: Die Leiste sagt die Wahrheit', !!(await bis(() => da(text(p, 'Freigabe konnte nicht bestätigt beendet werden')))) && !(await da(text(p, 'Du teilst deinen Live-Standort'))));
+    await p.unroute(/rpc\/live_standort_beenden/); await p.unroute(/rpc\/standortanfrage_annehmen/); await as().getByTestId('anfrage-zuruecknehmen').click();
     await text(p, 'Teilen beenden').click(); await bis(async () => !(await da(text(p, 'Teilen beenden')))); pruefe('6.7 Teilen beenden wirkt', !!(await bis(async () => (await laeuft()) === 0)));
     // Ohne Ortungserlaubnis bleibt die Anfrage offen.
     await s.waitForTimeout(1100); await plus(s, 'standortAnfragen'); await bis(() => da(ap().getByTestId('anfrage-annehmen')), 15000); await o.pctx.clearPermissions(); await ap().getByTestId('anfrage-annehmen').click(); await text(p, '15 Minuten').click(); await p.waitForTimeout(2500);
