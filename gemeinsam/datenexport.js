@@ -11,6 +11,7 @@
 
   const TITEL = {
     kontaktbilder: 'Eigene Bilder zu Kontakten',
+    geplante_nachrichten: 'Geplante Nachrichten',
     konto: 'Konto', profil: 'Profil', einstellungen: 'Einstellungen', eigene_nachrichten: 'Eigene Chatnachrichten',
     community_nachrichten: 'Community-Nachrichten', beitraege: 'Beiträge', storys: 'Storys', push_to_talk: 'Push-to-Talk',
     geraeteschluessel: 'Öffentliche Geräteschlüssel', alter_und_eltern: 'Alter und Erziehungsberechtigte',

@@ -15,6 +15,7 @@ import { useFarbthema, brandGradient, colors, radius, sizes, spacing, themenStyl
 import { Chat, InsightStatus, Story } from '../../types';
 import type { Instant } from '../../../gemeinsam/instantsdaten';
 import { haptic } from '../../lib/haptics';
+import { useGescheiterteChats } from '../../lib/geplant';
 import { useDaten } from '../../contexts/DatenContext';
 import { useEinstellungen } from '../../contexts/EinstellungenContext';
 import { useSupabase } from '../../contexts/SupabaseContext';
@@ -73,6 +74,8 @@ export const ChatListScreen = ({
    * nirgends.
    */
   const { ichId, insightStreaks, insightStatus, neuLaden } = useDaten();
+  // Kasten 14 (Dezember 2026): Eine geplante Nachricht ging nicht hinaus. Der Chat zeigt, welche.
+  const geplantOffen = useGescheiterteChats(ichId);
   /*
    * „Vorschau anzeigen" aus den Einstellungen. Der Schalter stand seit Anfang
    * an in der Liste und wurde gespeichert, ohne dass ihn jemals etwas gelesen
@@ -246,6 +249,7 @@ export const ChatListScreen = ({
             <Text style={[styles.rowPreview, unread && styles.rowPreviewUnread]} numberOfLines={1}>
               {ChatRegeln.vorschau(item, vorschauZeigen)}
             </Text>
+            {geplantOffen.has(item.id) && <Ionicons name="alert-circle-outline" size={15} color={colors.danger} accessibilityLabel="Geplante Nachricht nicht gesendet" testID="chat-geplant-offen" />}
             {item.favorit && <Ionicons name="pin" size={15} color={colors.text3} accessibilityLabel="Favorit" testID="chat-favorit" />}
             {item.gesperrt && <Ionicons name="lock-closed-outline" size={15} color={colors.text3} accessibilityLabel="Gesperrt" testID="chat-gesperrt" />}
             {item.muted && <Ionicons name="volume-mute-outline" size={15} color={colors.text3} />}

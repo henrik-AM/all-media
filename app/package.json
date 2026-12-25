@@ -230,6 +230,7 @@
     "test:probe189": "node test/_probe189.js",
     "test:probe190": "node test/_probe190.js",
     "test:probe191": "node test/_probe191.js",
+    "test:geplant-einheit": "node test/_geplant_einheit.js",
     "test:probe192": "node test/_probe192.js",
     "test:geplant-gleichzeitig": "node test/geplant-gleichzeitig.cjs",
     "test:expo-web-m23-14": "ALL_MEDIA_EXPO_WEB=1 ../scripts/lokale-supabase/pruefen-lokal.sh -- test/expo-web-m23-14.sh",

@@ -38,6 +38,10 @@ import type { Merkzettel } from '../../lib/rueckweg';
 import { AnhangSheet } from '../../components/AnhangSheet';
 import { AbstimmungKarte, EreignisKarte, StandortanfrageKarte, StelleSheet, WerSheet } from '../../components/ChatKarten';
 import { KarteErstellenSheet } from '../../components/KarteErstellenSheet';
+import { GeplantSheet } from '../../components/GeplantSheet';
+import { nachrichtPlanen, planAbbrechen, useGeplante } from '../../lib/geplant';
+import { planzeitText } from '../../lib/planzeit';
+import { randomUUID } from 'expo-crypto';
 import { EinstellungSheet } from '../../components/EinstellungSheet';
 import { satzVon, useChatKarten } from '../../lib/useChatKarten';
 import { useKartenNummern } from '../../lib/useKartenNummern';
@@ -302,6 +306,11 @@ export const ChatDetailScreen = ({
   const kartenNachsehen = karten.nachsehen;
   const kartenNummern = useKartenNummern(supabase, !istKanal, messages);
   const [formular, setFormular] = useState<{ art: 'abstimmung' | 'ereignis'; vorlage?: EreignisEntwurf; aendert?: Message } | null>(null);
+  // Kasten 14: Pläne gibt es nur im Messenger, zu zweit und in Gruppen.
+  const imMessenger = !istKanal && !communityChats.some((c) => c.id === chat.id);
+  const geplant = useGeplante(supabase, ichId, imMessenger ? chat.id : null, messages);
+  /** Offenes Blatt; `entwurf` null zeigt die Liste. `id` bleibt bei einem zweiten Versuch gleich. */
+  const [planBlatt, setPlanBlatt] = useState<{ entwurf: string | null; id: string } | null>(null);
   const [absagen, setAbsagen] = useState<Message | null>(null);
   const [absageFehler, setAbsageFehler] = useState<string | null>(null);
   const [wer, setWer] = useState<string | null>(null);
@@ -787,6 +796,44 @@ export const ChatDetailScreen = ({
     setBezug(null);
     loslassen();
     scrollToEnd();
+  };
+
+  const planbar = imMessenger && !gesperrt && !wartet && !bearbeitet;
+  const planenOeffnen = () => { if (planbar) setPlanBlatt({ entwurf: draft.trim(), id: randomUUID() }); };
+  const planSpeichern: React.ComponentProps<typeof GeplantSheet>['onSpeichern'] = async (plan, text, wann) => {
+    if (!supabase || !ichId || !planBlatt) return 'Dafür musst du angemeldet sein';
+    const id = plan?.id ?? planBlatt.id;
+    try {
+      let a = await nachrichtPlanen(supabase, ichId, chat.id, id, text, wann, plan?.version);
+      if (plan && a.zustand === 'veraltet') {
+        // Hat nur das Auffrischen der Schlüssel die Fassung erhöht, gilt die Änderung trotzdem.
+        const neu = (await geplant.laden()).find((p) => p.id === id);
+        if (neu && neu.text === plan.text && neu.faellig.getTime() === plan.faellig.getTime()) {
+          a = await nachrichtPlanen(supabase, ichId, chat.id, id, text, wann, neu.version);
+        }
+      }
+      void geplant.laden().catch(() => {});
+      if (plan && a.zustand === 'zugestellt') return 'Diese Nachricht wurde gerade gesendet.';
+      if (a.zustand === 'veraltet') return 'Auf einem anderen Gerät geändert. Bitte öffne sie noch einmal.';
+      if (a.zustand === 'weg') return 'Diese Nachricht wurde schon gelöscht.';
+      if (!plan) setDraft('');
+      onNotice?.(`Geplant: ${planzeitText(wann)}`);
+      return null;
+    } catch (e: any) {
+      return satzVon(e, 'Das hat nicht geklappt. Bitte versuche es noch einmal.');
+    }
+  };
+  const planLoeschen: React.ComponentProps<typeof GeplantSheet>['onLoeschen'] = async (plan) => {
+    if (!supabase || !ichId) return 'Dafür musst du angemeldet sein';
+    try {
+      const a = await planAbbrechen(supabase, ichId, plan.id);
+      await geplant.laden().catch(() => {});
+      if (a === 'zugestellt') return 'Zu spät: Diese Nachricht wurde gerade gesendet.';
+      onNotice?.('Geplante Nachricht gelöscht');
+      return null;
+    } catch (e: any) {
+      return satzVon(e, 'Das hat nicht geklappt. Bitte versuche es noch einmal.');
+    }
   };
 
   /*
@@ -2202,6 +2249,21 @@ export const ChatDetailScreen = ({
           </View>
         )}
 
+        {geplant.plaene.length ? (() => {
+          const offen = geplant.plaene.filter((p) => p.grund).length;
+          const n = geplant.plaene.length;
+          return (
+            <Druck style={styles.planLeiste} onPress={() => setPlanBlatt({ entwurf: null, id: '' })} accessibilityRole="button" testID="chat-geplant">
+              <Ionicons name={offen ? 'alert-circle-outline' : 'time-outline'} size={18} color={offen ? colors.danger : colors.text2} />
+              <Text style={[styles.planText, !!offen && { color: colors.danger }]} numberOfLines={1}>
+                {offen ? (offen === 1 ? 'Geplante Nachricht nicht gesendet' : `${offen} geplante Nachrichten nicht gesendet`)
+                  : n === 1 ? `Geplant: ${planzeitText(geplant.plaene[0].faellig)}` : `${n} geplante Nachrichten`}
+              </Text>
+              <Ionicons name="chevron-forward" size={16} color={colors.text3} />
+            </Druck>
+          );
+        })() : null}
+
         <View style={[styles.composer, { paddingBottom: 8 + insets.bottom }]}>
           <Druck
             style={styles.composerIcon}
@@ -2274,6 +2336,8 @@ export const ChatDetailScreen = ({
           <Druck
             style={[styles.send, (!draft.trim() || gesperrt) && styles.sendDisabled]}
             onPress={send}
+            onLongPress={planbar ? () => { haptic.light(); planenOeffnen(); } : undefined}
+            accessibilityHint={planbar ? 'Lange drücken, um später zu senden' : undefined}
             disabled={!draft.trim() || gesperrt}
             accessibilityLabel="Senden"
             testID="chat-senden"
@@ -2328,6 +2392,7 @@ export const ChatDetailScreen = ({
         // Annehmen startet die Live-Freigabe, darum gibt es beides nur zusammen (Kasten 6).
         ohne={liveStandortMoeglich ? [] : ['standortAnfragen']}
         onKarte={(art) => setFormular({ art })}
+        onPlanen={planbar ? planenOeffnen : undefined}
         onClose={() => setAnhangOffen(false)}
         onLiveStandort={liveStandortMoeglich ? () => setLiveStandortAuswahl(chat.id) : undefined}
         onStandortAnfragen={async () => {
@@ -2342,6 +2407,17 @@ export const ChatDetailScreen = ({
         onAnhang={anhangSenden}
         onNotice={(text) => onNotice?.(text)}
       />
+
+      {planBlatt ? (
+        <GeplantSheet
+          entwurf={planBlatt.entwurf}
+          plaene={geplant.plaene}
+          hinweis={bezug ? 'Der Bezug auf die andere Nachricht wird nicht mitgeplant.' : undefined}
+          onSpeichern={planSpeichern}
+          onLoeschen={planLoeschen}
+          onClose={() => setPlanBlatt(null)}
+        />
+      ) : null}
 
       {formular ? (
         <KarteErstellenSheet
@@ -2525,6 +2601,8 @@ const styles = themenStyles((colors) => ({
   bezugBalken: { width: 3, borderRadius: 2, backgroundColor: colors.brand },
   bezugText: { flex: 1 },
   bezugAutor: { ...typography.tiny, color: colors.brand },
+  planLeiste: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 44, paddingHorizontal: spacing.lg, backgroundColor: colors.surface2 },
+  planText: { flex: 1, ...typography.small, color: colors.text2 },
   bezugZeile: { ...typography.small, color: colors.text2 },
   zitat: {
     borderLeftWidth: 3,

@@ -55,6 +55,9 @@ export function verschluesseln(
   vorgabe?: string
 ): Verschluesselt;
 
+/** Kuvert für ein weiteres Gerät; null, wenn dieses Gerät die Nachricht nicht verschlossen hat. */
+export function kuvertNachlegen(kuvert: Kuvert, absender: string, meinGeheim: string, oeffentlich: string): { nonce: string; chiffre: string } | null;
+
 /** Verschlossene Chat-Fotos (22.12.2026): Datei mit dem Sitzungsschlüssel ihrer Nachricht. */
 export const DATEI_ENDUNG: string;
 export const DATEI_TYP: string;

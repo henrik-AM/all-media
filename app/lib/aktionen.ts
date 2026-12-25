@@ -3385,19 +3385,19 @@ async function verschluesseltMarkieren(
   text: string
 ) {
   try {
-    let ids: string[] = [];
-    if (MarkierungRegel.handles(text).length) {
-      const { data } = await client
-        .from('chat_members')
-        .select('user_id, profiles!user_id(handle)')
-        .eq('chat_id', chatId);
-      const mitglieder = ((data ?? []) as any[]).map((z) => ({ id: z.user_id, handle: z.profiles?.handle ?? '' }));
-      ids = MarkierungRegel.markierteMitglieder(text, mitglieder, ichId);
-    }
+    const ids = await markierteIds(client, ichId, chatId, text);
     await markierungenMelden(client, nachrichtId, ids);
   } catch (e: any) {
     console.warn('[aktionen] Markierung im verschlüsselten Chat nicht gemeldet:', e?.message ?? e);
   }
+}
+
+/** Wen der Text in diesem Chat mit @ meint. */
+export async function markierteIds(client: SupabaseClient, ichId: string, chatId: string, text: string): Promise<string[]> {
+  if (!MarkierungRegel.handles(text).length) return [];
+  const { data } = await client.from('chat_members').select('user_id, profiles!user_id(handle)').eq('chat_id', chatId);
+  const mitglieder = ((data ?? []) as any[]).map((z) => ({ id: z.user_id, handle: z.profiles?.handle ?? '' }));
+  return MarkierungRegel.markierteMitglieder(text, mitglieder, ichId);
 }
 
 /**

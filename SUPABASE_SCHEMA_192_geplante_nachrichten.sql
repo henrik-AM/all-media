@@ -17,6 +17,8 @@
 --  Ohne Sitzung (cron) antworten konto_freigegeben() und nicht_gesperrt() mit
 --  „ja“ und is_chat_member() mit „nein“. Darum prüft die Zustellung selbst.
 --
+--  4. Datenschutz Fassung 10.
+--
 --  Nach 191, VOR der App. Idempotent, ohne begin/commit.
 --  Wird intern.datenauskunft oder zuruecksetzen neu eingespielt → diese Datei erneut.
 -- ===========================================================================
@@ -200,7 +202,7 @@ begin
   loop
     perform intern.geplante_zustellen_eine(nr);
   end loop;
-  delete from intern.geplante_nachrichten g where g.zustand = 'gescheitert' and g.geaendert < now() - interval '7 days';
+  delete from intern.geplante_nachrichten g where g.zustand = 'gescheitert' and g.geaendert < now() - interval '30 days';
   delete from intern.geplante_nachtraege n where n.erstellt < now() - interval '30 days';
 end $$;
 revoke execute on function intern.geplante_zustellen() from public, anon, authenticated;
@@ -415,6 +417,23 @@ begin
     execute d;
   end if;
 end $$;
+
+-- ----------------------------------------------- Datenschutz Fassung 10 --
+
+insert into public.rechtstext_fassungen (dokument, version, pruefsumme, art, gilt_ab) values
+  ('datenschutz', 10, '6cbb9d64198c2415', 'kenntnis', '2026-12-25')
+on conflict (dokument, version) do nothing;
+
+-- Nur Prüfkonten; echte Konten bestätigen selbst.
+insert into public.einwilligungen (user_id, dokument, version, pruefsumme, art, durch, quelle)
+select e.user_id, f.dokument, f.version, f.pruefsumme, f.art, e.user_id, 'altbestand'
+  from public.einwilligungen e
+  join public.rechtstext_fassungen f on f.dokument = 'datenschutz' and f.version = 10
+ where e.dokument = 'datenschutz' and e.version = 9 and e.art = 'kenntnis'
+   and public.ist_testkonto(e.user_id)
+   and not exists (select 1 from public.einwilligungen x
+                    where x.user_id = e.user_id and x.dokument = 'datenschutz' and x.version = 10)
+ group by e.user_id, f.dokument, f.version, f.pruefsumme, f.art;
 
 -- ---------------------------------------------------------------- Nachweis --
 do $$

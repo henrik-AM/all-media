@@ -49,6 +49,8 @@ interface Props {
   onLiveStandort?: () => void;
   /** Kasten 6 (Dezember 2026): Formular für eine Abstimmung oder ein Ereignis. */
   onKarte: (art: 'abstimmung' | 'ereignis') => void;
+  /** Kasten 14 (Dezember 2026): eine Nachricht für später planen. Fehlt es, fehlt die Kachel. */
+  onPlanen?: () => void;
   /**
    * Anhang-Arten, die es hier nicht gibt.
    *
@@ -77,6 +79,7 @@ const FARBEN: Record<string, string> = {
   kontakt: '#009DE2',
   abstimmung: '#E2A100',
   ereignis: '#E5484D',
+  planen: '#5B6B7F',
 };
 
 /** Kurze Beschriftungen unter den Kreisen; die langen bleiben für VoiceOver. */
@@ -89,6 +92,7 @@ const KURZ: Record<string, string> = {
   kontakt: 'Kontakt',
   abstimmung: 'Abstimmung',
   ereignis: 'Ereignis',
+  planen: 'Später senden',
 };
 
 const PUNKTE: { key: string; label: string; icon: IconName }[] = [
@@ -110,6 +114,7 @@ const PUNKTE: { key: string; label: string; icon: IconName }[] = [
   { key: 'kontakt', label: 'Kontakt senden', icon: 'person-outline' },
   { key: 'abstimmung', label: 'Abstimmung erstellen', icon: 'stats-chart-outline' },
   { key: 'ereignis', label: 'Ereignis erstellen', icon: 'calendar-outline' },
+  { key: 'planen', label: 'Nachricht später senden', icon: 'time-outline' },
 ];
 
 /** Das Plus in der Nachrichtenzeile: Foto, Standort oder Kontakt. */
@@ -122,6 +127,7 @@ export const AnhangSheet = ({
   onStandortAnfragen,
   onLiveStandort,
   onKarte,
+  onPlanen,
   ohne = [],
   onNotice,
 }: Props) => {
@@ -180,7 +186,7 @@ export const AnhangSheet = ({
     <SheetRahmen visible={visible} title={titel} onClose={schliessen} hoch={schritt !== 'menue'}>
       {schritt === 'menue' && (
         <View style={styles.raster}>
-          {PUNKTE.filter((p) => !ohne.includes(p.key) && (p.key !== 'liveStandort' || onLiveStandort)).map((p) => (
+          {PUNKTE.filter((p) => !ohne.includes(p.key) && (p.key !== 'liveStandort' || onLiveStandort) && (p.key !== 'planen' || onPlanen)).map((p) => (
             <Druck
               key={p.key}
               testID={`anhang-${p.key}`}
@@ -193,6 +199,10 @@ export const AnhangSheet = ({
                 if (p.key === 'liveStandort') {
                   schliessen();
                   return onLiveStandort?.();
+                }
+                if (p.key === 'planen') {
+                  schliessen();
+                  return onPlanen?.();
                 }
                 if (p.key === 'abstimmung' || p.key === 'ereignis') {
                   schliessen();

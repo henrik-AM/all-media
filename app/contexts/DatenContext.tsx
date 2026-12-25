@@ -21,6 +21,7 @@ import { AppState } from 'react-native';
 import { AlleDaten, ladeAlles, ladeChatlisten, ladeChatlistenStand, ladePersonen, ladeBeitraege } from '../lib/daten';
 import type { Chat, Profile, Sichtbarkeit, User } from '../types';
 import { meinSchluessel } from '../lib/krypto';
+import { useGeplantAuffrischen } from '../lib/geplant';
 import { AuthContext } from './AuthContext';
 import { useSupabase } from './SupabaseContext';
 import * as Aktion from '../lib/aktionen';
@@ -419,6 +420,8 @@ export const DatenProvider = ({ children }: { children: React.ReactNode }) => {
       /* meinSchluessel wirft nicht; ohne Schluessel bleibt es beim Klartext. */
     });
   }, [supabase, ichId]);
+
+  useGeplantAuffrischen(supabase, ichId);
 
   const keinInteresseMerken = useCallback(
     (beitragId: string) =>

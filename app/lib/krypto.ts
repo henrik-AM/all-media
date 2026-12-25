@@ -302,7 +302,8 @@ export interface Verschlossen {
     krypto_nonce: string | null;
     absender_schluessel: string | null;
   };
-  kuverts: { schluesselId: string; nonce: string; chiffre: string }[];
+  /** `oeffentlich`: für welchen Schlüssel. Seine Kennung bleibt beim Erneuern gleich (Schema 192). */
+  kuverts: { schluesselId: string; nonce: string; chiffre: string; oeffentlich: string }[];
 }
 
 /** Klartext lassen — als eigene Funktion, damit der Aufrufer keinen Sonderfall braucht. */
@@ -372,7 +373,7 @@ export function verschliessen(
         krypto_nonce: paket.nonce,
         absender_schluessel: paket.absender,
       },
-      kuverts: paket.kuverts,
+      kuverts: paket.kuverts.map((k: { schluesselId: string; nonce: string; chiffre: string }, i: number) => ({ ...k, oeffentlich: empfaenger[i].oeffentlich })),
     };
   } catch (fehler) {
     console.warn('Verschlüsseln fehlgeschlagen:', (fehler as any)?.message ?? fehler);
@@ -471,7 +472,7 @@ export async function fuerChatVerschliessen(
   chatId: string,
   ichId: string,
   text: string,
-  bezug: { antwortAuf?: string | null; zitatVon?: string | null; kennung?: string } = {},
+  bezug: { antwortAuf?: string | null; zitatVon?: string | null; kennung?: string; /** Geplante Sendezeit statt jetzt. */ zeit?: string } = {},
   verschluss: Verschluss | null = null
 ): Promise<Verschlossen> {
   let fakten: any;
@@ -502,7 +503,7 @@ export async function fuerChatVerschliessen(
   if (weg.art === 'ablehnen') throw new VerschluesselnFehler(weg.meldung);
 
   const paket = verschliessen(text, fakten.meiner as MeinSchluessel, weg.empfaenger, {
-    id: verschluss?.nachrichtId ?? bezug.kennung ?? ExpoCrypto.randomUUID(), zeit: new Date().toISOString(), chatId, senderId: ichId, antwortAuf: bezug.antwortAuf || null, zitatVon: bezug.zitatVon || null,
+    id: verschluss?.nachrichtId ?? bezug.kennung ?? ExpoCrypto.randomUUID(), zeit: bezug.zeit ?? new Date().toISOString(), chatId, senderId: ichId, antwortAuf: bezug.antwortAuf || null, zitatVon: bezug.zitatVon || null,
   }, verschluss?.sitzung);
   verschluesselteChats.add(chatId);
   return paket;
@@ -597,6 +598,18 @@ export async function meldebelegHolen(
     meiner.geheim
   );
   return beleg ? { text: beleg.text, sitzung: beleg.sitzung } : null;
+}
+
+/** Den Text eines eigenen Plans öffnen, oder null (Schema 192). */
+export function planOeffnen(zeile: any, meiner: MeinSchluessel): string | null {
+  return Krypto.entschluesseln(
+    { version: zeile.krypto, chiffre: zeile.chiffre, nonce: zeile.krypto_nonce, absender: zeile.absender_schluessel, kontext: Krypto.kontextAusZeile(zeile) },
+    zeile.kuvert, meiner.geheim
+  );
+}
+
+export function kuvertNachlegen(kuvert: { nonce: string; chiffre: string }, absender: string, meiner: MeinSchluessel, oeffentlich: string): { nonce: string; chiffre: string } | null {
+  return Krypto.kuvertNachlegen(kuvert, absender, meiner.geheim, oeffentlich);
 }
 
 /** Der Platzhalter für eine Nachricht, deren Kuvert dieses Gerät nicht hat. */

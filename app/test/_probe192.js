@@ -155,8 +155,8 @@ ${scheitert('Gleiche Kennung, neuer Schlüssel beim Gegenüber', `update public.
 ${scheitert('Schlüssel des Gegenübers gelöscht', `delete from public.krypto_schluessel where id = '${SB}'`, `insert into public.krypto_schluessel (id, user_id, geraet, oeffentlich) values ('${SB}','${b}','p192b','${K(2)}')`, 'schluessel')}
 ${als(a)} ${pruefe('Gescheitertes lässt sich neu planen', `${ruf(a, ZWEI, 101, ZU(), { version: 1 })} ->> 'zustand' = 'geplant'`)} ${chef}
 ${pruefe('… und gilt wieder als geplant', `(select zustand = 'geplant' and grund is null and versuche = 0 from intern.geplante_nachrichten where id = '${u(101)}')`)}
-update intern.geplante_nachrichten set geaendert = now() - interval '8 days' where zustand = 'gescheitert' and sender_id = '${a}';
-${lauf} ${pruefe('Gescheitertes geht nach sieben Tagen', `not exists (select 1 from intern.geplante_nachrichten where sender_id = '${a}' and zustand = 'gescheitert')`)}
+update intern.geplante_nachrichten set geaendert = now() - interval '31 days' where zustand = 'gescheitert' and sender_id = '${a}';
+${lauf} ${pruefe('Gescheitertes geht nach 30 Tagen', `not exists (select 1 from intern.geplante_nachrichten where sender_id = '${a}' and zustand = 'gescheitert')`)}
 
 -- Klartextplan, dann meldet das Gegenüber ein Gerät an
 delete from public.messages where chat_id = '${ZWEI}'; delete from public.krypto_schluessel where id = '${SB}';

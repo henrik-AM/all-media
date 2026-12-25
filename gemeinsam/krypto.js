@@ -439,6 +439,24 @@
     }
   }
 
+  /**
+   * Ein Kuvert für ein weiteres Gerät (geplante Nachrichten, Schema 192): Wer
+   * sich zwischen Planen und Zustellen anmeldet, hat sonst keins. Geht nur auf
+   * dem Gerät, das verschlossen hat, denn `absender` steht in der Nachricht.
+   */
+  function kuvertNachlegen(kuvert, absender, meinGeheim, oeffentlich) {
+    try {
+      var geheim = ausBase64(meinGeheim);
+      if (zuBase64(nacl.box.keyPair.fromSecretKey(geheim).publicKey) !== absender) return null;
+      var sitzung = nacl.box.open(ausBase64(kuvert.chiffre), ausBase64(kuvert.nonce), ausBase64(absender), geheim);
+      if (!sitzung) return null;
+      var nonce = nacl.randomBytes(nacl.box.nonceLength);
+      return { nonce: zuBase64(nonce), chiffre: zuBase64(nacl.box(sitzung, nonce, ausBase64(oeffentlich), geheim)) };
+    } catch (e) {
+      return null;
+    }
+  }
+
   // ----------------------------------------------- Fotos im Zweierchat --
 
   /*
@@ -906,6 +924,7 @@
     verschluesseln: verschluesseln,
     entschluesseln: entschluesseln,
     umschliessen: umschliessen,
+    kuvertNachlegen: kuvertNachlegen,
     DATEI_ENDUNG: DATEI_ENDUNG,
     DATEI_TYP: DATEI_TYP,
     DOKUMENT_ENDUNG: DOKUMENT_ENDUNG,
