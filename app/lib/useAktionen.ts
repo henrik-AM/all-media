@@ -27,8 +27,6 @@ import { Platform } from 'react-native';
 import { dateiWeitergeben } from './dateiWeitergeben';
 import { mediumSichern } from './fotosSichern';
 
-/** Die Rückmeldung nach medienSichern: in der App liegt es in der Galerie, im Browser im Download. */
-export const GESICHERT = Platform.OS === 'web' ? 'Gesichert' : 'In deinen Fotos gesichert';
 
 
 // Kasten 15: Grenzen für Video-Storys — dieselbe Datei wie auf der Website.
@@ -208,6 +206,7 @@ export interface Aktionen {
   /** Livestream an (Titel) oder aus (null). Steht in profiles.live. */
   livestream: (titel: string | null) => Promise<void>;
   storyLike: (storyId: string, an: boolean, zurueck: Rueckweg) => Promise<void>;
+  storyGeliked: (storyId: string) => Promise<boolean | null>;
   /** Gibt den Chat zurueck, in dem die Antwort gelandet ist. */
   storyAntwort: (storyId: string, text: string) => Promise<string | null>;
   /**
@@ -312,7 +311,8 @@ export interface Aktionen {
    * die Datei im Zwischenspeicher und geht ueber das Systemblatt weiter,
    * genau wie die Datenauskunft.
    */
-  medienSichern: (url: string, name: string) => Promise<boolean>;
+  /** Der Satz für den Nutzer, was wirklich passiert ist; false: nichts gesichert. */
+  medienSichern: (url: string, name: string) => Promise<string | false>;
 
   /*
    * Das Drei-Punkte-Menue am Beitrag (Henrik am 21.09.2026, Vorbild TikTok).
@@ -539,6 +539,7 @@ export function useAktionen(melden?: (text: string) => void): Aktionen {
        */
       livestream: (titel) => schreiben('Der Livestream', (c, i) => A.livestreamSetzen(c, i, titel), () => {}),
       storyLike: (id, an, zurueck) => schreiben('Das Like', (c, i) => A.storyLike(c, i, id, an), zurueck),
+      storyGeliked: (id) => holen('Das Like', (c, i) => A.storyGeliked(c, i, id)),
       storyAntwort: (storyId, text) =>
         holen('Die Antwort', (c, i) => A.storyAntwort(c, i, storyId, text)),
       chatMit: (userId, bereich = 'messenger') =>
@@ -685,7 +686,8 @@ export function useAktionen(melden?: (text: string) => void): Aktionen {
             const antwort = await fetch(url);
             if (!antwort.ok) throw new Error('Der Server antwortet mit ' + antwort.status);
             const blob = await antwort.blob();
-            return (await dateiWeitergeben(blob, name, blob.type || 'application/octet-stream')) !== 'abgebrochen';
+            const wie = await dateiWeitergeben(blob, name, blob.type || 'application/octet-stream');
+            return wie === 'geteilt' ? 'Geteilt' : wie === 'geladen' && 'Download gestartet';
           } catch {
             window.open(url, '_blank', 'noopener');
             melden?.('Im neuen Tab geöffnet – dort sichern');
@@ -694,7 +696,7 @@ export function useAktionen(melden?: (text: string) => void): Aktionen {
         }
         try {
           await mediumSichern(supabase, url, name);
-          return true;
+          return 'In deinen Fotos gesichert';
         } catch (e: any) {
           console.error('Sichern fehlgeschlagen:', e?.message ?? e);
           melden?.(e?.message || 'Das Sichern hat nicht geklappt');

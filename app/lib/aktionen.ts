@@ -2484,6 +2484,12 @@ export async function keinInteresse(client: SupabaseClient, ichId: string, beitr
  *
  * Gleiche Regel in web/server/sync-handlers.js (handleLikeStory).
  */
+/** Habe ich diese Story geliked? Für Storys, die in keiner Leiste stehen. */
+export async function storyGeliked(client: SupabaseClient, ichId: string, storyId: string): Promise<boolean> {
+  const { data } = await client.from('story_likes').select('story_id').eq('user_id', ichId).eq('story_id', storyId).maybeSingle();
+  return !!data;
+}
+
 export async function storyLike(client: SupabaseClient, ichId: string, storyId: string, an: boolean) {
   return umschalten(client, 'story_likes', { story_id: storyId, user_id: ichId }, an);
 }

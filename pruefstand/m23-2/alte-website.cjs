@@ -44,6 +44,9 @@ const weg = () => frage(`delete from stories where user_id='${DU}' and caption l
     const r = await q.evaluate(async ([m, w]) => { await window.Anmeldung.bereit?.catch(() => null); const cl = await window.Anmeldung.aufbauen(); return (await cl.auth.signInWithPassword({ email: m, password: w })).error?.message; }, [konten().partner, TESTKONTO_PASS]);
     if (r) console.log('       Zweitkonto:', r); await q.goto(BASIS); await q.waitForTimeout(1500);
     const s = await q.evaluate(async (id) => (await (await fetch(`/api/stories/${id}/ansichten`)).json()), lang); pruefe('2.12 Ansichten mit Herz', s.ok && s.seher.length === 1 && s.seher[0].gefaellt === true && !!s.seher[0].initials, JSON.stringify(s).slice(0, 200));
+    await p.goto(BASIS + '/?bereich=messenger&ansicht=chats'); await p.waitForTimeout(1200); const sid = await p.evaluate((d) => { const x = state.stories.find((y) => y.userId === d); openStory(x.id); return x.id; }, DU); await p.fill('#storyReply', 'Doppelt');
+    await p.evaluate(() => { const f = document.querySelector('#storyForm'); for (let i = 0; i < 2; i++) f.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true })); }); await p.waitForTimeout(4000);
+    pruefe('2.4 Doppelt abgeschickt: eine Nachricht', (await frage(`select count(*)::int n from messages where reply_to_story='${sid}' and hinweis is null`))[0].n === 1);
     pruefe('Keine JS-Fehler', !fehler.length, fehler.join(' | '));
   } catch (e) { pruefe('läuft durch', false, String(e.message).slice(0, 300)); }
   finally {

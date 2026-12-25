@@ -504,11 +504,13 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
     const werte = hinweisWerte.current;
     if (!werte || vorher?.konto !== eigenId) return;
     const neue = (bereich: HinweisBereich, alt: Chat[], neu: Chat[]) =>
-      neueChatnachrichten(alt, neu, eigenId, werte, bereich, daten.stummgeschaltet)
+      // profil statt daten: Umschalten im Story-Menü wirkt sofort, daten zieht erst beim Laden nach (Kasten 2.10).
+      neueChatnachrichten(alt, neu, eigenId, werte, bereich,
+        neu.flatMap((c) => (c.letzteNachricht?.absender && profil.istStumm(c.letzteNachricht.absender) ? [c.letzteNachricht.absender] : [])))
         .map((hinweis) => chatSignal('chat', hinweis)).includes(true);
     if (neue('messenger', vorher.chats, daten.chats)) mitteilungHinweisen('messenger');
     if (neue('communities', vorher.communityChats, daten.communityChats)) mitteilungHinweisen('communities');
-  }, [daten.chats, daten.communityChats, daten.ichId, daten.stummgeschaltet, eigenId, chatSignal, mitteilungHinweisen]);
+  }, [daten.chats, daten.communityChats, daten.ichId, profil.istStumm, eigenId, chatSignal, mitteilungHinweisen]);
 
   // Mitteilungen bleiben bei geschlossener App serverseitig verfügbar.
   // Im Vordergrund fragen wir kompakt nach neuen Einträgen für beide Glocken.

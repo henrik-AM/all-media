@@ -13,7 +13,7 @@ import { useFarbthema, colors, radius, sizes, spacing, themenStyles, typography 
 import { useDaten } from '../contexts/DatenContext';
 import { useSupabase } from '../contexts/SupabaseContext';
 import { AuthContext } from '../contexts/AuthContext';
-import { GESICHERT, useAktionen } from '../lib/useAktionen';
+import { useAktionen } from '../lib/useAktionen';
 import * as Aktion from '../lib/aktionen';
 import { Story } from '../types';
 
@@ -215,7 +215,7 @@ export const StoryOptionenSheet = ({ story, eigene, onClose, onDelete, onNotice 
       }
       onClose();
       medienSichern(story.mediaUri, `all-media-story-${story.id}.${story.mediaType === 'video' ? 'mp4' : 'jpg'}`).then((ok) => {
-        if (ok) onNotice(GESICHERT);
+        if (ok) onNotice(ok);
       });
       return;
     }

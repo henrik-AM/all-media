@@ -85,6 +85,15 @@ interface Props {
  *  3. Eine Antwort landet wirklich im Chat mit dieser Person.
  *  4. Tippen links/rechts blaettert zur vorigen/naechsten Story.
  */
+/*
+ * Schnelles Umschalten der Reihe nach schreiben, sonst gewinnt die langsamere
+ * Antwort (Kasten 2.6). Je Story und nicht je Betrachter: dieselbe Story lässt
+ * sich schließen und in Videos wieder öffnen, während das Like noch unterwegs
+ * ist. Die Laufnummer hält fest, welches Tippen das letzte war.
+ */
+const likeKette = new Map<string, Promise<unknown>>();
+const likeNr = new Map<string, number>();
+
 export const StoryViewerScreen = ({
   story,
   alle,
@@ -356,10 +365,19 @@ export const StoryViewerScreen = ({
     if (da) setEntwurf((e) => (e.id === id && e.text.trim() === text ? { id: '', text: '' } : e));
   };
 
-  // Schnelles Umschalten der Reihe nach schreiben, sonst gewinnt die langsamere Antwort (Kasten 2.6).
-  const likeKette = useRef<Promise<unknown>>(Promise.resolve());
-  // Ein verspäteter Fehler darf ein neueres Tippen nicht umwerfen.
-  const likeNr = useRef<Record<string, number>>({});
+  // Aus einer Chat-Karte geöffnet ist der eigene Stand unbekannt: nachladen, solange noch nicht getippt wurde.
+  const unbekannt = current && !current.own && current.liked === undefined ? current.id : null;
+  useEffect(() => {
+    if (!unbekannt) return;
+    let aktiv = true;
+    const nr = likeNr.get(unbekannt);
+    void aktion.storyGeliked(unbekannt).then((an) => {
+      if (aktiv && an && likeNr.get(unbekannt) === nr) setLiked((prev) => ({ ...prev, [unbekannt]: true }));
+    });
+    return () => { aktiv = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [unbekannt]);
+
 
   if (!current) return null;
 
@@ -595,19 +613,19 @@ export const StoryViewerScreen = ({
           onPress={() => {
             const next = !liked[current.id];
             const { id } = current;
-            const nr = (likeNr.current[id] ?? 0) + 1;
-            likeNr.current[id] = nr;
+            const nr = (likeNr.get(id) ?? 0) + 1;
+            likeNr.set(id, nr);
             const zeigen = (an: boolean) => {
               setLiked((prev) => ({ ...prev, [id]: an }));
               onLiked?.(id, an);
             };
             zeigen(next);
             onNotice(next ? `Dir gefällt die Story von ${person?.name ?? current.name}` : 'Gefällt-mir entfernt');
-            likeKette.current = likeKette.current.then(() =>
+            likeKette.set(id, (likeKette.get(id) ?? Promise.resolve()).then(() =>
               aktion.storyLike(id, next, () => {
-                if (likeNr.current[id] === nr) zeigen(!next);
+                if (likeNr.get(id) === nr) zeigen(!next);
               })
-            );
+            ));
           }}
           accessibilityLabel={liked[current.id] ? 'Gefällt mir entfernen' : 'Gefällt mir'}
           testID="story-like"

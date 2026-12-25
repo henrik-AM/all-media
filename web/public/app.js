@@ -24577,7 +24577,8 @@ function paintMessages(chat) {
     b.addEventListener('click', () => {
       const m = state.messages.find((x) => x.id === b.dataset.msgid);
       if (!m?.story) return;
-      openStory(m.story.id, { ersatz: m.story });
+      // Der eigene Like-Hinweis steht nur da, solange das Like gilt.
+      openStory(m.story.id, { ersatz: { ...m.story, liked: m.from === 'me' && window.StoryRegeln.istLikeHinweis(m) } });
     })
   );
 }
@@ -25869,6 +25870,7 @@ function openStory(storyId, { bereich, ersatz, liste: eigeneListe, highlight = n
         mediaUri: ersatz.mediaUri,
         mediaType: ersatz.mediaType,
         bis: ersatz.bis,
+        liked: ersatz.liked,
       },
     ];
   }
@@ -26309,8 +26311,9 @@ function openStory(storyId, { bereich, ersatz, liste: eigeneListe, highlight = n
   // Der Pfeil ist nur nutzbar, solange etwas dasteht. Sonst laedt er dazu
   // ein, eine leere Antwort zu schicken.
   const senden = $('#storySenden');
+  let unterwegs = false;
   const sendenPruefen = () => {
-    if (senden) senden.disabled = !reply.value.trim();
+    if (senden) senden.disabled = unterwegs || !reply.value.trim();
   };
   reply.addEventListener('input', sendenPruefen);
   sendenPruefen();
@@ -26320,10 +26323,14 @@ function openStory(storyId, { bereich, ersatz, liste: eigeneListe, highlight = n
     const text = reply.value.trim();
     if (!text) return toast('Bitte etwas schreiben');
 
+    if (unterwegs) return;
+    unterwegs = true;
+    sendenPruefen();
     const result = await storyAntwortSenden(s.id, text);
+    unterwegs = false;
+    if (result.ok && reply.value.trim() === text) reply.value = '';
+    sendenPruefen();
     if (!result.ok) return toast(result.error);
-
-    reply.value = '';
     reply.blur();
 
     // Chatliste aktuell halten, damit die Antwort dort sofort sichtbar ist.

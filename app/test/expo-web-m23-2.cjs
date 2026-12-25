@@ -137,7 +137,14 @@ A.laufen({
     pruefe('2.10 Messenger: ausgegraut am Ende', !!(await bis(() => grau(s))) && (await letzte(s)) === 'story-' + eins); await bild(`m23-2-stumm-${g}`);
     await videos(s); await kachel(s, eins).waitFor(); pruefe('2.10 Videos nach Neuladen: ausgegraut am Ende', !!(await bis(() => grau(s))) && (await letzte(s)) === 'story-' + eins);
     await auf(s, eins); await menue(s); pruefe('2.10 Menü zeigt „Stummschaltung aufheben“', await da(text(s, 'Stummschaltung aufheben'))); await bild(`m23-2-menue-${g}`);
-    await text(s, 'Stummschaltung aufheben').click(); await zu(s); pruefe('2.10 Aufgehoben: wieder normal', !!(await bis(async () => !(await grau(s)))));
+    // Signalton: Umschalten im Story-Menü wirkt ohne Neuladen. Gegenprobe nach dem Aufheben.
+    await zu(s); await messenger(s); await auf(s, eins); await menue(s); await text(s, 'Stummschaltung aufheben').click(); await zu(s); pruefe('2.10 Aufgehoben: wieder normal', !!(await bis(async () => !(await grau(s)))));
+    await s.evaluate(() => { window.toene = 0; const p = HTMLMediaElement.prototype.play; HTMLMediaElement.prototype.play = function () { window.toene++; return p.call(this); }; });
+    const meine = await story('meine', { wer: ICH }); const [{ id: cid }] = await sql(`with c as (insert into chats(is_group,bereich,created_by) values(false,'messenger','${ICH}') returning id), m as (insert into chat_members(chat_id,user_id) select c.id, u from c, unnest(array['${ICH}','${DU}']::uuid[]) u) select id from c`); await id(s, 'chat-' + cid).waitFor({ timeout: 25000 }).catch(async () => { await s.waitForTimeout(3000); });
+    const likt = () => sql(`with a as (delete from messages where chat_id='${cid}' and hinweis='story_like') insert into messages(chat_id,sender_id,text,reply_to_story,hinweis,krypto) values('${cid}','${DU}','','${meine}','story_like',0) returning id`).catch(async () => { await sql(`delete from messages where chat_id='${cid}' returning id`); return sql(`insert into messages(chat_id,sender_id,text,reply_to_story,hinweis,krypto) values('${cid}','${DU}','','${meine}','story_like',0) returning id`); });
+    const toene = () => s.evaluate(() => window.toene); await likt(); const laut = await bis(async () => (await toene()) > 0, 20000);
+    await auf(s, eins); await menue(s); await text(s, `${partner} stummschalten`).click(); await zu(s); await s.waitForTimeout(3500); const vor = await toene(); await likt(); await s.waitForTimeout(9000);
+    pruefe('2.10 Stumm: kein Signalton beim Like, sonst schon', !!laut && (await toene()) === vor, `${laut} ${vor} → ${await toene()}`);
   }),
 
   melden: mit(async ({ s, story, start }, g) => {
@@ -157,14 +164,20 @@ A.laufen({
     await herz.click(); await herz.click(); await herz.click(); await bis(async () => (await mag(eins)) === 1, 15000); await s.waitForTimeout(500);
     pruefe('2.6 Verspäteter Fehler wirft das neuere Herz nicht um', nr > 0 && (await mag(eins)) === 1 && (await an()), `${nr} ${await mag(eins)}`); await s.unroute(/\/rest\/v1\/story_likes/);
     await zu(s); await id(s, 'bereich-videos').click(); await auf(s, eins); await feld.focus(); pruefe('2.6 Herz steht auch in Videos', await an());
+    // Like noch unterwegs, Betrachter zu, in der anderen Leiste zurückgenommen: die Reihenfolge gilt weiter.
+    await herz.click(); await bis(async () => (await mag(eins)) === 0); let halt = true; await s.route(/\/rest\/v1\/story_likes/, async (r) => { if (r.request().method() === 'POST' && halt) { halt = false; await s.waitForTimeout(6000); } return r.continue(); });
+    await herz.click(); await zu(s); await id(s, 'bereich-messenger').click(); await auf(s, eins); await feld.fill('hält an'); await herz.click(); await s.waitForTimeout(8500);
+    pruefe('2.6 Über den Betrachterwechsel hinweg der Reihe nach', !halt && (await mag(eins)) === 0 && !(await an()) && (await hinweise(eins)) === 0, `${await mag(eins)}`); await s.unroute(/\/rest\/v1\/story_likes/);
+    await herz.click(); await bis(async () => (await hinweise(eins)) === 1);
     await s.route(/\/rest\/v1\/(messages|rpc\/)/, (r) => (r.request().method() === 'POST' ? r.abort() : r.continue()));
     await feld.fill('Nicht verlieren'); await id(s, 'story-antwort-senden').click();
     pruefe('2.4 Senden gescheitert: Entwurf steht wieder da', !!(await bis(async () => (await feld.inputValue()) === 'Nicht verlieren', 15000)) && (await da(text(s, 'Kasten 2 eins')))); await bild(`m23-2-gegen-${g}`);
     await s.unroute(/\/rest\/v1\/(messages|rpc\/)/); await zu(s);
     // Erst nach dem Laden angelegt: steht in keiner Leiste, der Betrachter bekommt sie nur aus der Karte.
     const spaet = await story('karte', { sekunden: 25 }); const [{ chat_id: cid }] = await sql(`select chat_id from messages where reply_to_story='${eins}' and hinweis='story_like'`);
-    await sql(`insert into messages(chat_id,sender_id,text,reply_to_story,hinweis,krypto) values('${cid}','${ICH}','','${spaet}','story_like',0) returning id`);
+    await sql(`insert into messages(chat_id,sender_id,text,reply_to_story,hinweis,krypto) values('${cid}','${ICH}','','${spaet}','story_like',0) returning id`); await sql(`insert into story_likes(story_id,user_id) values('${spaet}','${ICH}') returning story_id`);
     await id(s, 'bereich-messenger').click(); await id(s, 'chat-' + cid).click(); await bis(async () => (await id(s, 'story-like-karte').count()) === 2); await s.getByTestId('story-like-karte').last().click(); await id(s, 'story-betrachter').waitFor(); await id(s, 'story-antwort').fill('hält an');
+    pruefe('2.6 Aus der Chat-Karte geöffnet: Herz ist an', !!(await bis(an, 8000)));
     pruefe('2.1 Aus der Chat-Karte geöffnet: schließt beim Ablauf', !!(await bis(async () => !(await da(id(s, 'story-betrachter'))), 40000)) && (await zahl(`select extract(epoch from now()-expires_at)::int n from stories where id='${spaet}'`)) >= 0);
   }),
 
@@ -173,7 +186,7 @@ A.laufen({
     const datei = s.waitForEvent('download', { timeout: 15000 }).catch(() => null); await s.evaluate(() => { navigator.canShare = undefined; }); await text(s, 'Auf dem Gerät sichern').click();
     pruefe('2.9 Browser lädt die Datei', /all-media-story-.*\.(jpg|png)$/.test((await datei)?.suggestedFilename() ?? ''));
     await id(s, 'story-antwort').fill('hält an'); await s.evaluate(() => { navigator.canShare = () => true; navigator.share = async () => { throw new DOMException('Abbruch', 'AbortError'); }; const m = window.matchMedia.bind(window); window.matchMedia = (q) => (/coarse/.test(q) ? { matches: true, addEventListener() {}, removeEventListener() {} } : m(q)); });
-    await bis(async () => !(await da(text(s, 'Gesichert'))), 8000); await menue(s); await text(s, 'Auf dem Gerät sichern').click(); let gesagt = false; for (let i = 0; i < 12; i++) { gesagt ||= await da(text(s, 'Gesichert')); await s.waitForTimeout(150); }
+    await bis(async () => !(await da(s.getByText(/^(Geteilt|Download gestartet)$/).last())), 8000); await menue(s); await text(s, 'Auf dem Gerät sichern').click(); let gesagt = false; for (let i = 0; i < 12; i++) { gesagt ||= await da(s.getByText(/^(Geteilt|Download gestartet)$/).last()); await s.waitForTimeout(150); }
     pruefe('2.9 Teilen abgebrochen: nicht als gesichert gemeldet', !gesagt);
   }),
 });
