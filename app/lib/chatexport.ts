@@ -235,9 +235,9 @@ async function einmal({ client, ichId, chat, medien, bis, onStand, abbruch }: Ex
 /**
  * Die fertige Datei weitergeben. 'abgebrochen' heißt: sicher nirgends gelandet.
  * Android sagt nicht, ob etwas gewählt wurde; darum darf aus der Antwort nie
- * „ist gesichert“ folgen.
+ * „ist gesichert“ folgen. `vorDemTeilen` läuft erst, wenn alle Prüfungen durch sind.
  */
-export async function exportWeitergeben(client: SupabaseClient, ichId: string, chatId: string, d: Chatexport): Promise<'weitergegeben' | 'abgebrochen'> {
+export async function exportWeitergeben(client: SupabaseClient, ichId: string, chatId: string, d: Chatexport, vorDemTeilen: () => void): Promise<'weitergegeben' | 'abgebrochen'> {
   // Zwischen Erstellen und Sichern kann jemand den Datenschutz eingeschaltet oder eine Nachricht zurückgenommen haben.
   await exportErlaubt(client, ichId, chatId);
   if (!(await d.aktuell())) {
@@ -249,11 +249,13 @@ export async function exportWeitergeben(client: SupabaseClient, ichId: string, c
     return (await dateiWeitergeben(d.blob!, d.name, 'application/zip')) === 'abgebrochen' ? 'abgebrochen' : 'weitergegeben';
   }
   if (Platform.OS === 'ios') {
+    vorDemTeilen();
     const r = await Share.share({ url: d.uri! });
     return r.action === Share.dismissedAction ? 'abgebrochen' : 'weitergegeben';
   }
   const Sharing = require('expo-sharing') as typeof import('expo-sharing');
   if (!(await Sharing.isAvailableAsync())) throw eigener('Teilen geht auf diesem Gerät nicht.');
+  vorDemTeilen();
   await Sharing.shareAsync(d.uri!, { mimeType: 'application/zip', dialogTitle: d.name });
   return 'weitergegeben';
 }

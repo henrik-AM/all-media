@@ -74,11 +74,13 @@ export const ChatexportSheet = ({ chat, vorjahre, onClose }: {
     if (!zu.current) setDatei(d);
   });
   const sichern = () => tun('Datei wird übergeben …', async () => {
-    haelt.current = Platform.OS === 'ios';
-    uebergeben.current = true;
-    const r = await exportWeitergeben(supabase!, ichId!, chat.id, datei!)
+    const r = await exportWeitergeben(supabase!, ichId!, chat.id, datei!, () => {
+      if (zu.current) throw new Error(ABGEBROCHEN);
+      haelt.current = Platform.OS === 'ios';
+      uebergeben.current = true;
+    })
       .catch((e) => {
-        if (e?.veraltet && !zu.current) { uebergeben.current = false; setDatei(null); setWeitergegeben(false); setSicher(false); }
+        if (e?.veraltet && !zu.current) { setDatei(null); setWeitergegeben(false); setSicher(false); }
         throw e;
       })
       .finally(() => { haelt.current = false; });

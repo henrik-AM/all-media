@@ -208,6 +208,16 @@ const GRUPPEN = {
     pruefe('Beide Nachrichten liegen verschlüsselt in der Datenbank', !!z && !/Verschlossen/.test(JSON.stringify(z)), JSON.stringify(z));
     await infoAuf(s, ZWEI); await zeile(s, 'Chat exportieren').click(); const e = await exportieren(s, 'mit');
     pruefe('5.7 Zweierchat: entschlüsselt in der Datei', e.ganz && e.chat.includes(`${ich}: Verschlossen von mir`) && e.chat.includes(`${partner}: Verschlossen zurück`), e.chat);
+    // Verschlossenes Foto: auf dem Server Chiffre, in der Datei ein lesbares Bild.
+    await chatAuf(p, ZWEI); await id(p, 'chat-anhang').click(); const [wahl] = await Promise.all([p.waitForEvent('filechooser'), id(p, 'anhang-galerie').click()]);
+    const jpg = Buffer.from(await p.evaluate(() => { const c = document.createElement('canvas'); c.width = 300; c.height = 200; const x = c.getContext('2d'); x.fillStyle = 'red'; x.fillRect(0, 0, 300, 200); return c.toDataURL('image/jpeg', 0.95).split(',')[1]; }), 'base64');
+    await wahl.setFiles({ name: 'foto.jpg', mimeType: 'image/jpeg', buffer: jpg });
+    const foto = await bis(async () => (await sql(`select media_url, krypto from messages where chat_id='${ZWEI}' and media_type='image'`))[0], 25000);
+    const roh = foto && Buffer.from(await (await fetch(`${SUPABASE}/storage/v1/object/media/${foto.media_url.split('/public/media/')[1]}`, { headers: kopf })).arrayBuffer());
+    pruefe('Foto liegt verschlossen auf dem Server', !!foto?.krypto && roh.length > 500 && !roh.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff])));
+    await infoAuf(s, ZWEI); await zeile(s, 'Chat exportieren').click(); const f = await exportieren(s, 'mit'), n = f.namen.find((x) => x.startsWith('Medien/'));
+    const masse = n && await s.evaluate(async (b) => { const i = await createImageBitmap(new Blob([Uint8Array.from(atob(b), (c) => c.charCodeAt(0))])); return `${i.width}x${i.height}`; }, f.inhalt[n].toString('base64'));
+    pruefe('5.7 Verschlossenes Foto liegt entschlüsselt und lesbar in der Datei', /\.jpg$/.test(n || '') && masse === '300x200', `${n} ${masse}`);
     // Kommen die Schlüssel nicht an, gibt es keine halbe Datei.
     await s.context().route('**/rest/v1/message_keys*', (r) => r.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"x"}' }));
     await infoAuf(s, ZWEI); await zeile(s, 'Chat exportieren').click(); await id(s, 'chatexport-ohne').click();

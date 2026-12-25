@@ -16,6 +16,13 @@ function bestand() {
     insert into chat_members(chat_id,user_id) select c,u from unnest(array['${CHAT}','${GRUPPE}']::uuid[]) c, unnest(array['${ICH}','${DU}']::uuid[]) u on conflict do nothing;
     insert into messages(chat_id,sender_id,text,created_at) values('${CHAT}','${DU}','Hallo Paar',now()),('${GRUPPE}','${DU}','Grüße aus Köln 😀',now()),('${GRUPPE}','${DU}','Altes Wort','${jahr}-06-01T10:00:00Z');`);
 }
+const FOTO = require('node:fs').readFileSync(require('node:path').join(__dirname, 'ios/export.png'));
+/** Ein echtes Foto in die Gruppe; der Dienstschlüssel kommt aus pruefen-lokal.sh. */
+async function fotoLegen() {
+  const pfad = `messages/${DU}-k5-geraet.png`, k = process.env.SUPABASE_SERVICE_ROLE_KEY, basis = 'http://127.0.0.1:54321/storage/v1/object';
+  const r = await fetch(`${basis}/media/${pfad}`, { method: 'POST', headers: { apikey: k, Authorization: `Bearer ${k}`, 'Content-Type': 'image/png', 'x-upsert': 'true' }, body: FOTO }); if (!r.ok) throw new Error('Foto ' + r.status);
+  sql(`insert into messages(chat_id,sender_id,text,media_type,media_url) values('${GRUPPE}','${DU}','Foto','image','${basis}/public/media/${pfad}')`);
+}
 const strich = () => sql(`select coalesce(geleert_bis::text,'') from chat_members where chat_id='${GRUPPE}' and user_id='${ICH}'`);
 const zurueck = () => G.tipp((e) => /^Zurück/.test(e.text) || e.id === 'blatt-zurueck');
 // Der Expo-Knopf schwebt über der App und fängt Tipps ab: nach oben in die Kopfzeile ziehen.
@@ -40,7 +47,7 @@ const W = {
     pruefe('Karte an Person und Gruppe', !!(await bis(() => sql(`select count(*) from messages where contact_user_id='${DU}' and sender_id='${ICH}' and created_at > now() - interval '3 minutes'`) === '2', 20000))); await G.warte(1500); G.bild('teilen-danach');
   },
   async export() {
-    await info(GRUPPE); await zeile('Chat exportieren'); await G.finde('chatexport-mit'); G.bild('export'); await G.tipp('chatexport-mit');
+    await fotoLegen(); await info(GRUPPE); await zeile('Chat exportieren'); await G.finde('chatexport-mit'); G.bild('export'); await G.tipp('chatexport-mit');
     pruefe('ZIP fertig', !!(await G.finde('chatexport-fertig', 30000)), G.liste()); G.bild('export-fertig'); await zipPruefen();
     await G.tipp('chatexport-sichern'); await G.warte(3500); G.bild('export-teilenblatt'); await teilblattZu(); G.bild('export-abgebrochen');
     if (!G.ANDROID) pruefe('Abbruch steht im Blatt', !!(await G.finde('chatexport-fehler')), G.liste()); else pruefe('Blatt steht nach dem Teilen noch', !!(await G.finde('chatexport-sichern')), G.liste());
@@ -64,6 +71,8 @@ const W = {
     const spaet = sql(`insert into messages(chat_id,sender_id,text) values('${GRUPPE}','${DU}','Spaet') returning id`).split('\n')[0]; await bereit();
     sql(`update messages set deleted_at=now(), text='' where id='${spaet}'`); await G.tipp('chatexport-sichern');
     pruefe('Danach zurückgenommen: Datei verworfen, kein Teilen-Blatt', !!(await G.finde('chatexport-fehler', 10000)) && !!(await G.finde('chatexport-ohne')) && !zipOrt(), G.liste()); G.bild('export-veraltet'); await zu();
+    await bereit(); sql(`update chat_members set is_locked=true where chat_id='${GRUPPE}' and user_id='${ICH}'`); await G.tipp('chatexport-sichern', 3000).catch(() => {}); await G.warte(2500); G.bild('export-inzwischen-gesperrt'); await zu();
+    pruefe('Inzwischen gesperrt, nie geteilt: ZIP ist weg', !zipOrt()); sql(`update chat_members set is_locked=false where chat_id='${GRUPPE}' and user_id='${ICH}'`);
     if (G.ANDROID) { await bereit(); await G.tipp('chatexport-sichern'); await G.warte(3500); await teilblattZu(); await zu(); pruefe('Android nach dem Teilen: ZIP bleibt für die andere App noch lesbar', !!zipOrt()); }
   },
 };
@@ -76,7 +85,8 @@ async function zipPruefen() {
   if (G.ANDROID) { quelle = G.adb('shell', 'find /data/data/host.exp.exponent/cache -name "*.zip" -path "*export*"').trim().split('\n')[0]; if (!quelle) return pruefe('ZIP auf dem Gerät gefunden', false); fs.writeFileSync(ziel, execFileSync('/opt/homebrew/share/android-commandlinetools/platform-tools/adb', ['-s', process.env.ANDROID_SERIE || 'emulator-5554', 'exec-out', `cat "${quelle}"`], { maxBuffer: 5e7 })); }
   else { const c = G.tue('xcrun', ['simctl', 'get_app_container', G.SIM, 'host.exp.Exponent', 'data']).trim(); quelle = execFileSync('find', [c, '-name', '*.zip', '-path', '*export*'], { encoding: 'utf8' }).trim().split('\n')[0]; if (!quelle) return pruefe('ZIP auf dem Gerät gefunden', false); fs.copyFileSync(quelle, ziel); }
   const t = execFileSync('unzip', ['-t', ziel], { encoding: 'utf8' }), chat = execFileSync('unzip', ['-p', ziel, 'Chat.txt'], { encoding: 'utf8' });
-  pruefe('ZIP vom Gerät fehlerfrei, Umlaut und Emoji stimmen', /No errors/.test(t) && chat.includes('Grüße aus Köln 😀') && chat.includes('Altes Wort'), chat); console.log('    ' + path.basename(quelle) + '\n' + t.split('\n').slice(1, -2).join('\n')); fs.rmSync(ziel);
+  pruefe('ZIP vom Gerät fehlerfrei, Umlaut und Emoji stimmen', /No errors/.test(t) && chat.includes('Grüße aus Köln 😀') && chat.includes('Altes Wort'), chat);
+  const bildName = (t.match(/Medien\/\d+\.png/) || [])[0]; pruefe('Foto liegt Byte für Byte in der Datei', !!bildName && execFileSync('unzip', ['-p', ziel, bildName], { maxBuffer: 5e7 }).equals(FOTO), t); console.log('    ' + path.basename(quelle) + '\n' + t.split('\n').slice(1, -2).join('\n')); fs.rmSync(ziel);
 }
 (async () => {
   bestand(); await G.oeffnen(); await G.anmelden(P.pruef, require('../../app/test/_testpasswoerter').PRUEFKONTO_PASS);
