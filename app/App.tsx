@@ -2453,6 +2453,22 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
   const bzGesperrt = !!bzBereich && !bz.status.offen;
 
   const inhalt = (() => {
+  // Auch über einem offenen Chat: dort tippt man die Nummer an (Kasten 6, Dezember 2026).
+  const kontaktBlatt = (
+    <AddContactSheet
+      visible={sheet === 'contact'}
+      contacts={contacts}
+      nummer={kontaktNummer}
+      onClose={() => { setSheet(null); setKontaktNummer(undefined); }}
+      onAdd={addContact}
+      onNotice={setNotice}
+      onEinladung={(code) => {
+        setSheet(null);
+        void einladungOeffnen(code);
+      }}
+    />
+  );
+
   // Vollbildansicht eines gesperrten Bereichs: die Sperrseite statt ihrer.
   if (overlay && bzGesperrt && bzBereich) {
     return (
@@ -2470,6 +2486,7 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
   }
   if (overlay?.kind === 'chat') {
     return (
+      <>
       <ChatDetailScreen
         key={overlay.chat.id}
         chat={overlay.chat}
@@ -2578,6 +2595,8 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
           if (platz) setOverlay({ kind: 'explorer', ziel: { art: 'standort', wert: platz.id } });
         }}
       />
+      {kontaktBlatt}
+      </>
     );
   }
 
@@ -3489,18 +3508,7 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
         onCreate={createGroup}
         onNotice={setNotice}
       />
-      <AddContactSheet
-        visible={sheet === 'contact'}
-        contacts={contacts}
-        nummer={kontaktNummer}
-        onClose={() => { setSheet(null); setKontaktNummer(undefined); }}
-        onAdd={addContact}
-        onNotice={setNotice}
-        onEinladung={(code) => {
-          setSheet(null);
-          void einladungOeffnen(code);
-        }}
-      />
+      {kontaktBlatt}
 
       <KontoWechsel
         visible={sheet === 'konto'}

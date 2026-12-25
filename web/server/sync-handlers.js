@@ -3173,42 +3173,26 @@ const handleSpende2 = handler(
 
 // ------------------------------------------------------ Standortanfrage --
 
+// Schema 189: nur noch über Funktionen; sie prüfen Kontakt, Blockierung und Sichtbarkeit.
 const handleStandortAnfrage = handler(
   'Standortanfrage',
-  async (client, nutzerId, chatId, zielId) => {
-    const { data, error } = await client
-      .from('location_requests')
-      .insert({ chat_id: chatId, sender_id: nutzerId, ziel_id: zielId })
-      .select('id, created_at')
-      .single();
+  async (client, nutzerId, chatId) => {
+    const { data, error } = await client.rpc('standortanfrage_stellen', { p_konto: nutzerId, p_chat: chatId });
     if (error) throw error;
-    return { ok: true, id: data.id };
+    return { ok: true, id: data };
   }
 );
 
-/*
- * `stunden` begrenzt die Freigabe. Ohne Angabe gilt sie ohne Frist — beides
- * steht so im Handbuch.
- */
+/* Annehmen startet die Live-Freigabe; die braucht die Ortung des Geräts und steht nur in der App. */
 const handleStandortAntwort = handler(
   'Standortantwort',
-  async (client, nutzerId, anfrageId, annehmen, stunden) => {
-    const { error } = await client
-      .from('location_requests')
-      .update({
-        zustand: annehmen ? 'angenommen' : 'abgelehnt',
-        bis_at:
-          annehmen && stunden
-            ? new Date(Date.now() + Number(stunden) * 3600000).toISOString()
-            : null,
-      })
-      .eq('id', anfrageId)
-      .eq('ziel_id', nutzerId);
+  async (client, nutzerId, anfrageId, annehmen) => {
+    if (annehmen) return { ok: false, fehler: 'Annehmen geht nur in der App.' };
+    const { error } = await client.rpc('standortanfrage_schliessen', { p_konto: nutzerId, p_id: anfrageId });
     if (error) throw error;
-    return { ok: true, angenommen: Boolean(annehmen) };
+    return { ok: true, angenommen: false };
   }
 );
-
 
 /**
  * Gesehene Beitraege vermerken — die Grundlage des spaeteren Feed-Rankings.

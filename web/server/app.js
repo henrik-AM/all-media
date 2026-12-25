@@ -4458,7 +4458,7 @@ app.get('/api/chats/:chatId/standortanfragen', route(async (req) => ({
 app.post('/api/chats/:chatId/standortanfrage', route(async (req) =>
   antwort(
     await syncHandlers.handleStandortAnfrage(
-      req.db, req.nutzerId, req.params.chatId, req.body?.zielId
+      req.db, req.nutzerId, req.params.chatId
     )
   )
 ));
@@ -4467,7 +4467,7 @@ app.post('/api/standortanfragen/:id/antwort', route(async (req) =>
   antwort(
     await syncHandlers.handleStandortAntwort(
       req.db, req.nutzerId, req.params.id,
-      req.body?.annehmen !== false, req.body?.stunden
+      req.body?.annehmen !== false
     )
   )
 ));

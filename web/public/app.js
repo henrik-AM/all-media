@@ -5640,6 +5640,8 @@ function openChatMedien(chat, liste, titel) {
   const beschreibung = (m) =>
     window.StoryRegeln.istStoryHinweis(m)
       ? window.StoryRegeln.storyHinweisVorschau(m, m.from === 'me')
+      : window.ChatKarten.istAnfrage(m)
+      ? window.ChatKarten.anfrageVorschau(m.from === 'me')
       : m.geteilt
       ? m.geteilt.weg
         ? window.Chatblase.GETEILT_WEG
@@ -17771,7 +17773,7 @@ function zielChat(chat) {
     },
     // Kasten 28/6.6: „Standort anfragen" nur im Chat zu zweit — gleiche
     // Regel in ChatDetailScreen.tsx (ohne=…).
-    ohne: chat.userId ? [] : ['standortAnfragen'],
+    ohne: chat.userId && !(state.communityChats || []).some((c) => c.id === chat.id) ? [] : ['standortAnfragen'],
     fertig: (nachricht) => {
       if (!aktuell()) return;
       state.messages.push(nachricht);
@@ -24828,6 +24830,12 @@ function messageBubble(m, chat, i, absender) {
    * app/screens/messenger/ChatDetailScreen.tsx).
    */
   if (m.anruf) return anrufZeile(m, { eigen: out, gruppe: Boolean(chat && chat.isGroup) });
+
+  // Kasten 6 (Dezember 2026): Standortanfrage, ohne Text von der Datenbank angelegt.
+  if (window.ChatKarten.istAnfrage(m)) {
+    const satz = window.ChatKarten.anfrageSatz(undefined, out, chat?.name || '').kopf;
+    return `<div class="msg__anruf" data-msgid="${esc(m.id)}">${esc(satz)} · ${esc(m.time || '')}</div>`;
+  }
 
   /*
    * Kasten 16 (Henrik, 01.10.2026): „Wenn ich im Messenger bei den Stories

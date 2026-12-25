@@ -131,8 +131,8 @@ function teilA() {
   pruefe('6.5 Blase liest den Ort aus dem Text (App + Website)', chat.includes('OrtSuche.ausText(item.text)') && web.includes('window.OrtSuche.ausText(m.text)'));
   pruefe('6.5 Quellenangabe sichtbar (App + Website)', lies('app/components/StandortWahl.tsx').includes('OrtSuche.QUELLE') && web.includes('esc(O.QUELLE)'));
 
-  pruefe('6.6 „Standort anfragen" nur im Zweierchat (App)', chat.includes("ohne={istKanal || !chat.userId ? ['standortAnfragen'] : []}"));
-  pruefe('6.6 „Standort anfragen" nur im Zweierchat (Website)', web.includes("ohne: chat.userId ? [] : ['standortAnfragen'],"));
+  pruefe('6.6 „Standort anfragen" nur im Zweierchat (App)', chat.includes("ohne={liveStandortMoeglich ? [] : ['standortAnfragen']}"));
+  pruefe('6.6 „Standort anfragen" nur im Zweierchat (Website)', web.includes("ohne: chat.userId && !(state.communityChats || []).some((c) => c.id === chat.id) ? [] : ['standortAnfragen'],"));
   pruefe('6.6 ein Blatt für alle Chats (App: genau eine Verwendung)', (chat.match(/<AnhangSheet/g) || []).length === 1);
 }
 

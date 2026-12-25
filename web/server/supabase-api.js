@@ -47,6 +47,7 @@ const { neulingsliste, ordnenJeArt, punktekarte } = require('../../gemeinsam/ran
 // Dieselbe Datei rechnet in app/lib/daten.ts.
 const Lenkung = require('../../gemeinsam/lenkung');
 const StoryRegeln = require('../../gemeinsam/story');
+const ChatKarten = require('../../gemeinsam/chatkarten');
 const ChatEinstellungen = require('../../gemeinsam/chateinstellungen');
 // Kasten 27: Stand und Reihenfolge offener Chats — gemeinsam mit der App.
 const ChatAbgleich = require('../../gemeinsam/chatabgleich');
@@ -677,9 +678,11 @@ async function ladeChats(client, nutzerId, bereich = 'messenger', schluesselId =
             : // Kasten 16: die Story-Markierung hat keinen Text (Schema 75)
               // — ohne diesen Zweig stuende in der Liste eine leere Zeile.
               // Gleiche Regel in app/lib/daten.ts (ladeChats).
-              StoryRegeln.istStoryHinweis(vorschau)
+              ChatKarten.istAnfrage(vorschau)
+              ? ChatKarten.anfrageVorschau(vorschau.sender_id === nutzerId)
+              : StoryRegeln.istStoryHinweis(vorschau)
               ? StoryRegeln.storyHinweisVorschau(vorschau, vorschau.sender_id === nutzerId)
-              : Chatblase.geteiltVorschau(vorschau, geteiltSichtbar) ?? vorschau.text
+              : Chatblase.geteiltVorschau(vorschau, geteiltSichtbar) ?? ChatKarten.vorschau(vorschau.text) ?? vorschau.text
           : '',
         /*
          * Die Vorschau einer verschluesselten Nachricht ist hier leer — der
@@ -1450,7 +1453,7 @@ async function ladeKanalNachrichten(client, nutzerId, kanalId) {
   // Spalten aus spaeteren Schemas: Bezug (91), Anrufeintrag (89), PTT-Sitzung
   // (90). Fehlt eine noch (42703), ohne genau diese Gruppe nochmal — sonst
   // saehe das Unterthema leer aus. Gleiche Regel in app/lib/daten.ts.
-  let zusatz = ['reply_to', 'anruf_art, anruf_status, anruf_dauer', 'ptt_sitzung', 'selbstloeschung_am'];
+  let zusatz = ['reply_to', 'anruf_art, anruf_status, anruf_dauer', 'ptt_sitzung', 'selbstloeschung_am', 'edited_at'];
   const holen = () =>
     client
       .from('community_channel_messages')

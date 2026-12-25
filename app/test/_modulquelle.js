@@ -180,6 +180,8 @@ const UMD_BAUSTEINE = [
   // 10.10.2026: `ortsuche.js` fuer „Standort senden" mit Suche und Karte
   // (Feedback 28.09., Kasten 6.5). AnhangSheet und ChatDetailScreen holen ihn.
   ['ortsuche', 'OrtSuche'],
+  // 25.12.2026: Karten im Chat (Messenger-Feedback Dezember 2026, Kasten 6).
+  ['chatkarten', 'ChatKarten'],
   // 10.10.2026: `anruf.js` fuer den Anrufeintrag im Chat (Feedback 28.09.,
   // Kasten 5, Schema 89) — ChatDetailScreen und CallScreen holen ihn.
   ['anruf', 'Anruf'],
