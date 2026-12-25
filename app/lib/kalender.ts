@@ -15,7 +15,8 @@ export async function inKalender(e: Ereignis, nachrichtId: string): Promise<stri
       ? 'Kalenderdatei geladen. Öffne sie, um den Termin einzutragen.' : null;
   }
   if (!(await Sharing.isAvailableAsync())) throw new Error('Dateien lassen sich hier gerade nicht teilen.');
-  const datei = new File(Paths.cache, 'Ereignis.ics');
+  // Je Vorgang eine eigene Datei: Android liest sie noch, wenn schon die nächste geteilt wird.
+  const datei = new File(Paths.cache, `Ereignis-${Date.now().toString(36)}.ics`);
   try {
     if (datei.exists) datei.delete();
     datei.create();

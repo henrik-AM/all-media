@@ -66,7 +66,7 @@ const umfrage = async (s, frage, antworten, mehrfach) => {
   await plus(s, 'abstimmung'); await id(s, 'abstimmung-frage').fill(frage);
   for (let i = 0; i < antworten.length; i++) await id(s, `abstimmung-antwort-${i}`).fill(antworten[i]);
   if (mehrfach) await id(s, 'abstimmung-mehrfach').click();
-  await id(s, 'karte-senden').click();
+  await id(s, 'karte-senden').dblclick(); // doppelt getippt geht nur einmal raus
   await bis(async () => !(await da(id(s, 'karte-senden'))));
 };
 const karte = (s, art, inhalt) => s.getByTestId('karte-' + art).filter({ visible: true }).filter({ hasText: inhalt }).last();
@@ -95,6 +95,18 @@ A.laufen({
     for (const i of [11, 0, 5]) await mp.getByTestId(`antwort-${i}`).click();
     const ms = karte(s, 'abstimmung', m);
     pruefe('6.1 Zwölf Antworten, mehrere wählbar', !!(await bis(async () => (await Promise.all([0, 5, 11].map((i) => etikett(ms.getByTestId(`antwort-${i}`))))).every((x) => /, 1 Stimme$/.test(x)), 15000)));
+    pruefe('6.1 Doppeltipp auf Senden: je eine Karte', (await zahl(`select count(*)::int n from messages where chat_id='${o.ZWEI}'`)) === 2);
+    // Kein Netz beim Abstimmen: Das Häkchen geht zurück. Danach kommt die Auswahl erst spät an.
+    const gewaehlt = async () => (await Promise.all([0, 3, 5, 11].map(async (i) => ((await an(mp.getByTestId(`antwort-${i}`))) ? i : null)))).filter((x) => x !== null).join();
+    await p.route(/rpc\/chat_antwort_setzen|rest\/v1\/chat_antworten/, (r) => r.abort());
+    await mp.getByTestId('antwort-3').click();
+    pruefe('6.2 Ohne Netz: Stimme geht zurück, mit Meldung', !!(await bis(() => da(text(p, 'Deine Antwort kam nicht an')))) && !!(await bis(async () => (await gewaehlt()) === '0,5,11')), await gewaehlt());
+    await p.unroute(/rpc\/chat_antwort_setzen|rest\/v1\/chat_antworten/);
+    await p.route(/rest\/v1\/chat_antworten/, async (r) => { await new Promise((w) => setTimeout(w, 2500)); await r.continue().catch(() => {}); });
+    await o.chat(p); await bis(() => da(mp), 15000);
+    pruefe('6.2 Vor dem Laden der eigenen Auswahl gesperrt', (await mp.getByTestId('antwort-3').getAttribute('aria-disabled')) === 'true');
+    await p.unroute(/rest\/v1\/chat_antworten/); await mp.getByTestId('antwort-3').click();
+    pruefe('6.2 Danach ergänzt ein Tipp die Auswahl', !!(await bis(async () => (await gewaehlt()) === '0,3,5,11', 15000)) && !!(await bis(async () => (await zahl(`select count(*)::int n from chat_antworten a join messages m on m.id=a.message_id where m.chat_id='${o.ZWEI}' and a.user_id='${DU}' and cardinality(a.auswahl)=4`)) === 1)), await gewaehlt());
     const [z] = await sql(`select krypto, coalesce(text,'') text from messages where chat_id='${o.ZWEI}' order by created_at limit 1`);
     pruefe('6.5 Nachricht ist verschlüsselt, Textspalte leer', Number(z.krypto) > 0 && z.text === '', JSON.stringify(z));
     pruefe('6.5 Kein Prüfwort in der ganzen Datenbank', !inDerDatenbank([f, a, b, c, m]).length, inDerDatenbank([f, a, b, c, m]).join());
@@ -132,7 +144,11 @@ A.laufen({
     pruefe('6.4 Ändern ist vorausgefüllt', (await id(s, 'ereignis-ort').inputValue()) === ort);
     await id(s, 'ereignis-name').fill(neu); await id(s, 'karte-senden').click();
     pruefe('6.4 Änderung kommt an, Zusage bleibt', !!(await bis(() => da(karte(p, 'ereignis', neu)), 15000)) && (await etikett(karte(p, 'ereignis', neu).getByTestId('zusage-1'))) === 'Vielleicht, 1');
+    // Zweites Gerät desselben Kontos steht noch im Formular, während hier abgesagt wird.
+    const s2 = await o.ctx.newPage(); await o.chat(s2); await bis(() => da(karte(s2, 'ereignis', neu)), 15000); await karte(s2, 'ereignis', neu).getByTestId('ereignis-aendern').click(); await id(s2, 'ereignis-name').fill(wort());
     await karte(s, 'ereignis', neu).getByTestId('ereignis-absagen').click(); await text(s, 'Ereignis absagen').click();
+    await bis(() => da(karte(p, 'ereignis', neu).getByText('Abgesagt')), 15000); await s2.waitForTimeout(6000); await id(s2, 'karte-senden').click();
+    pruefe('6.4 Zweites Gerät überschreibt die Absage nicht', !!(await bis(() => da(text(s2, 'Dieses Ereignis ist inzwischen abgesagt.')))), await id(s2, 'karte-fehler').innerText().catch(() => 'kein Satz')); await s2.close();
     pruefe('6.4 Absage sehen beide', !!(await bis(() => da(karte(p, 'ereignis', neu).getByText('Abgesagt')), 15000)) && await da(karte(s, 'ereignis', neu).getByText('Abgesagt')) && !(await da(karte(s, 'ereignis', neu).getByTestId('ereignis-aendern'))) && !(await da(karte(p, 'ereignis', neu).getByTestId('zusage-0'))));
     await A.bilder(`m23-6-absage-${g}`);
     pruefe('6.5 Kein Prüfwort in der Datenbank, auch nicht nach Ändern und Absagen', !inDerDatenbank([n, ort, info, neu]).length, inDerDatenbank([n, ort, info, neu]).join());
@@ -191,7 +207,12 @@ A.laufen({
     // Wer schon teilt und noch einmal annimmt: Die neue Freigabe löst die alte ab.
     await s.waitForTimeout(1100); await plus(s, 'standortAnfragen'); await bis(() => da(ap().getByTestId('anfrage-annehmen')), 15000); await ap().getByTestId('anfrage-annehmen').click(); await text(p, '15 Minuten').click();
     pruefe('6.7 Annehmen bei laufender Freigabe', !!(await bis(async () => (await stand(as())) === 'Angenommen, 15 Minuten', 20000)) && !!(await bis(() => da(text(p, 'Du teilst deinen Live-Standort')))));
-    await text(p, 'Teilen beenden').click(); await bis(async () => !(await da(text(p, 'Teilen beenden'))));
+    // Zurückgenommen, während die Dauer schon zur Wahl steht: Die laufende Freigabe bleibt.
+    const laeuft = () => zahl(`select count(*)::int n from intern.live_standorte where chat_id='${o.ZWEI}' and aktiv_bis > now()`);
+    await s.waitForTimeout(1100); await plus(s, 'standortAnfragen'); await bis(() => da(ap().getByTestId('anfrage-annehmen')), 15000); await ap().getByTestId('anfrage-annehmen').click(); await as().getByTestId('anfrage-zuruecknehmen').click(); await bis(async () => /zurückgenommen/.test(await stand(as()))); await text(p, '1 Stunde').click();
+    pruefe('6.7 Gescheitertes Annehmen beendet die laufende Freigabe nicht', !!(await bis(() => da(p.getByText('Diese Anfrage ist nicht mehr offen.').last()))) && !!(await bis(() => da(text(p, 'Du teilst deinen Live-Standort')))) && (await laeuft()) === 1);
+    await p.waitForTimeout(6000); pruefe('… und sie sendet weiter', (await laeuft()) === 1 && await da(text(p, 'Du teilst deinen Live-Standort')));
+    await text(p, 'Teilen beenden').click(); await bis(async () => !(await da(text(p, 'Teilen beenden')))); pruefe('6.7 Teilen beenden wirkt', !!(await bis(async () => (await laeuft()) === 0)));
     // Ohne Ortungserlaubnis bleibt die Anfrage offen.
     await s.waitForTimeout(1100); await plus(s, 'standortAnfragen'); await bis(() => da(ap().getByTestId('anfrage-annehmen')), 15000); await o.pctx.clearPermissions(); await ap().getByTestId('anfrage-annehmen').click(); await text(p, '15 Minuten').click(); await p.waitForTimeout(2500);
     pruefe('6.7 Ortung verweigert: Anfrage bleibt offen', (await stand(as())) === 'Wartet auf Antwort');

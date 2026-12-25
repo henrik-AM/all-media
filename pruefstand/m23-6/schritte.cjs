@@ -51,6 +51,17 @@ m.G.ios.druck({ x: 200, y: 460 }); await warte(1200);
     pruefe('6.7 Umgekehrt: Android nimmt an', !!(await da('ios', /Angenommen, 1 Stunde/, 80)), zeig('ios') + ' // ' + zeig('android'));
     pruefe('6.7 Android teilt', !!(await da('android', /Du teilst deinen Live-Standort/, 40)), zeig('android')); bild('android', 'teilt');
   },
+  async runde2() { // Laufende Freigabe, Anfrage scheitert; Absage gegen offenes Formular
+    require('./ios-ui.cjs').xcrun('location', 'set', '51.5,7.4'); require('./android-ui.cjs').adb('emu', 'geo', 'fix', '7.4', '51.5');
+    await auf();
+    for (const [frager, teiler] of [['android', 'ios'], ['ios', 'android']]) {
+      await plus(frager, 'standortAnfragen'); await tipp(teiler, 'anfrage-annehmen'); await warte(500); await tipp(teiler, /1 Stunde/); pruefe(`${teiler}: teilt`, !!(await da(teiler, /Du teilst deinen Live-Standort/, 60)), zeig(teiler));
+      await warte(1200); await plus(frager, 'standortAnfragen'); await tipp(teiler, 'anfrage-annehmen'); await warte(500); await tipp(frager, 'anfrage-zuruecknehmen'); await warte(1500); await tipp(teiler, /15 Minuten/); await warte(6000);
+      const n = () => sql(`select count(*) from intern.live_standorte where chat_id='${c}' and aktiv_bis > now()`); pruefe(`${teiler}: gescheitertes Annehmen lässt die Freigabe laufen`, !!find(teiler, /Du teilst deinen Live-Standort/) && n() === '1', n() + zeig(teiler)); bild(teiler, 'weiter');
+      await plus(frager, 'standortAnfragen'); await tipp(teiler, 'anfrage-annehmen'); await warte(500); await tipp(teiler, /15 Minuten/); await da(frager, /Angenommen, 15 Minuten/, 60); await warte(3000); pruefe(`${teiler}: neue Freigabe löst die alte ab`, !!find(teiler, /Du teilst deinen Live-Standort/) && n() === '1', n()); bild(teiler, 'abgeloest');
+      await tipp(teiler, /Teilen beenden$/); pruefe(`${teiler}: beendet`, await bis(() => n() === '0' && !find(teiler, /Teilen beenden|Wird beendet/)), n());
+    }
+  },
   async runde1() { // Befunde der Gegenprüfung: Uhrzeit mit Punkt, Annehmen, Ändern
     await auf(); await schreib('android', 'chat-eingabe', 'Kino 24.12. 18.30 Uhr'); await tipp('android', 'chat-senden'); const blase = await da('ios', /Kino 24/, 60); await warte(500);
     m.G.ios.druck({ x: blase.x, y: blase.oben + 18 }); await tipp('ios', 'stelle-ereignis'); await warte(800); bild('ios', 'punktzeit'); pruefe('iPhone: 24.12. 18.30 Uhr', /24\.12\.2027|24\.12\.2026/.test(zeig('ios')) && /18:30/.test(zeig('ios')), zeig('ios'));

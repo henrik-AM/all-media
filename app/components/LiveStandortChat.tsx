@@ -33,6 +33,10 @@ export function LiveStandortChat({ chatId, empfaenger, name, auswahlOffen, onAus
   const [status, setStatus] = useState<'aus' | 'startet' | 'aktiv' | 'stoppt' | 'stoppFehler'>('aus');
   const stopp = useRef<(() => Promise<void>) | null>(null);
   const montiert = useRef(false);
+  /** Nummer der geltenden und der noch startenden Freigabe; 0 = keine. */
+  const zaehler = useRef(0);
+  const gilt = useRef(0);
+  const wartend = useRef(0);
 
   useEffect(() => {
     if (!supabase) return;
@@ -71,14 +75,21 @@ export function LiveStandortChat({ chatId, empfaenger, name, auswahlOffen, onAus
 
   async function start(minuten: number) {
     onAuswahlZu();
-    // Wer schon teilt und dann annimmt: Die neue Freigabe löst die laufende ab.
-    if (annehmen && stopp.current) await stopp.current();
-    if (!montiert.current) return;
-    if (!supabase || stopp.current) return void (annehmen && onNotice?.('Beende erst deine laufende Freigabe.'));
+    if (!supabase) return;
+    if (wartend.current || (stopp.current && !annehmen)) return void (annehmen && onNotice?.('Beende erst deine laufende Freigabe.'));
+    // Wer schon teilt und dann annimmt: Die laufende Freigabe endet erst, wenn die neue steht.
+    const alt = stopp.current;
+    const lauf = ++zaehler.current;
+    const antreten = () => { gilt.current = lauf; wartend.current = 0; stopp.current = neu; };
     setStatus('startet');
-    stopp.current = freigeben({
+    const neu: () => Promise<void> = freigeben({
       minuten,
-      start: annehmen ?? ((dauer) => rpc(supabase, 'live_standort_start', {
+      start: annehmen ? async (dauer) => {
+        const id = await annehmen(dauer);
+        antreten();
+        void alt?.();
+        return id;
+      } : ((dauer) => rpc(supabase, 'live_standort_start', {
         p_chat: chatId, p_empfaenger: empfaenger, p_minuten: dauer,
       })),
       schreiben: (id, p) => rpc(supabase, 'live_standort_schreiben', {
@@ -98,11 +109,23 @@ export function LiveStandortChat({ chatId, empfaenger, name, auswahlOffen, onAus
       },
       melden: (zustand, fehler) => {
         if (!montiert.current) return;
-        if (zustand === 'aus' || zustand === 'fehler') stopp.current = null;
-        setStatus(zustand === 'fehler' ? 'aus' : zustand);
+        const zuEnde = zustand === 'aus' || zustand === 'fehler';
+        if (lauf === wartend.current && zuEnde) {
+          // Die neue kam nicht zustande: Die bisherige läuft weiter, falls es sie noch gibt.
+          wartend.current = 0;
+          stopp.current = gilt.current ? alt : null;
+          setStatus(gilt.current ? 'aktiv' : 'aus');
+        } else if (lauf === gilt.current) {
+          if (zuEnde) { gilt.current = 0; stopp.current = wartend.current ? stopp.current : null; }
+          if (!wartend.current) setStatus(zustand === 'fehler' ? 'aus' : zustand);
+        } else return;
         if (fehler) onNotice?.(fehler);
       },
     });
+    if (alt) {
+      wartend.current = lauf;
+      stopp.current = async () => { await Promise.all([alt(), neu()]); };
+    } else antreten();
   }
 
   return (

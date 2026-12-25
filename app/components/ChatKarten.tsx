@@ -22,6 +22,8 @@ interface KartenProps {
   /** Gruppe oder Unterthema: Namen stehen dabei. */
   gruppe: boolean;
   gesperrt: boolean;
+  /** Die eigene Auswahl ist geladen. Vorher würde ein Tipp sie ersetzen statt ergänzen. */
+  bereit: boolean;
   onStimmen: (auswahl: number[]) => void;
   onWer: () => void;
   onLang: () => void;
@@ -40,7 +42,7 @@ const Wer = ({ personen, einzahl, onWer }: { personen: number; einzahl: string; 
     </Druck>
   ) : null;
 
-export const AbstimmungKarte = ({ karte, stimmen, gruppe, gesperrt, onStimmen, onWer, onLang }: KartenProps & { karte: Abstimmung }) => {
+export const AbstimmungKarte = ({ karte, stimmen, gruppe, gesperrt, bereit, onStimmen, onWer, onLang }: KartenProps & { karte: Abstimmung }) => {
   useFarbthema();
   const w = ChatKarten.werten(karte, stimmen, ICH);
   return (
@@ -60,7 +62,7 @@ export const AbstimmungKarte = ({ karte, stimmen, gruppe, gesperrt, onStimmen, o
           <Druck
             key={i}
             style={styles.antwort}
-            disabled={gesperrt}
+            disabled={gesperrt || !bereit}
             onPress={() => onStimmen(ChatKarten.tippen(karte, w.meine, i))}
             onLongPress={onLang}
             delayLongPress={450}
@@ -91,7 +93,7 @@ export const AbstimmungKarte = ({ karte, stimmen, gruppe, gesperrt, onStimmen, o
   );
 };
 
-export const EreignisKarte = ({ karte, stimmen, gesperrt, gruppe, eigene, onStimmen, onWer, onLang, onAendern, onAbsagen, onKalender }: KartenProps & {
+export const EreignisKarte = ({ karte, stimmen, gesperrt, bereit, gruppe, eigene, onStimmen, onWer, onLang, onAendern, onAbsagen, onKalender }: KartenProps & {
   karte: Ereignis; eigene: boolean; onAendern: () => void; onAbsagen: () => void; onKalender: () => void;
 }) => {
   useFarbthema();
@@ -124,7 +126,7 @@ export const EreignisKarte = ({ karte, stimmen, gesperrt, gruppe, eigene, onStim
                 <Druck
                   key={name}
                   style={[styles.zusage, an && styles.zusageAn]}
-                  disabled={gesperrt}
+                  disabled={gesperrt || !bereit}
                   onPress={() => onStimmen(ChatKarten.tippen(karte, w.meine, i))}
                   onLongPress={onLang}
                   delayLongPress={450}

@@ -941,6 +941,8 @@ export const ChatDetailScreen = ({
   /** Ein Ereignis ändern oder absagen; null heißt: gespeichert. */
   const ereignisSpeichern = async (m: Message, text: string): Promise<string | null> => {
     if (!supabase || !ichId) return 'Dafür musst du angemeldet sein';
+    const jetzt = ChatKarten.ausText(messagesRef.current.find((x) => x.id === m.id)?.text);
+    if (jetzt?.art === 'ereignis' && jetzt.abgesagt) return 'Dieses Ereignis ist inzwischen abgesagt.';
     try {
       await Aktion.ereignisAendern(supabase, ichId, m.id, istKanal, text);
     } catch (e: any) {
@@ -1330,6 +1332,7 @@ export const ChatDetailScreen = ({
               stimmen={karten.stand.stimmen[item.id]}
               gruppe={chat.isGroup || istKanal}
               gesperrt={gesperrt || wartet}
+              bereit={karten.bereit.has(item.id)}
               onStimmen={(auswahl) => karten.stimmen(item.id, auswahl)}
               onWer={() => setWer(item.id)}
               onLang={lang}
@@ -1340,6 +1343,7 @@ export const ChatDetailScreen = ({
               stimmen={karten.stand.stimmen[item.id]}
               gruppe={chat.isGroup || istKanal}
               gesperrt={gesperrt || wartet}
+              bereit={karten.bereit.has(item.id)}
               eigene={out}
               onStimmen={(auswahl) => karten.stimmen(item.id, auswahl)}
               onWer={() => setWer(item.id)}

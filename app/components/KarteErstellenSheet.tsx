@@ -3,7 +3,7 @@
  * (Messenger-Feedback Dezember 2026, Kasten 6). Dasselbe Blatt ändert ein
  * Ereignis und füllt sich aus einer Nachricht mit Datum und Uhrzeit vor.
  */
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import type { EreignisEntwurf } from '../../gemeinsam/chatkarten';
@@ -120,6 +120,8 @@ export const KarteErstellenSheet = ({ art, vorlage, aendern, onFertig, onClose }
 
   const [fehler, setFehler] = useState('');
   const [laeuft, setLaeuft] = useState(false);
+  /** Gilt sofort, nicht erst nach dem nächsten Zeichnen: Ein Doppeltipp sendet einmal. */
+  const sendet = useRef(false);
 
   // Das letzte Feld ist immer leer: Wer tippt, bekommt das nächste.
   const antwortSetzen = (i: number, text: string) => {
@@ -136,13 +138,16 @@ export const KarteErstellenSheet = ({ art, vorlage, aendern, onFertig, onClose }
   };
 
   const fertig = async () => {
+    if (sendet.current) return;
     const poll = { frage, antworten, mehrfach };
     const termin = { name, beginn, ende, ort, info };
     const pruefung = art === 'abstimmung' ? ChatKarten.abstimmungPruefen(poll) : ChatKarten.ereignisPruefen(termin);
     if (pruefung.fehler) return setFehler(pruefung.fehler);
+    sendet.current = true;
     setLaeuft(true);
     const grund = await onFertig(art === 'abstimmung' ? ChatKarten.abstimmungAlsText(poll) : ChatKarten.ereignisAlsText(termin));
     if (grund === null) return;
+    sendet.current = false;
     setLaeuft(false);
     setFehler(grund);
   };
@@ -167,7 +172,8 @@ export const KarteErstellenSheet = ({ art, vorlage, aendern, onFertig, onClose }
     <SheetRahmen
       visible
       title={art === 'abstimmung' ? 'Abstimmung' : aendern ? 'Ereignis ändern' : 'Ereignis'}
-      onClose={onClose}
+      // Beim Senden bleibt das Blatt stehen, sonst schlösse die späte Antwort das nächste.
+      onClose={() => { if (!sendet.current) onClose(); }}
       fuss={
         <>
           {fehler ? <Text style={styles.fehler} accessibilityRole="alert" testID="karte-fehler">{fehler}</Text> : null}

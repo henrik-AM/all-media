@@ -22,6 +22,10 @@ export function useChatKarten(opt: {
 }) {
   const { client, ichId, kanal, messages, onNotice } = opt;
   const [stand, setStand] = useState<KartenStand>({ stimmen: {}, anfragen: {} });
+  /** Karten, deren Stimmen schon einmal ankamen. Vorher wäre die eigene Auswahl unbekannt und ginge beim Tippen verloren. */
+  const [bereit, setBereit] = useState<ReadonlySet<string>>(new Set());
+  /** Was die Datenbank zuletzt bestätigt hat, für den Fall, dass eine Stimme nicht ankommt. */
+  const bestaetigt = useRef<Record<string, number[]>>({});
   const ids = useMemo(() => {
     const karten: string[] = [];
     const anfragen: string[] = [];
@@ -49,6 +53,8 @@ export function useChatKarten(opt: {
     const nr = ++lauf.current;
     const frisch = await ladeKartenStand(client, ichId, kanal, karten, anfragen);
     if (da.current && nr === lauf.current && !offen.current) {
+      for (const id of karten) bestaetigt.current[id] = frisch.stimmen[id]?.find((s) => s.userId === ICH)?.auswahl ?? [];
+      setBereit((alt) => (karten.every((id) => alt.has(id)) ? alt : new Set([...alt, ...karten])));
       setStand((alt) => (JSON.stringify(alt) === JSON.stringify(frisch) ? alt : frisch));
     }
   }, [client, ichId, kanal]);
@@ -59,19 +65,26 @@ export function useChatKarten(opt: {
   useEffect(() => { nachsehen(); }, [ids.schluessel, nachsehen]);
 
   // Eine Stimme nach der anderen: Die letzte Auswahl gewinnt auch bei schnellem Tippen.
+  const juengste = useRef<Record<string, number>>({});
   const kette = useRef<Promise<unknown>>(Promise.resolve());
-  const stimmen = (nachrichtId: string, auswahl: number[]) => {
-    if (!client || !ichId) return;
-    offen.current++;
-    lauf.current++;
+  const zeigen = (nachrichtId: string, auswahl: number[]) =>
     setStand((alt) => {
       const andere = (alt.stimmen[nachrichtId] ?? []).filter((s) => s.userId !== ICH);
       return { ...alt, stimmen: { ...alt.stimmen, [nachrichtId]: auswahl.length ? [...andere, { userId: ICH, auswahl }] : andere } };
     });
+  const stimmen = (nachrichtId: string, auswahl: number[]) => {
+    if (!client || !ichId) return;
+    offen.current++;
+    const nr = ++lauf.current;
+    juengste.current[nachrichtId] = nr;
+    zeigen(nachrichtId, auswahl);
     kette.current = kette.current.then(async () => {
       try {
         await Aktion.kartenAntwort(client, ichId, nachrichtId, kanal, auswahl);
+        bestaetigt.current[nachrichtId] = auswahl;
       } catch (e: any) {
+        // Ohne Netz scheitert auch das Nachsehen: von Hand zurück, außer es steht schon eine neuere Auswahl da.
+        if (da.current && juengste.current[nachrichtId] === nr) zeigen(nachrichtId, bestaetigt.current[nachrichtId] ?? []);
         onNotice?.(satzVon(e, 'Deine Antwort kam nicht an'));
       } finally {
         offen.current--;
@@ -80,5 +93,5 @@ export function useChatKarten(opt: {
     });
   };
 
-  return { stand, nachsehen, laden, stimmen };
+  return { stand, bereit, nachsehen, laden, stimmen };
 }

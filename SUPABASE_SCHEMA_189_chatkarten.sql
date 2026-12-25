@@ -131,14 +131,15 @@ create trigger chat_antworten_weg after update of deleted_at on public.messages
 /**
  * Die Stimmen zeigen auf die Nummer der Antwort. Würde der Text einer Abstimmung
  * nachträglich geändert (die App bietet das nicht an, ältere Fassungen schon),
- * zählten sie für andere Antworten. Ein Ereignis bleibt beim Ändern ein Ereignis.
+ * zählten sie für andere Antworten. Ein Ereignis bleibt beim Ändern ein Ereignis,
+ * eine Absage bleibt eine Absage (auch wenn ein zweites Gerät noch im Formular steht).
  */
 create or replace function intern.chatkarte_fest()
 returns trigger language plpgsql security definer set search_path = '' as $$
 begin
   if new.text is distinct from old.text and new.deleted_at is null and new.moderiert_am is null
      and intern.ist_chatkarte(old.text)
-     and not (old.text like '📅 %' and new.text ~ '^📅 (Ereignis|Abgesagt): ') then
+     and not (old.text like '📅 Ereignis: %' and new.text ~ '^📅 (Ereignis|Abgesagt): ') then
     raise exception 'Diese Karte lässt sich nicht bearbeiten.' using errcode = '42501';
   end if;
   return new;
@@ -361,6 +362,13 @@ begin
   if position('chat_antworten' in d) = 0 then
     d := regexp_replace(d, '(\n\s*delete from public\.location_requests)', E'\n  delete from public.chat_antworten where user_id = ziel;\\1');
     if position('chat_antworten' in d) = 0 then raise exception 'zuruecksetzen: Anker nicht gefunden'; end if;
+    execute d;
+  end if;
+  -- Die Karte geht mit ihrer Anfrage, sonst bliebe sie dem Gegenüber ohne Stand stehen.
+  if position('r.message_id' in d) = 0 then
+    d := regexp_replace(d, '(\n\s*delete from public\.location_requests)',
+      E'\n  delete from public.messages m using public.location_requests r where r.message_id = m.id and ziel in (r.sender_id, r.ziel_id);\\1');
+    if position('r.message_id' in d) = 0 then raise exception 'zuruecksetzen: Anker nicht gefunden'; end if;
     execute d;
   end if;
 end $$;

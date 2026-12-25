@@ -139,6 +139,9 @@ ${pruefe('Ereignis lässt sich ändern', `(select text = '📅 Ereignis: Später
 update public.messages set text = 'andere Worte', edited_at = now() where id = '${nurText}';
 ${pruefe('Gewöhnlicher Text weiter bearbeitbar', `(select text = 'andere Worte' from public.messages where id = '${nurText}')`)}
 
+update public.messages set text = '📅 Abgesagt: Später', edited_at = now() where id = '${ereignis}';
+${verboten('Absage bleibt Absage', `update public.messages set text = '📅 Ereignis: Später', edited_at = now() where id = '${ereignis}'`)}
+
 -- Zurücknehmen der Nachricht
 ${als(a)}
 update public.messages set deleted_at = now(), text = '' where id = '${frage1}';
@@ -236,6 +239,8 @@ ${als(b)}
 ${pruefe('Abgelaufene Nachricht: Stimmen unsichtbar', `not exists (select 1 from public.chat_antworten where message_id = '${gPoll}')`)}
 ${verboten('Abgelaufene Nachricht: keine Stimme', stimme(b, gPoll, '{0}'))}
 ${chef}
+${als(b)} ${tu(`perform public.zuruecksetzen('${b}')`)} ${chef}
+${pruefe('Zurücksetzen nimmt Karte und Anfrage mit', `${karten} = 0 and not exists (select 1 from public.location_requests where chat_id = '${chat}')`)}
 delete from public.messages where chat_id = '${chat}' or id = '${gPoll}';
 ${pruefe('Gelöschte Nachricht nimmt Stimmen und Anfragen mit', `not exists (select 1 from public.chat_antworten where message_id = '${gPoll}') and not exists (select 1 from public.location_requests where chat_id = '${chat}')`)}
 do $$ begin raise exception '${marker}'; end $$;`;
