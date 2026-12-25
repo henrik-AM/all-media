@@ -943,12 +943,13 @@ export const ChatDetailScreen = ({
     if (!supabase || !ichId) return 'Dafür musst du angemeldet sein';
     const jetzt = ChatKarten.ausText(messagesRef.current.find((x) => x.id === m.id)?.text);
     if (jetzt?.art === 'ereignis' && jetzt.abgesagt) return 'Dieses Ereignis ist inzwischen abgesagt.';
+    let bearbeitetAm: string | undefined;
     try {
-      await Aktion.ereignisAendern(supabase, ichId, m.id, istKanal, text);
+      bearbeitetAm = await Aktion.ereignisAendern(supabase, ichId, m.id, istKanal, text, m.bearbeitetAm ?? null);
     } catch (e: any) {
       return satzVon(e, 'Die Änderung kam nicht an. Bitte erneut versuchen.');
     }
-    setMessages((prev) => prev.map((x) => (x.id === m.id ? { ...x, text, bearbeitet: true } : x)));
+    setMessages((prev) => prev.map((x) => (x.id === m.id ? { ...x, text, bearbeitet: true, bearbeitetAm: bearbeitetAm ?? x.bearbeitetAm } : x)));
     return null;
   };
 
@@ -1351,7 +1352,7 @@ export const ChatDetailScreen = ({
               onAendern={() => setFormular({ art: 'ereignis', vorlage: karte, aendert: item })}
               onAbsagen={() => { setAbsageFehler(null); setAbsagen(item); }}
               onKalender={() => {
-                inKalender(karte, item.id).then((satz) => { if (satz) onNotice?.(satz); })
+                inKalender(karte, item.id, item.bearbeitetAm ?? item.zeitpunkt).then((satz) => { if (satz) onNotice?.(satz); })
                   .catch(() => onNotice?.('Die Kalenderdatei ließ sich nicht erstellen'));
               }}
             />
@@ -1749,7 +1750,8 @@ export const ChatDetailScreen = ({
                 : alleNutzer[anhangBezug.nachricht.senderId]?.name ?? '',
           }
         : undefined;
-    setMessages((prev) => [
+    // Das Nachsehen kann die Nachricht schon gebracht haben, bevor das Senden zurückkam.
+    setMessages((prev) => prev.some((x) => x.id === id) ? prev : [
       ...prev,
       {
         id,

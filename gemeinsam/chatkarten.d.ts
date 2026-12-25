@@ -28,7 +28,7 @@ export function tippen(karte: Karte, meine: number[], n: number): number[];
 export function zeitraum(e: { beginn: Date; ende?: Date | null }): string;
 export function tag(d: Date): string;
 export function uhr(d: Date): string;
-export function alsIcs(e: Ereignis, id: string, jetzt?: Date): string;
+export function alsIcs(e: Ereignis, id: string, fassung?: string | null, jetzt?: Date): string;
 export function anfrageZustand(a: Standortanfrage, jetzt?: number): Standortanfrage['zustand'];
 export function anfrageSatz(a: Standortanfrage | undefined, vonMir: boolean, name: string, jetzt?: number): { kopf: string; stand: string };
 export function istAnfrage(m?: { hinweis?: string | null } | null): boolean;

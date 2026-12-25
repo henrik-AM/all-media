@@ -144,6 +144,12 @@ A.laufen({
     pruefe('6.4 Ändern ist vorausgefüllt', (await id(s, 'ereignis-ort').inputValue()) === ort);
     await id(s, 'ereignis-name').fill(neu); await id(s, 'karte-senden').click();
     pruefe('6.4 Änderung kommt an, Zusage bleibt', !!(await bis(() => da(karte(p, 'ereignis', neu)), 15000)) && (await etikett(karte(p, 'ereignis', neu).getByTestId('zusage-1'))) === 'Vielleicht, 1');
+    // Zweites Gerät ohne Nachricht vom neuen Stand: Die Datenbank vergleicht die Fassung.
+    const s3 = await o.ctx.newPage(); await o.chat(s3); await bis(() => da(karte(s3, 'ereignis', neu)), 15000); await karte(s3, 'ereignis', neu).getByTestId('ereignis-aendern').click(); await id(s3, 'ereignis-ort').fill(wort());
+    await s3.route(/rest\/v1\/messages/, (r) => (r.request().method() === 'GET' && !/krypto/.test(r.request().url().split('&')[0]) ? r.abort() : r.continue())); await s3.routeWebSocket(/realtime/, () => {}).catch(() => {});
+    await karte(s, 'ereignis', neu).getByTestId('ereignis-aendern').click(); await id(s, 'ereignis-ort').fill(ort); await id(s, 'ereignis-info').fill(info + ' neu'); await id(s, 'karte-senden').click(); await bis(async () => !(await da(id(s, 'karte-senden'))));
+    await id(s3, 'karte-senden').click();
+    pruefe('6.4 Veraltete Fassung wird nicht gespeichert', !!(await bis(() => da(text(s3, 'Das Ereignis wurde inzwischen geändert. Bitte öffne es noch einmal.')), 10000)) && (await karte(s, 'ereignis', neu).innerText()).includes(info + ' neu'), await id(s3, 'karte-fehler').innerText().catch(() => 'kein Satz')); await s3.close();
     // Zweites Gerät desselben Kontos steht noch im Formular, während hier abgesagt wird.
     const s2 = await o.ctx.newPage(); await o.chat(s2); await bis(() => da(karte(s2, 'ereignis', neu)), 15000); await karte(s2, 'ereignis', neu).getByTestId('ereignis-aendern').click(); await id(s2, 'ereignis-name').fill(wort());
     await karte(s, 'ereignis', neu).getByTestId('ereignis-absagen').click(); await text(s, 'Ereignis absagen').click();

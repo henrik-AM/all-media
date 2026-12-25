@@ -33,9 +33,10 @@ p('Einfachwahl: nur die erste, Unbekanntes nicht', K.werten(einfach, [{ userId: 
 p('Mehrfachwahl', K.werten(K.ausText(t), [{ userId: 'a', auswahl: [0, 1, 1] }], 'a'), { je: [['a'], ['a']], meine: [0, 1], personen: 1 });
 p('Tippen einfach, mehrfach, zurück', [K.tippen(einfach, [0], 1), K.tippen(K.ausText(t), [1], 0), K.tippen(einfach, [1], 1), K.tippen(z, [0], 2)], [[1], [0, 1], [], [2]]);
 
-const ics = K.alsIcs({ ...z, name: 'Größe, Maß; \\ 😀'.repeat(8) }, 'abc', d(1.8e12));
+const ics = K.alsIcs({ ...z, name: 'Größe, Maß; \\ 😀'.repeat(8) }, 'abc', new Date(1.75e12).toISOString(), d(1.8e12));
 p('Kalender: Zeilen ≤ 75 Byte', ics.split('\r\n').every((x) => Buffer.byteLength(x) <= 75));
 p('Kalender: UTC und Maske', ics.includes(`DTSTART:${e.beginn.toISOString().replace(/[-:]|\.000/g, '')}`) && ics.includes('LOCATION:Stadtpark\\; Eingang\\, Nord') && ics.includes('UID:abc@all-media.app'));
+p('Kalender: Fassung vom Stand der Nachricht', [ics.includes('SEQUENCE:50000000'), K.alsIcs(z, 'x').includes('SEQUENCE:0')], [true, true]);
 p('Kalender: Absage', K.alsIcs({ ...z, abgesagt: true }, 'x').includes('STATUS:CANCELLED'));
 
 const a = { id: '1', zustand: 'offen', angelegt: new Date(0).toISOString() };
@@ -51,6 +52,7 @@ p('Datum mit Uhrzeit', ter('Treffen am 24.07.2027 um 18:30 Uhr?'), [['24.07.2027
 p('Datum ohne Jahr → nächstes', ter('am 3.1., 18 Uhr'), [['3.1., 18 Uhr', '2027-01-03 18:00', null, true]]);
 p('Jahr nicht mit Uhrzeit verwechseln', ter('24.12. 18 Uhr'), [['24.12. 18 Uhr', '2026-12-24 18:00', null, true]]);
 p('Uhrzeit mit Punkt nach dem Tag', ter('24.12. 18.30 Uhr'), [['24.12. 18.30 Uhr', '2026-12-24 18:30', null, true]]);
+p('Eine Uhrzeit gehört zu einem Tag', ter('24.12. um 18 Uhr, 25.12.').map((x) => [x[0], x[3]]), [['24.12. um 18 Uhr', true], ['25.12.', false]]);
 p('Monatsname, von bis', ter('5. März 2027 von 18 bis 20 Uhr'), [['5. März 2027 von 18 bis 20 Uhr', '2027-03-05 18:00', '2027-03-05 20:00', true]]);
 p('über Mitternacht', ter('31.12.2026 22:00-02:00')[0].slice(1, 3), ['2026-12-31 22:00', '2027-01-01 02:00']);
 p('morgen ab der Nachricht', ter('Morgen um 8 Uhr'), [['Morgen um 8 Uhr', '2026-12-26 08:00', null, true]]);

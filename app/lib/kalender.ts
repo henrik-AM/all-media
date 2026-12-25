@@ -8,8 +8,8 @@ import { dateiWeitergeben } from './dateiWeitergeben';
 const ChatKarten = require('../../gemeinsam/chatkarten') as typeof import('../../gemeinsam/chatkarten');
 
 /** Gibt den Satz für die Meldung zurück, oder null, wenn das Teilen-Blatt schon alles sagt. */
-export async function inKalender(e: Ereignis, nachrichtId: string): Promise<string | null> {
-  const inhalt = ChatKarten.alsIcs(e, nachrichtId);
+export async function inKalender(e: Ereignis, nachrichtId: string, fassung?: string): Promise<string | null> {
+  const inhalt = ChatKarten.alsIcs(e, nachrichtId, fassung);
   if (Platform.OS === 'web') {
     return (await dateiWeitergeben(inhalt, 'Ereignis.ics', 'text/calendar')) === 'geladen'
       ? 'Kalenderdatei geladen. Öffne sie, um den Termin einzutragen.' : null;

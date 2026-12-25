@@ -192,12 +192,17 @@
     });
     return aus;
   }
-  /** Kalenderdatei. `id` (Nachricht) macht aus einer Änderung denselben Termin. */
-  function alsIcs(e, id, jetzt) {
+  /**
+   * Kalenderdatei. `id` (Nachricht) macht aus einer Änderung denselben Termin.
+   * Die Nummer der Fassung kommt vom Stand der Nachricht, nicht von der Uhr:
+   * Ein Gerät mit alter Fassung darf die neue im Kalender nicht verdrängen.
+   */
+  function alsIcs(e, id, fassung, jetzt) {
     var stand = jetzt || new Date();
+    var f = fassung ? Math.floor(new Date(fassung).getTime() / 1000 - 1.7e9) : 0;
     var ende = e.ende || new Date(e.beginn.getTime() + 3600000);
     return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//All Media//Chat//DE', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'BEGIN:VEVENT',
-      'UID:' + id + '@all-media.app', 'DTSTAMP:' + utc(stand), 'SEQUENCE:' + Math.floor(stand.getTime() / 1000 - 1.7e9),
+      'UID:' + id + '@all-media.app', 'DTSTAMP:' + utc(stand), 'SEQUENCE:' + (f > 0 ? f : 0),
       'DTSTART:' + utc(e.beginn), 'DTEND:' + utc(ende), 'SUMMARY:' + maske(e.name)]
       .concat(e.ort ? ['LOCATION:' + maske(e.ort)] : [], e.info ? ['DESCRIPTION:' + maske(e.info)] : [],
         ['STATUS:' + (e.abgesagt ? 'CANCELLED' : 'CONFIRMED'), 'END:VEVENT', 'END:VCALENDAR'])
@@ -313,12 +318,13 @@
     var treffer = [];
     tage(s, ab).forEach(function (t) {
       if (treffer.some(function (x) { return t.a < x.b && x.a < t.b; })) return;
-      var z = zeiten.filter(function (u) { return u.a >= t.b && nah(s.slice(t.b, u.a)); })[0] ||
-        zeiten.filter(function (u) { return u.b <= t.a && nah(s.slice(u.b, t.a)); }).pop();
+      var z = zeiten.filter(function (u) { return !u.vergeben && u.a >= t.b && nah(s.slice(t.b, u.a)); })[0] ||
+        zeiten.filter(function (u) { return !u.vergeben && u.b <= t.a && nah(s.slice(u.b, t.a)); }).pop();
       if (!z && t.nurMitUhr) return;
       var d = t.tag;
       var eintrag = { art: 'termin', a: t.a, b: t.b, beginn: new Date(d.getFullYear(), d.getMonth(), d.getDate(), z ? z.h : 12, z ? z.min : 0), ende: null, mitUhrzeit: Boolean(z) };
       if (z) {
+        z.vergeben = true; // „24.12. um 18 Uhr, 25.12.“: gehört nur zum ersten Tag
         eintrag.a = Math.min(t.a, z.a);
         eintrag.b = Math.max(t.b, z.b);
         if (z.bisH !== null) {

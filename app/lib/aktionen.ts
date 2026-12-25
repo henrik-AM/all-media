@@ -3195,7 +3195,9 @@ export async function nachrichtBearbeiten(
   client: SupabaseClient,
   ichId: string,
   nachrichtId: string,
-  text: string
+  text: string,
+  /** Nur ändern, wenn die Nachricht noch auf diesem Stand ist (null = nie bearbeitet). */
+  stand?: { bearbeitetAm: string | null }
 ) {
   /*
    * Eine verschlüsselte Nachricht wird neu verschlossen, nicht überschrieben.
@@ -3230,20 +3232,21 @@ export async function nachrichtBearbeiten(
     felder = { ...pruefung.spalten, edited_at: new Date().toISOString() };
   }
 
-  const { data: getroffen, error } = await client
-    .from('messages')
-    .update(felder)
-    .eq('id', nachrichtId)
-    .eq('sender_id', ichId)
-    .select('id');
+  let auftrag = client.from('messages').update(felder).eq('id', nachrichtId).eq('sender_id', ichId);
+  if (stand) auftrag = stand.bearbeitetAm ? auftrag.eq('edited_at', stand.bearbeitetAm) : auftrag.is('edited_at', null);
+  const { data: getroffen, error } = await auftrag.select('id, edited_at');
   if (error) throw error;
+  if (stand && !getroffen?.length) {
+    throw Object.assign(new Error('Das Ereignis wurde inzwischen geändert. Bitte öffne es noch einmal.'), { code: '55000' });
+  }
   // Ein verbotenes UPDATE trifft still null Zeilen — dann ist nichts passiert.
   if (!getroffen || !getroffen.length) throw new Error('Die Nachricht wurde nicht geändert');
   // Kasten 25.6: neu Markierte melden, Entfernte nimmt die Datenbank zurück.
   if (alt && Number((alt as any).krypto) > 0) {
     await verschluesseltMarkieren(client, ichId, (alt as any).chat_id, nachrichtId, text);
   }
-  return true;
+  /** Der neue Stand, wie ihn die Datenbank schreibt. */
+  return String((getroffen[0] as any).edited_at);
 }
 
 /**
@@ -4197,10 +4200,12 @@ export const kartenAntwort = (client: SupabaseClient, ichId: string, nachrichtId
   karte<null>(client, 'chat_antwort_setzen', { p_konto: ichId, p_nachricht: nachrichtId, p_kanal: kanal, p_auswahl: auswahl });
 
 /** Ein eigenes Ereignis ändern oder absagen. Im Zweierchat wird der Text neu verschlossen. */
-export async function ereignisAendern(client: SupabaseClient, ichId: string, nachrichtId: string, kanal: boolean, text: string) {
-  if (kanal) await karte(client, 'kanal_ereignis_aendern', { p_konto: ichId, p_nachricht: nachrichtId, p_text: text });
-  else await nachrichtBearbeiten(client, ichId, nachrichtId, text);
-  return true;
+export async function ereignisAendern(client: SupabaseClient, ichId: string, nachrichtId: string, kanal: boolean, text: string, bearbeitetAm: string | null): Promise<string | undefined> {
+  if (kanal) {
+    await karte(client, 'kanal_ereignis_aendern', { p_konto: ichId, p_nachricht: nachrichtId, p_text: text });
+    return undefined;
+  }
+  return nachrichtBearbeiten(client, ichId, nachrichtId, text, { bearbeitetAm });
 }
 
 /**

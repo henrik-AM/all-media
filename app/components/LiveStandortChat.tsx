@@ -37,6 +37,8 @@ export function LiveStandortChat({ chatId, empfaenger, name, auswahlOffen, onAus
   const zaehler = useRef(0);
   const gilt = useRef(0);
   const wartend = useRef(0);
+  /** Wie es um die geltende steht, solange die Leiste die startende zeigt. */
+  const standGilt = useRef<typeof status>('aus');
 
   useEffect(() => {
     if (!supabase) return;
@@ -114,8 +116,9 @@ export function LiveStandortChat({ chatId, empfaenger, name, auswahlOffen, onAus
           // Die neue kam nicht zustande: Die bisherige läuft weiter, falls es sie noch gibt.
           wartend.current = 0;
           stopp.current = gilt.current ? alt : null;
-          setStatus(gilt.current ? 'aktiv' : 'aus');
+          setStatus(gilt.current ? standGilt.current : 'aus');
         } else if (lauf === gilt.current) {
+          standGilt.current = zustand === 'fehler' ? 'aus' : zustand;
           if (zuEnde) { gilt.current = 0; stopp.current = wartend.current ? stopp.current : null; }
           if (!wartend.current) setStatus(zustand === 'fehler' ? 'aus' : zustand);
         } else return;
