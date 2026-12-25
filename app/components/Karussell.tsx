@@ -17,11 +17,12 @@ function Streifen({medien,sichtbar,voll=false,start=0,onPosition}:{medien:K.Medi
   springen(bei + (taste === 'ArrowLeft' ? -1 : 1));
   return true;
  });
+ // Feste Höhe je Bild: Im Browser wird „100%“ in der Listenzelle zu 0, alle Medien blieben unsichtbar.
  return <View ref={streifen} tabIndex={Platform.OS === 'web' ? 0 : undefined} onLayout={e=>setBreite(e.nativeEvent.layout.width)} style={{width:'100%',height:voll?height-150:undefined,aspectRatio:voll?undefined:1}}>
   <FlatList ref={liste} data={medien} horizontal pagingEnabled initialNumToRender={1} windowSize={3} maxToRenderPerBatch={2} showsHorizontalScrollIndicator={false}
    initialScrollIndex={start} getItemLayout={(_,i)=>({length:breite,offset:breite*i,index:i})} keyExtractor={(_,i)=>String(i)}
    onMomentumScrollEnd={e=>{const i=Math.round(e.nativeEvent.contentOffset.x/breite);setBei(i);onPosition?.(i);setSpielt(false);}}
-   renderItem={({item,index})=><View style={{width:breite,height:'100%',backgroundColor:'#111'}}>
+   renderItem={({item,index})=><View style={{width:breite,height:voll?height-150:breite,backgroundColor:'#111'}}>
     {sichtbar&&Math.abs(index-bei)<=1&&(item.typ==='image'?<Image source={{uri:item.url}} resizeMode="contain" style={{width:'100%',height:'100%'}}/>:
      <Videoflaeche id={`karussell-${index}`} quelle={item.url} laden={sichtbar&&index===bei} laeuft={sichtbar&&index===bei&&spielt} stumm={false} fuellen="contain" style={{width:'100%',height:'100%'}}/>)}
     {item.typ==='video'&&index===bei&&<Pressable accessibilityRole="button" accessibilityLabel={spielt?'Video pausieren':'Video abspielen'} onPress={()=>setSpielt(v=>!v)} style={{position:'absolute',bottom:50,left:20,padding:10,backgroundColor:'#fff'}}><Text style={{color:'#111'}}>{spielt?'Pause':'Abspielen'}</Text></Pressable>}

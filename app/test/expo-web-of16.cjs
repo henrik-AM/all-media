@@ -61,7 +61,10 @@ async function alsPartner(g, b, anzahl = 1) {
   const [ctx, s] = await start(g, KONTO.partner); const namen = (b.medien?.length ? b.medien.map((m) => m.url) : [b.media_url]).map((u) => u.split('/').pop()), da = {};
   s.on('response', async (r) => { const n = namen.find((x) => r.url().includes(x)); if (n && r.ok() && r.request().method() === 'GET' && !da[n]) da[n] = r.url(); });
   await s.goto(`${BASIS}/?beitrag=${b.id}`);
-  for (let i = 1; i < anzahl; i++) { const w = id(s, 'beitrag-' + b.id).getByLabel('Nächstes Medium'); await w.waitFor(); await w.click(); await s.waitForTimeout(700); }
+  const post = id(s, 'beitrag-' + b.id);
+  // Geladen heißt nicht zu sehen: Das Medium muss die Mitte der Fläche wirklich ausfüllen.
+  const zuSehen = (i) => warteAuf(() => post.evaluate((e, tag) => { const k = e.querySelector('[aria-label="Nächstes Medium"]').getBoundingClientRect(); return [...e.querySelectorAll(tag)].some((m) => { const r = m.getBoundingClientRect(); return r.height > 200 && r.x < innerWidth / 2 && r.right > innerWidth / 2 && r.y < k.y && r.bottom > k.y - 100; }); }, b.medien[i].typ === 'video' ? 'video' : 'img'), 6000);
+  if (anzahl > 1) { await post.waitFor(); let n = (await zuSehen(0)) ? 1 : 0; for (let i = 1; i < anzahl; i++) { await post.getByLabel('Nächstes Medium').click(); await s.waitForTimeout(700); if (await zuSehen(i)) n++; } pruefe('Karussell: jedes Medium ist zu sehen', n === anzahl, `${n} von ${anzahl}`); }
   await warteAuf(async () => namen.every((n) => da[n]), 15000); await s.waitForTimeout(600); await bild(s, `partner-${b.kind}`, g);
   const dateien = [];
   for (const n of namen) {
