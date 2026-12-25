@@ -12,6 +12,7 @@
   const TITEL = {
     kontaktbilder: 'Eigene Bilder zu Kontakten',
     geplante_nachrichten: 'Geplante Nachrichten',
+    geplante_kanalnachrichten: 'Geplante Nachrichten in Unterthemen',
     konto: 'Konto', profil: 'Profil', einstellungen: 'Einstellungen', eigene_nachrichten: 'Eigene Chatnachrichten',
     community_nachrichten: 'Community-Nachrichten', beitraege: 'Beiträge', storys: 'Storys', live_abstimmungen: 'Eigene Live-Abstimmungen', live_abstimmungen_stimmen: 'Stimmen in Live-Abstimmungen', push_to_talk: 'Push-to-Talk',
     geraeteschluessel: 'Öffentliche Geräteschlüssel', alter_und_eltern: 'Alter und Erziehungsberechtigte',

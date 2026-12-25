@@ -958,3 +958,13 @@ Auslöser `geplante_beim_verlassen` an `chat_members`. Nach 191, **vor** dem Cod
 193 (25.12.2026, OF Allein 17): `SUPABASE_SCHEMA_193_jugendschutz_hilfe.sql` — Wortfilter in der Datenbank (`intern.wortfilter()`, Auslöser `wortfilter` auf `comments`, `stream_comments`, `posts`, `profiles`; nie auf Chats), Vorabfrage `wortfilter_pruefen()`, Spalte `filter_words.teilwort`, 13 Zeilen Québec (14 Jahre) in `altersgrenzen`, `einladung_ansehen()` und `intern.einladung_pruefen()`. Ersetzt `einladung_annehmen` (99); `handle_frei`, `handle_aendern`, `handle_new_user`, `intern.handle_ersatz` (173) am Anker ergänzt. Trägt auch Datenschutz Fassung 11 und Nutzungsbedingungen Fassung 2 ein (`gilt_ab` vor dem Einspielen auf den Live-Tag setzen; Prüfsumme gilt nur mit Fassung 10 aus 192). Nach 192, **vor** Server und App. **52 neu eingespielt löscht die Québec-Zeilen; 11, 99 oder 173 neu eingespielt → 193 nachziehen.** Probe `app/test/_probe193.js`.
 
 194 (25.12.2026, OF Allein 15): `SUPABASE_SCHEMA_194_videos_story_umfrage_freunde.sql` — `story_bearbeiten()` (nur eigene Story, eine Stunde, Stand-Vergleich über `stories.bearbeitet_am`), `intern.story_markierung_verlauf` (einmal melden; selbst entfernt bleibt entfernt), Live-Abstimmungen `stream_umfragen`/`stream_umfrage_stimmen` ohne Clientzugriff mit vier RPCs, `gemeinsame_freunde()` samt Einstellung `gemeinsameFreunde`. Ersetzt `mitteilung_bei_story_markierung` (75) und `intern.darf_story_markieren` (72/86). Ergänzt per Textersatz `inhalt_melden` (Beleg enthält die Story-Bearbeitung), `intern.datenauskunft` und `zuruecksetzen`: Wer eine davon neu einspielt, spielt danach 194 noch einmal ein. Läuft mit und ohne 192/193. Trägt auch Datenschutz Fassung 12 ein (`gilt_ab` vor dem Einspielen auf den Live-Tag setzen; Prüfsumme gilt nur mit den Fassungen 10 aus 192 und 11 aus 193).
+
+196 (25.12.2026, Paket OF Allein 14): `SUPABASE_SCHEMA_196_geplante_kanalnachrichten.sql` —
+`intern.geplante_kanalnachrichten` (kein Direktzugriff), Zustellung jede Minute über pg_cron
+(`all-media-geplante-kanalnachrichten` → `intern.geplante_kanal_zustellen()`),
+`kanalnachricht_planen()`, `geplante_kanalnachrichten()`, `geplante_kanalnachricht_abbrechen()`,
+Auslöser `geplante_kanal_beim_verlassen` an `community_members` und `unterthema_mitglieder`.
+Nach 192, **vor** dem Code. `intern.kanal_schreiben_erlaubt()` wiederholt die INSERT-Regeln von
+`community_channel_messages` ohne Sitzung: Ändert sich dort etwas, hier nachziehen
+(`test:probe196` vergleicht beide). Wird `intern.datenauskunft` oder `zuruecksetzen()` neu
+eingespielt → 196 erneut.
