@@ -39,6 +39,7 @@ pruefe('Vergangenheit, jetzt und über ein Jahr gehen nicht', [new Date(jetzt - 
 
 console.log('\n2. Kuvert nachlegen');
 const K = require(path.join(W, 'gemeinsam/krypto.js'));
+K.zufallsquelleSetzen((x, n) => { x.set(require('crypto').randomBytes(n)); });
 const [a, b, neu, fremd] = Array.from({ length: 4 }, () => K.schluesselpaarErzeugen());
 const kontext = { id: 'n1', chatId: 'c1', senderId: 'a', zeit: '2027-07-15T16:30:00.000Z' };
 const p = K.verschluesseln('Geheimer Plan', a.geheim, [{ id: 'A', oeffentlich: a.oeffentlich }, { id: 'B', oeffentlich: b.oeffentlich }], kontext);

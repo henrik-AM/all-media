@@ -69,6 +69,9 @@ export const Zeitpunkt = ({ name, wert, onChange, offen, setOffen }: {
   name: string; wert: Date; onChange: (d: Date) => void; offen: string | null; setOffen: (o: string | null) => void;
 }) => {
   const kennung = name.toLowerCase();
+  // Die Uhrzeit gibt es an diesem Tag nicht (Beginn der Sommerzeit): Die Walze zeigt dann die, die gilt.
+  const [neu, setNeu] = useState(0);
+  const uhrSetzen = (t: string) => { const d = mitZeit(wert, t); onChange(d); if (ChatKarten.uhr(d) !== t) setNeu((n) => n + 1); };
   const um = (teil: string) => setOffen(offen === kennung + teil ? null : kennung + teil);
   return (
     <>
@@ -82,7 +85,7 @@ export const Zeitpunkt = ({ name, wert, onChange, offen, setOffen }: {
         </Druck>
       </View>
       {offen === `${kennung}-tag` ? <Monat wert={wert} onWahl={(d) => { onChange(mitTag(wert, d)); setOffen(null); }} /> : null}
-      {offen === `${kennung}-uhr` ? <UhrzeitWalze wert={ChatKarten.uhr(wert)} onChange={(t) => onChange(mitZeit(wert, t))} kennung={`${kennung}-walze`} /> : null}
+      {offen === `${kennung}-uhr` ? <UhrzeitWalze key={neu} wert={ChatKarten.uhr(wert)} onChange={uhrSetzen} kennung={`${kennung}-walze`} /> : null}
     </>
   );
 };
