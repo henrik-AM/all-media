@@ -202,6 +202,7 @@ begin
 end $$;
 
 alter table public.location_requests add column if not exists message_id uuid references public.messages (id) on delete cascade;
+alter table public.location_requests add column if not exists minuten smallint;
 alter table public.location_requests drop constraint if exists location_requests_zustand_check;
 alter table public.location_requests add constraint location_requests_zustand_check
   check (zustand in ('offen', 'angenommen', 'abgelehnt', 'zurueckgenommen', 'abgelaufen'));
@@ -277,7 +278,7 @@ begin
     raise exception 'Standortfreigabe für diesen Kontakt nicht möglich.' using errcode = '42501';
   end if;
   freigabe := public.live_standort_start(r.chat_id, r.sender_id, p_minuten);
-  update public.location_requests x set zustand = 'angenommen', bis_at = now() + make_interval(mins => p_minuten) where x.id = r.id;
+  update public.location_requests x set zustand = 'angenommen', minuten = p_minuten, bis_at = now() + make_interval(mins => p_minuten) where x.id = r.id;
   return freigabe;
 end;
 $$;
