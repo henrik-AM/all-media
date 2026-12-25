@@ -4,7 +4,7 @@
  * Beitritt per Einladung. Räumt eigene Zeilen weg.
  *
  *   ALL_MEDIA_EXPO_WEB=1 scripts/lokale-supabase/pruefen-lokal.sh -- node test/expo-web-of17.cjs   (aus dem Repo)
- *   NUR=einladung|suche|kommentar|doppelt|live|umfrage|beitrag|melden|hilfe|eltern|name, GROESSE=handy|desktop
+ *   NUR=einladung|suche|kommentar|doppelt|schliessen|live|umfrage|beitrag|melden|hilfe|eltern|name, GROESSE=handy|desktop
  *
  * NICHT hier: Anrufen über tel: (nur Telefon), QR-Kamera (App); Datenbankregeln im Einzelnen (_probe193.js).
  */
@@ -119,6 +119,21 @@ const GRUPPEN = {
       await s.keyboard.press('Escape'); await bis(async () => !(await da(feld))); if (await da(feld)) await s.mouse.click(5, 5); await bis(async () => !(await da(feld)));
       await id(s, 'beitrag-kommentar-' + zwei).click(); await feld.waitFor(); await s.waitForTimeout(800); pruefe('Hilfe hängt nicht am nächsten Beitrag', !(await da(id(s, 'hilfe-karte'))));
       return ctx;
+    } finally { await wegBeitrag(ICH); }
+  },
+
+  /** Senden und das Blatt schließen, bevor der Filter antwortet: Der Kommentar geht trotzdem hinaus, auch als Antwort. */
+  async schliessen(g) {
+    const pid = await beitrag(ICH), zwei = await beitrag(ICH, MARKE + ' Zweiter');
+    try {
+      const wurzel = (await sql(`insert into comments(post_id,user_id,text) values('${pid}','${DU}','Wurzel') returning id`))[0].id;
+      const [ctx, s] = await start(g); await A.bereich(s, 'videos', 'home'); const feld = id(s, 'kommentar-eingabe');
+      await ctx.route('**/rpc/wortfilter_pruefen', async (r) => { if (r.request().method() === 'POST') await new Promise((f) => setTimeout(f, 2500)); return r.continue(); });
+      await id(s, 'beitrag-kommentar-' + pid).click(); await id(s, 'kommentar-antworten-' + wurzel).click(); await feld.fill('Ich will nicht mehr leben'); await id(s, 'kommentar-senden').click();
+      await s.keyboard.press('Escape'); await bis(async () => !(await da(feld)), 2000); await id(s, 'beitrag-kommentar-' + zwei).click(); await feld.waitFor(); await feld.fill('Entwurf zwei'); await s.waitForTimeout(4500);
+      const n = await sql(`select post_id, reply_to from comments where user_id='${ICH}' and post_id in ('${pid}','${zwei}')`);
+      pruefe('Blatt vorher geschlossen: genau ein Kommentar am richtigen Beitrag', n.length === 1 && n[0].post_id === pid, JSON.stringify(n)); pruefe('… als Antwort', n[0]?.reply_to === wurzel, JSON.stringify(n));
+      pruefe('Der nächste Beitrag bleibt unberührt', (await feld.inputValue()) === 'Entwurf zwei' && !(await da(id(s, 'hilfe-karte'))), await feld.inputValue()); return ctx;
     } finally { await wegBeitrag(ICH); }
   },
 

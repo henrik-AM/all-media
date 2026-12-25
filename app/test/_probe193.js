@@ -67,8 +67,8 @@ ${Object.entries({ 'Schreibrichtung 200E': "U&'huren\\200Esohn'", 'Schreibrichtu
     'durchgestrichen': "U&'h\\0336u\\0336r\\0336e\\0336n\\0336s\\0336o\\0336h\\0336n'", 'hinter 20000 Zeichen': "repeat('a ', 10001) || 'hurensohn'" })
     .map(([n, t]) => gleich(`Umgehen: ${n}`, `intern.wortfilter(${t}, 'kommentar')`, `'hurensohn'`)).join('\n')}
 ${gleich('Umlaut aus zwei Zeichen', `intern.wortfilter(U&'to\\0308te dich', 'kommentar')`, `'töte dich'`)}
-${['Ich bring dich um 8 Uhr nach Hause', 'ich bring dich um halb acht', 'bring dich um zwölf heim'].map((w) => gleich(`„${w}“ ist frei`, `intern.wortfilter('${w}', 'kommentar')`, 'null::text')).join('\n')}
-${['bring dich um!', 'ich bring dich um du Opfer'].map((w) => gleich(`„${w}“ bleibt gesperrt`, `intern.wortfilter('${w}', 'kommentar')`, `'bring dich um'`)).join('\n')}
+${['Ich bring dich um 8 Uhr nach Hause', 'ich bring dich um halb acht', 'bring dich um zwölf heim', 'ich bring dich um 18:30 Uhr hin', 'ich bring dich um kurz nach acht hin'].map((w) => gleich(`„${w}“ ist frei`, `intern.wortfilter('${w}', 'kommentar')`, 'null::text')).join('\n')}
+${['bring dich um!', 'ich bring dich um du Opfer', 'ich bring dich um!!!1', 'ich bring dich um, dreister Kerl', 'ich bring dich um 1000 mal', 'ich bring dich um dreister Kerl', 'ich bring dich um kurz und schmerzlos'].map((w) => gleich(`„${w}“ bleibt gesperrt`, `intern.wortfilter('${w}', 'kommentar')`, `'bring dich um'`)).join('\n')}
 
 -- 1b. Durchgesetzt am Client vorbei, auch bei der zweiten Person
 ${als(a)}

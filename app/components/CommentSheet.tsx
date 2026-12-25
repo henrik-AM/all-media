@@ -224,25 +224,30 @@ export const CommentSheet = ({ targetId, onClose, onCountChange, springeZu }: Pr
      */
     prueft.current = true;
     const treffer = await aktionen.wortfilter(text).finally(() => { prueft.current = false; });
-    if (offenesZiel.current !== targetId) return;
+    // Das Blatt kann inzwischen zu oder bei einem anderen Beitrag sein: Der
+    // Kommentar geht trotzdem hinaus, nur die Oberfläche bleibt dann unberührt.
+    const nochHier = () => offenesZiel.current === targetId;
     if (treffer) {
-      setHinweis(Aktion.wortfilterText(treffer.wort));
+      if (nochHier()) setHinweis(Aktion.wortfilterText(treffer.wort));
       return;
     }
 
-    setHinweis('');
-    // Inzwischen Weitergeschriebenes bleibt stehen.
-    setDraft((d) => (d.trim() === text ? '' : d));
+    if (nochHier()) {
+      setHinweis('');
+      // Inzwischen Weitergeschriebenes bleibt stehen.
+      setDraft((d) => (d.trim() === text ? '' : d));
+    }
 
     // Bezug aus dem Stand von jetzt: Wird die Wurzel gelöscht, ist die Antwort selbst eine.
-    const bezug = antwort && aktuell.current.find((c) => c.id === antwort.id);
+    const bezug = antwort && (nochHier() ? aktuell.current.find((c) => c.id === antwort.id) : antwort);
     const ziel = bezug ? Kommentar.antwortZiel(bezug) : null;
     let data;
     try {
       data = await Aktion.kommentarAnlegen(supabase, ichId, targetId, text, ziel);
     } catch (e: any) {
       console.error('Kommentar senden fehlgeschlagen:', e?.message ?? e);
-      setDraft(text);
+      if (!nochHier()) return;
+      setDraft((d) => (d.trim() ? d : text));
       setHinweis(e?.hint === 'wortfilter' ? e.message : 'Der Kommentar ging nicht durch. Versuch es noch einmal.');
       if (e?.hint === 'wortfilter') return;
       if (!ziel) return;
@@ -257,12 +262,12 @@ export const CommentSheet = ({ targetId, onClose, onCountChange, springeZu }: Pr
       return;
     }
 
-    if (Hilfe.istKrise(text)) {
+    if (nochHier() && Hilfe.istKrise(text)) {
       Keyboard.dismiss();
       setHilfe(true);
     }
     const imFaden = !!ziel && !data.ohneFaden;
-    if (data.ohneFaden) setHinweis(Kommentar.OHNE_FADEN);
+    if (data.ohneFaden && nochHier()) setHinweis(Kommentar.OHNE_FADEN);
     const comment: Comment = {
       id: data.id,
       userId: CURRENT_USER_ID,
@@ -273,7 +278,7 @@ export const CommentSheet = ({ targetId, onClose, onCountChange, springeZu }: Pr
       antwortAuf: imFaden ? ziel!.antwortAuf : null,
       antwortAn: imFaden ? ziel!.antwortAn : null,
     };
-    if (offenesZiel.current !== targetId) return zahlMelden(targetId, null);
+    if (!nochHier()) return zahlMelden(targetId, null);
     // Der Stand von jetzt: Während des Sendens kann ein Kommentar gelöscht worden sein.
     let next = [...aktuell.current, comment];
     for (const weg of [comment.antwortAuf, comment.antwortAn]) {

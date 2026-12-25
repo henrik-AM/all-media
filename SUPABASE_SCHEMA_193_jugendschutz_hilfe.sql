@@ -97,7 +97,7 @@ as $$
            replace(regexp_replace(lower(f.wort), '([]*+?^${}()|\\.[])', '\\\1', 'g'), ' ', '[^a-zßà-öø-ÿ]+')
              -- „Ich bring dich um 8 Uhr nach Hause“ ist keine Drohung.
              || case when f.wort = 'bring dich um'
-                     then '(?![^a-z0-9]+([0-9]|halb|viertel|dreiviertel|punkt|kurz|eins|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|elf|zwölf|mitternacht))'
+                     then '(?!\s+((punkt|halb|viertel|dreiviertel|viertel (vor|nach)|kurz (vor|nach))\s+)?([0-9]{1,2}([:.][0-9]{2})?|eins|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|elf|zwölf|mitternacht)(?![a-zà-öø-ÿ0-9]))'
                      else '' end as muster
       from public.filter_words f
      where p_wo = 'kommentar' or f.schwere <> 'mild'
