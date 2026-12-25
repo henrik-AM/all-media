@@ -2736,7 +2736,7 @@ const handleNachrichtWeiterleiten = handler(
       .eq('id', nachrichtId)
       .single();
     if (error) throw error;
-    if (data.media_url) {
+    if (data.media_url || data.media_type === 'gif') {
       const { data: herkunft, error: fehlerHerkunft } = await client.from('chats').select('datenschutz').eq('id', data.chat_id).single();
       if (fehlerHerkunft) throw fehlerHerkunft;
       if (herkunft.datenschutz) return { ok: false, fehler: DATENSCHUTZ_WEITERLEITEN };

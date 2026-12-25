@@ -17,3 +17,11 @@ export async function dateiInhalt(uri: string): Promise<ArrayBuffer> {
   if (!antwort.ok) throw new Error(`Die Aufnahme ließ sich nicht lesen (${antwort.status})`);
   return antwort.arrayBuffer();
 }
+
+/** Nur die ersten Bytes, um die Art zu erkennen. */
+export async function dateiKopf(uri: string, anzahl: number): Promise<Uint8Array> {
+  if (Platform.OS === 'web') return new Uint8Array(await (await (await fetch(uri)).blob()).slice(0, anzahl).arrayBuffer());
+  const { File } = require('expo-file-system') as typeof import('expo-file-system');
+  const handle = new File(uri).open();
+  try { return Uint8Array.from(await handle.readBytes(anzahl), Number); } finally { handle.close(); }
+}

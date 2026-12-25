@@ -34,6 +34,7 @@ const ort = (konto: string) => `all-media.gif-klipy:${konto}`;
 let konto: string | null = null;
 let schluessel: string | null = null;
 let gefragt = 0;
+let laufend: Promise<void> = Promise.resolve();
 let runde = 0;
 let frager: SupabaseClient | null = null;
 let uhr: ReturnType<typeof setTimeout> | undefined;
@@ -41,17 +42,24 @@ let wert: GifZugang = LEER;
 const hoerer = new Set<() => void>();
 const setzen = (neu: GifZugang) => { wert = neu; hoerer.forEach((f) => f()); };
 
-/** Ein anderes Konto fängt ohne Schlüssel und ohne Zustimmung an. */
-export async function gifZugangLaden(client: SupabaseClient, ichId: string, erneut = false): Promise<void> {
-  if (konto === ichId && !erneut && Date.now() - gefragt < GUELTIG_MS) return;
-  const wechsel = konto !== ichId;
-  const meine = ++runde;
+/**
+ * Ein anderes Konto fängt ohne Schlüssel und ohne Zustimmung an. Läuft schon
+ * eine Anfrage, warten alle auf dieselbe: Bis zur Antwort gibt es keinen
+ * Schlüssel, auch nicht den abgelaufenen.
+ */
+export function gifZugangLaden(client: SupabaseClient, ichId: string, erneut = false): Promise<void> {
+  if (konto === ichId && !erneut && Date.now() - gefragt < GUELTIG_MS) return laufend;
+  if (konto !== ichId || erneut) setzen(LEER);
   konto = ichId;
   frager = client;
   gefragt = Date.now();
+  schluessel = null;
   clearTimeout(uhr);
-  if (wechsel) schluessel = null;
-  if (wechsel || erneut) setzen(LEER);
+  laufend = fragen(client, ichId, ++runde);
+  return laufend;
+}
+
+async function fragen(client: SupabaseClient, ichId: string, meine: number): Promise<void> {
   try {
     const [zugestimmt, a] = await Promise.all([
       AsyncStorage.getItem(ort(ichId)).then((w) => w === '1', () => false),

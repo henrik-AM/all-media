@@ -140,6 +140,8 @@ A.laufen({
     const { s, p } = o; await o.chat(s); await o.chat(p);
     await blatt(s, 'gif'); await waehlen(s, 'gif-galerie', FOTO);
     pruefe('7.7 Foto statt GIF: Satz im Blatt, nichts gesendet', !!(await bis(() => da(id(s, 'blatt-meldung')))) && /kein GIF/.test(await id(s, 'blatt-meldung').innerText()) && (await zahl(`select count(*)::int n from messages where chat_id='${o.ZWEI}'`)) === 0);
+    const riese = path.join(require('node:os').tmpdir(), `m237-${process.pid}.gif`); fs.writeFileSync(riese, Buffer.concat([GIFBYTES, Buffer.alloc(11 * 1024 * 1024)]));
+    await waehlen(s, 'gif-galerie', riese); pruefe('GIF über 10 MB: Satz im Blatt, nichts gesendet', !!(await bis(async () => /zu groß/.test(await id(s, 'blatt-meldung').innerText().catch(() => '')))) && (await zahl(`select count(*)::int n from messages where chat_id='${o.ZWEI}'`)) === 0); fs.unlinkSync(riese);
     // Langsames Netz: Das Blatt bleibt bis zur Antwort, ein zweiter Tipp sendet nichts.
     await s.route(/rest\/v1\/messages/, async (r) => { if (r.request().method() === 'POST') await new Promise((w) => setTimeout(w, 4000)); await r.continue().catch(() => {}); });
     await waehlen(s, 'gif-galerie', GIF); await s.waitForTimeout(1500);
@@ -229,8 +231,12 @@ A.laufen({
     pruefe('Nicht prüfbar: kein GIF, neuer Versuch möglich', !!(await bis(() => da(id(p, 'klipy-gif-fehler')), 15000)));
     pruefe('7.5 Unter 16, ohne Datum, ungeprüft: null Aufrufe bei KLIPY', !pk.api.length && !pk.bild.length, JSON.stringify([pk.api.length, pk.bild.length]));
     await p.unroute('**/api/gif-zugang*'); await id(p, 'klipy-gif-fehler').click(); pruefe('Gegenprobe: Ab 16 mit Zustimmung lädt es', !!(await bis(() => da(id(p, 'klipy-gif')), 15000)) && !!(await bis(() => pk.bild.length === 1)));
+    // Freigabe abgelaufen, die neue Prüfung dauert: Bis zur Antwort geht keine Suche hinaus.
+    await p.clock.install(); await o.chat(p); await blatt(p, 'gif'); await bis(() => da(p.getByTestId('gif-treffer').first()), 15000); const davor = pk.api.length; await alter(DU, FUENFZEHN);
+    await p.route('**/api/gif-zugang*', async (r) => { await new Promise((w) => setTimeout(w, 3000)); await r.continue().catch(() => {}); }); await p.clock.fastForward(11 * 60 * 1000); await id(p, 'gif-suche').fill('hund'); await id(p, 'gif-suche').press('Enter');
+    pruefe('Suche während der neuen Altersprüfung wartet und bleibt aus', !!(await bis(() => da(id(p, 'gif-alter')), 15000)) && pk.api.length === davor, String(pk.api.length - davor)); await p.unroute('**/api/gif-zugang*'); await alter(DU, ERWACHSEN);
     // Das Alter wird berichtigt, während der Chat offen ist: Nach spätestens zehn Minuten ist Schluss.
-    await p.clock.install(); await o.chat(p); await bis(() => da(id(p, 'klipy-gif')), 15000); const n = pk.api.length; await alter(DU, FUENFZEHN); await p.clock.fastForward(11 * 60 * 1000);
+    await o.chat(p); await bis(() => da(id(p, 'klipy-gif')), 15000); const n = pk.api.length; await alter(DU, FUENFZEHN); await p.clock.fastForward(11 * 60 * 1000);
     pruefe('Offener Chat: Freigabe läuft ab, Hinweis statt GIF', !!(await bis(() => da(id(p, 'klipy-gif-alter')), 15000))); await blatt(p, 'gif'); pruefe('… und keine Suche mehr', !!(await bis(() => da(id(p, 'gif-alter')))) && pk.api.length === n);
   }),
 
@@ -249,6 +255,13 @@ A.laufen({
       pruefe(`${wo}: drei Nachrichten, richtige Arten`, (await zahl(`select count(*)::int n from ${tab} where ${wohin} and media_type in ('gif','sticker')`)) === 3);
       await A.bilder(`m23-7-${wo.toLowerCase()}-${g}`);
     }
+    // Direkt am Server vorbei an der Oberfläche: Such-GIF aus einer Gruppe mit erweitertem Datenschutz.
+    await sql(`update chats set datenschutz=true where id='${o.VIELE}' returning id`); const [gif] = await sql(`select id from messages where chat_id='${o.VIELE}' and media_type='gif' and media_url is null`);
+    const weiter = await p.evaluate(async ([c, m, z]) => { const t = JSON.parse(localStorage.getItem('all-media-sitzung')).access_token; return (await fetch(`/api/messages/${c}/${m}/weiterleiten`, { method: 'POST', headers: { Authorization: 'Bearer ' + t, 'Content-Type': 'application/json' }, body: JSON.stringify({ chatIds: [z] }) })).json(); }, [o.VIELE, gif.id, o.ZWEI]);
+    pruefe('Erweiterter Datenschutz: auch der Server leitet ein Such-GIF nicht weiter', weiter.ok === false && /Datenschutz/.test(weiter.error), JSON.stringify(weiter)); await sql(`update chats set datenschutz=false where id='${o.VIELE}' returning id`);
+    const [st] = await sql(`select media_url from sticker_sammlung where user_id='${ICH}' limit 1`);
+    const auskunft = await s.evaluate(async ([basis, anon]) => { const t = JSON.parse(localStorage.getItem('all-media-sitzung')).access_token; return (await fetch(basis + '/rest/v1/rpc/meine_daten', { method: 'POST', headers: { apikey: anon, Authorization: 'Bearer ' + t, 'Content-Type': 'application/json' }, body: '{}' })).json(); }, [process.env.SUPABASE_URL, process.env.SUPABASE_ANON_KEY]);
+    pruefe('Datenauskunft: Sticker bekommen nutzbare Bildlinks', require('../../gemeinsam/datenexport').medienAdressen(auskunft).includes(st.media_url), JSON.stringify(auskunft).slice(0, 200));
     const sp = await s.evaluate(async () => { const t = JSON.parse(localStorage.getItem('all-media-sitzung')).access_token; return (await fetch('/api/speicher', { method: 'POST', headers: { Authorization: 'Bearer ' + t, 'Content-Type': 'application/json' }, body: '{}' })).json(); });
     pruefe('Speicher: GIF und Sticker zählen als Fotos, nicht als Dokument', JSON.stringify(sp).includes('"foto"') && !(sp.arten?.dokument?.anzahl > 0), JSON.stringify(sp).slice(0, 400));
     await o.chat(s, o.VIELE); await id(s, 'chat-zurueck').click(); await s.waitForTimeout(1500); pruefe('Chatliste zeigt nie eine Adresse', !(await s.locator('body').innerText()).includes('klipy.com'));

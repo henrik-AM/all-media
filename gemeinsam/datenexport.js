@@ -23,7 +23,7 @@
   const SORTIERUNG = ['konto', 'profil', 'einstellungen', 'eigene_nachrichten', 'community_nachrichten', 'beitraege', 'storys'];
   const MEDIENFELDER = new Set(['media_url', 'avatar_url', 'thumbnail_url', 'bild_url', 'audio_url', 'video_url', 'datei_url']);
   const MEDIENABSCHNITTE = new Set(['profil', 'beitraege', 'storys', 'eigene_nachrichten', 'community_nachrichten',
-    'push_to_talk', 'communitys_erstellt', 'insights_gesendet', 'stream_kommentare']);
+    'push_to_talk', 'communitys_erstellt', 'insights_gesendet', 'stream_kommentare', 'sticker']);
 
   function titel(schluessel) {
     return Object.hasOwn(TITEL, schluessel) ? TITEL[schluessel] :

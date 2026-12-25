@@ -1,6 +1,7 @@
 import * as ImagePicker from 'expo-image-picker';
 import { erlaubnisSichern } from './kameraErlaubnis';
-import { dateiInhalt } from './dateiInhalt';
+import { dateiKopf } from './dateiInhalt';
+import { dokumentGroessePruefen } from './dokument';
 
 /**
  * Kamera oeffnen und die Aufnahme zurueckgeben - oder null, wenn abgebrochen
@@ -77,8 +78,10 @@ export async function gifAusGalerie(fehler: (text: string) => void): Promise<{ u
     const ergebnis = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: false, quality: 1 });
     if (ergebnis.canceled || !ergebnis.assets.length) return null;
     const a = ergebnis.assets[0];
+    // Erst die Größe, dann nur der Kopf: Ein riesiges Bild kommt nie ganz in den Speicher.
+    try { dokumentGroessePruefen(a.uri, a.fileSize); } catch { fehler('Das GIF ist zu groß (höchstens 10 MB).'); return null; }
     // Der Inhalt zählt, nicht der Name: Ein umbenanntes Foto bliebe sonst als „GIF“ stehen.
-    const kopf = new Uint8Array(await dateiInhalt(a.uri)).subarray(0, 4);
+    const kopf = await dateiKopf(a.uri, 4);
     if (!(kopf[0] === 0x47 && kopf[1] === 0x49 && kopf[2] === 0x46 && kopf[3] === 0x38)) {
       fehler('Das ist kein GIF. Fotos sendest du über das Plus.');
       return null;

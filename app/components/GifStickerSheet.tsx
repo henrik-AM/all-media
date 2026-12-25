@@ -9,6 +9,7 @@ import { STICKER as EMOJIS } from '../constants/sticker';
 import { ausGalerie, gifAusGalerie } from '../lib/aufnehmen';
 import { browserBreite } from '../lib/browserBreite';
 import { GifTreffer, gifsSuchen, gifZugangLaden, gifZustimmen, useGifZugang } from '../lib/gifSuche';
+import { frischeAdresse } from '../lib/medien';
 import { Ausschnitt, EigenerSticker, stickerErstellen, stickerLaden, stickerLoeschen, stickerVorbild } from '../lib/sticker';
 import { Message } from '../types';
 import { Text } from './AppText';
@@ -114,7 +115,11 @@ export const GifStickerSheet = ({ visible, client, ichId, onClose, onEmoji, onAn
     setMeldung('');
     try { await was(); } catch (e: any) { setMeldung(e?.message ?? 'Das ging nicht. Bitte erneut versuchen.'); } finally { laeuftRef.current = false; setLaeuft(null); }
   };
-  const senden = (kennung: string, teil: Partial<Message> & { text: string }) => nacheinander(kennung, async () => {
+  /** Frisch unterschrieben: Die Adresse der Anzeige läuft ab, wenn die Sammlung lange offen steht. */
+  const stickerSenden = async (s: EigenerSticker) => senden(s.id, { text: ChatKarten.stickerAlsText(s.form), media: 'sticker' }, () => frischeAdresse(client, s.adresse));
+
+  const senden = (kennung: string, teil: Partial<Message> & { text: string }, bild?: () => Promise<string>) => nacheinander(kennung, async () => {
+    if (bild) teil = { ...teil, bildUri: await bild() };
     let grund = '';
     if (await onAnhang(teil, (satz) => { grund = satz; })) { if (offen.current) onClose(); } else setMeldung(grund || 'Das ging nicht raus. Bitte erneut versuchen.');
   });
@@ -207,7 +212,7 @@ export const GifStickerSheet = ({ visible, client, ichId, onClose, onEmoji, onAn
             {(sticker ?? []).map((s, i) => (
               <Druck key={s.id} style={styles.sticker} disabled={!!laeuft} accessibilityRole="button" testID="sticker-eigen"
                 accessibilityLabel={bearbeiten ? `Sticker ${i + 1} löschen` : `Sticker ${i + 1} senden`}
-                onPress={() => (bearbeiten ? setWeg(s) : senden(s.id, { text: ChatKarten.stickerAlsText(s.form), media: 'sticker', bildUri: s.bild }))}>
+                onPress={() => (bearbeiten ? setWeg(s) : stickerSenden(s))}>
                 <Image source={{ uri: s.bild }} style={[styles.stickerBild, { borderRadius: formRundung(s.form, 84) }, laeuft === s.id && styles.blass]} />
                 {laeuft === s.id ? <ActivityIndicator style={styles.dreher} color={colors.brand} /> : null}
                 {bearbeiten ? <View style={styles.marke}><Ionicons name="close" size={14} color={colors.white} /></View> : null}
