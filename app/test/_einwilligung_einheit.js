@@ -28,8 +28,10 @@ const client = (antworten) => {
 
 (async () => {
   console.log('\n1. Offen');
+  // Immer eine Fassung weiter als der mitgelieferte Text (Fall F6 unten).
+  const NEUER = require('../../gemeinsam/rechtstexte').fassung('nutzungsbedingungen').version + 1;
   const liste = [
-    { dokument: 'nutzungsbedingungen', version: 2, art: 'zustimmung', bisher: 1 },
+    { dokument: 'nutzungsbedingungen', version: NEUER, art: 'zustimmung', bisher: NEUER - 1 },
     { dokument: 'datenschutz', version: 1, art: 'kenntnis', bisher: null },
   ];
   let r = await E.offen(client({ zustimmung_offen: { data: liste, error: null } }));
@@ -53,8 +55,8 @@ const client = (antworten) => {
   pruefe('Ausweg „Konto löschen“ wird genannt', /Konto löschen/.test(E.blattText(liste)) && /Konto löschen/.test(E.blattText([])));
 
   console.log('\n3. Zustimmen');
-  // Die App kennt Fassung 1; der Server nennt für die Nutzungsbedingungen
-  // Fassung 2 (Codex-Fund F6): Zustimmen darf nichts schicken.
+  // Der Server nennt für die Nutzungsbedingungen eine neuere Fassung,
+  // als die App kennt (Codex-Fund F6): Zustimmen darf nichts schicken.
   const R = require('../../gemeinsam/rechtstexte');
   const aktuell = liste.map((x) => ({ ...x, version: R.fassung(x.dokument).version }));
   let c = client({ zustimmen: { data: { ok: true }, error: null } });

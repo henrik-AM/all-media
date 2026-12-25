@@ -39,9 +39,9 @@ const pruefe = (name, wahr, zusatz = '') => {
  */
 const PRUEFSUMMEN = {
   kurz_erklaert: { 1: '8bbbd3a159c055f7' },
-  nutzungsbedingungen: { 1: '093abb7871ad3802' },
+  nutzungsbedingungen: { 1: '093abb7871ad3802', 2: '52afb15314c1541e' },
   community_richtlinien: { 1: '78549dde77a7bbe0' },
-  datenschutz: { 1: '73aa228acb1edf9d', 2: 'a7db2a57546301dc', 3: '910bec7e0ab55a11', 4: 'dc1031ded3df8ec8', 5: 'ec9038fc7914565d', 6: 'e347fa48d5fc350b', 7: 'c7b925ea90dcdb20', 8: '8afa3ed9b707d6a6', 9: '788cbca0372bd410', 10: '6cbb9d64198c2415' },
+  datenschutz: { 1: '73aa228acb1edf9d', 2: 'a7db2a57546301dc', 3: '910bec7e0ab55a11', 4: 'dc1031ded3df8ec8', 5: 'ec9038fc7914565d', 6: 'e347fa48d5fc350b', 7: 'c7b925ea90dcdb20', 8: '8afa3ed9b707d6a6', 9: '788cbca0372bd410', 10: '6cbb9d64198c2415', 11: '300f799855567d45' },
   eltern_info: { 1: 'b14f4267ef4df3fe', 2: 'f19ce0f019581fdd', 3: '06452cd90d4973d6' },
   impressum: { 1: 'de376c5e63a63a01' },
   kinderschutz: { 1: '8d5531d4ef88510d' },
@@ -68,6 +68,10 @@ pruefe('Altersgrenze Deutschland aus alter.js', alles.includes(`ab ${de.mindesta
 pruefe('kein „ab 13" mehr (galt nie für Deutschland)', !/ab 13 Jahren/.test(alles));
 pruefe('kein „nicht mit Dritten geteilt"', !/nicht mit Dritten/.test(alles));
 pruefe('Datenschutz nennt alle Empfänger', ['Supabase', 'Render', 'Cloudflare', 'Expo', 'Brevo', 'Have I Been Pwned', 'OpenStreetMap', 'Esri'].every((w) => R.alsText('datenschutz').includes(w)));
+/* OF Allein 17: Der Wortfilter ist eine automatische Prüfung, die Texte dürfen das Gegenteil nicht behaupten. */
+pruefe('Wortfilter: Datenschutz und Nutzungsbedingungen beschreiben ihn, kein Text schließt ihn aus',
+  ['datenschutz', 'nutzungsbedingungen'].every((id) => /Wortfilter/.test(R.alsText(id)) && /Chats, Storys sowie Bilder und Videos selbst prüft der Filter nicht/.test(R.alsText(id))) &&
+  !/keine Software ein, die Inhalte/.test(alles));
 pruefe('Datenschutz: Telefonbuch wird gesendet, nur Hashwert gespeichert', /schickt die App die Telefonnummern/.test(alles) && /nur einen Hashwert \(SHA-256\)/.test(alles));
 pruefe('Datenschutz: Zahlungsdaten genannt', /letzten vier Ziffern/.test(R.alsText('datenschutz')));
 pruefe('Impressum: § 5 DDG und Art. 11/12 DSA', /§ 5 DDG/.test(R.alsText('impressum')) && /Art\. 11 und 12 DSA/.test(R.alsText('impressum')));
@@ -85,8 +89,8 @@ pruefe('nur Zweierchats heißen Ende-zu-Ende', !/(Gruppen|Community-Chats|Anhän
 console.log('\n2. Zustimmung');
 const z = R.zustimmungsDaten(new Date('2026-10-24T12:00:00Z'));
 pruefe('Zeitpunkt, Pflicht-Dokumente und Kenntnisnahme mit Fassung',
-  z.zustimmung_am === '2026-10-24T12:00:00.000Z' && z.zustimmung_nutzungsbedingungen === '1' &&
-  z.zustimmung_community_richtlinien === '1' && z.kenntnis_datenschutz === '10');
+  z.zustimmung_am === '2026-10-24T12:00:00.000Z' && z.zustimmung_nutzungsbedingungen === '2' &&
+  z.zustimmung_community_richtlinien === '1' && z.kenntnis_datenschutz === '11');
 pruefe('nur Zeichenketten (signUp-Metadaten)', Object.values(z).every((w) => typeof w === 'string'));
 
 console.log('\n3. App und Website gleichauf');

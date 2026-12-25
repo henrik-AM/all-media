@@ -31,6 +31,9 @@
 --     ohne etwas einzutragen. Mitglied macht weiter nur einladung_annehmen(),
 --     jetzt mit derselben Prüfung (intern.einladung_pruefen).
 --
+--  RECHTSTEXTE: Datenschutz Fassung 11, Nutzungsbedingungen Fassung 2 (beschreiben den
+--  Wortfilter). Neue Nutzungsbedingungen heißt: jedes Konto stimmt neu zu.
+--
 --  ERSETZT: einladung_annehmen (99). AM ANKER ERGÄNZT: handle_frei,
 --  handle_aendern, handle_new_user, intern.handle_ersatz (173).
 --  52 neu eingespielt löscht die Québec-Zeilen → 193 nachziehen.
@@ -364,6 +367,28 @@ end $$;
 
 revoke execute on function public.einladung_annehmen(text) from public, anon;
 grant execute on function public.einladung_annehmen(text) to authenticated;
+
+
+-- ---------------------------------------------------------------------------
+-- Rechtstexte: Datenschutz Fassung 11 und Nutzungsbedingungen Fassung 2
+-- gilt_ab vor dem Einspielen auf den Live-Tag setzen. Die Prüfsumme enthält den Text
+-- der Fassungen davor: Ändert sich dort etwas, hier neu berechnen (test:recht nennt sie).
+-- ---------------------------------------------------------------------------
+
+insert into public.rechtstext_fassungen (dokument, version, pruefsumme, art, gilt_ab) values
+  ('datenschutz', 11, '300f799855567d45', 'kenntnis', '2026-12-26'),
+  ('nutzungsbedingungen', 2, '52afb15314c1541e', 'zustimmung', '2026-12-26')
+on conflict (dokument, version) do nothing;
+
+-- Nur Prüfkonten; echte Konten bestätigen selbst.
+insert into public.einwilligungen (user_id, dokument, version, pruefsumme, art, durch, quelle)
+select distinct e.user_id, f.dokument, f.version, f.pruefsumme, f.art, e.user_id, 'altbestand'
+  from (values ('datenschutz', 10, 11), ('nutzungsbedingungen', 1, 2)) as v(dokument, alt, neu)
+  join public.einwilligungen e on e.dokument = v.dokument and e.version = v.alt and e.art in ('zustimmung', 'kenntnis')
+  join public.rechtstext_fassungen f on f.dokument = v.dokument and f.version = v.neu
+ where public.ist_testkonto(e.user_id)
+   and not exists (select 1 from public.einwilligungen x
+                    where x.user_id = e.user_id and x.dokument = v.dokument and x.version = v.neu);
 
 
 -- ---------------------------------------------------------------------------

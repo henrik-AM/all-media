@@ -120,7 +120,8 @@
 
     nutzungsbedingungen: {
       titel: 'Nutzungsbedingungen',
-      version: 1,
+      // Fassung 2 (26.12.2026): Wortfilter und Hilfe bei Krisenwörtern (OF Allein 17), Schema 193.
+      version: 2,
       abschnitte: [
         { titel: 'Wer All Media anbietet', text: [
           'All Media wird betrieben von ' + BETREIBER.name + ', ' + BETREIBER.anschrift + '. ' +
@@ -147,7 +148,9 @@
         ] },
         { titel: 'Melden und wie wir entscheiden', text: [
           'Jeden Beitrag, jede Story, jeden Kommentar, jedes Profil, jede Community und jede Nachricht kannst du über „Melden" an uns schicken. Du bekommst eine Eingangsbestätigung und später unsere Entscheidung (Art. 16 DSA).',
-          'Meldungen prüft ein Mensch. Wir entscheiden nicht automatisch und setzen keine Software ein, die Inhalte selbstständig erkennt oder löscht.',
+          'Meldungen prüft ein Mensch. Wir entscheiden darüber nicht automatisch, und keine Software löscht Inhalte oder sperrt Konten wegen eines Regelverstoßes.',
+          'Automatisch arbeitet nur ein Wortfilter: Unser Server vergleicht Kommentare, Beiträge (Titel, Beschreibung, Schlagwörter), Namen und Benutzernamen vor dem Speichern mit einer festen Liste von Beleidigungen und Drohungen. Steht etwas davon darin, nehmen wir den Text nicht an und du kannst ihn ändern; bei der Registrierung ersetzen wir den Namen. Eine Meldung, Verwarnung oder Sperre folgt daraus nicht. Chats, Storys sowie Bilder und Videos selbst prüft der Filter nicht. Hältst du eine Ablehnung für falsch, schreib uns über „Problem melden".',
+          'Suchst du nach Wörtern zu Suizid oder Selbstverletzung oder schreibst du sie in einen Kommentar oder Beitrag, kann die App Hilfsangebote zeigen. Das erkennt nur dein Gerät; gesperrt oder gemeldet wird deshalb nichts.',
           'Meldungen zu Gewalt gegen Kinder und zu Drohungen bearbeiten wir zuerst. Besteht der Verdacht einer Straftat, die Leben oder Sicherheit eines Menschen gefährdet, informieren wir die Polizei (Art. 18 DSA).',
           'Eure Chats lesen wir nicht mit. Aus einem Chat sehen wir nur, was ein Gesprächsteilnehmer uns selbst meldet.',
         ] },
@@ -234,11 +237,12 @@
       // Fassung 5 (23.12.2026): Fotos in Zweierchats verschlüsselt, was beim Melden mitgeht, Schema 176.
       // Fassung 6 (23.12.2026): App-Updates über Expo, Website über Cloudflare, Prüfung des Alters (G15-2 A7/A12).
       // Fassung 7 (24.12.2026): Standort auf der Friend-Map, was Eltern davon sehen (Messenger Kasten 12), Schema 186.
+      // Fassung 11 (26.12.2026): Wortfilter und Hilfe bei Krisenwörtern (OF Allein 17), Schema 193.
       // Fassung 10 (25.12.2026): geplante Nachrichten (Messenger Kasten 14), Schema 192.
       // Fassung 9 (25.12.2026): eigene Angaben zu Kontakten, Nummer in Kontaktkarten, Chat-Export (Messenger Kasten 5), Schema 191.
       // Fassung 8 (25.12.2026): Sticker und eigene Sammlung, GIF-Suche über KLIPY (Messenger Kasten 7), Schema 190.
       // KLIPY-Angaben: klipy.com/support/privacy-policy (Stand 24.12.2026), gelesen 25.12.2026.
-      version: 10,
+      version: 11,
       abschnitte: [
         { titel: 'Wer verantwortlich ist', text: [
           'Verantwortlich für deine Daten ist ' + BETREIBER.name + ', ' + BETREIBER.anschrift + ', ' + BETREIBER.email + '.',
@@ -247,6 +251,8 @@
         { titel: 'Welche Daten wir speichern und wozu', text: [
           'Konto: E-Mail-Adresse, Telefonnummer, Passwort (nur als Hashwert), Geburtsdatum und das Land deiner Telefonnummer — um dein Konto zu führen und die Altersgrenze einzuhalten (Art. 6 Abs. 1 b und c DSGVO). Bei Kindern unter der Altersgrenze außerdem, welches Elternteil zugestimmt hat (Art. 8 DSGVO). Gibt es Hinweise, dass ein Alter nicht stimmt, prüfen wir es: Dann speichern wir den Grund, deine Stellungnahme und das Ergebnis (Art. 6 Abs. 1 c und f).',
           'Profil und Inhalte: Name, Benutzername, Profilbild, Beiträge, Storys, Videos, Kommentare, Communitys, Markierungen, Likes — damit All Media funktioniert (Art. 6 Abs. 1 b).',
+          'Wortfilter: Bevor ein Kommentar, ein Beitrag (Titel, Beschreibung, Schlagwörter), ein Name oder ein Benutzername gespeichert wird, vergleicht unser Server den Text automatisch mit einer festen Liste von Beleidigungen und Drohungen. Steht etwas davon darin, nehmen wir den Text nicht an; bei der Registrierung ersetzen wir den Namen. Wir zählen Treffer nicht, ordnen sie deinem Konto nicht zu und melden sie niemandem. Im technischen Fehlerprotokoll der Datenbank kann das Wort aus der Liste stehen, ohne deinen Text und ohne dein Konto. Chats, Storys sowie Bilder und Videos selbst prüft der Filter nicht (Art. 6 Abs. 1 f DSGVO, Schutz vor Beleidigungen, besonders für Kinder und Jugendliche).',
+          'Hilfe bei Krisen: Suchst du nach Wörtern zu Suizid oder Selbstverletzung oder schreibst du sie in einen Kommentar oder Beitrag, kann die App Hilfsangebote zeigen. Das erkennt nur dein Gerät. Wir speichern nicht, dass dir die Hilfe gezeigt wurde, und melden es niemandem, auch nicht deinen Eltern.',
           'Nachrichten: Zweierchats speichern wir nur verschlüsselt; lesen können sie nur eure Geräte. Das gilt auch für Fotos, die du seit dem 23.12.2026 in Zweierchats sendest. Gruppen- und Community-Nachrichten samt Fotos sowie andere Anhänge speichern wir unverschlüsselt, um sie zuzustellen. Hat dein Gegenüber noch kein Gerät für die Verschlüsselung angemeldet, gilt das auch für euren Zweierchat. Meldest du eine Nachricht, bekommen wir ihren Text, ihr Foto und den Schlüssel nur dieser Nachricht, um sie zu prüfen. Wir lesen sie nicht und werten sie nicht aus (Fernmeldegeheimnis, § 3 TDDDG).',
           'Geplante Nachrichten: Planst du eine Nachricht für später, liegt sie bis dahin auf unserem Server. In verschlüsselten Zweierchats ist sie schon dort verschlüsselt, in Gruppen nicht. Die anderen im Chat erfahren vorher nichts davon. Löschst du sie, verlässt du den Chat oder löschst du dein Konto, löschen wir sie. Konnte sie nicht zugestellt werden, löschen wir sie nach 30 Tagen (Art. 6 Abs. 1 b DSGVO).',
           'Sticker: Deine Stickersammlung speichern wir unverschlüsselt auf unserem Server, damit du sie auf jedem Gerät hast; in der App siehst nur du sie. Verschickst du einen Sticker, gilt dasselbe wie für Fotos in diesem Chat. Löschst du einen Sticker oder dein Konto, löschen wir auch die Datei (Art. 6 Abs. 1 b DSGVO).',
@@ -301,7 +307,7 @@
           'Du kannst jederzeit Auskunft verlangen, Daten berichtigen, löschen, einschränken lassen, sie mitnehmen und der Verarbeitung widersprechen (Art. 15 bis 21 DSGVO). Am schnellsten: „Meine Daten herunterladen" und „Konto löschen" in den Einstellungen.',
           'Eine Einwilligung kannst du jederzeit widerrufen, z. B. den Telefonbuch-Abgleich ausschalten.',
           'Du kannst dich bei einer Datenschutz-Aufsichtsbehörde beschweren, z. B. bei ' + BETREIBER.aufsicht + '.',
-          'Wir treffen keine Entscheidungen über dich, die allein auf automatischer Verarbeitung beruhen (Art. 22 DSGVO).',
+          'Wir treffen keine Entscheidungen, die allein auf automatischer Verarbeitung beruhen und dich rechtlich oder ähnlich erheblich betreffen (Art. 22 DSGVO). Der Wortfilter nimmt nur einen einzelnen Text oder Namen nicht an; über Meldungen und Sperren entscheidet ein Mensch.',
         ] },
         { titel: 'Kinder und Jugendliche', text: [
           altersSatz,
@@ -503,9 +509,9 @@
    */
   var PRUEFSUMMEN = {
     kurz_erklaert: '8bbbd3a159c055f7',
-    nutzungsbedingungen: '093abb7871ad3802',
+    nutzungsbedingungen: '52afb15314c1541e',
     community_richtlinien: '78549dde77a7bbe0',
-    datenschutz: '6cbb9d64198c2415',
+    datenschutz: '300f799855567d45',
     eltern_info: '06452cd90d4973d6',
     impressum: 'de376c5e63a63a01',
     kinderschutz: '8d5531d4ef88510d',
