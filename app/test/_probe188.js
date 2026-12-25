@@ -100,6 +100,18 @@ ${als(b)} ${weg(sBeide)} ${chef} delete from public.mutes where user_id = '${a}'
 ${als(b)} ${like(sBeide)} ${chef} ${pruefe('Story in Videos und Kontakt: Chat', `${hinweise(sBeide)} = 1 and ${glocke(sBeide)} = 0`)}
 ${als(b)} ${weg(sBeide)} ${chef} insert into public.blocks (user_id, blocked_user_id, bereich) values ('${a}','${b}','messenger');
 ${als(b)} ${like(sBeide)} ${chef} ${pruefe('Im Messenger blockiert: kein Hinweis im Chat', `${hinweise(sBeide)} = 0`)}
+-- Reine Messenger-Story, b darin markiert und dann im Messenger blockiert: auch über die Markierung nichts.
+${chef} insert into public.story_tags (story_id, user_id) values ('${sNur}', '${b}') on conflict do nothing;
+delete from public.messages where reply_to_story = '${sNur}'; delete from public.notifications where target_id = '${sNur}';
+${als(b)} do $p$ begin ${like(sNur)} exception when insufficient_privilege then null; end $p$;
+${chef} ${pruefe('Im Messenger blockiert, aber markiert: weder Chat noch Mitteilung', `${hinweise(sNur)} = 0 and ${glocke(sNur)} = 0`)}
+delete from public.story_likes where story_id = '${sNur}'; delete from public.blocks where user_id = '${a}'; delete from public.contacts where (user_id, contact_id) in (('${a}','${b}'), ('${b}','${a}'));
+insert into public.blocks (user_id, blocked_user_id, bereich) values ('${a}','${b}','videos');
+${als(b)} do $p$ begin ${like(sNur)} exception when insufficient_privilege then null; end $p$;
+${chef} ${pruefe('In Videos blockiert, aber markiert: keine Mitteilung', `${glocke(sNur)} = 0`)}
+delete from public.story_likes where story_id = '${sNur}'; delete from public.blocks where user_id = '${a}';
+${als(b)} ${like(sNur)} ${chef} ${pruefe('Gegenprobe markiert ohne Blockierung: Mitteilung in Videos', `${glocke(sNur)} = 1 and (select bereich from public.notifications where target_id = '${sNur}') = 'videos'`)}
+delete from public.story_likes where story_id = '${sNur}'; delete from public.story_tags where story_id = '${sNur}';
 ${als(b)} ${weg(sBeide)} ${chef} delete from public.blocks where user_id = '${a}'; ${kontakt}
 ${als(b)} ${like(sBeide)} ${chef} ${pruefe('Danach wieder im Chat', `${hinweise(sBeide)} = 1`)}
 delete from public.stories where id = '${sBeide}';

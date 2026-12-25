@@ -87,6 +87,18 @@ begin
     end;
   end if;
 
+  -- Als Markierter liest auch ein Blockierter die Story. Eine Mitteilung bekommt
+  -- der Besitzer davon nicht: weder bei Blockierung in Videos (dort steht sie)
+  -- noch bei Blockierung im Messenger, wenn die Story nur dort geteilt ist.
+  if exists (
+    select 1 from public.blocks b
+     where (b.bereich = 'videos' or (b.bereich = 'messenger' and not v_story.in_videos))
+       and ((b.user_id = v_story.user_id and b.blocked_user_id = new.user_id)
+         or (b.user_id = new.user_id and b.blocked_user_id = v_story.user_id))
+  ) then
+    return new;
+  end if;
+
   perform public.mitteilung_anlegen(
     -- Immer 'videos': für 'nachrichten' gibt es keine Glocke, die es anzeigt.
     v_story.user_id, new.user_id, 'like', 'videos', 'story', new.story_id
