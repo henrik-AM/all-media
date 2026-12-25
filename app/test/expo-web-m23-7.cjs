@@ -75,7 +75,7 @@ const blattZu = (s, ms = 20000) => bis(async () => !(await da(id(s, 'blatt-reite
 const waehlen = async (s, knopf, datei) => { const w = s.waitForEvent('filechooser'); await id(s, knopf).click(); await (await w).setFiles(datei); };
 const erstellen = async (s, form) => { await waehlen(s, 'sticker-neu', FOTO); await id(s, 'sticker-rahmen').waitFor(); if (form) await id(s, 'sticker-form-' + form).click(); await id(s, 'sticker-speichern').click(); await bis(() => da(id(s, 'blatt-reiter-sticker')), 15000); };
 const eigene = (s) => s.getByTestId('sticker-eigen').filter({ visible: true });
-const bilderIm = (s) => s.getByTestId('chat-sticker-bild').filter({ visible: true });
+const bilderIm = (s) => s.getByTestId('chat-sticker-flaeche').filter({ visible: true });
 const geladen = (l) => l.locator('img').last().evaluate((b) => b.complete && b.naturalWidth).catch(() => 0);
 const menue = async (l, s, punkt) => { await l.click({ delay: 700 }); await text(s, punkt).click(); };
 /** Die Bytes des Bilds, wie der Browser sie zeigt. */
@@ -121,7 +121,7 @@ A.laufen({
     pruefe('7.3 Gespeichert in der Sammlung des Partners', !!(await bis(async () => (await zahl(`select count(*)::int n from sticker_sammlung where user_id='${DU}' and form='kreis'`)) === 1, 15000)));
     await blatt(p, 'sticker'); await bis(async () => (await eigene(p).count()) === 1); await eigene(p).first().click(); await blattZu(p);
     pruefe('7.3 Weitergeschickt', !!(await bis(async () => (await bilderIm(s).count()) === 2 && (await geladen(bilderIm(s).last())) === 512, 20000)));
-    await menue(bilderIm(p).first(), p, 'Weiterleiten'); await text(p, o.gruppe).click(); await p.getByText(/^(Senden|Weiterleiten)/).filter({ visible: true }).last().click();
+    await menue(bilderIm(p).first(), p, 'Weiterleiten'); await text(p, o.gruppe).click(); await text(p, 'An 1 Chat weiterleiten').click();
     pruefe('7.3 Weitergeleitet in die Gruppe, dort offen', !!(await bis(async () => (await zahl(`select count(*)::int n from messages where chat_id='${o.VIELE}' and media_type='sticker' and media_url ~ '\\.jpg$' and media_url !~ 'amk'`)) === 1, 15000)));
     // Löschen aus der Sammlung: Zeile und Datei weg, gesendete bleiben
     await blatt(s, 'sticker'); await id(s, 'sticker-bearbeiten').click(); await eigene(s).first().click(); await id(s, 'sticker-loeschen-ja').click();
@@ -152,7 +152,7 @@ A.laufen({
     pruefe('7.7 Verschlüsselt', Number(n.krypto) > 0 && n.media_type === 'gif' && /\.amk\.jpg$/.test(n.media_url) && n.text === '', JSON.stringify(n));
     await A.bilder(`m23-7-galerie-${g}`);
     await o.chat(s); pruefe('7.7 Beim Absender auch nach dem Neuladen', !!(await bis(() => da(id(s, 'chat-gif-bild')), 15000)) && (await bytes(id(s, 'chat-gif-bild'))).equals(GIFBYTES));
-    await menue(gp, p, 'Weiterleiten'); await text(p, o.gruppe).click(); await p.getByText(/^(Senden|Weiterleiten)/).filter({ visible: true }).last().click();
+    await menue(gp, p, 'Weiterleiten'); await text(p, o.gruppe).click(); await text(p, 'An 1 Chat weiterleiten').click();
     await bis(async () => (await zahl(`select count(*)::int n from messages where chat_id='${o.VIELE}' and media_type='gif'`)) === 1, 15000); await o.chat(s, o.VIELE);
     pruefe('7.7 Weitergeleitet in die Gruppe, unverändert', !!(await bis(() => da(id(s, 'chat-gif-bild')), 15000)) && (await bytes(id(s, 'chat-gif-bild'))).equals(GIFBYTES));
     // Kein Netz: Meldung im Blatt, Datei wieder weg.
@@ -269,7 +269,7 @@ A.laufen({
     await id(s, 'sticker-abbrechen').click(); await zu(s);
     // Blockiert
     await sql(`insert into blocks(user_id,blocked_user_id,bereich) values('${DU}','${ICH}','messenger') returning user_id`); await blatt(s, 'sticker'); await bis(async () => (await eigene(s).count()) > 0); const v2 = await dateien(); await eigene(s).last().click();
-    pruefe('Blockiert: Sticker geht nicht raus, Satz im Blatt, keine Datei bleibt', !!(await bis(() => da(id(s, 'blatt-meldung')), 15000)) && (await zahl(`select count(*)::int n from messages where chat_id='${o.ZWEI}' and media_type='sticker'`)) === 1 && !!(await bis(async () => (await dateien()) === v2)), await id(s, 'blatt-meldung').innerText().catch(() => ''));
+    pruefe('Blockiert: Sticker geht nicht raus, deutscher Satz im Blatt, keine Datei bleibt', !!(await bis(() => da(id(s, 'blatt-meldung')), 15000)) && !/row|policy/.test(await id(s, 'blatt-meldung').innerText()) && (await zahl(`select count(*)::int n from messages where chat_id='${o.ZWEI}' and media_type='sticker'`)) === 1 && !!(await bis(async () => (await dateien()) === v2)), await id(s, 'blatt-meldung').innerText().catch(() => ''));
     await A.bilder(`m23-7-blockiert-${g}`);
   }),
 

@@ -1270,7 +1270,7 @@ export const ChatDetailScreen = ({
           </Druck>
         ) : anhang && item.media === 'sticker' ? (
           // Kasten 7: ohne Blase, in der gewählten Form. Die Datei ist quadratisch, die Form steht im Text.
-          <View style={[styles.stickerBild, { borderRadius: formRundung(ChatKarten.stickerForm(item.text) ?? 'rund', 150) }]} testID="chat-sticker-bild">
+          <View style={[styles.stickerBild, { borderRadius: formRundung(ChatKarten.stickerForm(item.text) ?? 'rund', 150) }]} testID="chat-sticker-flaeche">
             {!item.bildUri && Krypto.istVerschlosseneDatei(anhang) ? (
               <Chatfoto id={item.id} adresse={anhang} sitzung={item.mediaSitzung} was="Sticker" style={styles.stickerFlaeche} onLongPress={lang} />
             ) : (
@@ -1763,8 +1763,10 @@ export const ChatDetailScreen = ({
       } catch (e: any) {
         console.error('Anhang senden fehlgeschlagen:', e?.message ?? e);
         // Wie beim Text: an der Verschlüsselung gescheitert heißt ihr Satz.
+        // Die Datenbank lehnt ab (blockiert, nicht mehr dabei): ihr englischer Satz hilft niemandem.
         melden?.(
-          e?.name === 'VerschluesselnFehler' ? e.message
+          e?.code === '42501' ? 'Das ging nicht raus. In diesem Chat kannst du gerade nichts senden.'
+            : e?.name === 'VerschluesselnFehler' ? e.message
             : teil.media === 'image' ? `Foto nicht gesendet: ${e?.message || 'Bitte erneut versuchen'}`
             : teil.media === 'sticker' ? `Sticker nicht gesendet: ${e?.message || 'Bitte erneut versuchen'}`
             : teil.media === 'gif' ? `GIF nicht gesendet: ${e?.message || 'Bitte erneut versuchen'}`
@@ -2485,7 +2487,7 @@ export const ChatDetailScreen = ({
 };
 
 const styles = themenStyles((colors) => ({
-  bubbleSticker: { backgroundColor: 'transparent', paddingHorizontal: 0, paddingVertical: 0 },
+  bubbleSticker: { backgroundColor: 'transparent', paddingHorizontal: 0, paddingVertical: 0, shadowOpacity: 0, elevation: 0, ...(Platform.OS === 'web' ? { boxShadow: 'none' } : null) },
   sticker: { fontSize: 54, lineHeight: 62 },
   stickerBild: { width: 150, height: 150, overflow: 'hidden' },
   stickerFlaeche: { width: 150, height: 150 },
