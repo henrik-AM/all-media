@@ -471,7 +471,7 @@ export async function fuerChatVerschliessen(
   chatId: string,
   ichId: string,
   text: string,
-  bezug: { antwortAuf?: string | null; zitatVon?: string | null } = {},
+  bezug: { antwortAuf?: string | null; zitatVon?: string | null; kennung?: string } = {},
   verschluss: Verschluss | null = null
 ): Promise<Verschlossen> {
   let fakten: any;
@@ -502,7 +502,7 @@ export async function fuerChatVerschliessen(
   if (weg.art === 'ablehnen') throw new VerschluesselnFehler(weg.meldung);
 
   const paket = verschliessen(text, fakten.meiner as MeinSchluessel, weg.empfaenger, {
-    id: verschluss?.nachrichtId ?? ExpoCrypto.randomUUID(), zeit: new Date().toISOString(), chatId, senderId: ichId, antwortAuf: bezug.antwortAuf || null, zitatVon: bezug.zitatVon || null,
+    id: verschluss?.nachrichtId ?? bezug.kennung ?? ExpoCrypto.randomUUID(), zeit: new Date().toISOString(), chatId, senderId: ichId, antwortAuf: bezug.antwortAuf || null, zitatVon: bezug.zitatVon || null,
   }, verschluss?.sitzung);
   verschluesselteChats.add(chatId);
   return paket;

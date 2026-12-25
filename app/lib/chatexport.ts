@@ -30,6 +30,10 @@ export interface Chatexport {
   nachrichten: number;
   medien: number;
   hinweise: string[];
+  /** Alles Vorgesehene steckt drin. Sonst darf aus diesem Export kein Leeren folgen. */
+  vollstaendig: boolean;
+  /** Steht noch alles so im Chat, wie es in der Datei steht? */
+  aktuell: () => Promise<boolean>;
 }
 
 export interface Exportwunsch {
@@ -54,9 +58,18 @@ function exportOrdner() {
   return new Directory(Paths.cache, 'dokumente', 'export');
 }
 
+let spaeter: ReturnType<typeof setTimeout> | undefined;
+
 export function exportVergessen() {
+  clearTimeout(spaeter);
   if (Platform.OS === 'web') return;
   try { const o = exportOrdner(); if (o.exists) o.delete(); } catch (e: any) { console.warn('Export nicht gelöscht:', e?.message ?? e); }
+}
+
+/** Android: Die gewählte App liest die Datei erst nach dem Teilen. Zehn Minuten reichen dafür, danach geht der Klartext weg. */
+export function exportSpaeterVergessen() {
+  clearTimeout(spaeter);
+  spaeter = setTimeout(exportVergessen, 10 * 60_000);
 }
 
 /** Darf dieser Chat jetzt exportiert werden? Frisch gefragt; ohne Antwort nicht. Gibt den Leer-Strich zurück. */
@@ -191,24 +204,28 @@ async function einmal({ client, ichId, chat, medien, bis, onStand, abbruch }: Ex
       }
     }
     onStand?.('Export wird geprüft …');
-    const [strichJetzt, jetzt] = await Promise.all([
-      exportErlaubt(client, ichId, chat.id),
-      altbestandStand(client, ort, { id: liste[0].id, zeitpunkt: liste[0].zeitpunkt! }),
-    ]);
+    const aktuell = async () => {
+      const [strichJetzt, jetzt] = await Promise.all([
+        exportErlaubt(client, ichId, chat.id),
+        altbestandStand(client, ort, { id: liste[0].id, zeitpunkt: liste[0].zeitpunkt! }),
+      ]);
+      return strichJetzt === strich && liste.every((m) => {
+        const z = jetzt.get(m.id);
+        return !!z && !z.zurueck && z.bearbeitet === (m.bearbeitetAm ?? '');
+      });
+    };
+    const passt = await aktuell();
     weiter();
-    const geaendert = strichJetzt !== strich || liste.some((m) => {
-      const z = jetzt.get(m.id);
-      return !z || !!z.zurueck || z.bearbeitet !== (m.bearbeitetAm ?? '');
-    });
-    if (geaendert) { raus.weg(); return null; }
+    if (!passt) { raus.weg(); return null; }
 
+    const unlesbar = liste.filter(Regeln.unlesbar).length;
     const hinweise = Regeln.hinweise({
-      selbstloeschend, fehlend, unlesbar: liste.filter(Regeln.unlesbar).length, ohneMedien: medien ? 0 : mitDatei.length,
+      selbstloeschend, fehlend, unlesbar, ohneMedien: medien ? 0 : mitDatei.length,
     });
     await zip.datei('Chat.txt', Regeln.utf8(Regeln.text(liste, { chatname, gruppe: chat.isGroup, gegenueber: chatname, name, stand, dateien, hinweise })), Date.now());
     await zip.ende();
     weiter();
-    return { name: zipname, ...raus.fertig(), bytes: zip.groesse(), nachrichten: liste.length, medien: anzahl, hinweise };
+    return { name: zipname, ...raus.fertig(), bytes: zip.groesse(), nachrichten: liste.length, medien: anzahl, hinweise, vollstaendig: !fehlend && !unlesbar, aktuell };
   } catch (e) {
     raus.weg();
     throw e;
@@ -221,8 +238,12 @@ async function einmal({ client, ichId, chat, medien, bis, onStand, abbruch }: Ex
  * „ist gesichert“ folgen.
  */
 export async function exportWeitergeben(client: SupabaseClient, ichId: string, chatId: string, d: Chatexport): Promise<'weitergegeben' | 'abgebrochen'> {
-  // Zwischen Erstellen und Sichern kann jemand den Datenschutz eingeschaltet haben.
+  // Zwischen Erstellen und Sichern kann jemand den Datenschutz eingeschaltet oder eine Nachricht zurückgenommen haben.
   await exportErlaubt(client, ichId, chatId);
+  if (!(await d.aktuell())) {
+    exportVergessen();
+    throw Object.assign(eigener('Im Chat hat sich seitdem etwas geändert. Erstelle die Datei noch einmal.'), { veraltet: true });
+  }
   if (Platform.OS === 'web') {
     const { dateiWeitergeben } = require('./dateiWeitergeben') as typeof import('./dateiWeitergeben');
     return (await dateiWeitergeben(d.blob!, d.name, 'application/zip')) === 'abgebrochen' ? 'abgebrochen' : 'weitergegeben';

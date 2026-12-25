@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import { Platform, Share } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
+import { randomUUID } from 'expo-crypto';
 import { Karte, ListenKnopf } from './EinstellungBausteine';
 import { TeilenSheet, type TeilenBereich, type TeilenErgebnis } from './TeilenSheet';
 import { useDaten } from '../contexts/DatenContext';
@@ -22,6 +23,7 @@ export const KontaktTeilenSheet = ({ userId, bereichFuer, onClose, onNotice }: {
   const { supabase } = useSupabase();
   const { ichId, contacts, users, chatsNeuLaden } = useDaten();
   const person = users[userId];
+  const versuche = useRef<Aktion.Kartenversuche>({ offen: new Map(), neu: randomUUID }).current;
   const link = TeilenLinks.profilLink(person?.handle);
   // Meldungen liegen auf dem iPhone hinter dem Blatt: erst schließen, dann sagen.
   const fertig = (text: string) => { onClose(); onNotice(text); };
@@ -61,8 +63,8 @@ export const KontaktTeilenSheet = ({ userId, bereichFuer, onClose, onNotice }: {
       contacts={contacts}
       bereichFuer={bereichFuer}
       onClose={onClose}
-      onSenden={(ids, _ziel, bereiche) => senden(() => Aktion.kontaktTeilen(supabase!, ichId!, userId, ids, bereiche), ids.length)}
-      onGruppen={(ids) => senden(() => Aktion.kontaktInGruppen(supabase!, ichId!, userId, ids), ids.length)}
+      onSenden={(ids, _ziel, bereiche) => senden(() => Aktion.kontaktTeilen(supabase!, ichId!, userId, ids, bereiche, versuche), ids.length)}
+      onGruppen={(ids) => senden(() => Aktion.kontaktInGruppen(supabase!, ichId!, userId, ids, versuche), ids.length)}
       oben={link ? (
         <Karte>
           <ListenKnopf label="Link kopieren" icon="link-outline" onPress={() => void kopieren()} testID="kontakt-link" />

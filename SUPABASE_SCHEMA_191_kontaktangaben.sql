@@ -17,7 +17,7 @@
 --  5. Datenschutz Fassung 9.
 --
 --  Nach 190, VOR der App. Idempotent, ohne begin/commit.
---  Wird intern.datenauskunft oder bunny_medium_referenziert neu eingespielt → Abschnitt 4 nachziehen.
+--  Wird intern.datenauskunft, bunny_medium_referenziert oder intern.medien_zum_loeschen_vormerken neu eingespielt → diese Datei erneut.
 -- ===========================================================================
 
 -- ------------------------------------------------------------- 1. Angaben --
@@ -149,6 +149,53 @@ drop trigger if exists kontaktbild_datei_vormerken on public.kontakt_bilder;
 create trigger kontaktbild_datei_vormerken after delete or update of media_url on public.kontakt_bilder
   for each row execute function intern.kontaktbild_datei_vormerken();
 
+-- Hochgeladen, aber nie gespeichert: Nach einer Stunde geht die Datei weg,
+-- außer dann zeigt etwas auf sie. Nur eigene Dateien.
+create or replace function public.kontaktbild_vormerken(p_konto uuid, p_url text)
+returns void language plpgsql security definer set search_path = '' as $$
+declare
+  ich    uuid := auth.uid();
+  v_pfad text;
+  v_bunny boolean;
+  v_id   uuid;
+begin
+  if ich is null or ich is distinct from p_konto or not public.konto_freigegeben() then
+    raise exception 'Nicht erlaubt' using errcode = '42501';
+  end if;
+  if p_url is null or not public.medien_adresse_gueltig(p_url) then
+    raise exception 'Ungültige Adresse' using errcode = '22023';
+  end if;
+  v_pfad  := pg_catalog.substr(p_url, pg_catalog.length(public.medien_adresse('')) + 1);
+  v_bunny := exists (select 1 from public.medien_objekte m where m.pfad = v_pfad and m.owner_id = ich);
+  select o.id into v_id from storage.objects o
+   where o.bucket_id = 'media' and o.name = v_pfad and (o.owner_id = ich::text or o.owner = ich);
+  if v_pfad not like 'avatars/%' or (not v_bunny and v_id is null) then
+    raise exception 'Nicht erlaubt' using errcode = '42501';
+  end if;
+  insert into public.medien_loeschauftraege (pfad, bunny, speicher_id, frist, hochladen_bis)
+  values (v_pfad, v_bunny, v_id, true, now() + interval '1 hour')
+  on conflict (pfad) do nothing;
+end $$;
+revoke execute on function public.kontaktbild_vormerken(uuid, text) from public, anon;
+grant  execute on function public.kontaktbild_vormerken(uuid, text) to authenticated;
+
+-- Sperrreihenfolge: Entfernen und Speichern sperren Kontakt → Bild → Löschauftrag.
+-- Die Kontolöschung begann beim Löschauftrag; gleichzeitig ergab das 40P01.
+do $$
+declare d text;
+begin
+  d := pg_get_functiondef('intern.medien_zum_loeschen_vormerken(uuid)'::regprocedure);
+  if position('kontakt_bilder' in d) = 0 then
+    d := replace(d, 'insert into public.medien_loeschauftraege (pfad, bunny, speicher_id)' || chr(10) || '    select coalesce',
+      '-- Schema 191: erst Kontakte und Kontaktbilder, dann Löschaufträge.' || chr(10) ||
+      '  perform 1 from public.contacts c where c.user_id = ich order by c.contact_id for update;' || chr(10) ||
+      '  perform 1 from public.kontakt_bilder b where b.owner_id = ich order by b.kontakt_id for update;' || chr(10) || chr(10) ||
+      '  insert into public.medien_loeschauftraege (pfad, bunny, speicher_id)' || chr(10) || '    select coalesce');
+    if position('kontakt_bilder' in d) = 0 then raise exception 'medien_zum_loeschen_vormerken: Anker nicht gefunden'; end if;
+    execute d;
+  end if;
+end $$;
+
 -- --------------------------------------------- 3. Nummer in Kontaktkarten --
 
 /*
@@ -240,6 +287,7 @@ begin
   if has_table_privilege('anon', 'public.contacts', 'select')
      or has_function_privilege('anon', 'public.kontakt_speichern(uuid,uuid,jsonb,text,uuid,boolean)', 'execute')
      or has_function_privilege('anon', 'public.kontakt_entfernen(uuid,uuid)', 'execute')
+     or has_function_privilege('anon', 'public.kontaktbild_vormerken(uuid,text)', 'execute')
      or has_function_privilege('anon', 'public.kontaktkarten_nummern(uuid[])', 'execute') then
     raise exception 'Schema 191: Rechte zu weit';
   end if;

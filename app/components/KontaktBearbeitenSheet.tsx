@@ -60,7 +60,7 @@ export const KontaktBearbeitenSheet = ({ userId, name, kontakt, chat, onClose, o
   /** undefined = Bild bleibt, null = entfernen, sonst die gewählte Datei auf dem Gerät. */
   const [foto, setFoto] = useState<string | null | undefined>(undefined);
   /** Schon hochgeladen, aber noch nicht gespeichert: beim zweiten Versuch nicht noch einmal. */
-  const oben = useRef<{ uri: string; url: string } | null>(null);
+  const oben = useRef<{ uri: string; url: string; bis: number } | null>(null);
   const [fehler, setFehler] = useState('');
   const [arbeitet, setArbeitet] = useState(false);
   const sperre = useRef(false);
@@ -109,10 +109,12 @@ export const KontaktBearbeitenSheet = ({ userId, name, kontakt, chat, onClose, o
     void tun(async () => {
       let bild: string | null | undefined = foto;
       if (foto) {
-        if (oben.current?.uri !== foto) {
+        if (oben.current?.uri !== foto || oben.current.bis < Date.now()) {
           const hoch = await ladeHoch(supabase!, foto, 'avatars', `${ichId}-kontakt.jpg`);
           if (!hoch.success || !hoch.url) throw Object.assign(new Error(hoch.error ?? Kontaktbild.NICHT_GESPEICHERT), { eigener: true });
-          oben.current = { uri: foto, url: hoch.url };
+          // Bleibt das Speichern aus, räumt der Server die Datei nach einer Stunde weg.
+          await Aktion.kontaktbildVormerken(supabase!, ichId!, hoch.url);
+          oben.current = { uri: foto, url: hoch.url, bis: Date.now() + 30 * 60_000 };
         }
         bild = oben.current.url;
       }

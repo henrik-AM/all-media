@@ -96,6 +96,7 @@ const GRUPPEN = {
     // Ohne Netz: Fehler bleibt im Blatt, nichts steht halb da.
     await ctx.route('**/rpc/kontakt_speichern', (r) => r.abort()); await id(s, 'kontakt-speichern').click();
     pruefe('5.3 Ohne Netz: Fehler im Blatt, Eingaben bleiben', !!(await bis(async () => /Keine Verbindung/.test(await id(s, 'kontakt-fehler').innerText()), 20000)) && (await id(s, 'kontakt-notiz').inputValue()) === W.notiz && !(await kontakt()).firma); await bild(s, `m23-5-fehler-${g}`);
+    pruefe('5.3 Hochgeladenes, nicht gespeichertes Bild ist vorgemerkt', (await sql(`select 1 from medien_loeschauftraege a join storage.objects o on o.name=a.pfad where o.owner_id='${ICH}' and a.frist and a.hochladen_bis > now() + interval '50 minutes' and a.angelegt > now() - interval '2 minutes'`)).length > 0);
     await ctx.unroute('**/rpc/kontakt_speichern');
     // Langsam: ein Doppeltipp schickt nur einmal.
     let rufe = 0; await ctx.route('**/rpc/kontakt_speichern', async (r) => { if (r.request().method() === 'POST') rufe++; await new Promise((f) => setTimeout(f, 2500)); return r.continue(); });
@@ -136,9 +137,22 @@ const GRUPPEN = {
     await chatAuf(p, VIELE); await karte.waitFor(); await p.waitForTimeout(1500); pruefe('5.6 Freigabe reicht nicht, wenn der Absender die Nummer selbst nicht hat', !(await da(id(p, 'karte-nummer'))));
     await sql(`insert into contacts(user_id,contact_id,status,herkunft) values('${ER}','${ICH}','friend','nummer') on conflict (user_id,contact_id) do update set status='friend', herkunft='nummer' returning user_id`);
     await chatAuf(p, VIELE); await karte.waitFor(); pruefe('5.6 Mit Freigabe der geteilten Person steht sie da', !!(await bis(() => da(id(p, 'karte-nummer')))) && /195/.test(await id(p, 'karte-nummer').innerText())); await bild(p, `m23-5-karte-mit-${g}`);
+    await sql(`update user_settings set wert='aus' where user_id='${ER}' and schluessel='nummerWeitergeben' returning user_id`);
+    pruefe('5.6 Widerruf: Nummer verschwindet auch im offenen Chat', !!(await bis(async () => !(await da(id(p, 'karte-nummer'))), 40000)) && (await da(karte)));
     await chatAuf(p, ZWEI); const zwei = p.getByTestId('nachricht-' + k.find((z) => z.chat_id === ZWEI).id).last(); await zwei.waitFor(); pruefe('5.6 Zweierchat: dieselbe Karte', (await zwei.innerText()).includes(er));
     await zwei.getByText(er, { exact: true }).last().click(); await p.waitForTimeout(1500);
     pruefe('5.6 Karte öffnet das Profil', !(await da(id(p, 'chat-eingabe'))) && (await p.evaluate(() => document.body.innerText)).includes(er)); await bild(p, `m23-5-karte-profil-${g}`);
+    // Die Nachricht kommt an, die Antwort nicht: Der zweite Versuch darf nicht verdoppeln.
+    const verloren = new Set(); await ctx.route('**/rest/v1/messages*', async (r) => {
+      const wohin = r.request().method() === 'POST' && JSON.parse(r.request().postData()).chat_id;
+      if (!wohin || verloren.has(wohin)) return r.continue();
+      verloren.add(wohin); await r.fetch(); return r.abort();
+    });
+    await infoAuf(s, DRITT); await zeile(s, 'Kontakt teilen').click(); await id(s, 'teilen-person-' + DU).click(); await id(s, 'teilen-gruppe-' + VIELE).click(); await id(s, 'teilen-senden').click();
+    pruefe('5.5 Antwort verloren: Blatt bleibt mit Grund offen', !!(await bis(async () => verloren.size === 2 && /An 1 Person/.test(await id(s, 'teilen-senden').innerText()), 25000)), await blatt(s).innerText());
+    await id(s, 'teilen-senden').click(); await bis(async () => !(await da(id(s, 'teilen-senden'))), 25000); const nach = await karten();
+    pruefe('5.5 Zweiter Versuch: je Ziel genau eine Karte mehr', nach.length === 4 && nach.filter((z) => z.chat_id === ZWEI).length === 2, JSON.stringify(nach));
+    const zweite = nach.find((z) => z.chat_id === ZWEI && z.krypto); pruefe('5.5 … die verschlüsselte ist lesbar', !!zweite && (await sql(`select 1 from message_keys where message_id='${zweite?.id}'`)).length > 0);
   }),
 
   export: mit(async ({ VIELE, name, ich, partner, partnerAuf, s, ctx }, g) => {
@@ -166,6 +180,10 @@ const GRUPPEN = {
     await infoAuf(s, VIELE); await zeile(s, 'Chat exportieren').click(); let einmal = true;
     await ctx.route((u) => u.href.includes('k5-e.png'), async (r) => { if (einmal) { einmal = false; await sql(`update messages set deleted_at=now(), text='' where id='${eins}' returning id`); } return r.continue(); });
     const neu = await exportieren(s, 'mit'); pruefe('5.8 Während des Exports zurückgenommen: fehlt', !einmal && !neu.chat.includes('Grüße 😀')); 
+    // Nach dem Erstellen zurückgenommen: Die fertige Datei geht nicht mehr raus.
+    const spaet = await schreibe(VIELE, 'Spät zurückgenommen'); await infoAuf(s, VIELE); await zeile(s, 'Chat exportieren').click(); await id(s, 'chatexport-ohne').click(); await id(s, 'chatexport-fertig').waitFor(); let raus2 = 0; const zaehl = () => raus2++; s.on('download', zaehl);
+    await sql(`update messages set deleted_at=now(), text='' where id='${spaet}' returning id`); await id(s, 'chatexport-sichern').click();
+    pruefe('5.8 Nach dem Erstellen zurückgenommen: Datei verworfen, neu erstellen', !!(await bis(async () => /etwas geändert/.test(await id(s, 'chatexport-fehler').innerText().catch(() => '')))) && !raus2 && (await da(id(s, 'chatexport-ohne'))) && !(await da(id(s, 'chatexport-sichern')))); s.off('download', zaehl); await bild(s, `m23-5-export-veraltet-${g}`);
     // Netzfehler bei einer Datei bricht ab.
     await ctx.route((u) => u.href.includes('k5-e.png'), (r) => r.abort()); await infoAuf(s, VIELE); await zeile(s, 'Chat exportieren').click(); await id(s, 'chatexport-mit').click();
     pruefe('Netzfehler: Fehler im Blatt, keine Datei', !!(await bis(() => da(id(s, 'chatexport-fehler')), 20000)) && !(await da(id(s, 'chatexport-sichern')))); await bild(s, `m23-5-export-fehler-${g}`);
@@ -203,6 +221,8 @@ const GRUPPEN = {
     const kein = async (wo) => pruefe(`5.10 ${wo}: nichts geleert, kein Weg zum Leeren`, !(await strich(VIELE)) && !(await da(id(s, 'chatexport-weiter'))) && !(await da(id(s, 'chatexport-leeren'))));
     await auf(); await ctx.route((u) => u.href.includes('k5-v.png'), (r) => r.fulfill({ status: 500, body: '' })); await id(s, 'chatexport-mit').click();
     pruefe('5.10 Erzwungener Fehler: steht im Blatt', !!(await bis(async () => /nichts geleert/.test(await id(s, 'chatexport-fehler').innerText().catch(() => '')), 20000))); await kein('Datei-Fehler'); await bild(s, `m23-5-vorjahre-fehler-${g}`);
+    await auf(); await ctx.route((u) => u.href.includes('k5-v.png'), (r) => r.fulfill({ status: 404, body: '' })); const halb = await exportieren(s, 'mit');
+    pruefe('5.10 Unvollständig gesichert: sagt es', halb.ganz && (await da(id(s, 'chatexport-unvollstaendig')))); await s.waitForTimeout(600); await kein('Unvollständig'); await bild(s, `m23-5-vorjahre-unvollstaendig-${g}`);
   }),
 
   blockiert: mit(async ({ ZWEI, partner, s }, g) => {

@@ -941,6 +941,12 @@ export async function kontaktSpeichern(
   if (error) throw error;
 }
 
+/** Frisch hochgeladenes Kontaktbild, noch nicht gespeichert: Der Server löscht es, wenn nichts darauf zeigt (Schema 191). */
+export async function kontaktbildVormerken(client: SupabaseClient, ichId: string, url: string): Promise<void> {
+  const { error } = await client.rpc('kontaktbild_vormerken', { p_konto: ichId, p_url: url });
+  if (error) throw error;
+}
+
 export async function kontaktEntfernen(client: SupabaseClient, ichId: string, zielId: string): Promise<void> {
   const { error } = await client.rpc('kontakt_entfernen', { p_konto: ichId, p_kontakt: zielId });
   if (error) throw error;
@@ -1538,17 +1544,41 @@ export async function teilen(
  * Kasten 5.5). Den Text setzt nachrichtSenden aus dem echten Profilnamen.
  */
 export async function kontaktTeilen(
-  client: SupabaseClient, ichId: string, personId: string, empfaenger: string[], bereiche: Record<string, string>
+  client: SupabaseClient, ichId: string, personId: string, empfaenger: string[], bereiche: Record<string, string>, versuche: Kartenversuche
 ) {
-  return jePerson(client, ichId, empfaenger, bereiche, (chatId) => nachrichtSenden(client, ichId, chatId, '', { kontaktId: personId }));
+  return jePerson(client, ichId, empfaenger, bereiche, (chatId) => karteSenden(client, ichId, chatId, personId, versuche));
 }
 
-export async function kontaktInGruppen(client: SupabaseClient, ichId: string, personId: string, chatIds: string[]) {
+/** Je Chat die Kennung einer noch unbestätigten Karte; `neu` erzeugt eine. */
+export interface Kartenversuche { offen: Map<string, string>; neu: () => string }
+
+/**
+ * Eine Karte, auch wenn die Antwort des ersten Versuchs verloren ging:
+ * Der zweite Versuch sieht erst nach, ob sie schon da ist.
+ */
+async function karteSenden(client: SupabaseClient, ichId: string, chatId: string, personId: string, versuche: Kartenversuche) {
+  const kennung = versuche.offen.get(chatId) ?? versuche.neu();
+  if (versuche.offen.has(chatId)) {
+    const { data, error } = await client.from('messages').select('krypto').eq('id', kennung).eq('sender_id', ichId).maybeSingle();
+    if (error) throw error;
+    if (data && !(data as any).krypto) return void versuche.offen.delete(chatId);
+    if (data) {
+      // Verschlüsselt: Ob alle Kuverts ankamen, ist offen. Ersetzen, sonst bliebe sie vielleicht unlesbar.
+      const { error: weg } = await client.from('messages').delete().eq('id', kennung).eq('sender_id', ichId);
+      if (weg) throw weg;
+    }
+  }
+  versuche.offen.set(chatId, kennung);
+  await nachrichtSenden(client, ichId, chatId, '', { kontaktId: personId, kennung });
+  versuche.offen.delete(chatId);
+}
+
+export async function kontaktInGruppen(client: SupabaseClient, ichId: string, personId: string, chatIds: string[], versuche: Kartenversuche) {
   const gesendet: string[] = [];
   const fehlgeschlagen: { id: string; grund: string }[] = [];
   for (const id of chatIds) {
     try {
-      await nachrichtSenden(client, ichId, id, '', { kontaktId: personId });
+      await karteSenden(client, ichId, id, personId, versuche);
       gesendet.push(id);
     } catch (e: any) {
       console.error('Kontakt in Gruppe fehlgeschlagen:', e?.message ?? e);
@@ -1996,6 +2026,8 @@ export interface Anhang {
   geteilterBeitragId?: string | null;
   /** Von wem die Nachricht ursprünglich stammt (`forwarded_from`). */
   weitergeleitetVon?: string | null;
+  /** Feste Kennung der Nachricht, damit ein zweiter Versuch sie wiedererkennt. */
+  kennung?: string;
 }
 
 /**
@@ -2028,7 +2060,7 @@ export async function nachrichtSenden(
   verschluss: Verschluss | null = null
 ): Promise<{ id: string; created_at: string }> {
   if (anhang.kontaktId) text = await kontaktText(client, anhang.kontaktId);
-  const paket = await fuerChatVerschliessen(client, chatId, ichId, text, { antwortAuf: anhang.antwortAuf, zitatVon: anhang.zitatVon }, verschluss);
+  const paket = await fuerChatVerschliessen(client, chatId, ichId, text, { antwortAuf: anhang.antwortAuf, zitatVon: anhang.zitatVon, kennung: anhang.kennung }, verschluss);
   // Seit dem Hochladen hat das Gegenüber ein Gerät angemeldet: kein offenes Foto an eine verschlüsselte Nachricht hängen.
   if (paket.kuverts.length && anhang.url && !verschluss) throw new VerschluesselnFehler();
 
@@ -2037,6 +2069,7 @@ export async function nachrichtSenden(
     .insert({
       chat_id: chatId,
       sender_id: ichId,
+      ...(anhang.kennung ? { id: anhang.kennung } : {}),
       ...paket.spalten,
       media_url: anhang.url || null,
       media_type: anhang.typ || null,

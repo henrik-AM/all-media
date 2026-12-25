@@ -76,6 +76,21 @@ ${verboten('Person ohne Kontakt', speichern(a, a, ANGABEN), "'P0002'")}
 ${verboten('Fremdes Bild', speichern(a, b, ANGABEN, `, public.medien_adresse('avatars/${b}-191-9.jpg')`), "'42501','23514'")}
 ${pruefe('Datenauskunft nennt Angaben und Bild', `position('Musterweg 1' in public.meine_daten()::text) > 0 and position('${bild(1)}' in (public.meine_daten() -> 'kontaktbilder')::text) > 0`)}
 
+-- Hochgeladen, nie gespeichert
+insert into storage.objects (bucket_id, name, owner, owner_id) values ('media', '${bild(3)}', '${a}', '${a}');
+${als(a)}
+${tu(`perform public.kontaktbild_vormerken('${a}', ${adr(bild(3))})`)}
+${verboten('Fremde Datei vormerken', `perform public.kontaktbild_vormerken('${a}', public.medien_adresse('avatars/${b}-191-9.jpg'))`)}
+${verboten('Für ein anderes Konto vormerken', `perform public.kontaktbild_vormerken('${b}', ${adr(bild(3))})`)}
+${chef}
+${pruefe('Vorgemerkt, frühestens in einer Stunde', `exists (select 1 from public.medien_loeschauftraege where pfad = '${bild(3)}' and frist and hochladen_bis > now() + interval '50 minutes')`)}
+${pruefe('Vorher holt es niemand', `not exists (select 1 from public.medien_loeschauftraege_holen(200) h where h.pfad = '${bild(3)}')`)}
+update public.medien_loeschauftraege set hochladen_bis = now() - interval '1 second' where pfad = '${bild(3)}';
+${als(a)} ${tu(speichern(a, b, ANGABEN, `, ${adr(bild(3))}`))} ${chef}
+${pruefe('Gespeichert: bleibt', `not exists (select 1 from public.medien_loeschauftraege_holen(200) h where h.pfad = '${bild(3)}')`)}
+${als(a)} ${tu(speichern(a, b, ANGABEN, `, ${adr(bild(1))}`))} ${chef}
+${pruefe('Nicht gespeichert: geht weg', `exists (select 1 from public.medien_loeschauftraege_holen(200) h where h.pfad = '${bild(3)}')`)}
+
 -- Die eingetragene Person und Dritte
 ${[[b, 'Eingetragene Person'], [c, 'Dritte Person']].map(([k, wer]) => `${als(k)}
 ${pruefe(`${wer} liest keine Zeile`, `not exists (select 1 from public.contacts where user_id = '${a}') and not exists (select 1 from public.contacts where email = 'probe@beispiel.test' or firma = 'Muster AG')`)}
@@ -89,6 +104,7 @@ ${pruefe('Fremdes Ändern und Löschen wirkt nicht', `(select notiz from public.
 set local role anon;
 ${verboten('Ohne Anmeldung lesen', `perform 1 from public.contacts`)}
 ${verboten('Ohne Anmeldung speichern', speichern(a, b, ANGABEN))}
+${verboten('Ohne Anmeldung vormerken', `perform public.kontaktbild_vormerken('${a}', '')`)}
 ${verboten('Ohne Anmeldung nach Nummern fragen', `perform public.kontaktkarten_nummern('{}')`)}
 reset role;
 

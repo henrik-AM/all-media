@@ -6,7 +6,7 @@ import { SheetRahmen } from './SheetRahmen';
 import { spacing, themenStyles, typography, useFarbthema } from '../constants/design';
 import { useDaten } from '../contexts/DatenContext';
 import { useSupabase } from '../contexts/SupabaseContext';
-import { ABGEBROCHEN, chatExportieren, exportFehler, exportVergessen, exportWeitergeben, type Chatexport } from '../lib/chatexport';
+import { ABGEBROCHEN, chatExportieren, exportFehler, exportSpaeterVergessen, exportVergessen, exportWeitergeben, type Chatexport } from '../lib/chatexport';
 import type { Chat } from '../types';
 import * as Medienwahl from '../../gemeinsam/medienwahl';
 
@@ -38,12 +38,13 @@ export const ChatexportSheet = ({ chat, vorjahre, onClose }: {
   const arbeitet = useRef(false);
   /** Ein Tipp neben das Teilen-Blatt des iPhones trifft auch dieses Blatt und schlösse es, bevor das Ergebnis dasteht. */
   const haelt = useRef(false);
+  const uebergeben = useRef(false);
   useEffect(() => {
     zu.current = false;
     return () => {
       zu.current = true;
-      // Android liest die Datei erst, wenn die gewählte App sie öffnet: Dort räumt der nächste Export oder Start auf.
-      if (Platform.OS === 'ios') exportVergessen();
+      if (Platform.OS === 'android' && uebergeben.current) exportSpaeterVergessen();
+      else exportVergessen();
     };
   }, []);
   // Nach dem Umschalten mitten im offenen Blatt gilt die Sperre sofort.
@@ -74,7 +75,13 @@ export const ChatexportSheet = ({ chat, vorjahre, onClose }: {
   });
   const sichern = () => tun('Datei wird übergeben …', async () => {
     haelt.current = Platform.OS === 'ios';
-    const r = await exportWeitergeben(supabase!, ichId!, chat.id, datei!).finally(() => { haelt.current = false; });
+    uebergeben.current = true;
+    const r = await exportWeitergeben(supabase!, ichId!, chat.id, datei!)
+      .catch((e) => {
+        if (e?.veraltet && !zu.current) { uebergeben.current = false; setDatei(null); setWeitergegeben(false); setSicher(false); }
+        throw e;
+      })
+      .finally(() => { haelt.current = false; });
     if (zu.current) return;
     if (r === 'abgebrochen') {
       setWeitergegeben(false);
@@ -87,6 +94,7 @@ export const ChatexportSheet = ({ chat, vorjahre, onClose }: {
     if (!zu.current) setGeleert(true);
   });
 
+  const darfLeeren = !!vorjahre && weitergegeben && !!datei?.vollstaendig;
   const text = (t: string, id?: string) => <Text key={t} style={styles.text} testID={id}>{t}</Text>;
   return (
     <SheetRahmen visible begrenzt title={vorjahre ? 'Vorjahre exportieren' : 'Chat exportieren'} onClose={() => { if (!haelt.current) onClose(); }}>
@@ -105,16 +113,17 @@ export const ChatexportSheet = ({ chat, vorjahre, onClose }: {
             {text(`${datei.nachrichten.toLocaleString('de-DE')} ${datei.nachrichten === 1 ? 'Nachricht' : 'Nachrichten'}, ${datei.medien.toLocaleString('de-DE')} ${datei.medien === 1 ? 'Datei' : 'Dateien'}, ${Medienwahl.groesse(datei.bytes)}`, 'chatexport-fertig')}
             {datei.hinweise.map((h) => text(h, 'chatexport-hinweis'))}
             <Karte>
-              <ListenKnopf label={weitergegeben ? 'Noch einmal sichern' : 'Datei sichern oder teilen'} icon="share-outline" letzte={!vorjahre || !weitergegeben} disabled={!!lauf} onPress={() => void sichern()} testID="chatexport-sichern" />
-              {vorjahre && weitergegeben && !sicher && (
+              <ListenKnopf label={weitergegeben ? 'Noch einmal sichern' : 'Datei sichern oder teilen'} icon="share-outline" letzte={!darfLeeren} disabled={!!lauf} onPress={() => void sichern()} testID="chatexport-sichern" />
+              {darfLeeren && !sicher && (
                 <ListenKnopf label="Datei ist gesichert, Vorjahre leeren" icon="trash-outline" gefahr letzte disabled={!!lauf} onPress={() => setSicher(true)} testID="chatexport-weiter" />
               )}
-              {vorjahre && weitergegeben && sicher && (
+              {darfLeeren && sicher && (
                 <ListenKnopf label="Jetzt endgültig leeren" icon="trash-outline" gefahr letzte disabled={!!lauf} onPress={() => void leeren()} testID="chatexport-leeren" />
               )}
             </Karte>
-            {vorjahre && weitergegeben && text(sicher
-              ? 'Die Nachrichten verschwinden nur bei dir. Das lässt sich nicht rückgängig machen, auch nicht mit der Datei.'
+            {vorjahre && !datei.vollstaendig && text('Nicht alles ließ sich exportieren. Darum kannst du die Vorjahre von hier aus nicht leeren.', 'chatexport-unvollstaendig')}
+            {darfLeeren && text(sicher
+              ? 'Die Nachrichten verschwinden samt Fotos und Dateien nur bei dir. Das lässt sich nicht rückgängig machen, auch nicht mit der Datei.'
               : 'Sieh nach, ob die Datei wirklich dort liegt, wo du sie haben willst.')}
           </>
         )}
