@@ -3,7 +3,7 @@
  * Messenger-Feedback (Dezember 2026) Kasten 7 im Browser, lokale Supabase, zwei Konten:
  * Emojis, eigene Sticker, GIF aus der Galerie, GIF-Suche über KLIPY.
  *
- *   npm run test:expo-web-m23-7   (NUR=sticker|galerie|suche|alter|gruppe|schutz, GROESSE=handy|desktop)
+ *   npm run test:expo-web-m23-7   (NUR=sticker|galerie|suche|alter|gruppe|schutz|konto, GROESSE=handy|desktop)
  *   KLIPY_AN=0 … NUR=aus          (Server mit ausgeschalteter Suche)
  *
  * KLIPY ist hier immer eine Attrappe: Der Browser fängt api.klipy.com und
@@ -243,6 +243,8 @@ A.laufen({
       pruefe(`${wo}: drei Nachrichten, richtige Arten`, (await zahl(`select count(*)::int n from ${tab} where ${wohin} and media_type in ('gif','sticker')`)) === 3);
       await A.bilder(`m23-7-${wo.toLowerCase()}-${g}`);
     }
+    const sp = await s.evaluate(async () => { const t = JSON.parse(localStorage.getItem('all-media-sitzung')).access_token; return (await fetch('/api/speicher', { method: 'POST', headers: { Authorization: 'Bearer ' + t, 'Content-Type': 'application/json' }, body: '{}' })).json(); });
+    pruefe('Speicher: GIF und Sticker zählen als Fotos, nicht als Dokument', JSON.stringify(sp).includes('"foto"') && !(sp.arten?.dokument?.anzahl > 0), JSON.stringify(sp).slice(0, 400));
     await o.chat(s, o.VIELE); await id(s, 'chat-zurueck').click(); await s.waitForTimeout(1500); pruefe('Chatliste zeigt nie eine Adresse', !(await s.locator('body').innerText()).includes('klipy.com'));
   }),
 
@@ -272,6 +274,29 @@ A.laufen({
     pruefe('Blockiert: Sticker geht nicht raus, deutscher Satz im Blatt, keine Datei bleibt', !!(await bis(() => da(id(s, 'blatt-meldung')), 15000)) && !/row|policy/.test(await id(s, 'blatt-meldung').innerText()) && (await zahl(`select count(*)::int n from messages where chat_id='${o.ZWEI}' and media_type='sticker'`)) === 1 && !!(await bis(async () => (await dateien()) === v2)), await id(s, 'blatt-meldung').innerText().catch(() => ''));
     await A.bilder(`m23-7-blockiert-${g}`);
   }),
+
+  /** Konto löschen: eigene Sticker samt Dateien weg, beim Gegenüber gespeicherte bleiben. */
+  async konto(g) {
+    const W = require('./_wegwerfkonto'); const k = await W.anlegen(sql, 'st'); const chat = randomUUID(); let gespeichert;
+    try {
+      await sql(`delete from sticker_sammlung where user_id='${DU}' returning id`);
+      await sql(`insert into contacts(user_id,contact_id,status) values('${k.id}','${DU}','friend'),('${DU}','${k.id}','friend') returning user_id`);
+      await sql(`insert into chats(id,is_group,created_by) values('${chat}',false,'${k.id}') returning id`); await sql(`insert into chat_members(chat_id,user_id) values('${chat}','${k.id}'),('${chat}','${DU}') on conflict do nothing returning user_id`);
+      const c1 = await A.fenster(g), s = await c1.newPage(), c2 = await A.fenster(g), p = await c2.newPage(); await A.anmelden(s, k); await A.anmelden(p, KONTO.partner);
+      const auf = async (x) => { await x.goto(`${BASIS}/?bereich=messenger&ansicht=chats`); await A.angemeldet(x); await id(x, 'chat-' + chat).click(); await id(x, 'chat-eingabe').waitFor(); };
+      await auf(s); await auf(p); await blatt(s, 'sticker'); await erstellen(s, 'kreis'); await bis(async () => (await eigene(s).count()) === 1); await eigene(s).first().click(); await blattZu(s);
+      await bis(async () => (await bilderIm(p).count()) === 1, 20000); await menue(bilderIm(p).first(), p, 'Sticker speichern');
+      gespeichert = await bis(async () => (await sql(`select media_url from sticker_sammlung where user_id='${DU}'`))[0]?.media_url, 15000);
+      pruefe('Vorher: Sammlung und Dateien des Kontos da', (await zahl(`select count(*)::int n from sticker_sammlung where user_id='${k.id}'`)) === 1 && (await zahl(`select count(*)::int n from storage.objects where name like '%${k.id}%'`)) >= 2);
+      await s.goto(`${BASIS}/`); await A.angemeldet(s); await A.bereich(s, 'settings'); await s.getByRole('button', { name: /^Konto löschen/ }).first().click(); await id(s, 'konto-loeschen-passwort').fill(k.passwort); await id(s, 'konto-loeschen-ja').click();
+      pruefe('7.4 Konto löschen geht mit Stickern', !!(await bis(() => da(id(s, 'anmelden-weg-email')), 20000)) && (await zahl(`select count(*)::int n from auth.users where id='${k.id}'`)) === 0);
+      const rest = () => zahl(`select ((select count(*) from sticker_sammlung where user_id='${k.id}') + (select count(*) from storage.objects o where o.name like '%${k.id}%' and not exists (select 1 from public.medien_loeschauftraege a where a.pfad=o.name)))::int n`);
+      pruefe('7.4 Sammlung weg, jede Datei gelöscht oder zum Löschen vorgemerkt', !!(await bis(async () => (await rest()) === 0, 10000)), String(await rest()));
+      await p.goto(`${BASIS}/?bereich=messenger&ansicht=chats`); await A.angemeldet(p); await p.locator('[data-testid^="chat-"]').filter({ visible: true }).nth(3).waitFor().catch(() => {});
+      const datei = String(gespeichert).split('/media/')[1]; pruefe('Vom Gegenüber gespeicherter Sticker bleibt', !!gespeichert && (await zahl(`select count(*)::int n from storage.objects where name='${datei}'`)) === 1 && (await zahl(`select count(*)::int n from public.medien_loeschauftraege where pfad='${datei}'`)) === 0);
+      c1.protokoll.csp.push(...c2.protokoll.csp); return c1;
+    } finally { await W.weg(sql, k.id).catch((e) => console.log('  Aufräumen:', e.message)); await sql(`delete from chats where id='${chat}' returning id`); await sql(`delete from sticker_sammlung where user_id='${DU}' returning id`); }
+  },
 
   aus: mit(async (o, g) => {
     const { s } = o; await o.chat(s); await blatt(s, 'gif');

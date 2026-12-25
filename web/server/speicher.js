@@ -185,8 +185,10 @@ async function uebersicht(client, nutzerId) {
   ].map((z) => ({ ...z, pfad: Medien.pfadAus(z.media_url) })).filter((z) => z.pfad);
   // Verschlossene Dateien sehen beim Speicher alle gleich aus: Ob Foto oder Dokument, sagt die Nachricht.
   const dokumente = new Set(alle.filter((z) => z.media_type === 'file').map((z) => z.pfad));
+  // Ein GIF aus der Galerie liegt im Behälter der Dokumente (Kasten 7), ist aber ein Bild.
+  const gifs = new Set(alle.filter((z) => z.media_type === 'gif').map((z) => z.pfad));
   const eigeneArt = (z) => (String(z.typ).startsWith('video/') ? 'video' : String(z.typ).startsWith('audio/') ? 'ton'
-    : dokumente.has(z.pfad) || Krypto.istDokumentDatei(z.pfad) ? 'dokument' : 'foto');
+    : !gifs.has(z.pfad) && (dokumente.has(z.pfad) || Krypto.istDokumentDatei(z.pfad)) ? 'dokument' : 'foto');
   for (const z of eigene) {
     const a = arten[eigeneArt(z)];
     a.anzahl++; a.bytes += Number(z.bytes) || 0;
@@ -243,7 +245,8 @@ async function uebersicht(client, nutzerId) {
 
   // Vorschau nur für Fotos der Liste unterschreiben (Lesbarkeit prüft Supabase erneut).
   // Verschlossene Fotos aus Zweierchats hätten hier keine Vorschau: der Server hat keinen Schlüssel.
-  const fotos = liste.filter((d) => d.art === 'foto' && !Krypto.istVerschlosseneDatei(d.adresse));
+  // Ein GIF im Behälter der Dokumente ist keine Bilddatei, die sich direkt zeigen ließe.
+  const fotos = liste.filter((d) => d.art === 'foto' && !Krypto.istVerschlosseneDatei(d.adresse) && !Krypto.istDokumentDatei(d.adresse));
   const signiert = await Medien.signiereMedien(client, fotos.map((d) => d.adresse));
   fotos.forEach((d, i) => { d.anzeige = signiert?.[i] || null; });
   liste.forEach((d) => { if (!('anzeige' in d)) d.anzeige = null; delete d.adresse; });
