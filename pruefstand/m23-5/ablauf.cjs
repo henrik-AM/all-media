@@ -55,7 +55,22 @@ const W = {
     pruefe('Nach dem Sichern noch nichts geleert', !strich()); await G.tipp('chatexport-weiter'); await G.warte(500); G.bild('vorjahre-bestaetigen'); await G.tipp('chatexport-leeren');
     pruefe('Nach eigener Bestätigung geleert', !!(await bis(() => strich())) && !!(await G.finde('chatexport-geleert'))); G.bild('vorjahre-geleert');
   },
+  /** Befunde der Gegenprüfung: Klartext verschwindet, veraltete Datei geht nicht raus. */
+  async klartext() {
+    const zu = async () => { if (G.ANDROID) G.adb('shell', 'input', 'keyevent', '4'); else G.punkt(200, 150); await G.warte(1800); };
+    const bereit = async () => { await info(GRUPPE); await zeile('Chat exportieren'); await G.tipp('chatexport-ohne'); await G.finde('chatexport-fertig', 30000); };
+    await bereit(); pruefe('ZIP liegt vor dem Schließen da', !!zipOrt()); await zu();
+    pruefe('Geschlossen ohne Teilen: ZIP ist weg', !(await G.finde('chatexport-fertig', 800)) && !zipOrt(), zipOrt());
+    const spaet = sql(`insert into messages(chat_id,sender_id,text) values('${GRUPPE}','${DU}','Spaet') returning id`).split('\n')[0]; await bereit();
+    sql(`update messages set deleted_at=now(), text='' where id='${spaet}'`); await G.tipp('chatexport-sichern');
+    pruefe('Danach zurückgenommen: Datei verworfen, kein Teilen-Blatt', !!(await G.finde('chatexport-fehler', 10000)) && !!(await G.finde('chatexport-ohne')) && !zipOrt(), G.liste()); G.bild('export-veraltet'); await zu();
+    if (G.ANDROID) { await bereit(); await G.tipp('chatexport-sichern'); await G.warte(3500); await teilblattZu(); await zu(); pruefe('Android nach dem Teilen: ZIP bleibt für die andere App noch lesbar', !!zipOrt()); }
+  },
 };
+function zipOrt() {
+  if (G.ANDROID) return G.adb('shell', 'find /data/data/host.exp.exponent/cache -name "*.zip" -path "*export*"').trim().split('\n')[0];
+  const c = G.tue('xcrun', ['simctl', 'get_app_container', G.SIM, 'host.exp.Exponent', 'data']).trim(); return execFileSync('find', [c, '-name', '*.zip', '-path', '*export*'], { encoding: 'utf8' }).trim().split('\n')[0];
+}
 async function zipPruefen() {
   const fs = require('node:fs'), path = require('node:path'), ziel = path.join(require('node:os').tmpdir(), `k5-${process.pid}.zip`); let quelle;
   if (G.ANDROID) { quelle = G.adb('shell', 'find /data/data/host.exp.exponent/cache -name "*.zip" -path "*export*"').trim().split('\n')[0]; if (!quelle) return pruefe('ZIP auf dem Gerät gefunden', false); fs.writeFileSync(ziel, execFileSync('/opt/homebrew/share/android-commandlinetools/platform-tools/adb', ['-s', process.env.ANDROID_SERIE || 'emulator-5554', 'exec-out', `cat "${quelle}"`], { maxBuffer: 5e7 })); }
