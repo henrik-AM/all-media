@@ -62,6 +62,14 @@ ${Object.entries(TREFFER).map(([w, t]) => gleich(`„${w}“ wird erkannt`, `int
 ${gleich('„Der Idiot“ geht als Beitrag', `intern.wortfilter('Der Idiot von Dostojewski', 'beitrag')`, 'null::text')}
 ${gleich('„Idiot“ geht nicht als Kommentar (wie bisher)', `intern.wortfilter('Du Idiot', 'kommentar')`, `'idiot'`)}
 
+-- 1a. Umgehen mit Unsichtbarem, Strichen oder Länge
+${Object.entries({ 'Schreibrichtung 200E': "U&'huren\\200Esohn'", 'Schreibrichtung 202E': "U&'huren\\202Esohn'", 'Bindezeichen 034F': "U&'huren\\034Fsohn'", 'Variante FE0F': "U&'huren\\FE0Fsohn'",
+    'durchgestrichen': "U&'h\\0336u\\0336r\\0336e\\0336n\\0336s\\0336o\\0336h\\0336n'", 'hinter 20000 Zeichen': "repeat('a ', 10001) || 'hurensohn'" })
+    .map(([n, t]) => gleich(`Umgehen: ${n}`, `intern.wortfilter(${t}, 'kommentar')`, `'hurensohn'`)).join('\n')}
+${gleich('Umlaut aus zwei Zeichen', `intern.wortfilter(U&'to\\0308te dich', 'kommentar')`, `'töte dich'`)}
+${['Ich bring dich um 8 Uhr nach Hause', 'ich bring dich um halb acht', 'bring dich um zwölf heim'].map((w) => gleich(`„${w}“ ist frei`, `intern.wortfilter('${w}', 'kommentar')`, 'null::text')).join('\n')}
+${['bring dich um!', 'ich bring dich um du Opfer'].map((w) => gleich(`„${w}“ bleibt gesperrt`, `intern.wortfilter('${w}', 'kommentar')`, `'bring dich um'`)).join('\n')}
+
 -- 1b. Durchgesetzt am Client vorbei, auch bei der zweiten Person
 ${als(a)}
 insert into public.posts (id, user_id, kind, title, description) values ('${POST}', '${a}', 'post', '', 'Probe 193');
@@ -88,6 +96,11 @@ ${als(a)}
 ${tu(`update public.posts set location = 'Köln' where id = '${POST}'`)}
 ${tu(`update public.posts set description = 'alt: Hurensohn', location = 'Bonn' where id = '${POST}'`)}
 ${chef}
+-- Widerspruch erfolgreich: Der alte Text kommt zurück, auch wenn er heute nicht mehr durchginge
+${als(a)}
+${verboten('Ohne den Schalter bleibt es gesperrt', kommentar('alt: Hurensohn'), FILTER)}
+${chef} select set_config('request.jwt.claim.sub', '${b}', true); select set_config('allmedia.wiederherstellen', 'an', true);
+${tu(kommentar('alt: Hurensohn'))} select set_config('allmedia.wiederherstellen', '', true); ${chef}
 ${gleich('Alter Text bleibt, Ort geht', `select location from public.posts where id = '${POST}'`, `'Bonn'`)}
 
 -- 1c. Registrierung bricht nie ab

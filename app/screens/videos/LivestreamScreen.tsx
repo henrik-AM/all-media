@@ -147,12 +147,15 @@ export const LivestreamScreen = ({ onEnd, onStart, onNotice }: Props) => {
     return () => clearInterval(uhr);
   }, [postId, holen]);
 
+  /** Solange der Wortfilter antwortet: kein zweites Senden. */
+  const prueft = useRef(false);
   const senden = async () => {
     const text = entwurf.trim();
-    if (!text || !postId) return;
-    const treffer = await aktionen.wortfilter(text);
+    if (!text || !postId || prueft.current) return;
+    prueft.current = true;
+    const treffer = await aktionen.wortfilter(text).finally(() => { prueft.current = false; });
     if (treffer) return onNotice?.(Aktion.wortfilterText(treffer.wort));
-    setEntwurf('');
+    setEntwurf((d) => (d.trim() === text ? '' : d));
     const bezug = antwortAn?.id ?? null;
     setAntwortAn(null);
     const id = await aktionen.streamKommentar(postId, text, bezug);

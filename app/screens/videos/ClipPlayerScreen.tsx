@@ -206,12 +206,16 @@ export const ClipPlayerScreen = ({ clipId, kommentar, onBack, onOpenProfile, onO
     return () => clearInterval(uhr);
   }, [livePostId, liveHolen]);
 
+  /** Solange der Wortfilter antwortet: kein zweites Senden. */
+  const livePrueft = useRef(false);
   const liveSenden = async () => {
     const text = liveEntwurf.trim();
-    if (!text || !clip) return;
-    const treffer = await aktionen.wortfilter(text);
+    if (!text || !clip || livePrueft.current) return;
+    livePrueft.current = true;
+    const treffer = await aktionen.wortfilter(text).finally(() => { livePrueft.current = false; });
     if (treffer) return onNotice?.(Aktion.wortfilterText(treffer.wort));
-    setLiveEntwurf('');
+    // Inzwischen Weitergeschriebenes bleibt stehen.
+    setLiveEntwurf((d) => (d.trim() === text ? '' : d));
     const bezug = liveAntwortAn?.id ?? null;
     setLiveAntwortAn(null);
     if (await aktionen.streamKommentar(clip.id, text, bezug)) liveHolen();

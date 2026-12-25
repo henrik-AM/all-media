@@ -129,6 +129,7 @@ export const CommentSheet = ({ targetId, onClose, onCountChange, springeZu }: Pr
     let abgebrochen = false;
     setDraft('');
     setHinweis('');
+    setHilfe(false);
     setAntwort(null);
     setOffen(new Set());
     setMeinBeitrag(false);
@@ -205,9 +206,11 @@ export const CommentSheet = ({ targetId, onClose, onCountChange, springeZu }: Pr
       });
   };
 
+  /** Solange der Wortfilter antwortet: kein zweites Senden. */
+  const prueft = useRef(false);
   const send = async () => {
     const text = draft.trim();
-    if (!text || !targetId || !supabase || !ichId) return;
+    if (!text || !targetId || !supabase || !ichId || prueft.current) return;
 
     /*
      * Der Kommentarfilter aus dem Handbuch ("Inhalts-/Kommentarfilter").
@@ -219,14 +222,17 @@ export const CommentSheet = ({ targetId, onClose, onCountChange, springeZu }: Pr
      *
      * Geprueft wird auf Wortgrenzen — sonst waere "Spastik" ein Verstoss.
      */
-    const treffer = await aktionen.wortfilter(text);
+    prueft.current = true;
+    const treffer = await aktionen.wortfilter(text).finally(() => { prueft.current = false; });
+    if (offenesZiel.current !== targetId) return;
     if (treffer) {
       setHinweis(Aktion.wortfilterText(treffer.wort));
       return;
     }
 
     setHinweis('');
-    setDraft('');
+    // Inzwischen Weitergeschriebenes bleibt stehen.
+    setDraft((d) => (d.trim() === text ? '' : d));
 
     // Bezug aus dem Stand von jetzt: Wird die Wurzel gelöscht, ist die Antwort selbst eine.
     const bezug = antwort && aktuell.current.find((c) => c.id === antwort.id);

@@ -7,7 +7,8 @@ const pruefe = (n, ok, extra = '') => { alle++; if (ok) gut++; else { process.ex
 
 const KRISE = ['Suizid', 'suizidgedanken', 'Selbstmord', 'selbst-mord ist doof Selbstmordgedanken', 'suicide', '#suizid', 'Selbstverletzung', 'selbstverletzendes Verhalten',
   'Ich will sterben', 'ich möchte sterben', 'ich will nicht mehr leben', 'Ich will mich umbringen', 'ich bring mich um', 'mir etwas antun', 'mich ritzen', 'ritzen', 'SVV',
-  'lebensmüde', 'Freitod', 'kill myself', 'i want to die', 'self-harm', 'self harm', 'selfharm', 'intihar', 'Sui\u200bzid', 'SUIZID!!!'];
+  'lebensmüde', 'Freitod', 'kill myself', 'i want to die', 'self-harm', 'self harm', 'selfharm', 'intihar', 'Sui\u200bzid', 'SUIZID!!!',
+  'lebensmüde'.normalize('NFD'), 'möchte sterben'.normalize('NFD'), 'sui\u200ezid', 'sui\u202ezid', 'sui\u034fzid', 'sui\ufe0fzid'];
 const HARMLOS = ['', '  ', 'Suicide Squad', 'suicide squad trailer', '$uicideboy$', 'Suicideboys', 'Selbstmordattentat 2015', 'Spritzen', 'Ritzel tauschen', 'Fahrrad Ritzen reinigen',
   'Sterbende Schwan Ballett', 'Blumen sterben im Winter', 'umbringen lassen Krimi', 'Leben', 'Lebensmittel', 'Selbstbewusst', 'Suite', 'Musik', 'Suzi Quatro', 'die', 'want to diet',
   'ich lache mich tot', 'Todesstern', 'Killer Queen', 'Cut', 'Mein Leben', 'nicht mehr Leben in der Stadt?', 'Hilfe', 'Notruf Hafenkante', 'Sterberate', 'Freitag'];

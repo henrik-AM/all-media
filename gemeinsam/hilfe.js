@@ -40,8 +40,11 @@
   var ANDERES = ['suicide squad', 'suicide boys', 'suicideboys', 'suicidal tendencies', 'selbstmordattent', 'selbstmordanschl', 'selbstmordkommando'];
 
   function form(text) {
-    var t = String(text || '').toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss');
-    if (t.normalize) t = t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[\u00ad\u200b-\u200d\u2060\ufeff]/g, '');
+    // Erst Unsichtbares weg und Umlaute zusammensetzen (Mac-Texte schreiben ü als u + Punkte), dann ae/oe/ue.
+    var t = String(text || '').replace(/[\u00ad\u034f\u061c\u180b-\u180f\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufe00-\ufe0f\ufeff]/g, '');
+    if (t.normalize) t = t.normalize('NFC');
+    t = t.toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss');
+    if (t.normalize) t = t.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
     return ' ' + t.replace(/\$/g, 's').replace(/[^a-z0-9]+/g, ' ').trim() + ' ';
   }
 

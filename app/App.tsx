@@ -2251,14 +2251,15 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
             auswahl: ['Ohne Ende', '24 Stunden', '3 Tage', '7 Tage'],
           },
         ],
-        absenden: ({ frage, a1, a2, a3, a4, ende }) => {
+        absenden: async ({ frage, a1, a2, a3, a4, ende }) => {
           const stunden = { 'Ohne Ende': 0, '24 Stunden': 24, '3 Tage': 72, '7 Tage': 168 }[
             ende ?? 'Ohne Ende'
           ];
 
+          // Vor dem Schließen: Bei einem Treffer bleibt der Text im Blatt.
+          const treffer = await aktion.wortfilter(frage, 'beitrag');
+          if (treffer) return wortfilterText(treffer.wort);
           void (async () => {
-            const treffer = await aktion.wortfilter(frage, 'beitrag');
-            if (treffer) return setNotice(wortfilterText(treffer.wort));
             const beitragId = await aktion.beitragMitId({ beschreibung: frage, ort: '' });
             if (!beitragId) return;
 
@@ -2276,6 +2277,7 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
             setArea('videos');
             setSubs((prev) => ({ ...prev, videos: 'home' }));
             setNotice('Umfrage veröffentlicht');
+            if (Hilfe.istKrise(frage)) setTimeout(() => setHilfeBlatt(true), 450);
           })();
           return null;
         },

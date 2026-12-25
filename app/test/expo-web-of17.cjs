@@ -4,7 +4,7 @@
  * Beitritt per Einladung. Räumt eigene Zeilen weg.
  *
  *   ALL_MEDIA_EXPO_WEB=1 scripts/lokale-supabase/pruefen-lokal.sh -- node test/expo-web-of17.cjs   (aus dem Repo)
- *   NUR=einladung|suche|kommentar|beitrag|melden|hilfe|eltern|name, GROESSE=handy|desktop
+ *   NUR=einladung|suche|kommentar|doppelt|live|umfrage|beitrag|melden|hilfe|eltern|name, GROESSE=handy|desktop
  *
  * NICHT hier: Anrufen über tel: (nur Telefon), QR-Kamera (App); Datenbankregeln im Einzelnen (_probe193.js).
  */
@@ -30,6 +30,13 @@ const spur = async (ctx, s, wort) => {
   const speicher = await s.evaluate((w) => JSON.stringify([{ ...localStorage }, { ...sessionStorage }, history.state, location.href]).toLowerCase().includes(w), wort);
   return { netz: netz.length, speicher };
 };
+
+/** Der Filter braucht 1,5 s; in der Zeit zweimal tippen und weiterschreiben. */
+async function doppeltipp(ctx, s, wo, feld, knopf, tabelle, post) {
+  await ctx.route('**/rpc/wortfilter_pruefen', async (r) => { if (r.request().method() === 'POST') await new Promise((f) => setTimeout(f, 1500)); return r.continue(); });
+  await feld.fill('Nur einmal'); await knopf.dblclick(); await feld.fill('Schon weiter').catch(() => {}); await s.waitForTimeout(4500); await ctx.unroute('**/rpc/wortfilter_pruefen');
+  const n = await sql(`select text from ${tabelle} where post_id='${post}'`); pruefe(`${wo}: Doppeltipp sendet einmal`, n.length === 1 && n[0].text === 'Nur einmal', JSON.stringify(n)); pruefe(`${wo}: Weitergeschriebenes bleibt`, (await feld.inputValue()) === 'Schon weiter', await feld.inputValue());
+}
 
 const GRUPPEN = {
   async einladung(g) {
@@ -97,6 +104,43 @@ const GRUPPEN = {
       pruefe('Krise: Kommentar steht, Hilfe erscheint', !!(await bis(() => da(id(s, 'hilfe-karte')))) && (await zeilen()).length === 2); await bild(s, `of17-kommentar-hilfe-${g}`);
       await id(s, 'hilfe-schliessen').click(); pruefe('Hilfe lässt sich schließen', !!(await bis(async () => !(await da(id(s, 'hilfe-karte'))))));
       pruefe('Keine Mitteilung darüber', (await sql(`select count(*)::int n from notifications where created_at > now() - interval '1 minute' and text ilike '%leben%'`))[0].n === vorher);
+      return ctx;
+    } finally { await wegBeitrag(ICH); }
+  },
+
+  /** Der Filter antwortet langsam: zweimal tippen und weiterschreiben. Danach ein anderer Beitrag. */
+  async doppelt(g) {
+    const pid = await beitrag(ICH), zwei = await beitrag(ICH, MARKE + ' Zweiter');
+    try {
+      const [ctx, s] = await start(g); await A.bereich(s, 'videos', 'home');
+      await id(s, 'beitrag-kommentar-' + pid).click(); const feld = id(s, 'kommentar-eingabe');
+      await doppeltipp(ctx, s, 'Kommentar', feld, id(s, 'kommentar-senden'), 'comments', pid);
+      await feld.fill('Ich will nicht mehr leben'); await id(s, 'kommentar-senden').click(); await bis(() => da(id(s, 'hilfe-karte')));
+      await s.keyboard.press('Escape'); await bis(async () => !(await da(feld))); if (await da(feld)) await s.mouse.click(5, 5); await bis(async () => !(await da(feld)));
+      await id(s, 'beitrag-kommentar-' + zwei).click(); await feld.waitFor(); await s.waitForTimeout(800); pruefe('Hilfe hängt nicht am nächsten Beitrag', !(await da(id(s, 'hilfe-karte'))));
+      return ctx;
+    } finally { await wegBeitrag(ICH); }
+  },
+
+  async live(g) {
+    let live;
+    try {
+      const [ctx, s] = await start(g);
+      live = (await sql(`insert into posts(user_id,kind,format,title,media_url,duration) select '${DU}','clip','live','${MARKE} Live',media_url,'0:55' from posts where kind='clip' and media_url is not null limit 1 returning id`))[0].id;
+      await s.goto(`${BASIS}/?beitrag=${live}`); await text(s, 'Kommentieren …').waitFor({ timeout: 20000 }); await text(s, 'Kommentieren …').click();
+      const f2 = s.getByPlaceholder('Etwas sagen …').filter({ visible: true }).last(); await doppeltipp(ctx, s, 'Live', f2, s.getByLabel('Senden', { exact: true }).filter({ visible: true }).last(), 'stream_comments', live);
+      return ctx;
+    } finally { if (live) await sql(`delete from posts where id='${live}' returning id`); }
+  },
+
+  async umfrage(g) {
+    const zeilen = () => sql(`select id from posts where user_id='${ICH}' and description like '${MARKE}%'`);
+    try {
+      const [ctx, s] = await start(g); await A.bereich(s, 'videos', 'profile'); await id(s, 'profil-erstellen').click(); await id(s, 'erstellen-punkt-umfrage').click();
+      await id(s, 'formular-frage').fill(MARKE + ' du Hurensohn'); await id(s, 'formular-a1').fill('Ja'); await id(s, 'formular-a2').fill('Nein'); await id(s, 'formular-absenden').click();
+      pruefe('Umfrage: Satz im Blatt, Text bleibt', !!(await bis(async () => /geht hier nicht/.test(await id(s, 'formular-fehler').innerText({ timeout: 500 }).catch(() => '')), 8000)) && /Hurensohn/.test(await id(s, 'formular-frage').inputValue({ timeout: 500 }).catch(() => '')) && !(await zeilen()).length); await bild(s, `of17-umfrage-${g}`);
+      await id(s, 'formular-frage').fill(MARKE + ' ich will nicht mehr leben', { timeout: 3000 }); await id(s, 'formular-absenden').click();
+      pruefe('Umfrage: veröffentlicht, Hilfe erscheint', !!(await bis(() => da(id(s, 'hilfe-karte')), 15000)) && (await zeilen()).length === 1 && (await sql(`select 1 from polls where traeger_id='${(await zeilen())[0].id}'`)).length === 1);
       return ctx;
     } finally { await wegBeitrag(ICH); }
   },

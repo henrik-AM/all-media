@@ -88,11 +88,17 @@ stable
 security definer set search_path = public
 as $$
   with t as (
-    select lower(normalize(regexp_replace(left(coalesce(p_text, ''), 20000),
-             U&'[\00AD\200B-\200D\2060\FEFF]', '', 'g'), NFKC)) as klein
+    -- Unsichtbare Zeichen vorher weg, lose Striche und Akzente nach dem Zusammensetzen („h̶u̶r̶…“).
+    select lower(regexp_replace(normalize(regexp_replace(coalesce(p_text, ''),
+             U&'[\00AD\034F\061C\180B-\180F\200B-\200F\202A-\202E\2060-\206F\FE00-\FE0F\FEFF]', '', 'g'), NFKC),
+             U&'[\0300-\036F]', '', 'g')) as klein
   ), w as (
     select f.wort, f.teilwort,
-           replace(regexp_replace(lower(f.wort), '([]*+?^${}()|\\.[])', '\\\1', 'g'), ' ', '[^a-zßà-öø-ÿ]+') as muster
+           replace(regexp_replace(lower(f.wort), '([]*+?^${}()|\\.[])', '\\\1', 'g'), ' ', '[^a-zßà-öø-ÿ]+')
+             -- „Ich bring dich um 8 Uhr nach Hause“ ist keine Drohung.
+             || case when f.wort = 'bring dich um'
+                     then '(?![^a-z0-9]+([0-9]|halb|viertel|dreiviertel|punkt|kurz|eins|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|elf|zwölf|mitternacht))'
+                     else '' end as muster
       from public.filter_words f
      where p_wo = 'kommentar' or f.schwere <> 'mild'
   )
@@ -142,7 +148,8 @@ declare
 begin
   -- Ohne Anmeldung schreiben nur Registrierung (handle_new_user prüft selbst)
   -- und Wartung.
-  if auth.uid() is null then
+  -- Aufgehobene Moderation stellt den alten Text wieder her (beschwerde_entscheiden setzt den Schalter).
+  if auth.uid() is null or coalesce(current_setting('allmedia.wiederherstellen', true), '') = 'an' then
     return new;
   end if;
   foreach spalte in array tg_argv[1:] loop
