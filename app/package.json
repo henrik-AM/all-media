@@ -229,6 +229,7 @@
     "test:probe188": "node test/_probe188.js",
     "test:probe189": "node test/_probe189.js",
     "test:probe190": "node test/_probe190.js",
+    "test:probe191": "node test/_probe191.js",
     "test:chatkarten": "node test/chatkarten.js",
     "test:expo-web-m23-4": "ALL_MEDIA_EXPO_WEB=1 ../scripts/lokale-supabase/pruefen-lokal.sh -- test/expo-web-m23-4.sh",
     "test:expo-web-m23-9": "ALL_MEDIA_EXPO_WEB=1 bash ../scripts/lokale-supabase/pruefen-lokal.sh -- bash test/expo-web-m23-9.sh",

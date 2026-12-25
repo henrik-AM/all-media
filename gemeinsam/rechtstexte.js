@@ -234,9 +234,10 @@
       // Fassung 5 (23.12.2026): Fotos in Zweierchats verschlüsselt, was beim Melden mitgeht, Schema 176.
       // Fassung 6 (23.12.2026): App-Updates über Expo, Website über Cloudflare, Prüfung des Alters (G15-2 A7/A12).
       // Fassung 7 (24.12.2026): Standort auf der Friend-Map, was Eltern davon sehen (Messenger Kasten 12), Schema 186.
+      // Fassung 9 (25.12.2026): eigene Angaben zu Kontakten, Nummer in Kontaktkarten, Chat-Export (Messenger Kasten 5), Schema 191.
       // Fassung 8 (25.12.2026): Sticker und eigene Sammlung, GIF-Suche über KLIPY (Messenger Kasten 7), Schema 190.
       // KLIPY-Angaben: klipy.com/support/privacy-policy (Stand 24.12.2026), gelesen 25.12.2026.
-      version: 8,
+      version: 9,
       abschnitte: [
         { titel: 'Wer verantwortlich ist', text: [
           'Verantwortlich für deine Daten ist ' + BETREIBER.name + ', ' + BETREIBER.anschrift + ', ' + BETREIBER.email + '.',
@@ -247,6 +248,9 @@
           'Profil und Inhalte: Name, Benutzername, Profilbild, Beiträge, Storys, Videos, Kommentare, Communitys, Markierungen, Likes — damit All Media funktioniert (Art. 6 Abs. 1 b).',
           'Nachrichten: Zweierchats speichern wir nur verschlüsselt; lesen können sie nur eure Geräte. Das gilt auch für Fotos, die du seit dem 23.12.2026 in Zweierchats sendest. Gruppen- und Community-Nachrichten samt Fotos sowie andere Anhänge speichern wir unverschlüsselt, um sie zuzustellen. Hat dein Gegenüber noch kein Gerät für die Verschlüsselung angemeldet, gilt das auch für euren Zweierchat. Meldest du eine Nachricht, bekommen wir ihren Text, ihr Foto und den Schlüssel nur dieser Nachricht, um sie zu prüfen. Wir lesen sie nicht und werten sie nicht aus (Fernmeldegeheimnis, § 3 TDDDG).',
           'Sticker: Deine Stickersammlung speichern wir unverschlüsselt auf unserem Server, damit du sie auf jedem Gerät hast; in der App siehst nur du sie. Verschickst du einen Sticker, gilt dasselbe wie für Fotos in diesem Chat. Löschst du einen Sticker oder dein Konto, löschen wir auch die Datei (Art. 6 Abs. 1 b DSGVO).',
+          'Eigene Angaben zu Kontakten: Trägst du zu einem Kontakt einen eigenen Namen, Geburtstag, E-Mail, Adresse, Firma, eine Notiz oder ein Bild ein, speichern wir das unverschlüsselt auf unserem Server, damit du es auf jedem Gerät hast. In der App siehst nur du es, auch nicht die Person selbst. Entfernst du den Kontakt, blockierst du die Person im Messenger oder löschst du dein Konto, löschen wir die Angaben (Art. 6 Abs. 1 b DSGVO, für Angaben über andere Art. 6 Abs. 1 f).',
+          'Telefonnummer in Kontaktkarten: Teilt jemand deinen Kontakt, steht deine Nummer nur dann auf der Karte, wenn du das unter Einstellungen, Datenschutz eingeschaltet hast und die teilende Person deine Nummer schon hat. Schaltest du es aus, verschwindet sie auch aus alten Karten.',
+          'Chat exportieren: Die Datei entsteht nur auf dem Gerät der Person, die exportiert. Wir bekommen sie nicht. Wohin sie danach gesendet oder gespeichert wird, entscheidet diese Person.',
           'Nutzung: welche Beiträge du ansiehst, wie lange, was du likst, wem du folgst und wessen Profil du aufrufst — um deinen Feed zu ordnen und dir Statistiken zu zeigen (Art. 6 Abs. 1 b und f).',
           'Telefonbuch-Abgleich: Nur wenn du ihn einschaltest, schickt die App die Telefonnummern aus deinem Telefonbuch (ohne Namen) verschlüsselt an unseren Server, um Bekannte zu finden. Der Server speichert davon nur einen Hashwert (SHA-256), nie die Nummer selbst. Davon betroffen sind auch Menschen, die All Media nicht nutzen (Art. 14 DSGVO). Höchstens fünf Abgleiche pro Tag.',
           'Standort: nur, wenn du ihn in einem Chat oder auf der Friend-Map teilst oder einen Ort suchst, und nur mit deiner Erlaubnis im Betriebssystem.',
@@ -499,7 +503,7 @@
     kurz_erklaert: '8bbbd3a159c055f7',
     nutzungsbedingungen: '093abb7871ad3802',
     community_richtlinien: '78549dde77a7bbe0',
-    datenschutz: '8afa3ed9b707d6a6',
+    datenschutz: '788cbca0372bd410',
     eltern_info: '06452cd90d4973d6',
     impressum: 'de376c5e63a63a01',
     kinderschutz: '8d5531d4ef88510d',
