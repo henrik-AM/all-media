@@ -45,7 +45,7 @@ export function KlipyGif({ gif, client, ichId, laden, onLongPress }: {
     : stand === 'alter' ? ['GIFs aus der Suche gibt es erst ab 16.', '', undefined]
     : stand === 'aus' ? ['Die GIF-Suche ist gerade ausgeschaltet.', '', undefined]
     : stand === 'fehler' || fehler ? ['GIF nicht geladen.', 'Erneut versuchen', nochmal]
-    : !zugestimmt ? ['Dieses GIF liegt bei KLIPY (USA). Beim Laden sieht KLIPY deine IP-Adresse.', 'Zustimmen und laden', () => { setFrei(true); void gifZustimmen(true); }]
+    : !zugestimmt ? ['Dieses GIF liegt bei KLIPY (USA). Beim Laden sieht KLIPY deine IP-Adresse, beim Suchen auch dein Suchwort.', 'Zustimmen und laden', () => { setFrei(true); void gifZustimmen(true); }]
     : ['', 'GIF laden', () => setFrei(true)];
   return (
     <Druck style={styles.karte} onPress={tun} onLongPress={onLongPress} delayLongPress={450} accessibilityRole={tun ? 'button' : undefined}

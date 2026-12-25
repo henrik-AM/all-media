@@ -26,8 +26,8 @@ export interface GifZugang { stand: GifStand; zugestimmt: boolean }
 export interface GifTreffer extends GifVerweis { id: string; klein: string }
 
 const API = 'https://api.klipy.com/api/v1/';
-/** Nach einer Stunde neu fragen: Alter und Schalter können sich ändern. */
-const GUELTIG_MS = 60 * 60 * 1000;
+/** Danach von selbst neu fragen, auch im offenen Chat: Alter und Schalter können sich ändern. */
+const GUELTIG_MS = 10 * 60 * 1000;
 const LEER: GifZugang = { stand: 'laedt', zugestimmt: false };
 const ort = (konto: string) => `all-media.gif-klipy:${konto}`;
 
@@ -35,6 +35,8 @@ let konto: string | null = null;
 let schluessel: string | null = null;
 let gefragt = 0;
 let runde = 0;
+let frager: SupabaseClient | null = null;
+let uhr: ReturnType<typeof setTimeout> | undefined;
 let wert: GifZugang = LEER;
 const hoerer = new Set<() => void>();
 const setzen = (neu: GifZugang) => { wert = neu; hoerer.forEach((f) => f()); };
@@ -45,7 +47,9 @@ export async function gifZugangLaden(client: SupabaseClient, ichId: string, erne
   const wechsel = konto !== ichId;
   const meine = ++runde;
   konto = ichId;
+  frager = client;
   gefragt = Date.now();
+  clearTimeout(uhr);
   if (wechsel) schluessel = null;
   if (wechsel || erneut) setzen(LEER);
   try {
@@ -56,6 +60,8 @@ export async function gifZugangLaden(client: SupabaseClient, ichId: string, erne
     if (meine !== runde) return;
     schluessel = a.an && a.schluessel ? a.schluessel : null;
     setzen({ stand: schluessel ? 'bereit' : a.grund === 'alter' ? 'alter' : 'aus', zugestimmt });
+    // Zeigt gerade niemand ein GIF, fragt erst der nächste Bedarf.
+    uhr = setTimeout(() => { if (hoerer.size && konto === ichId) void gifZugangLaden(client, ichId); }, GUELTIG_MS);
   } catch {
     if (meine !== runde) return;
     schluessel = null;
@@ -83,6 +89,8 @@ export function useGifZugang(client: SupabaseClient | null, ichId: string | null
 
 /** Vorschläge (leeres Wort) oder Treffer. Wirft mit einem Satz für den Nutzer. */
 export async function gifsSuchen(wort: string, seite: number, signal?: AbortSignal): Promise<{ treffer: GifTreffer[]; mehr: boolean }> {
+  // Das Gerät kann geschlafen haben: vor dem Aufruf nachsehen, ob die Freigabe noch gilt.
+  if (frager && konto) await gifZugangLaden(frager, konto);
   const key = schluessel;
   const meine = runde;
   if (!key || wert.stand !== 'bereit' || !wert.zugestimmt) throw new Error('Die GIF-Suche ist nicht freigegeben.');

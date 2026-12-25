@@ -3364,7 +3364,8 @@ export async function nachrichtWeiterleiten(
   const alt = data as any;
 
   // Frisch gefragt, nicht aus der Liste: Das Gegenüber kann es eben eingeschaltet haben.
-  if (alt.media_url) {
+  // Ein GIF aus der Suche hat keine eigene Datei, gehört aber genauso dazu.
+  if (alt.media_url || alt.media_type === 'gif') {
     const { data: herkunft, error: fehlerHerkunft } = await client.from('chats').select('datenschutz').eq('id', alt.chat_id).single();
     if (fehlerHerkunft) throw fehlerHerkunft;
     if ((herkunft as any).datenschutz) throw new Error(DATENSCHUTZ_WEITERLEITEN);

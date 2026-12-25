@@ -186,7 +186,7 @@ A.laufen({
     pruefe('7.5 Ein Tipp sendet; doppelt getippt einmal', !!(await bis(() => da(id(s, 'klipy-gif')))) && (await zahl(`select count(*)::int n from messages where chat_id='${o.ZWEI}'`)) === 1);
     const [n] = await sql(`select krypto, coalesce(text,'') text, media_type, media_url from messages where chat_id='${o.ZWEI}'`);
     pruefe('Adresse steht nur verschlüsselt in der Datenbank', Number(n.krypto) > 0 && n.text === '' && n.media_url === null && n.media_type === 'gif', JSON.stringify(n));
-    pruefe('Empfänger ohne Zustimmung: Hinweis statt GIF, kein Aufruf', !!(await bis(() => da(id(p, 'klipy-gif-zustimmen')), 20000)) && /KLIPY \(USA\).*IP-Adresse/s.test(await id(p, 'klipy-gif-zustimmen').innerText()) && !pk.bild.length && !pk.api.length);
+    pruefe('Empfänger ohne Zustimmung: Hinweis statt GIF, kein Aufruf', !!(await bis(() => da(id(p, 'klipy-gif-zustimmen')), 20000)) && /KLIPY \(USA\).*IP-Adresse.*Suchwort/s.test(await id(p, 'klipy-gif-zustimmen').innerText()) && !pk.bild.length && !pk.api.length);
     await A.bilder(`m23-7-empfang-${g}`);
     await id(p, 'klipy-gif-zustimmen').click();
     pruefe('7.5 Nach dem Zustimmen läuft es beim Partner', !!(await bis(() => da(id(p, 'klipy-gif')))) && !!(await bis(async () => (await geladen(id(p, 'klipy-gif'))) === 160)) && pk.bild.length === 1);
@@ -194,6 +194,9 @@ A.laufen({
     await id(p, 'klipy-gif').click({ delay: 700 }); pruefe('GIF ist meldbar, nicht bearbeitbar', !!(await bis(() => da(text(p, 'Melden')))) && !(await da(text(p, 'Bearbeiten')))); await text(p, 'Antworten').click();
     await id(p, 'chat-eingabe').fill('haha'); await id(p, 'chat-senden').click();
     pruefe('Antwortbezug zeigt „GIF“, nie die Adresse', !!(await bis(() => da(id(s, 'antwort-bezug')), 15000)) && /🎞️ GIF/.test(await id(s, 'antwort-bezug').innerText()) && !(await s.locator('body').innerText()).includes('static.klipy'));
+    // Erweiterter Datenschutz, eingeschaltet, während die Zielauswahl schon offen ist
+    await menue(id(p, 'klipy-gif'), p, 'Weiterleiten'); await text(p, o.gruppe).click(); await sql(`update chats set datenschutz=true where id='${o.ZWEI}' returning id`); await text(p, 'An 1 Chat weiterleiten').click(); await p.waitForTimeout(2500);
+    pruefe('Erweiterter Datenschutz: auch ein Such-GIF geht nicht weiter', (await zahl(`select count(*)::int n from messages where chat_id='${o.VIELE}'`)) === 0); await sql(`update chats set datenschutz=false where id='${o.ZWEI}' returning id`);
     // Fehler, leer, Grenze
     await blatt(s, 'gif'); await bis(async () => (await tr.count()) === 8); await id(s, 'gif-suche').fill('nichts'); await id(s, 'gif-suche').press('Enter'); pruefe('Nichts gefunden steht da', !!(await bis(() => da(text(s, 'Nichts gefunden. Versuch es mit einem anderen Wort.')))));
     k.fehler = 429; await id(s, 'gif-suche').fill('katze'); await id(s, 'gif-suche').press('Enter');
@@ -226,6 +229,9 @@ A.laufen({
     pruefe('Nicht prüfbar: kein GIF, neuer Versuch möglich', !!(await bis(() => da(id(p, 'klipy-gif-fehler')), 15000)));
     pruefe('7.5 Unter 16, ohne Datum, ungeprüft: null Aufrufe bei KLIPY', !pk.api.length && !pk.bild.length, JSON.stringify([pk.api.length, pk.bild.length]));
     await p.unroute('**/api/gif-zugang*'); await id(p, 'klipy-gif-fehler').click(); pruefe('Gegenprobe: Ab 16 mit Zustimmung lädt es', !!(await bis(() => da(id(p, 'klipy-gif')), 15000)) && !!(await bis(() => pk.bild.length === 1)));
+    // Das Alter wird berichtigt, während der Chat offen ist: Nach spätestens zehn Minuten ist Schluss.
+    await p.clock.install(); await o.chat(p); await bis(() => da(id(p, 'klipy-gif')), 15000); const n = pk.api.length; await alter(DU, FUENFZEHN); await p.clock.fastForward(11 * 60 * 1000);
+    pruefe('Offener Chat: Freigabe läuft ab, Hinweis statt GIF', !!(await bis(() => da(id(p, 'klipy-gif-alter')), 15000))); await blatt(p, 'gif'); pruefe('… und keine Suche mehr', !!(await bis(() => da(id(p, 'gif-alter')))) && pk.api.length === n);
   }),
 
   gruppe: mit(async (o, g) => {
