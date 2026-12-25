@@ -22,7 +22,8 @@ import { webApi } from './webApi';
 const ChatKarten = require('../../gemeinsam/chatkarten') as typeof import('../../gemeinsam/chatkarten');
 
 export type GifStand = 'laedt' | 'aus' | 'alter' | 'fehler' | 'bereit';
-export interface GifZugang { stand: GifStand; zugestimmt: boolean }
+/** `prueft`: Die Freigabe ist abgelaufen und wird neu geholt. Schon Gezeigtes darf stehen bleiben, Neues lädt nicht. */
+export interface GifZugang { stand: GifStand; zugestimmt: boolean; prueft?: boolean }
 export interface GifTreffer extends GifVerweis { id: string; klein: string }
 
 const API = 'https://api.klipy.com/api/v1/';
@@ -36,6 +37,8 @@ let schluessel: string | null = null;
 let gefragt = 0;
 let laufend: Promise<void> = Promise.resolve();
 let runde = 0;
+/** In dieser Sitzung getroffene Wahl. Sie geht vor: Eine ältere Antwort darf einen Widerruf nicht zurückdrehen. */
+let gewaehlt: { konto: string; ja: boolean } | null = null;
 let frager: SupabaseClient | null = null;
 let uhr: ReturnType<typeof setTimeout> | undefined;
 let wert: GifZugang = LEER;
@@ -49,7 +52,7 @@ const setzen = (neu: GifZugang) => { wert = neu; hoerer.forEach((f) => f()); };
  */
 export function gifZugangLaden(client: SupabaseClient, ichId: string, erneut = false): Promise<void> {
   if (konto === ichId && !erneut && Date.now() - gefragt < GUELTIG_MS) return laufend;
-  if (konto !== ichId || erneut) setzen(LEER);
+  setzen(konto !== ichId || erneut ? LEER : { stand: 'laedt', zugestimmt: wert.zugestimmt, prueft: wert.stand === 'bereit' });
   konto = ichId;
   frager = client;
   gefragt = Date.now();
@@ -61,12 +64,13 @@ export function gifZugangLaden(client: SupabaseClient, ichId: string, erneut = f
 
 async function fragen(client: SupabaseClient, ichId: string, meine: number): Promise<void> {
   try {
-    const [zugestimmt, a] = await Promise.all([
+    const [gemerkt, a] = await Promise.all([
       AsyncStorage.getItem(ort(ichId)).then((w) => w === '1', () => false),
       webApi<{ an: boolean; grund?: 'aus' | 'alter'; schluessel?: string }>(client, `/api/gif-zugang?geraet=${Platform.OS === 'web' ? 'web' : 'app'}`),
     ]);
     if (meine !== runde) return;
     schluessel = a.an && a.schluessel ? a.schluessel : null;
+    const zugestimmt = gewaehlt?.konto === ichId ? gewaehlt.ja : gemerkt;
     setzen({ stand: schluessel ? 'bereit' : a.grund === 'alter' ? 'alter' : 'aus', zugestimmt });
     // Zeigt gerade niemand ein GIF, fragt erst der nächste Bedarf.
     uhr = setTimeout(() => { if (hoerer.size && konto === ichId) void gifZugangLaden(client, ichId); }, GUELTIG_MS);
@@ -82,6 +86,7 @@ async function fragen(client: SupabaseClient, ichId: string, meine: number): Pro
 export async function gifZustimmen(ja: boolean): Promise<void> {
   const k = konto;
   if (!k) return;
+  gewaehlt = { konto: k, ja };
   setzen({ ...wert, zugestimmt: ja });
   try { await (ja ? AsyncStorage.setItem(ort(k), '1') : AsyncStorage.removeItem(ort(k))); } catch { /* Gilt dann nur bis zum Neustart. */ }
 }
@@ -92,7 +97,9 @@ export function useGifZugang(client: SupabaseClient | null, ichId: string | null
     if (gebraucht && client && ichId) void gifZugangLaden(client, ichId);
   }, [client, ichId, gebraucht]);
   // Bis die Antwort für genau dieses Konto da ist, gilt: nichts laden.
-  return ichId && konto === ichId ? stand : LEER;
+  if (!ichId || konto !== ichId) return LEER;
+  // Abgelaufen, aber noch nicht neu gefragt (Gerät schlief, niemand sah zu): genauso gesperrt.
+  return stand.stand === 'bereit' && Date.now() - gefragt >= GUELTIG_MS ? { stand: 'laedt', zugestimmt: stand.zugestimmt, prueft: true } : stand;
 }
 
 /** Vorschläge (leeres Wort) oder Treffer. Wirft mit einem Satz für den Nutzer. */

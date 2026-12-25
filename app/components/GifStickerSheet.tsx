@@ -101,7 +101,8 @@ export const GifStickerSheet = ({ visible, client, ichId, onClose, onEmoji, onAn
     }
   }, []);
 
-  const suchbar = visible && reiter === 'gif' && zugang.stand === 'bereit' && zugang.zugestimmt;
+  // Auch während der neuen Prüfung: Die Treffer bleiben stehen, gifsSuchen wartet auf die Antwort.
+  const suchbar = visible && reiter === 'gif' && (zugang.stand === 'bereit' || zugang.prueft === true) && zugang.zugestimmt;
   // Vorschläge beim Öffnen. Gesucht wird erst mit der Suchtaste, nicht bei jedem Buchstaben.
   useEffect(() => {
     if (suchbar) void gifHolen('', 1);

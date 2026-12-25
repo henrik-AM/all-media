@@ -235,6 +235,14 @@ A.laufen({
     await p.clock.install(); await o.chat(p); await blatt(p, 'gif'); await bis(() => da(p.getByTestId('gif-treffer').first()), 15000); const davor = pk.api.length; await alter(DU, FUENFZEHN);
     await p.route('**/api/gif-zugang*', async (r) => { await new Promise((w) => setTimeout(w, 3000)); await r.continue().catch(() => {}); }); await p.clock.fastForward(11 * 60 * 1000); await id(p, 'gif-suche').fill('hund'); await id(p, 'gif-suche').press('Enter');
     pruefe('Suche während der neuen Altersprüfung wartet und bleibt aus', !!(await bis(() => da(id(p, 'gif-alter')), 15000)) && pk.api.length === davor, String(pk.api.length - davor)); await p.unroute('**/api/gif-zugang*'); await alter(DU, ERWACHSEN);
+    // Dasselbe beim Öffnen eines Chats: Solange die neue Prüfung läuft, lädt kein GIF.
+    await o.chat(p); await bis(() => da(id(p, 'klipy-gif')), 15000); await id(p, 'chat-zurueck').click(); await alter(DU, FUENFZEHN); const bilder = pk.bild.length;
+    await p.route('**/api/gif-zugang*', async (r) => { await new Promise((w) => setTimeout(w, 3000)); await r.continue().catch(() => {}); }); await p.clock.fastForward(11 * 60 * 1000); await id(p, 'chat-' + o.ZWEI).click();
+    pruefe('Chat öffnen während der Prüfung: Platzhalter, dann Hinweis, kein Abruf', !!(await bis(() => da(id(p, 'klipy-gif-laedt')), 2500)) && !!(await bis(() => da(id(p, 'klipy-gif-alter')), 15000)) && pk.bild.length === bilder, String(pk.bild.length - bilder)); await alter(DU, ERWACHSEN);
+    // Widerruf, während die Prüfung läuft: Die verspätete Antwort dreht ihn nicht zurück.
+    await p.unroute('**/api/gif-zugang*'); await o.chat(p); await blatt(p, 'gif'); await bis(() => da(id(p, 'gif-widerrufen')), 15000); await p.route('**/api/gif-zugang*', async (r) => { await new Promise((w) => setTimeout(w, 3000)); await r.continue().catch(() => {}); });
+    await p.clock.fastForward(11 * 60 * 1000); await id(p, 'gif-widerrufen').click(); const vorWiderruf = pk.api.length; await p.waitForTimeout(4500);
+    pruefe('Widerruf während der Prüfung bleibt', !!(await bis(() => da(id(p, 'gif-zustimmung')))) && pk.api.length === vorWiderruf); await p.unroute('**/api/gif-zugang*'); await id(p, 'gif-zustimmen').click(); await bis(() => da(id(p, 'gif-widerrufen')));
     // Das Alter wird berichtigt, während der Chat offen ist: Nach spätestens zehn Minuten ist Schluss.
     await o.chat(p); await bis(() => da(id(p, 'klipy-gif')), 15000); const n = pk.api.length; await alter(DU, FUENFZEHN); await p.clock.fastForward(11 * 60 * 1000);
     pruefe('Offener Chat: Freigabe läuft ab, Hinweis statt GIF', !!(await bis(() => da(id(p, 'klipy-gif-alter')), 15000))); await blatt(p, 'gif'); pruefe('… und keine Suche mehr', !!(await bis(() => da(id(p, 'gif-alter')))) && pk.api.length === n);

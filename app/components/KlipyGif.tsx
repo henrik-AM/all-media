@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { GifBild } from './GifBild';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -27,13 +27,16 @@ export function KlipyGif({ gif, client, ichId, laden, onLongPress }: {
   onLongPress?: () => void;
 }) {
   useFarbthema();
-  const { stand, zugestimmt } = useGifZugang(client, ichId);
+  const { stand, zugestimmt, prueft } = useGifZugang(client, ichId);
+  const gezeigt = useRef(false);
   const [frei, setFrei] = useState(false);
   const [fehler, setFehler] = useState(false);
   const faktor = Math.min(BREITE / gif.breite, HOEHE / gif.hoehe);
   const groesse = { width: Math.max(80, Math.round(gif.breite * faktor)), height: Math.max(60, Math.round(gif.hoehe * faktor)) };
 
-  if (stand === 'bereit' && zugestimmt && (laden || frei) && !fehler) {
+  // Während die Freigabe neu geprüft wird, bleibt nur stehen, was schon geladen ist.
+  gezeigt.current = (stand === 'bereit' || (prueft === true && gezeigt.current)) && zugestimmt && (laden || frei) && !fehler;
+  if (gezeigt.current) {
     return (
       <Druck onLongPress={onLongPress} delayLongPress={450} accessibilityRole="image" accessibilityLabel={`GIF: ${gif.titel}`} testID="klipy-gif">
         <GifBild uri={gif.url} style={[styles.bild, groesse]} onError={() => setFehler(true)} />
