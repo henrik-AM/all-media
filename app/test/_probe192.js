@@ -9,7 +9,7 @@ const assert = require('node:assert/strict');
 const { konten, PLAETZE } = require('./_kontenpool');
 const { frage } = require('./_aufraeumen');
 
-const { partnerId: a, pruefId: b, platz } = konten();
+const { partnerId: a, pruefId: b, pruefHandle, platz } = konten();
 const c = PLAETZE[platz === 4 ? 3 : 4].pruefId;
 const schema = fs.readFileSync(path.join(__dirname, '../../SUPABASE_SCHEMA_192_geplante_nachrichten.sql'), 'utf8');
 let anzahl = 0;
@@ -134,7 +134,13 @@ ${pruefe('20 Minuten Verspätung geht noch', da(31))}
 ${planen(32, ZWEI, ZU())} ${faellig(32, '61 minutes')} ${lauf}
 ${pruefe('Über eine Stunde nicht mehr', `not ${da(32)} and ${grund(32)} = 'verspaetet'`)}
 ${planen(33, VIELE, KLAR('Hallo Gruppe geplant'))} ${faellig(33)} ${lauf}
-${pruefe('Gruppe: Klartext, alle ungelesen', `(select text = 'Hallo Gruppe geplant' and krypto = 0 and created_at = now() from public.messages where id = '${u(33)}') and (select count(*) from public.chat_members where chat_id = '${VIELE}' and not is_read) = 2`)}
+${pruefe('Gruppe: Klartext, alle ungelesen', `(select text = 'Hallo Gruppe geplant' and krypto = 0 and created_at between now() and now() + interval '1 minute' from public.messages where id = '${u(33)}') and (select count(*) from public.chat_members where chat_id = '${VIELE}' and not is_read) = 2`)}
+-- Gleiche Minute: Folge des Planens, nicht der Kennung; auch bei 20 Minuten Verspätung
+${[[36, 37, VIELE, KLAR('Folge'), '1 second'], [38, 39, ZWEI, ZU(), '20 minutes']].map(([x, y, chat, paket, vor]) => `${planen(y, chat, paket)} ${planen(x, chat, paket)} ${faellig(x, vor)} ${faellig(y, vor)}
+update intern.geplante_nachrichten set erstellt = now() - interval '1 hour' where id = '${u(y)}'; ${lauf}
+${pruefe(`Zwei zur selben Minute in Planfolge (${vor})`, `(select created_at from public.messages where id = '${u(y)}') < (select created_at from public.messages where id = '${u(x)}')`)}`).join('')}
+${planen(55, VIELE, KLAR(`Hallo ${pruefHandle} geplant`))} ${faellig(55)} ${lauf}
+${pruefe('Gruppe: @ im Klartext markiert auch ohne Sitzung', `exists (select 1 from public.markierungen where quelle_id = '${u(55)}' and markiert_id = '${b}')`)}
 -- Ein defekter Plan neben einem guten
 ${planen(34, VIELE, KLAR('stoert'))} ${planen(35, VIELE, KLAR('geht'))} ${faellig(34, '2 seconds')} ${faellig(35)}
 create function pg_temp.stoeren() returns trigger language plpgsql as $s$ begin if new.text = 'stoert' then raise exception 'Probe'; end if; return new; end $s$;
@@ -192,6 +198,13 @@ insert into public.chat_members (chat_id, user_id) values ('${u(4)}','${a}'), ('
 ${planen(53, u(4), KLAR('Loeschung 192'))}
 do $t$ begin perform public.konto_loeschen_ausfuehren('${a}'); end $t$;
 ${pruefe('Kontolöschung nimmt Pläne mit', `not exists (select 1 from intern.geplante_nachrichten where sender_id = '${a}' or text = 'Loeschung 192')`)}
+insert into public.chats (id, is_group, created_by, bereich, anfrage_zustand) values ('${u(5)}', false, '${b}', 'messenger', 'angenommen');
+insert into public.chat_members (chat_id, user_id) values ('${u(5)}','${b}'), ('${u(5)}','${c}');
+update public.chats set anfrage_zustand = 'angenommen' where id = '${u(5)}';
+insert into public.krypto_schluessel (id, user_id, geraet, oeffentlich) values ('${u(16)}','${b}','p192x','${K(6)}'), ('${u(17)}','${c}','p192y','${K(7)}');
+${als(b)} ${pruefe('Plan an ein Konto, das gleich gelöscht wird', `${ruf(b, u(5), 54, ZU({ absender: K(6), kuverts: [kuvert(u(16), K(6)), kuvert(u(17), K(7))], markiert: [] }))} ->> 'zustand' = 'geplant'`)} ${chef}
+do $t$ begin perform public.konto_loeschen_ausfuehren('${c}'); end $t$; ${faellig(54)} ${lauf}
+${pruefe('Gegenüber gelöscht: nichts geht hinaus, kein Klartext bleibt', `not ${da(54)} and not exists (select 1 from intern.geplante_nachrichten where id = '${u(54)}' and (zustand = 'geplant' or text <> ''))`)}
 do $$ begin raise exception '${marker}'; end $$;`;
   const ergebnis = await frage(sql, { erwarteterFehler: /./ });
   assert.ok(String(ergebnis?.message).includes(marker), ergebnis?.message ?? JSON.stringify(ergebnis));

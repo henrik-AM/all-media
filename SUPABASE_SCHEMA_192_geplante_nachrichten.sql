@@ -149,7 +149,10 @@ begin
     end if;
 
     -- messages_krypto_stimmig und die Geräte erlauben höchstens 5 Minuten Abstand zur Sendezeit.
-    wann := case when p.krypto = 2 then least(now(), p.faellig + interval '4 minutes') else now() end;
+    -- clock_timestamp(): now() ist im ganzen Lauf gleich, zwei Pläne stünden sonst in zufälliger Folge.
+    wann := case when p.krypto = 2 then least(clock_timestamp(), p.faellig + interval '4 minutes') else clock_timestamp() end;
+    select coalesce(max(m.created_at) + interval '1 millisecond', wann) into wann from public.messages m
+     where m.chat_id = p.chat_id and m.sender_id = p.sender_id and m.created_at >= wann and m.created_at < wann + interval '30 seconds';
     insert into public.messages (id, chat_id, sender_id, text, created_at, krypto, chiffre, krypto_nonce, absender_schluessel, krypto_gesendet_am)
     values (p.id, p.chat_id, p.sender_id, p.text, wann, p.krypto, p.chiffre, p.krypto_nonce, p.absender_schluessel,
             case when p.krypto = 2 then p.faellig end);
@@ -195,10 +198,10 @@ create or replace function intern.geplante_zustellen()
 returns void language plpgsql security definer set search_path = '' as $$
 declare nr uuid;
 begin
-  -- Feste Folge nach Chat, damit zwei Läufe einander nicht über Kreuz sperren.
-  for nr in select x.id from (select g.id, g.chat_id, g.faellig from intern.geplante_nachrichten g
-                               where g.zustand = 'geplant' and g.faellig <= now() order by g.faellig limit 500) x
-             order by x.chat_id, x.faellig, x.id
+  -- Je Chat in der Folge, in der geplant wurde. Feste Folge nach Chat, damit zwei Läufe einander nicht über Kreuz sperren.
+  for nr in select x.id from (select g.id, g.chat_id, g.faellig, g.erstellt from intern.geplante_nachrichten g
+                               where g.zustand = 'geplant' and g.faellig <= now() order by g.faellig, g.erstellt limit 500) x
+             order by x.chat_id, x.faellig, x.erstellt, x.id
   loop
     perform intern.geplante_zustellen_eine(nr);
   end loop;
