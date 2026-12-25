@@ -63,7 +63,8 @@ interface Props {
   onClose: () => void;
   /** Antwort auf die Story — landet im Chat mit dieser Person. */
   /** false heißt: nicht gesendet. */
-  onReply: (story: Story, text: string) => Promise<boolean>;
+  /** nochDa: läuft beim Eintreffen noch dieselbe Story? Sonst nicht in den Chat springen. */
+  onReply: (story: Story, text: string, nochDa: () => boolean) => Promise<boolean>;
   /** Fuer die Liste "wer hat sie gesehen". */
   contacts?: Contact[];
   /** `storyId`: die Story, die gerade lief — Zurück aus dem Profil führt zu ihr. */
@@ -352,6 +353,12 @@ export const StoryViewerScreen = ({
     return true;
   });
 
+  const laeuftGerade = useRef<string | null>(null);
+  useEffect(() => {
+    laeuftGerade.current = current?.id ?? null;
+    return () => { laeuftGerade.current = null; };
+  }, [current?.id]);
+
   const send = async () => {
     const text = reply.trim();
     if (!text) return onNotice('Bitte etwas schreiben');
@@ -360,24 +367,25 @@ export const StoryViewerScreen = ({
     Keyboard.dismiss();
     // Erst leeren, wenn die Antwort angekommen ist. Bis dahin hält der Entwurf die Zeit an.
     setSendet(true);
-    const da = await onReply(current, text);
+    const da = await onReply(current, text, () => laeuftGerade.current === id);
     setSendet(false);
     if (da) setEntwurf((e) => (e.id === id && e.text.trim() === text ? { id: '', text: '' } : e));
   };
 
-  // Aus einer Chat-Karte geöffnet ist der eigene Stand unbekannt: nachladen, solange noch nicht getippt wurde.
+  // Aus einer Chat-Karte geöffnet ist der eigene Stand unbekannt: nachladen. Bis dahin ist das Herz gesperrt.
+  const [geprueft, setGeprueft] = useState<string | null>(null);
   const unbekannt = current && !current.own && current.liked === undefined ? current.id : null;
   useEffect(() => {
     if (!unbekannt) return;
     let aktiv = true;
-    const nr = likeNr.get(unbekannt);
-    void aktion.storyGeliked(unbekannt).then((an) => {
-      if (aktiv && an && likeNr.get(unbekannt) === nr) setLiked((prev) => ({ ...prev, [unbekannt]: true }));
+    void (likeKette.get(unbekannt) ?? Promise.resolve()).then(() => aktion.storyGeliked(unbekannt)).then((an) => {
+      if (!aktiv) return;
+      if (an) setLiked((prev) => ({ ...prev, [unbekannt]: true }));
+      setGeprueft(unbekannt);
     });
     return () => { aktiv = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [unbekannt]);
-
 
   if (!current) return null;
 
@@ -629,6 +637,7 @@ export const StoryViewerScreen = ({
           }}
           accessibilityLabel={liked[current.id] ? 'Gefällt mir entfernen' : 'Gefällt mir'}
           testID="story-like"
+          disabled={!!unbekannt && geprueft !== unbekannt}
           hitSlop={8}
         >
           <Ionicons

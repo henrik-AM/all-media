@@ -855,6 +855,30 @@ async function api(pfad, koerper) {
 }
 
 /*
+ * Als Blob holen: Bei fremder Herkunft (Bunny) ignoriert der Browser `download`
+ * und öffnet die Datei nur.
+ */
+async function mediumHerunterladen(url, name) {
+  const a = document.createElement('a');
+  try {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    a.href = URL.createObjectURL(await res.blob());
+    a.download = name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    toast('Download gestartet');
+  } catch (fehler) {
+    console.warn('Sichern als Datei ging nicht:', fehler);
+    a.href = url;
+    a.target = '_blank';
+    a.rel = 'noopener';
+    a.click();
+    toast('Im neuen Tab geöffnet – dort sichern');
+  }
+}
+
+/*
  * Den Verlauf eines Chats holen — und aufschliessen, was verschluesselt ist.
  *
  * Es gibt diesen Helfer, weil der Verlauf an vier Stellen geholt wird: beim
@@ -17278,11 +17302,7 @@ async function openBeitragOptionen(beitrag) {
           }
 
           if (was === 'sichern') {
-            const a = document.createElement('a');
-            a.href = beitrag.mediaUrl;
-            a.download = `all-media-${beitrag.id}.${beitrag.video ? 'mp4' : 'jpg'}`;
-            a.click();
-            return toast('Gesichert');
+            return mediumHerunterladen(beitrag.mediaUrl, `all-media-${beitrag.id}.${beitrag.video ? 'mp4' : 'jpg'}`);
           }
 
           if (was === 'story') {
@@ -18374,14 +18394,9 @@ async function openStoryOptionen(story, danach) {
           if (was === 'sichern') {
             const bild = story.mediaUri;
             if (!bild) return toast('Diese Story hat noch kein Bild');
-            const a = document.createElement('a');
-            a.href = bild;
             // Kasten 15: ein Video heisst nicht .jpg.
             const endung = (String(bild).match(/\.(mp4|mov|m4v|webm)(\?|$)/i) || [])[1];
-            a.download = `all-media-story.${story.mediaType === 'video' ? (endung || 'mp4').toLowerCase() : 'jpg'}`;
-            a.click();
-            // Ob die Datei wirklich ankam, erfährt die Seite nicht.
-            return toast('Download gestartet');
+            return mediumHerunterladen(bild, `all-media-story.${story.mediaType === 'video' ? (endung || 'mp4').toLowerCase() : 'jpg'}`);
           }
 
           if (was === 'sichtbar') {
@@ -24577,8 +24592,7 @@ function paintMessages(chat) {
     b.addEventListener('click', () => {
       const m = state.messages.find((x) => x.id === b.dataset.msgid);
       if (!m?.story) return;
-      // Der eigene Like-Hinweis steht nur da, solange das Like gilt.
-      openStory(m.story.id, { ersatz: { ...m.story, liked: m.from === 'me' && window.StoryRegeln.istLikeHinweis(m) } });
+      openStory(m.story.id, { ersatz: m.story });
     })
   );
 }
@@ -25870,7 +25884,7 @@ function openStory(storyId, { bereich, ersatz, liste: eigeneListe, highlight = n
         mediaUri: ersatz.mediaUri,
         mediaType: ersatz.mediaType,
         bis: ersatz.bis,
-        liked: ersatz.liked,
+        ungewiss: true,
       },
     ];
   }
@@ -26276,6 +26290,13 @@ function openStory(storyId, { bereich, ersatz, liste: eigeneListe, highlight = n
     return;
   }
 
+  // Aus einer Chat-Karte: der eigene Like-Stand kommt nach, bis dahin ist das Herz gesperrt.
+  if (s.ungewiss) {
+    const herz = $('#storyLike');
+    herz.disabled = true;
+    fetch(`/api/stories/${s.id}/geliked`).then((r) => r.json()).then((r) => { s.liked = r.geliked === true; }, () => {})
+      .then(() => { herz.disabled = false; herz.classList.toggle('is-liked', !!s.liked); });
+  }
   $('#storyLike').addEventListener('click', async (e) => {
     // Der gewünschte Zustand geht mit: zweimal schnell getippt bleibt eindeutig.
     const btn = e.currentTarget;
@@ -26343,6 +26364,9 @@ function openStory(storyId, { bereich, ersatz, liste: eigeneListe, highlight = n
       const data = await res2.json();
       state.chats = data.chats;
     }
+
+    // Inzwischen weitergeblättert oder geschlossen: dort bleiben, samt neuem Entwurf.
+    if (!reply.isConnected) return toast(`Antwort an ${u.name} gesendet`);
 
     // Kasten 17.1: aus einem fremden Highlight heraus bleibt man im
     // Betrachter — wie in der App (HighlightBetrachter).

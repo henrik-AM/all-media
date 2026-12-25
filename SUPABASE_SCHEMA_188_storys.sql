@@ -88,9 +88,8 @@ begin
   end if;
 
   perform public.mitteilung_anlegen(
-    v_story.user_id, new.user_id, 'like',
-    case when v_story.in_videos then 'videos' else 'nachrichten' end,
-    'story', new.story_id
+    -- Immer 'videos': für 'nachrichten' gibt es keine Glocke, die es anzeigt.
+    v_story.user_id, new.user_id, 'like', 'videos', 'story', new.story_id
   );
   return new;
 end $function$;

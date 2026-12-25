@@ -95,6 +95,11 @@ A.laufen({
     await feld.click(); await feld.fill('❤️'); await id(s, 'story-antwort-senden').click();
     pruefe('2.4 Antwort hängt an der richtigen Story', !!(await bis(async () => (await zahl(`select count(*)::int n from messages where reply_to_story='${zwei}' and sender_id='${ICH}'`)) === 1)) && (await zahl(`select count(*)::int n from messages where reply_to_story='${eins}'`)) === 0);
     pruefe('2.6 Getipptes Herz bleibt eine Nachricht', !!(await bis(() => da(text(s, '❤️')))) && !(await da(id(s, 'story-like-karte'))) && (await hinweise(zwei)) === 0, partner);
+    // Antwort noch unterwegs, weitergeblättert und dort getippt: kein Sprung in den Chat, Entwurf bleibt.
+    await messenger(s); await s.locator(`[data-testid="story-${eins}"], [data-testid="story-${zwei}"]`).filter({ visible: true }).first().click(); await feld.fill('hält an'); if (await da(text(s, 'Kasten 2 zwei'))) await id(s, 'story-zurueck').click(); await text(s, 'Kasten 2 eins').waitFor(); let halt = true; await s.route(/\/rest\/v1\/messages/, async (r) => { if (r.request().method() === 'POST' && halt) { halt = false; await s.waitForTimeout(4000); } return r.continue(); });
+    await feld.fill('Für eins'); await id(s, 'story-antwort-senden').click(); await id(s, 'story-weiter').click(); await text(s, 'Kasten 2 zwei').waitFor(); await feld.fill('Entwurf zwei');
+    await bis(async () => (await zahl(`select count(*)::int n from messages where reply_to_story='${eins}'`)) === 1, 15000); await s.waitForTimeout(2000);
+    pruefe('2.4 Weitergeblättert beim Senden: Story und Entwurf bleiben', !halt && (await zahl(`select count(*)::int n from messages where reply_to_story='${eins}'`)) === 1 && (await da(text(s, 'Kasten 2 zwei'))) && (await feld.inputValue()) === 'Entwurf zwei');
   }),
 
   like: mit(async ({ s, story, start, partner, partnerAuf }, g) => {
@@ -124,6 +129,10 @@ A.laufen({
     const p = await partnerAuf(); await videos(p); await id(p, 'ansicht-profile').click(); await p.getByLabel(/Mitteilungen/).filter({ visible: true }).first().click();
     pruefe('2.7 Satz in den Mitteilungen', !!(await bis(() => da(p.getByText(/gefällt deine Story\./).last())))); await bild(`m23-2-mitteilung-${g}`);
     await id(s, 'story-like').click(); pruefe('2.7 Zurückgenommen: Mitteilung weg', !!(await bis(async () => (await glocke(eins)) === 0)));
+    // Reine Messenger-Story, die ein Nichtkontakt als Markierter liest: auch das muss in einer Glocke stehen.
+    const nur = await story('nur Messenger', { inVideos: false }); await sql(`insert into story_likes(story_id,user_id) values('${nur}','${ICH}') returning story_id`);
+    await videos(p); await id(p, 'ansicht-profile').click(); await p.getByLabel(/Mitteilungen/).filter({ visible: true }).first().click(); const zeile = p.getByText(/gefällt deine Story\./).last(); const steht = !!(await bis(() => da(zeile))); await zeile.click();
+    pruefe('2.7 Nur im Messenger geteilt: Mitteilung sichtbar und öffnet die Story', steht && !!(await bis(() => da(text(p, 'Kasten 2 nur Messenger'))))); await sql(`delete from stories where id='${nur}' returning id`);
     await videos(p); await text(p, 'Deine Story').click(); await text(p, 'Ansichten').click();
     pruefe('2.12 In Videos: angesehen, ohne Herz', !!(await bis(() => da(p.getByText('1 Ansicht', { exact: true }).last()))) && !(await da(id(p, 'ansicht-herz'))));
   }),
@@ -176,7 +185,8 @@ A.laufen({
     // Erst nach dem Laden angelegt: steht in keiner Leiste, der Betrachter bekommt sie nur aus der Karte.
     const spaet = await story('karte', { sekunden: 25 }); const [{ chat_id: cid }] = await sql(`select chat_id from messages where reply_to_story='${eins}' and hinweis='story_like'`);
     await sql(`insert into messages(chat_id,sender_id,text,reply_to_story,hinweis,krypto) values('${cid}','${ICH}','','${spaet}','story_like',0) returning id`); await sql(`insert into story_likes(story_id,user_id) values('${spaet}','${ICH}') returning story_id`);
-    await id(s, 'bereich-messenger').click(); await id(s, 'chat-' + cid).click(); await bis(async () => (await id(s, 'story-like-karte').count()) === 2); await s.getByTestId('story-like-karte').last().click(); await id(s, 'story-betrachter').waitFor(); await id(s, 'story-antwort').fill('hält an');
+    await id(s, 'bereich-messenger').click(); await id(s, 'chat-' + cid).click(); await bis(async () => (await id(s, 'story-like-karte').count()) === 2); await s.route(/story_likes\?/, async (r) => { if (r.request().method() === 'GET') await s.waitForTimeout(3000); return r.continue(); }); await s.getByTestId('story-like-karte').last().click(); await id(s, 'story-betrachter').waitFor(); await id(s, 'story-antwort').fill('hält an');
+    await herz.click({ force: true }).catch(() => {}); await s.waitForTimeout(400); pruefe('2.6 … bis der Stand da ist, tut das Herz nichts', !(await an()) && (await mag(spaet)) === 1);
     pruefe('2.6 Aus der Chat-Karte geöffnet: Herz ist an', !!(await bis(an, 8000)));
     pruefe('2.1 Aus der Chat-Karte geöffnet: schließt beim Ablauf', !!(await bis(async () => !(await da(id(s, 'story-betrachter'))), 40000)) && (await zahl(`select extract(epoch from now()-expires_at)::int n from stories where id='${spaet}'`)) >= 0);
   }),

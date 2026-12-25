@@ -47,6 +47,18 @@ const weg = () => frage(`delete from stories where user_id='${DU}' and caption l
     await p.goto(BASIS + '/?bereich=messenger&ansicht=chats'); await p.waitForTimeout(1200); const sid = await p.evaluate((d) => { const x = state.stories.find((y) => y.userId === d); openStory(x.id); return x.id; }, DU); await p.fill('#storyReply', 'Doppelt');
     await p.evaluate(() => { const f = document.querySelector('#storyForm'); for (let i = 0; i < 2; i++) f.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true })); }); await p.waitForTimeout(4000);
     pruefe('2.4 Doppelt abgeschickt: eine Nachricht', (await frage(`select count(*)::int n from messages where reply_to_story='${sid}' and hinweis is null`))[0].n === 1);
+    // Runde 3: Weiterblättern beim Senden, Like-Stand aus der Karte, Sichern als Blob.
+    await p.goto(BASIS + '/?bereich=messenger&ansicht=chats'); await p.waitForTimeout(1200);
+    await p.route('**/api/stories/*/reply', async (r) => { await p.waitForTimeout(3000); return r.continue(); });
+    await p.evaluate((x) => openStory(x), sid); await p.fill('#storyReply', 'Unterwegs'); await p.evaluate(() => document.querySelector('#storyForm').dispatchEvent(new Event('submit', { cancelable: true, bubbles: true })));
+    await p.evaluate(([x, d]) => { const y = state.stories.find((k) => !k.own && k.id !== x); openStory(y.id); }, [sid, DU]); await p.fill('#storyReply', 'Neuer Entwurf'); await p.waitForTimeout(6000);
+    pruefe('2.4 Weitergeblättert beim Senden: Entwurf bleibt', (await p.inputValue('#storyReply').catch(() => null)) === 'Neuer Entwurf' && (await frage(`select count(*)::int n from messages where reply_to_story='${sid}' and hinweis is null`))[0].n === 2); await p.unroute('**/api/stories/*/reply');
+    await frage(`insert into story_likes(story_id,user_id) values('${sid}','${ICH}') on conflict do nothing returning story_id`);
+    await p.route('**/geliked', async (r) => { await p.waitForTimeout(1500); return r.continue(); });
+    await p.evaluate((x) => { const s = state.stories.find((k) => k.id === x); for (const f of ['stories', 'storiesVideos', 'storiesVideosAlle']) state[f] = (state[f] || []).filter((k) => k.id !== x); openStory(x, { ersatz: { id: s.id, userId: s.userId, mediaUri: s.mediaUri, mediaType: s.mediaType } }); }, sid);
+    const zuerst = await p.$('#storyLike[disabled]:not(.is-liked)'); pruefe('2.6 Aus der Karte: erst gesperrt, dann Herz an', !!zuerst && !!(await bis(() => p.$('#storyLike.is-liked:not([disabled])'))));
+    await p.click('#storyMore'); const lad = p.waitForEvent('download', { timeout: 15000 }).catch(() => null); await p.click('[data-storyopt="sichern"]'); const dl = await lad;
+    pruefe('2.9 Sichern lädt als Blob', !!dl && dl.url().startsWith('blob:') && /^all-media-story\./.test(dl.suggestedFilename()), dl ? dl.url().slice(0, 20) : 'kein Download');
     pruefe('Keine JS-Fehler', !fehler.length, fehler.join(' | '));
   } catch (e) { pruefe('läuft durch', false, String(e.message).slice(0, 300)); }
   finally {

@@ -1620,7 +1620,7 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
    * Bildschirm: der Chat, den die App dafuer aufmachte, hatte eine erfundene
    * Kennung, und beim Empfaenger kam nie etwas an.
    */
-  const replyToStory = async (story: Story, text: string) => {
+  const replyToStory = async (story: Story, text: string, nochDa: () => boolean) => {
     const person = daten.users[story.userId];
     const chatId = await aktion.storyAntwort(story.id, text);
     if (!chatId) return false;
@@ -1642,6 +1642,8 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
     );
 
     setNotice(`Antwort an ${person?.name ?? story.name} gesendet`);
+    // Inzwischen weitergeblättert oder geschlossen: dort bleiben, ein neuer Entwurf ginge sonst verloren.
+    if (!nochDa()) return true;
     // Ohne die Nachricht als Zusatz: sie steht jetzt in der Datenbank und
     // kommt beim Oeffnen des Chats von dort — sonst staende sie doppelt da.
     oeffneChat(chat);

@@ -155,7 +155,8 @@ const direktiven = {
    * Datenschutzerklärung nennt die Ortssuche (gemeinsam/rechtstexte.js);
    * test:recht gleicht jede Quelle hier mit ihr ab.
    */
-  connectSrc: ["'self'", supabaseUrl, supabaseUrl.replace(/^http(s?):\/\//, 'ws$1://'),
+  // Bunny: „Auf dem Gerät sichern“ holt die Datei als Blob.
+  connectSrc: ["'self'", supabaseUrl, ...bunnyQuellen, supabaseUrl.replace(/^http(s?):\/\//, 'ws$1://'),
     'https://api.pwnedpasswords.com', 'https://nominatim.openstreetmap.org'],
   frameAncestors: ["'none'"],
   objectSrc: ["'none'"],
@@ -194,7 +195,7 @@ const expoCsp = helmet.contentSecurityPolicy({ directives: {
   scriptSrc: [...direktiven.scriptSrc, 'https://challenges.cloudflare.com'],
   // blob: für PDFs aus dem Chat (app/lib/dokument.ts setzt den Typ nach dem Inhalt, nie HTML).
   frameSrc: ["'self'", 'https://challenges.cloudflare.com', 'blob:'],
-  connectSrc: [...direktiven.connectSrc, ...bunnyQuellen, 'https://medien.all-media.app', 'blob:', 'data:'],
+  connectSrc: [...direktiven.connectSrc, 'https://medien.all-media.app', 'blob:', 'data:'],
   imgSrc: [...direktiven.imgSrc, 'https://medien.all-media.app'],
   mediaSrc: [...direktiven.mediaSrc, 'https://medien.all-media.app'],
 } });
@@ -3573,6 +3574,14 @@ app.get('/api/stories/:id/ansichten', route(async (req) => {
       color: nach.get(v.id)?.color || '',
     })),
   };
+}));
+
+/** Eigener Like-Stand einer Story, die in keiner Leiste steht (aus einer Chat-Karte geöffnet). */
+app.get('/api/stories/:id/geliked', route(async (req) => {
+  const { data, error } = await req.db.from('story_likes').select('story_id')
+    .eq('story_id', req.params.id).eq('user_id', req.nutzerId).maybeSingle();
+  if (error) throw error;
+  return { ok: true, geliked: !!data };
 }));
 
 app.post('/api/stories/:id/like', route(async (req) => {

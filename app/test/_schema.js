@@ -93,6 +93,11 @@ function schemaLesen() {
     while ((s = hinzu.exec(rest))) spalten.add(s[1]);
   }
 
+  // Berechnete Felder: eine Funktion mit genau einer Tabellenzeile als Argument
+  // liest PostgREST wie eine Spalte (Schema 188: stories.in_leiste).
+  const berechnet = /create\s+(?:or\s+replace\s+)?function\s+public\.(\w+)\s*\(\s*\w+\s+public\.(\w+)\s*\)/gi;
+  while ((treffer = berechnet.exec(sql))) tabellen.get(treffer[2])?.add(treffer[1]);
+
   /*
    * Sichten (views) zaehlen genauso: aus PostgREST-Sicht ist
    * `hashtags_mit_anzahl` etwas, aus dem man mit .from() liest.
