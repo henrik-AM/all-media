@@ -10,6 +10,8 @@
  * stimmen: 1 (Wert 0) und auf dem iPhone 0,5 (Ultraweitwinkel als Objektiv).
  * Im Browser nennt die Kamera ihren Bereich selbst, dort stimmen alle Stufen.
  */
+import type { Bild, Quelle, Schnitt } from './medienBearbeitung';
+
 export type Verhaeltnis = 'voll' | '4:3' | '16:9' | '1:1';
 export type Blitz = 'off' | 'on' | 'auto';
 export const VERHAELTNISSE: Verhaeltnis[] = ['voll', '4:3', '16:9', '1:1'];
@@ -127,4 +129,9 @@ export interface KameraMedium {
   breite?: number;
   hoehe?: number;
   filter: string;
+  mime?: string;
+  /** OF Allein 16: Rezept und Ausgangsdatei, wenn die Aufnahme bearbeitet wurde. */
+  original?: Quelle;
+  bild?: Bild;
+  schnitt?: Schnitt;
 }

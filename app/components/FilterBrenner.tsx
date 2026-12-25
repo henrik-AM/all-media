@@ -48,7 +48,7 @@ export const FilterBrenner = forwardRef<Brenner>(function FilterBrenner(_props, 
         if (b.complete && b.naturalWidth) los(); else { b.onload = los; b.onerror = function () { window.ReactNativeWebView.postMessage('fehler Bild'); }; }
       </script></body></html>`;
       const daten = await new Promise<string>((fertig, fehler) => {
-        const uhr = setTimeout(() => fehler(new Error('Zeit abgelaufen')), 15000);
+        const uhr = setTimeout(() => fehler(new Error('Zeit abgelaufen')), 30000);
         setAuftrag({
           nr: Date.now(), html,
           fertig: (d) => { clearTimeout(uhr); fertig(d); },

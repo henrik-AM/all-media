@@ -132,8 +132,10 @@ export const MediumBild = ({ medium }: { medium: KameraMedium }) => {
 };
 
 /** 9.9: die Aufnahme im Vollbild, mit Verwerfen und Weiter. */
-export const MediumEbene = ({ medium, unten, wartet, onVerwerfen, onWeiter }: {
+export const MediumEbene = ({ medium, unten, wartet, onVerwerfen, onBearbeiten, onWeiter }: {
   medium: KameraMedium; unten: number; wartet: string | null; onVerwerfen: () => void; onWeiter: () => void;
+  /** Nur auf dem Weg zu einem Beitrag, Reel oder Querformat-Video (OF Allein 16). */
+  onBearbeiten?: () => void;
 }) => (
   <View style={teile.ebene} testID="medium-ebene">
     <MediumBild medium={medium} />
@@ -142,6 +144,12 @@ export const MediumEbene = ({ medium, unten, wartet, onVerwerfen, onWeiter }: {
         <Ionicons name="trash-outline" size={19} color={WEISS} />
         <Text style={teile.knopfText}>Verwerfen</Text>
       </Druck>
+      {onBearbeiten && (
+        <Druck style={teile.knopf} onPress={onBearbeiten} disabled={!!wartet} testID="medium-bearbeiten" accessibilityLabel="Aufnahme bearbeiten">
+          <Ionicons name="create-outline" size={19} color={WEISS} />
+          <Text style={teile.knopfText}>Bearbeiten</Text>
+        </Druck>
+      )}
       <Druck style={[teile.knopf, teile.haupt, !!wartet && { opacity: 0.6 }]} onPress={onWeiter} disabled={!!wartet} testID="medium-weiter">
         <Text style={[teile.knopfText, teile.hauptText]}>{wartet ?? 'Weiter'}</Text>
         {!wartet && <Ionicons name="arrow-forward" size={19} color="#0B0B0C" />}

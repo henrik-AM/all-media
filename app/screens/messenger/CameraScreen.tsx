@@ -24,6 +24,8 @@ import {
 } from 'expo-camera';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { MedienEditor, medienEditorZurueck } from '../../components/MedienEditor';
+import { BILD_NEUTRAL, type EntwurfMedium } from '../../lib/medienBearbeitung';
 import { InsightSheet, InsightWahl } from '../../components/InsightSheet';
 import { FILTER, filterZu } from '../../constants/filter';
 import { useFarbthema, colors, radius, spacing, themenStyles, typography } from '../../constants/design';
@@ -60,9 +62,11 @@ interface Props {
    * Aufnahme ohne Rückfrage dorthin. `false` heißt: hat nicht geklappt oder
    * geht noch weiter, die Aufnahme bleibt stehen.
    */
-  direktZu?: (uri: string, sekunden: number | undefined, melden: (text: string) => void) => void | boolean | Promise<void | boolean>;
+  direktZu?: (uri: string, sekunden: number | undefined, melden: (text: string) => void, medium: KameraMedium) => void | boolean | Promise<void | boolean>;
   /** Die Kamera steht in einem eigenen Fenster: Meldungen der App lägen dahinter, sie zeigt sie selbst. */
   imFenster?: boolean;
+  /** OF Allein 16: „Bearbeiten“ an der fertigen Aufnahme anbieten (Beitrag, Reel, Querformat). */
+  bearbeitbar?: boolean;
   zielVideo?: boolean;
   /** Das Ziel nimmt nur Fotos an (Chat, Ortsseite): kein Videomodus, keine Videos aus der Galerie. */
   nurFoto?: boolean;
@@ -129,6 +133,7 @@ export const CameraScreen = ({
   zielStory = false,
   startModus,
   imFenster = false,
+  bearbeitbar = false,
   medium: mediumAussen,
   onMedium,
   onNotice: onNoticeAussen,
@@ -156,6 +161,7 @@ export const CameraScreen = ({
     (onMedium ?? setMediumInnen)(m);
   };
   const [zielFrage, setZielFrage] = useState(false);
+  const [bearbeitet, setBearbeitet] = useState(false);
   const [insightOffen, setInsightOffen] = useState(false);
   /** Text am Weiter-Knopf, solange gesendet oder umgerechnet wird. */
   const [wartet, setWartet] = useState<string | null>(null);
@@ -400,7 +406,7 @@ export const CameraScreen = ({
       }
       // duration kommt vom Gerät in Millisekunden, im Browser in Sekunden.
       const dauer = wahl.duration ? wahl.duration / (Platform.OS === 'web' ? 1 : 1000) : null;
-      const passt = uebernehmen({ uri: wahl.uri, typ: 'video', sekunden: dauer, bytes: wahl.fileSize ?? null, breite: wahl.width || undefined, hoehe: wahl.height || undefined });
+      const passt = uebernehmen({ uri: wahl.uri, typ: 'video', sekunden: dauer, bytes: wahl.fileSize ?? null, mime: wahl.mimeType, breite: wahl.width || undefined, hoehe: wahl.height || undefined });
       nochmal = !passt && Platform.OS === 'ios' && !kuerzen && zielStory;
     } catch {
       onNotice('Dieses Medium ließ sich nicht öffnen');
@@ -564,9 +570,12 @@ export const CameraScreen = ({
     if (!medium || wartet) return;
     if (zielStory) return alsStory(medium);
     if (!direktZu) return setZielFrage(true);
+    // Zu groß meldet sonst erst das Hochladen, nach dem ausgefüllten Formular.
+    const zuGross = bearbeitbar && medium.typ === 'video' ? StoryRegeln.videoPruefen({ bytes: medium.bytes }) : null;
+    if (zuGross) return onNotice(`${zuGross} Kürze es unter „Bearbeiten“.`);
     setWartet('Einen Moment …');
     try {
-      const geklappt = await direktZu(await mitFilter(medium), medium.sekunden ?? undefined, onNotice);
+      const geklappt = await direktZu(await mitFilter(medium), medium.sekunden ?? undefined, onNotice, medium);
       if (geklappt !== false) mediumSetzen(null);
     } catch (e: any) {
       console.warn('[kamera] Weiter:', e?.message ?? e);
@@ -594,14 +603,28 @@ export const CameraScreen = ({
   // Ein Chat nimmt Fotos an, Videos überträgt er noch nicht.
   const ziele = ZIELE.filter((z) => z.key !== 'chat' || medium?.typ === 'image');
 
+  /** Im Browser hält die Adresse die ganze Aufnahme im Speicher. */
+  const freigeben = (uri?: string) => { if (Platform.OS === 'web' && uri?.startsWith('blob:')) URL.revokeObjectURL(uri); };
+  /** Der Filter der Kamera wird zum Rezept, damit er sich im Editor ändern und wegnehmen lässt. */
+  const alsEntwurf = (m: KameraMedium): EntwurfMedium => ({
+    id: 'kamera', url: m.uri, typ: m.typ, mime: m.mime, sekunden: m.sekunden ?? undefined, bytes: m.bytes, breite: m.breite, hoehe: m.hoehe, original: m.original,
+    bild: m.bild ?? (m.typ === 'image' && m.filter !== 'keiner' ? { ...BILD_NEUTRAL, filter: m.filter } : undefined), schnitt: m.schnitt,
+  });
+  const bearbeitungUebernehmen = (e: EntwurfMedium) => {
+    if (medium?.original && medium.uri !== e.url) freigeben(medium.uri);
+    mediumSetzen({ uri: e.url, typ: e.typ, mime: e.mime, sekunden: e.sekunden, bytes: e.bytes, breite: e.breite, hoehe: e.hoehe, filter: 'keiner', original: e.original, bild: e.bild, schnitt: e.schnitt });
+    setBearbeitet(false);
+  };
+
   const verwerfen = () => {
-    // Im Browser hält die Adresse die ganze Aufnahme im Speicher.
-    if (Platform.OS === 'web' && medium?.uri.startsWith('blob:')) URL.revokeObjectURL(medium.uri);
+    freigeben(medium?.uri);
+    freigeben(medium?.original?.url);
     mediumSetzen(null);
   };
 
   const zurueck = () => {
     if (wartet) return true;
+    if (bearbeitet && medium) return !!medienEditorZurueck.current?.();
     if (insightOffen) { setInsightOffen(false); return true; }
     if (medium && zielFrage) { setZielFrage(false); return true; }
     if (medium) { verwerfen(); return true; }
@@ -875,11 +898,14 @@ export const CameraScreen = ({
         </View>
       </View>
 
-      {medium && !zielFrage && (
-        <MediumEbene medium={medium} unten={unten} wartet={wartet} onVerwerfen={verwerfen} onWeiter={() => void weiter()} />
+      {medium && !zielFrage && !bearbeitet && (
+        <MediumEbene medium={medium} unten={unten} wartet={wartet} onVerwerfen={verwerfen} onBearbeiten={bearbeitbar ? () => setBearbeitet(true) : undefined} onWeiter={() => void weiter()} />
       )}
       {medium && zielFrage && (
         <ZielEbene medium={medium} ziele={ziele} oben={insets.top} unten={unten} wartet={wartet} onZurueck={() => setZielFrage(false)} onZiel={(k) => void zielGewaehlt(k)} />
+      )}
+      {medium && bearbeitet && (
+        <MedienEditor medium={alsEntwurf(medium)} oben={platzOben} unten={unten} onAbbrechen={() => setBearbeitet(false)} onFertig={bearbeitungUebernehmen} />
       )}
       <FilterBrenner ref={brenner} />
       {imFenster && <Toast message={meldung} onHide={meldungWeg} />}

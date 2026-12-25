@@ -39,7 +39,8 @@ import { NeueBedingungen } from './components/NeueBedingungen';
 import { TabBar } from './components/TabBar';
 import { INSEL_ABSTAND, INSEL_HOEHE, TopSwitcher } from './components/TopSwitcher';
 import { KarussellEditor } from './components/KarussellEditor';
-import type { Medium } from '../gemeinsam/karussell';
+import { medienEditorZurueck } from './components/MedienEditor';
+import { BILD_NEUTRAL, neueId, type EntwurfMedium } from './lib/medienBearbeitung';
 import { UploadAnzeige } from './components/UploadAnzeige';
 import { Toast } from './components/Toast';
 import { CaptchaHost } from './components/CaptchaHost';
@@ -256,6 +257,8 @@ interface Formular {
   onWerte?: (werte: Record<string, string>) => void;
   /** Wenn das Blatt geschlossen wird, auch nach dem Speichern. */
   onZu?: () => void;
+  /** Beitrag aus der Kamera: Abbrechen führt zu den gewählten Medien zurück. */
+  entwurf?: boolean;
   /** Tastatur erst beim Antippen (siehe FormularSheet). */
   ohneFokus?: boolean;
   /** Was unter den Feldern steht (Hinweis auf die Einstellungen, Kasten 1.3). */
@@ -418,7 +421,9 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
   // Bereich - Videos oder Communitys. Beide haben eigene Mitteilungen und ein
   // eigenes Erstellen-Menue, so wie im Prototyp.
   const [profilBereich, setProfilBereich] = useState<MitteilungsBereich>('videos');
-  const [karussellStart,setKarussellStart]=useState<Medium[]|null>(null);
+  const [karussellStart,setKarussellStart]=useState<EntwurfMedium[]|null>(null);
+  /** OF Allein 16: Medien und Eingaben des offenen Beitragsformulars; Abbrechen führt zu ihnen zurück. */
+  const beitragEntwurf = useRef<{ medien: EntwurfMedium[] | null; werte: Record<string, string>; aus: string }>({ medien: null, werte: {}, aus: '' });
   const [formular, setFormular] = useState<Formular | null>(null);
   const [hilfeBlatt, setHilfeBlatt] = useState(false);
   // Kästen 28/10.2 und 16: Community bzw. Unterthema erstellen (eigene Seite).
@@ -2033,8 +2038,10 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
     // Browser-Zurück geht in der Kamera dieselben Schritte wie die Zurück-Taste.
     if (aufnahmeFuerChat) { setAufnahmeFuerChat(null); return true; }
     if (formularSendet.current) return true;
+    if (medienEditorZurueck.current?.()) return true;
     if (ausKamera) {
       setFormular(null);
+      if (formular?.entwurf && beitragEntwurf.current.medien) { setKarussellStart(beitragEntwurf.current.medien); return true; }
       setKarussellStart(null);
       zurAufnahme();
       return true;
@@ -2343,6 +2350,7 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
      * eigene Kamera hat eine Galerie daneben und kommt damit auch ohne
      * Linse aus.
      */
+    beitragEntwurf.current = { medien: null, werte: {}, aus: '' };
     setOverlay({ kind: 'camera', zielBeitrag: punkt as 'post' | 'reels' | 'landscape' });
   };
 
@@ -2373,21 +2381,35 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
    * Steht getrennt von `erstelle`, weil es zwei Wege hierher gibt: das
    * Erstellen-Menü und die Kamera, die ihre Aufnahme hierher weiterreicht.
    */
-  const beitragBeschreiben = (punkt: 'post' | 'reels' | 'landscape', uri: string, sekunden?: number, medien?:Medium[]) => {
+  const beitragBeschreiben = (punkt: 'post' | 'reels' | 'landscape', uri: string, sekunden?: number, medien?: EntwurfMedium[], aufnahme?: KameraMedium) => {
     if (punkt === 'post' && !medien) {
       // Gegenprüfung R1: auch im Beitragsmodus kann die Kamera ein Video liefern.
       const video = sekunden != null || /\.(mp4|mov|m4v|webm)(\?|$)/i.test(uri);
-      const mime = !video ? undefined : /\.mov(\?|$)/i.test(uri) ? 'video/quicktime' : /\.webm(\?|$)/i.test(uri) ? 'video/webm' : 'video/mp4';
-      setKarussellStart([{ url: uri, typ: video ? 'video' : 'image', ...(mime ? { mime } : {}), ...(sekunden != null ? { sekunden } : {}) }]);
+      const mime = aufnahme?.mime ?? (!video ? undefined : /\.mov(\?|$)/i.test(uri) ? 'video/quicktime' : /\.webm(\?|$)/i.test(uri) ? 'video/webm' : 'video/mp4');
+      // Der Filter der Kamera steckt schon im Bild; das Rezept hält ihn änderbar.
+      const gebrannt = !video && aufnahme && uri !== aufnahme.uri;
+      setKarussellStart([{
+        id: neueId(), url: uri, typ: video ? 'video' : 'image', ...(mime ? { mime } : {}), ...(sekunden != null ? { sekunden } : {}),
+        bytes: aufnahme?.bytes, breite: aufnahme?.breite, hoehe: aufnahme?.hoehe, original: aufnahme?.original, bild: aufnahme?.bild, schnitt: aufnahme?.schnitt,
+        ...(gebrannt ? { original: { url: aufnahme.uri, mime: 'image/jpeg', breite: aufnahme.breite, hoehe: aufnahme.hoehe }, bild: { ...BILD_NEUTRAL, filter: aufnahme.filter } } : {}),
+      }]);
       return;
     }
     const istBild = punkt === 'post';
     const quer = punkt === 'landscape';
+    // Zurück aus dem Formular geht nichts verloren. Nur die KI-Angabe gilt den gezeigten Medien: andere Medien, neue Frage.
+    const aus = medien ? medien.map((m) => m.original?.url ?? m.url).sort().join('|') : aufnahme?.original?.url ?? uri;
+    const { ki: kiVorher, ...uebrige } = beitragEntwurf.current.werte;
+    const werte = aus === beitragEntwurf.current.aus && kiVorher ? { ...uebrige, ki: kiVorher } : uebrige;
+    const entwurf = beitragEntwurf.current = { medien: medien ?? null, werte, aus };
     setFormular({
       title: { post: 'Neuer Beitrag', reels: 'Neues Reel', landscape: 'Neues Querformat-Video' }[
         punkt
       ],
       knopf: 'Veröffentlichen',
+      vorbelegung: werte,
+      entwurf: true,
+      onWerte: (w) => { entwurf.werte = w; },
       felder: [
         { key: 'beschreibung', label: quer ? 'Titel' : 'Beschreibung', typ: quer ? 'text' : 'mehrzeilig', pflicht: true, markierbar: true },
         { key: 'ort', label: 'Ort (freiwillig)', platzhalter: 'z. B. Köln' },
@@ -2442,7 +2464,10 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
       ],
       absenden: async ({ beschreibung, ort, music, soundAb: abText, zeitpunkt, ki }) => {
         const gesendet = kameraMediumRef.current?.medium;
-        const aufnahmeWeg = () => { if (kameraMediumRef.current?.medium === gesendet) setKameraMedium('', null); };
+        const aufnahmeWeg = () => {
+          beitragEntwurf.current = { medien: null, werte: {}, aus: '' };
+          if (kameraMediumRef.current?.medium === gesendet) setKameraMedium('', null);
+        };
         const spaeter = geplantAb(zeitpunkt);
         // Vor dem Hochladen: Die Datenbank lehnt es ohnehin ab (Schema 193), dann wäre die Datei umsonst oben.
         const treffer = await aktion.wortfilter(beschreibung, 'beitrag');
@@ -2941,15 +2966,16 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
           zielChat
             ? (uri) => aufnahmeInChat(zielChat, uri)
             : zielBeitrag
-              ? (uri, sekunden) => {
+              ? (uri, sekunden, _melden, aufnahme) => {
                   setBeitragKamera(overlay);
                   setOverlay(null);
-                  beitragBeschreiben(zielBeitrag, uri, sekunden);
+                  beitragBeschreiben(zielBeitrag, uri, sekunden, undefined, aufnahme);
                   return false; // Die Aufnahme bleibt, bis der Beitrag steht (Abbrechen führt zu ihr zurück).
                 }
               : undefined
         }
         // Ein Reel und ein Querformat-Video sind Videos, ein Beitrag ist ein Bild.
+        bearbeitbar={!!zielBeitrag}
         zielVideo={!!zielBeitrag && zielBeitrag !== 'post'}
         startModus={zielBeitrag && zielBeitrag !== 'post' ? 'video' : undefined}
         zielStory={overlay.zielStory}
@@ -3716,7 +3742,12 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
           felder={formular.felder}
           knopf={formular.knopf}
           vorbelegung={formular.vorbelegung}
-          onClose={() => { formular.onZu?.(); setFormular(null); zurAufnahme(); }}
+          onClose={() => {
+            formular.onZu?.();
+            setFormular(null);
+            if (formular.entwurf && beitragEntwurf.current.medien) setKarussellStart(beitragEntwurf.current.medien);
+            else zurAufnahme();
+          }}
           onWerte={formular.onWerte}
           onSubmit={async (werte) => {
             formularSendet.current = true;
