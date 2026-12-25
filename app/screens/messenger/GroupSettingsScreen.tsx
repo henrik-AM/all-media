@@ -8,6 +8,7 @@ import { Schalter } from '../../components/Schalter';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Druck } from '../../components/Druck';
+import { ChatexportSheet } from '../../components/ChatexportSheet';
 import { Avatar } from '../../components/Avatar';
 import { EinstellungSheet, ListenZeile } from '../../components/EinstellungSheet';
 import { ActionSheet } from '../../components/ActionSheet';
@@ -46,6 +47,7 @@ interface Props {
 }
 
 type Offen =
+  | { art: 'export' }
   | { art: 'liste'; titel: string; zeilen: ListenZeile[]; leer: string }
   | { art: 'verlassen' }
   | null;
@@ -244,6 +246,7 @@ export const GroupSettingsScreen = ({ chat, onBack, onCall, onOpenMitglied, onVe
 
         <View style={styles.liste}>
           {zeile(ce.favorit ? 'Aus Favoriten entfernen' : 'Zu Favoriten hinzufügen', '', ce.favoritUmlegen)}
+          {zeile('Chat exportieren', '', () => setOffen({ art: 'export' }))}
           {zeile('Chat leeren', '', () => ce.auf('leeren'), 'gefahr')}
           {zeile(verlaesst ? 'Wird verlassen …' : Gruppe.VERLASSEN, '', () => {
             if (!verlaesst) setOffen({ art: 'verlassen' });
@@ -265,6 +268,7 @@ export const GroupSettingsScreen = ({ chat, onBack, onCall, onOpenMitglied, onVe
       />
 
       {ce.blaetter}
+      {offen?.art === 'export' && <ChatexportSheet chat={ce.chat ?? chat} onClose={() => setOffen(null)} />}
       {fristOffen && <NachrichtenfristSheet id={chat.id} community={!imMessenger} onClose={() => setFristOffen(false)} />}
     </View>
   );

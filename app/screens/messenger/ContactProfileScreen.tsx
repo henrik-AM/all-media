@@ -16,6 +16,7 @@ import { StoryAvatar } from '../../components/StoryAvatar';
 import type { Merkzettel } from '../../lib/rueckweg';
 import { useScrollstelle } from '../../lib/scrollstelle';
 import { EinstellungSheet, ListenZeile } from '../../components/EinstellungSheet';
+import { ChatexportSheet } from '../../components/ChatexportSheet';
 import { KontaktTeilenSheet } from '../../components/KontaktTeilenSheet';
 import { KontaktBearbeitenSheet } from '../../components/KontaktBearbeitenSheet';
 import { useProfil } from '../../contexts/ProfilContext';
@@ -87,6 +88,7 @@ interface Props {
 }
 
 type Offen =
+  | { art: 'export' }
   | { art: 'liste'; titel: string; zeilen: ListenZeile[]; leer: string }
   | { art: 'info'; titel: string; text: string }
   | { art: 'melden' }
@@ -530,7 +532,7 @@ export const ContactProfileScreen = ({
           {zeile(
             'Chat exportieren',
             '',
-            () => onNotice(ce.chat?.datenschutz ? ChatRegeln.DATENSCHUTZ_EXPORT : `${verlauf.length} Nachrichten gesichert`),
+            () => (ce.chat ? setOffen({ art: 'export' }) : onNotice('Ihr habt noch keinen gemeinsamen Chat')),
             'gruen'
           )}
           {zeile('Chat leeren', '', () => ce.auf('leeren'), 'gefahr')}
@@ -589,6 +591,8 @@ export const ContactProfileScreen = ({
       {offen?.art === 'teilen' && (
         <KontaktTeilenSheet userId={userId} bereichFuer={bereichFuer} onClose={() => setOffen(null)} onNotice={onNotice} />
       )}
+
+      {offen?.art === 'export' && ce.chat && <ChatexportSheet chat={ce.chat} onClose={() => setOffen(null)} />}
 
       {offen?.art === 'bearbeiten' && (
         <KontaktBearbeitenSheet

@@ -40,7 +40,7 @@
    * Push-to-Talk unter Communitys).
    */
   var WIRKUNG = {
-    messenger: 'Ihr könnt euch im Messenger nicht mehr schreiben oder anrufen. Die Person verschwindet aus deinen Kontakten.',
+    messenger: 'Ihr könnt euch im Messenger nicht mehr schreiben oder anrufen. Die Person verschwindet aus deinen Kontakten, samt allem, was du dort eingetragen hast.',
     videos: 'Ihr seht eure Beiträge nicht mehr im Feed und könnt nicht mehr reagieren, kommentieren oder euch markieren. Du folgst der Person nicht mehr.',
     communitys: 'Keine Nachrichten in Community-Chats, kein Push-to-Talk, keine Einladung zwischen euch. Eine Freundschaft und offene Beitrittsanfragen zwischen euch enden.',
   };

@@ -12,14 +12,19 @@ import { ladeKanalNachrichten, ladeNachrichten, type Verlaufsstelle } from './da
 const ChatKarten = require('../../gemeinsam/chatkarten') as typeof import('../../gemeinsam/chatkarten');
 const ChatAbgleich = require('../../gemeinsam/chatabgleich') as typeof import('../../gemeinsam/chatabgleich');
 
-export interface ChatOrt { chatId: string; kanal: boolean }
+export interface ChatOrt {
+  chatId: string;
+  kanal: boolean;
+  /** Export: Kommen die Schlüssel nicht an, werfen statt „nicht lesbar“ anzunehmen. */
+  streng?: boolean;
+}
 /** Notbremse bei 100.000 Nachrichten; davor wird immer der ganze Verlauf gelesen. */
 export const SEITEN_GRENZE = 200;
 
 export const seiteLaden = (client: SupabaseClient, ichId: string, ort: ChatOrt, vor?: Verlaufsstelle) =>
   ort.kanal
     ? ladeKanalNachrichten(client, ichId, ort.chatId, vor)
-    : ladeNachrichten(client, ort.chatId, ichId, false, vor);
+    : ladeNachrichten(client, ort.chatId, ichId, false, vor, ort.streng);
 
 /** Die älteste Nachricht, die aus der Datenbank kam. */
 export const aeltesteStelle = (liste: Message[]): Verlaufsstelle | undefined => {

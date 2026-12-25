@@ -10,6 +10,7 @@
   const VERTRAULICH = 'Die Dateien und Medienlinks können private Daten enthalten. Bewahre sie sicher auf.';
 
   const TITEL = {
+    kontaktbilder: 'Eigene Bilder zu Kontakten',
     konto: 'Konto', profil: 'Profil', einstellungen: 'Einstellungen', eigene_nachrichten: 'Eigene Chatnachrichten',
     community_nachrichten: 'Community-Nachrichten', beitraege: 'Beiträge', storys: 'Storys', push_to_talk: 'Push-to-Talk',
     geraeteschluessel: 'Öffentliche Geräteschlüssel', alter_und_eltern: 'Alter und Erziehungsberechtigte',
@@ -23,7 +24,7 @@
   const SORTIERUNG = ['konto', 'profil', 'einstellungen', 'eigene_nachrichten', 'community_nachrichten', 'beitraege', 'storys'];
   const MEDIENFELDER = new Set(['media_url', 'avatar_url', 'thumbnail_url', 'bild_url', 'audio_url', 'video_url', 'datei_url']);
   const MEDIENABSCHNITTE = new Set(['profil', 'beitraege', 'storys', 'eigene_nachrichten', 'community_nachrichten',
-    'push_to_talk', 'communitys_erstellt', 'insights_gesendet', 'stream_kommentare', 'sticker']);
+    'push_to_talk', 'communitys_erstellt', 'insights_gesendet', 'stream_kommentare', 'sticker', 'kontaktbilder']);
 
   function titel(schluessel) {
     return Object.hasOwn(TITEL, schluessel) ? TITEL[schluessel] :

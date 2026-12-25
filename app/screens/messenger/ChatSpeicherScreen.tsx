@@ -3,6 +3,7 @@ import { ActivityIndicator, FlatList, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Text } from '../../components/AppText';
+import { ChatexportSheet } from '../../components/ChatexportSheet';
 import { Druck } from '../../components/Druck';
 import { Chatfoto } from '../../components/Chatfoto';
 import { Motiv } from '../../components/Motiv';
@@ -62,6 +63,7 @@ export const ChatSpeicherScreen = ({ chat, merk, onBack, onZurNachricht, onEntfe
   const [bekannt, setBekannt] = useState<Map<string, Message>>(new Map());
   const [fehler, setFehler] = useState(false);
   const [laeuft, setLaeuft] = useState<string | null>(null);
+  const [exportOffen, setExportOffen] = useState(false);
   const lauf = useRef(0);
   const vorjahr = useMemo(() => Regeln.vorjahresende(), []);
 
@@ -166,6 +168,7 @@ export const ChatSpeicherScreen = ({ chat, merk, onBack, onZurNachricht, onEntfe
       </Karte>
       <Gruppentitel>Aufräumen</Gruppentitel>
       <Karte>
+        <ListenKnopf label="Vorjahre exportieren und leeren" icon="download-outline" disabled={!stand.vorher || !!laeuft} onPress={() => setExportOffen(true)} testID="chatspeicher-export" />
         <ListenKnopf label={laeuft === 'vorjahre' ? 'Wird geleert …' : `Vorjahre leeren (${nachrichten(stand.vorher)})`} icon="calendar-outline" gefahr disabled={!stand.vorher || !!laeuft} onPress={() => leeren(true)} testID="chatspeicher-vorjahre" />
         <ListenKnopf label={laeuft === 'leeren' ? 'Wird geleert …' : `Chat leeren (${nachrichten(stand.nachrichten)})`} icon="trash-outline" gefahr letzte disabled={!stand.nachrichten || !!laeuft} onPress={() => leeren(false)} testID="chatspeicher-leeren" />
       </Karte>
@@ -216,6 +219,13 @@ export const ChatSpeicherScreen = ({ chat, merk, onBack, onZurNachricht, onEntfe
           );
         }}
       />
+      {exportOffen && (
+        <ChatexportSheet
+          chat={chat}
+          vorjahre={{ bis: vorjahr, leeren: () => chatLeeren(chat.id, vorjahr) }}
+          onClose={() => { setExportOffen(false); void laden(); }}
+        />
+      )}
     </View>
   );
 };

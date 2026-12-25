@@ -639,7 +639,7 @@ export async function aufschliessen(
   client: SupabaseClient,
   zeilen: any[],
   meiner: MeinSchluessel | null,
-  optionen: { absenderPruefen?: boolean } = {}
+  optionen: { absenderPruefen?: boolean; streng?: boolean } = {}
 ): Promise<any[]> {
   const verschlossen = zeilen.filter((z) => Number(z?.krypto) > 0);
   if (!verschlossen.length) return zeilen;
@@ -654,11 +654,12 @@ export async function aufschliessen(
     return zeilen;
   }
 
-  const { data: kuverts } = await client
+  const { data: kuverts, error: fehlerKuverts } = await client
     .from('message_keys')
     .select('message_id, nonce, chiffre')
     .eq('schluessel_id', meiner.id)
     .in('message_id', verschlossen.map((z) => z.id));
+  if (fehlerKuverts && optionen.streng) throw fehlerKuverts;
 
   const nachId = new Map<string, any>();
   for (const k of kuverts ?? []) nachId.set((k as any).message_id, k);

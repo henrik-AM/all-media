@@ -904,7 +904,8 @@ export async function ladeNachrichten(
   ichId: string,
   sicherung = false,
   /** Nur ältere als diese Nachricht (Kasten 3, Dezember 2026: Sprung und Suche über das Fenster hinaus). */
-  vor?: Verlaufsstelle
+  vor?: Verlaufsstelle,
+  streng = false
 ): Promise<Message[]> {
   // Wer den Chat geleert hat, sieht nichts von vorher — siehe
   // handleClearChat() in web/server/sync-handlers.js.
@@ -990,7 +991,7 @@ export async function ladeNachrichten(
     const meiner = await meinSchluessel(client, ichId);
     // Absender prüfen (AR-04). Die Bezüge laufen mit, gekennzeichnet wird
     // aber nur die Blase selbst (nichtPruefbar unten).
-    await aufschliessen(client, [...zeilen, ...bezugZeilen], meiner, { absenderPruefen: true });
+    await aufschliessen(client, [...zeilen, ...bezugZeilen], meiner, { absenderPruefen: true, streng });
   }
 
   /*
