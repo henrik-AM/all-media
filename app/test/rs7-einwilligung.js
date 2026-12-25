@@ -38,10 +38,14 @@ const bild = async (seite, name) => {
   await seite.screenshot({ path: path.join(process.env.BILDER, `rs7-${name}.png`) });
 };
 
+/* Die Fassungen, die die Seite zeigt: So antwortet ein Server, der auf demselben Stand ist. */
+const R = require('../../gemeinsam/rechtstexte');
+const GELTEND = { fassung: R.fassung('nutzungsbedingungen').version, datenschutz: R.fassung('datenschutz').version };
+
 /** Ersetzt window.Anmeldung, sobald die Seite es setzt; rpc antwortet wie Schema 106. */
 const nachbau = (modus) => {
   const mitSchema = modus !== false;
-  const fassung = (modus && modus.fassung) || 1;
+  const { fassung, datenschutz } = modus || {};
   window.__rpc = [];
   let zugestimmt = false;
   let widerrufen = false;
@@ -54,8 +58,8 @@ const nachbau = (modus) => {
       if (name === 'zustimmung_offen') {
         return {
           data: zugestimmt ? [] : [
-            { dokument: 'nutzungsbedingungen', version: fassung, art: 'zustimmung', bisher: fassung > 1 ? fassung - 1 : null },
-            { dokument: 'datenschutz', version: 1, art: 'kenntnis', bisher: null },
+            { dokument: 'nutzungsbedingungen', version: fassung, art: 'zustimmung', bisher: null },
+            { dokument: 'datenschutz', version: datenschutz, art: 'kenntnis', bisher: null },
           ],
           error: null,
         };
@@ -111,7 +115,7 @@ const BZ_STAND = {
     const a = await browser.newPage({ viewport: { width: 400, height: 860 } });
     const fehlerA = [];
     a.on('pageerror', (e) => fehlerA.push(e.message));
-    await a.addInitScript(nachbau, true);
+    await a.addInitScript(nachbau, GELTEND);
     await attrappe(a, bestand(), { '/api/bildschirmzeit': BZ_STAND });
     await a.goto(BASE);
     const da = await a.waitForSelector('#bedingungen', { timeout: 15000 }).then(() => true, () => false);
@@ -119,7 +123,7 @@ const BZ_STAND = {
     const text = da ? await a.textContent('#bedingungen') : '';
     pruefe('bittet um Zustimmung und nennt den Ausweg „Konto löschen“', /Bitte stimme/.test(text) && /Konto löschen/.test(text));
     pruefe('Liste: Nutzungsbedingungen, Datenschutz zur Kenntnis',
-      /Nutzungsbedingungen/.test(text) && /Fassung 1/.test(text) && /Datenschutzerklärung/.test(text) && /zur Kenntnis/.test(text));
+      /Nutzungsbedingungen/.test(text) && text.includes(`Fassung ${GELTEND.fassung}`) && /Datenschutzerklärung/.test(text) && /zur Kenntnis/.test(text));
     pruefe('App-Inhalt ist nicht zu sehen', !(await a.$('[data-area="communities"]:not([hidden])')));
     await bild(a, 'a-tuer');
     await a.click('[data-bedingung="nutzungsbedingungen"]');
@@ -134,7 +138,6 @@ const BZ_STAND = {
     const rpc = await a.evaluate(() => window.__rpc);
     const zu = rpc.filter(([n]) => n === 'zustimmen');
     pruefe('zustimmen je Fassung genau einmal (Doppelklick)', zu.length === 2, JSON.stringify(zu));
-    const R = require('../../gemeinsam/rechtstexte');
     pruefe('F6: Dokument, Fassung und Prüfsumme des gezeigten Texts',
       zu.length > 0 && zu.every(([, x]) => Object.keys(x).join() === 'p_dokument,p_version,p_pruefsumme'
         && x.p_version === R.fassung(x.p_dokument).version && x.p_pruefsumme === R.PRUEFSUMMEN[x.p_dokument]), JSON.stringify(zu));
@@ -144,7 +147,7 @@ const BZ_STAND = {
     const v = await browser.newPage({ viewport: { width: 400, height: 860 } });
     const fehlerV = [];
     v.on('pageerror', (e) => fehlerV.push(e.message));
-    await v.addInitScript(nachbau, { fassung: 2 });
+    await v.addInitScript(nachbau, { ...GELTEND, fassung: GELTEND.fassung + 1 });
     await attrappe(v, bestand(), { '/api/bildschirmzeit': BZ_STAND });
     let ladungen = 0;
     v.on('load', () => { ladungen++; });
