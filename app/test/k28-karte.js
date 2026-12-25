@@ -183,6 +183,7 @@ async function teilA() {
   const avatar = lies('app/components/Avatar.tsx');
   const appTsx = lies('app/App.tsx');
   const kp = lies('app/screens/messenger/ContactProfileScreen.tsx');
+  const kb = lies('app/components/KontaktBearbeitenSheet.tsx'); // Kasten 5 (Dezember 2026): Foto im Bearbeiten-Blatt
   const aktionen = lies('app/lib/aktionen.ts');
 
   pruefe('7.7 Einbettung lädt posts.user_id (Chat + Unterthema, App + Server)',
@@ -205,7 +206,7 @@ async function teilA() {
   pruefe('7.8 App: App.tsx setzt den Bereich (Kontaktprofil ja, öffentliches Profil nein)',
     /<KontaktBildBereich\.Provider value=\{imMessenger\}>/.test(appTsx) && /overlay\.variant === 'kontakt'/.test(appTsx));
   pruefe('7.8 App: „Foto bearbeiten" mit Mediathek, Kamera, Entfernen',
-    /Kontaktbild\.FOTO_BEARBEITEN/.test(kp) && /Kontaktbild\.ENTFERNEN/.test(kp) && /fotoHochladen\(supabase, quelle, 'avatars'/.test(kp));
+    /Kontaktbild\.FOTO_BEARBEITEN/.test(kp) && /<KontaktBearbeitenSheet/.test(kp) && /AUS_MEDIATHEK[\s\S]*AUFNEHMEN/.test(kb) && /Kontaktbild\.ENTFERNEN/.test(kb) && /ladeHoch\(supabase!, foto, 'avatars'/.test(kb));
   pruefe('7.8 App: Speichern prüft Entfernen nach (RLS-DELETE still)',
     /export async function kontaktBildSetzen/.test(aktionen) && /if \((nachFehler \|\| )?rest\?\.length\)/.test(aktionen));
   pruefe('7.8 Server: Route /api/kontaktbild + kontaktBilder im Bootstrap',

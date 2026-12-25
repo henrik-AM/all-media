@@ -36,6 +36,8 @@ export const ChatexportSheet = ({ chat, vorjahre, onClose }: {
   const [geleert, setGeleert] = useState(false);
   const zu = useRef(false);
   const arbeitet = useRef(false);
+  /** Ein Tipp neben das Teilen-Blatt des iPhones trifft auch dieses Blatt und schlösse es, bevor das Ergebnis dasteht. */
+  const haelt = useRef(false);
   useEffect(() => {
     zu.current = false;
     return () => {
@@ -71,7 +73,8 @@ export const ChatexportSheet = ({ chat, vorjahre, onClose }: {
     if (!zu.current) setDatei(d);
   });
   const sichern = () => tun('Datei wird übergeben …', async () => {
-    const r = await exportWeitergeben(supabase!, ichId!, chat.id, datei!);
+    haelt.current = Platform.OS === 'ios';
+    const r = await exportWeitergeben(supabase!, ichId!, chat.id, datei!).finally(() => { haelt.current = false; });
     if (zu.current) return;
     if (r === 'abgebrochen') {
       setWeitergegeben(false);
@@ -86,7 +89,7 @@ export const ChatexportSheet = ({ chat, vorjahre, onClose }: {
 
   const text = (t: string, id?: string) => <Text key={t} style={styles.text} testID={id}>{t}</Text>;
   return (
-    <SheetRahmen visible begrenzt title={vorjahre ? 'Vorjahre exportieren' : 'Chat exportieren'} onClose={onClose}>
+    <SheetRahmen visible begrenzt title={vorjahre ? 'Vorjahre exportieren' : 'Chat exportieren'} onClose={() => { if (!haelt.current) onClose(); }}>
       <ScrollView contentContainerStyle={styles.inhalt} testID="chatexport">
         {gesperrt ? text(gesperrt, 'chatexport-gesperrt') : geleert ? text('Die Vorjahre sind bei dir geleert.', 'chatexport-geleert') : !datei ? (
           <>
