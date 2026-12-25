@@ -72,13 +72,15 @@ test('Appformular: warten, Mehrfachtippen sperren, Fehler im Blatt, Wiederholung
  const zustand=[];const react={createElement:(typ,props,...children)=>({typ,props,children}),useEffect(){},useRef:v=>({current:v}),useState:v=>{const i=zustand.length;zustand.push(v);return [v,x=>zustand[i]=x]}};
  let zu=0,aufrufe=0,weiter;
  const {FormularSheet}=modul('components/FormularSheet.tsx',{
-  react:{...react,default:react},'react-native':{Keyboard:{dismiss(){}}},'./Druck':{Druck:'Druck'},'./SheetRahmen':{SheetRahmen:'Sheet'},'./MarkierungsEingabe':{},'../constants/design':{themenStyles:()=>({}),colors:{},radius:{},spacing:{},typography:{}}
+  react:{...react,default:react},'./AppText':{Text:'Text',TextInput:'TextInput'},'../lib/zumFeld':{useZumFeld:()=>({rolle:{current:null},feld:()=>()=>{},fokus:()=>()=>{}})},'./EinstellungBausteine':{},'react-native':{Keyboard:{dismiss(){}}},'./Druck':{Druck:'Druck'},'./SheetRahmen':{SheetRahmen:'Sheet'},'./MarkierungsEingabe':{},'../constants/design':{useFarbthema(){},themenStyles:()=>({}),colors:{},radius:{},spacing:{},typography:{}}
  });
  const blatt=FormularSheet({visible:true,title:'Beitrag',felder:[],onClose:()=>zu++,onSubmit:async()=>{aufrufe++;if(aufrufe===1){await new Promise(r=>weiter=r);throw Error('Upload abgelehnt')}return null}});
- const erster=blatt.props.fuss.props.onPress();await blatt.props.fuss.props.onPress();blatt.props.onClose();
+ // Der Fehlersatz steht mit im Fuß, darum den Knopf darin suchen.
+ const knopf=blatt.props.fuss.children.find(k=>k?.props?.testID==='formular-absenden');
+ const erster=knopf.props.onPress();await knopf.props.onPress();blatt.props.onClose();
  assert.equal(aufrufe,1);assert.equal(zu,0);assert.equal(zustand[1],true);
  weiter();await erster;assert.equal(zu,0);assert.equal(zustand[2],'Upload abgelehnt');assert.equal(zustand[1],false);
- await blatt.props.fuss.props.onPress();assert.equal(aufrufe,2);assert.equal(zu,1);
+ await knopf.props.onPress();assert.equal(aufrufe,2);assert.equal(zu,1);
 });
 
 test('Netzabbruch zeigt eine verständliche Meldung ohne SDK-Interna',async()=>{

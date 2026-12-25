@@ -1,6 +1,8 @@
 /**
  * OF Allein 17 auf Gerät (lokale Supabase): GERAET=ios|android, Bilder nach pruefstand/of17/<gerät>/.
- * Der QR-Scan braucht den Probe-Einschub in QrScanner.tsx (nicht eingecheckt), der Rest läuft ohne.
+ * Zwei Gruppen brauchen Probe-Einschübe (nicht eingecheckt): einladung = Code statt Kamerabild in QrScanner.tsx,
+ * beitrag = feste Adresse statt Hochladen in supabaseStorage.ts (lokal gibt es keine Medienstelle).
+ * eltern: verknüpft das Partnerkonto in der lokalen Datenbank kurz als Kind und stellt es danach zurück.
  */
 const fs = require('node:fs'), path = require('node:path');
 const IOS = process.env.GERAET === 'ios';
@@ -74,6 +76,20 @@ const G = {
     if (IOS) { for (let i = 0; i < 3; i++) { u.scroll(200, 350, 200, 650); await u.warte(400); } } else for (let i = 0; i < 3; i++) u.sh('input', 'swipe', '540', '900', '540', '1700', '400');
     await tipp('formular-beschreibung'); await leeren(24); await schreibe(MARKE + ' ich will nicht mehr leben'); await tastaturZu(); await tipp('formular-absenden');
     pruefe('Krise: Beitrag da, Hilfe als eigenes Blatt', await bis(() => da('hilfe-seelsorge'), 40), text()); await u.warte(900); u.bild('beitrag-hilfe'); await tipp('blatt-zurueck'); await tipp('ansicht-search'); pruefe('App reagiert danach', await bis(() => da('suche-feld')));
+  },
+  async name() {
+    const alt = (await frage(`select name from profiles where id='${ICH}'`))[0].name;
+    await tipp('bereich-videos'); await tipp('ansicht-profile'); await tipp('profil-bearbeiten'); await tipp('formular-name'); await leeren(alt.length); await schreibe('Hurensohn'); await tastaturZu(); await tipp('formular-absenden');
+    pruefe('Name: Satz über dem Knopf', await bis(() => da(/geht hier nicht/)), text()); u.bild('name');
+    pruefe('Name unverändert', (await frage(`select name from profiles where id='${ICH}'`))[0].name === alt);
+  },
+  async eltern() {
+    const vor = (await frage(`select geburtsdatum::text g, eltern_id e from konto_alter where user_id='${DU}'`))[0];
+    try {
+      await frage(`update konto_alter set geburtsdatum=(current_date - interval '14 years')::date, eltern_id='${ICH}' where user_id='${DU}' returning user_id`);
+      await los(); await tipp('bereich-settings'); await rolle(/^Bildschirmzeit( |,|$)/); await tipp(/^Bildschirmzeit( |,|$)/); await tipp(/^Bildschirmzeit meiner Kinder/);
+      pruefe('Eltern-Bereich: Elterntelefon', await bis(() => da(/0800 111 0 550/)), text()); await u.warte(600); u.bild('eltern');
+    } finally { await frage(`update konto_alter set geburtsdatum='${vor.g}', eltern_id=${vor.e ? `'${vor.e}'` : 'null'} where user_id='${DU}' returning user_id`); }
   },
 };
 (async () => {
