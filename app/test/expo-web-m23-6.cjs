@@ -113,6 +113,7 @@ A.laufen({
     await plus(s, 'ereignis'); await id(s, 'ereignis-name').fill(n);
     await id(s, 'beginn-tag').click(); await id(s, 'monat-weiter').click(); await id(s, 'tag-15').click();
     await id(s, 'ereignis-ende').click(); await id(s, 'ereignis-ort').fill(ort); await id(s, 'ereignis-info').fill(info + '\nzweite Zeile');
+    await s.waitForTimeout(500);
     await A.bilder(`m23-6-formular-${g}`);
     await id(s, 'karte-senden').click();
     const ks = karte(s, 'ereignis', n), kp = karte(p, 'ereignis', n);
