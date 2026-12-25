@@ -945,3 +945,10 @@ Nach Schema 162 anwenden. Fügt die Ablaufzeit nur für neu versendete Nachricht
 190 (25.12.2026, Messenger-Feedback Kasten 7): `SUPABASE_SCHEMA_190_sticker_gif.sql` — `sticker_sammlung` (nur eigene Zeilen, höchstens 100, Fremdschlüssel mit Cascade), `gif_suche_erlaubt()` (ab 16 laut `konto_alter`), Datenschutz Fassung 8; `medium_sichtbar`, `bunny_medium_referenziert`, `intern.datenauskunft` und `zuruecksetzen()` am Anker ergänzt. Nach 189, **vor** Server und App. Wird eine Datei mit einer dieser vier Funktionen neu eingespielt → 190 nachziehen, sonst gilt die Datei eines Stickers als unbenutzt und unsichtbar.
 
 191 (25.12.2026, Messenger-Feedback Kasten 5): `SUPABASE_SCHEMA_191_kontaktangaben.sql` — `contacts.geburtstag/email/adresse/firma` (nur in der eigenen Zeile), `kontakt_speichern()` und `kontakt_entfernen()` (Rechte des Aufrufers), `kontaktkarten_nummern()` (Nummer nur mit Einstellung `nummerWeitergeben` der geteilten Person und nur, wenn der Absender sie hat), Kontaktbild geht mit dem Kontakt und wird zum Löschen vorgemerkt, `kontaktbild_vormerken()` (hochgeladen, aber nie gespeichert: nach einer Stunde weg), `intern.medien_zum_loeschen_vormerken` sperrt erst Kontakte und Kontaktbilder (sonst 40P01), Auskunft um `kontakt_bilder` ergänzt, Datenschutz Fassung 9. Nach 190, **vor** der App. `intern.datenauskunft`, `bunny_medium_referenziert` oder `intern.medien_zum_loeschen_vormerken` neu eingespielt → 191 nachziehen, sonst gilt ein benutztes Kontaktbild als unbenutzt.
+
+192 (25.12.2026, Messenger-Feedback Kasten 14): `SUPABASE_SCHEMA_192_geplante_nachrichten.sql` —
+`intern.geplante_nachrichten` und `intern.geplante_nachtraege` (kein Direktzugriff), Zustellung
+jede Minute über pg_cron (`all-media-geplante-nachrichten` → `intern.geplante_zustellen()`),
+`nachricht_planen()`, `geplante_nachrichten()`, `geplante_abbrechen()`, `geplante_nachtraege()`,
+Auslöser `geplante_beim_verlassen` an `chat_members`. Nach 191, **vor** dem Code. Wird
+`intern.datenauskunft` oder `zuruecksetzen()` neu eingespielt → 192 erneut.

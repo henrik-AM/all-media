@@ -1,0 +1,437 @@
+-- ===========================================================================
+--  All Media — Schema 192: Geplante Nachrichten im Messenger
+--  Messenger-Feedback (Dezember 2026) Kasten 14 · Stand 25.12.2026
+--
+--  1. intern.geplante_nachrichten: ein Plan je Zeile, seine Kennung wird die
+--     Kennung der Nachricht. Kein Direktzugriff, nur über die Funktionen unten.
+--     Für Zweierchats liegt hier nur Geheimtext, verschlossen auf dem Gerät mit
+--     der geplanten Uhrzeit als Sendezeit (Format 2, Schema 127).
+--  2. intern.geplante_zustellen(): jede Minute über pg_cron, ohne App.
+--     Je Plan ein eigener Block: sperren, ALLES neu prüfen, Nachricht und
+--     Kuverts anlegen, Plan löschen. Das geschieht zusammen oder gar nicht.
+--  3. Kuverts merken sich den öffentlichen Schlüssel: `krypto_schluessel`
+--     wird unter derselben Kennung erneuert. Passt er nicht mehr, geht das
+--     Kuvert nicht mit. intern.geplante_nachtraege nennt dem Absendergerät,
+--     welche Geräte noch eins brauchen.
+--
+--  Ohne Sitzung (cron) antworten konto_freigegeben() und nicht_gesperrt() mit
+--  „ja“ und is_chat_member() mit „nein“. Darum prüft die Zustellung selbst.
+--
+--  Nach 191, VOR der App. Idempotent, ohne begin/commit.
+--  Wird intern.datenauskunft oder zuruecksetzen neu eingespielt → diese Datei erneut.
+-- ===========================================================================
+
+create table if not exists intern.geplante_nachrichten (
+  id                  uuid primary key,
+  sender_id           uuid not null references public.profiles(id) on delete cascade,
+  chat_id             uuid not null references public.chats(id) on delete cascade,
+  faellig             timestamptz not null,
+  krypto              smallint not null default 0,
+  text                text not null default '',
+  chiffre             text,
+  krypto_nonce        text,
+  absender_schluessel text,
+  -- [{ s: Schlüsselkennung, o: öffentlicher Schlüssel, n: Nonce, c: Chiffre }]
+  kuverts             jsonb not null default '[]'::jsonb,
+  markiert            uuid[] not null default '{}',
+  version             integer not null default 1,
+  zustand             text not null default 'geplant' check (zustand in ('geplant', 'gescheitert')),
+  grund               text check (grund in ('empfang', 'schluessel', 'verspaetet', 'fehler')),
+  versuche            smallint not null default 0,
+  erstellt            timestamptz not null default now(),
+  geaendert           timestamptz not null default now(),
+  constraint geplant_krypto_stimmig check (
+    (krypto = 0 and chiffre is null and krypto_nonce is null and absender_schluessel is null
+       and jsonb_array_length(kuverts) = 0 and btrim(text) <> '')
+    or (krypto = 2 and text = '' and chiffre is not null and krypto_nonce is not null
+       and absender_schluessel is not null and jsonb_array_length(kuverts) > 0)),
+  constraint geplant_groesse check (char_length(text) <= 20000 and char_length(coalesce(chiffre, '')) <= 160000)
+);
+create index if not exists geplante_nachrichten_faellig on intern.geplante_nachrichten (faellig) where zustand = 'geplant';
+create index if not exists geplante_nachrichten_sender on intern.geplante_nachrichten (sender_id, chat_id);
+create index if not exists geplante_nachrichten_chat on intern.geplante_nachrichten (chat_id);
+
+-- Geräte, die beim Zustellen kein gültiges Kuvert hatten.
+create table if not exists intern.geplante_nachtraege (
+  message_id uuid primary key references public.messages(id) on delete cascade,
+  sender_id  uuid not null references public.profiles(id) on delete cascade,
+  absender_schluessel text not null,
+  fehlend    jsonb not null, -- [{ s, o }]
+  erstellt   timestamptz not null default now()
+);
+create index if not exists geplante_nachtraege_sender on intern.geplante_nachtraege (sender_id);
+
+alter table intern.geplante_nachrichten enable row level security;
+alter table intern.geplante_nachtraege  enable row level security;
+revoke all on intern.geplante_nachrichten, intern.geplante_nachtraege from public, anon, authenticated;
+
+-- ------------------------------------------------------------- Prüfregeln --
+
+/* Gleiche Regel wie `sendeweg` in gemeinsam/krypto.js: Darf es offen gehen? */
+create or replace function intern.chat_verlangt_krypto(p_chat uuid, p_sender uuid)
+returns boolean language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.chats c where c.id = p_chat and not coalesce(c.is_group, false))
+     and (exists (select 1 from public.krypto_schluessel k join public.chat_members m on m.user_id = k.user_id
+                   where m.chat_id = p_chat and k.user_id <> p_sender)
+       or exists (select 1 from public.messages n where n.chat_id = p_chat and n.krypto > 0));
+$$;
+revoke execute on function intern.chat_verlangt_krypto(uuid, uuid) from public, anon, authenticated;
+
+/* Alles, was sonst die Regeln auf `messages` prüfen, ohne Sitzung. */
+create or replace function intern.geplante_erlaubt(p_chat uuid, p_sender uuid)
+returns boolean language sql stable security definer set search_path = '' as $$
+  select public.konto_stand(p_sender) = 'frei'
+     and not public.gesperrt(p_sender, 'alles')
+     and exists (select 1 from public.chats c where c.id = p_chat
+                  and coalesce(c.bereich, 'messenger') = 'messenger'
+                  and c.anfrage_zustand not in ('wartet', 'abgelehnt')
+                  -- Zu zweit heißt zu zweit: weder verlassen noch ein Dritter.
+                  and (coalesce(c.is_group, false)
+                       or (select count(*) from public.chat_members m where m.chat_id = p_chat) = 2))
+     and exists (select 1 from public.chat_members m where m.chat_id = p_chat and m.user_id = p_sender)
+     and intern.darf_schreiben(p_chat, p_sender);
+$$;
+revoke execute on function intern.geplante_erlaubt(uuid, uuid) from public, anon, authenticated;
+
+/* Geräte der Mitglieder ohne gültiges Kuvert, als [{ s, o }]. */
+create or replace function intern.geplante_ohne_kuvert(p_chat uuid, p_kuverts jsonb)
+returns jsonb language sql stable security definer set search_path = '' as $$
+  select coalesce(jsonb_agg(jsonb_build_object('s', k.id, 'o', k.oeffentlich)), '[]'::jsonb)
+    from public.chat_members m join public.krypto_schluessel k on k.user_id = m.user_id
+   where m.chat_id = p_chat
+     and not exists (select 1 from jsonb_to_recordset(p_kuverts) as q(s uuid, o text) where q.s = k.id and q.o = k.oeffentlich);
+$$;
+revoke execute on function intern.geplante_ohne_kuvert(uuid, jsonb) from public, anon, authenticated;
+
+-- -------------------------------------------------------------- Zustellung --
+
+/*
+ * Ein Plan. Sperrfolge: Profile der Mitglieder → Chat → Plan. Kontolöschung
+ * und Chatlöschung beginnen oben in derselben Folge, sonst 40P01.
+ */
+create or replace function intern.geplante_zustellen_eine(p_id uuid)
+returns text language plpgsql security definer set search_path = '' set lock_timeout = '2s' as $$
+declare
+  p       intern.geplante_nachrichten;
+  warum   text;
+  fehlend jsonb;
+  wann    timestamptz;
+begin
+  select * into p from intern.geplante_nachrichten g where g.id = p_id;
+  if p.id is null then return 'weg'; end if;
+  begin
+    perform 1 from public.profiles x
+      where x.id = p.sender_id or x.id in (select m.user_id from public.chat_members m where m.chat_id = p.chat_id)
+      order by x.id for key share;
+    perform 1 from public.chats c where c.id = p.chat_id for no key update;
+    -- Wartet auf ein laufendes Ändern oder einen zweiten Lauf und liest danach neu.
+    select * into p from intern.geplante_nachrichten g
+      where g.id = p_id and g.zustand = 'geplant' and g.faellig <= now() for update;
+    if p.id is null then return 'weg'; end if;
+
+    if p.faellig < now() - interval '1 hour' then warum := 'verspaetet';
+    elsif not intern.geplante_erlaubt(p.chat_id, p.sender_id) then warum := 'empfang';
+    elsif p.krypto = 0 and intern.chat_verlangt_krypto(p.chat_id, p.sender_id) then warum := 'schluessel';
+    elsif p.krypto = 2 and (
+         exists (select 1 from public.chats c where c.id = p.chat_id and c.is_group)
+      -- Ohne eigenen gültigen Absenderschlüssel stünde beim Empfänger „nicht prüfbar“.
+      or not exists (select 1 from public.krypto_schluessel k where k.user_id = p.sender_id and k.oeffentlich = p.absender_schluessel)
+      or not exists (select 1 from jsonb_to_recordset(p.kuverts) as q(s uuid, o text)
+                       join public.krypto_schluessel k on k.id = q.s and k.oeffentlich = q.o
+                       join public.chat_members m on m.chat_id = p.chat_id and m.user_id = k.user_id
+                      where k.user_id <> p.sender_id)) then warum := 'schluessel';
+    end if;
+    if warum is not null then
+      update intern.geplante_nachrichten g set zustand = 'gescheitert', grund = warum, geaendert = now() where g.id = p_id;
+      return warum;
+    end if;
+
+    -- messages_krypto_stimmig und die Geräte erlauben höchstens 5 Minuten Abstand zur Sendezeit.
+    wann := case when p.krypto = 2 then least(now(), p.faellig + interval '4 minutes') else now() end;
+    insert into public.messages (id, chat_id, sender_id, text, created_at, krypto, chiffre, krypto_nonce, absender_schluessel, krypto_gesendet_am)
+    values (p.id, p.chat_id, p.sender_id, p.text, wann, p.krypto, p.chiffre, p.krypto_nonce, p.absender_schluessel,
+            case when p.krypto = 2 then p.faellig end);
+
+    if p.krypto = 2 then
+      insert into public.message_keys (message_id, schluessel_id, nonce, chiffre)
+      select p.id, k.id, q.n, q.c
+        from jsonb_to_recordset(p.kuverts) as q(s uuid, o text, n text, c text)
+        join public.krypto_schluessel k on k.id = q.s and k.oeffentlich = q.o
+        join public.chat_members m on m.chat_id = p.chat_id and m.user_id = k.user_id
+      on conflict do nothing;
+      fehlend := intern.geplante_ohne_kuvert(p.chat_id, p.kuverts);
+      if jsonb_array_length(fehlend) > 0 then
+        insert into intern.geplante_nachtraege (message_id, sender_id, absender_schluessel, fehlend)
+        values (p.id, p.sender_id, p.absender_schluessel, fehlend);
+      end if;
+      -- Klartext löst der Auslöser markierung_text selbst auf.
+      if cardinality(p.markiert) > 0 then
+        perform public.markierungen_abgleichen('message', p.id, p.sender_id,
+          (select coalesce(array_agg(m.user_id), '{}') from public.chat_members m where m.chat_id = p.chat_id and m.user_id = any (p.markiert)));
+      end if;
+    end if;
+    update public.chats c set updated_at = now() where c.id = p.chat_id;
+    delete from intern.geplante_nachrichten g where g.id = p_id;
+    return 'zugestellt';
+  exception
+    -- Gerade gesperrt: nächste Minute noch einmal.
+    when lock_not_available or deadlock_detected or serialization_failure then return 'spaeter';
+    when others then
+      raise warning 'Geplante Nachricht %: %', p_id, sqlstate;
+  end;
+  -- Hierher nur nach einem Fehler; alles aus dem Block oben ist zurückgerollt.
+  update intern.geplante_nachrichten g
+     set versuche = g.versuche + 1, geaendert = now(),
+         zustand = case when g.versuche >= 2 then 'gescheitert' else g.zustand end,
+         grund   = case when g.versuche >= 2 then 'fehler' else g.grund end
+   where g.id = p_id and g.zustand = 'geplant';
+  return 'fehler';
+end $$;
+revoke execute on function intern.geplante_zustellen_eine(uuid) from public, anon, authenticated;
+
+create or replace function intern.geplante_zustellen()
+returns void language plpgsql security definer set search_path = '' as $$
+declare nr uuid;
+begin
+  -- Feste Folge nach Chat, damit zwei Läufe einander nicht über Kreuz sperren.
+  for nr in select x.id from (select g.id, g.chat_id, g.faellig from intern.geplante_nachrichten g
+                               where g.zustand = 'geplant' and g.faellig <= now() order by g.faellig limit 500) x
+             order by x.chat_id, x.faellig, x.id
+  loop
+    perform intern.geplante_zustellen_eine(nr);
+  end loop;
+  delete from intern.geplante_nachrichten g where g.zustand = 'gescheitert' and g.geaendert < now() - interval '7 days';
+  delete from intern.geplante_nachtraege n where n.erstellt < now() - interval '30 days';
+end $$;
+revoke execute on function intern.geplante_zustellen() from public, anon, authenticated;
+
+create extension if not exists pg_cron with schema pg_catalog;
+select cron.schedule('all-media-geplante-nachrichten', '* * * * *', 'select intern.geplante_zustellen()');
+
+-- Wer einen Chat verlässt, nimmt seine Pläne mit; ein Wiedereintritt belebt sie nicht.
+create or replace function intern.geplante_beim_verlassen() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  delete from intern.geplante_nachrichten g where g.chat_id = old.chat_id and g.sender_id = old.user_id;
+  return null;
+end $$;
+revoke execute on function intern.geplante_beim_verlassen() from public, anon, authenticated;
+drop trigger if exists geplante_beim_verlassen on public.chat_members;
+create trigger geplante_beim_verlassen after delete on public.chat_members
+  for each row execute function intern.geplante_beim_verlassen();
+
+-- ------------------------------------------------------ Funktionen der App --
+
+/*
+ * Planen (p_version null) oder ändern (p_version = gesehene Fassung).
+ * p_konto: Nach einem Kontowechsel darf ein laufender Aufruf nicht beim
+ * anderen Konto landen. Ein wiederholter Aufruf mit derselben Kennung legt
+ * nichts doppelt an.
+ * Antwort: { zustand: 'geplant' | 'zugestellt' | 'weg' | 'veraltet', version }
+ */
+create or replace function public.nachricht_planen(
+  p_konto uuid, p_chat uuid, p_id uuid, p_faellig timestamptz, p_paket jsonb, p_version integer default null)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare
+  ich     uuid := auth.uid();
+  alt     intern.geplante_nachrichten;
+  neu     intern.geplante_nachrichten;
+  art     smallint := coalesce((p_paket ->> 'krypto')::smallint, 0);
+  k_liste jsonb := '[]'::jsonb;
+  k_mark  uuid[] := '{}';
+begin
+  if ich is null or ich is distinct from p_konto or not public.konto_freigegeben() then
+    raise exception 'Nicht erlaubt' using errcode = '42501';
+  end if;
+  if p_id is null or p_faellig is null or p_faellig <= now() then
+    raise exception 'Der Zeitpunkt liegt in der Vergangenheit.' using errcode = '22023';
+  end if;
+  if p_faellig > now() + interval '366 days' then
+    raise exception 'Höchstens ein Jahr im Voraus.' using errcode = '22023';
+  end if;
+  -- Ein Satz für alle Gründe: Er verrät keine Einstellung des Gegenübers.
+  if not intern.geplante_erlaubt(p_chat, ich) then
+    raise exception 'In diesem Chat lässt sich keine Nachricht planen.' using errcode = '42501';
+  end if;
+
+  select * into alt from intern.geplante_nachrichten g where g.id = p_id for update;
+  if alt.id is null then
+    if exists (select 1 from public.messages m where m.id = p_id and m.sender_id = ich) then
+      return jsonb_build_object('zustand', 'zugestellt');
+    end if;
+    if p_version is not null then return jsonb_build_object('zustand', 'weg'); end if;
+    -- Zwei Aufrufe zugleich zählen sonst beide denselben Stand.
+    perform pg_advisory_xact_lock(hashtextextended('geplant:' || ich::text, 0));
+    if (select count(*) from intern.geplante_nachrichten g where g.sender_id = ich) >= 100 then
+      raise exception 'Du hast schon 100 Nachrichten geplant.' using errcode = '54000';
+    end if;
+  elsif alt.sender_id <> ich or alt.chat_id <> p_chat then
+    raise exception 'Nicht erlaubt' using errcode = '42501';
+  elsif p_version is not null and p_version <> alt.version then
+    return jsonb_build_object('zustand', 'veraltet', 'version', alt.version);
+  end if;
+
+  if art = 0 then
+    if intern.chat_verlangt_krypto(p_chat, ich) then
+      raise exception 'Diese Nachricht muss verschlüsselt geplant werden.' using errcode = '55000';
+    end if;
+  elsif art = 2 then
+    if exists (select 1 from public.chats c where c.id = p_chat and c.is_group)
+       or not exists (select 1 from public.krypto_schluessel k where k.user_id = ich and k.oeffentlich = p_paket ->> 'absender') then
+      raise exception 'Nicht erlaubt' using errcode = '42501';
+    end if;
+    if jsonb_typeof(p_paket -> 'kuverts') is distinct from 'array' or jsonb_array_length(p_paket -> 'kuverts') > 5000 then
+      raise exception 'Kuverts ungültig' using errcode = '22023';
+    end if;
+    -- Nur Geräte der Mitglieder; fremde Kennungen fallen weg.
+    select coalesce(jsonb_agg(jsonb_build_object('s', q.s, 'o', q.o, 'n', q.n, 'c', q.c)), '[]'::jsonb) into k_liste
+      from jsonb_to_recordset(p_paket -> 'kuverts') as q(s uuid, o text, n text, c text)
+      join public.krypto_schluessel k on k.id = q.s
+      join public.chat_members m on m.chat_id = p_chat and m.user_id = k.user_id
+     where q.o is not null and char_length(q.n) <= 64 and char_length(q.c) <= 200;
+    if not exists (select 1 from jsonb_to_recordset(k_liste) as q(s uuid, o text) join public.krypto_schluessel k on k.id = q.s and k.oeffentlich = q.o
+                    where k.user_id <> ich) then
+      raise exception 'Das Gerät deines Gegenübers hat gewechselt. Bitte erneut versuchen.' using errcode = '55000';
+    end if;
+    if jsonb_typeof(p_paket -> 'markiert') = 'array' then
+      select coalesce(array_agg(x.user_id), '{}') into k_mark from (
+        select m.user_id from public.chat_members m
+         where m.chat_id = p_chat and m.user_id::text in (select jsonb_array_elements_text(p_paket -> 'markiert')) limit 20) x;
+    end if;
+  else
+    raise exception 'Nicht erlaubt' using errcode = '42501';
+  end if;
+
+  insert into intern.geplante_nachrichten as g
+    (id, sender_id, chat_id, faellig, krypto, text, chiffre, krypto_nonce, absender_schluessel, kuverts, markiert)
+  values (p_id, ich, p_chat, p_faellig, art, case when art = 0 then coalesce(p_paket ->> 'text', '') else '' end,
+          case when art = 2 then p_paket ->> 'chiffre' end, case when art = 2 then p_paket ->> 'nonce' end,
+          case when art = 2 then p_paket ->> 'absender' end, k_liste, k_mark)
+  on conflict (id) do update set
+    faellig = excluded.faellig, krypto = excluded.krypto, text = excluded.text, chiffre = excluded.chiffre,
+    krypto_nonce = excluded.krypto_nonce, absender_schluessel = excluded.absender_schluessel, kuverts = excluded.kuverts,
+    markiert = excluded.markiert, version = g.version + 1, zustand = 'geplant', grund = null, versuche = 0, geaendert = now()
+    where g.sender_id = ich and g.chat_id = p_chat
+  returning * into neu;
+  if neu.id is null then raise exception 'Nicht erlaubt' using errcode = '42501'; end if;
+  return jsonb_build_object('zustand', 'geplant', 'version', neu.version);
+end $$;
+
+/* Eigene Pläne mit dem Kuvert dieses Geräts. p_chat null: alle, für das Auffrischen. */
+create or replace function public.geplante_nachrichten(p_konto uuid, p_schluessel uuid default null, p_chat uuid default null)
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare ich uuid := auth.uid();
+begin
+  if ich is null or ich is distinct from p_konto or not public.konto_freigegeben() then
+    raise exception 'Nicht erlaubt' using errcode = '42501';
+  end if;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object(
+        'id', g.id, 'chat_id', g.chat_id, 'sender_id', g.sender_id, 'faellig', g.faellig, 'krypto', g.krypto, 'text', g.text,
+        'chiffre', g.chiffre, 'krypto_nonce', g.krypto_nonce, 'absender_schluessel', g.absender_schluessel,
+        'version', g.version, 'zustand', g.zustand, 'grund', g.grund,
+        'kuvert', (select jsonb_build_object('nonce', q.n, 'chiffre', q.c) from jsonb_to_recordset(g.kuverts) as q(s uuid, n text, c text)
+                    where q.s = p_schluessel limit 1),
+        'neu_verschliessen', g.zustand = 'geplant' and case when g.krypto = 0 then intern.chat_verlangt_krypto(g.chat_id, ich)
+          else intern.geplante_ohne_kuvert(g.chat_id, g.kuverts) <> '[]'::jsonb
+            or not exists (select 1 from public.krypto_schluessel k where k.user_id = ich and k.oeffentlich = g.absender_schluessel) end
+      ) order by g.faellig, g.id)
+      from intern.geplante_nachrichten g
+     where g.sender_id = ich and (p_chat is null or g.chat_id = p_chat)), '[]'::jsonb);
+end $$;
+
+/* Antwort: 'abgebrochen', 'zugestellt' (zu spät) oder 'weg'. */
+create or replace function public.geplante_abbrechen(p_konto uuid, p_id uuid)
+returns text language plpgsql security definer set search_path = '' as $$
+declare ich uuid := auth.uid();
+begin
+  if ich is null or ich is distinct from p_konto or not public.konto_freigegeben() then
+    raise exception 'Nicht erlaubt' using errcode = '42501';
+  end if;
+  -- Wartet auf eine laufende Zustellung; danach ist die Zeile weg und zählt nicht mehr.
+  delete from intern.geplante_nachrichten g where g.id = p_id and g.sender_id = ich;
+  if found then return 'abgebrochen'; end if;
+  return case when exists (select 1 from public.messages m where m.id = p_id and m.sender_id = ich) then 'zugestellt' else 'weg' end;
+end $$;
+
+/* Zugestellte Nachrichten, denen Kuverts fehlen; nur für das Gerät, das sie verschlossen hat. */
+create or replace function public.geplante_nachtraege(p_konto uuid, p_schluessel uuid)
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare ich uuid := auth.uid();
+begin
+  if ich is null or ich is distinct from p_konto or not public.konto_freigegeben() then
+    raise exception 'Nicht erlaubt' using errcode = '42501';
+  end if;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object('id', n.message_id, 'absender', n.absender_schluessel,
+             'kuvert', jsonb_build_object('nonce', e.nonce, 'chiffre', e.chiffre), 'geraete', f.liste))
+      from intern.geplante_nachtraege n
+      join public.krypto_schluessel ks on ks.id = p_schluessel and ks.user_id = ich and ks.oeffentlich = n.absender_schluessel
+      join public.messages m on m.id = n.message_id and m.deleted_at is null
+      join public.message_keys e on e.message_id = n.message_id and e.schluessel_id = p_schluessel
+      cross join lateral (
+        select jsonb_agg(jsonb_build_object('id', k.id, 'oeffentlich', k.oeffentlich)) as liste
+          from jsonb_to_recordset(n.fehlend) as q(s uuid, o text)
+          join public.krypto_schluessel k on k.id = q.s and k.oeffentlich = q.o
+          join public.chat_members cm on cm.chat_id = m.chat_id and cm.user_id = k.user_id
+         where not exists (select 1 from public.message_keys x where x.message_id = n.message_id and x.schluessel_id = k.id)) f
+     where n.sender_id = ich and f.liste is not null), '[]'::jsonb);
+end $$;
+
+revoke execute on function public.nachricht_planen(uuid, uuid, uuid, timestamptz, jsonb, integer) from public, anon;
+revoke execute on function public.geplante_nachrichten(uuid, uuid, uuid) from public, anon;
+revoke execute on function public.geplante_abbrechen(uuid, uuid) from public, anon;
+revoke execute on function public.geplante_nachtraege(uuid, uuid) from public, anon;
+grant execute on function public.nachricht_planen(uuid, uuid, uuid, timestamptz, jsonb, integer) to authenticated;
+grant execute on function public.geplante_nachrichten(uuid, uuid, uuid) to authenticated;
+grant execute on function public.geplante_abbrechen(uuid, uuid) to authenticated;
+grant execute on function public.geplante_nachtraege(uuid, uuid) to authenticated;
+
+-- ------------------------------------------- Datenauskunft, Zurücksetzen --
+
+do $$
+declare d text;
+begin
+  d := pg_get_functiondef('intern.datenauskunft(boolean)'::regprocedure);
+  if position('geplante_nachrichten' in d) = 0 then
+    d := replace(d, '''telefonbuch_abgleich_anzahl'',',
+      '''geplante_nachrichten'', coalesce((select jsonb_agg(to_jsonb(g) - ''sender_id'' - ''kuverts'' - ''versuche'' order by g.faellig)' || chr(10) ||
+      '        from intern.geplante_nachrichten g where g.sender_id = ich), ''[]''::jsonb),' || chr(10) || '      ''telefonbuch_abgleich_anzahl'',');
+    d := replace(d, 'if p_schaetzung then' || chr(10) || '    return jsonb_build_object(''json_bytes'', bytes);',
+      'if p_schaetzung then' || chr(10) ||
+      '    bytes := bytes + coalesce((select sum(octet_length(g.text) + octet_length(coalesce(g.chiffre, '''')) + 500)' || chr(10) ||
+      '      from intern.geplante_nachrichten g where g.sender_id = ich), 0);' || chr(10) ||
+      '    return jsonb_build_object(''json_bytes'', bytes);');
+    if (length(d) - length(replace(d, 'intern.geplante_nachrichten', ''))) / length('intern.geplante_nachrichten') <> 2 then
+      raise exception 'datenauskunft: Anker nicht gefunden';
+    end if;
+    execute d;
+  end if;
+
+  d := pg_get_functiondef('public.zuruecksetzen(uuid)'::regprocedure);
+  if position('geplante_nachrichten' in d) = 0 then
+    d := regexp_replace(d, '(\n\s*delete from public\.location_requests)', E'\n  delete from intern.geplante_nachrichten where sender_id = ziel;\\1');
+    if position('geplante_nachrichten' in d) = 0 then raise exception 'zuruecksetzen: Anker nicht gefunden'; end if;
+    execute d;
+  end if;
+end $$;
+
+-- ---------------------------------------------------------------- Nachweis --
+do $$
+begin
+  if has_table_privilege('authenticated', 'intern.geplante_nachrichten', 'select, insert, update, delete')
+     or has_table_privilege('authenticated', 'intern.geplante_nachtraege', 'select, insert, update, delete')
+     or has_function_privilege('authenticated', 'intern.geplante_zustellen()', 'execute')
+     or has_function_privilege('authenticated', 'intern.geplante_zustellen_eine(uuid)', 'execute')
+     or has_function_privilege('anon', 'public.nachricht_planen(uuid,uuid,uuid,timestamptz,jsonb,integer)', 'execute')
+     or has_function_privilege('anon', 'public.geplante_nachrichten(uuid,uuid,uuid)', 'execute')
+     or has_function_privilege('anon', 'public.geplante_abbrechen(uuid,uuid)', 'execute')
+     or has_function_privilege('anon', 'public.geplante_nachtraege(uuid,uuid)', 'execute') then
+    raise exception 'Schema 192: Rechte zu weit';
+  end if;
+  if (select count(*) from cron.job where jobname = 'all-media-geplante-nachrichten') <> 1 then
+    raise exception 'Schema 192: Zeitplan fehlt';
+  end if;
+end $$;
+
+notify pgrst, 'reload schema';
