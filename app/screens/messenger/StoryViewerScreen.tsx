@@ -62,7 +62,8 @@ interface Props {
   onWeitere?: () => void;
   onClose: () => void;
   /** Antwort auf die Story — landet im Chat mit dieser Person. */
-  onReply: (story: Story, text: string) => void;
+  /** false heißt: nicht gesendet. */
+  onReply: (story: Story, text: string) => Promise<boolean>;
   /** Fuer die Liste "wer hat sie gesehen". */
   contacts?: Contact[];
   /** `storyId`: die Story, die gerade lief — Zurück aus dem Profil führt zu ihr. */
@@ -70,6 +71,7 @@ interface Props {
   onNotice: (message: string) => void;
   /** Wenn eine Story angesehen wird - zum Markieren als viewed. */
   onStoryViewed?: (storyId: string) => void;
+  onLiked?: (storyId: string, an: boolean) => void;
   /** Nur fuer `npm run mac:bilder`: nicht von selbst weiterblaettern. */
   standbild?: boolean;
   /** Kasten 17.1: die Storys gehoeren zu einem Highlight. */
@@ -88,6 +90,7 @@ export const StoryViewerScreen = ({
   alle,
   onClose,
   onReply,
+  onLiked,
   onNotice,
   onDelete,
   onWeitere,
@@ -108,7 +111,7 @@ export const StoryViewerScreen = ({
   const [highlightMenue, setHighlightMenue] = useState(false);
   const insets = useSafeAreaInsets();
   // Die eigene Story ist nur dabei, wenn wirklich etwas aufgenommen wurde.
-  const stories = alle.filter((s) => !s.own || s.mediaUri);
+  const stories = alle.filter((s) => (!s.own || s.mediaUri) && (highlight || !StoryRegeln.abgelaufen(s)));
   /*
    * Gemerkt wird die Story, nicht ihre Stelle: läuft während des Ansehens eine
    * andere ab (Kasten 2.1), verschiebt sich die Liste, und mit einer Stelle
@@ -126,6 +129,7 @@ export const StoryViewerScreen = ({
   // Der Entwurf gehört zu genau einer Story (Kasten 2.4).
   const [entwurf, setEntwurf] = useState({ id: '', text: '' });
   const [fokus, setFokus] = useState(false);
+  const [sendet, setSendet] = useState(false);
   const [zieht, setZieht] = useState(false);
   const verdeckt = useBrowserTastatur();
   /*
@@ -175,6 +179,15 @@ export const StoryViewerScreen = ({
     if (aktuelleId !== laufendeId) setLaufendeId(aktuelleId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [aktuelleId, index]);
+
+  // Die Leisten räumt App.tsx; eine Story aus einer Chat-Karte steht in keiner und läuft hier ab.
+  const [, neuZeichnen] = useState(0);
+  const laeuftAb = highlight ? undefined : current?.bis;
+  useEffect(() => {
+    if (!laeuftAb) return;
+    const uhr = setTimeout(() => neuZeichnen((n) => n + 1), Math.min(Math.max(Date.parse(laeuftAb) - Date.now(), 0) + 50, 2 ** 31 - 1));
+    return () => clearTimeout(uhr);
+  }, [laeuftAb]);
 
   // Nichts mehr da (die letzte ist abgelaufen): zu statt leer.
   const schliessen = useRef(onClose);
@@ -330,17 +343,23 @@ export const StoryViewerScreen = ({
     return true;
   });
 
-  const send = () => {
+  const send = async () => {
     const text = reply.trim();
     if (!text) return onNotice('Bitte etwas schreiben');
-    if (!current) return;
-    setEntwurf({ id: '', text: '' });
+    if (!current || sendet) return;
+    const { id } = current;
     Keyboard.dismiss();
-    onReply(current, text);
+    // Erst leeren, wenn die Antwort angekommen ist. Bis dahin hält der Entwurf die Zeit an.
+    setSendet(true);
+    const da = await onReply(current, text);
+    setSendet(false);
+    if (da) setEntwurf((e) => (e.id === id && e.text.trim() === text ? { id: '', text: '' } : e));
   };
 
   // Schnelles Umschalten der Reihe nach schreiben, sonst gewinnt die langsamere Antwort (Kasten 2.6).
   const likeKette = useRef<Promise<unknown>>(Promise.resolve());
+  // Ein verspäteter Fehler darf ein neueres Tippen nicht umwerfen.
+  const likeNr = useRef<Record<string, number>>({});
 
   if (!current) return null;
 
@@ -383,7 +402,7 @@ export const StoryViewerScreen = ({
       </View>
 
       <View style={styles.head}>
-        <Druck testID="story-schliessen" onPress={onClose} hitSlop={10}>
+        <Druck testID="story-schliessen" onPress={onClose} hitSlop={10} accessibilityLabel="Story schließen">
           <Ionicons name="arrow-back" size={24} color={colors.white} />
         </Druck>
         <Avatar id={current.userId} name={person?.name ?? current.name} size={sizes.avatarSm} />
@@ -565,7 +584,7 @@ export const StoryViewerScreen = ({
         <Druck
           style={[styles.senden, !reply.trim() && styles.sendenAus]}
           onPress={send}
-          disabled={!reply.trim()}
+          disabled={!reply.trim() || sendet}
           hitSlop={8}
           accessibilityLabel="Antwort senden"
           testID="story-antwort-senden"
@@ -575,13 +594,18 @@ export const StoryViewerScreen = ({
         <Druck
           onPress={() => {
             const next = !liked[current.id];
-            setLiked((prev) => ({ ...prev, [current.id]: next }));
-            current.liked = next;
+            const { id } = current;
+            const nr = (likeNr.current[id] ?? 0) + 1;
+            likeNr.current[id] = nr;
+            const zeigen = (an: boolean) => {
+              setLiked((prev) => ({ ...prev, [id]: an }));
+              onLiked?.(id, an);
+            };
+            zeigen(next);
             onNotice(next ? `Dir gefällt die Story von ${person?.name ?? current.name}` : 'Gefällt-mir entfernt');
             likeKette.current = likeKette.current.then(() =>
-              aktion.storyLike(current.id, next, () => {
-                setLiked((prev) => ({ ...prev, [current.id]: !next }));
-                current.liked = !next;
+              aktion.storyLike(id, next, () => {
+                if (likeNr.current[id] === nr) zeigen(!next);
               })
             );
           }}

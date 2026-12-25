@@ -951,6 +951,7 @@ async function ladeNachrichten(client, chatId, nutzerId, schluesselId = null, si
           id: n.stories.id,
           userId: n.stories.user_id === nutzerId ? 'me' : n.stories.user_id,
           mediaUri: n.stories.media_url || undefined,
+          bis: n.stories.expires_at || undefined,
           // Kasten 16: Standbild bzw. Video im Betrachter.
           mediaType: n.stories.media_type === 'video' ? 'video' : 'image',
         }

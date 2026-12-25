@@ -18380,7 +18380,8 @@ async function openStoryOptionen(story, danach) {
             const endung = (String(bild).match(/\.(mp4|mov|m4v|webm)(\?|$)/i) || [])[1];
             a.download = `all-media-story.${story.mediaType === 'video' ? (endung || 'mp4').toLowerCase() : 'jpg'}`;
             a.click();
-            return toast('Story gesichert');
+            // Ob die Datei wirklich ankam, erfährt die Seite nicht.
+            return toast('Download gestartet');
           }
 
           if (was === 'sichtbar') {
@@ -25867,6 +25868,7 @@ function openStory(storyId, { bereich, ersatz, liste: eigeneListe, highlight = n
         viewed: true,
         mediaUri: ersatz.mediaUri,
         mediaType: ersatz.mediaType,
+        bis: ersatz.bis,
       },
     ];
   }
@@ -26280,7 +26282,10 @@ function openStory(storyId, { bereich, ersatz, liste: eigeneListe, highlight = n
     const updated = await api(`/api/stories/${s.id}/like`, { an: !s.liked });
     btn.disabled = false;
     if (!updated || updated.ok === false) return toast(updated?.error || 'Das Like hat nicht geklappt');
-    s.liked = updated.geliked;
+    // Dieselbe Story steht je Leiste als eigene Kopie im Speicher.
+    for (const x of [s, ...['stories', 'storiesVideos', 'storiesVideosAlle'].flatMap((f) => state[f] || [])]) {
+      if (x.id === s.id) x.liked = updated.geliked;
+    }
     btn.classList.toggle('is-liked', s.liked);
     toast(s.liked ? `Dir gefällt die Story von ${u.name}` : 'Gefällt-mir entfernt');
   });

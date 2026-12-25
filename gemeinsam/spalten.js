@@ -119,7 +119,7 @@ const NACHRICHT_SPALTEN =
   // ein Herz (Henrik 18.09., Schema 41). Ueber den Spaltennamen eingebettet,
   // nicht ueber den Constraint-Namen: `messages` zeigt nur ueber diese eine
   // Spalte auf `stories`, damit ist es eindeutig.
-  ' reply_to_story, stories(id, user_id, media_url, media_type),' +
+  ' reply_to_story, stories(id, user_id, media_url, media_type, expires_at),' +
   // Kasten 16 (Schema 75): gesetzt heisst, diese Zeile ist keine Nachricht,
   // sondern ein Hinweis — bisher nur 'story_markierung'. Die Karte dazu baut
   // die Anzeige (gemeinsam/story.js, markierungSatz).

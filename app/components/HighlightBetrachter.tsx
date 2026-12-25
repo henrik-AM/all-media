@@ -62,6 +62,7 @@ export const HighlightBetrachter = ({ offen, onClose, onNotice, onOpenProfile }:
           onReply={async (story, text) => {
             const chatId = await aktion.storyAntwort(story.id, text);
             if (chatId) onNotice('Antwort gesendet');
+            return !!chatId;
           }}
         />
       ) : null}

@@ -64,11 +64,23 @@ const S = {
   },
   async beitrag() { // „Herunterladen“ am Beitrag nutzt denselben Weg
     const sid = await a.story(ER, 'bild'); const url = a.sql(`select media_url from stories where id='${sid}'`); a.sql(`insert into follows(follower_id,followee_id,angenommen) values('${ICH}','${ER}',true) on conflict (follower_id,followee_id) do update set angenommen=true`);
-    const b = a.sql(`insert into posts(user_id,caption,media_url,media_type) values('${ER}','Kasten 2 Beitrag','${url}','image') returning id`); const v0 = galerie('images');
-    try { await start(); await tipp(/(^|, )Videos/, (x) => x.y > H * 0.85); await u.warte(3000); let e; for (let i = 0; i < 6 && !(e = find(/Kasten 2 Beitrag/)); i++) { if (ios) u.scroll(200, 700, 200, 300); else u.sh('input', 'swipe', '540', '1800', '540', '900', '400'); await u.warte(900); } bild('beitrag');
+    const b = a.sql(`insert into posts(user_id,description,media_url) values('${ER}','Kasten 2 Beitrag','${url}') returning id`); const v0 = galerie('images');
+    try { await start(); await tipp(/(^|, )Videos/, (x) => x.y > H * 0.85); await u.warte(3000); let e; for (let i = 0; i < 6 && !(e = find(/Kasten 2 Beitrag/)); i++) { if (ios) u.scroll(200, 700, 200, 300); else u.sh('input', 'swipe', '540', '1500', '540', '1150', '500'); await u.warte(900); } bild('beitrag');
       const m = alles().filter((x) => /^(Mehr|Optionen|Beitrag-Optionen|Weitere Optionen)/.test(x.t) && x.y > 0 && x.y < (e?.y ?? H)).pop(); if (!m) throw new Error('Menü fehlt ' + alles().map((x) => x.t).filter(Boolean).join('|').slice(0, 600)); druck(m); await u.warte(1200); await tipp(/^(Herunterladen|Sichern|Auf dem Gerät sichern)/); await u.warte(400); bild('beitrag-gesichert');
       if (ios) pruefe('2.9 Beitrag: Meldung', !!(await bis(() => find(/In deinen Fotos gesichert/), 15)), alles().map((x) => x.t).join('|')); else pruefe('2.9 Beitrag in der Galerie', await bis(() => galerie('images') === v0 + 1), `${v0} → ${galerie('images')}`);
     } finally { a.sql(`delete from posts where id='${b}'`); }
+  },
+  async gegen() { // Befunde der Gegenprüfung auf dem Gerät
+    a.auf(); const [e] = await neu({ n: 'eins', vor: 900 }); await start(); await auf(); if (ios) druck(await bis(feld)); await bis(tastatur); await tipp(/^Gefällt mir$/); await bis(() => zahl(`select count(*) from story_likes where story_id='${e}'`) === 1);
+    const kong = (w) => require('node:child_process').execFileSync('docker', [w, 'supabase_kong_lokale-supabase']);
+    if (ios) for (const z of 'halo') { const k = find(new RegExp('^' + z + '$', 'i'), (x) => x.y > 500); if (k) druck(k); await u.warte(250); } else u.sh('input', 'text', 'halo');
+    kong('stop'); try { await tipp(/Antwort senden/); pruefe('2.4 Senden gescheitert: Entwurf wieder da', !!(await bis(() => /halo/i.test(feld()?.t || ''), 60)), JSON.stringify(feld())); bild('gegen-entwurf'); } finally { kong('start'); } await u.warte(9000);
+    // Nachgeschickt: Chat offen, von dort geht es erst zur Story zurück, dann zur Leiste.
+    for (let i = 0; i < 5 && !find(/(^|, )Videos/, (x) => x.y > H * 0.85); i++) { const z = find(/^(Story schließen|Zurück)$/, (x) => x.y < H * 0.25); if (z) druck(z); await u.warte(1500); } await u.warte(800); await tipp(/(^|, )Videos/, (x) => x.y > H * 0.85); await u.warte(2500); await auf(); if (ios) druck(await bis(feld)); await bis(tastatur); pruefe('2.6 Herz steht auch in Videos', !!(await bis(() => find(/^Gefällt mir entfernen$/)))); bild('gegen-videos');
+    await tipp(/^Story schließen$/, (x) => x.y < H * 0.25); await u.warte(800);
+    const cid = a.sql(`select chat_id from messages where reply_to_story='${e}' and hinweis='story_like'`); const k = await a.story(ER, 'karte', { sek: ios ? 40 : 60 }); a.sql(`insert into messages(chat_id,sender_id,text,reply_to_story,hinweis,krypto) values('${cid}','${ICH}','','${k}','story_like',0)`);
+    await tipp(/Messenger/, (x) => x.y > H * 0.85); await u.warte(1500); await tipp(new RegExp('Story gefällt dir|^' + NAME), (x) => x.y > H * 0.3); await u.warte(2500); await tipp(new RegExp('Dir gefällt die Story von ' + NAME)); await u.warte(1500); bild('gegen-karte'); if (ios) druck(await bis(feld)); else u.sh('input', 'tap', '400', '2250'); await u.warte(800); pruefe('2.1 Betrachter aus der Karte offen', !!find(/Antwort senden/));
+    pruefe('2.1 … schließt beim Ablauf', !!(await bis(() => alles().length > 5 && !find(/Antwort senden|Gefällt mir/) && !!find(new RegExp('Dir gefällt')), 140))); bild('gegen-abgelaufen');
   },
   async ablauf() { await neu({ n: 'kurz', sek: ios ? 45 : 60 }); await start(); pruefe('2.1 Kachel da', !!(await bis(() => find(ios ? new RegExp(`(^|, ?)${KURZ}( |,|$)`) : new RegExp('^story-' + globalThis.sid), (x) => x.y < H * 0.25)))); pruefe('2.1 Verschwindet bei offener App', await bis(() => alles().length > 5 && !find(ios ? new RegExp(`(^|, ?)${KURZ}( |,|$)`) : new RegExp('^story-' + globalThis.sid), (x) => x.y < H * 0.25), 180)); bild('abgelaufen'); },
 };

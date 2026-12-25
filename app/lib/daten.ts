@@ -1083,6 +1083,7 @@ export async function ladeNachrichten(
           id: n.stories.id,
           userId: n.stories.user_id === ichId ? ICH : n.stories.user_id,
           mediaUri: n.stories.media_url ?? undefined,
+          bis: n.stories.expires_at ?? undefined,
           // Kasten 16: die Markierungs-Karte zeigt bei einer Video-Story das
           // Standbild und oeffnet sie im Betrachter als Video.
           mediaType: n.stories.media_type === 'video' ? ('video' as const) : ('image' as const),

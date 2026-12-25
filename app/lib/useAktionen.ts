@@ -685,11 +685,12 @@ export function useAktionen(melden?: (text: string) => void): Aktionen {
             const antwort = await fetch(url);
             if (!antwort.ok) throw new Error('Der Server antwortet mit ' + antwort.status);
             const blob = await antwort.blob();
-            await dateiWeitergeben(blob, name, blob.type || 'application/octet-stream');
+            return (await dateiWeitergeben(blob, name, blob.type || 'application/octet-stream')) !== 'abgebrochen';
           } catch {
             window.open(url, '_blank', 'noopener');
+            melden?.('Im neuen Tab geöffnet – dort sichern');
+            return false;
           }
-          return true;
         }
         try {
           await mediumSichern(supabase, url, name);

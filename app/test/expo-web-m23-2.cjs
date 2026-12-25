@@ -3,7 +3,7 @@
  * Messenger-Feedback (Dezember 2026) Kasten 2 (Storys) im Browser, lokale Supabase, zwei Konten.
  * Das Zweitkonto stellt Storys ein, das Prüfkonto sieht sie an. Räumt eigene Zeilen weg.
  *
- *   npm run test:expo-web-m23-2   (NUR=ablauf|antwort|like|mitteilung|stumm|melden|sichern, GROESSE=handy|desktop)
+ *   npm run test:expo-web-m23-2   (NUR=ablauf|antwort|like|mitteilung|stumm|melden|sichern|gegen, GROESSE=handy|desktop)
  *
  * NICHT hier: Bildschirmtastatur (Simulator, Emulator), Galerie (nur App), Beispielstorys und
  * Regeln in der Datenbank (_probe188.js).
@@ -149,9 +149,31 @@ A.laufen({
     pruefe('2.11 Datenbank nimmt sie an', !!(await bis(() => da(id(s, 'melden-bestaetigung'))))); await id(s, 'melden-fertig').click();
   }),
 
+  // Befunde der Gegenprüfung: Herz je Leiste, verspäteter Fehler, Entwurf, Ablauf aus der Chat-Karte.
+  gegen: mit(async ({ s, story, start }, g) => {
+    const eins = await story('eins'); await start(); await auf(s, eins); const herz = id(s, 'story-like'), feld = id(s, 'story-antwort'); await feld.focus();
+    const an = () => s.getByLabel('Gefällt mir entfernen').filter({ visible: true }).last().isVisible().catch(() => false);
+    let nr = 0; await s.route(/\/rest\/v1\/story_likes/, async (r) => { if (r.request().method() !== 'POST' || nr++) return r.continue(); await s.waitForTimeout(1500); return r.fulfill({ status: 500, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{"message":"Probe"}' }); });
+    await herz.click(); await herz.click(); await herz.click(); await bis(async () => (await mag(eins)) === 1, 15000); await s.waitForTimeout(500);
+    pruefe('2.6 Verspäteter Fehler wirft das neuere Herz nicht um', nr > 0 && (await mag(eins)) === 1 && (await an()), `${nr} ${await mag(eins)}`); await s.unroute(/\/rest\/v1\/story_likes/);
+    await zu(s); await id(s, 'bereich-videos').click(); await auf(s, eins); await feld.focus(); pruefe('2.6 Herz steht auch in Videos', await an());
+    await s.route(/\/rest\/v1\/(messages|rpc\/)/, (r) => (r.request().method() === 'POST' ? r.abort() : r.continue()));
+    await feld.fill('Nicht verlieren'); await id(s, 'story-antwort-senden').click();
+    pruefe('2.4 Senden gescheitert: Entwurf steht wieder da', !!(await bis(async () => (await feld.inputValue()) === 'Nicht verlieren', 15000)) && (await da(text(s, 'Kasten 2 eins')))); await bild(`m23-2-gegen-${g}`);
+    await s.unroute(/\/rest\/v1\/(messages|rpc\/)/); await zu(s);
+    // Erst nach dem Laden angelegt: steht in keiner Leiste, der Betrachter bekommt sie nur aus der Karte.
+    const spaet = await story('karte', { sekunden: 25 }); const [{ chat_id: cid }] = await sql(`select chat_id from messages where reply_to_story='${eins}' and hinweis='story_like'`);
+    await sql(`insert into messages(chat_id,sender_id,text,reply_to_story,hinweis,krypto) values('${cid}','${ICH}','','${spaet}','story_like',0) returning id`);
+    await id(s, 'bereich-messenger').click(); await id(s, 'chat-' + cid).click(); await bis(async () => (await id(s, 'story-like-karte').count()) === 2); await s.getByTestId('story-like-karte').last().click(); await id(s, 'story-betrachter').waitFor(); await id(s, 'story-antwort').fill('hält an');
+    pruefe('2.1 Aus der Chat-Karte geöffnet: schließt beim Ablauf', !!(await bis(async () => !(await da(id(s, 'story-betrachter'))), 40000)) && (await zahl(`select extract(epoch from now()-expires_at)::int n from stories where id='${spaet}'`)) >= 0);
+  }),
+
   sichern: mit(async ({ s, story, start }) => {
     const eins = await story('eins'); await start(); await auf(s, eins); await menue(s);
     const datei = s.waitForEvent('download', { timeout: 15000 }).catch(() => null); await s.evaluate(() => { navigator.canShare = undefined; }); await text(s, 'Auf dem Gerät sichern').click();
     pruefe('2.9 Browser lädt die Datei', /all-media-story-.*\.(jpg|png)$/.test((await datei)?.suggestedFilename() ?? ''));
+    await id(s, 'story-antwort').fill('hält an'); await s.evaluate(() => { navigator.canShare = () => true; navigator.share = async () => { throw new DOMException('Abbruch', 'AbortError'); }; const m = window.matchMedia.bind(window); window.matchMedia = (q) => (/coarse/.test(q) ? { matches: true, addEventListener() {}, removeEventListener() {} } : m(q)); });
+    await bis(async () => !(await da(text(s, 'Gesichert'))), 8000); await menue(s); await text(s, 'Auf dem Gerät sichern').click(); let gesagt = false; for (let i = 0; i < 12; i++) { gesagt ||= await da(text(s, 'Gesichert')); await s.waitForTimeout(150); }
+    pruefe('2.9 Teilen abgebrochen: nicht als gesichert gemeldet', !gesagt);
   }),
 });

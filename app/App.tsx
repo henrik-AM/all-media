@@ -1621,7 +1621,7 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
   const replyToStory = async (story: Story, text: string) => {
     const person = daten.users[story.userId];
     const chatId = await aktion.storyAntwort(story.id, text);
-    if (!chatId) return;
+    if (!chatId) return false;
 
     const vorhanden = chats.find((c) => c.id === chatId);
     const chat: Chat = vorhanden
@@ -1643,6 +1643,7 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
     // Ohne die Nachricht als Zusatz: sie steht jetzt in der Datenbank und
     // kommt beim Oeffnen des Chats von dort — sonst staende sie doppelt da.
     oeffneChat(chat);
+    return true;
   };
 
   /*
@@ -2551,6 +2552,7 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
             viewed: true,
             mediaUri: s.mediaUri,
             mediaType: s.mediaType,
+            bis: s.bis,
           };
           setOverlay({ kind: 'story', story, liste: [story] });
         }}
@@ -2714,6 +2716,8 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
         })()}
         onWeitere={() => setOverlay({ kind: 'camera', zielStory: true })}
         standbild={pruefStandbild}
+        // Dieselbe Story steht je Leiste als eigene Kopie da.
+        onLiked={(storyId, an) => storysAendern((prev) => prev.map((s) => (s.id === storyId ? { ...s, liked: an } : s)))}
         onStoryViewed={(storyId) => {
           // Nichts anfassen, wenn sie schon gesehen ist: sonst entsteht bei
           // jedem Melden ein neues Feld, und der Betrachter baut sich neu auf.

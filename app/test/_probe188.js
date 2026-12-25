@@ -98,6 +98,10 @@ ${als(b)} ${like(sBeide)} ${chef} ${pruefe('Stummgeschaltet: keine Mitteilung', 
 ${als(b)} ${weg(sBeide)} ${chef} delete from public.mutes where user_id = '${a}'; ${kontakt}
 
 ${als(b)} ${like(sBeide)} ${chef} ${pruefe('Story in Videos und Kontakt: Chat', `${hinweise(sBeide)} = 1 and ${glocke(sBeide)} = 0`)}
+${als(b)} ${weg(sBeide)} ${chef} insert into public.blocks (user_id, blocked_user_id, bereich) values ('${a}','${b}','messenger');
+${als(b)} ${like(sBeide)} ${chef} ${pruefe('Im Messenger blockiert: kein Hinweis im Chat', `${hinweise(sBeide)} = 0`)}
+${als(b)} ${weg(sBeide)} ${chef} delete from public.blocks where user_id = '${a}'; ${kontakt}
+${als(b)} ${like(sBeide)} ${chef} ${pruefe('Danach wieder im Chat', `${hinweise(sBeide)} = 1`)}
 delete from public.stories where id = '${sBeide}';
 ${pruefe('Story gelöscht: kein leerer Hinweis bleibt', `not exists (select 1 from public.messages where hinweis = 'story_like' and reply_to_story is null)`)}
 

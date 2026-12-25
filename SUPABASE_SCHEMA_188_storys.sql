@@ -42,10 +42,16 @@ begin
 
   /*
    * Der Chat darf das Like nie verhindern: scheitert er, bleibt die Mitteilung.
-   * darf_angeschrieben_werden und messenger_erlaubt gelten hier ausdrücklich,
-   * weil der Auslöser mit Eigentümerrechten an RLS vorbei schreibt.
+   * Der Auslöser schreibt mit Eigentümerrechten an RLS vorbei; was die Regeln
+   * „Nachricht senden“ und „nicht_gesperrt“ verlangen, steht deshalb hier.
    */
   if auth.uid() = new.user_id
+     and public.nicht_gesperrt()
+     and not exists (
+       select 1 from public.blocks b
+        where b.bereich = 'messenger'
+          and ((b.user_id = v_story.user_id and b.blocked_user_id = new.user_id)
+            or (b.user_id = new.user_id and b.blocked_user_id = v_story.user_id)))
      and public.darf_angeschrieben_werden(v_story.user_id, new.user_id)
      and public.messenger_erlaubt(new.user_id, v_story.user_id) then
     begin
@@ -57,10 +63,15 @@ begin
       ) then
         v_chat := public.zweierchat_anlegen(v_story.user_id, 'messenger', null);
       end if;
-      -- Offene oder abgelehnte Anfrage: kein Eintrag im Chat.
-      if v_chat is not null and exists (
-        select 1 from public.chats c
-         where c.id = v_chat and coalesce(c.anfrage_zustand, 'offen') in ('wartet', 'abgelehnt')
+      -- Offene oder abgelehnte Anfrage: kein Eintrag im Chat. Das Schloss hält
+      -- den Zustand bis zum Eintrag fest.
+      perform 1 from public.chats c where c.id = v_chat for no key update;
+      if v_chat is not null and (
+        exists (
+          select 1 from public.chats c
+           where c.id = v_chat and coalesce(c.anfrage_zustand, 'offen') in ('wartet', 'abgelehnt'))
+        or not intern.darf_schreiben(v_chat, new.user_id)
+        or not public.anfrage_erlaubt(v_chat, new.user_id)
       ) then
         v_chat := null;
       end if;

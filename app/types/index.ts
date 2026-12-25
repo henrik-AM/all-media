@@ -85,7 +85,7 @@ export interface Message {
   standort?: { name: string; adresse?: string; koordinaten?: string; x?: number; y?: number; lat?: number; lng?: number };
   kontakt?: { id: string; name: string; handle: string };
   /** Story-Anhang (fixiert - nur horizontal swipeable). */
-  story?: { id: string; userId: string; mediaUri?: string; mediaType?: 'image' | 'video' };
+  story?: { id: string; userId: string; mediaUri?: string; mediaType?: 'image' | 'video'; bis?: string };
   /**
    * Kasten 16 (Schema 75): gesetzt heisst, die Zeile ist keine geschriebene
    * Nachricht, sondern ein Hinweis der Datenbank, z. B. Story-Markierung
