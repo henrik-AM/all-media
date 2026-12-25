@@ -221,12 +221,12 @@ export const ChatListeScreen = ({ chat, kanal, art, merk, onBack, onZurNachricht
       // Während der Anfrage zurückgenommen oder abgelaufen: nicht mehr öffnen.
       if (alleRef.current.some((x) => x.id === m.id && !x.zurueckgenommen)) setVollbild({ m, uri: frisch });
     });
-    if (Krypto.istVerschlosseneDatei(m.mediaUrl) && laden(m, 'foto')) {
-      return <Chatfoto key={m.id} id={m.id} adresse={m.mediaUrl} sitzung={m.mediaSitzung} style={stil} onOeffnen={oeffnen} onLongPress={() => zeigen(m)} />;
+    if ((Krypto.istVerschlosseneDatei(m.mediaUrl) || Krypto.istDokumentDatei(m.mediaUrl)) && laden(m, 'foto')) {
+      return <Chatfoto key={m.id} id={m.id} adresse={m.mediaUrl} sitzung={m.mediaSitzung} was={m.media === 'gif' ? 'GIF' : 'Foto'} style={stil} onOeffnen={oeffnen} onLongPress={() => zeigen(m)} />;
     }
     const vorschau = laden(m, video ? 'video' : 'foto');
     return (
-      <Druck key={m.id} style={stil} onPress={() => (Krypto.istVerschlosseneDatei(m.mediaUrl) ? zeigen(m) : oeffnen(m.mediaUrl!))} onLongPress={() => zeigen(m)}
+      <Druck key={m.id} style={stil} onPress={() => (Krypto.istVerschlosseneDatei(m.mediaUrl) || Krypto.istDokumentDatei(m.mediaUrl) ? zeigen(m) : oeffnen(m.mediaUrl!))} onLongPress={() => zeigen(m)}
         testID={video ? 'liste-video' : 'liste-foto'} accessibilityRole="imagebutton" accessibilityLabel={`${video ? 'Video' : 'Foto'} von ${absender(m)} öffnen`}>
         {vorschau
           ? <Videoflaeche id={m.id} quelle={m.mediaUrl} laeuft={false} stumm style={stil} />

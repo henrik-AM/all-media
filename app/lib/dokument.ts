@@ -73,9 +73,12 @@ export function sichererName(name: string | null | undefined): string {
 
 const beginnt = (b: Uint8Array, zeichen: number[]) => zeichen.every((z, i) => b[i] === z);
 
+/** „GIF8“ am Anfang: Der Inhalt zählt, nicht der Name. */
+export const istGif = (b: Uint8Array) => beginnt(b, [0x47, 0x49, 0x46, 0x38]);
+
 export function dokumentArt(name: string, b: Uint8Array): DokumentArt {
   if (beginnt(b, [0x25, 0x50, 0x44, 0x46, 0x2d])) return 'pdf'; // %PDF-
-  if (beginnt(b, [0xff, 0xd8, 0xff]) || beginnt(b, [0x89, 0x50, 0x4e, 0x47])
+  if (beginnt(b, [0xff, 0xd8, 0xff]) || beginnt(b, [0x89, 0x50, 0x4e, 0x47]) || istGif(b)
     || (beginnt(b, [0x52, 0x49, 0x46, 0x46]) && b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x42)) return 'bild';
   const e = endungAus(name);
   if (OFFICE_ENDUNGEN.includes(e)) {
@@ -223,7 +226,7 @@ async function dokumentHolen(
   let uri: string;
   if (Platform.OS === 'web') {
     const typ = art === 'pdf' ? 'application/pdf'
-      : art === 'bild' ? (klar[0] === 0xff ? 'image/jpeg' : klar[0] === 0x89 ? 'image/png' : 'image/webp')
+      : art === 'bild' ? (klar[0] === 0xff ? 'image/jpeg' : klar[0] === 0x89 ? 'image/png' : istGif(klar) ? 'image/gif' : 'image/webp')
       : 'application/octet-stream';
     uri = URL.createObjectURL(new Blob([klar as unknown as BlobPart], { type: typ }));
   } else {

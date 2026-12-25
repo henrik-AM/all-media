@@ -2744,8 +2744,8 @@ const handleNachrichtWeiterleiten = handler(
     const quelleVerschluesselt = Number(data.krypto || 0) > 0;
     // Kasten 3, Dezember 2026: Die Datei läge offen im verschlossenen Chat, eine verschlossene
     // wäre im Ziel nicht lesbar. Die App lädt sie je Ziel neu hoch; alte Seiten können das nicht.
-    if (data.media_type === 'file' && data.media_url) {
-      return { ok: false, fehler: 'Dokumente lassen sich hier nicht weiterleiten. Bitte lade die Seite neu oder nimm die App.' };
+    if (['file', 'gif', 'sticker'].includes(data.media_type) && data.media_url) {
+      return { ok: false, fehler: (data.media_type === 'file' ? 'Dokumente' : 'Sticker und GIFs') + ' lassen sich hier nicht weiterleiten. Bitte lade die Seite neu oder nimm die App.' };
     }
 
     const plan = [];

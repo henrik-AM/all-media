@@ -37,7 +37,9 @@ export async function aufnehmen(
 /** Dasselbe aus der Galerie - fuer den Galerie-Knopf in der Kamera. */
 export async function ausGalerie(
   art: 'photo' | 'video',
-  fehler?: (text: string) => void
+  fehler?: (text: string) => void,
+  /** false: ohne den Zuschnitt des Systems (Sticker schneidet die App selbst zu). */
+  zuschneiden = true
 ): Promise<string | null> {
   try {
     const stand = await ImagePicker.getMediaLibraryPermissionsAsync();
@@ -48,7 +50,7 @@ export async function ausGalerie(
 
     const ergebnis = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: art === 'photo' ? ['images'] : ['videos'],
-      allowsEditing: true,
+      allowsEditing: zuschneiden,
       quality: 0.8,
     });
 
@@ -56,6 +58,33 @@ export async function ausGalerie(
     return ergebnis.assets[0].uri;
   } catch {
     fehler?.('Zugriff auf die Galerie nicht möglich');
+    return null;
+  }
+}
+
+/**
+ * Ein GIF aus der Galerie, Byte für Byte (Kasten 7). Ohne Bearbeiten und mit
+ * voller Qualität: Sonst schreibt die Auswahl das Bild neu, und es steht still.
+ */
+export async function gifAusGalerie(fehler: (text: string) => void): Promise<{ uri: string; groesse: number | null } | null> {
+  try {
+    const stand = await ImagePicker.getMediaLibraryPermissionsAsync();
+    if (!(await erlaubnisSichern('galerie', stand, () => ImagePicker.requestMediaLibraryPermissionsAsync(), 'für die Auswahl aus der Galerie'))) {
+      fehler('Ohne Zugriff auf die Galerie geht das leider nicht');
+      return null;
+    }
+    const ergebnis = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: false, quality: 1 });
+    if (ergebnis.canceled || !ergebnis.assets.length) return null;
+    const a = ergebnis.assets[0];
+    // Der Inhalt zählt, nicht der Name: Ein umbenanntes Foto bliebe sonst als „GIF“ stehen.
+    const kopf = new Uint8Array(await (await fetch(a.uri)).arrayBuffer()).subarray(0, 4);
+    if (!(kopf[0] === 0x47 && kopf[1] === 0x49 && kopf[2] === 0x46 && kopf[3] === 0x38)) {
+      fehler('Das ist kein GIF. Fotos sendest du über das Plus.');
+      return null;
+    }
+    return { uri: a.uri, groesse: a.fileSize ?? null };
+  } catch {
+    fehler('Zugriff auf die Galerie nicht möglich');
     return null;
   }
 }

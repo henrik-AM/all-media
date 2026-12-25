@@ -499,7 +499,7 @@
     kurz_erklaert: '8bbbd3a159c055f7',
     nutzungsbedingungen: '093abb7871ad3802',
     community_richtlinien: '78549dde77a7bbe0',
-    datenschutz: 'c7b925ea90dcdb20',
+    datenschutz: '8afa3ed9b707d6a6',
     eltern_info: '06452cd90d4973d6',
     impressum: 'de376c5e63a63a01',
     kinderschutz: '8d5531d4ef88510d',

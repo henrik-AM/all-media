@@ -114,6 +114,7 @@ const bunnyQuellen = require('./medien').mitBunny() && bunnyKonfig.ok ? [bunnyKo
  * `connectSrc` und `imgSrc` brauchen Supabase — dort liegen Datenbank und
  * Medien. `frameAncestors: none` verbietet das Einbetten.
  */
+const Gif = require('./gif');
 app.disable('x-powered-by');
 const direktiven = {
   defaultSrc: ["'self'"],
@@ -190,13 +191,15 @@ app.get(['/reset-password', '/reset-password.html'], (_req, res) => {
   res.sendFile(path.join(publicDir, 'reset-password.html'));
 });
 
+// KLIPY nur, solange die GIF-Suche eingeschaltet ist; sonst bleibt die Seite dafür zu.
+const klipy = (quelle) => (Gif.an() ? [quelle] : []);
 const expoCsp = helmet.contentSecurityPolicy({ directives: {
   ...direktiven,
   scriptSrc: [...direktiven.scriptSrc, 'https://challenges.cloudflare.com'],
   // blob: für PDFs aus dem Chat (app/lib/dokument.ts setzt den Typ nach dem Inhalt, nie HTML).
   frameSrc: ["'self'", 'https://challenges.cloudflare.com', 'blob:'],
-  connectSrc: [...direktiven.connectSrc, 'https://medien.all-media.app', 'blob:', 'data:'],
-  imgSrc: [...direktiven.imgSrc, 'https://medien.all-media.app'],
+  connectSrc: [...direktiven.connectSrc, 'https://medien.all-media.app', 'blob:', 'data:', ...klipy('https://api.klipy.com')],
+  imgSrc: [...direktiven.imgSrc, 'https://medien.all-media.app', ...klipy('https://static.klipy.com')],
   mediaSrc: [...direktiven.mediaSrc, 'https://medien.all-media.app'],
 } });
 
@@ -765,6 +768,8 @@ app.post('/api/medien/unterschreiben',route(async req=>require('./medien').unter
  * nichts entgegen und verrät nichts; gleichzeitige Aufrufe teilen sich einen Lauf.
  */
 app.post('/api/medien/aufraeumen',(_req,res)=>{void require('./loeschauftraege').aufraeumen();res.status(202).json({ok:true});});
+// Kasten 7 (Dezember 2026): Schlüssel der GIF-Suche, nur ab 16 und nur wenn eingeschaltet.
+app.get('/api/gif-zugang', route(async (req) => Gif.zugang(req.db, req.nutzerId, req.query.geraet)));
 app.post('/api/medien/loeschen',route(async req=>require('./medien').loeschen(req.db,req.nutzerId,req.body?.pfad)));
 // E16-10 (Kasten 10): Größen angezeigter Medien, Speicher verwalten, eigene Medien endgültig löschen.
 app.post('/api/medien/groessen',route(async req=>require('./speicher').groessen(req.db,req.body?.adressen)));

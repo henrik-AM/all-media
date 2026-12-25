@@ -101,6 +101,7 @@ function endungVon(b: Uint8Array): { endung: string; typ: string } | null {
   if (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return { endung: 'png', typ: 'image/png' };
   // Weitergeleitet aus einer Gruppe kann es auch WebP sein.
   if (b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46 && b[8] === 0x57) return { endung: 'webp', typ: 'image/webp' };
+  if (b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x38) return { endung: 'gif', typ: 'image/gif' };
   return null;
 }
 

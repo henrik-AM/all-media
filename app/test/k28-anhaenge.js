@@ -123,9 +123,9 @@ function teilA() {
   pruefe('6.2 Raster statt Liste (App)', blatt.includes('styles.raster') && blatt.includes('styles.kreis'));
   pruefe('6.2 Raster statt Liste (Website)', web.includes('class="anhangraster"'));
 
-  pruefe('6.3 Knopf „GIFs und Sticker" im App-Eingabefeld', chat.includes('accessibilityLabel="GIFs und Sticker"') && chat.includes('<GifStickerSheet'));
+  pruefe('6.3 Knopf „Emojis, Sticker und GIFs" im App-Eingabefeld', chat.includes('accessibilityLabel="Emojis, Sticker und GIFs"') && chat.includes('<GifStickerSheet'));
   pruefe('6.3 Knopf im Website-Chat und -Unterthema', web.includes('id="gifStickerBtn"') && web.includes('id="commGifSticker"'));
-  pruefe('6.3 Reiter GIF | Sticker auf beiden Seiten', /'gif', 'sticker'/.test(gs) && web.includes('data-reiter="gif"') && web.includes('data-reiter="sticker"'));
+  pruefe('6.3 Reiter Sticker und GIF auf beiden Seiten', /key: 'emoji'.*key: 'sticker'.*key: 'gif'/.test(gs) && web.includes('data-reiter="gif"') && web.includes('data-reiter="sticker"'));
 
   pruefe('6.5 keine feste Ortsliste mehr (App)', !/alleOrte\.map/.test(blatt) && blatt.includes('<StandortWahl'));
   pruefe('6.5 keine feste Ortsliste mehr (Website)', !/state\.places\s*\.map\(\s*\(p\) => `<button class="item" data-ort=/.test(web) && web.includes("if (art === 'standort') return openStandortWahl(ziel);"));

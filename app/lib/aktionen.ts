@@ -1951,7 +1951,7 @@ export async function nachrichtSenden(
 ): Promise<{ id: string; created_at: string }> {
   const paket = await fuerChatVerschliessen(client, chatId, ichId, text, { antwortAuf: anhang.antwortAuf, zitatVon: anhang.zitatVon }, verschluss);
   // Seit dem Hochladen hat das Gegenüber ein Gerät angemeldet: kein offenes Foto an eine verschlüsselte Nachricht hängen.
-  if (paket.kuverts.length && (anhang.typ === 'image' || anhang.typ === 'file') && anhang.url && !verschluss) throw new VerschluesselnFehler();
+  if (paket.kuverts.length && anhang.url && !verschluss) throw new VerschluesselnFehler();
 
   const { data, error } = await client
     .from('messages')
@@ -2039,7 +2039,9 @@ export async function chatfotoSenden(
   text = 'Foto',
   anhang: Pick<Anhang, 'antwortAuf' | 'zitatVon' | 'weitergeleitetVon'> = {},
   /** Schon als JPEG vorbereitet (Weiterleiten an mehrere)? */
-  vorbereitet = false
+  vorbereitet = false,
+  /** Ein Sticker geht denselben Weg wie ein Foto (Kasten 7). */
+  typ: 'image' | 'sticker' = 'image'
 ): Promise<{ id: string; created_at: string; ohneBezug?: boolean }> {
   if (!ziel.kanalId && !ziel.chatId) throw new Error('Kein Chat für dieses Foto');
   const verschluss = ziel.kanalId ? null : await fotoVerschluss(client, ziel.chatId!, ichId);
@@ -2047,8 +2049,8 @@ export async function chatfotoSenden(
   const url = await chatfotoHochladen(client, foto, verschluss);
   try {
     const gesendet = ziel.kanalId
-      ? await kanalNachricht(client, ichId, ziel.kanalId, text, { url, typ: 'image' }, anhang.antwortAuf ?? null)
-      : await nachrichtSenden(client, ichId, ziel.chatId!, text, { ...anhang, url, typ: 'image' }, verschluss);
+      ? await kanalNachricht(client, ichId, ziel.kanalId, text, { url, typ }, anhang.antwortAuf ?? null)
+      : await nachrichtSenden(client, ichId, ziel.chatId!, text, { ...anhang, url, typ }, verschluss);
     if (!/^https?:/.test(foto)) chatfotoMerken(gesendet.id, foto);
     return gesendet;
   } catch (e) {
@@ -2068,13 +2070,15 @@ export async function dokumentSenden(
   ziel: { chatId?: string | null; kanalId?: string | null },
   datei: { uri: string; name: string; groesse?: number | null },
   text = datei.name,
-  anhang: Pick<Anhang, 'antwortAuf' | 'zitatVon' | 'weitergeleitetVon'> = {}
+  anhang: Pick<Anhang, 'antwortAuf' | 'zitatVon' | 'weitergeleitetVon'> = {},
+  /** 'gif': aus der Galerie, unverändert übertragen. Neu geschrieben stünde es still. */
+  typ: 'file' | 'gif' = 'file'
 ): Promise<{ id: string; created_at: string; ohneBezug?: boolean }> {
   if (!ziel.kanalId && !ziel.chatId) throw new Error('Kein Chat für diese Datei');
   dokumentGroessePruefen(datei.uri, datei.groesse);
   const verschluss = ziel.kanalId ? null : await fotoVerschluss(client, ziel.chatId!, ichId);
   const url = await dokumentHochladen(client, datei.uri, verschluss);
-  const teil = { url, typ: 'file', dateiName: datei.name, dateiGroesse: datei.groesse ?? null };
+  const teil = { url, typ, dateiName: datei.name, dateiGroesse: datei.groesse ?? null };
   try {
     return ziel.kanalId
       ? await kanalNachricht(client, ichId, ziel.kanalId, text, teil, anhang.antwortAuf ?? null)
@@ -3394,7 +3398,7 @@ export async function nachrichtWeiterleiten(
    * Nachricht, und ein offenes Foto aus einer Gruppe gehört in einem
    * Zweierchat verschlossen. Zuerst alle Ziele prüfen, wie unten beim Text.
    */
-  if (alt.media_type === 'image' && alt.media_url) {
+  if ((alt.media_type === 'image' || alt.media_type === 'sticker') && alt.media_url) {
     const adresse = await signiereMedien(client, alt.media_url as string);
     if (!adresse) throw new Error('Dieses Foto ist nicht mehr verfügbar');
     if (KryptoRegeln.istVerschlosseneDatei(alt.media_url) && !mediaSitzung) {
@@ -3403,13 +3407,13 @@ export async function nachrichtWeiterleiten(
     for (const chatId of chatIds) await fotoVerschluss(client, chatId, ichId);
     const quelle = mediaSitzung ? await chatfotoOeffnen(alt.id, adresse, mediaSitzung) : adresse;
     for (const chatId of chatIds) {
-      await chatfotoSenden(client, ichId, { chatId }, quelle, text, { weitergeleitetVon: alt.sender_id }, true);
+      await chatfotoSenden(client, ichId, { chatId }, quelle, text, { weitergeleitetVon: alt.sender_id }, true, alt.media_type);
     }
     return chatIds.length;
   }
 
   // Dokumente ebenso: eigene Datei je Ziel, dort verschlossen oder offen.
-  if (alt.media_type === 'file') {
+  if (alt.media_type === 'file' || (alt.media_type === 'gif' && alt.media_url)) {
     if (!alt.media_url) throw new Error(DOKUMENT_NIE_UEBERTRAGEN);
     const adresse = await signiereMedien(client, alt.media_url as string);
     if (!adresse) throw new Error('Diese Datei ist nicht mehr verfügbar');
@@ -3417,7 +3421,7 @@ export async function nachrichtWeiterleiten(
     const offen = await dokumentOeffnen(alt.id, adresse, mediaSitzung, alt.file_name, false, runde);
     const datei = { uri: offen.uri, name: (alt.file_name as string) || offen.name, groesse: Number(alt.file_size) || null };
     for (const chatId of chatIds) {
-      await dokumentSenden(client, ichId, { chatId }, datei, text, { weitergeleitetVon: alt.sender_id });
+      await dokumentSenden(client, ichId, { chatId }, datei, text, { weitergeleitetVon: alt.sender_id }, alt.media_type);
     }
     return chatIds.length;
   }

@@ -48,6 +48,9 @@ import { NachrichtenfristSheet } from '../../components/NachrichtenfristSheet';
 import { ChatHintergrundBild } from '../../components/ChatHintergrundSheet';
 import { normalisieren as chatHintergrund } from '../../../gemeinsam/chat-hintergrund';
 import { GifStickerSheet } from '../../components/GifStickerSheet';
+import { KlipyGif } from '../../components/KlipyGif';
+import { formRundung } from '../../components/StickerZuschnitt';
+import { stickerSichern } from '../../lib/sticker';
 import { StandortAnsicht } from '../../components/StandortAnsicht';
 
 const Krypto = require('../../../gemeinsam/krypto') as typeof import('../../../gemeinsam/krypto');
@@ -802,7 +805,7 @@ export const ChatDetailScreen = ({
       if (m.senderId === CURRENT_USER_ID || m.senderId === ichId) return;
       // G15-6 R1/B4: „Mein Gesicht“ nur bei Nachrichten mit Bild oder Video.
       // R2/B1: Die Story-Vorschau einer Antwort zählt nicht — gemeldet würde die Antwort, nicht die Story.
-      const medien = Boolean(m.mediaUrl || m.bildUri) && (!m.media || m.media === 'image' || m.media === 'video' || m.media === 'gif');
+      const medien = Boolean(m.mediaUrl || m.bildUri) && (!m.media || ['image', 'video', 'gif', 'sticker'].includes(m.media));
       if (istKanal) return setMeldeZiel({ art: 'kanal_nachricht', id: m.id, medien });
       return setMeldeZiel({
         art: 'message',
@@ -816,6 +819,18 @@ export const ChatDetailScreen = ({
     if (was === 'antworten') return setBezug({ art: 'antwort', nachricht: m });
     if (was === 'zitieren') return setBezug({ art: 'zitat', nachricht: m });
     if (was === 'weiterleiten') return datenschutz && m.media ? onNotice?.(ChatRegeln.DATENSCHUTZ_WEITERLEITEN) : setWeiterleiten(m);
+
+    if (was === 'stickerSichern') {
+      if (!supabase || !ichId) return onNotice?.('Dafür musst du angemeldet sein');
+      if (datenschutz) return onNotice?.(ChatRegeln.DATENSCHUTZ_WEITERLEITEN);
+      try {
+        await stickerSichern(supabase, ichId, m, ChatKarten.stickerForm(m.text) ?? 'rund', istKanal);
+        onNotice?.('Sticker gespeichert');
+      } catch (e: any) {
+        onNotice?.(e?.message ?? 'Der Sticker ließ sich nicht speichern');
+      }
+      return;
+    }
 
     if (was === 'ereignis') {
       const vorlage = ChatKarten.ereignisAus(m.text, m.zeitpunkt);
@@ -838,7 +853,7 @@ export const ChatDetailScreen = ({
     if (was === 'zuruecknehmen') {
       const vorher = messages;
       setMessages((prev) =>
-        prev.map((x) => (x.id === m.id ? { ...x, text: '', zurueckgenommen: true } : x))
+        prev.map((x) => (x.id === m.id ? { ...x, text: '', zurueckgenommen: true, media: undefined, mediaUrl: undefined, bildUri: undefined } : x))
       );
       await aktionen.nachrichtZuruecknehmen(m.id, () => setMessages(vorher));
     }
@@ -983,6 +998,8 @@ export const ChatDetailScreen = ({
     // Text — gemeinsam/ortsuche.js macht daraus dieselbe Karte.
     const karte = item.media || item.zurueckgenommen ? null : ChatKarten.ausText(item.text);
     const lang = () => { haptic.medium(); setGewaehlt(item); };
+    // Ein GIF aus der Suche: keine eigene Datei, die Adresse steht im Text.
+    const gifVerweis = item.media === 'gif' && !item.mediaUrl && !item.bildUri && !item.zurueckgenommen ? ChatKarten.gifAus(item.text) : null;
     const ortDerBlase = item.standort ?? (item.media ? null : OrtSuche.ausText(item.text));
     const sender = alleNutzer[item.senderId];
     // Der Anhang, den es wirklich zu sehen gibt (Henrik 7.9.): frisch vom
@@ -1251,8 +1268,23 @@ export const ChatDetailScreen = ({
             </View>
             <Text style={styles.anhangZurueckGrund} numberOfLines={2}>{zurueck.grund}</Text>
           </Druck>
-        ) : anhang && !item.bildUri && Krypto.istVerschlosseneDatei(anhang) ? (
+        ) : anhang && item.media === 'sticker' ? (
+          // Kasten 7: ohne Blase, in der gewählten Form. Die Datei ist quadratisch, die Form steht im Text.
+          <View style={[styles.stickerBild, { borderRadius: formRundung(ChatKarten.stickerForm(item.text) ?? 'rund', 150) }]} testID="chat-sticker-bild">
+            {!item.bildUri && Krypto.istVerschlosseneDatei(anhang) ? (
+              <Chatfoto id={item.id} adresse={anhang} sitzung={item.mediaSitzung} was="Sticker" style={styles.stickerFlaeche} onLongPress={lang} />
+            ) : (
+              <Druck onLongPress={lang} delayLongPress={450} accessibilityRole="image" accessibilityLabel="Sticker">
+                <Image source={{ uri: anhang }} style={styles.stickerFlaeche} />
+              </Druck>
+            )}
+          </View>
+        ) : gifVerweis ? (
+          <KlipyGif gif={gifVerweis} client={supabase} ichId={ichId} onLongPress={lang}
+            laden={Medienwahl.entscheiden({ art: 'foto', netz: netzArt, werte: einstellungen, datensparen, eigen: out }).laden} />
+        ) : anhang && !item.bildUri && (Krypto.istVerschlosseneDatei(anhang) || Krypto.istDokumentDatei(anhang)) ? (
           <Chatfoto
+            was={item.media === 'gif' ? 'GIF' : 'Foto'}
             id={item.id}
             adresse={anhang}
             sitzung={item.mediaSitzung}
@@ -1553,7 +1585,7 @@ export const ChatDetailScreen = ({
               {item.media === 'image'
                 ? 'Foto'
                 : item.media === 'gif'
-                  ? 'Gif'
+                  ? 'GIF'
                   : item.media === 'video'
                     ? 'Video'
                     : 'Sprachnachricht · 0:14'}
@@ -1694,22 +1726,26 @@ export const ChatDetailScreen = ({
         /*
          * Ein Foto wird wirklich übertragen (22.12.2026) — im Zweierchat
          * verschlossen, sonst wie der Text. Dokumente seit dem 24.12.2026
-         * ebenso. GIFs noch nicht.
+         * ebenso, GIFs aus der Galerie und Sticker seit Kasten 7. Ein GIF aus
+         * der Suche hat keine Datei: Seine Adresse steht im Text.
          */
-        const data = teil.media === 'file' && teil.bildUri
+        const data = (teil.media === 'file' || teil.media === 'gif') && teil.bildUri
           ? await Aktion.dokumentSenden(
               supabase, ichId, istKanal ? { kanalId: chat.id } : { chatId: chat.id },
-              { uri: teil.bildUri, name: dateiName || teil.text, groesse: dateiGroesse }, teil.text,
+              { uri: teil.bildUri, name: dateiName || teil.datei?.name || teil.text, groesse: dateiGroesse ?? (teil.datei?.groesse || null) }, teil.text,
               istKanal
                 ? { antwortAuf: anhangBezug ? anhangBezug.nachricht.id : null }
-                : { antwortAuf: anhang.antwortAuf, zitatVon: anhang.zitatVon }
+                : { antwortAuf: anhang.antwortAuf, zitatVon: anhang.zitatVon },
+              teil.media
             )
-          : teil.media === 'image' && teil.bildUri
+          : (teil.media === 'image' || teil.media === 'sticker') && teil.bildUri
           ? await Aktion.chatfotoSenden(
               supabase, ichId, istKanal ? { kanalId: chat.id } : { chatId: chat.id }, teil.bildUri, teil.text ?? '',
               istKanal
                 ? { antwortAuf: anhangBezug ? anhangBezug.nachricht.id : null }
-                : { antwortAuf: anhang.antwortAuf, zitatVon: anhang.zitatVon }
+                : { antwortAuf: anhang.antwortAuf, zitatVon: anhang.zitatVon },
+              // Ein Sticker liegt schon klein und ohne Aufnahmedaten in der Sammlung.
+              teil.media === 'sticker', teil.media
             )
           : istKanal
           ? await Aktion.kanalNachricht(
@@ -1730,6 +1766,8 @@ export const ChatDetailScreen = ({
         melden?.(
           e?.name === 'VerschluesselnFehler' ? e.message
             : teil.media === 'image' ? `Foto nicht gesendet: ${e?.message || 'Bitte erneut versuchen'}`
+            : teil.media === 'sticker' ? `Sticker nicht gesendet: ${e?.message || 'Bitte erneut versuchen'}`
+            : teil.media === 'gif' ? `GIF nicht gesendet: ${e?.message || 'Bitte erneut versuchen'}`
             : teil.media === 'file' ? `Datei nicht gesendet: ${e?.message || 'Bitte erneut versuchen'}`
             : 'Der Anhang ging nicht raus'
         );
@@ -2208,12 +2246,12 @@ export const ChatDetailScreen = ({
               `onCamera` (App.tsx, aufnahmeInChat) legte das Foto nur lokal
               an und meldete trotzdem „Foto gesendet".
             */}
-            {/* Kasten 28/6.3: GIF | Sticker wie bei WhatsApp — Symbol innen rechts. */}
+            {/* Kasten 28/6.3 und Dezember-Kasten 7: Emojis | Sticker | GIF — Symbol innen rechts. */}
             <Druck
               style={styles.composerIcon}
               onPress={() => wennFrei(() => setGifStickerOffen(true))}
               hitSlop={4}
-              accessibilityLabel="GIFs und Sticker"
+              accessibilityLabel="Emojis, Sticker und GIFs"
               testID="chat-sticker"
             >
               <Ionicons name="happy-outline" size={21} color={colors.text2} />
@@ -2244,7 +2282,8 @@ export const ChatDetailScreen = ({
         visible={!!gewaehlt}
         eigene={gewaehlt?.senderId === CURRENT_USER_ID}
         hinweis={!!gewaehlt?.hinweis}
-        fest={!!gewaehlt && (() => { const k = ChatKarten.ausText(gewaehlt.text); return k?.art === 'abstimmung' || (k?.art === 'ereignis' && k.abgesagt); })()}
+        mitSticker={!!gewaehlt && gewaehlt.media === 'sticker' && !!gewaehlt.mediaUrl && gewaehlt.senderId !== CURRENT_USER_ID}
+        fest={!!gewaehlt && (gewaehlt.media === 'sticker' || gewaehlt.media === 'gif' || (() => { const k = ChatKarten.ausText(gewaehlt.text); return k?.art === 'abstimmung' || (k?.art === 'ereignis' && k.abgesagt); })())}
         mitTermin={!!gewaehlt && !gewaehlt.media && !gewaehlt.zurueckgenommen && !!ChatKarten.ereignisAus(gewaehlt.text, gewaehlt.zeitpunkt)}
         markiert={!!gewaehlt && markierte.includes(gewaehlt.id)}
         reaktion={
@@ -2366,8 +2405,10 @@ export const ChatDetailScreen = ({
       <GifStickerSheet
         visible={gifStickerOffen}
         onClose={() => setGifStickerOffen(false)}
+        client={supabase}
+        ichId={ichId}
+        onEmoji={(zeichen) => setDraft((d) => d + zeichen)}
         onAnhang={anhangSenden}
-        onNotice={(text) => onNotice?.(text)}
       />
 
       {/*
@@ -2446,6 +2487,8 @@ export const ChatDetailScreen = ({
 const styles = themenStyles((colors) => ({
   bubbleSticker: { backgroundColor: 'transparent', paddingHorizontal: 0, paddingVertical: 0 },
   sticker: { fontSize: 54, lineHeight: 62 },
+  stickerBild: { width: 150, height: 150, overflow: 'hidden' },
+  stickerFlaeche: { width: 150, height: 150 },
   datei: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   dateiSymbol: {
     width: 38,

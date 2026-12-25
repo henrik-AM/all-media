@@ -18025,9 +18025,8 @@ function standortKarteOeffnen(knopf) {
  * Blatt mit Reitern GIF | Sticker wie bei WhatsApp. Gleiches Blatt in der
  * App: app/components/GifStickerSheet.tsx.
  *
- * GIF: eine GIF-Suche (Giphy, Tenor) bräuchte einen Schlüssel bei einem
- * fremden Konto und schickte jede Suche dorthin. Darum kommt das GIF aus den
- * eigenen Dateien; der Reiter sagt das offen.
+ * Eigene Sticker und die GIF-Suche (Kasten 7, Dezember 2026) gibt es nur in
+ * der neuen Website; hier kommt das GIF aus den eigenen Dateien.
  */
 function openGifSticker(ziel) {
   let reiter = 'sticker';
@@ -18036,17 +18035,17 @@ function openGifSticker(ziel) {
     `<div class="gifsticker">
        <div class="gifsticker__reiter" role="tablist">
          <button type="button" role="tab" data-reiter="gif">GIF</button>
-         <button type="button" role="tab" data-reiter="sticker">Sticker</button>
+         <button type="button" role="tab" data-reiter="sticker">Emojis</button>
        </div>
        <div class="gifsticker__seite" data-seite="sticker">
          <div class="sticker-raster">
-           ${STICKER.map((z) => `<button class="sticker-raster__z" data-sticker="${z}" aria-label="Sticker ${z}">${z}</button>`).join('')}
+           ${STICKER.map((z) => `<button class="sticker-raster__z" data-sticker="${z}" aria-label="Emoji ${z}">${z}</button>`).join('')}
          </div>
        </div>
        <div class="gifsticker__seite gifsticker__gif" data-seite="gif">
          <span class="gifsticker__symbol">${ICONS.film}</span>
          <strong>GIF aus deinen Dateien</strong>
-         <p>Eine GIF-Suche gibt es nicht: sie würde jede Suche an einen fremden Dienst schicken.</p>
+         <p>Es kommt aus deinen eigenen Dateien.</p>
          <button type="button" class="btn btn--primary" data-gifwahl>GIF aus der Galerie wählen</button>
        </div>
      </div>`,
@@ -24738,7 +24737,9 @@ function anhangInhalt(m) {
    * loslaufen. Gleiche Regel in der App (renderMessage in
    * app/screens/messenger/ChatDetailScreen.tsx).
    */
-  const anhang = eigenesBild || (m.media !== 'audio' && m.media !== 'file' ? m.mediaUrl : '');
+  // Kasten 7 (Dezember 2026): Ein GIF aus der Galerie liegt im Behälter, den nur die neue Website öffnet.
+  const gifZu = m.media === 'gif' && /\.(amk|dok)\.jpg$/i.test(String(m.mediaUrl || '').split(/[?#]/)[0]);
+  const anhang = eigenesBild || (m.media !== 'audio' && m.media !== 'file' && !gifZu ? m.mediaUrl : '');
   /*
    * E16-10 (Q50, Q52): fremde Fotos/Videos laden nur, wenn „Automatischer
    * Download“ und Datensparmodus es für dieses Netz erlauben — sonst ein
@@ -24792,10 +24793,10 @@ function anhangInhalt(m) {
        </div>`
     : '';
 
-  const sticker = m.media === 'sticker' ? `<span class="msg__sticker">${esc(m.text)}</span>` : '';
+  const sticker = m.media === 'sticker' && !anhang ? `<span class="msg__sticker">${esc(m.text)}</span>` : '';
   // Ein Gif mit Adresse ist ein Anhang wie jeder andere und steht oben schon
   // als Vorschau; ohne Adresse bleibt es bei der Zeile.
-  const gif = m.media === 'gif' && !anhang ? `<div class="msg__media">${ICONS.film} Gif</div>` : '';
+  const gif = m.media === 'gif' && !anhang ? `<div class="msg__media">${ICONS.film} ${esc(window.ChatKarten.gifAus(m.text)?.titel || 'GIF')}</div>` : '';
 
   // Kasten 25.3: @-Namen in Chat- und Kanalnachrichten führen zum Profil.
   return sticker || datei || gif || standort || kontakt || media || markierterText(m.text);

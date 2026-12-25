@@ -192,7 +192,7 @@ export function reiterVon(m: Message): Reiter[] {
   const r: Reiter[] = [];
   if ((m.media && m.media !== 'sticker') || m.geteilt) r.push('medien');
   // Orte und Kontakte standen schon immer in dieser Liste; sie verweisen auf etwas, wie ein Link.
-  if (m.standort || m.kontakt || (!m.geteilt && linksAus(m.text).length)) r.push('links');
+  if (m.standort || m.kontakt || (!m.geteilt && m.media !== 'gif' && linksAus(m.text).length)) r.push('links');
   return r;
 }
 
@@ -204,7 +204,7 @@ export function kurztext(m: Message): string {
   if (m.standort) return m.standort.name;
   if (m.kontakt) return m.kontakt.name;
   if (m.media === 'file') return m.datei?.name ?? m.text ?? 'Datei';
-  return ChatKarten.vorschau(m.text) || m.text || (m.media === 'video' ? 'Video' : m.media === 'gif' ? 'GIF' : m.media === 'audio' ? 'Sprachnachricht' : m.media ? 'Foto' : 'Nachricht');
+  return ChatKarten.vorschau(m.text) || m.text || (m.media === 'video' ? 'Video' : m.media === 'sticker' ? 'Sticker' : m.media === 'gif' ? 'GIF' : m.media === 'audio' ? 'Sprachnachricht' : m.media ? 'Foto' : 'Nachricht');
 }
 
 export const monatVon = (m: Message) =>

@@ -224,6 +224,7 @@
     "test:kamera-regeln": "node test/kamera-regeln.cjs",
     "test:expo-web-m23-2": "ALL_MEDIA_EXPO_WEB=1 ../scripts/lokale-supabase/pruefen-lokal.sh -- test/expo-web-m23-2.sh",
     "test:expo-web-m23-6": "ALL_MEDIA_EXPO_WEB=1 ../scripts/lokale-supabase/pruefen-lokal.sh -- test/expo-web-m23-6.sh",
+    "test:expo-web-m23-7": "ALL_MEDIA_EXPO_WEB=1 KLIPY_AN=1 KLIPY_SCHLUESSEL_WEB=attrappe-web KLIPY_SCHLUESSEL_APP=attrappe-app ../scripts/lokale-supabase/pruefen-lokal.sh -- test/expo-web-m23-7.sh",
     "test:probe188": "node test/_probe188.js",
     "test:probe189": "node test/_probe189.js",
     "test:probe190": "node test/_probe190.js",

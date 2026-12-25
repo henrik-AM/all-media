@@ -23,6 +23,16 @@ export function ereignisPruefen(e: EreignisEntwurf): { fehler?: string };
 export function ereignisAlsText(e: EreignisEntwurf): string;
 export function ausText(text?: string | null): Karte | null;
 export function vorschau(text?: string | null): string | null;
+export type StickerForm = 'rund' | 'kreis' | 'eckig';
+export interface GifVerweis { titel: string; url: string; breite: number; hoehe: number }
+export const STICKER: string;
+export const FORMEN: { key: StickerForm; name: string }[];
+export function stickerAlsText(form: StickerForm): string;
+export function stickerForm(text?: string | null): StickerForm | null;
+export const GIF_HOST: string;
+export function gifAdresseGut(url: unknown): boolean;
+export function gifAlsText(g: GifVerweis): string;
+export function gifAus(text?: string | null): GifVerweis | null;
 export function werten(karte: Karte, stimmen: Stimme[] | undefined, ich?: string): Wertung;
 export function tippen(karte: Karte, meine: number[], n: number): number[];
 export function zeitraum(e: { beginn: Date; ende?: Date | null }): string;

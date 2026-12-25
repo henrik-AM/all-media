@@ -133,7 +133,52 @@
 
   /** Eine Zeile für Chatliste, Antwortbezug und Treffer; null, wenn es keine Karte ist. */
   function vorschau(text) {
+    if (stickerForm(text)) return STICKER;
+    if (gifAus(text)) return GIF_KURZ;
     return ausText(text) ? String(text).split('\n')[0] : null;
+  }
+
+  // ------------------------------------------------------- Sticker und GIFs --
+
+  /*
+   * Kasten 7 (Dezember 2026). Die Form eines Stickers und die Adresse eines
+   * GIFs aus der Suche stehen im Text der Nachricht: So laufen sie im
+   * Zweierchat durch die Verschlüsselung, und ein älteres Gerät zeigt einen
+   * lesbaren Satz. Die Adresse ist fremde Eingabe: Geladen wird nur, was
+   * genau auf den Bilderserver von KLIPY zeigt.
+   */
+  var STICKER = '🏷️ Sticker';
+  var FORMEN = [{ key: 'rund', name: 'Abgerundet' }, { key: 'kreis', name: 'Kreis' }, { key: 'eckig', name: 'Eckig' }];
+  var FORM_TEXT = { rund: '', kreis: ' · Kreis', eckig: ' · eckig' };
+  var GIF_KURZ = '🎞️ GIF';
+  var GIF = GIF_KURZ + ': ';
+  var GIF_HOST = 'static.klipy.com';
+  var GIF_ADRESSE = /^https:\/\/static\.klipy\.com\/[A-Za-z0-9._~\/-]{1,300}\.(gif|webp)$/;
+
+  function stickerAlsText(form) { return STICKER + (FORM_TEXT[form] || ''); }
+
+  /** 'rund' | 'kreis' | 'eckig', oder null, wenn der Text kein Sticker ist. */
+  function stickerForm(text) {
+    for (var f in FORM_TEXT) if (text === STICKER + FORM_TEXT[f]) return f;
+    return null;
+  }
+
+  function gifAdresseGut(url) { return typeof url === 'string' && GIF_ADRESSE.test(url) && url.indexOf('..') < 0; }
+
+  function gifAlsText(g) {
+    var titel = String(g.titel || '').replace(/\s+/g, ' ').trim().slice(0, 100) || 'ohne Titel';
+    var b = Math.round(Number(g.breite)), h = Math.round(Number(g.hoehe));
+    if (!gifAdresseGut(g.url) || !(b > 0 && b <= 4000 && h > 0 && h <= 4000)) return '';
+    return GIF + titel + '\n' + g.url + '\n' + b + ' × ' + h;
+  }
+
+  function gifAus(text) {
+    var s = String(text == null ? '' : text);
+    if (s.indexOf(GIF) !== 0) return null;
+    var z = s.split('\n');
+    var m = /^(\d{1,4}) × (\d{1,4})$/.exec(z[2] || '');
+    if (z.length !== 3 || !m || !gifAdresseGut(z[1]) || !+m[1] || !+m[2] || +m[1] > 4000 || +m[2] > 4000) return null;
+    return { titel: z[0].slice(GIF.length), url: z[1], breite: +m[1], hoehe: +m[2] };
   }
 
   /**
@@ -359,6 +404,8 @@
     GRENZEN: GRENZEN, ZUSAGEN: ZUSAGEN, DAUERN: DAUERN,
     abstimmungPruefen: abstimmungPruefen, abstimmungAlsText: abstimmungAlsText,
     ereignisPruefen: ereignisPruefen, ereignisAlsText: ereignisAlsText,
+    STICKER: STICKER, FORMEN: FORMEN, stickerAlsText: stickerAlsText, stickerForm: stickerForm,
+    GIF_HOST: GIF_HOST, gifAdresseGut: gifAdresseGut, gifAlsText: gifAlsText, gifAus: gifAus,
     ausText: ausText, vorschau: vorschau, werten: werten, tippen: tippen, zeitraum: zeitraum, tag: tag, uhr: uhr, alsIcs: alsIcs,
     anfrageZustand: anfrageZustand, anfrageSatz: anfrageSatz, dauerName: dauerName,
     istAnfrage: istAnfrage, anfrageVorschau: anfrageVorschau,

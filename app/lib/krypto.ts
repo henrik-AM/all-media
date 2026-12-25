@@ -694,7 +694,7 @@ export async function aufschliessen(
       geoeffnet.forEach((z, i) => {
         // Ein offenes Foto oder Dokument an einer verschlüsselten Nachricht schickt kein Client:
         // Dann hat jemand die Adresse ausgetauscht (22.12.2026).
-        const fremdesFoto = (z.media_type === 'image' || z.media_type === 'file') && Boolean(z.media_url) && !Krypto.istVerschlosseneDatei(z.media_url);
+        const fremdesFoto = ['image', 'file', 'gif', 'sticker'].includes(z.media_type) && Boolean(z.media_url) && !Krypto.istVerschlosseneDatei(z.media_url);
         z.nichtPruefbar = urteile[i] !== true || Number(z.krypto) < 2 || fremdesFoto;
       });
     }

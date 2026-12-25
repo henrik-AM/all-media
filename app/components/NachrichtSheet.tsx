@@ -48,7 +48,8 @@ export type NachrichtAktion =
   | 'markieren'
   | 'zuruecknehmen'
   | 'melden'
-  | 'ereignis';
+  | 'ereignis'
+  | 'stickerSichern';
 
 interface Props {
   visible: boolean;
@@ -66,6 +67,8 @@ interface Props {
   hinweis?: boolean;
   /** Eine Abstimmung bleibt, wie sie ist: Sonst stünden Stimmen unter einer anderen Frage. */
   fest?: boolean;
+  /** Ein empfangener Sticker: lässt sich in die eigene Sammlung legen. */
+  mitSticker?: boolean;
   /** Datum und Uhrzeit im Text: daraus lässt sich ein Ereignis machen. */
   mitTermin?: boolean;
   /** Die eigene Reaktion, damit sie hervorgehoben dasteht. */
@@ -82,6 +85,7 @@ export const NachrichtSheet = ({
   hinweis = false,
   fest = false,
   mitTermin = false,
+  mitSticker = false,
   reaktion,
   onAktion,
   onReaktion,
@@ -114,6 +118,7 @@ export const NachrichtSheet = ({
       gefahr: true,
     });
   }
+  if (mitSticker) punkte.splice(3, 0, { key: 'stickerSichern', label: 'Sticker speichern', icon: 'bookmark-outline' });
   if (mitTermin) punkte.splice(hinweis ? 0 : 3, 0, { key: 'ereignis', label: 'Ereignis erstellen', icon: 'calendar-outline' });
   // Kasten RS 3: fremde Nachrichten melden (DSA Art. 16). Hinweise der
   // Datenbank sind keine Nachricht eines Menschen, dort gibt es nichts zu melden.

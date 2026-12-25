@@ -66,5 +66,19 @@ p('Ereignis nur mit Uhrzeit', K.ereignisAus('Kino am 24.07.2027', bezug), null);
 p('Karte ist keine Vorlage', K.ereignisAus(K.ereignisAlsText(e), bezug), null);
 const lang = Date.now(); K.erkennen('0'.repeat(2500) + ' 1.'.repeat(800), bezug); p('Lange Texte schnell', Date.now() - lang < 300);
 
+// Kasten 7: Sticker und GIFs aus der Suche.
+for (const f of ['rund', 'kreis', 'eckig']) p(`Sticker ${f}`, [K.stickerForm(K.stickerAlsText(f)), K.vorschau(K.stickerAlsText(f))], [f, '🏷️ Sticker']);
+p('Unbekannte Form wird abgerundet', K.stickerForm(K.stickerAlsText('stern')), 'rund');
+for (const s of ['Sticker', '🏷️ Sticker · Stern', '🏷️ Stickern', '😀', '', null]) p(`kein Sticker ${s}`, K.stickerForm(s), null);
+const gif = { titel: 'Hallo\nWelt', url: 'https://static.klipy.com/ii/ab/c-d_1.gif', breite: 220, hoehe: 124 };
+p('GIF hin und zurück', K.gifAus(K.gifAlsText(gif)), { ...gif, titel: 'Hallo Welt' });
+p('GIF in der Vorschau ohne Adresse', K.vorschau(K.gifAlsText(gif)), '🎞️ GIF');
+p('GIF ist keine Karte', K.ausText(K.gifAlsText(gif)), null);
+for (const url of ['http://static.klipy.com/a.gif', 'https://static.klipy.com.boese.example/a.gif', 'https://boese.example/static.klipy.com/a.gif', 'https://static.klipy.com@boese.example/a.gif',
+  'https://api.klipy.com/a.gif', 'https://static.klipy.com/a.gif?x=1', 'https://static.klipy.com/a.svg', 'https://static.klipy.com/../a.gif', 'https://static.klipy.com:8443/a.gif', 'javascript:alert(1)', null]) {
+  p(`fremde Adresse ${url}`, [K.gifAlsText({ ...gif, url }), K.gifAus(`🎞️ GIF: a\n${url}\n10 × 10`)], ['', null]);
+}
+for (const m of ['0 × 10', '10 × 5000', '10x10', '', '10 × 10\nmehr']) p(`falsche Größe ${JSON.stringify(m)}`, K.gifAus(`🎞️ GIF: a\n${gif.url}\n${m}`), null);
+
 console.log(`${ok} von ${ok + rot} Prüfungen bestanden`);
 process.exit(rot ? 1 : 0);
