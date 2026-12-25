@@ -51,6 +51,11 @@ m.G.ios.druck({ x: 200, y: 460 }); await warte(1200);
     pruefe('6.7 Umgekehrt: Android nimmt an', !!(await da('ios', /Angenommen, 1 Stunde/, 80)), zeig('ios') + ' // ' + zeig('android'));
     pruefe('6.7 Android teilt', !!(await da('android', /Du teilst deinen Live-Standort/, 40)), zeig('android')); bild('android', 'teilt');
   },
+  async runde1() { // Befunde der Gegenprüfung: Uhrzeit mit Punkt, Annehmen, Ändern
+    await auf(); await schreib('android', 'chat-eingabe', 'Kino 24.12. 18.30 Uhr'); await tipp('android', 'chat-senden'); const blase = await da('ios', /Kino 24/, 60); await warte(500);
+    m.G.ios.druck({ x: blase.x, y: blase.oben + 18 }); await tipp('ios', 'stelle-ereignis'); await warte(800); bild('ios', 'punktzeit'); pruefe('iPhone: 24.12. 18.30 Uhr', /24\.12\.2027|24\.12\.2026/.test(zeig('ios')) && /18:30/.test(zeig('ios')), zeig('ios'));
+    require('./android-ui.cjs').sh('input', 'keyevent', '4'); await warte(800); await tipp('android', /^24\.12\. 18\.30 Uhr$/); await tipp('android', 'stelle-ereignis'); await warte(800); bild('android', 'punktzeit'); pruefe('Android: 24.12. 18.30 Uhr', /24\.12\./.test(zeig('android')) && /18:30/.test(zeig('android')), zeig('android'));
+  },
   async stellen() {
     await auf(); await schreib('android', 'chat-eingabe', 'Kino 24.07.2027 um 18:30 Uhr 0151 23456789'); await tipp('android', 'chat-senden');
     const blase = await da('ios', /Kino 24/, 60); pruefe('6.9 Nachricht da', !!blase, zeig('ios')); await warte(500); bild('ios', 'stellen'); bild('android', 'stellen');

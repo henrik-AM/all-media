@@ -277,7 +277,7 @@
       if (frei(text, m.index, m.index + m[0].length)) aus.push({ a: m.index, b: m.index + m[0].length, tag: d, nurMitUhr: Boolean(nurMitUhr) });
     };
     alle(text, '(\\d{4})-(\\d{2})-(\\d{2})').forEach(function (m) { dazu(m, +m[1], +m[2] - 1, +m[3]); });
-    alle(text, '(\\d{1,2})\\.\\s?(\\d{1,2})\\.(?:\\s?(\\d{4}|\\d{2})(?!\\d|\\s*Uhr|:))?').forEach(function (m) { dazu(m, m[3] ? +m[3] : null, +m[2] - 1, +m[1]); });
+    alle(text, '(\\d{1,2})\\.\\s?(\\d{1,2})\\.(?:\\s?(\\d{4}|\\d{2})(?!\\d|\\s*Uhr|:|\\.\\d{2}(?!\\d|\\.)))?').forEach(function (m) { dazu(m, m[3] ? +m[3] : null, +m[2] - 1, +m[1]); });
     alle(text, '(\\d{1,2})\\.\\s*(' + MONATE.join('|') + ')(?:\\s+(\\d{4}))?').forEach(function (m) {
       dazu(m, m[3] ? +m[3] : null, MONATE.indexOf(m[2].toLowerCase()), +m[1]);
     });

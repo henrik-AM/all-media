@@ -50,6 +50,7 @@ const ter = (s) => K.erkennen(s, bezug).filter((x) => x.art === 'termin').map((x
 p('Datum mit Uhrzeit', ter('Treffen am 24.07.2027 um 18:30 Uhr?'), [['24.07.2027 um 18:30 Uhr', '2027-07-24 18:30', null, true]]);
 p('Datum ohne Jahr → nächstes', ter('am 3.1., 18 Uhr'), [['3.1., 18 Uhr', '2027-01-03 18:00', null, true]]);
 p('Jahr nicht mit Uhrzeit verwechseln', ter('24.12. 18 Uhr'), [['24.12. 18 Uhr', '2026-12-24 18:00', null, true]]);
+p('Uhrzeit mit Punkt nach dem Tag', ter('24.12. 18.30 Uhr'), [['24.12. 18.30 Uhr', '2026-12-24 18:30', null, true]]);
 p('Monatsname, von bis', ter('5. März 2027 von 18 bis 20 Uhr'), [['5. März 2027 von 18 bis 20 Uhr', '2027-03-05 18:00', '2027-03-05 20:00', true]]);
 p('über Mitternacht', ter('31.12.2026 22:00-02:00')[0].slice(1, 3), ['2026-12-31 22:00', '2027-01-01 02:00']);
 p('morgen ab der Nachricht', ter('Morgen um 8 Uhr'), [['Morgen um 8 Uhr', '2026-12-26 08:00', null, true]]);

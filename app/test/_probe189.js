@@ -130,6 +130,15 @@ ${verboten('In Videos blockiert: keine Standortanfrage (Regel 186)', stellen(b))
 ${chef}
 delete from public.blocks where user_id = '${a}';
 
+-- Eine Abstimmung bleibt, wie sie ist; ein Ereignis bleibt ein Ereignis
+${als(a)}
+${verboten('Abstimmung: Text bleibt fest', `update public.messages set text = E'📊 Abstimmung: Probe?\\n• zwei\\n• eins', edited_at = now() where id = '${frage1}'`)}
+${verboten('Ereignis wird kein Text', `update public.messages set text = 'Unsinn', edited_at = now() where id = '${ereignis}'`)}
+update public.messages set text = '📅 Ereignis: Später', edited_at = now() where id = '${ereignis}';
+${pruefe('Ereignis lässt sich ändern', `(select text = '📅 Ereignis: Später' from public.messages where id = '${ereignis}')`)}
+update public.messages set text = 'andere Worte', edited_at = now() where id = '${nurText}';
+${pruefe('Gewöhnlicher Text weiter bearbeitbar', `(select text = 'andere Worte' from public.messages where id = '${nurText}')`)}
+
 -- Zurücknehmen der Nachricht
 ${als(a)}
 update public.messages set deleted_at = now(), text = '' where id = '${frage1}';

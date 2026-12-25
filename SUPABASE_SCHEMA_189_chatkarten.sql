@@ -128,6 +128,26 @@ drop trigger if exists chat_antworten_weg on public.messages;
 create trigger chat_antworten_weg after update of deleted_at on public.messages
   for each row execute function intern.chat_antworten_weg();
 
+/**
+ * Die Stimmen zeigen auf die Nummer der Antwort. Würde der Text einer Abstimmung
+ * nachträglich geändert (die App bietet das nicht an, ältere Fassungen schon),
+ * zählten sie für andere Antworten. Ein Ereignis bleibt beim Ändern ein Ereignis.
+ */
+create or replace function intern.chatkarte_fest()
+returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  if new.text is distinct from old.text and new.deleted_at is null and new.moderiert_am is null
+     and intern.ist_chatkarte(old.text)
+     and not (old.text like '📅 %' and new.text ~ '^📅 (Ereignis|Abgesagt): ') then
+    raise exception 'Diese Karte lässt sich nicht bearbeiten.' using errcode = '42501';
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists chatkarte_fest on public.messages;
+create trigger chatkarte_fest before update of text on public.messages
+  for each row execute function intern.chatkarte_fest();
+
 /** Nur der offene Chat klingelt (Muster Schema 100). Kein Inhalt, keine Mitteilung. */
 create or replace function intern.chat_klingel_antwort()
 returns trigger language plpgsql security definer set search_path = '' as $$
@@ -270,6 +290,8 @@ begin
   if ich is null or ich is distinct from p_konto or not public.konto_freigegeben() then
     raise exception 'Nicht erlaubt' using errcode = '42501';
   end if;
+  -- Erst der Chat, dann die Anfrage: dieselbe Reihenfolge wie beim Löschen des Chats.
+  perform 1 from public.chats c where c.id = (select x.chat_id from public.location_requests x where x.id = p_id and x.ziel_id = ich) for key share;
   select * into r from public.location_requests x where x.id = p_id and x.ziel_id = ich for update;
   if r.id is null or r.message_id is null or r.zustand <> 'offen' or r.created_at <= now() - interval '24 hours' then
     raise exception 'Diese Anfrage ist nicht mehr offen.' using errcode = '55000';
@@ -319,7 +341,7 @@ revoke execute on function public.chat_antwort_setzen(uuid, uuid, boolean, integ
 grant execute on function public.chat_antwort_setzen(uuid, uuid, boolean, integer[]),
   public.kanal_ereignis_aendern(uuid, uuid, text), public.standortanfrage_stellen(uuid, uuid),
   public.standortanfrage_annehmen(uuid, uuid, integer), public.standortanfrage_schliessen(uuid, uuid) to authenticated;
-revoke execute on function intern.ist_chatkarte(text), intern.chat_antworten_weg(), intern.chat_klingel_antwort(),
+revoke execute on function intern.ist_chatkarte(text), intern.chat_antworten_weg(), intern.chatkarte_fest(), intern.chat_klingel_antwort(),
   intern.datenschutz_hinweis_fest(), intern.standortanfrage_erlaubt(uuid, uuid, uuid),
   intern.chat_klingel_standortanfrage() from public, anon, authenticated;
 
