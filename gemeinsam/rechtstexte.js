@@ -149,8 +149,8 @@
         { titel: 'Melden und wie wir entscheiden', text: [
           'Jeden Beitrag, jede Story, jeden Kommentar, jedes Profil, jede Community und jede Nachricht kannst du über „Melden" an uns schicken. Du bekommst eine Eingangsbestätigung und später unsere Entscheidung (Art. 16 DSA).',
           'Meldungen prüft ein Mensch. Wir entscheiden darüber nicht automatisch, und keine Software löscht Inhalte oder sperrt Konten wegen eines Regelverstoßes.',
-          'Automatisch arbeitet nur ein Wortfilter: Unser Server vergleicht Kommentare, Beiträge (Titel, Beschreibung, Schlagwörter), Namen und Benutzernamen vor dem Speichern mit einer festen Liste von Beleidigungen und Drohungen. Steht etwas davon darin, nehmen wir den Text nicht an und du kannst ihn ändern; bei der Registrierung ersetzen wir den Namen. Eine Meldung, Verwarnung oder Sperre folgt daraus nicht. Chats, Storys sowie Bilder und Videos selbst prüft der Filter nicht. Hältst du eine Ablehnung für falsch, schreib uns über „Problem melden".',
-          'Suchst du nach Wörtern zu Suizid oder Selbstverletzung oder schreibst du sie in einen Kommentar oder Beitrag, kann die App Hilfsangebote zeigen. Das erkennt nur dein Gerät; gesperrt oder gemeldet wird deshalb nichts.',
+          'Texte prüfen wir automatisch nur mit einem Wortfilter: Unser Server vergleicht Kommentare, Beiträge (Titel, Beschreibung, Schlagwörter), Namen und Benutzernamen vor dem Speichern mit einer festen Liste von Beleidigungen und Drohungen. Steht etwas davon darin, nehmen wir den Text nicht an und du kannst ihn ändern; bei der Registrierung ersetzen wir den Namen. Eine Meldung, Verwarnung oder Sperre folgt daraus nicht. Chats, Storys sowie Bilder und Videos selbst prüft der Filter nicht. Hältst du eine Ablehnung für falsch, schreib uns über „Problem melden".',
+          'Suchst du nach Wörtern zu Suizid oder Selbstverletzung oder schreibst du sie in einen Kommentar oder Beitrag, kann die App Hilfsangebote zeigen. In der Suche stehen sie an Stelle der Treffer. Kommentare und Beiträge erscheinen trotzdem. Das erkennt nur dein Gerät; gemeldet wird nichts.',
           'Meldungen zu Gewalt gegen Kinder und zu Drohungen bearbeiten wir zuerst. Besteht der Verdacht einer Straftat, die Leben oder Sicherheit eines Menschen gefährdet, informieren wir die Polizei (Art. 18 DSA).',
           'Eure Chats lesen wir nicht mit. Aus einem Chat sehen wir nur, was ein Gesprächsteilnehmer uns selbst meldet.',
         ] },
@@ -509,7 +509,7 @@
    */
   var PRUEFSUMMEN = {
     kurz_erklaert: '8bbbd3a159c055f7',
-    nutzungsbedingungen: '52afb15314c1541e',
+    nutzungsbedingungen: '6f99ea16d649181b',
     community_richtlinien: '78549dde77a7bbe0',
     datenschutz: '300f799855567d45',
     eltern_info: '06452cd90d4973d6',
