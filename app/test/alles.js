@@ -326,6 +326,7 @@ const LAEUFE = [
   ['probe186', '_probe186.js'],
   ['probe188', '_probe188.js'],
   ['probe189', '_probe189.js'],
+  ['probe190', '_probe190.js'],
   ['chatkarten', 'chatkarten.js'],
   ['k28-communitys', 'k28-communitys.js'],
   ['k28-kopf-offline', 'k28-kopf-offline.js'],

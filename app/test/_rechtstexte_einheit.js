@@ -41,7 +41,7 @@ const PRUEFSUMMEN = {
   kurz_erklaert: { 1: '8bbbd3a159c055f7' },
   nutzungsbedingungen: { 1: '093abb7871ad3802' },
   community_richtlinien: { 1: '78549dde77a7bbe0' },
-  datenschutz: { 1: '73aa228acb1edf9d', 2: 'a7db2a57546301dc', 3: '910bec7e0ab55a11', 4: 'dc1031ded3df8ec8', 5: 'ec9038fc7914565d', 6: 'e347fa48d5fc350b', 7: 'c7b925ea90dcdb20' },
+  datenschutz: { 1: '73aa228acb1edf9d', 2: 'a7db2a57546301dc', 3: '910bec7e0ab55a11', 4: 'dc1031ded3df8ec8', 5: 'ec9038fc7914565d', 6: 'e347fa48d5fc350b', 7: 'c7b925ea90dcdb20', 8: '8afa3ed9b707d6a6' },
   eltern_info: { 1: 'b14f4267ef4df3fe', 2: 'f19ce0f019581fdd', 3: '06452cd90d4973d6' },
   impressum: { 1: 'de376c5e63a63a01' },
   kinderschutz: { 1: '8d5531d4ef88510d' },
@@ -86,7 +86,7 @@ console.log('\n2. Zustimmung');
 const z = R.zustimmungsDaten(new Date('2026-10-24T12:00:00Z'));
 pruefe('Zeitpunkt, Pflicht-Dokumente und Kenntnisnahme mit Fassung',
   z.zustimmung_am === '2026-10-24T12:00:00.000Z' && z.zustimmung_nutzungsbedingungen === '1' &&
-  z.zustimmung_community_richtlinien === '1' && z.kenntnis_datenschutz === '7');
+  z.zustimmung_community_richtlinien === '1' && z.kenntnis_datenschutz === '8');
 pruefe('nur Zeichenketten (signUp-Metadaten)', Object.values(z).every((w) => typeof w === 'string'));
 
 console.log('\n3. App und Website gleichauf');
@@ -135,6 +135,7 @@ const DIENSTE = {
   'api.pwnedpasswords.com': 'Have I Been Pwned',
   'bunny.net': 'Bunny.net',
   'challenges.cloudflare.com': 'Cloudflare Turnstile',
+  'klipy.com': 'KLIPY',
 };
 /* Adressen, an die All Media nichts schickt: Beispiele, Kommentare, Lizenzen, Links zum Anklicken. */
 const OHNE_DATEN = ['www.openstreetmap.org', 'deine-seite.de', 'fremd.example', 'cdn.jsdelivr.net',
