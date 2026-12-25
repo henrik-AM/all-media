@@ -14,7 +14,7 @@ const A = require('./expo-web-adapter.cjs');
 const { PLAETZE } = require('./_kontenpool');
 const { id, text, KONTO, BASIS, SUPABASE, sql, pruefe, warteAuf: bis } = A;
 const ICH = KONTO.pruef.id, DU = KONTO.partner.id, DIENST = process.env.SUPABASE_SERVICE_ROLE_KEY;
-const PLATZ = Number(process.env.AM_PLATZ || 1), ER = PLAETZE[PLATZ === 1 ? 3 : PLATZ - 1].pruefId;
+const PLATZ = Number(process.env.AM_PLATZ || 1), ER = PLAETZE[PLATZ === 1 ? 4 : PLATZ - 1].pruefId;
 const kopf = { apikey: DIENST, Authorization: `Bearer ${DIENST}` };
 const NUMMER = `+491510000${PLATZ}195`;
 const da = (l) => l.isVisible().catch(() => false);
