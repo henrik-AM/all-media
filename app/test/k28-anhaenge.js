@@ -114,10 +114,12 @@ function teilA() {
 
   const farbenApp = blatt.match(/const FARBEN[^}]+\}/)?.[0] || '';
   const farbenWeb = web.match(/const ANHANG_FARBEN = \{[^}]+\}/)?.[0] || '';
+  // Abstimmung und Ereignis (Kasten 6, Dezember 2026) legt nur die neue Website an.
+  const ohneNeue = (t) => t.split(',').filter((x) => !/^(abstimmung|ereignis)=/.test(x)).join(',');
   const paare = (t) => [...t.matchAll(/(\w+): '(#[0-9A-Fa-f]{6})'/g)].map((m) => m[1] + '=' + m[2].toUpperCase()).sort().join(',');
-  pruefe('6.2 gleiche Farben App/Website', paare(farbenApp) && paare(farbenApp) === paare(farbenWeb), paare(farbenApp) + ' | ' + paare(farbenWeb));
+  pruefe('6.2 gleiche Farben App/Website', paare(farbenApp) && ohneNeue(paare(farbenApp)) === paare(farbenWeb), paare(farbenApp) + ' | ' + paare(farbenWeb));
   const kurz = (t, name) => [...(t.match(new RegExp(name + '[^}]+\\}'))?.[0] || '').matchAll(/(\w+): '([^']+)'/g)].map((m) => m[1] + '=' + m[2]).sort().join(',');
-  pruefe('6.2 gleiche Kurztexte App/Website', kurz(blatt, 'const KURZ') === kurz(web, 'const ANHANG_KURZ'));
+  pruefe('6.2 gleiche Kurztexte App/Website', ohneNeue(kurz(blatt, 'const KURZ')) === kurz(web, 'const ANHANG_KURZ'));
   pruefe('6.2 Raster statt Liste (App)', blatt.includes('styles.raster') && blatt.includes('styles.kreis'));
   pruefe('6.2 Raster statt Liste (Website)', web.includes('class="anhangraster"'));
 

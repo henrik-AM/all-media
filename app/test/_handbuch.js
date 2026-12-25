@@ -298,11 +298,12 @@ const pruefe = (name, wahr, zusatz = '') => {
     // ------------------------------------------------- Standortanfragen --
     console.log('\nStandort');
 
-    const anfrage = await app('standortAnfragen', chat.id, K_BOB);
+    // Seit Schema 189 nur bei gegenseitigen Kontakten; das Annehmen prüft expo-web-m23-6.
+    const anfrage = await app('standortAnfragen', chat.id);
     pruefe(
-      'Einen Standort anfragen',
-      anfrage.ok && Boolean(anfrage.wert),
-      anfrage.ok ? '' : anfrage.fehler
+      'Standort anfragen: ohne gegenseitigen Kontakt abgelehnt',
+      !anfrage.ok && /lässt sich kein Standort anfragen/.test(anfrage.fehler),
+      anfrage.ok ? 'wurde angelegt' : anfrage.fehler
     );
   }
 
