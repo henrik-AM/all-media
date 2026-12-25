@@ -15,7 +15,7 @@ const ChatKarten = require('../../gemeinsam/chatkarten') as typeof import('../..
 
 /** Die Datenbank sagt in ganzen Sätzen, warum etwas nicht geht; alles andere wäre Technik. */
 export const satzVon = (e: any, sonst: string) =>
-  e?.name === 'VerschluesselnFehler' || (['42501', '55000', '22023'].includes(e?.code) && / /.test(e.message) && !/permission|policy|violates/i.test(e.message)) ? String(e.message) : sonst;
+  e?.name === 'VerschluesselnFehler' || (['42501', '54000', '55000', '22023'].includes(e?.code) && / /.test(e.message) && !/permission|policy|violates/i.test(e.message)) ? String(e.message) : sonst;
 
 export function useChatKarten(opt: {
   client: SupabaseClient | null; ichId: string | null; kanal: boolean; messages: Message[]; onNotice?: (text: string) => void;

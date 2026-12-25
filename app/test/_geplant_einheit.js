@@ -53,5 +53,11 @@ pruefe('Andere Sendezeit öffnet nicht', K.entschluesseln({ ...kopf, kontext: { 
 const z = (min) => K.entschluesseln({ ...kopf, kontext: { ...kontext, empfangenAm: new Date(Date.parse(kontext.zeit) + min * 60000).toISOString() } }, p.kuverts[1], b.geheim);
 pruefe('Späte Zustellung mit 4 Minuten Abstand geht auf, 6 nicht', z(4) === 'Geheimer Plan' && z(6) === null);
 
+console.log('\n3. Fehlersätze');
+const quelle = fs.readFileSync(path.join(W, 'app/lib/useChatKarten.ts'), 'utf8').match(/export const satzVon = [\s\S]*?;\n/)[0];
+const satzVon = new Function(ts.transpileModule(quelle.replace('export ', '') + 'return satzVon;', { compilerOptions: { target: ts.ScriptTarget.ES2020 } }).outputText)();
+pruefe('Grenze von 100 Plänen: der Satz der Datenbank kommt an', satzVon({ code: '54000', message: 'Du hast schon 100 Nachrichten geplant.' }, 'sonst') === 'Du hast schon 100 Nachrichten geplant.');
+pruefe('Technische Fehler bleiben verborgen', satzVon({ code: '42501', message: 'permission denied for table x' }, 'sonst') === 'sonst' && satzVon({ code: '23514', message: 'violates check x' }, 'sonst') === 'sonst');
+
 console.log(`\n  ${gut} von ${alle} Prüfungen bestanden`);
 process.exitCode = gut === alle ? 0 : 1;

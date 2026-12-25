@@ -813,7 +813,11 @@ export const ChatDetailScreen = ({
         }
       }
       void geplant.laden().catch(() => {});
-      if (plan && a.zustand === 'zugestellt') return 'Diese Nachricht wurde gerade gesendet.';
+      if (a.zustand === 'zugestellt') {
+        // Auch beim ersten Planen möglich: Die Antwort ging verloren, inzwischen war es so weit.
+        if (!plan) setDraft('');
+        return 'Diese Nachricht wurde gerade gesendet.';
+      }
       if (a.zustand === 'veraltet') return 'Auf einem anderen Gerät geändert. Bitte öffne sie noch einmal.';
       if (a.zustand === 'weg') return 'Diese Nachricht wurde schon gelöscht.';
       if (!plan) setDraft('');

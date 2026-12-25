@@ -1,7 +1,7 @@
 #!/bin/bash
 # Kasten 14, gleichzeitig auf den vier Prüfplätzen (jeder hat eigene Konten; Aufruf über pruefen-lokal.sh).
 AUS="$(mktemp -d)"; PIDS=(); CODE=0; I=0
-for A in ${LAEUFE:-zweier,scheitern:handy geraete,zeit:handy gruppe,netz,zeit:desktop zweier,geraete:desktop}; do
+for A in ${LAEUFE:-zweier,scheitern:handy geraete,zeit:handy gruppe,netz,spaet,zeit:desktop zweier,geraete:desktop}; do
   I=$((I + 1)); AM_PLATZ=$I EDGE_PORT=$((54340 + I)) NUR="${A%%:*}" GROESSE="${A#*:}" node test/expo-web-m23-14.cjs > "$AUS/$I.log" 2>&1 & PIDS+=($!)
 done
 for P in "${PIDS[@]}"; do wait "$P" || CODE=1; done

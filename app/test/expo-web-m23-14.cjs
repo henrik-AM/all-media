@@ -4,7 +4,7 @@
  * planen, ansehen, ändern, löschen; Zustellung durch den echten Zeitplan bei
  * geschlossener App; neues Gerät vor und nach der Zustellung; Fehlschläge; Zeitzonen.
  *
- *   npm run test:expo-web-m23-14       (NUR=zweier|geraete|scheitern|gruppe|netz|zeit, GROESSE=handy|desktop)
+ *   npm run test:expo-web-m23-14       (NUR=zweier|geraete|scheitern|gruppe|netz|spaet|zeit, GROESSE=handy|desktop)
  *
  * NICHT hier: Datenbankregeln im Einzelnen (_probe192.js), gleichzeitige Läufe (geplant-gleichzeitig.cjs).
  */
@@ -159,6 +159,16 @@ const GRUPPEN = {
     await ctx.unroute('**/rpc/nachricht_planen'); await bis(() => da(id(s, 'geplant-fehler'))); await id(s, 'geplant-speichern').click(); await bis(() => da(id(s, 'chat-geplant')));
     pruefe('Zweiter Versuch nach verlorener Antwort: ein Plan', (await plaene(ZWEI)).length === 1, String((await plaene(ZWEI)).length));
     await id(s, 'chat-geplant').click(); await id(s, 'geplant-aendern').click(); await uhrzeit(s, 0, 0); if ((await id(s, 'geplant-wann').innerText()).includes('Heute')) { await id(s, 'geplant-speichern').click(); pruefe('Vergangenheit: Hinweis im Blatt', /Zukunft/.test(await id(s, 'geplant-fehler').innerText())); }
+  }),
+
+  /** Antwort verloren, inzwischen zugestellt, noch einmal getippt: kein „Geplant“ für etwas, das schon draußen ist. */
+  spaet: mit(async ({ VIELE, s, ctx }, g) => {
+    await chatAuf(s, VIELE); await ctx.route('**/rpc/nachricht_planen', async (r) => { if (r.request().method() !== 'POST') return r.continue(); await r.fetch(); return r.abort(); });
+    await id(s, 'chat-anhang').click(); await id(s, 'anhang-planen').click(); await id(s, 'geplant-text').fill('Schon draussen'); await id(s, 'geplant-speichern').click(); await bis(() => da(id(s, 'geplant-fehler')));
+    await sql(`update intern.geplante_nachrichten set faellig = now() - interval '1 second' where chat_id='${VIELE}' returning id`); await sql(`select intern.geplante_zustellen()::text`);
+    pruefe('Zugestellt, während die Antwort fehlte', (await nachrichten(VIELE)).length === 1); await ctx.unroute('**/rpc/nachricht_planen'); await id(s, 'geplant-speichern').click();
+    pruefe('Zweiter Versuch sagt „gerade gesendet“ statt „Geplant“', !!(await bis(async () => /gerade gesendet/.test(await id(s, 'geplant-fehler').innerText().catch(() => '')), 8000)) && !/Geplant: /.test(await ganz(s))); await bild(s, `m23-14-spaet-${g}`);
+    await id(s, 'blatt-zurueck').click(); await s.waitForTimeout(500); pruefe('… und nichts doppelt', (await nachrichten(VIELE)).length === 1 && !(await plaene(VIELE)).length && (await id(s, 'chat-eingabe').inputValue()) === '');
   }),
 
   /** Gerät in New York, Umstellung am 14.03.2027 02:00 → 03:00. */
