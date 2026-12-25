@@ -89,7 +89,7 @@ ${verboten('Community-Chat', `perform ${ruf(a, COMM, 21, KLAR())}`)}
 ${verboten('Leerer Text', `perform ${ruf(a, VIELE, 21, KLAR('  '))}`, "'23514'")}
 ${verboten('Tabelle direkt lesen', `perform 1 from intern.geplante_nachrichten`)}
 ${verboten('Zustellung selbst auslösen', `perform intern.geplante_zustellen()`)}
-${verboten('Einzelne Zustellung selbst auslösen', `perform intern.geplante_zustellen_eine('${u(20)}')`)}
+${verboten('Einzelne Zustellung selbst auslösen', `perform intern.geplante_zustellen_eine('${a}', '${u(20)}')`)}
 ${pruefe('Ich sehe meinen Plan mit meinem Kuvert', `(select x -> 'kuvert' ->> 'chiffre' = 'c' and x ->> 'neu_verschliessen' = 'false' from jsonb_array_elements(public.geplante_nachrichten('${a}', '${SA}', '${ZWEI}')) x)`)}
 ${pruefe('Die Liste nennt keine fremden Kuverts', `position('${SB}' in public.geplante_nachrichten('${a}', '${SA}')::text) = 0`)}
 ${als(b)}
@@ -97,7 +97,12 @@ ${pruefe('Der Empfänger erfährt nichts', `public.geplante_nachrichten('${b}', 
 ${verboten('Der Empfänger fragt für mich', `perform public.geplante_nachrichten('${a}')`)}
 ${verboten('Der Empfänger bricht ab', `perform public.geplante_abbrechen('${a}', '${u(20)}')`)}
 ${pruefe('… auch nicht im eigenen Namen', `public.geplante_abbrechen('${b}', '${u(20)}') = 'weg'`)}
-${verboten('Der Empfänger ändert', `perform ${ruf(b, ZWEI, 20, { ...ZU({ absender: K(2) }) })}`)}
+-- Kennung eines fremden Plans: jede Antwort wie bei einer freien Kennung (58)
+${pruefe('Fremde Kennung ändern antwortet wie frei', `${ruf(b, VIELE, 20, KLAR(), { version: 1 })} = ${ruf(b, VIELE, 58, KLAR(), { version: 1 })}`)}
+${pruefe('Fremde Kennung planen antwortet wie frei', `${ruf(b, VIELE, 20, KLAR('von b'))} = ${ruf(b, VIELE, 58, KLAR('von b'))}`)}
+${chef} ${pruefe('Der fremde Plan bleibt unberührt', `(select chat_id = '${ZWEI}' and krypto = 2 and version = 1 from intern.geplante_nachrichten where id = '${u(20)}' and sender_id = '${a}')`)}
+${als(b)} ${pruefe('Abbrechen trifft nur den eigenen', `public.geplante_abbrechen('${b}', '${u(20)}') = 'abgebrochen' and public.geplante_abbrechen('${b}', '${u(58)}') = 'abgebrochen'`)}
+${chef} ${pruefe('… der fremde steht noch', `(select count(*) = 1 from intern.geplante_nachrichten where id = '${u(20)}' and sender_id = '${a}')`)}
 ${als(c)} ${verboten('Fremde planen nicht im Chat', `perform ${ruf(c, ZWEI, 22, KLAR())}`)}
 ${chef} set local role anon;
 ${verboten('Ohne Anmeldung planen', `perform ${ruf(a, ZWEI, 21, ZU())}`)}
@@ -141,6 +146,11 @@ update intern.geplante_nachrichten set erstellt = now() - interval '1 hour' wher
 ${pruefe(`Zwei zur selben Minute in Planfolge (${vor})`, `(select created_at from public.messages where id = '${u(y)}') < (select created_at from public.messages where id = '${u(x)}')`)}`).join('')}
 ${planen(55, VIELE, KLAR(`Hallo ${pruefHandle} geplant`))} ${faellig(55)} ${lauf}
 ${pruefe('Gruppe: @ im Klartext markiert auch ohne Sitzung', `exists (select 1 from public.markierungen where quelle_id = '${u(55)}' and markiert_id = '${b}')`)}
+-- Zwei Konten, dieselbe Kennung: einer geht hinaus, der andere scheitert sichtbar
+${planen(57, VIELE, KLAR('von a'))} ${als(b)} ${pruefe('Zweites Konto plant dieselbe Kennung', `${ruf(b, VIELE, 57, KLAR('von b'))} ->> 'zustand' = 'geplant'`)} ${chef}
+${faellig(57)} ${lauf} ${lauf} ${lauf}
+${pruefe('Gleiche Kennung: genau eine Nachricht, der andere Plan steht als gescheitert da', `(select count(*) = 1 from public.messages where id = '${u(57)}') and (select count(*) = 1 and bool_and(grund = 'fehler') from intern.geplante_nachrichten where id = '${u(57)}')`)}
+delete from intern.geplante_nachrichten where id = '${u(57)}';
 -- Ein defekter Plan neben einem guten
 ${planen(34, VIELE, KLAR('stoert'))} ${planen(35, VIELE, KLAR('geht'))} ${faellig(34, '2 seconds')} ${faellig(35)}
 create function pg_temp.stoeren() returns trigger language plpgsql as $s$ begin if new.text = 'stoert' then raise exception 'Probe'; end if; return new; end $s$;

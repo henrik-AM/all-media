@@ -3,7 +3,9 @@
 --  Messenger-Feedback (Dezember 2026) Kasten 14 · Stand 25.12.2026
 --
 --  1. intern.geplante_nachrichten: ein Plan je Zeile, seine Kennung wird die
---     Kennung der Nachricht. Kein Direktzugriff, nur über die Funktionen unten.
+--     Kennung der Nachricht. Schlüssel ist (sender_id, id): Trifft jemand die
+--     Kennung eines fremden Plans, erfährt er davon nichts.
+--     Kein Direktzugriff, nur über die Funktionen unten.
 --     Für Zweierchats liegt hier nur Geheimtext, verschlossen auf dem Gerät mit
 --     der geplanten Uhrzeit als Sendezeit (Format 2, Schema 127).
 --  2. intern.geplante_zustellen(): jede Minute über pg_cron, ohne App.
@@ -24,7 +26,7 @@
 -- ===========================================================================
 
 create table if not exists intern.geplante_nachrichten (
-  id                  uuid primary key,
+  id                  uuid not null,
   sender_id           uuid not null references public.profiles(id) on delete cascade,
   chat_id             uuid not null references public.chats(id) on delete cascade,
   faellig             timestamptz not null,
@@ -42,6 +44,7 @@ create table if not exists intern.geplante_nachrichten (
   versuche            smallint not null default 0,
   erstellt            timestamptz not null default now(),
   geaendert           timestamptz not null default now(),
+  primary key (sender_id, id),
   constraint geplant_krypto_stimmig check (
     (krypto = 0 and chiffre is null and krypto_nonce is null and absender_schluessel is null
        and jsonb_array_length(kuverts) = 0 and btrim(text) <> '')
@@ -111,7 +114,7 @@ revoke execute on function intern.geplante_ohne_kuvert(uuid, jsonb) from public,
  * Ein Plan. Sperrfolge: Profile der Mitglieder → Chat → Plan. Kontolöschung
  * und Chatlöschung beginnen oben in derselben Folge, sonst 40P01.
  */
-create or replace function intern.geplante_zustellen_eine(p_id uuid)
+create or replace function intern.geplante_zustellen_eine(p_sender uuid, p_id uuid)
 returns text language plpgsql security definer set search_path = '' set lock_timeout = '2s' as $$
 declare
   p       intern.geplante_nachrichten;
@@ -119,7 +122,7 @@ declare
   fehlend jsonb;
   wann    timestamptz;
 begin
-  select * into p from intern.geplante_nachrichten g where g.id = p_id;
+  select * into p from intern.geplante_nachrichten g where g.sender_id = p_sender and g.id = p_id;
   if p.id is null then return 'weg'; end if;
   begin
     perform 1 from public.profiles x
@@ -128,7 +131,7 @@ begin
     perform 1 from public.chats c where c.id = p.chat_id for no key update;
     -- Wartet auf ein laufendes Ändern oder einen zweiten Lauf und liest danach neu.
     select * into p from intern.geplante_nachrichten g
-      where g.id = p_id and g.zustand = 'geplant' and g.faellig <= now() for update;
+      where g.sender_id = p_sender and g.id = p_id and g.zustand = 'geplant' and g.faellig <= now() for update;
     if p.id is null then return 'weg'; end if;
 
     if p.faellig < now() - interval '1 hour' then warum := 'verspaetet';
@@ -144,7 +147,8 @@ begin
                       where k.user_id <> p.sender_id)) then warum := 'schluessel';
     end if;
     if warum is not null then
-      update intern.geplante_nachrichten g set zustand = 'gescheitert', grund = warum, geaendert = now() where g.id = p_id;
+      update intern.geplante_nachrichten g set zustand = 'gescheitert', grund = warum, geaendert = now()
+       where g.sender_id = p_sender and g.id = p_id;
       return warum;
     end if;
 
@@ -176,7 +180,7 @@ begin
       end if;
     end if;
     update public.chats c set updated_at = now() where c.id = p.chat_id;
-    delete from intern.geplante_nachrichten g where g.id = p_id;
+    delete from intern.geplante_nachrichten g where g.sender_id = p_sender and g.id = p_id;
     return 'zugestellt';
   exception
     -- Gerade gesperrt: nächste Minute noch einmal.
@@ -189,21 +193,21 @@ begin
      set versuche = g.versuche + 1, geaendert = now(),
          zustand = case when g.versuche >= 2 then 'gescheitert' else g.zustand end,
          grund   = case when g.versuche >= 2 then 'fehler' else g.grund end
-   where g.id = p_id and g.zustand = 'geplant';
+   where g.sender_id = p_sender and g.id = p_id and g.zustand = 'geplant';
   return 'fehler';
 end $$;
-revoke execute on function intern.geplante_zustellen_eine(uuid) from public, anon, authenticated;
+revoke execute on function intern.geplante_zustellen_eine(uuid, uuid) from public, anon, authenticated;
 
 create or replace function intern.geplante_zustellen()
 returns void language plpgsql security definer set search_path = '' as $$
-declare nr uuid;
+declare z record;
 begin
   -- Je Chat in der Folge, in der geplant wurde. Feste Folge nach Chat, damit zwei Läufe einander nicht über Kreuz sperren.
-  for nr in select x.id from (select g.id, g.chat_id, g.faellig, g.erstellt from intern.geplante_nachrichten g
+  for z in select x.sender_id, x.id from (select g.sender_id, g.id, g.chat_id, g.faellig, g.erstellt from intern.geplante_nachrichten g
                                where g.zustand = 'geplant' and g.faellig <= now() order by g.faellig, g.erstellt limit 500) x
-             order by x.chat_id, x.faellig, x.erstellt, x.id
+             order by x.chat_id, x.faellig, x.erstellt, x.sender_id, x.id
   loop
-    perform intern.geplante_zustellen_eine(nr);
+    perform intern.geplante_zustellen_eine(z.sender_id, z.id);
   end loop;
   delete from intern.geplante_nachrichten g where g.zustand = 'gescheitert' and g.geaendert < now() - interval '30 days';
   delete from intern.geplante_nachtraege n where n.erstellt < now() - interval '30 days';
@@ -254,12 +258,17 @@ begin
   if p_faellig > now() + interval '366 days' then
     raise exception 'Höchstens ein Jahr im Voraus.' using errcode = '22023';
   end if;
+  -- Gleiche Folge wie die Zustellung und jedes Löschen (Profil → Chat → Mitglied → Plan), sonst 40P01.
+  -- Die Mitgliedszeile hält den Austritt auf: Er räumt diesen Plan danach mit ab.
+  perform 1 from public.profiles x where x.id = ich for key share;
+  perform 1 from public.chats c where c.id = p_chat for key share;
+  perform 1 from public.chat_members m where m.chat_id = p_chat and m.user_id = ich for key share;
   -- Ein Satz für alle Gründe: Er verrät keine Einstellung des Gegenübers.
   if not intern.geplante_erlaubt(p_chat, ich) then
     raise exception 'In diesem Chat lässt sich keine Nachricht planen.' using errcode = '42501';
   end if;
 
-  select * into alt from intern.geplante_nachrichten g where g.id = p_id for update;
+  select * into alt from intern.geplante_nachrichten g where g.sender_id = ich and g.id = p_id for update;
   if alt.id is null then
     if exists (select 1 from public.messages m where m.id = p_id and m.sender_id = ich) then
       return jsonb_build_object('zustand', 'zugestellt');
@@ -270,7 +279,7 @@ begin
     if (select count(*) from intern.geplante_nachrichten g where g.sender_id = ich) >= 100 then
       raise exception 'Du hast schon 100 Nachrichten geplant.' using errcode = '54000';
     end if;
-  elsif alt.sender_id <> ich or alt.chat_id <> p_chat then
+  elsif alt.chat_id <> p_chat then
     raise exception 'Nicht erlaubt' using errcode = '42501';
   elsif p_version is not null and p_version <> alt.version then
     return jsonb_build_object('zustand', 'veraltet', 'version', alt.version);
@@ -312,11 +321,11 @@ begin
   values (p_id, ich, p_chat, p_faellig, art, case when art = 0 then coalesce(p_paket ->> 'text', '') else '' end,
           case when art = 2 then p_paket ->> 'chiffre' end, case when art = 2 then p_paket ->> 'nonce' end,
           case when art = 2 then p_paket ->> 'absender' end, k_liste, k_mark)
-  on conflict (id) do update set
+  on conflict (sender_id, id) do update set
     faellig = excluded.faellig, krypto = excluded.krypto, text = excluded.text, chiffre = excluded.chiffre,
     krypto_nonce = excluded.krypto_nonce, absender_schluessel = excluded.absender_schluessel, kuverts = excluded.kuverts,
     markiert = excluded.markiert, version = g.version + 1, zustand = 'geplant', grund = null, versuche = 0, geaendert = now()
-    where g.sender_id = ich and g.chat_id = p_chat
+    where g.chat_id = p_chat
   returning * into neu;
   if neu.id is null then raise exception 'Nicht erlaubt' using errcode = '42501'; end if;
   return jsonb_build_object('zustand', 'geplant', 'version', neu.version);
@@ -354,7 +363,7 @@ begin
     raise exception 'Nicht erlaubt' using errcode = '42501';
   end if;
   -- Wartet auf eine laufende Zustellung; danach ist die Zeile weg und zählt nicht mehr.
-  delete from intern.geplante_nachrichten g where g.id = p_id and g.sender_id = ich;
+  delete from intern.geplante_nachrichten g where g.sender_id = ich and g.id = p_id;
   if found then return 'abgebrochen'; end if;
   return case when exists (select 1 from public.messages m where m.id = p_id and m.sender_id = ich) then 'zugestellt' else 'weg' end;
 end $$;
@@ -444,7 +453,7 @@ begin
   if has_table_privilege('authenticated', 'intern.geplante_nachrichten', 'select, insert, update, delete')
      or has_table_privilege('authenticated', 'intern.geplante_nachtraege', 'select, insert, update, delete')
      or has_function_privilege('authenticated', 'intern.geplante_zustellen()', 'execute')
-     or has_function_privilege('authenticated', 'intern.geplante_zustellen_eine(uuid)', 'execute')
+     or has_function_privilege('authenticated', 'intern.geplante_zustellen_eine(uuid,uuid)', 'execute')
      or has_function_privilege('anon', 'public.nachricht_planen(uuid,uuid,uuid,timestamptz,jsonb,integer)', 'execute')
      or has_function_privilege('anon', 'public.geplante_nachrichten(uuid,uuid,uuid)', 'execute')
      or has_function_privilege('anon', 'public.geplante_abbrechen(uuid,uuid)', 'execute')

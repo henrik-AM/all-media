@@ -38,32 +38,32 @@ const planDa = (id) => Number(sql(`select count(*) from intern.geplante_nachrich
 
     // Zustellung hält die Zeile, Abbrechen wartet und erfährt „zugestellt“.
     const x = randomUUID(); plan(x, 'Wettlauf');
-    const zu = nebenbei(`begin; select intern.geplante_zustellen_eine('${x}'); select pg_sleep(1.5); commit;`); await warte(600);
+    const zu = nebenbei(`begin; select intern.geplante_zustellen_eine('${a}','${x}'); select pg_sleep(1.5); commit;`); await warte(600);
     const ab = await nebenbei(`begin; ${als} select 'E=' || public.geplante_abbrechen('${a}','${x}'); commit;`); await zu;
     pruefe('Abbrechen während der Zustellung: „zugestellt“, eine Nachricht', /E=zugestellt/.test(ab.aus) && zahl(x) === 1, JSON.stringify(ab));
 
     // Abbrechen hält die Zeile, Zustellung wartet und findet nichts mehr.
     const y = randomUUID(); plan(y, 'Abbruch zuerst');
     const ab2 = nebenbei(`begin; ${als} select 'E=' || public.geplante_abbrechen('${a}','${y}'); select pg_sleep(1.2); commit;`); await warte(500);
-    const zu2 = await nebenbei(`select 'Z=' || intern.geplante_zustellen_eine('${y}')`); await ab2;
+    const zu2 = await nebenbei(`select 'Z=' || intern.geplante_zustellen_eine('${a}','${y}')`); await ab2;
     pruefe('Zustellung während des Abbrechens: nichts geht hinaus', /Z=weg/.test(zu2.aus) && zahl(y) === 0 && planDa(y) === 0, JSON.stringify(zu2));
 
     // Ändern hält die Zeile, verschiebt den Zeitpunkt: die Zustellung liest danach neu.
     const v = randomUUID(); plan(v, 'Alt');
     const aendern = nebenbei(`begin; ${als} select public.nachricht_planen('${a}','${CHAT}','${v}', now() + interval '1 hour', '{"krypto":0,"text":"Neu"}', 1); select pg_sleep(1.2); commit;`); await warte(500);
-    const zu3 = await nebenbei(`select 'Z=' || intern.geplante_zustellen_eine('${v}')`); await aendern;
+    const zu3 = await nebenbei(`select 'Z=' || intern.geplante_zustellen_eine('${a}','${v}')`); await aendern;
     pruefe('Zustellung während des Änderns: neuer Zeitpunkt gilt', /Z=weg/.test(zu3.aus) && zahl(v) === 0 && sql(`select text from intern.geplante_nachrichten where id='${v}'`) === 'Neu', JSON.stringify(zu3));
 
     // Ändern nach der Zustellung belebt nichts.
     const w = randomUUID(); plan(w, 'Zuerst zugestellt');
-    const zu4 = nebenbei(`begin; select intern.geplante_zustellen_eine('${w}'); select pg_sleep(1.5); commit;`); await warte(600);
+    const zu4 = nebenbei(`begin; select intern.geplante_zustellen_eine('${a}','${w}'); select pg_sleep(1.5); commit;`); await warte(600);
     const spaet = await nebenbei(`begin; ${als} select public.nachricht_planen('${a}','${CHAT}','${w}', now() + interval '1 hour', '{"krypto":0,"text":"Zu spät"}', 1); commit;`); await zu4;
     pruefe('Ändern während der Zustellung: „zugestellt“, kein neuer Plan', /zugestellt/.test(spaet.aus) && zahl(w) === 1 && planDa(w) === 0, JSON.stringify(spaet));
 
     // Chat hängt an einem langen Vorgang: später, nicht verloren, nicht gescheitert.
     const z = randomUUID(); plan(z, 'Gesperrt');
     const halt = nebenbei(`begin; select 1 from public.chats where id = '${CHAT}' for update; select pg_sleep(4); commit;`); await warte(500);
-    const zu5 = await nebenbei(`select 'Z=' || intern.geplante_zustellen_eine('${z}')`); await halt;
+    const zu5 = await nebenbei(`select 'Z=' || intern.geplante_zustellen_eine('${a}','${z}')`); await halt;
     pruefe('Gesperrter Chat: nächster Versuch, kein Fehlschlag', /Z=spaeter/.test(zu5.aus) && planDa(z) === 1, JSON.stringify(zu5));
     sql('select intern.geplante_zustellen()'); pruefe('… und kommt dann genau einmal', zahl(z) === 1 && planDa(z) === 0);
 
@@ -76,6 +76,40 @@ const planDa = (id) => Number(sql(`select count(*) from intern.geplante_nachrich
       sql(`insert into public.chat_members (chat_id, user_id) values ('${CHAT}','${a}') on conflict do nothing`);
     }
     pruefe('Austritt gegen Zustellung ohne Verklemmen', verklemmt === 0, String(verklemmt));
+
+    // Austritt, während das Planen noch läuft: Der Plan geht mit, auch nach Wiedereintritt kommt nichts.
+    const paket = (t) => `'{"krypto":0,"text":"${t}"}'`, morgen = "now() + interval '1 hour'";
+    const drin = () => sql(`insert into public.chat_members (chat_id, user_id) values ('${CHAT}','${a}') on conflict do nothing`);
+    const m1 = randomUUID();
+    const pl = nebenbei(`begin; ${als} select 'P=' || public.nachricht_planen('${a}','${CHAT}','${m1}', ${morgen}, ${paket('Halb geplant')})::text; select pg_sleep(1.5); commit;`); await warte(600);
+    const aus1 = await nebenbei(`delete from public.chat_members where chat_id='${CHAT}' and user_id='${a}'`); const pl1 = await pl; const rest = planDa(m1); drin();
+    pruefe('Austritt während des Planens nimmt den Plan mit', pl1.ok && aus1.ok && /geplant/.test(pl1.aus) && rest === 0, `${rest} Plan übrig ${pl1.fehler}${aus1.fehler}`);
+    sql(`delete from intern.geplante_nachrichten where id = '${m1}'`);
+    // Umgekehrt: Der Austritt läuft schon, das Planen wartet und wird abgelehnt.
+    const m2 = randomUUID();
+    const aus2 = nebenbei(`begin; delete from public.chat_members where chat_id='${CHAT}' and user_id='${a}'; select pg_sleep(1.5); commit;`); await warte(600);
+    const pl2 = await nebenbei(`begin; ${als} select public.nachricht_planen('${a}','${CHAT}','${m2}', ${morgen}, ${paket('Zu spät')}); commit;`); await aus2; const rest2 = planDa(m2); drin();
+    pruefe('Planen während des Austritts wird abgelehnt', !pl2.ok && /keine Nachricht planen/.test(pl2.fehler) && rest2 === 0, `${rest2} ${JSON.stringify(pl2)}`);
+    sql(`delete from intern.geplante_nachrichten where id = '${m2}'`);
+    // Planen, Ändern, Austritt und Zustellung zugleich, zwölfmal: nie 40P01, nie ein Plan ohne Mitglied.
+    let klemmt = '', verwaist = 0;
+    for (let i = 0; i < 12; i++) {
+      const alt = randomUUID(), neu = randomUUID(); plan(alt, `Kreuz ${i}`);
+      const r = await Promise.all([
+        nebenbei(`begin; ${als} select public.nachricht_planen('${a}','${CHAT}','${neu}', ${morgen}, ${paket('Kreuz neu')}); commit;`),
+        nebenbei(`begin; ${als} select public.nachricht_planen('${a}','${CHAT}','${alt}', ${morgen}, ${paket('Kreuz anders')}, 1); commit;`),
+        nebenbei(`delete from public.chat_members where chat_id='${CHAT}' and user_id='${a}'`),
+        nebenbei('select intern.geplante_zustellen()')]);
+      klemmt += r.map((x) => x.fehler).filter((f) => /deadlock|40P01/i.test(f)).join(); if (!r[2].ok || !r[3].ok) klemmt += r[2].fehler + r[3].fehler;
+      verwaist += Number(sql(`select count(*) from intern.geplante_nachrichten where chat_id='${CHAT}' and sender_id='${a}'`)); drin(); sql(`delete from intern.geplante_nachrichten where chat_id='${CHAT}'`);
+    }
+    pruefe('Planen, Ändern, Austritt, Zustellung zugleich ohne Verklemmen', !klemmt, klemmt.slice(0, 400));
+    pruefe('… und kein Plan bleibt ohne Mitglied', verwaist === 0, `${verwaist} übrig`);
+    // Chat löschen während des Planens.
+    const C2 = randomUUID(), m3 = randomUUID(); sql(`insert into public.chats (id, is_group, name, created_by) values ('${C2}', true, 'Weg', '${a}'); insert into public.chat_members (chat_id, user_id) values ('${C2}','${a}'),('${C2}','${b}')`);
+    const pl3 = nebenbei(`begin; ${als} select public.nachricht_planen('${a}','${C2}','${m3}', ${morgen}, ${paket('Chat weg')}); select pg_sleep(1); commit;`); await warte(400);
+    const weg = await nebenbei(`delete from public.chats where id='${C2}'`); const pl3e = await pl3;
+    pruefe('Chat löschen während des Planens: beides gelingt, kein Plan', weg.ok && pl3e.ok && planDa(m3) === 0, weg.fehler + pl3e.fehler);
 
     // Der echte Zeitplan stellt ohne App zu.
     sql(`select cron.alter_job(jobid, active := true) from cron.job where jobname = 'all-media-geplante-nachrichten'`);
