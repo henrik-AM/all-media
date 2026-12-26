@@ -1448,6 +1448,9 @@ export const ChatDetailScreen = ({
           <Druck
             style={styles.ortKarte}
             onPress={() => ortOeffnen(ortDerBlase)}
+            // Ohne das führte langes Drücken zur Ortsseite statt zum Menü (Stern, Weiterleiten).
+            onLongPress={lang}
+            delayLongPress={450}
             accessibilityLabel={`Standort ${ortDerBlase.name}`}
           >
             <View style={styles.ortBild}>
@@ -1461,7 +1464,7 @@ export const ChatDetailScreen = ({
             </Text>
           </Druck>
         ) : item.kontakt ? (
-          <Druck style={styles.kontaktKarte} onPress={() => onOpenProfile(item.kontakt!.id)}>
+          <Druck style={styles.kontaktKarte} onPress={() => onOpenProfile(item.kontakt!.id)} onLongPress={lang} delayLongPress={450}>
             <Avatar id={item.kontakt.id} name={item.kontakt.name} size={sizes.avatarMd} />
             <View style={styles.kontaktText}>
               <Text style={styles.kontaktName}>{item.kontakt.name}</Text>
