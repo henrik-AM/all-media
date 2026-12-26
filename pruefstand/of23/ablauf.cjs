@@ -33,7 +33,7 @@ const W = {
     pruefe('„bearbeitet“ steht da', await sieht('bearbeitet')); G.bild('bearbeitet');
     partner(`insert into community_channel_messages(channel_id,sender_id,text,reply_to) values('${KANAL}','${DU}','Antwort vom Partner','${EIGEN}')`); pruefe('Antwort des anderen Kontos kommt an', await sieht('Antwort vom Partner', 12000));
     await kanalAuf();
-    for (const [name, was, m] of [['Text', (e) => /eigener satz/.test(e.text) && !/Antwort/.test(e.text), EIGEN], ['Standort', G.enthaelt('OF23 Ort'), ORTN]]) {
+    for (const [name, was, m] of [['Text', (e) => /eigener satz/.test(e.text) && !/Antwort/.test(e.text) && (!G.ANDROID || /bearbeitet/.test(e.text)), EIGEN], ['Standort', G.enthaelt('OF23 Ort'), ORTN]]) {
       await lang(was); await G.tipp(G.enthaelt('Zurücknehmen')); pruefe(`${name}: zurückgenommen`, !!(await bis(() => sql(`select count(*) from community_channel_messages where id='${m}' and deleted_at is not null and text='' and place_id is null`) === '1'))); await G.warte(1500);
     }
     pruefe('Hinweis steht da', await sieht('Diese Nachricht wurde zurückgenommen')); pruefe('Kein Inhalt mehr zu sehen', !(await sieht('OF23 Ort', 1500))); G.bild('zurueckgenommen');
