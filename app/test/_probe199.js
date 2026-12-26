@@ -193,7 +193,7 @@ update public.profiles set privat = false where id in ('${a}','${b}');
   + (ALT ? '' : neu + geht('Nachricht 60', schreib(60)) + geht('… gelöscht', `delete from public.messages where id = '${u(60)}'`)
     + pruefe('Auskunft nennt die eigene Anfrage auch nach dem Löschen', `public.datenauskunft_probe(false) -> 'gesendete_chat_anfragen' @> '[{"an":"${b}","bereich":"community"}]'`)
     + als(b) + pruefe('Auskunft des Gegenübers nennt sie nicht', `not (public.datenauskunft_probe(false) -> 'gesendete_chat_anfragen')::text ~ '${a}'`)
-    + chef + `insert into public.stories (id, user_id, media_url) values ('${u(90)}','${b}','p199.jpg');\ninsert into public.story_tags (story_id, user_id) values ('${u(90)}','${a}');\n`
+    + chef + `insert into public.stories (id, user_id, caption) values ('${u(90)}','${b}','P199');\ninsert into public.story_tags (story_id, user_id) values ('${u(90)}','${a}');\n`
     + als(a) + pruefe('Auskunft nennt die Story-Markierung', `public.datenauskunft_probe(false) -> 'story_markierungen_gemerkt' @> '[{"story_id":"${u(90)}","selbst_entfernt":false}]'`)
     + geht('Eigene Markierung entfernen', `delete from public.story_tags where story_id = '${u(90)}' and user_id = '${a}'`)
     + pruefe('… Auskunft nennt sie weiter, als selbst entfernt', `public.datenauskunft_probe(false) -> 'story_markierungen_gemerkt' @> '[{"story_id":"${u(90)}","selbst_entfernt":true}]'`)
