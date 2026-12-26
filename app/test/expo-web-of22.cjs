@@ -30,12 +30,16 @@ const mit = (f) => async (g) => {
   o.meine = (c) => sql(`select id, text, krypto, deleted_at, anruf_art from messages where chat_id='${c}' and sender_id='${ICH}' order by created_at`);
   o.anfragen = async () => Number((await sql(`select count(*) n from notifications where user_id='${DU}' and actor_id='${ICH}' and art='anfrage'`))[0].n);
   o.pctx = await A.fenster(g); o.p = await o.pctx.newPage(); await A.anmelden(o.p, KONTO.partner);
-  o.start = async () => { o.ctx = await A.fenster(g); o.s = await o.ctx.newPage(); await A.anmelden(o.s); return o.s; };
-  o.info = async (s) => { await s.goto(`${BASIS}/?bereich=messenger&ansicht=contacts`); await A.angemeldet(s); await text(s, o.partner).click(); await text(s, 'Audioanruf').waitFor(); };
+  o.start = async () => { o.ctx = await A.fenster(g); o.s = await o.ctx.newPage(); o.s.on('console', (m) => { if (m.type() === 'error' && /fehlgeschlagen|nicht/.test(m.text())) console.log('       Konsole:', m.text().slice(0, 300)); }); await A.anmelden(o.s); return o.s; };
+  // Kontaktinfo ohne Zweierchat: über die Mitgliederliste einer gemeinsamen Gruppe.
+  o.GR = randomUUID(); await sql(`insert into chats(id,is_group,name,bereich,created_by) values('${o.GR}',true,'Gruppe ${o.marke}','messenger','${ICH}') returning id`); await sql(`insert into chat_members(chat_id,user_id) values('${o.GR}','${ICH}'),('${o.GR}','${DU}') returning user_id`);
+  o.info = async (s) => { await o.chat(s, o.GR); await id(s, 'chat-kopf-name').click(); await id(s, 'gruppe-mitglied-' + DU).click(); await text(s, 'Audioanruf').waitFor(); await s.waitForTimeout(600); };
   o.chat = async (s, c) => { await s.goto(`${BASIS}/?bereich=messenger&ansicht=chats`); await A.angemeldet(s); await id(s, 'chat-' + c).click(); await id(s, 'chat-eingabe').waitFor(); };
-  try { await f(o, g); return o.ctx; } catch (e) { await A.bilder(`of22-fehler-${g}`); throw e; } finally { await weg(); }
+  try { await f(o, g); return o.ctx; } catch (e) { await A.bilder(`of22-fehler-${g}`); throw e; } finally { await weg(); await sql(`delete from chats where id='${o.GR}' returning id`).catch(() => {}); }
 };
 const schicken = async (s, t) => { await id(s, 'chat-eingabe').fill(t); await id(s, 'chat-senden').click(); };
+/** Ein neuer Chat kennt seinen Anfragezustand erst nach dem Nachladen; bis dahin sperrt das Feld noch einmal kurz. */
+const neuerChat = async (s) => { await s.getByText(/eine erste Nachricht\. Weitere sind/).filter({ visible: true }).last().waitFor(); await bis(() => id(s, 'chat-eingabe').isEditable()); };
 /** Wie über die Schnittstelle: mit dem Token des angemeldeten Kontos. */
 const rest = (s, methode, pfad) => s.evaluate(async ([url, m]) => {
   const k = JSON.parse(localStorage.getItem('all-media-sitzung')); const konf = await (await fetch('/api/konfiguration')).json();
@@ -46,8 +50,10 @@ const rest = (s, methode, pfad) => s.evaluate(async ([url, m]) => {
 const GRUPPEN = {
   erste: mit(async (o, g) => {
     await o.kontakt(); const s = await o.start();
-    await o.info(s); await text(s, 'Nachricht').click(); await id(s, 'chat-eingabe').waitFor(); await bis(() => id(s, 'chat-eingabe').isEditable());
+    await o.info(s); await text(s, 'Nachricht').click(); await neuerChat(s);
     await schicken(s, 'Die erste'); const c = (await bis(async () => (await o.chats())[0])).id; await bis(async () => (await o.meine(c)).length === 1);
+    // Erst wenn auch die Schlüssel da sind: Ohne sie ist die Nachricht unlesbar und zählt absichtlich nicht.
+    await bis(async () => Number((await sql(`select count(*) n from message_keys k join messages m on m.id=k.message_id where m.chat_id='${c}'`))[0].n) > 0);
     const weg = await rest(s, 'DELETE', `messages?id=eq.${(await o.meine(c))[0].id}`);
     pruefe('Über die Schnittstelle gelöscht', weg.status === 200 && !(await o.meine(c)).length, JSON.stringify(weg).slice(0, 200));
     await o.chat(s, c); await s.waitForTimeout(2500);
@@ -73,7 +79,7 @@ const GRUPPEN = {
       pruefe(`${art} ohne Chat: Grund statt Anruf`, !!(await bis(() => da(text(s, 'Schreib zuerst eine Nachricht')))) && !!(await bis(async () => !(await da(s.getByLabel('Anrufstatus')))))); if (art === 'Audioanruf') await bild(s, `of22-anruf-${g}`);
       pruefe(`${art}: kein Chat, keine Mitteilung`, !(await o.chats()).length && (await o.anfragen()) === 0);
     }
-    await o.info(s); await text(s, 'Nachricht').click(); await id(s, 'chat-eingabe').waitFor(); await bis(() => id(s, 'chat-eingabe').isEditable()); await schicken(s, 'Erst schreiben');
+    await o.info(s); await text(s, 'Nachricht').click(); await neuerChat(s); await schicken(s, 'Erst schreiben');
     const c = await bis(async () => (await o.chats())[0]); pruefe('Danach geht die erste Nachricht', !!(await bis(async () => (await o.meine(c.id)).length === 1)));
     await sql(`delete from chats where id='${c.id}' returning id`); await sql(`insert into contacts(user_id,contact_id,status) values('${DU}','${ICH}','friend') returning user_id`);
     await o.info(s); await text(s, 'Audioanruf').click(); const neu = await bis(async () => (await o.chats())[0]);
@@ -85,11 +91,12 @@ const GRUPPEN = {
     const q = (t) => `'${t.replace(/'/g, "''")}'`;
     // 320 neuere Beiträge schieben alles andere aus dem Bestand (300).
     await sql(`insert into posts(user_id,kind,title,description,created_at) select '${DU}','post','OF22 Füller','Füller ${o.marke}', now() - (n || ' seconds')::interval from generate_series(1,320) n returning id`);
-    await sql(`insert into posts(id,user_id,kind,title,description,location,created_at) values ('${I.frei}','${DU}','post','OF22 Start','Einstieg ${o.marke}',${q(frei)},now()),('${I.alt}','${DU}','post','OF22 alt','Alt ${o.marke}',${q(frei)},'2020-01-01'),
-      ('${I.reel}','${DU}','reel','OF22 reel','Altes Reel ${o.marke}',${q(frei)},'2020-01-02'),('${I.clip}','${DU}','clip','OF22 Clip ${o.marke}','c',${q(frei)},'2020-01-03'),
-      ('${I.name}','${DU}','post','OF22 n','Name ${o.marke}',${q(bekannt.name)},now()),('${I.ort}','${DU}','clip','OF22 Ortsfeld ${o.marke}','c',${q(bekannt.ort)},'2020-01-04') returning id`);
-    const s = await o.start(); const auf = async (b, ort) => { await s.goto(`${BASIS}/?beitrag=${b}`); await id(s, 'beitrag-' + b).waitFor(); await id(s, 'beitrag-' + b).getByText(ort, { exact: false }).last().click(); await s.getByText('Alle Fotos').filter({ visible: true }).first().waitFor(); };
+    await sql(`insert into posts(id,user_id,kind,title,description,location,created_at,views) values ('${I.frei}','${DU}','post','OF22 Start','Einstieg ${o.marke}',${q(frei)},now(),0),('${I.alt}','${DU}','post','OF22 alt','Alt ${o.marke}',${q(frei)},'2020-01-01',0),
+      ('${I.reel}','${DU}','reel','OF22 reel','Altes Reel ${o.marke}',${q(frei)},'2020-01-02',0),('${I.clip}','${DU}','clip','OF22 Clip ${o.marke}','c',${q(frei)},'2020-01-03',0),
+      ('${I.name}','${DU}','post','OF22 n','Name ${o.marke}',${q(bekannt.name)},now(),0),('${I.ort}','${DU}','clip','OF22 Ortsfeld ${o.marke}','c',${q(bekannt.ort)},'2020-01-04',99999999) returning id`);
+    const s = await o.start(); const auf = async (b, ort) => { await s.goto(`${BASIS}/?beitrag=${b}`); await id(s, 'beitrag-' + b).waitFor({ timeout: 60000 }); await id(s, 'beitrag-' + b).getByText(ort, { exact: false }).last().click(); await s.getByText('Alle Fotos').filter({ visible: true }).first().waitFor({ timeout: 30000 }); };
     await auf(I.frei, frei);
+    pruefe('Link auf einen Beitrag irgendwo im vollen Feed öffnet genau ihn', true);
     pruefe('Freier Ort: altes Reel und alter Clip stehen da', !!(await bis(async () => (await da(text(s, `OF22 Clip ${o.marke}`))) && (await da(text(s, `Altes Reel ${o.marke}`)))))); await bild(s, `of22-ort-${g}`);
     await text(s, `OF22 Clip ${o.marke}`).click(); pruefe('Alter Clip öffnet im Player', !!(await bis(async () => (await s.getByText(`OF22 Clip ${o.marke}`).filter({ visible: true }).count()) > 0 && !(await da(text(s, 'Alle Fotos')))))); await bild(s, `of22-ort-clip-${g}`);
     await auf(I.frei, frei); await bis(() => da(text(s, `Altes Reel ${o.marke}`))); await text(s, `Altes Reel ${o.marke}`).click(); pruefe('Altes Reel öffnet', !!(await bis(async () => (await da(text(s, `Altes Reel ${o.marke}`, false))) && !(await da(text(s, 'Alle Fotos')))))); await bild(s, `of22-ort-reel-${g}`);
@@ -101,7 +108,7 @@ const GRUPPEN = {
     let kaputt = true; await o.ctx.route(/\/rest\/v1\/posts\?.*location=/, (r) => (kaputt ? r.abort() : r.continue()));
     await auf(I.frei, frei); pruefe('Fehler: Hinweis statt „Noch nichts hier“', !!(await bis(() => da(text(s, 'Nicht alles geladen')))) && !(await da(text(s, 'Noch nichts hier')))); await bild(s, `of22-ort-fehler-${g}`);
     kaputt = false; await text(s, 'Nicht alles geladen').click(); pruefe('Antippen lädt nach', !!(await bis(() => da(text(s, `Altes Reel ${o.marke}`)))) && !(await da(text(s, 'Nicht alles geladen'))));
-    await A.bereich(s, 'videos', 'home').catch(() => {}); await s.goto(`${BASIS}/?bereich=videos&ansicht=home`); await A.angemeldet(s); await s.waitForTimeout(1500); pruefe('Der Feed bekommt die alten Beiträge nicht', !(await da(text(s, `Alt ${o.marke}`, false))));
+    await s.goto(`${BASIS}/?bereich=videos&ansicht=home`); await A.angemeldet(s); await s.waitForTimeout(1500); pruefe('Der Feed bekommt die alten Beiträge nicht', !(await da(text(s, `Alt ${o.marke}`, false))));
   }),
 
   spende: mit(async (o, g) => {

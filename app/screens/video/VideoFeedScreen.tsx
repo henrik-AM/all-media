@@ -594,7 +594,9 @@ export const VideoFeedScreen = ({
         data={sichtbareVideos}
         renderItem={renderVideo}
         keyExtractor={(item) => item.id}
-        onScrollToIndexFailed={({ index }) => {
+        onScrollToIndexFailed={({ index, averageItemLength }) => {
+          // Erst weiter nach hinten, damit die Zeile entsteht (wie im HomeFeedScreen).
+          liste.current?.scrollToOffset({ offset: averageItemLength * index, animated: false });
           setTimeout(() => liste.current?.scrollToIndex({ index, animated: false }), 120);
         }}
         pagingEnabled

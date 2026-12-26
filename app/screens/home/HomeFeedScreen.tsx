@@ -494,9 +494,12 @@ export const HomeFeedScreen = ({
          * Beitraege sind unterschiedlich hoch (Bild, Beschreibung, Umfrage),
          * eine feste Zeilenhoehe gaebe es also nicht ehrlich. Ohne sie kann
          * `scrollToIndex` daneben greifen, solange die Zeile noch nicht
-         * gemessen ist — dann faengt FlatList selbst noch einmal an.
+         * gemessen ist. Dann erst ans Ende des Gemessenen, damit weitere Zeilen
+         * entstehen, und noch einmal (OF Allein 22: Ohne diesen Schritt blieb der
+         * Feed bei einem Beitrag weit hinten einfach oben stehen).
          */
-        onScrollToIndexFailed={({ index }) => {
+        onScrollToIndexFailed={({ index, averageItemLength }) => {
+          liste.current?.scrollToOffset({ offset: averageItemLength * index, animated: false });
           setTimeout(() => {
             liste.current?.scrollToIndex({ index, viewPosition: 0, animated: false });
           }, 120);
