@@ -15,6 +15,7 @@ import * as Aktion from '../../lib/aktionen';
 import { UmfrageKarte } from '../../components/UmfrageKarte';
 import { KarteErstellenSheet } from '../../components/KarteErstellenSheet';
 import { useLiveUmfrage } from '../../lib/liveUmfrage';
+import { useLiveZuschauer } from '../../lib/liveZuschauer';
 import { LiveAntwortLeiste, LiveKommentarZeile } from '../../components/LiveAntwort';
 
 // Spendentexte („vorgemerkt, nicht bezahlt“) — einmal für App und Website.
@@ -43,7 +44,7 @@ const zweistellig = (n: number) => String(n).padStart(2, '0');
  * Prototyp-Frame "VP + erstellen" -> Livestream.
  *
  * Ohne Streaming-Server gibt es kein echtes Bild. Was hier steht, ist alles
- * echt: die Zeit laeuft mit, die Zuschauerzahl waechst, und nach dem Ende
+ * echt: die Zeit laeuft mit, gezaehlt wird, wer wirklich zusieht, und nach dem Ende
  * entscheidet der Host, ob die Aufzeichnung als Querformat-Video erscheint.
  */
 export const LivestreamScreen = ({ onEnd, onStart, onNotice }: Props) => {
@@ -54,7 +55,6 @@ export const LivestreamScreen = ({ onEnd, onStart, onNotice }: Props) => {
   const aktionen = useAktionen(onNotice);
   const einstellungen = useEinstellungen();
   const [sekunden, setSekunden] = useState(0);
-  const [zuschauer, setZuschauer] = useState(0);
   /** Gesendet ist, jetzt steht die Wahl: veroeffentlichen oder loeschen. */
   const [vorbei, setVorbei] = useState(false);
   const [schliesst, setSchliesst] = useState(false);
@@ -114,8 +114,7 @@ export const LivestreamScreen = ({ onEnd, onStart, onNotice }: Props) => {
    *
    * Ein Live-Abo ueber Supabase Realtime waere schoener, braeuchte aber eine
    * eigene Verbindung, die beim Abbruch wieder sauber zugehen muss. Vier
-   * Sekunden sind bei einer Kommentarspalte nicht zu bemerken; die
-   * Zuschauerzahl daneben laeuft ohnehin im Sekundentakt.
+   * Sekunden sind bei einer Kommentarspalte nicht zu bemerken.
    */
   const fehlschlaege = useRef(0);
   // Eine überholte Antwort darf eine neuere nicht zurückdrehen.
@@ -152,6 +151,8 @@ export const LivestreamScreen = ({ onEnd, onStart, onNotice }: Props) => {
 
   /** Solange der Wortfilter antwortet: kein zweites Senden. */
   const prueft = useRef(false);
+  const zuschauer = useLiveZuschauer(supabase, vorbei ? null : postId);
+
   // OF Allein 15: Abstimmung während der Sendung.
   const live = useLiveUmfrage(supabase, postId);
   const { umfrage } = live;
@@ -177,15 +178,13 @@ export const LivestreamScreen = ({ onEnd, onStart, onNotice }: Props) => {
 
   // Der Endstand muss auch dann stimmen, wenn der Knopf gedrueckt wird,
   // bevor React den letzten Zustand durchgereicht hat.
-  const stand = useRef({ sekunden: 0, zuschauer: 0, vorbei: false });
+  const stand = useRef({ sekunden: 0, vorbei: false });
 
   useEffect(() => {
     const uhr = setInterval(() => {
       if (stand.current.vorbei) return;
       stand.current.sekunden += 1;
-      if (stand.current.sekunden % 3 === 0) stand.current.zuschauer += 1;
       setSekunden(stand.current.sekunden);
-      setZuschauer(stand.current.zuschauer);
     }, 1000);
     return () => clearInterval(uhr);
   }, []);
@@ -206,7 +205,6 @@ export const LivestreamScreen = ({ onEnd, onStart, onNotice }: Props) => {
         await Aktion.liveBeenden(supabase, ichId, postId, {
           veroeffentlichen,
           sekunden: stand.current.sekunden,
-          zuschauer: stand.current.zuschauer,
         });
       } else if (supabase && ichId) {
         // Ohne Beitrag gibt es nichts zu entscheiden, nur das Profil zu leeren.
@@ -326,9 +324,8 @@ export const LivestreamScreen = ({ onEnd, onStart, onNotice }: Props) => {
 
       <View style={[styles.leiste, { paddingBottom: insets.bottom + spacing.lg }]}>
         <View style={styles.zahlen}>
-          <Text style={styles.zuschauer}>
-            {zuschauer} {zuschauer === 1 ? 'Zuschauer' : 'Zuschauer'}
-          </Text>
+          {/* Echte Zahl oder gar keine (Henrik, 26.12.2026). */}
+          {zuschauer !== null && <Text style={styles.zuschauer} testID="live-zuschauer">{zuschauer} Zuschauer</Text>}
           {/* Spenden waehrend des Streams — das Handbuch nennt sie
               ausdruecklich ("Geld senden/spenden -> bei Spendenlinks und
               Livestreams"). Der Betrag steht in Euro, gerechnet wird in Cent.
@@ -340,7 +337,7 @@ export const LivestreamScreen = ({ onEnd, onStart, onNotice }: Props) => {
         {vorbei ? (
           <>
             <Text style={styles.endeText}>
-              Livestream beendet · {zweistellig(Math.floor(sekunden / 60))}:{zweistellig(sekunden % 60)} · {zuschauer} Zuschauer
+              Livestream beendet · {zweistellig(Math.floor(sekunden / 60))}:{zweistellig(sekunden % 60)}
             </Text>
             <Druck style={styles.stop} onPress={() => abschliessen(true)} disabled={schliesst}>
               <Text style={styles.stopText}>Als Video veröffentlichen</Text>

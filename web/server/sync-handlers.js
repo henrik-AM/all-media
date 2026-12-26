@@ -1289,7 +1289,6 @@ const handleStreamEnde = handler('Livestream beenden', async (client, nutzerId, 
       title: 'Livestream-Aufzeichnung',
       description: '',
       duration: `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`,
-      zuschauer: Math.max(0, Math.round(Number(ende.zuschauer) || 0)),
     })
     .eq('id', postId)
     .eq('user_id', nutzerId)

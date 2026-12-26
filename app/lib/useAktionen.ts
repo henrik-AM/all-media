@@ -253,7 +253,7 @@ export interface Aktionen {
 
   nachrichtBearbeiten: (nachrichtId: string, text: string, zurueck: Rueckweg) => Promise<void>;
   nachrichtZuruecknehmen: (nachrichtId: string, zurueck: Rueckweg) => Promise<void>;
-  nachrichtWeiterleiten: (nachrichtId: string, chatIds: string[]) => Promise<number | null>;
+  nachrichtWeiterleiten: (nachrichtId: string, chatIds: string[], kanal?: boolean) => Promise<number | null>;
   nachrichtReaktion: (nachrichtId: string, emoji: string, zurueck: Rueckweg) => Promise<void>;
 
   /**
@@ -608,8 +608,8 @@ export function useAktionen(melden?: (text: string) => void): Aktionen {
         schreiben('Das Bearbeiten', (c, i) => A.nachrichtBearbeiten(c, i, id, text), zurueck),
       nachrichtZuruecknehmen: (id, zurueck) =>
         schreiben('Das Zurücknehmen', (c, i) => A.nachrichtZuruecknehmen(c, i, id), zurueck),
-      nachrichtWeiterleiten: (id, chatIds) =>
-        holen('Das Weiterleiten', (c, i) => A.nachrichtWeiterleiten(c, i, id, chatIds)),
+      nachrichtWeiterleiten: (id, chatIds, kanal) =>
+        holen('Das Weiterleiten', (c, i) => A.nachrichtWeiterleiten(c, i, id, chatIds, kanal)),
       nachrichtReaktion: (id, emoji, zurueck) =>
         schreiben('Die Reaktion', (c, i) => A.nachrichtReaktion(c, i, id, emoji), zurueck),
 

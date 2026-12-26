@@ -218,7 +218,8 @@ interface ProfilWert {
   /* --- Kontaktinfo (Prototyp "MC + Kontakteinstellungen") --- */
   /** Mit einem Stern markierte Nachrichten. */
   markierte: string[];
-  markieren: (messageId: string) => boolean;
+  /** `kanal`: Nachricht aus einem Community-Unterthema. */
+  markieren: (messageId: string, kanal?: boolean) => boolean;
   /** Geleerte Chats und wann (ms) - Nachrichten von davor werden nicht mehr angezeigt. */
   geleerteChats: Record<string, number>;
   /** Nur für mich; `bis` leert nur ältere Nachrichten. Wirft, wenn es nicht gespeichert ist. */
@@ -1109,7 +1110,8 @@ export const ProfilProvider = ({ children }: { children: React.ReactNode }) => {
   };
 
   const markieren = useCallback(
-    mitRueckweg(markierte, setMarkierte, 'Der Stern', Aktion.nachrichtMarkieren),
+    (id: string, kanal = false) =>
+      mitRueckweg(markierte, setMarkierte, 'Der Stern', (c, ich, x) => Aktion.nachrichtMarkieren(c, ich, x, kanal))(id),
     [markierte, schreiben]
   );
 

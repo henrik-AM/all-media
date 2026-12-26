@@ -4386,7 +4386,6 @@ app.post('/api/stream/:postId/ende', route(async (req) =>
     await syncHandlers.handleStreamEnde(req.db, req.nutzerId, req.params.postId, {
       veroeffentlichen: req.body?.veroeffentlichen === true,
       sekunden: req.body?.sekunden,
-      zuschauer: req.body?.zuschauer,
     })
   )
 ));

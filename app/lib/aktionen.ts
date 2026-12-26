@@ -879,8 +879,9 @@ export async function alleMitteilungenGelesen(
 }
 
 /** Eine Nachricht mit einem Stern versehen — oder den Stern wieder wegnehmen. */
-export function nachrichtMarkieren(client: SupabaseClient, ichId: string, nachrichtId: string) {
-  return umschalten(client, 'message_stars', { message_id: nachrichtId, user_id: ichId });
+export function nachrichtMarkieren(client: SupabaseClient, ichId: string, nachrichtId: string, kanal = false) {
+  // Unterthemen haben eigene Nachrichten und darum eine eigene Sternliste (Schema 198).
+  return umschalten(client, kanal ? 'kanalnachricht_sterne' : 'message_stars', { message_id: nachrichtId, user_id: ichId });
 }
 
 /**
@@ -3169,7 +3170,7 @@ export async function liveBeenden(
   client: SupabaseClient,
   ichId: string,
   postId: string,
-  ende: { veroeffentlichen: boolean; sekunden: number; zuschauer: number }
+  ende: { veroeffentlichen: boolean; sekunden: number }
 ) {
   await livestreamSetzen(client, ichId, null);
   if (!ende.veroeffentlichen) {
@@ -3187,7 +3188,6 @@ export async function liveBeenden(
       title: 'Livestream-Aufzeichnung',
       description: '',
       duration: `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`,
-      zuschauer: Math.max(0, Math.round(ende.zuschauer)),
     })
     .eq('id', postId)
     .eq('user_id', ichId)
@@ -3526,33 +3526,40 @@ export async function nachrichtZuruecknehmen(
  *
  * `forwarded_from` merkt sich, von wem sie ursprünglich stammt — ohne das
  * sähe eine weitergeleitete Nachricht aus wie eine selbst geschriebene.
+ *
+ * `kanal`: Die Vorlage steht in einem Community-Unterthema. Dort gibt es weder
+ * Verschlüsselung noch Datenschutzmodus (OF Allein 21).
  */
 export async function nachrichtWeiterleiten(
   client: SupabaseClient,
   ichId: string,
   nachrichtId: string,
-  chatIds: string[]
+  chatIds: string[],
+  kanal = false
 ) {
   const runde = dokumentRunde(); // vor dem ersten Warten: Ein Kontowechsel bricht das Weiterleiten eines Dokuments ab.
   if (!chatIds.length) throw new Error('Kein Ziel gewählt');
 
   const { data, error } = await client
-    .from('messages')
+    .from(kanal ? 'community_channel_messages' : 'messages')
     .select(
-      'id, chat_id, reply_to, quote_of, created_at, krypto_gesendet_am, text, media_url, media_type, file_name, file_size, sender_id, contact_user_id,' +
-      ' krypto, chiffre, krypto_nonce, absender_schluessel'
+      'id, reply_to, created_at, text, media_url, media_type, file_name, file_size, sender_id, contact_user_id, place_id, shared_post_id' +
+      (kanal ? '' : ', chat_id, quote_of, krypto_gesendet_am, krypto, chiffre, krypto_nonce, absender_schluessel')
     )
     .eq('id', nachrichtId)
     .single();
   if (error) throw error;
 
   const alt = data as any;
+  if (!alt.text && !(Number(alt.krypto) > 0) && !alt.media_url && !alt.media_type && !alt.contact_user_id && !alt.place_id && !alt.shared_post_id) {
+    throw new Error('Diese Nachricht lässt sich nicht weiterleiten');
+  }
 
   await vorAnnahmePruefen(client, ichId, chatIds, alt.media_url || alt.media_type ? 'datei' : 'text');
 
   // Frisch gefragt, nicht aus der Liste: Das Gegenüber kann es eben eingeschaltet haben.
   // Ein GIF aus der Suche hat keine eigene Datei, gehört aber genauso dazu.
-  if (alt.media_url || alt.media_type === 'gif') {
+  if (!kanal && (alt.media_url || alt.media_type === 'gif')) {
     const { data: herkunft, error: fehlerHerkunft } = await client.from('chats').select('datenschutz').eq('id', alt.chat_id).single();
     if (fehlerHerkunft) throw fehlerHerkunft;
     if ((herkunft as any).datenschutz) throw new Error(DATENSCHUTZ_WEITERLEITEN);
@@ -3568,7 +3575,7 @@ export async function nachrichtWeiterleiten(
    * Neu verschlossen, nicht mitgenommen: die Kuverts des Ursprungschats sind
    * für dessen Geräte bestimmt und passen im Zielchat auf niemanden.
    */
-  let text = alt.text as string;
+  let text = (alt.text as string | null) ?? '';
   let mediaSitzung: string | null = null;
   if (Number(alt.krypto) > 0) {
     const meiner = await meinSchluessel(client, ichId);
@@ -3624,6 +3631,12 @@ export async function nachrichtWeiterleiten(
    * vorherigen Zielen alles aus. Ein späterer Schreibfehler kann weiterhin
    * einen Teilabschluss erzeugen; mehrere Requests sind keine Transaktion.
    */
+  // Ein Beitrag, den ich nicht mehr sehen darf, geht nicht als Karte mit; der Text bleibt wie bisher.
+  if (alt.shared_post_id) {
+    const { data: beitrag, error: fehlerBeitrag } = await client.from('posts').select('id').eq('id', alt.shared_post_id).maybeSingle();
+    if (fehlerBeitrag) throw fehlerBeitrag;
+    if (!beitrag) alt.shared_post_id = null;
+  }
   // Ältere Karten tragen im Text noch den eigenen Namen für die Person.
   if (alt.contact_user_id) text = await kontaktText(client, alt.contact_user_id);
   const plan = [];
@@ -3644,6 +3657,8 @@ export async function nachrichtWeiterleiten(
         file_name: alt.file_name,
         file_size: alt.file_size,
         contact_user_id: alt.contact_user_id,
+        place_id: alt.place_id,
+        shared_post_id: alt.shared_post_id,
         forwarded_from: alt.sender_id,
       })
       .select('id')

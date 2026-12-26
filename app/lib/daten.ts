@@ -554,12 +554,14 @@ export async function ladeKontakte(client: SupabaseClient, ichId: string): Promi
  * Neustart wieder leer waren — und die die Website gar nicht kannte.
  */
 export async function ladeEigeneListen(client: SupabaseClient, ichId: string) {
-  const [{ data: blocks }, { data: mutes }, { data: sterne }] =
+  const [{ data: blocks }, { data: mutes }, { data: sterne }, { data: kanalSterne }] =
     await Promise.all([
       // Einstellungsfeedback 11.26, Kasten 6.4 (E16-6): mit Bereich (Schema 149).
       client.from('blocks').select('blocked_user_id, bereich').eq('user_id', ichId),
       client.from('mutes').select('muted_user_id').eq('user_id', ichId),
       client.from('message_stars').select('message_id').eq('user_id', ichId),
+      // Sterne in Unterthemen (Schema 198). Fehlt die Tabelle noch, bleiben nur sie weg.
+      client.from('kanalnachricht_sterne').select('message_id').eq('user_id', ichId),
     ]);
 
   const blockiertIn = BlockRegel.ausZeilen((blocks ?? []) as any[]);
@@ -568,7 +570,7 @@ export async function ladeEigeneListen(client: SupabaseClient, ichId: string) {
     blockiert: Object.keys(blockiertIn),
     blockiertIn,
     stummgeschaltet: (mutes ?? []).map((m: any) => m.muted_user_id) as string[],
-    markierte: (sterne ?? []).map((s: any) => s.message_id) as string[],
+    markierte: [...(sterne ?? []), ...(kanalSterne ?? [])].map((s: any) => s.message_id) as string[],
   };
 }
 
@@ -1286,7 +1288,6 @@ interface RohBeitrag {
   duration: string;
   tags: string[];
   views: number;
-  zuschauer?: number;
   untertitel: boolean;
   kapitel: { bei: number; titel: string }[];
   age: string;
@@ -1407,7 +1408,6 @@ export async function ladeBeitraege(
     duration: b.duration ?? '',
     tags: b.tags ?? [],
     views: Number(b.views ?? 0),
-    zuschauer: b.zuschauer ?? undefined,
     untertitel: Boolean(b.untertitel),
     kapitel: b.kapitel ?? [],
     age: zeitText(b.created_at),
@@ -1540,7 +1540,6 @@ export async function ladeBeitraege(
         views: b.views,
         age: b.age,
         art: b.format,
-        zuschauer: b.zuschauer,
         seit: b.zeitpunkt,
         kapitel: b.kapitel.length > 0 ? b.kapitel : undefined,
         untertitel: b.untertitel,

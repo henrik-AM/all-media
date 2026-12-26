@@ -901,7 +901,7 @@ export const ChatDetailScreen = ({
     }
 
     if (was === 'markieren') {
-      const jetzt = markieren(m.id);
+      const jetzt = markieren(m.id, istKanal);
       return onNotice?.(jetzt ? 'Nachricht markiert' : 'Markierung entfernt');
     }
 
@@ -2385,7 +2385,7 @@ export const ChatDetailScreen = ({
           const m = weiterleiten;
           setWeiterleiten(null);
           if (!m) return;
-          const anzahl = await aktionen.nachrichtWeiterleiten(m.id, chatIds);
+          const anzahl = await aktionen.nachrichtWeiterleiten(m.id, chatIds, istKanal);
           if (anzahl) {
             onNotice?.(`An ${anzahl} ${anzahl === 1 ? 'Chat' : 'Chats'} weitergeleitet`);
           }

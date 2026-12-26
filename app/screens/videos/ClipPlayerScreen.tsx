@@ -22,6 +22,7 @@ import { useSupabase } from '../../contexts/SupabaseContext';
 import { useAktionen } from '../../lib/useAktionen';
 import { ICH, ladeSpendenSumme, ladeStreamKommentare } from '../../lib/daten';
 import { useLiveUmfrage } from '../../lib/liveUmfrage';
+import { useLiveZuschauer } from '../../lib/liveZuschauer';
 import { UmfrageKarte } from '../../components/UmfrageKarte';
 import { EinstellungSheet } from '../../components/EinstellungSheet';
 import { CommentSheet } from '../../components/CommentSheet';
@@ -212,6 +213,7 @@ export const ClipPlayerScreen = ({ clipId, kommentar, onBack, onOpenProfile, onO
   const livePrueft = useRef(false);
   // OF Allein 15: Abstimmung des Livestreams.
   const live = useLiveUmfrage(supabase, livePostId);
+  const zuschauer = useLiveZuschauer(supabase, livePostId);
 
   const liveSenden = async () => {
     const text = liveEntwurf.trim();
@@ -527,9 +529,9 @@ export const ClipPlayerScreen = ({ clipId, kommentar, onBack, onOpenProfile, onO
           {/* G15-5: KI-Label in der Vollansicht des Querformat-Videos. */}
           {clip.kiGeneriert && <KiLabel art="zeile" style={{ marginBottom: 4 }} />}
           <Text style={styles.sub}>
-            {/* Bei Live zaehlt, wer gerade zusieht — Aufrufe sammelt erst das fertige Video. */}
+            {/* Bei Live zaehlt, wer gerade zusieht — Aufrufe sammelt erst das fertige Video. Unbekannt: keine Zahl. */}
             {istLive
-              ? `${compact(clip.zuschauer ?? 0)} sehen zu · live seit ${clip.age.replace(/^vor /, '')}`
+              ? `${zuschauer === null ? '' : `${compact(zuschauer)} ${zuschauer === 1 ? 'sieht' : 'sehen'} zu · `}live seit ${clip.age.replace(/^vor /, '')}`
               : `${compact(clip.views)} Aufrufe · ${clip.age}`}
           </Text>
           {/* Drei-Punkte-Menue, Vorbild TikTok (components/BeitragOptionenSheet).
@@ -837,7 +839,7 @@ export const ClipPlayerScreen = ({ clipId, kommentar, onBack, onOpenProfile, onO
                 </Text>
                 <Text style={styles.clipSub}>
                   {(alleNutzer[c.userId]?.name ?? '')} ·{' '}
-                  {c.art === 'live' ? `${compact(c.zuschauer ?? 0)} sehen zu` : `${compact(c.views)} Aufrufe`}
+                  {c.art === 'live' ? 'Live' : `${compact(c.views)} Aufrufe`}
                 </Text>
               </View>
             </View>

@@ -127,7 +127,7 @@ export const LandscapeVideosScreen = ({ onOpenClip, onNotice }: Props) => {
                     <Text style={styles.clipSub}>
                       {person.name} ·{' '}
                       {art === 'live'
-                        ? `${compact(item.zuschauer ?? 0)} sehen zu`
+                        ? 'Live'
                         : `${compact(item.views)} Aufrufe · ${item.age}`}
                     </Text>
                   </View>

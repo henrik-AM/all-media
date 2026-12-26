@@ -350,7 +350,7 @@ const ExplorerSeite = ({
                         </Text>
                         <Text style={styles.clipSub}>
                           {(alleNutzer[c.userId]?.name ?? '')} ·{' '}
-                          {c.art === 'live' ? `${compact(c.zuschauer ?? 0)} sehen zu` : `${compact(c.views)} Aufrufe`}
+                          {c.art === 'live' ? 'Live' : `${compact(c.views)} Aufrufe`}
                         </Text>
                       </View>
                     </View>

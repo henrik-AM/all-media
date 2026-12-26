@@ -238,6 +238,7 @@
     "test:geplant-gleichzeitig": "node test/geplant-gleichzeitig.cjs",
     "test:probe196": "node test/_probe196.js",
     "test:probe197": "node test/_probe197.js",
+    "test:probe198": "node test/_probe198.js",
     "test:erste-nachricht-gleichzeitig": "node test/erste-nachricht-gleichzeitig.cjs",
     "test:expo-web-of20": "ALL_MEDIA_EXPO_WEB=1 bash ../scripts/lokale-supabase/pruefen-lokal.sh -- test/expo-web-of20.sh",
     "test:expo-web-of21": "ALL_MEDIA_EXPO_WEB=1 bash ../scripts/lokale-supabase/pruefen-lokal.sh -- test/expo-web-of21.sh",

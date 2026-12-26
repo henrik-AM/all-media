@@ -120,8 +120,9 @@
 
     nutzungsbedingungen: {
       titel: 'Nutzungsbedingungen',
+      // Fassung 3 (26.12.2026): Wortfilter auch für Live-Abstimmungen (OF Allein 21), Schema 198.
       // Fassung 2 (26.12.2026): Wortfilter und Hilfe bei Krisenwörtern (OF Allein 17), Schema 193.
-      version: 2,
+      version: 3,
       abschnitte: [
         { titel: 'Wer All Media anbietet', text: [
           'All Media wird betrieben von ' + BETREIBER.name + ', ' + BETREIBER.anschrift + '. ' +
@@ -149,7 +150,7 @@
         { titel: 'Melden und wie wir entscheiden', text: [
           'Jeden Beitrag, jede Story, jeden Kommentar, jedes Profil, jede Community und jede Nachricht kannst du über „Melden" an uns schicken. Du bekommst eine Eingangsbestätigung und später unsere Entscheidung (Art. 16 DSA).',
           'Meldungen prüft ein Mensch. Wir entscheiden darüber nicht automatisch, und keine Software löscht Inhalte oder sperrt Konten wegen eines Regelverstoßes.',
-          'Texte prüfen wir automatisch nur mit einem Wortfilter: Unser Server vergleicht Kommentare, Beiträge (Titel, Beschreibung, Schlagwörter), Namen und Benutzernamen vor dem Speichern mit einer festen Liste von Beleidigungen und Drohungen. Steht etwas davon darin, nehmen wir den Text nicht an und du kannst ihn ändern; bei der Registrierung ersetzen wir den Namen. Eine Meldung, Verwarnung oder Sperre folgt daraus nicht. Chats, Storys sowie Bilder und Videos selbst prüft der Filter nicht. Hältst du eine Ablehnung für falsch, schreib uns über „Problem melden".',
+          'Texte prüfen wir automatisch nur mit einem Wortfilter: Unser Server vergleicht Kommentare, Beiträge (Titel, Beschreibung, Schlagwörter), Fragen und Antworten von Abstimmungen im Livestream, Namen und Benutzernamen vor dem Speichern mit einer festen Liste von Beleidigungen und Drohungen. Steht etwas davon darin, nehmen wir den Text nicht an und du kannst ihn ändern; bei der Registrierung ersetzen wir den Namen. Eine Meldung, Verwarnung oder Sperre folgt daraus nicht. Chats, Storys sowie Bilder und Videos selbst prüft der Filter nicht. Hältst du eine Ablehnung für falsch, schreib uns über „Problem melden".',
           'Suchst du nach Wörtern zu Suizid oder Selbstverletzung oder schreibst du sie in einen Kommentar oder Beitrag, kann die App Hilfsangebote zeigen. In der Suche stehen sie an Stelle der Treffer. Kommentare und Beiträge erscheinen trotzdem. Das erkennt nur dein Gerät; gemeldet wird nichts.',
           'Meldungen zu Gewalt gegen Kinder und zu Drohungen bearbeiten wir zuerst. Besteht der Verdacht einer Straftat, die Leben oder Sicherheit eines Menschen gefährdet, informieren wir die Polizei (Art. 18 DSA).',
           'Eure Chats lesen wir nicht mit. Aus einem Chat sehen wir nur, was ein Gesprächsteilnehmer uns selbst meldet.',
@@ -237,6 +238,7 @@
       // Fassung 5 (23.12.2026): Fotos in Zweierchats verschlüsselt, was beim Melden mitgeht, Schema 176.
       // Fassung 6 (23.12.2026): App-Updates über Expo, Website über Cloudflare, Prüfung des Alters (G15-2 A7/A12).
       // Fassung 7 (24.12.2026): Standort auf der Friend-Map, was Eltern davon sehen (Messenger Kasten 12), Schema 186.
+      // Fassung 14 (26.12.2026): Wortfilter für Live-Abstimmungen, Zuschauerzahl im Livestream (OF Allein 21), Schema 198.
       // Fassung 13 (26.12.2026): geplante Nachrichten auch in Unterthemen (OF Allein 14), Schema 196.
       // Fassung 12 (26.12.2026): Abstimmungen im Livestream, gemeinsame Freunde (OF Allein 15), Schema 194.
       // Fassung 11 (26.12.2026): Wortfilter und Hilfe bei Krisenwörtern (OF Allein 17), Schema 193.
@@ -244,7 +246,7 @@
       // Fassung 9 (25.12.2026): eigene Angaben zu Kontakten, Nummer in Kontaktkarten, Chat-Export (Messenger Kasten 5), Schema 191.
       // Fassung 8 (25.12.2026): Sticker und eigene Sammlung, GIF-Suche über KLIPY (Messenger Kasten 7), Schema 190.
       // KLIPY-Angaben: klipy.com/support/privacy-policy (Stand 24.12.2026), gelesen 25.12.2026.
-      version: 13,
+      version: 14,
       abschnitte: [
         { titel: 'Wer verantwortlich ist', text: [
           'Verantwortlich für deine Daten ist ' + BETREIBER.name + ', ' + BETREIBER.anschrift + ', ' + BETREIBER.email + '.',
@@ -253,7 +255,7 @@
         { titel: 'Welche Daten wir speichern und wozu', text: [
           'Konto: E-Mail-Adresse, Telefonnummer, Passwort (nur als Hashwert), Geburtsdatum und das Land deiner Telefonnummer — um dein Konto zu führen und die Altersgrenze einzuhalten (Art. 6 Abs. 1 b und c DSGVO). Bei Kindern unter der Altersgrenze außerdem, welches Elternteil zugestimmt hat (Art. 8 DSGVO). Gibt es Hinweise, dass ein Alter nicht stimmt, prüfen wir es: Dann speichern wir den Grund, deine Stellungnahme und das Ergebnis (Art. 6 Abs. 1 c und f).',
           'Profil und Inhalte: Name, Benutzername, Profilbild, Beiträge, Storys, Videos, Kommentare, Communitys, Markierungen, Likes — damit All Media funktioniert (Art. 6 Abs. 1 b).',
-          'Wortfilter: Bevor ein Kommentar, ein Beitrag (Titel, Beschreibung, Schlagwörter), ein Name oder ein Benutzername gespeichert wird, vergleicht unser Server den Text automatisch mit einer festen Liste von Beleidigungen und Drohungen. Steht etwas davon darin, nehmen wir den Text nicht an; bei der Registrierung ersetzen wir den Namen. Wir zählen Treffer nicht, ordnen sie deinem Konto nicht zu und melden sie niemandem. Im technischen Fehlerprotokoll der Datenbank kann das Wort aus der Liste stehen, ohne deinen Text und ohne dein Konto. Chats, Storys sowie Bilder und Videos selbst prüft der Filter nicht (Art. 6 Abs. 1 f DSGVO, Schutz vor Beleidigungen, besonders für Kinder und Jugendliche).',
+          'Wortfilter: Bevor ein Kommentar, ein Beitrag (Titel, Beschreibung, Schlagwörter), eine Abstimmung im Livestream (Frage und Antworten), ein Name oder ein Benutzername gespeichert wird, vergleicht unser Server den Text automatisch mit einer festen Liste von Beleidigungen und Drohungen. Steht etwas davon darin, nehmen wir den Text nicht an; bei der Registrierung ersetzen wir den Namen. Wir zählen Treffer nicht, ordnen sie deinem Konto nicht zu und melden sie niemandem. Im technischen Fehlerprotokoll der Datenbank kann das Wort aus der Liste stehen, ohne deinen Text und ohne dein Konto. Chats, Storys sowie Bilder und Videos selbst prüft der Filter nicht (Art. 6 Abs. 1 f DSGVO, Schutz vor Beleidigungen, besonders für Kinder und Jugendliche).',
           'Hilfe bei Krisen: Suchst du nach Wörtern zu Suizid oder Selbstverletzung oder schreibst du sie in einen Kommentar oder Beitrag, kann die App Hilfsangebote zeigen. Das erkennt nur dein Gerät. Wir speichern nicht, dass dir die Hilfe gezeigt wurde, und melden es niemandem, auch nicht deinen Eltern.',
           'Nachrichten: Zweierchats speichern wir nur verschlüsselt; lesen können sie nur eure Geräte. Das gilt auch für Fotos, die du seit dem 23.12.2026 in Zweierchats sendest. Gruppen- und Community-Nachrichten samt Fotos sowie andere Anhänge speichern wir unverschlüsselt, um sie zuzustellen. Hat dein Gegenüber noch kein Gerät für die Verschlüsselung angemeldet, gilt das auch für euren Zweierchat. Meldest du eine Nachricht, bekommen wir ihren Text, ihr Foto und den Schlüssel nur dieser Nachricht, um sie zu prüfen. Wir lesen sie nicht und werten sie nicht aus (Fernmeldegeheimnis, § 3 TDDDG).',
           'Geplante Nachrichten: Planst du eine Nachricht für später, liegt sie bis dahin auf unserem Server. In verschlüsselten Zweierchats ist sie schon dort verschlüsselt, in Gruppen und in Unterthemen von Communitys nicht. Die anderen erfahren vorher nichts davon. Löschst du sie, verlässt du den Chat oder die Community, wirst du aus einem privaten Unterthema entfernt oder löschst du dein Konto, löschen wir sie. Konnte sie nicht zugestellt werden, löschen wir sie nach 30 Tagen (Art. 6 Abs. 1 b DSGVO).',
@@ -262,6 +264,7 @@
           'Telefonnummer in Kontaktkarten: Teilt jemand deinen Kontakt, steht deine Nummer nur dann auf der Karte, wenn du das unter Einstellungen, Datenschutz eingeschaltet hast und die teilende Person deine Nummer schon hat. Schaltest du es aus, verschwindet sie auch aus alten Karten.',
           'Chat exportieren: Die Datei entsteht nur auf dem Gerät der Person, die exportiert. Wir bekommen sie nicht. Wohin sie danach gesendet oder gespeichert wird, entscheidet diese Person.',
           'Nutzung: welche Beiträge du ansiehst, wie lange, was du likst, wem du folgst und wessen Profil du aufrufst — um deinen Feed zu ordnen und dir Statistiken zu zeigen (Art. 6 Abs. 1 b und f).',
+          'Zuschauerzahl im Livestream: Siehst du einen Livestream an, melden App und Website das alle paar Sekunden, und wir speichern kurz dein Konto, den Livestream und den Zeitpunkt. Daraus zählen wir nur, wie viele gerade zusehen. Diese Zahl sehen die Person, die sendet, und alle, die zusehen; wer zusieht, zeigen wir niemandem. Verlässt du den Livestream oder endet er, löschen wir den Eintrag, spätestens nach zwei Minuten (Art. 6 Abs. 1 b DSGVO).',
           'Abstimmungen im Livestream: Stimmst du ab, speichern wir deine Antwort mit deinem Konto, damit jede Person nur einmal zählt. In der App sehen andere nur, wie viele Stimmen es gibt, nicht, wer wie gestimmt hat; auch die Person, die sendet, sieht es nicht. Solange die Abstimmung läuft, kannst du deine Stimme ändern. Wird die Sendung als Video veröffentlicht oder gelöscht, löschen wir die Abstimmung und alle Stimmen. Löschst du dein Konto, löschen wir deine Stimmen (Art. 6 Abs. 1 b DSGVO).',
           'Gemeinsame Freunde: Auf Profilen unter Videos zeigen wir angemeldeten Personen, mit wem beide befreundet sind. Befreundet heißt: Ihr folgt euch gegenseitig. Genannt werden Name, Benutzername und, wenn es für die Person sichtbar ist, das Profilbild. Private Profile und Blockierungen gelten immer. Das ist eingeschaltet, bis du es unter Einstellungen → Videos → „Gemeinsame Freunde“ ausschaltest. Dann siehst du dort keine gemeinsamen Freunde und wirst anderen nicht genannt (Art. 6 Abs. 1 b und f DSGVO).',
           'Telefonbuch-Abgleich: Nur wenn du ihn einschaltest, schickt die App die Telefonnummern aus deinem Telefonbuch (ohne Namen) verschlüsselt an unseren Server, um Bekannte zu finden. Der Server speichert davon nur einen Hashwert (SHA-256), nie die Nummer selbst. Davon betroffen sind auch Menschen, die All Media nicht nutzen (Art. 14 DSGVO). Höchstens fünf Abgleiche pro Tag.',
@@ -513,9 +516,9 @@
    */
   var PRUEFSUMMEN = {
     kurz_erklaert: '8bbbd3a159c055f7',
-    nutzungsbedingungen: '6f99ea16d649181b',
+    nutzungsbedingungen: '4a151a20c5e23750',
     community_richtlinien: '78549dde77a7bbe0',
-    datenschutz: 'f16910a8b2bfcfb6',
+    datenschutz: 'e0256a2eda47cc4a',
     eltern_info: '06452cd90d4973d6',
     impressum: 'de376c5e63a63a01',
     kinderschutz: '8d5531d4ef88510d',
