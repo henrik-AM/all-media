@@ -50,7 +50,8 @@ const nachbau = (modus) => {
   let zugestimmt = false;
   let widerrufen = false;
   const client = {
-    auth: { signInWithPassword: async () => ({ data: {}, error: null }) },
+    // listFactors: Das Löschblatt fragt seit Schema 141 zuerst nach dem zweiten Faktor.
+    auth: { signInWithPassword: async () => ({ data: {}, error: null }), mfa: { listFactors: async () => ({ data: { totp: [] }, error: null }) } },
     storage: { from: () => ({ remove: async (namen) => { window.__rpc.push(['dateien', namen]); return { error: null }; } }) },
     rpc: async (name, args) => {
       window.__rpc.push([name, args || null]);
@@ -178,7 +179,7 @@ const BZ_STAND = {
       return f && !f.hidden && f.textContent;
     }, null, { timeout: 8000 }).then((h) => h.jsonValue(), () => '');
     const rpcL = await a.evaluate(() => window.__rpc.map(([n]) => n));
-    pruefe('Meldung „nichts gelöscht“ im Blatt', /nichts gelöscht/.test(loeschText), loeschText);
+    pruefe('Meldung „nichts gelöscht“ im Blatt, mit dem Grund der Datenbank', loeschText === require('../../gemeinsam/konto-loeschen').grundText('datenbank') && /nichts gelöscht/.test(loeschText), loeschText);
     pruefe('Trockenlauf gefragt, aber weder Dateien noch Konto gelöscht',
       rpcL.includes('konto_loeschen_probe') && !rpcL.includes('dateien') && !rpcL.includes('konto_loeschen'), rpcL.join(','));
     pruefe('Knopf wieder bedienbar', await a.$eval('#loeschJa', (k) => !k.disabled && /endgültig/.test(k.textContent)));
