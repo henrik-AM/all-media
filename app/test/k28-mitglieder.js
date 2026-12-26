@@ -176,9 +176,9 @@ function teilA() {
       /signiereMedien\(client, \{ users, profile \}\)/.test(ladePersonenQuelle) && !/select\('\*'\)/.test(ladePersonenQuelle));
   pruefe('R2 App: DatenContext führt Nachgeladene getrennt (überlebt neuLaden), Geladenes geht vor',
     /const \[extra, setExtra\] = useState/.test(datenCtx) &&
-      /\(\{ \.\.\.extra\.users, \.\.\.daten\.users \}\)/.test(datenCtx) &&
-      /\(\{ \.\.\.extra\.profile, \.\.\.daten\.profile \}\)/.test(datenCtx) &&
-      /\.\.\.daten,\s*users,\s*profile,/.test(datenCtx));
+      /\(\{ \.\.\.extra\.users, \.\.\.\(daten\.ichId === ichId \? daten\.users : \{\}\) \}\)/.test(datenCtx) &&
+      /\(\{ \.\.\.extra\.profile, \.\.\.\(daten\.ichId === ichId \? daten\.profile : \{\}\) \}\)/.test(datenCtx) &&
+      /const bestand = daten\.ichId === ichId \? daten : LEER;/.test(datenCtx) && /\.\.\.bestand,\s*ichId,\s*nochNichtDa,\s*users,\s*profile,/.test(datenCtx));
   pruefe('R2 App: personMerken überschreibt nichts, personenNachladen versucht jede ID nur einmal',
     /const personMerken = useCallback/.test(datenCtx) && /x\.users\[id\] && x\.profile\[id\]\s*\? x/.test(datenCtx) &&
       /!bekannt\.current\[id\] && !versucht\.current\.has\(id\)/.test(datenCtx) &&
