@@ -240,6 +240,7 @@
     "test:probe197": "node test/_probe197.js",
     "test:erste-nachricht-gleichzeitig": "node test/erste-nachricht-gleichzeitig.cjs",
     "test:expo-web-of20": "ALL_MEDIA_EXPO_WEB=1 bash ../scripts/lokale-supabase/pruefen-lokal.sh -- test/expo-web-of20.sh",
+    "test:expo-web-of21": "ALL_MEDIA_EXPO_WEB=1 bash ../scripts/lokale-supabase/pruefen-lokal.sh -- test/expo-web-of21.sh",
     "test:geplant-kanal-gleichzeitig": "node test/geplant-kanal-gleichzeitig.cjs",
     "test:expo-web-of14": "ALL_MEDIA_EXPO_WEB=1 ../scripts/lokale-supabase/pruefen-lokal.sh -- test/expo-web-of14.sh",
     "test:expo-web-m23-14": "ALL_MEDIA_EXPO_WEB=1 ../scripts/lokale-supabase/pruefen-lokal.sh -- test/expo-web-m23-14.sh",
