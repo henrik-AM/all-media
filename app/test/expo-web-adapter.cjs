@@ -31,7 +31,7 @@ const GROESSEN = {
 };
 const BILD = fs.readFileSync(join(__dirname, '_testbild.png'));
 
-let browser, deno;
+let browser, deno, zu = false;
 const BILDER = process.env.BILDER || join(WURZEL, 'pruefstand/expo-web');
 async function starten() {
   if (!/^http:\/\/(127\.0\.0\.1|localhost):/.test(SUPABASE || '')) throw new Error('Nur gegen die lokale Supabase (pruefen-lokal.sh).');
@@ -65,7 +65,7 @@ async function bilder(name) {
     console.log(`       Bild ${datei}\n       ${s.url()}\n       sichtbar: ${ids.join(' ')}`);
   }
 }
-async function beenden() { await browser?.close().catch(() => {}); deno?.removeAllListeners('exit'); deno?.kill(); }
+async function beenden() { zu = true; await browser?.close().catch(() => {}); deno?.removeAllListeners('exit'); deno?.kill(); }
 
 /** Browserfenster mit örtlichem Turnstile-Ersatz und ohne Cloud-Medien. */
 async function fenster(groesse = 'handy', optionen = {}) {
@@ -84,7 +84,9 @@ async function fenster(groesse = 'handy', optionen = {}) {
   await ctx.route('**/functions/v1/medien-unterschreiben', async (route) => {
     const a = route.request();
     const antwort = await fetch(`http://127.0.0.1:${EDGE_PORT}/medien-unterschreiben`, { method: a.method(),
-      headers: { ...a.headers(), origin: BASIS }, body: a.method() === 'POST' ? a.postData() : undefined });
+      headers: { ...a.headers(), origin: BASIS }, body: a.method() === 'POST' ? a.postData() : undefined })
+      .catch((e) => { if (zu) return null; throw e; }); // Beim Beenden noch offene Anfrage: kein Fehler des Laufs.
+    if (!antwort) return;
     return route.fulfill({ status: antwort.status, headers: Object.fromEntries(antwort.headers), body: Buffer.from(await antwort.arrayBuffer()) });
   });
   ctx.on('request', (r) => ctx.protokoll.anfragen.push({ url: r.url(), method: r.method(), body: r.postData()?.slice(0, 2000) }));
