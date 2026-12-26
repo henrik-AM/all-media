@@ -31,6 +31,8 @@ const zeile = (id, was) => `exists (select 1 from public.community_channel_messa
 const melden = (id) => `public.inhalt_melden('kanal_nachricht','${id}','mobbing','Probe',true,'{}'::jsonb)`;
 const klingelt = (art) => `exists (select 1 from realtime.messages r where r.topic = 'kanal:${KANAL}' and r.payload::text like '%${art}%')`;
 const NICHT_AENDERN = 'Diese Nachricht lässt sich nicht ändern.', NICHT_ZURUECK = 'Diese Nachricht lässt sich nicht zurücknehmen.';
+// In dieser Transaktion entstanden, vom ersten an das zweite Konto.
+const MITTEILUNG = ` and exists (select 1 from public.notifications n where n.user_id = '${b}' and n.actor_id = '${a}' and n.created_at >= now() and n.art = 'mention')`;
 const sperre = (konto) => `insert into public.profile_bans (user_id, bereich, grund) values ('${konto}','alles','Probe 200');\n`;
 
 async function main() {
@@ -86,8 +88,8 @@ delete from realtime.messages where topic = 'kanal:${KANAL}';
   + pruefe('Bildtext ändern lässt das Bild stehen', `public.kanal_nachricht_aendern('${a}','${FOTO}','Neuer Text') is not null and ${zeile(FOTO, 'm.media_url is not null')}`)
   // ------------------------------------------------ Markierung zieht mit
   + `do $p$ begin ${aendern(ALT, `Hallo @x`).replace('$t$Hallo @x$t$', `'Hallo @' || (select ltrim(handle, '@') from public.profiles where id = '${b}')`)}; end $p$;\n`
-  + chef + pruefe('Bearbeiten meldet neu Markierte', `exists (select 1 from public.notifications where user_id = '${b}' and target_id::text = '${ALT}')`)
-  + als(a) + `do $p$ begin ${zurueck(ALT)}; end $p$;\n` + chef + pruefe('Zurücknehmen nimmt die Mitteilung mit', `not exists (select 1 from public.notifications where user_id = '${b}' and target_id::text = '${ALT}')`)
+  + chef + pruefe('Bearbeiten meldet neu Markierte', `exists (select 1 from public.markierungen where quelle_art = 'kanal' and quelle_id = '${ALT}' and markiert_id = '${b}')${MITTEILUNG}`)
+  + als(a) + `do $p$ begin ${zurueck(ALT)}; end $p$;\n` + chef + pruefe('Zurücknehmen nimmt Markierung und Mitteilung mit', `not exists (select 1 from public.markierungen where quelle_art = 'kanal' and quelle_id = '${ALT}' and markiert_id = '${b}') and not (true${MITTEILUNG})`)
   // ------------------------------------------------------ Zurücknehmen
   + als(b) + verboten('Gründer nimmt fremde Nachricht nicht zurück', zurueck(VON_A, b), '42501', NICHT_ZURUECK)
   + als(a) + verboten('Mitglied nimmt fremde nicht zurück', zurueck(VON_B), '42501', NICHT_ZURUECK) + verboten('Unbekannt klingt gleich', zurueck(NIE), '42501', NICHT_ZURUECK)

@@ -60,7 +60,7 @@ const zeile = async (m, spalten) => (await sql(`select ${spalten} from community
 
 A.laufen({
   reaktion: (g) => imUnterthema(g, async ({ s, p, M, z, menue, auf }) => {
-    const emoji = (x, e) => x.getByText(e, { exact: true }).filter({ visible: true }).first();
+    const emoji = (x, e) => x.getByText(e, { exact: true }).filter({ visible: true }).last(); // last: das Menü liegt über der Blase
     await menue(s, 'fremd'); await emoji(s, '👍').click();
     pruefe('Reaktion gespeichert', !!(await bis(async () => (await reaktion(M.fremd)) === '👍', 6000)));
     pruefe('… und beim anderen Konto ohne Neuladen zu sehen', !!(await bis(hat(z(p, 'fremd'), '👍'))));
@@ -110,7 +110,7 @@ A.laufen({
     pruefe('Gründer: an fremder Nachricht kein Bearbeiten, kein Zurücknehmen', !(await da(text(p, 'Bearbeiten'))) && !(await da(text(p, 'Zurücknehmen'))));
     pruefe('… aber Antworten, Weiterleiten, Stern und Melden', (await Promise.all(['Antworten', 'Weiterleiten', 'Mit Stern markieren', 'Melden'].map((t) => da(text(p, t))))).every(Boolean));
     await bild(p, `of23-menue-${g}`);
-    await text(p, 'Melden').click(); await id(p, 'melden-kategorie-mobbing').click(); await id(p, 'melden-senden').click();
+    await text(p, 'Melden').click(); await id(p, 'melden-kategorie-mobbing').click(); await id(p, 'melden-text').fill('OF23 Prüfmeldung aus dem Unterthema'); await id(p, 'melden-senden').click(); await id(p, 'melden-bestaetigung').waitFor();
     pruefe('Meldung gespeichert, mit Text als Beleg', !!(await bis(async () => (await sql(`select beleg from reports where target_type='kanal_nachricht' and target_id='${M.eigen}' and reported_by='${DU}'`))[0]?.beleg?.text === 'OF23 vom Mitglied')));
     await bild(p, `of23-gemeldet-${g}`);
     await menue(s, 'eigen'); pruefe('Eigene Nachricht: kein Melden', !(await da(text(s, 'Melden'))) && (await da(text(s, 'Zurücknehmen'))));
