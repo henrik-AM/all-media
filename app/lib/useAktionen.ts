@@ -251,10 +251,10 @@ export interface Aktionen {
   insightWiederholen: (insightId: string, empfaenger: string[]) => Promise<boolean>;
   insightZiel: (zielId: string, zurueck: Rueckweg) => Promise<void>;
 
-  nachrichtBearbeiten: (nachrichtId: string, text: string, zurueck: Rueckweg) => Promise<void>;
-  nachrichtZuruecknehmen: (nachrichtId: string, zurueck: Rueckweg) => Promise<void>;
+  nachrichtBearbeiten: (nachrichtId: string, text: string, zurueck: Rueckweg, kanal?: boolean) => Promise<void>;
+  nachrichtZuruecknehmen: (nachrichtId: string, zurueck: Rueckweg, kanal?: boolean) => Promise<void>;
   nachrichtWeiterleiten: (nachrichtId: string, chatIds: string[], kanal?: boolean) => Promise<A.Weitergeleitet | null>;
-  nachrichtReaktion: (nachrichtId: string, emoji: string, zurueck: Rueckweg) => Promise<void>;
+  nachrichtReaktion: (nachrichtId: string, emoji: string, zurueck: Rueckweg, kanal?: boolean) => Promise<void>;
 
   /**
    * Einen Beitrag anlegen und seine Kennung zurueckbekommen.
@@ -603,14 +603,14 @@ export function useAktionen(melden?: (text: string) => void): Aktionen {
         kippen('Die Empfängerliste', (c, i) => A.insightZiel(c, i, zielId), zurueck),
 
       // -------------------------------------------- Nachrichten-Werkzeuge --
-      nachrichtBearbeiten: (id, text, zurueck) =>
-        schreiben('Das Bearbeiten', (c, i) => A.nachrichtBearbeiten(c, i, id, text), zurueck),
-      nachrichtZuruecknehmen: (id, zurueck) =>
-        schreiben('Das Zurücknehmen', (c, i) => A.nachrichtZuruecknehmen(c, i, id), zurueck),
+      nachrichtBearbeiten: (id, text, zurueck, kanal) =>
+        schreiben('Das Bearbeiten', (c, i) => kanal ? A.kanalNachrichtAendern(c, i, id, text) : A.nachrichtBearbeiten(c, i, id, text), zurueck),
+      nachrichtZuruecknehmen: (id, zurueck, kanal) =>
+        schreiben('Das Zurücknehmen', (c, i) => kanal ? A.kanalNachrichtZuruecknehmen(c, i, id) : A.nachrichtZuruecknehmen(c, i, id), zurueck),
       nachrichtWeiterleiten: (id, chatIds, kanal) =>
         holen('Das Weiterleiten', (c, i) => A.nachrichtWeiterleiten(c, i, id, chatIds, kanal)),
-      nachrichtReaktion: (id, emoji, zurueck) =>
-        schreiben('Die Reaktion', (c, i) => A.nachrichtReaktion(c, i, id, emoji), zurueck),
+      nachrichtReaktion: (id, emoji, zurueck, kanal) =>
+        schreiben('Die Reaktion', (c, i) => A.nachrichtReaktion(c, i, id, emoji, kanal), zurueck),
 
       beitragMitId: (felder) =>
         holen('Der Beitrag', async (c, i) => {

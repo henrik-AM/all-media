@@ -77,7 +77,7 @@ export async function altbestandStand(client: SupabaseClient, ort: ChatOrt, von:
   for (let ab = 0; ; ab += 1000) {
     let abfrage = client
       .from(ort.kanal ? 'community_channel_messages' : 'messages')
-      .select(ort.kanal ? 'id, edited_at' : 'id, edited_at, deleted_at')
+      .select('id, edited_at, deleted_at')
       .eq(ort.kanal ? 'channel_id' : 'chat_id', ort.chatId)
       .gte('created_at', von.zeitpunkt);
     if (vor) abfrage = abfrage.lt('created_at', vor.zeitpunkt);

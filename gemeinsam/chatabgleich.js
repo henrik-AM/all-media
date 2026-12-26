@@ -97,9 +97,9 @@
    */
   var KLINGEL_BUENDELN_MS = 250;
 
-  /** Die Spalten der Standabfrage auf `messages` (Kanäle: ohne Löschen und Lesen). */
+  /** Die Spalten der Standabfrage auf `messages` (Kanäle: ohne Lesen). */
   var STAND_SPALTEN = 'id, created_at, edited_at, deleted_at, read_at';
-  var STAND_SPALTEN_KANAL = 'id, created_at, edited_at';
+  var STAND_SPALTEN_KANAL = 'id, created_at, edited_at, deleted_at';
 
   function wert(x) {
     return x === null || x === undefined ? '' : String(x);
@@ -109,7 +109,7 @@
    * Der Stand eines Verlaufs — ein Text, der sich genau dann ändert, wenn
    * eine Nachricht dazukommt, bearbeitet, zurückgenommen oder gelesen wird
    * oder (Kasten AF 1) eine Reaktion dazukommt, wechselt oder wegfällt.
-   * `reaktionen`: Zeilen aus `message_reactions` zu den Standzeilen
+   * `reaktionen`: Zeilen aus `message_reactions` (Kanäle: `kanalnachricht_reaktionen`) zu den Standzeilen
    * (message_id, user_id, emoji); fehlt das Feld, zählen sie nicht mit.
    */
   function stand(zeilen, reaktionen) {

@@ -1453,7 +1453,7 @@ async function ladeKanalNachrichten(client, nutzerId, kanalId) {
   // Spalten aus spaeteren Schemas: Bezug (91), Anrufeintrag (89), PTT-Sitzung
   // (90). Fehlt eine noch (42703), ohne genau diese Gruppe nochmal — sonst
   // saehe das Unterthema leer aus. Gleiche Regel in app/lib/daten.ts.
-  let zusatz = ['reply_to', 'anruf_art, anruf_status, anruf_dauer', 'ptt_sitzung', 'selbstloeschung_am', 'edited_at'];
+  let zusatz = ['reply_to', 'anruf_art, anruf_status, anruf_dauer', 'ptt_sitzung', 'selbstloeschung_am', 'edited_at', 'deleted_at'];
   const holen = () =>
     client
       .from('community_channel_messages')
@@ -1520,7 +1520,7 @@ async function ladeKanalNachrichten(client, nutzerId, kanalId) {
       : undefined,
     // Die Karte eines in die Community geteilten Beitrags (Schema 59) —
     // gleiche Abbildung wie in ladeNachrichten.
-    geteilt: Chatblase.geteiltAus(m.shared_post_id, m.posts, geteiltWeg[m.id], geteiltKonten),
+    geteilt: m.deleted_at ? undefined : Chatblase.geteiltAus(m.shared_post_id, m.posts, geteiltWeg[m.id], geteiltKonten),
     datei: m.file_name ? { name: m.file_name, groesse: Number(m.file_size || 0) } : undefined,
     antwortAuf: Chatblase.kanalBezug(m, alleZeilen, nutzerId, namen),
     // Kasten 5: Anrufeintrag im Unterthema (Schema 89).
@@ -1529,6 +1529,9 @@ async function ladeKanalNachrichten(client, nutzerId, kanalId) {
       : undefined,
     // Kasten 8.5: die eine Zeile „Push to Talk" je Sitzung (Schema 90).
     pttSitzung: m.ptt_sitzung ? true : undefined,
+    // Schema 200: bearbeitet und zurückgenommen wie im Chat.
+    bearbeitet: Boolean(m.edited_at),
+    zurueckgenommen: Boolean(m.deleted_at),
   }));
 }
 

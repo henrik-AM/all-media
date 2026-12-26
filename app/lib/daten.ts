@@ -882,9 +882,10 @@ export async function ladeChatStand(
    * Scheitert die Abfrage, zaehlen sie diesmal nicht mit (dann laedt der
    * naechste Takt einmal zu viel, nie zu wenig).
    */
-  const { data: reaktionen, error: reaktionsFehler } = istKanal || !zeilen.length ? { data: [], error: null } : await client
-    .from('message_reactions')
+  const { data: reaktionen, error: reaktionsFehler } = !zeilen.length ? { data: [], error: null } : await client
+    .from(istKanal ? 'kanalnachricht_reaktionen' : 'message_reactions')
     .select('message_id, user_id, emoji')
+    .order('message_id').order('user_id')
     .in('message_id', zeilen.map((z) => z.id));
   if (reaktionsFehler) return null;
   try {
@@ -1792,6 +1793,27 @@ export async function ladeCommunityZuUnterthema(
   return community;
 }
 
+/**
+ * Die Reaktionen zu Nachrichten im Unterthema. Hundert Kennungen je Abfrage (sonst 414), seitenweise:
+ * In großen Communitys kommen mehr als die tausend Zeilen zusammen, die eine Antwort höchstens trägt.
+ */
+async function ladeKanalReaktionen(client: SupabaseClient, ichId: string, ids: string[]) {
+  const nach = new Map<string, { userId: string; emoji: string }[]>();
+  for (let i = 0; i < ids.length; i += 100) {
+    for (let ab = 0; ; ab += 1000) {
+      const { data, error } = await client.from('kanalnachricht_reaktionen').select('message_id, user_id, emoji')
+        .in('message_id', ids.slice(i, i + 100)).order('message_id').order('user_id').range(ab, ab + 999);
+      // Ohne Reaktionen bleibt das Unterthema lesbar.
+      if (error) { console.warn('[daten] Reaktionen im Unterthema:', error.message); return nach; }
+      for (const r of (data ?? []) as any[]) {
+        nach.set(r.message_id, [...(nach.get(r.message_id) ?? []), { userId: r.user_id === ichId ? ICH : r.user_id, emoji: r.emoji }]);
+      }
+      if ((data ?? []).length < 1000) break;
+    }
+  }
+  return nach;
+}
+
 export async function ladeKanalNachrichten(
   client: SupabaseClient,
   ichId: string,
@@ -1818,7 +1840,7 @@ export async function ladeKanalNachrichten(
    * ausgeliefert —, faellt die Abfrage mit 42703 um und das ganze
    * Unterthema saehe leer aus. Dann ohne genau diese Gruppe nochmal.
    */
-  let zusatz = ['reply_to', 'anruf_art, anruf_status, anruf_dauer', 'ptt_sitzung', 'selbstloeschung_am', 'edited_at'];
+  let zusatz = ['reply_to', 'anruf_art, anruf_status, anruf_dauer', 'ptt_sitzung', 'selbstloeschung_am', 'edited_at', 'deleted_at'];
   const holen = () => {
     const abfrage = client
       .from('community_channel_messages')
@@ -1866,6 +1888,8 @@ export async function ladeKanalNachrichten(
     : {};
   const geteiltKonten = await Chatblase.geteiltKonten(client, Chatblase.geteiltKontoIds(alleZeilen, geteiltWeg));
 
+  const reaktionen = await ladeKanalReaktionen(client, ichId, alleZeilen.map((z) => z.id));
+
   // Fund 4: Medienadressen unterschreiben (siehe lib/medien.ts).
   return signiereMedien(client, ChatAbgleich.chronologisch((data ?? []) as any[]).map((m: any) => ({
     id: m.id,
@@ -1895,7 +1919,8 @@ export async function ladeKanalNachrichten(
       : undefined,
     // Die Karte eines in die Community geteilten Beitrags (Schema 59) —
     // gleiche Abbildung wie in ladeNachrichten.
-    geteilt: Chatblase.geteiltAus(m.shared_post_id, m.posts, geteiltWeg[m.id], geteiltKonten),
+    // Zurückgenommen: Der Merker „Beitrag gelöscht“ kann an der Zeile hängen bleiben, die Karte nicht.
+    geteilt: m.deleted_at ? undefined : Chatblase.geteiltAus(m.shared_post_id, m.posts, geteiltWeg[m.id], geteiltKonten),
     datei: m.file_name ? { name: m.file_name, groesse: Number(m.file_size ?? 0) } : undefined,
     antwortAuf: Chatblase.kanalBezug(m, alleZeilen, ichId, namen),
     // Kasten 5: der Anrufeintrag im Unterthema (Schema 89) — dieselbe
@@ -1909,7 +1934,9 @@ export async function ladeKanalNachrichten(
       : undefined,
     // Kasten 8.5: die eine Zeile „Push to Talk" je Sitzung (Schema 90).
     pttSitzung: Boolean(m.ptt_sitzung) || undefined,
-    // Nur Ereignisse lassen sich hier ändern (Schema 189).
+    // Schema 200: Zurücknehmen und Reaktionen, wie in ladeNachrichten.
+    zurueckgenommen: Boolean(m.deleted_at),
+    reaktionen: reaktionen.get(m.id),
     bearbeitet: Boolean(m.edited_at),
     bearbeitetAm: m.edited_at ?? undefined,
     zeitpunkt: m.created_at,

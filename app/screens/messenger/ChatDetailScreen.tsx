@@ -726,7 +726,8 @@ export const ChatDetailScreen = ({
         prev.map((m) => (m.id === alt.id ? { ...m, text, bearbeitet: true } : m))
       );
       await aktionen.nachrichtBearbeiten(alt.id, text, () =>
-        setMessages((prev) => prev.map((m) => (m.id === alt.id ? alt : m)))
+        setMessages((prev) => prev.map((m) => (m.id === alt.id ? alt : m))),
+        istKanal
       );
       return;
     }
@@ -949,9 +950,11 @@ export const ChatDetailScreen = ({
     if (was === 'zuruecknehmen') {
       const vorher = messages;
       setMessages((prev) =>
-        prev.map((x) => (x.id === m.id ? { ...x, text: '', zurueckgenommen: true, media: undefined, mediaUrl: undefined, bildUri: undefined } : x))
+        prev.map((x) => (x.id === m.id ? { ...x, text: '', zurueckgenommen: true, media: undefined, mediaUrl: undefined, bildUri: undefined,
+          // Im Unterthema nimmt Schema 200 auch Karten und Datei mit.
+          ...(istKanal && { geteilt: undefined, standort: undefined, kontakt: undefined, datei: undefined }) } : x))
       );
-      await aktionen.nachrichtZuruecknehmen(m.id, () => setMessages(vorher));
+      await aktionen.nachrichtZuruecknehmen(m.id, () => setMessages(vorher), istKanal);
     }
   };
 
@@ -968,7 +971,7 @@ export const ChatDetailScreen = ({
       bisher === emoji ? ohneMich : [...ohneMich, { userId: CURRENT_USER_ID, emoji }];
 
     setMessages((prev) => prev.map((x) => (x.id === m.id ? { ...x, reaktionen: neu } : x)));
-    await aktionen.nachrichtReaktion(m.id, emoji, () => setMessages(vorher));
+    await aktionen.nachrichtReaktion(m.id, emoji, () => setMessages(vorher), istKanal);
   };
 
   const tagTrenner = (() => {
@@ -1292,6 +1295,8 @@ export const ChatDetailScreen = ({
           mitProfilbild && styles.bubbleInBildZeile,
         ]}
         onLongPress={() => {
+          // Zurückgenommen im Unterthema: Es gibt nichts mehr, worauf sich ein Menüpunkt beziehen könnte.
+          if (istKanal && item.zurueckgenommen) return;
           haptic.medium();
           // Bis zum 01.09.2026 setzte langes Druecken nur einen Stern. Jetzt
           // steht dahinter das ganze Menue aus dem Handbuch — der Stern ist

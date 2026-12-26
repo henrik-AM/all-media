@@ -3721,10 +3721,13 @@ export async function nachrichtReaktion(
   client: SupabaseClient,
   ichId: string,
   nachrichtId: string,
-  emoji: string
+  emoji: string,
+  /** Unterthemen haben eigene Nachrichten und darum eigene Reaktionen (Schema 200). */
+  kanal = false
 ): Promise<string | null> {
+  const tabelle = kanal ? 'kanalnachricht_reaktionen' : 'message_reactions';
   const { data, error } = await client
-    .from('message_reactions')
+    .from(tabelle)
     .select('emoji')
     .eq('message_id', nachrichtId)
     .eq('user_id', ichId)
@@ -3735,7 +3738,7 @@ export async function nachrichtReaktion(
 
   if (bisher === emoji) {
     const { error: fehler } = await client
-      .from('message_reactions')
+      .from(tabelle)
       .delete()
       .eq('message_id', nachrichtId)
       .eq('user_id', ichId);
@@ -3743,11 +3746,34 @@ export async function nachrichtReaktion(
     return null;
   }
 
-  const { error: fehler } = await client
-    .from('message_reactions')
-    .upsert({ message_id: nachrichtId, user_id: ichId, emoji });
+  if (kanal && bisher) {
+    // Kein Upsert: Er schriebe auch die Schlüsselspalten, und die sind im Unterthema fest.
+    const { data: getroffen, error: fehler } = await client
+      .from(tabelle)
+      .update({ emoji })
+      .eq('message_id', nachrichtId)
+      .eq('user_id', ichId)
+      .select('emoji');
+    if (fehler) throw fehler;
+    if (!getroffen?.length) throw new Error('Die Reaktion wurde nicht geändert');
+    return emoji;
+  }
+
+  const zeile = { message_id: nachrichtId, user_id: ichId, emoji };
+  const { error: fehler } = await (kanal ? client.from(tabelle).insert(zeile) : client.from(tabelle).upsert(zeile));
   if (fehler) throw fehler;
   return emoji;
+}
+
+/** Eine eigene Nachricht im Unterthema ändern (Schema 200). Gibt den neuen Stand zurück. */
+export const kanalNachrichtAendern = (client: SupabaseClient, ichId: string, nachrichtId: string, text: string) =>
+  karte<string>(client, 'kanal_nachricht_aendern', { p_konto: ichId, p_nachricht: nachrichtId, p_text: text });
+
+/** Eine eigene Nachricht im Unterthema für alle zurücknehmen (Schema 200), samt Datei. */
+export async function kanalNachrichtZuruecknehmen(client: SupabaseClient, ichId: string, nachrichtId: string) {
+  const adresse = await karte<string | null>(client, 'kanal_nachricht_zuruecknehmen', { p_konto: ichId, p_nachricht: nachrichtId });
+  if (adresse) await chatfotoLoeschen(client, adresse);
+  return true;
 }
 
 // -------------------------------------------------------------- Umfragen --
