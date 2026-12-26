@@ -130,7 +130,7 @@ const GRUPPEN = {
   },
 
   async live(g) {
-    const weg = () => sql(`delete from posts where user_id='${ICH}' and title='Livestream' returning id`);
+    const weg = () => sql(`delete from posts where user_id='${ICH}' and title in ('Livestream','Livestream-Aufzeichnung') returning id`); // nach dem Veröffentlichen heißt sie anders
     try {
       await weg();
       const [ctx, s] = await start(g); await A.bereich(s, 'videos', 'profile'); await id(s, 'profil-erstellen').click(); await id(s, 'erstellen-punkt-livestream').click();
