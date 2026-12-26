@@ -158,7 +158,8 @@ ${als(B, `
 do $p$ begin raise exception 'ERG:%', current_setting('probe.erg', true); end $p$;
 `;
 
-  const antwort = await frage(sql);
+  // Das Ergebnis kommt als Ausnahme zurück (raise 'ERG:…'), also mit HTTP 400.
+  const antwort = await frage(sql, { erwarteterFehler: /ERG:/ });
   const text = JSON.stringify(antwort);
   const treffer = text.match(/ERG:([^"\\]*)/);
   if (!treffer) {
