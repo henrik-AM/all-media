@@ -252,6 +252,7 @@
     "test:expo-web-m23-9": "ALL_MEDIA_EXPO_WEB=1 bash ../scripts/lokale-supabase/pruefen-lokal.sh -- bash test/expo-web-m23-9.sh",
     "test:expo-web-m23-10": "ALL_MEDIA_EXPO_WEB=1 bash ../scripts/lokale-supabase/pruefen-lokal.sh -- bash test/expo-web-m23-10.sh",
     "test:expo-web-of1": "ALL_MEDIA_EXPO_WEB=1 bash ../scripts/lokale-supabase/pruefen-lokal.sh -- node test/expo-web-of1.cjs",
+    "test:expo-web-auszeit": "ALL_MEDIA_EXPO_WEB=1 bash ../scripts/lokale-supabase/pruefen-lokal.sh -- node test/expo-web-auszeit.cjs",
     "test:bunny-upload": "node test/bunny-upload.js",
     "test:af4-karussell": "node test/af4-karussell.js",
     "test:bunny-anschluss": "node test/bunny-anschluss.js",
