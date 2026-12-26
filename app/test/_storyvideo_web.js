@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Kasten 15: echte Dateiauswahl → Videoeditor → Rohupload → Story → Betrachter.
- * Standard: Prüfattrappe, ausschließlich http://127.0.0.1:3301, kein Supabase.
+ * Standard: Prüfattrappe, http://127.0.0.1:3301 oder BASE (nur lokal), kein Supabase.
  *   PORT=3301 node web/server/lokal.js
  *   node app/test/_storyvideo_web.js
  * Bilder: BILDER=/tmp/... (Standard im temporären Sitzungsordner).
@@ -27,8 +27,8 @@ const VIDEO = 'AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAAORbW9vdgAAAGxtdmhkA
 function umgebung() {
   const live = process.argv.includes('--live');
   const base = new URL(process.env.BASE || 'http://127.0.0.1:3301');
-  if (!live && (!['127.0.0.1', 'localhost', '[::1]'].includes(base.hostname) || base.port !== '3301' || base.protocol !== 'http:')) {
-    throw new Error('Attrappe läuft ausschließlich auf lokalem Port 3301');
+  if (!live && (!['127.0.0.1', 'localhost', '[::1]'].includes(base.hostname) || base.port === '3000' || base.protocol !== 'http:')) {
+    throw new Error('Attrappe läuft nur lokal und nie auf dem gemeinsamen Port 3000');
   }
   if (live) {
     require('./_ki_belegung').pruefeBelegung('testbestand');
@@ -122,7 +122,8 @@ async function lauf() {
       await attrappe(page, daten, {
         '/api/profile/me': { id: 'me', name: 'Test Konto', handle: '@test', initials: 'TK', grid: [], posts: 0, followers: 0, following: 0, links: [], highlights: [], playlists: [] },
         '/api/sammlungen': [],
-        '/api/hochladen/video': (req) => {
+        // Video-Storys gehen über die allgemeine Uploadroute (web/public/app.js, MedienUpload).
+        '/api/hochladen/datei': (req) => {
           uploads.push({ typ: req.headers()['content-type'], bytes: req.postDataBuffer(), ordner: new URL(req.url()).searchParams.get('ordner') });
           return { ok: true, url: media };
         },

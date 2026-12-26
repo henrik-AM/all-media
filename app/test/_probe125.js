@@ -113,6 +113,8 @@ ${wert('auth_public_gesperrt', `select bool_or(has_function_privilege('authentic
 select json_object_agg(k, v) as erg from erg;
 rollback;`;
 
+/** Alle Funktionen in `intern` samt Inhalt und Rechten: Jedes neue Schema bringt welche mit, darum keine feste Zahl. */
+const INTERN = `(select md5(string_agg(pg_get_functiondef(p.oid) || coalesce(p.proacl::text, ''), '' order by p.oid::regprocedure::text)) from pg_proc p where p.pronamespace = 'intern'::regnamespace and p.prokind = 'f')`;
 let fehler = 0, anzahl = 0;
 const pruefe = (name, wahr, zusatz = '') => {
   anzahl++; if (!wahr) fehler++;
@@ -120,6 +122,7 @@ const pruefe = (name, wahr, zusatz = '') => {
 };
 (async () => {
   if (!process.env.SUPABASE_TOKEN) { console.log('SUPABASE_TOKEN fehlt'); process.exit(2); }
+  const vorher = (await frage(`select ${INTERN} as intern`))?.[0]?.intern;
   const r = await frage(sql);
   if (!Array.isArray(r)) { console.log('FEHLER', JSON.stringify(r).slice(0, 1500)); process.exit(1); }
   const e = r[0]?.erg || {};
@@ -145,9 +148,8 @@ const pruefe = (name, wahr, zusatz = '') => {
   pruefe('anon darf keine intern-Funktion', e.anon_intern === 'false', e.anon_intern);
   pruefe('authenticated darf die sechs public-Fassungen nicht', e.auth_public_gesperrt === 'false', e.auth_public_gesperrt);
   const rest = await frage(`select (select count(*) from public.posts where id::text like '12512512%')
-    + (select count(*) from public.chats where id::text like '12512512%')
-    + (select count(*) from pg_proc where pronamespace = 'intern'::regnamespace) as n`);
-  pruefe('Nichts geblieben (Rollback; intern hat nur die 3 Funktionen aus 123)', Number(rest?.[0]?.n) === 3, JSON.stringify(rest));
+    + (select count(*) from public.chats where id::text like '12512512%') as reste, ${INTERN} as intern`);
+  pruefe('Nichts geblieben (Rollback; intern unverändert)', Number(rest?.[0]?.reste) === 0 && !!vorher && rest?.[0]?.intern === vorher, JSON.stringify(rest));
   console.log(`\n${anzahl - fehler}/${anzahl} Prüfungen bestanden`);
   process.exit(fehler ? 1 : 0);
 })();

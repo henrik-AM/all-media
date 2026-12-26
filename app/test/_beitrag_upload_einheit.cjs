@@ -9,6 +9,11 @@ function modul(datei, abhaengig, extras={}) {
   vm.runInNewContext(ts.transpileModule(fs.readFileSync(require('node:path').join(__dirname,'../',datei),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.React}}).outputText,{exports,require:n=>abhaengig[n],console:{error(){}},AbortSignal,Uint8Array,...extras});
   return exports;
 }
+/** Der Speicher mit dem echten lib/dateiInhalt.ts; `holen` ersetzt das Lesen der Datei. */
+const speicher=(abhaengig,holen)=>modul('lib/supabaseStorage.ts',{
+  '../../gemeinsam/krypto':{},'./medienwahl':{bildVorbereiten:async x=>x},
+  './dateiInhalt':modul('lib/dateiInhalt.ts',{'react-native':{Platform:{OS:'ios'}}},{fetch:holen}),...abhaengig,
+},{AbortController});
 const client={auth:{getSession:async()=>({data:{session:{access_token:'attrappe'}}})}};
 for(const [typ,bytes,name] of [
   ['image/png',[137,80,78,71,13,10,26,10],'aufnahme.jpg'],
@@ -18,7 +23,7 @@ for(const [typ,bytes,name] of [
   ['video/quicktime',Array.from(Buffer.from('0000ftypqt  ')),'aufnahme.mp4'],
 ]) test('Upload sendet '+typ+' anhand Aufnahmeinhalt/Videoendung',async()=>{
   let gesendet;
-  const storage=modul('lib/supabaseStorage.ts',{
+  const storage=speicher({
     './medien':{
       medienServerBasis:()=> 'https://attrappe.invalid',
       uploadIstAktiv:()=>false,
@@ -28,10 +33,7 @@ for(const [typ,bytes,name] of [
       gesendet=opts.headers['Content-Type'];
       return {ok:true,url:'bestaendig',anzeige:'signiert'};
     }},
-  },{
-    AbortController,
-    fetch:async()=>({ok:true,arrayBuffer:async()=>new Uint8Array(bytes).buffer}),
-  });
+  },async()=>({ok:true,arrayBuffer:async()=>new Uint8Array(bytes).buffer}));
   const r=await storage.ladeHoch(client,'file://aufnahme','posts',name);
   assert.equal(r.success,true);assert.equal(gesendet,typ);
 });
@@ -84,7 +86,7 @@ test('Appformular: warten, Mehrfachtippen sperren, Fehler im Blatt, Wiederholung
 });
 
 test('Netzabbruch zeigt eine verständliche Meldung ohne SDK-Interna',async()=>{
- const storage=modul('lib/supabaseStorage.ts',{'./medien':{}},{fetch:async()=>{throw Error('fetch failed: UnexpectedException: The network connection was lost. (at ExpoModulesCore/Promise.swift:56)')}});
+ const storage=speicher({'./medien':{}},async()=>{throw Error('fetch failed: UnexpectedException: The network connection was lost. (at ExpoModulesCore/Promise.swift:56)')});
  const r=await storage.ladeHoch(client,'file://aufnahme','posts','bild.jpg');
  assert.equal(r.success,false);assert.equal(r.error,'Die Aufnahme ließ sich nicht speichern. Bitte erneut versuchen.');
 });
