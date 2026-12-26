@@ -2328,7 +2328,6 @@ body:has(.camera) .toast { bottom: 132px; }
   background: rgba(255,255,255,.14); font-size: 0.8125rem; font-variant-numeric: tabular-nums;
 }
 .live__leiste { padding: 16px 16px calc(20px + env(safe-area-inset-bottom)); display: grid; gap: 12px; }
-.live__zuschauer { font-size: 0.875rem; color: #B9BDC6; text-align: center; }
 .live__auto { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 0.875rem; color: #B9BDC6; }
 .live__auto[hidden], .live__ende[hidden], .live__eingabe[hidden], #liveStop[hidden] { display: none; }
 .live__ende { display: grid; gap: 10px; }

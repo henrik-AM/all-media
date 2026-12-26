@@ -15271,7 +15271,7 @@ function renderLandscapeVideos() {
                       : '';
                 const rechts =
                   art === 'live'
-                    ? `${compactNumber(c.zuschauer || 0)} sehen zu`
+                    ? 'Live'
                     : `${compactNumber(c.views)} Aufrufe · ${esc(c.age)}`;
                 return `<article class="clip" data-clip="${c.id}">
                   ${/*
@@ -19497,7 +19497,7 @@ function openClip(clipId) {
             <div class="player__sub">${
               /* Bei Live zaehlt, wer gerade zusieht — Aufrufe sammelt erst das fertige Video. */
               istLive()
-                ? `${compactNumber(clip.zuschauer || 0)} sehen zu · live seit ${esc(String(clip.age || '').replace(/^vor /, ''))}`
+                ? `Live seit ${esc(String(clip.age || '').replace(/^vor /, ''))}`
                 : `${compactNumber(clip.views)} Aufrufe · ${esc(clip.age)}`
             }</div>
             ${/*
@@ -19625,7 +19625,7 @@ function openClip(clipId) {
                     ${mitStoryRing(c.userId, `<div class="avatar avatar--36" style="background:${farbe(au.color)}">${esc(au.initials)}</div>`)}
                     <div>
                       <div class="clip__title">${esc(c.title)}</div>
-                      <div class="clip__sub">${esc(au.name)} · ${c.art === 'live' ? `${compactNumber(c.zuschauer || 0)} sehen zu` : `${compactNumber(c.views)} Aufrufe`}</div>
+                      <div class="clip__sub">${esc(au.name)} · ${c.art === 'live' ? 'Live' : `${compactNumber(c.views)} Aufrufe`}</div>
                     </div>
                   </div>
                 </article>`;
@@ -20436,7 +20436,7 @@ async function openExplorer(art, wert, nur = null, gilt = null) {
               ${mitStoryRing(c.userId, `<div class="avatar avatar--36" style="background:${farbe(u.color)}">${esc(u.initials)}</div>`)}
               <div>
                 <div class="clip__title">${esc(c.title)}</div>
-                <div class="clip__sub">${esc(u.name)} · ${c.art === 'live' ? `${compactNumber(c.zuschauer || 0)} sehen zu` : `${compactNumber(c.views)} Aufrufe`}</div>
+                <div class="clip__sub">${esc(u.name)} · ${c.art === 'live' ? 'Live' : `${compactNumber(c.views)} Aufrufe`}</div>
               </div>
             </div>
           </article>`;
@@ -21956,7 +21956,6 @@ function openLivestream() {
         <button id="liveSenden" disabled aria-label="Senden">${ICONS.send}</button>
       </div>
       <div class="live__leiste">
-        <div class="live__zuschauer" id="liveZuschauer">0 Zuschauer</div>
         <div class="live__spenden" id="liveSpenden" hidden></div>
         ${/*
             Henrik am 28.09.2026: erst nach dem Ende entscheidet der Host,
@@ -22100,17 +22099,11 @@ function openLivestream() {
       });
     });
 
-  // Die Zuschauerzahl waechst langsam - sonst sieht der Bildschirm tot aus.
-  let zuschauer = 0;
   const uhr = setInterval(() => {
     const s = Math.round((Date.now() - begonnen) / 1000);
     const zeit = overlay.querySelector('#liveZeit');
     if (!zeit) return clearInterval(uhr);
     zeit.textContent = `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
-    if (s % 3 === 0) {
-      zuschauer += 1;
-      overlay.querySelector('#liveZuschauer').textContent = `${zuschauer} ${zuschauer === 1 ? 'Zuschauer' : 'Zuschauer'}`;
-    }
   }, 1000);
 
   overlay.querySelector('#liveAuto').addEventListener('change', (e) =>
@@ -22125,7 +22118,6 @@ function openLivestream() {
       const daten = await api(`/api/stream/${streamId}/ende`, {
         veroeffentlichen,
         sekunden: endeSekunden,
-        zuschauer,
       });
       if (!daten?.ok) {
         toast(daten?.error || 'Das ging nicht durch');
@@ -22158,7 +22150,7 @@ function openLivestream() {
     overlay.querySelector('.live__eingabe').hidden = true;
     overlay.querySelector('#liveEndeText').textContent = `Livestream beendet · ${
       overlay.querySelector('#liveZeit').textContent
-    } · ${zuschauer} Zuschauer`;
+    }`;
     overlay.querySelector('#liveEnde').hidden = false;
   });
   overlay.querySelector('#liveVeroeffentlichen').addEventListener('click', () => abschliessen(true));

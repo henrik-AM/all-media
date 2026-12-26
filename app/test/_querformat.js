@@ -382,10 +382,10 @@ const LANG = 'Design Tokens sauber aufsetzen';
     if (Math.abs(bei - k) > 1.5) throw new Error(`nach „LIVE" steht das Video bei ${bei.toFixed(1)} s statt ${k} s`);
   });
 
-  await pruefe('Bei Live: kein Speichern, Zuschauer statt Aufrufe', async () => {
+  await pruefe('Bei Live: kein Speichern, keine Aufrufe und keine erfundene Zuschauerzahl', async () => {
     if (await page.$('[data-clipact="save"]')) throw new Error('Speichern steht da');
     const sub = await page.$eval('.player__sub', (n) => n.textContent);
-    if (!/sehen zu · live seit/.test(sub)) throw new Error('Unterzeile: ' + sub);
+    if (!/^Live seit/.test(sub.trim()) || /sehen zu|Zuschauer/.test(sub)) throw new Error('Unterzeile: ' + sub);
     await page.screenshot({ path: bild('live-aktionen') });
   });
 
