@@ -832,7 +832,7 @@ export const BildschirmzeitSheet = ({ ansicht, onClose }: Props) => {
 
     if (seite === 'kinder') {
       const kinder = bz.stand?.kinder ?? [];
-      if (!kinder.length) return hinweis('Mit deinem Konto ist kein Kinderkonto verknüpft.');
+      if (!kinder.length) return <>{hinweis('Mit deinem Konto ist kein Kinderkonto verknüpft.')}<HilfeEltern /></>;
       return (
         <>
           {hinweis('Was du hier festlegst, kann dein Kind nur strenger machen. Entsperren geht mit deinem Entsperrcode.')}

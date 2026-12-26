@@ -67,7 +67,10 @@ const GRUPPEN = {
       await sql(`insert into community_members(community_id,user_id) values('${cid}','${ICH}') returning user_id`);
       await s.goto(`${BASIS}/?einladung=${codes[0]}`);
       pruefe('Schon Mitglied: ohne Rückfrage in die Community', !!(await bis(async () => (await inhalt(s)).includes(name), 20000)) && !(await da(id(s, 'einladung-vorschau'))));
-      await sql(`delete from community_members where community_id='${cid}' and user_id='${ICH}' returning user_id`);
+      // Mitglied laut Vorschau, in der Zwischenzeit ausgetreten: Der Link nimmt niemanden ungefragt wieder auf.
+      await ctx.route('**/rpc/einladung_ansehen', async (r) => { if (r.request().method() !== 'POST') return r.continue(); const a = await r.fetch(); await sql(`delete from community_members where community_id='${cid}' and user_id='${ICH}' returning user_id`); return r.fulfill({ response: a }); });
+      await s.goto(`${BASIS}/?einladung=${codes[0]}`); await bis(async () => !(await dabei()), 20000); await s.waitForTimeout(2500); await ctx.unroute('**/rpc/einladung_ansehen');
+      pruefe('Zwischen Vorschau und Öffnen ausgetreten: kein stiller Beitritt', !(await dabei()));
       await s.goto(`${BASIS}/?einladung=${codes[0]}`); await id(s, 'einladung-vorschau').waitFor({ timeout: 20000 });
       await sql(`delete from einladungen where code='${codes[0]}' returning code`); await id(s, 'formular-absenden').click();
       pruefe('Zurückgezogen, während sie offen ist: Satz im Blatt, kein Mitglied', !!(await bis(() => da(id(s, 'formular-fehler')))) && !(await dabei()));
@@ -102,6 +105,7 @@ const GRUPPEN = {
       await bild(s, `of17-suche-${b}-${a}-${g}`);
       await eintippen('Suicide Squad'); pruefe('… Filmtitel: normale Suche', !(await da(id(s, 'hilfe-karte'))));
     }
+    await eintippen('selbst verletzen'); pruefe('„selbst verletzen“ zeigt Hilfe und geht nicht hinaus', await da(id(s, 'hilfe-karte')) && !(await spur(ctx, s, 'selbst verletzen')).netz);
     await eintippen('selbstmord'); await s.waitForTimeout(500);
     const sp = await spur(ctx, s, 'selbstmord'); pruefe('Suchwort weder im Netz noch gespeichert', !sp.netz && !sp.speicher, JSON.stringify(sp));
     await eintippen('ofsiebzehn'); await s.waitForTimeout(500);
@@ -165,6 +169,8 @@ const GRUPPEN = {
       live = (await sql(`insert into posts(user_id,kind,format,title,media_url,duration) select '${DU}','clip','live','${MARKE} Live',media_url,'0:55' from posts where kind='clip' and media_url is not null limit 1 returning id`))[0].id;
       await s.goto(`${BASIS}/?beitrag=${live}`); await text(s, 'Kommentieren …').waitFor({ timeout: 20000 }); await text(s, 'Kommentieren …').click();
       const f2 = s.getByPlaceholder('Etwas sagen …').filter({ visible: true }).last(); await doppeltipp(ctx, s, 'Live', f2, s.getByLabel('Senden', { exact: true }).filter({ visible: true }).last(), 'stream_comments', live);
+      await f2.fill('Ich will nicht mehr leben'); await s.getByLabel('Senden', { exact: true }).filter({ visible: true }).last().click();
+      pruefe('Live: Krisenwort zeigt Hilfe', !!(await bis(() => da(id(s, 'hilfe-karte'))))); await bild(s, `of17-live-hilfe-${g}`);
       return ctx;
     } finally { if (live) await sql(`delete from posts where id='${live}' returning id`); }
   },
@@ -176,6 +182,8 @@ const GRUPPEN = {
       await weg(); const [ctx, s] = await start(g); await A.bereich(s, 'videos', 'profile'); await id(s, 'profil-erstellen').click(); await id(s, 'erstellen-punkt-livestream').click();
       const pid = await bis(async () => (await sql(`select id from posts where user_id='${ICH}' and format='live' and title='Livestream'`))[0]?.id); await text(s, 'Noch keine Kommentare.').waitFor();
       await doppeltipp(ctx, s, 'Gastgeber', s.getByPlaceholder('Etwas sagen …').filter({ visible: true }).last(), s.getByPlaceholder('Etwas sagen …').filter({ visible: true }).last().locator('xpath=following-sibling::*[1]'), 'stream_comments', pid);
+      const f3 = s.getByPlaceholder('Etwas sagen …').filter({ visible: true }).last(); await f3.fill('Ich will nicht mehr leben'); await f3.locator('xpath=following-sibling::*[1]').click();
+      pruefe('Gastgeber: Krisenwort zeigt Hilfe', !!(await bis(() => da(id(s, 'hilfe-karte'))))); await bild(s, `of17-gastgeber-hilfe-${g}`);
       return ctx;
     } finally { await weg(); await sql(`update profiles set live=null where id='${ICH}' returning id`); }
   },

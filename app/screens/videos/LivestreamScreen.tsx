@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { FlatList, ScrollView, StyleSheet, View, type TextInputInstance } from 'react-native';
+import { FlatList, Keyboard, ScrollView, StyleSheet, View, type TextInputInstance } from 'react-native';
 import { Text, TextInput } from '../../components/AppText';
 import { Schalter } from '../../components/Schalter';
 import { Druck } from '../../components/Druck';
@@ -12,11 +12,14 @@ import { useEinstellungen } from '../../contexts/EinstellungenContext';
 import { useAktionen } from '../../lib/useAktionen';
 import { ladeSpendenSumme, ladeStreamKommentare } from '../../lib/daten';
 import * as Aktion from '../../lib/aktionen';
+import { HilfeBlatt } from '../../components/HilfeKarte';
 import { UmfrageKarte } from '../../components/UmfrageKarte';
 import { KarteErstellenSheet } from '../../components/KarteErstellenSheet';
 import { useLiveUmfrage } from '../../lib/liveUmfrage';
 import { useLiveZuschauer } from '../../lib/liveZuschauer';
 import { LiveAntwortLeiste, LiveKommentarZeile } from '../../components/LiveAntwort';
+
+const Hilfe = require('../../../gemeinsam/hilfe') as typeof import('../../../gemeinsam/hilfe');
 
 // Spendentexte („vorgemerkt, nicht bezahlt“) — einmal für App und Website.
 const Spende = require('../../../gemeinsam/spende') as typeof import('../../../gemeinsam/spende');
@@ -149,6 +152,7 @@ export const LivestreamScreen = ({ onEnd, onStart, onNotice }: Props) => {
     return () => clearInterval(uhr);
   }, [postId, holen]);
 
+  const [hilfe, setHilfe] = useState(false);
   /** Solange der Wortfilter antwortet: kein zweites Senden. */
   const prueft = useRef(false);
   const zuschauer = useLiveZuschauer(supabase, vorbei ? null : postId);
@@ -173,7 +177,9 @@ export const LivestreamScreen = ({ onEnd, onStart, onNotice }: Props) => {
     const bezug = antwortAn?.id ?? null;
     setAntwortAn(null);
     const id = await aktionen.streamKommentar(postId, text, bezug);
-    if (id) holen();
+    if (!id) return;
+    if (Hilfe.istKrise(text)) { Keyboard.dismiss(); setHilfe(true); }
+    holen();
   };
 
   // Der Endstand muss auch dann stimmen, wenn der Knopf gedrueckt wird,
@@ -371,6 +377,7 @@ export const LivestreamScreen = ({ onEnd, onStart, onNotice }: Props) => {
           </>
         )}
       </View>
+      {hilfe ? <HilfeBlatt onClose={() => setHilfe(false)} /> : null}
       {umfrageBlatt ? (
         <KarteErstellenSheet
           art="abstimmung"

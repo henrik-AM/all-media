@@ -6074,6 +6074,7 @@ async function openComments(targetId, onCountChange, springeZu) {
   let antwortAn = null; // der angesprochene Kommentar
   const offen = new Set();
   let entwurf = '';
+  let sendet = false; // kein zweites Senden, solange Filter und Server antworten
   let meldung = '';
 
   const sheet = document.createElement('div');
@@ -6247,7 +6248,9 @@ async function openComments(targetId, onCountChange, springeZu) {
     sheet.querySelector('#commentForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       const text = input.value.trim();
-      if (!text) return;
+      if (!text || sendet) return;
+      sendet = true;
+      try {
 
       /*
        * Der Kommentarfilter aus dem Handbuch („Inhalts-/Kommentarfilter").
@@ -6265,7 +6268,8 @@ async function openComments(targetId, onCountChange, springeZu) {
       }
 
       // Nachtrag 4.3b: als Antwort — Wurzel und angesprochener Kommentar.
-      const ziel = antwortAn ? K.antwortZiel(antwortAn) : null;
+      const bezug = antwortAn;
+      const ziel = bezug ? K.antwortZiel(bezug) : null;
       const r = await fetch(`/api/comments/${targetId}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -6277,8 +6281,9 @@ async function openComments(targetId, onCountChange, springeZu) {
       if (!neu || neu.ok === false || !neu.id) return melden('Der Kommentar ging nicht durch. Versuch es noch einmal.');
       if (window.Hilfe.istKrise(text)) openHilfe();
       list = [...list, neu];
-      antwortAn = null;
-      entwurf = '';
+      if (antwortAn === bezug) antwortAn = null;
+      // Inzwischen Weitergeschriebenes bleibt stehen.
+      entwurf = entwurf.trim() === text ? '' : entwurf;
       meldung = neu.ohneFaden ? K.OHNE_FADEN : '';
       // Die eigene Antwort soll man sehen: ihren Faden aufklappen.
       if (neu.antwortAuf) offen.add(neu.antwortAuf);
@@ -6289,6 +6294,7 @@ async function openComments(targetId, onCountChange, springeZu) {
       } else {
         sheet.querySelector(`[data-msgid="${CSS.escape(neu.id)}"]`)?.scrollIntoView({ block: 'nearest' });
       }
+      } finally { sendet = false; }
     });
   };
 
@@ -9586,9 +9592,8 @@ function openBildschirmzeit(ansicht) {
     }
     if (seite === 'kinder') {
       const kinder = bz.stand?.kinder || [];
-      if (!kinder.length) return hinweis('Mit deinem Konto ist kein Kinderkonto verknüpft.');
-      return hinweis('Was du hier festlegst, kann dein Kind nur strenger machen. Entsperren geht mit deinem Entsperrcode.') +
-        kinder.map((k) => zeile(k.name, k.handle, `data-bz-kind="${esc(k.id)}"`)).join('') +
+      return (kinder.length ? hinweis('Was du hier festlegst, kann dein Kind nur strenger machen. Entsperren geht mit deinem Entsperrcode.') +
+        kinder.map((k) => zeile(k.name, k.handle, `data-bz-kind="${esc(k.id)}"`)).join('') : hinweis('Mit deinem Konto ist kein Kinderkonto verknüpft.')) +
         `<div class="hilfe" data-hilfe-eltern><p>${esc(window.Hilfe.TEXTE.eltern)}</p>${hilfeStelleHtml(window.Hilfe.ELTERN)}</div>`;
     }
     if (seite === 'uebersicht') return analyseHtml(st, r, n);
@@ -17385,11 +17390,13 @@ function einladungAusLink() {
 async function einladungAnnehmen(code) {
   const e = await fetch(`/api/einladung/${encodeURIComponent(code)}`).then((r) => r.json()).catch(() => null);
   if (!e?.ok) return toast(e?.error || 'Diese Einladung gibt es nicht mehr');
+  // Wer schon dabei ist: nur öffnen. Annehmen nähme sonst jemanden wieder auf, der inzwischen ausgetreten ist.
+  let res = e;
   if (!e.mitglied) {
     const text = `${e.name}${e.unterthema ? ` · Unterthema: ${e.unterthema}` : ''}. ${e.privat ? 'Private' : 'Öffentliche'} Community · ${Beitritt.anzahlText(e.mitglieder)}. Du trittst erst bei, wenn du auf „Beitreten“ tippst.`;
     if (!(await bestaetigen('Einladung', text, 'Beitreten'))) return;
   }
-  const res = await api(`/api/einladung/${encodeURIComponent(code)}`);
+  if (!e.mitglied) res = await api(`/api/einladung/${encodeURIComponent(code)}`, { konto: e.konto });
   if (!res.ok) return toast(res.error || 'Diese Einladung gibt es nicht mehr');
   state.area = 'communities';
   await bootstrap();
@@ -20393,6 +20400,7 @@ const EXP_VORSCHAU = { reels: VORSCHAU, clips: 3, beitraege: 6 };
 const EXP_NAME = { reels: 'Reels', clips: 'Querformat', beitraege: 'Beiträge' };
 
 async function openExplorer(art, wert, nur = null, gilt = null) {
+  if (art === 'hashtag' && window.Hilfe.istKrise(wert)) return openHilfe();
   const res = await fetch(`/api/explorer/${art}/${encodeURIComponent(wert)}`);
   const daten = await res.json();
   if (gilt && !gilt()) return;
@@ -21620,6 +21628,10 @@ async function erstelle(was) {
       if (!['Sofort', 'In einer Stunde', 'Heute Abend', 'Morgen früh'].includes(werte.zeitpunkt || 'Sofort')) return 'Bitte einen gültigen Veröffentlichungszeitpunkt wählen.';
       const spaeter = geplantAb(werte.zeitpunkt);
       if (spaeter && (!Number.isFinite(Date.parse(spaeter)) || Date.parse(spaeter) <= Date.now())) return 'Der Veröffentlichungszeitpunkt muss in der Zukunft liegen.';
+      // Vor dem Hochladen: Lehnt der Filter ab, war sonst schon alles übertragen.
+      const pruefung = await api('/api/wortfilter', { text: werte.beschreibung, wo: 'beitrag' });
+      if (pruefung?.treffer) return `„${pruefung.treffer.wort}“ geht hier nicht. Formuliere es bitte anders.`;
+      if (!aktiv) return 'Das Formular wurde geschlossen.';
       const ziel = istBild ? '/api/eigene/beitrag' : '/api/eigene/video';
       const medien = [];
       for (const d of dateien) {
@@ -21677,6 +21689,7 @@ async function erstelle(was) {
        */
       if (spaeter) {
         toast(`Geplant für ${(werte.zeitpunkt || 'später').toLowerCase()}`);
+        if (window.Hilfe.istKrise(werte.beschreibung)) setTimeout(openHilfe, 450);
         return;
       }
 
@@ -21685,6 +21698,7 @@ async function erstelle(was) {
       state.sub.videos = istBild ? 'home' : quer ? 'landscape' : 'portrait';
       await bootstrap();
       toast(istBild ? 'Beitrag veröffentlicht' : 'Video veröffentlicht');
+      if (window.Hilfe.istKrise(werte.beschreibung)) setTimeout(openHilfe, 450);
       };
       lauf = ausfuehren();
       return lauf;

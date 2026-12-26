@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ScrollView, StatusBar, StyleSheet, useWindowDimensions, View, type ScrollViewInstance } from 'react-native';
+import { Keyboard, ScrollView, StatusBar, StyleSheet, useWindowDimensions, View, type ScrollViewInstance } from 'react-native';
 import { Text, TextInput } from '../../components/AppText';
 import { Druck } from '../../components/Druck';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -16,6 +16,7 @@ import { useReposts } from '../../contexts/RepostContext';
 import { Clip } from '../../types';
 import { ExplorerZiel } from './ExplorerScreen';
 import { ActionSheet } from '../../components/ActionSheet';
+import { HilfeBlatt } from '../../components/HilfeKarte';
 import { BeitragOptionenSheet } from '../../components/BeitragOptionenSheet';
 import { OrtSoundZeile } from '../../components/OrtSoundZeile';
 import { useSupabase } from '../../contexts/SupabaseContext';
@@ -37,6 +38,8 @@ import {
 import { gefaelltRest } from '../../lib/kommentare';
 import * as Aktion from '../../lib/aktionen';
 import { MarkierterText } from '../../components/MarkierterText';
+
+const Hilfe = require('../../../gemeinsam/hilfe') as typeof import('../../../gemeinsam/hilfe');
 
 // Spendentexte („vorgemerkt, nicht bezahlt“) — einmal für App und Website.
 const Spende = require('../../../gemeinsam/spende') as typeof import('../../../gemeinsam/spende');
@@ -209,6 +212,7 @@ export const ClipPlayerScreen = ({ clipId, kommentar, onBack, onOpenProfile, onO
     return () => clearInterval(uhr);
   }, [livePostId, liveHolen]);
 
+  const [hilfe, setHilfe] = useState(false);
   /** Solange der Wortfilter antwortet: kein zweites Senden. */
   const livePrueft = useRef(false);
   // OF Allein 15: Abstimmung des Livestreams.
@@ -225,7 +229,9 @@ export const ClipPlayerScreen = ({ clipId, kommentar, onBack, onOpenProfile, onO
     setLiveEntwurf((d) => (d.trim() === text ? '' : d));
     const bezug = liveAntwortAn?.id ?? null;
     setLiveAntwortAn(null);
-    if (await aktionen.streamKommentar(clip.id, text, bezug)) liveHolen();
+    if (!(await aktionen.streamKommentar(clip.id, text, bezug))) return;
+    if (Hilfe.istKrise(text)) { Keyboard.dismiss(); setHilfe(true); }
+    liveHolen();
   };
 
   /*
@@ -853,6 +859,8 @@ export const ClipPlayerScreen = ({ clipId, kommentar, onBack, onOpenProfile, onO
         welche hat - ein Punkt, der bei jedem zweiten Video ins Leere fuehrt,
         ist schlechter als keiner.
       */}
+      {hilfe ? <HilfeBlatt onClose={() => setHilfe(false)} /> : null}
+
       <BeitragOptionenSheet
         beitrag={mehrOffen ? { id: clip.id, userId: clip.userId, mediaUri: quelle, video: true, live: istLive } : null}
         onClose={() => setMehrOffen(false)}

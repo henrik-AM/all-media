@@ -1928,14 +1928,15 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
    * wird man nur über „Beitreten“ (OF Allein 17, DSA-Leitlinien Rn. 78 f).
    * Wer schon dabei ist, landet gleich in der Community.
    */
+  const einladungNummer = useRef(0);
   const einladungOeffnen = async (code: string, kanalOeffnen = false) => {
+    const nummer = ++einladungNummer.current;
     const e = await profil.einladungAnsehen(code);
-    if (aktuelleAnmeldung.current !== eigenId) return;
+    // Zwei Einladungen kurz nacheinander: Die zuletzt geöffnete gilt.
+    if (aktuelleAnmeldung.current !== eigenId || nummer !== einladungNummer.current) return;
     if ('fehler' in e) return setNotice(e.fehler);
-    if (e.mitglied) {
-      const fehler = await einladungAnnehmen(code, kanalOeffnen);
-      return fehler ? setNotice(fehler) : undefined;
-    }
+    // Nur öffnen, nicht annehmen: Wer inzwischen ausgetreten ist, träte sonst ungefragt wieder bei.
+    if (e.mitglied) return einladungZiel(e.communityId, e.kanalId, kanalOeffnen);
     setFormular({
       title: 'Einladung',
       felder: [],
@@ -1960,23 +1961,26 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
       return ergebnis.fehler ?? 'Diese Einladung gibt es nicht mehr';
     }
     setNotice('Einladung angenommen');
+    await einladungZiel(ergebnis.communityId, ergebnis.kanalId ?? null, kanalOeffnen);
+    return null;
+  };
+
+  const einladungZiel = async (communityId: string, kanalId: string | null, kanalOeffnen: boolean) => {
     setArea('communities');
-    if (kanalOeffnen && ergebnis.kanalId && sbClient && eigenId) {
+    if (kanalOeffnen && kanalId && sbClient && eigenId) {
       try {
-        const community = await ladeCommunityZuUnterthema(sbClient, eigenId, ergebnis.kanalId);
-        if (aktuelleAnmeldung.current !== eigenId) return null;
-        const unterthema = community?.unterthemen?.find((kanal) => kanal.id === ergebnis.kanalId);
+        const community = await ladeCommunityZuUnterthema(sbClient, eigenId, kanalId);
+        if (aktuelleAnmeldung.current !== eigenId) return;
+        const unterthema = community?.unterthemen?.find((kanal) => kanal.id === kanalId);
         if (community && unterthema) {
           communityMerken(community, true);
-          oeffneUnterthema(community, unterthema);
-          return null;
+          return oeffneUnterthema(community, unterthema);
         }
       } catch {
-        if (aktuelleAnmeldung.current !== eigenId) return null;
+        if (aktuelleAnmeldung.current !== eigenId) return;
       }
     }
-    setOverlay({ kind: 'community', communityId: ergebnis.communityId });
-    return null;
+    setOverlay({ kind: 'community', communityId });
   };
 
   const browserLinkBearbeitet = useRef<string | null>(null);

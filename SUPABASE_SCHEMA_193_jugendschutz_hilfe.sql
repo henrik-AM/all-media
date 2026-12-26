@@ -312,8 +312,9 @@ begin
     end if;
   end if;
 
-  if public.blockiert_zwischen(v_ich, v_e.erstellt_von)
-     or (v_c.created_by is not null and public.blockiert_zwischen(v_ich, v_c.created_by)) then
+  -- Nur Blockierungen im Bereich Communitys (Schema 149).
+  if intern.blockiert_communitys(v_ich, v_e.erstellt_von)
+     or (v_c.created_by is not null and intern.blockiert_communitys(v_ich, v_c.created_by)) then
     raise exception 'Diese Einladung kannst du nicht annehmen';
   end if;
 

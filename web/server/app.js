@@ -3854,7 +3854,7 @@ app.get('/api/einladung/:code', route(async (req) => {
 app.post('/api/einladung/:code', route(async (req) => {
   const code = Erstellen.codeAus(String(req.params.code || ''));
   if (!code) return { ok: false, error: 'Diese Einladung gibt es nicht mehr' };
-  return antwort(await syncHandlers.handleEinladungAnnehmen(req.db, req.nutzerId, code));
+  return antwort(await syncHandlers.handleEinladungAnnehmen(req.db, req.nutzerId, code, req.body?.konto));
 }));
 
 /*
@@ -4329,7 +4329,7 @@ app.post('/api/alter', route(async (req) =>
 // --------------------------------------------------------- Wortfilter --
 
 app.post('/api/wortfilter', route(async (req) =>
-  antwort(await syncHandlers.handleWortfilter(req.db, req.nutzerId, req.body?.text || ''))
+  antwort(await syncHandlers.handleWortfilter(req.db, req.nutzerId, req.body?.text || '', req.body?.wo))
 ));
 
 app.get('/api/banne', route(async (req) => ({

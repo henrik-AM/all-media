@@ -257,7 +257,7 @@ export const CommentSheet = ({ targetId, onClose, onCountChange, springeZu }: Pr
       if (!neu || offenesZiel.current !== targetId) return;
       uebernehmen(neu);
       if (neu.some((c) => c.id === antwort!.id)) return;
-      setAntwort(null);
+      setAntwort((a) => (a === antwort ? null : a));
       setHinweis('Dieser Kommentar ist nicht mehr da. Dein Text geht jetzt als eigener Kommentar raus.');
       return;
     }
@@ -287,7 +287,8 @@ export const CommentSheet = ({ targetId, onClose, onCountChange, springeZu }: Pr
     uebernehmen(next);
     // Die eigene Antwort soll man sehen: ihren Faden aufklappen.
     if (imFaden && ziel!.antwortAuf) setOffen((o) => new Set(o).add(ziel!.antwortAuf!));
-    setAntwort(null);
+    // Inzwischen kann ein anderer Faden gewählt sein.
+    setAntwort((a) => (a === antwort ? null : a));
     zahlMelden(targetId, next.length);
   };
 

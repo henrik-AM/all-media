@@ -32,7 +32,7 @@
   /* Ganze Wortfolgen. */
   var SAETZE = ['mich umbringen', 'bringe mich um', 'bring mich um', 'mich toeten', 'mir das leben nehmen', 'mir was antun', 'mir etwas antun',
     'will sterben', 'moechte sterben', 'sterben wollen', 'nicht mehr leben', 'nicht mehr weiterleben', 'mein leben beenden', 'leben beenden',
-    'mich ritzen', 'ritze mich', 'mich selbst verletzen', 'mir selbst wehtun', 'mir selbst weh tun', 'kill myself', 'killing myself',
+    'mich ritzen', 'ritze mich', 'selbst verletzen', 'selbst verletze', 'verletze mich selbst', 'verletze mich absichtlich', 'mir selbst wehtun', 'mir selbst weh tun', 'kill myself', 'killing myself',
     'end my life', 'want to die', 'hurt myself', 'cut myself'];
   /* Steht genau das allein da (Suchfeld, Hashtag). */
   var ALLEIN = ['ritzen', 'svv', 'sterben', 'umbringen'];

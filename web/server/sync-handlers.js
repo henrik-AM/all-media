@@ -1092,17 +1092,19 @@ const handleEinladungSpeichern = handler(
 
 /** Eine Einladung annehmen — die Datenbank entscheidet (einladung_annehmen). */
 /** Wohin die Einladung führt, ohne beizutreten (einladung_ansehen, Schema 193). */
-const handleEinladungAnsehen = handler('Einladung ansehen', async (client, _nutzerId, code) => {
+const handleEinladungAnsehen = handler('Einladung ansehen', async (client, nutzerId, code) => {
   const { data, error } = await client.rpc('einladung_ansehen', { p_code: code });
   if (error && Erstellen.fehltSchema(error)) return { ok: false, fehler: Erstellen.FEHLT_SCHEMA };
   if (error) throw error;
   return {
-    ok: true, communityId: data.community_id, name: data.name, unterthema: data.unterthema || null,
+    ok: true, konto: nutzerId, communityId: data.community_id, kanalId: data.channel_id || null, name: data.name, unterthema: data.unterthema || null,
     privat: data.privat === true, mitglieder: Number(data.mitglieder || 0), mitglied: data.mitglied === true,
   };
 });
 
-const handleEinladungAnnehmen = handler('Einladung annehmen', async (client, _nutzerId, code) => {
+const handleEinladungAnnehmen = handler('Einladung annehmen', async (client, nutzerId, code, konto) => {
+  // Beitreten darf nur, wer gefragt wurde: Ein anderer Tab kann das Konto gewechselt haben.
+  if (konto && konto !== nutzerId) return { ok: false, fehler: 'Du hast das Konto gewechselt. Öffne die Einladung bitte noch einmal.' };
   const { data, error } = await client.rpc('einladung_annehmen', { p_code: code });
   if (error && Erstellen.fehltSchema(error)) return { ok: false, fehler: Erstellen.FEHLT_SCHEMA };
   if (error) throw error;
@@ -3076,9 +3078,9 @@ const handleAltersangabe = handler('Altersangabe', async (client, nutzerId, gebu
 //  Die Regel steht seit Schema 193 in der Datenbank (intern.wortfilter), für
 //  App und Website gleich; Auslöser setzen sie beim Speichern durch.
 
-const handleWortfilter = handler('Wortfilter', async (client, _nutzerId, text) => {
+const handleWortfilter = handler('Wortfilter', async (client, _nutzerId, text, wo) => {
   if (!text || !String(text).trim()) return { ok: true, treffer: null };
-  const { data, error } = await client.rpc('wortfilter_pruefen', { p_text: String(text), p_wo: 'kommentar' });
+  const { data, error } = await client.rpc('wortfilter_pruefen', { p_text: String(text), p_wo: wo === 'beitrag' ? 'beitrag' : 'kommentar' });
   if (error) throw error;
   return { ok: true, treffer: data ? { wort: data } : null };
 });

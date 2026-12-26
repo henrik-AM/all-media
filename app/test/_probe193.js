@@ -134,7 +134,13 @@ ${chef} ${pruefe('Nach dem Annehmen Mitglied', mitglied(b))} ${als(b)}
 ${pruefe('Vorschau sagt jetzt: schon Mitglied', `(public.einladung_ansehen('${PRIVAT}') ->> 'mitglied')::boolean`)}
 ${pruefe('Unterthema: Mitglied der Community, aber noch nicht dort', `not (public.einladung_ansehen('${THEMA}') ->> 'mitglied')::boolean and public.einladung_ansehen('${THEMA}') ->> 'unterthema' = 'Thema 193'`)}
 ${chef}
-insert into public.blocks (user_id, blocked_user_id) values ('${a}', '${c}');
+insert into public.blocks (user_id, blocked_user_id, bereich) values ('${a}', '${c}', 'messenger'), ('${a}', '${c}', 'videos');
+${als(c)}
+${pruefe('Nur im Messenger oder bei Videos blockiert: Einladung gilt', `public.einladung_ansehen('${PRIVAT}') ->> 'name' = 'Probe 193' and public.einladung_annehmen('${PRIVAT}') ->> 'community_id' = '${COMM}'`)}
+${chef}
+delete from public.blocks where user_id = '${a}' and blocked_user_id = '${c}';
+delete from public.community_members where community_id = '${COMM}' and user_id = '${c}';
+insert into public.blocks (user_id, blocked_user_id, bereich) values ('${a}', '${c}', 'communitys');
 ${als(c)}
 ${verboten('Blockierte sehen keine Vorschau', `perform public.einladung_ansehen('${PRIVAT}')`, FILTER)}
 ${verboten('Blockierte treten nicht bei', `perform public.einladung_annehmen('${PRIVAT}')`, FILTER)}
