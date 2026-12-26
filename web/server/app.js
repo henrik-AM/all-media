@@ -760,7 +760,7 @@ app.post('/api/hochladen/datei',
   // application/octet-stream: verschlossene Fotos aus Zweierchats (nur ordner=messages, siehe bunny.js).
   express.raw({type:['image/*','video/*','audio/mp4','application/octet-stream'],limit:StoryRegeln.VIDEO_BYTES_HOECHSTENS}),
   route((req,res)=>mitAbbruch(res,(signal)=>
-    require('./medien').hochladenDatei(req.db,req.nutzerId,String(req.query.ordner||''),req.headers['content-type'],req.body,{signal}))));
+    require('./medien').hochladenDatei(req.db,req.nutzerId,String(req.query.ordner||''),req.headers['content-type'],req.body,{signal,kontaktbild:req.query.zweck==='kontaktbild'&&req.query.ordner==='avatars'}))));
 app.post('/api/medien/unterschreiben',route(async req=>require('./medien').unterschreiben(req.db,req.body?.pfade)));
 /*
  * Nach „Konto löschen": vorgemerkte Dateien jetzt entfernen (Schema 177).

@@ -16,6 +16,8 @@ export const NICHT_LESBAR: string;
 export const ZU_GROSS: string;
 export function auswahl(nachrichten: Message[]): { liste: Message[]; selbstloeschend: number };
 export function unlesbar(m: Message): boolean;
+/** Ein GIF aus der Suche, dessen Datei nicht bei uns liegt. */
+export function suchGif(m: Message): { titel: string; url: string; breite: number; hoehe: number } | null;
 export function inhalt(m: Message, o: Umgebung): string;
 export function text(liste: Message[], o: Umgebung): string;
 export function hinweise(z: Zaehlung): string[];

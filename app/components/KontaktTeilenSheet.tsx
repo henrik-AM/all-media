@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import React, { useMemo } from 'react';
 import { Platform, Share } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import { randomUUID } from 'expo-crypto';
@@ -23,7 +23,7 @@ export const KontaktTeilenSheet = ({ userId, bereichFuer, onClose, onNotice }: {
   const { supabase } = useSupabase();
   const { ichId, contacts, users, chatsNeuLaden } = useDaten();
   const person = users[userId];
-  const versuche = useRef<Aktion.Kartenversuche>({ offen: new Map(), neu: randomUUID }).current;
+  const versuche = useMemo(() => Aktion.kartenversuche(ichId ?? '', userId, randomUUID), [ichId, userId]);
   const link = TeilenLinks.profilLink(person?.handle);
   // Meldungen liegen auf dem iPhone hinter dem Blatt: erst schließen, dann sagen.
   const fertig = (text: string) => { onClose(); onNotice(text); };

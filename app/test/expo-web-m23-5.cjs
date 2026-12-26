@@ -13,6 +13,8 @@ const fs = require('node:fs'), os = require('node:os'), path = require('node:pat
 const A = require('./expo-web-adapter.cjs');
 const { PLAETZE } = require('./_kontenpool');
 const { id, text, KONTO, BASIS, SUPABASE, sql, pruefe, warteAuf: bis } = A;
+/** Senden: offen über messages, verschlüsselt über nachricht_mit_kuverts (Schema 201). */
+const SENDEN = /\/rest\/v1\/(messages|rpc\/nachricht_mit_kuverts)/;
 const ICH = KONTO.pruef.id, DU = KONTO.partner.id, DIENST = process.env.SUPABASE_SERVICE_ROLE_KEY;
 const PLATZ = Number(process.env.AM_PLATZ || 1), ER = PLAETZE[PLATZ === 1 ? 4 : PLATZ - 1].pruefId;
 const kopf = { apikey: DIENST, Authorization: `Bearer ${DIENST}` };
@@ -125,11 +127,11 @@ const GRUPPEN = {
     pruefe('Die geteilte Person steht nicht zur Wahl', (await s.getByTestId('teilen-person-' + ER).count()) === 0);
     await blatt(s).locator('input').first().fill(partner.slice(0, 6)); pruefe('5.5 Suche findet Personen', !!(await bis(() => da(id(s, 'teilen-person-' + DU))))); 
     await id(s, 'teilen-person-' + DU).click(); await blatt(s).locator('input').first().fill('Kastengr'); await id(s, 'teilen-gruppe-' + VIELE).click();
-    await ctx.route('**/rest/v1/messages*', async (r) => { if (r.request().method() === 'POST') await new Promise((f) => setTimeout(f, 1500)); return r.continue(); });
+    await ctx.route(SENDEN, async (r) => { if (r.request().method() === 'POST') await new Promise((f) => setTimeout(f, 1500)); return r.continue(); });
     await id(s, 'teilen-senden').dblclick();
     const karten = () => sql(`select id, chat_id, text, krypto from messages where contact_user_id='${ER}' and sender_id='${ICH}' and chat_id in ('${ZWEI}','${VIELE}')`);
     await bis(async () => (await karten()).length >= 2, 25000); await s.waitForTimeout(2500); const k = await karten();
-    pruefe('5.5 Mehrfachauswahl: je eine Karte an Person und Gruppe, langsam und doppelt getippt', k.length === 2 && new Set(k.map((z) => z.chat_id)).size === 2, JSON.stringify(k)); await ctx.unroute('**/rest/v1/messages*');
+    pruefe('5.5 Mehrfachauswahl: je eine Karte an Person und Gruppe, langsam und doppelt getippt', k.length === 2 && new Set(k.map((z) => z.chat_id)).size === 2, JSON.stringify(k)); await ctx.unroute(SENDEN);
     const p = await partnerAuf(); await chatAuf(p, VIELE); const karte = p.getByTestId('nachricht-' + k.find((z) => z.chat_id === VIELE).id).last(); await karte.waitFor();
     pruefe('5.6 Karte zeigt den echten Namen, nie meinen Spitznamen', (await karte.innerText()).includes(er) && !(await p.evaluate(() => document.body.innerText)).includes('Geheimer Spitz'), await karte.innerText());
     pruefe('5.6 Ohne Freigabe keine Nummer', !(await p.evaluate(() => document.body.innerText)).includes('195')); await bild(p, `m23-5-karte-ohne-${g}`);
@@ -139,17 +141,23 @@ const GRUPPEN = {
     await chatAuf(p, VIELE); await karte.waitFor(); pruefe('5.6 Mit Freigabe der geteilten Person steht sie da', !!(await bis(() => da(id(p, 'karte-nummer')))) && /195/.test(await id(p, 'karte-nummer').innerText())); await bild(p, `m23-5-karte-mit-${g}`);
     await sql(`update user_settings set wert='aus' where user_id='${ER}' and schluessel='nummerWeitergeben' returning user_id`);
     pruefe('5.6 Widerruf: Nummer verschwindet auch im offenen Chat', !!(await bis(async () => !(await da(id(p, 'karte-nummer'))), 40000)) && (await da(karte)));
+    // Hängende Verbindung: Die letzte Bestätigung läuft nach 45 s ab.
+    await sql(`update user_settings set wert='an' where user_id='${ER}' and schluessel='nummerWeitergeben' returning user_id`); await chatAuf(p, VIELE); await bis(() => da(id(p, 'karte-nummer')));
+    await p.context().route('**/rpc/kontaktkarten_nummern', () => {}); pruefe('5.6 Verbindung hängt: Nummer verschwindet nach 45 Sekunden', (await da(id(p, 'karte-nummer'))) && !!(await bis(async () => !(await da(id(p, 'karte-nummer'))), 50000))); await p.context().unroute('**/rpc/kontaktkarten_nummern');
+    await sql(`update user_settings set wert='aus' where user_id='${ER}' and schluessel='nummerWeitergeben' returning user_id`);
     await chatAuf(p, ZWEI); const zwei = p.getByTestId('nachricht-' + k.find((z) => z.chat_id === ZWEI).id).last(); await zwei.waitFor(); pruefe('5.6 Zweierchat: dieselbe Karte', (await zwei.innerText()).includes(er));
     await zwei.getByText(er, { exact: true }).last().click(); await p.waitForTimeout(1500);
     pruefe('5.6 Karte öffnet das Profil', !(await da(id(p, 'chat-eingabe'))) && (await p.evaluate(() => document.body.innerText)).includes(er)); await bild(p, `m23-5-karte-profil-${g}`);
     // Die Nachricht kommt an, die Antwort nicht: Der zweite Versuch darf nicht verdoppeln.
-    const verloren = new Set(); await ctx.route('**/rest/v1/messages*', async (r) => {
-      const wohin = r.request().method() === 'POST' && JSON.parse(r.request().postData()).chat_id;
+    const verloren = new Set(); await ctx.route(SENDEN, async (r) => {
+      const inhalt = r.request().method() === 'POST' && JSON.parse(r.request().postData()), wohin = inhalt && (inhalt.p_nachricht || inhalt).chat_id;
       if (!wohin || verloren.has(wohin)) return r.continue();
       verloren.add(wohin); await r.fetch(); return r.abort();
     });
     await infoAuf(s, DRITT); await zeile(s, 'Kontakt teilen').click(); await id(s, 'teilen-person-' + DU).click(); await id(s, 'teilen-gruppe-' + VIELE).click(); await id(s, 'teilen-senden').click();
     pruefe('5.5 Antwort verloren: Blatt bleibt mit Grund offen', !!(await bis(async () => verloren.size === 2 && /An 1 Person/.test(await id(s, 'teilen-senden').innerText()), 25000)), await blatt(s).innerText());
+    // Blatt zu und neu geöffnet: Die Kennung der offenen Versuche bleibt.
+    await s.keyboard.press('Escape'); await bis(async () => !(await da(id(s, 'teilen-senden')))); await infoAuf(s, DRITT); await zeile(s, 'Kontakt teilen').click(); await id(s, 'teilen-person-' + DU).click(); await id(s, 'teilen-gruppe-' + VIELE).click();
     await id(s, 'teilen-senden').click(); await bis(async () => !(await da(id(s, 'teilen-senden'))), 25000); const nach = await karten();
     pruefe('5.5 Zweiter Versuch: je Ziel genau eine Karte mehr', nach.length === 4 && nach.filter((z) => z.chat_id === ZWEI).length === 2, JSON.stringify(nach));
     const zweite = nach.find((z) => z.chat_id === ZWEI && z.krypto); pruefe('5.5 … die verschlüsselte ist lesbar', !!zweite && (await sql(`select 1 from message_keys where message_id='${zweite?.id}'`)).length > 0);
@@ -245,6 +253,28 @@ const GRUPPEN = {
     void partner;
   }),
 };
+const GIF = 'https://static.klipy.com/ii/probe201/k5.gif', GIFBYTES = Buffer.from('R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==', 'base64');
+/** Such-GIFs, Bearbeiten nach dem Sichern, Schließen während der letzten Prüfung. */
+GRUPPEN.vorjahre3 = mit(async ({ VIELE, s, ctx }, g) => {
+  const jahr = new Date().getFullYear() - 1, wann = `${jahr}-06-01T10:00:00Z`; const alt = await schreibe(VIELE, 'Altes Wort', DU, { wann }); await schreibe(VIELE, `GIF: Probe\n${GIF}\n10 × 10`, DU, { wann: `${jahr}-06-02T10:00:00Z` });
+  const auf = async () => { await infoAuf(s, VIELE); await zeile(s, 'Speicher verwalten').click(); await id(s, 'chatspeicher-export').click(); await id(s, 'chatexport').waitFor(); };
+  const klipy = (u) => u.href === GIF;
+  await ctx.route(klipy, (r) => r.abort()); await auf(); const ohne = await exportieren(s, 'mit');
+  pruefe('5.7 GIF nicht ladbar: steht als fehlend da', /ließ sich nicht laden/.test(ohne.chat) && (await da(id(s, 'chatexport-unvollstaendig'))), ohne.chat); await s.waitForTimeout(500);
+  pruefe('5.10 … und das Leeren bleibt zu', !(await da(id(s, 'chatexport-weiter'))) && !(await strich(VIELE))); await bild(s, `m23-5-gif-fehlt-${g}`);
+  await ctx.unroute(klipy); await ctx.route(klipy, (r) => r.fulfill({ status: 200, contentType: 'image/gif', headers: { 'access-control-allow-origin': '*' }, body: GIFBYTES }));
+  await s.reload(); await auf(); const mitG = await exportieren(s, 'mit'), n = mitG.namen.find((x) => x.endsWith('.gif')); pruefe('5.7 GIF liegt als Datei im ZIP', !!n && mitG.inhalt[n].equals(GIFBYTES) && mitG.chat.includes(n), JSON.stringify(mitG.namen));
+  // Nach dem Sichern bearbeitet: Im ZIP steht die alte Fassung.
+  await id(s, 'chatexport-weiter').click(); await sql(`update messages set text='Neue Fassung', edited_at=now() where id='${alt}' returning id`); await id(s, 'chatexport-leeren').click();
+  pruefe('5.10 Nach dem Sichern bearbeitet: nichts geleert, Satz im Blatt', !!(await bis(async () => /geändert.*nichts geleert/i.test(await id(s, 'chatexport-fehler').innerText().catch(() => '')))) && !(await strich(VIELE))); await bild(s, `m23-5-vorjahre-bearbeitet-${g}`);
+  pruefe('5.10 … die alte Datei ist verworfen', !(await da(id(s, 'chatexport-sichern'))) && (await da(id(s, 'chatexport-mit')))); const neu = await exportieren(s, 'mit'); pruefe('5.10 … die neue enthält die neue Fassung', /Neue Fassung/.test(neu.chat), neu.chat);
+  await id(s, 'chatexport-weiter').click(); await id(s, 'chatexport-leeren').click(); pruefe('5.10 … und lässt sich leeren', !!(await bis(() => da(id(s, 'chatexport-geleert')))) && !!(await strich(VIELE)));
+  // Geschlossen, während vor der Übergabe noch einmal geprüft wird: kein Download mehr.
+  await infoAuf(s, VIELE); await zeile(s, 'Chat exportieren').click(); await id(s, 'chatexport-ohne').click(); await id(s, 'chatexport-fertig').waitFor({ timeout: 20000 });
+  let geladen = 0; s.on('download', () => geladen++); await ctx.route('**/rest/v1/chat_members*', async (r) => { await new Promise((f) => setTimeout(f, 1500)); return r.continue(); });
+  await id(s, 'chatexport-sichern').click(); await s.waitForTimeout(300); await s.keyboard.press('Escape'); await s.waitForTimeout(4000); await ctx.unroute('**/rest/v1/chat_members*');
+  pruefe('5.8 Blatt während der letzten Prüfung geschlossen: kein Download', geladen === 0 && !(await da(id(s, 'chatexport'))), String(geladen));
+});
 GRUPPEN.vorjahre2 = mit(async ({ VIELE, partnerAuf, s, ctx }, g) => {
   const jahr = new Date().getFullYear() - 1; await schreibe(VIELE, 'Altes Wort', DU, { wann: `${jahr}-12-31T22:59:59.500Z` });
   const auf = async () => { await infoAuf(s, VIELE); await zeile(s, 'Speicher verwalten').click(); await id(s, 'chatspeicher-export').click(); await id(s, 'chatexport').waitFor(); };

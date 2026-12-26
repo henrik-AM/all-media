@@ -145,7 +145,8 @@ export async function ladeHoch(
    * verschließen — der Server bekommt nur die Chiffre.
    */
   /** `dokument` = beliebiges Format (lib/dokument.ts): verschlossen oder im Behälter, nie als Bild. */
-  foto: { fertig?: boolean; dokument?: boolean; verschluss?: { nachrichtId: string; sitzung: string } | null } = {}
+  /** `kontaktbild`: Der Server merkt die Datei beim Hochladen zum Aufräumen vor (Schema 201). */
+  foto: { fertig?: boolean; dokument?: boolean; kontaktbild?: boolean; verschluss?: { nachrichtId: string; sitzung: string } | null } = {}
 ): Promise<UploadErgebnis> {
   if (!client) {
     return { success: false, error: 'Nicht angemeldet', url: null, anzeige: null };
@@ -202,7 +203,7 @@ export async function ladeHoch(
     if (uploadIstAktiv()) throw new Error('Bitte das laufende Hochladen abwarten oder abbrechen.');
     const steuerung = new AbortController();
     const melden = (stand: MedienUpload.Stand) => uploadStandSetzen({ ...stand, abbrechen: () => steuerung.abort() });
-    const url = medienServerBasis() + `/api/hochladen/datei?ordner=${ordner}`;
+    const url = medienServerBasis() + `/api/hochladen/datei?ordner=${ordner}${foto.kontaktbild ? '&zweck=kontaktbild' : ''}`;
     let wert: HochladeAntwort;
     try {
       wert = datei

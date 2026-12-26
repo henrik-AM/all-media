@@ -223,7 +223,8 @@ interface ProfilWert {
   /** Geleerte Chats und wann (ms) - Nachrichten von davor werden nicht mehr angezeigt. */
   geleerteChats: Record<string, number>;
   /** Nur für mich; `bis` leert nur ältere Nachrichten. Wirft, wenn es nicht gespeichert ist. */
-  chatLeeren: (chatId: string, bis?: number) => Promise<void>;
+  /** `stand`: Fassungen aus dem Export; passt eine nicht mehr, wird nichts geleert. */
+  chatLeeren: (chatId: string, bis?: number, stand?: Record<string, string | null>) => Promise<void>;
 
   /* --- Weitere Optionen im Profil einer Person --- */
   istStumm: (userId: string) => boolean;
@@ -1120,9 +1121,9 @@ export const ProfilProvider = ({ children }: { children: React.ReactNode }) => {
    * Geräts, sonst fehlte die nächste Nachricht oder eine alte bliebe stehen.
    */
   const chatLeeren = useCallback(
-    async (chatId: string, bis?: number) => {
+    async (chatId: string, bis?: number, stand?: Record<string, string | null>) => {
       if (!supabase) throw new Error('Dafür musst du angemeldet sein');
-      const strich = await Aktion.chatLeeren(supabase, chatId, bis);
+      const strich = await Aktion.chatLeeren(supabase, chatId, bis, stand);
       setGeleerteChats((prev) => ({ ...prev, [chatId]: Math.max(prev[chatId] ?? 0, strich) }));
       void daten.chatsNeuLaden();
     },

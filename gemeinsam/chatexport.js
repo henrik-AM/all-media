@@ -36,6 +36,9 @@
 
   function unlesbar(m) { return Boolean(m.kuvertFehlt) || m.text === NICHT_LESBAR; }
 
+  /** Ein GIF aus der Suche: Die Nachricht enthält nur seine Adresse, nicht die Datei. */
+  function suchGif(m) { return m.mediaUrl || m.media ? null : Karten.gifAus(m.text); }
+
   function karte(m, stand) {
     var k = Karten.ausText(m.text);
     if (!k) return null;
@@ -68,7 +71,10 @@
     if (m.kontakt) return '[Kontakt] ' + m.kontakt.name + ' ' + m.kontakt.handle;
     if (m.standort) return '[Standort] ' + [m.standort.name, m.standort.adresse, m.standort.koordinaten].filter(Boolean).join(', ');
     var gif = Karten.gifAus(m.text);
-    if (gif) return '[GIF] ' + gif.titel + '\n' + gif.url;
+    if (gif) {
+      var g = o.dateien && o.dateien[m.id];
+      return '[GIF] ' + gif.titel + (g === 'fehlt' ? ' (ließ sich nicht laden)' : g ? ' ' + g : '') + '\n' + gif.url;
+    }
     if (m.media) {
       var wort = MEDIENWORT[m.media] || 'Datei', d = o.dateien && o.dateien[m.id];
       var kopf = '[' + wort + (m.datei && m.datei.name ? ': ' + m.datei.name : '') + ']';
@@ -118,7 +124,7 @@
     return [
       z.selbstloeschend && mehr(z.selbstloeschend, 'selbstlöschende Nachricht ist', 'selbstlöschende Nachrichten sind') + ' nicht enthalten.',
       z.unlesbar && mehr(z.unlesbar, 'Nachricht ist', 'Nachrichten sind') + ' auf diesem Gerät nicht lesbar.',
-      z.fehlend && mehr(z.fehlend, 'Datei ist', 'Dateien sind') + ' nicht mehr vorhanden.',
+      z.fehlend && mehr(z.fehlend, 'Datei ist', 'Dateien sind') + ' nicht enthalten, weil sie nicht mehr abrufbar ' + (z.fehlend === 1 ? 'ist.' : 'sind.'),
       z.ohneMedien && mehr(z.ohneMedien, 'Datei ist', 'Dateien sind') + ' nicht enthalten, weil ohne Medien exportiert wurde.',
     ].filter(Boolean);
   }
@@ -208,6 +214,6 @@
     };
   }
 
-  return { NICHT_LESBAR: NICHT_LESBAR, ZU_GROSS: ZU_GROSS, auswahl: auswahl, unlesbar: unlesbar, inhalt: inhalt, text: text, hinweise: hinweise,
+  return { NICHT_LESBAR: NICHT_LESBAR, ZU_GROSS: ZU_GROSS, auswahl: auswahl, unlesbar: unlesbar, suchGif: suchGif, inhalt: inhalt, text: text, hinweise: hinweise,
     endung: endung, dateiname: dateiname, crc32: crc32, utf8: utf8, zip: zip };
 });

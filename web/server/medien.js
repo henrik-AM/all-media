@@ -291,10 +291,10 @@ async function hochladenVideo(client, nutzerId, ordner, mime, inhalt, optionen) 
 }
 
 /** Der gemeinsame Teil: Datei in den Eimer, zwei Adressen zurück. */
-async function ablegen(client, nutzerId, ordner, typ, inhalt, {signal}={}) {
+async function ablegen(client, nutzerId, ordner, typ, inhalt, {signal,kontaktbild}={}) {
   if(signal?.aborted)return {ok:false,error:'Hochladen abgebrochen.'};
   // Instants bleiben im privaten Supabase-Eimer (60-s-Signaturen, Schema 131).
-  if (mitBunny() && ordner !== 'instants') return bunnyAblegen(client, nutzerId, ordner, typ, inhalt, {signal});
+  if (mitBunny() && ordner !== 'instants') return bunnyAblegen(client, nutzerId, ordner, typ, inhalt, {signal,kontaktbild});
   if (!inhalt.length) return { ok: false, error: 'Die Aufnahme ist leer' };
 
   /*
@@ -480,7 +480,7 @@ async function unterschreiben(client,pfade) {
 }
 
 /** Bunny braucht einen dauerhaften Eigentumsbeleg. Ohne Schema 113 geschlossen bleiben. */
-async function bunnyAblegen(client,nutzerId,ordner,typ,inhalt,{signal}={}) {
+async function bunnyAblegen(client,nutzerId,ordner,typ,inhalt,{signal,kontaktbild}={}) {
   const {data:frei,error}=await client.rpc('medium_upload_erlaubt');
   if(error?.code==='PGRST202')return {ok:false,error:'Der Medienspeicher ist noch nicht freigeschaltet. Bitte später erneut versuchen.'};
   if(error || frei!==true)return {ok:false,error:'Dieses Konto darf derzeit keine Medien hochladen.'};
@@ -523,7 +523,7 @@ async function bunnyAblegen(client,nutzerId,ordner,typ,inhalt,{signal}={}) {
     await dienst.rpc('medien_loeschauftrag_nachtragen',{p_pfad:hoch.pfad});
     return {ok:false,error:'Hochladen hat zu lange gedauert. Bitte erneut versuchen.'};
   }
-  const {data:da,error:beleg}=await dienst.rpc('medien_upload_abschliessen',{p_pfad:hoch.pfad,p_owner:nutzerId,p_typ:typ,p_bytes:inhalt.length,
+  const {data:da,error:beleg}=await dienst.rpc(kontaktbild?'kontaktbild_upload_abschliessen':'medien_upload_abschliessen',{p_pfad:hoch.pfad,p_owner:nutzerId,p_typ:typ,p_bytes:inhalt.length,
     p_sha256:require('crypto').createHash('sha256').update(inhalt).digest('hex'),p_sekunden:sekunden??null});
   if(beleg||da!==true){
     /*

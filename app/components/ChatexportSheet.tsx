@@ -6,7 +6,7 @@ import { SheetRahmen } from './SheetRahmen';
 import { spacing, themenStyles, typography, useFarbthema } from '../constants/design';
 import { useDaten } from '../contexts/DatenContext';
 import { useSupabase } from '../contexts/SupabaseContext';
-import { ABGEBROCHEN, chatExportieren, exportFehler, exportSpaeterVergessen, exportVergessen, exportWeitergeben, type Chatexport } from '../lib/chatexport';
+import { ABGEBROCHEN, chatExportieren, exportFehler, exportVergessen, exportWeitergeben, type Chatexport } from '../lib/chatexport';
 import type { Chat } from '../types';
 import * as Medienwahl from '../../gemeinsam/medienwahl';
 
@@ -22,7 +22,7 @@ const Regeln = require('../../gemeinsam/chateinstellungen') as typeof import('..
  */
 export const ChatexportSheet = ({ chat, vorjahre, onClose }: {
   chat: Chat;
-  vorjahre?: { bis: number; leeren: () => Promise<void> };
+  vorjahre?: { bis: number; leeren: (stand: Chatexport['stand']) => Promise<void> };
   onClose: () => void;
 }) => {
   useFarbthema();
@@ -43,8 +43,8 @@ export const ChatexportSheet = ({ chat, vorjahre, onClose }: {
     zu.current = false;
     return () => {
       zu.current = true;
-      if (Platform.OS === 'android' && uebergeben.current) exportSpaeterVergessen();
-      else exportVergessen();
+      // Android: Nach der Übergabe läuft die Frist schon (exportWeitergeben).
+      if (!(Platform.OS === 'android' && uebergeben.current)) exportVergessen();
     };
   }, []);
   // Nach dem Umschalten mitten im offenen Blatt gilt die Sperre sofort.
@@ -73,16 +73,21 @@ export const ChatexportSheet = ({ chat, vorjahre, onClose }: {
     });
     if (!zu.current) setDatei(d);
   });
+  /** Die Datei passt nicht mehr zum Chat: weg damit, der Fehler bleibt stehen. */
+  const verwerfen = (e: any): never => {
+    if (e?.veraltet) {
+      exportVergessen();
+      if (!zu.current) { setDatei(null); setWeitergegeben(false); setSicher(false); }
+    }
+    throw e;
+  };
   const sichern = () => tun('Datei wird übergeben …', async () => {
     const r = await exportWeitergeben(supabase!, ichId!, chat.id, datei!, () => {
       if (zu.current) throw new Error(ABGEBROCHEN);
       haelt.current = Platform.OS === 'ios';
       uebergeben.current = true;
     })
-      .catch((e) => {
-        if (e?.veraltet && !zu.current) { setDatei(null); setWeitergegeben(false); setSicher(false); }
-        throw e;
-      })
+      .catch(verwerfen)
       .finally(() => { haelt.current = false; });
     if (zu.current) return;
     if (r === 'abgebrochen') {
@@ -92,7 +97,7 @@ export const ChatexportSheet = ({ chat, vorjahre, onClose }: {
     } else setWeitergegeben(true);
   });
   const leeren = () => tun('Vorjahre werden geleert …', async () => {
-    await vorjahre!.leeren();
+    await vorjahre!.leeren(datei!.stand).catch(verwerfen);
     if (!zu.current) setGeleert(true);
   });
 

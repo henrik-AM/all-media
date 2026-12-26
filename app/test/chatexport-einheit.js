@@ -28,7 +28,7 @@ pruefe('Zurückgenommenes auch nicht im Zitat', !/Weg/.test(text)); hat('… nur
 hat('Zitat der enthaltenen Nachricht', '[Antwort auf Du Dort: „Erste Zeile Zweite: Zeile'); hat('Kontaktkarte ohne Nummer', '[Kontakt] Pia Probe @pia');
 hat('Abstimmung mit Stimmen', '- Morgen (1 Stimme)'); hat('Sticker, Datei fehlt', '[Sticker] (nicht mehr vorhanden)'); hat('Dokument mit Pfad', '[Datei: Plan.pdf] Medien/0001 Plan.pdf');
 hat('Unlesbares benannt', '[' + X.NICHT_LESBAR + ']'); hat('Datenschutzhinweis', 'erweiterten Chat-Datenschutz eingeschaltet]'); hat('Geteilter Beitrag weg', '[Geteilter Beitrag, nicht mehr verfügbar]');
-hat('Standort', '[Standort] Café Probe, 1,2'); hat('Ereignis', 'Ereignis: Fest'); hat('Hinweis auf Selbstlöschendes', '1 selbstlöschende Nachricht ist nicht enthalten.'); hat('Mehrzahl', '2 Dateien sind nicht mehr vorhanden.');
+hat('Standort', '[Standort] Café Probe, 1,2'); hat('Ereignis', 'Ereignis: Fest'); hat('Hinweis auf Selbstlöschendes', '1 selbstlöschende Nachricht ist nicht enthalten.'); hat('Mehrzahl', '2 Dateien sind nicht enthalten, weil sie nicht mehr abrufbar sind.');
 pruefe('Kein undefined, null, [object', !/undefined|null|\[object|Invalid/.test(text), text);
 pruefe('Jede Nachricht genau eine Zeile am Rand', text.split('\n').filter((z) => /^\[\d\d\.\d\d\.\d{4}, /.test(z)).length === liste.length);
 pruefe('UTF-8 wie Node, halbes Zeichen ersetzt', Buffer.from(X.utf8('äß😀€\ud800x')).equals(Buffer.from('äß😀€\ud800x', 'utf8')));

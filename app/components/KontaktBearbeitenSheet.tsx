@@ -110,7 +110,7 @@ export const KontaktBearbeitenSheet = ({ userId, name, kontakt, chat, onClose, o
       let bild: string | null | undefined = foto;
       if (foto) {
         if (oben.current?.uri !== foto || oben.current.bis < Date.now()) {
-          const hoch = await ladeHoch(supabase!, foto, 'avatars', `${ichId}-kontakt.jpg`);
+          const hoch = await ladeHoch(supabase!, foto, 'avatars', `${ichId}-kontakt.jpg`, undefined, { kontaktbild: true });
           if (!hoch.success || !hoch.url) throw Object.assign(new Error(hoch.error ?? Kontaktbild.NICHT_GESPEICHERT), { eigener: true });
           // Bleibt das Speichern aus, räumt der Server die Datei nach einer Stunde weg.
           await Aktion.kontaktbildVormerken(supabase!, ichId!, hoch.url);

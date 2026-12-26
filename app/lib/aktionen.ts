@@ -1553,6 +1553,19 @@ export async function kontaktTeilen(
 /** Je Chat die Kennung einer noch unbestätigten Karte; `neu` erzeugt eine. */
 export interface Kartenversuche { offen: Map<string, string>; neu: () => string }
 
+const offeneKarten = new Map<string, { versuche: Kartenversuche; seit: number }>();
+/**
+ * Die offenen Versuche zu einer Person überstehen das Schließen des Blatts. Nach zehn
+ * Minuten ist erneutes Teilen eine neue Karte und nicht mehr die Wiederholung.
+ */
+export function kartenversuche(ichId: string, personId: string, neu: () => string): Kartenversuche {
+  const k = `${ichId}|${personId}`, alt = offeneKarten.get(k);
+  if (alt && alt.versuche.offen.size && Date.now() - alt.seit < 10 * 60_000) return alt.versuche;
+  const versuche = { offen: new Map<string, string>(), neu };
+  offeneKarten.set(k, { versuche, seit: Date.now() });
+  return versuche;
+}
+
 /**
  * Eine Karte, auch wenn die Antwort des ersten Versuchs verloren ging:
  * Der zweite Versuch sieht erst nach, ob sie schon da ist.
@@ -1560,19 +1573,10 @@ export interface Kartenversuche { offen: Map<string, string>; neu: () => string 
 async function karteSenden(client: SupabaseClient, ichId: string, chatId: string, personId: string, versuche: Kartenversuche) {
   const kennung = versuche.offen.get(chatId) ?? versuche.neu();
   if (versuche.offen.has(chatId)) {
-    const { data, error } = await client.from('messages').select('krypto').eq('id', kennung).eq('sender_id', ichId).maybeSingle();
+    const { data, error } = await client.from('messages').select('id').eq('id', kennung).eq('sender_id', ichId).maybeSingle();
     if (error) throw error;
-    if (data && !(data as any).krypto) return void versuche.offen.delete(chatId);
-    if (data) {
-      // Alle Kuverts kommen in einem Schritt an: Ist eines da, ging die Karte vollständig raus. Löschen und
-      // neu senden wäre vor der Annahme nicht möglich (Schema 199: Die eine Nachricht zählt trotz Löschen).
-      const { data: kuverts, error: fehlerK } = await client.from('message_keys').select('schluessel_id').eq('message_id', kennung).limit(1);
-      if (fehlerK) throw fehlerK;
-      if (kuverts?.length) return void versuche.offen.delete(chatId);
-      // Ohne Kuvert kann sie niemand lesen: ersetzen.
-      const { error: weg } = await client.from('messages').delete().eq('id', kennung).eq('sender_id', ichId);
-      if (weg) throw weg;
-    }
+    // Samt Schlüsseln, wenn sie da ist: nachricht_mit_kuverts legt beides zusammen an (Schema 201).
+    if (data) return void versuche.offen.delete(chatId);
   }
   versuche.offen.set(chatId, kennung);
   await nachrichtSenden(client, ichId, chatId, '', { kontaktId: personId, kennung });
@@ -1932,8 +1936,12 @@ export async function chatVerlassen(client: SupabaseClient, ichId: string, chatI
  * (`geleert_bis`); Nachrichten werden nicht gelöscht, beim Gegenüber bleibt
  * alles stehen. `bis` leert nur bis dahin. Gibt den gültigen Strich zurück.
  */
-export async function chatLeeren(client: SupabaseClient, chatId: string, bis?: number): Promise<number> {
-  const { data, error } = await client.rpc('chat_leeren', { p_chat: chatId, p_bis: bis === undefined ? null : new Date(bis).toISOString() });
+export async function chatLeeren(client: SupabaseClient, chatId: string, bis?: number, stand?: Record<string, string | null>): Promise<number> {
+  const p_bis = bis === undefined ? null : new Date(bis).toISOString();
+  const { data, error } = stand
+    ? await client.rpc('chat_leeren_geprueft', { p_chat: chatId, p_bis, p_stand: stand })
+    : await client.rpc('chat_leeren', { p_chat: chatId, p_bis });
+  if (error?.code === 'PT409') throw Object.assign(new Error('Im Chat hat sich seitdem etwas geändert. Erstelle die Datei noch einmal.'), { eigener: true, veraltet: true });
   if (error) throw error;
   return Date.parse(data as string);
 }
@@ -2077,9 +2085,7 @@ export async function nachrichtSenden(
   // Seit dem Hochladen hat das Gegenüber ein Gerät angemeldet: kein offenes Foto an eine verschlüsselte Nachricht hängen.
   if (paket.kuverts.length && anhang.url && !verschluss) throw new VerschluesselnFehler();
 
-  const { data, error } = await client
-    .from('messages')
-    .insert({
+  const zeile = {
       chat_id: chatId,
       sender_id: ichId,
       ...(anhang.kennung ? { id: anhang.kennung } : {}),
@@ -2095,37 +2101,22 @@ export async function nachrichtSenden(
       reply_to_story: anhang.storyId || null,
       shared_post_id: anhang.geteilterBeitragId || null,
       ...(anhang.weitergeleitetVon ? { forwarded_from: anhang.weitergeleitetVon } : {}),
-    })
-    .select('id, created_at')
-    .single();
+  };
+  /*
+   * Mit Kuverts (einer je mitlesendem Gerät) in einem Schritt, Schema 201: Ohne sie
+   * könnte niemand die Nachricht öffnen. Bis zum 27.12.2026 gingen sie danach hinaus;
+   * scheiterte das, blieb vor der Annahme einer Anfrage die eine Nachricht verbraucht.
+   */
+  const { data, error } = paket.kuverts.length
+    ? await client.rpc('nachricht_mit_kuverts', {
+        p_nachricht: zeile,
+        p_kuverts: paket.kuverts.map((k) => ({ schluessel_id: k.schluesselId, nonce: k.nonce, chiffre: k.chiffre })),
+      })
+    : await client.from('messages').insert(zeile).select('id, created_at').single();
   if (error) {
     const KryptoZeit = require('../../gemeinsam/krypto') as typeof import('../../gemeinsam/krypto');
     if (Number(paket.spalten.krypto) === 2 && KryptoZeit.sendezeitFehler(error)) throw new Error(KryptoZeit.MELDUNG_SENDEZEIT);
     throw error;
-  }
-
-  /*
-   * Die Kuverts, einer je mitlesendem Gerät.
-   *
-   * Sie müssen nach der Nachricht kommen — sie zeigen auf deren Kennung, die
-   * es vorher nicht gibt. Und sie müssen ankommen: ohne Kuvert ist die
-   * Nachricht für niemanden zu öffnen, auch nicht für den Absender. Deshalb
-   * wird hier geworfen und die halbe Nachricht wieder weggeräumt, statt sie
-   * als unlesbare Zeile stehen zu lassen.
-   */
-  if (paket.kuverts.length) {
-    const { error: fehlerK } = await client.from('message_keys').insert(
-      paket.kuverts.map((k) => ({
-        message_id: (data as any).id,
-        schluessel_id: k.schluesselId,
-        nonce: k.nonce,
-        chiffre: k.chiffre,
-      }))
-    );
-    if (fehlerK) {
-      await client.from('messages').delete().eq('id', (data as any).id);
-      throw fehlerK;
-    }
   }
 
   // Kasten 25.6: verschlüsselt sieht die Datenbank die @-Namen nicht.

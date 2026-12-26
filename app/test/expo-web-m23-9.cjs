@@ -268,7 +268,7 @@ const gruppen = {
     let zurueck = 0; for (let i = 0; i < 2; i++) { if (!(await id(s, 'story-zurueck').waitFor({ timeout: 14000 }).then(() => true, () => false))) break; zurueck++; await id(s, 'story-zurueck').click(); await s.waitForTimeout(400); if (await sichtbar(id(s, 'ziel-ebene'))) await id(s, 'ziel-zurueck').click(); await id(s, 'medium-verwerfen').click(); await s.waitForTimeout(300); }
     pruefe('Zwei gescheiterte Storys kommen beide zurück', zurueck === 2, String(zurueck)); await ctx.unroute('**/rest/v1/stories*'); await A.bereich(s, 'messenger', 'camera'); await bereit(s);
     // Teilerfolg im Chatversand: erneutes Senden trifft nur, wer noch nichts hat.
-    let sendungen = 0; await ctx.route('**/rest/v1/messages*', (r) => (r.request().method() === 'POST' && ++sendungen === 2 ? r.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"Prüffehler"}' }) : r.fallback()));
+    let sendungen = 0; await ctx.route(/\/rest\/v1\/(messages|rpc\/nachricht_mit_kuverts)/, (r) => (r.request().method() === 'POST' && ++sendungen === 2 ? r.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"Prüffehler"}' }) : r.fallback()));
     await foto(s); await id(s, 'medium-weiter').click(); await id(s, 'ziel-chat').click(); await A.idBeginn(s, 'teilen-person-').first().waitFor();
     const an = async (wer) => { for (const i of wer) await A.idBeginn(s, 'teilen-person-').nth(i).click(); await id(s, 'teilen-senden').click(); };
     await an([0, 1]); await warteAuf(() => sendungen >= 2); await s.waitForTimeout(1500); const nachErstem = sendungen;

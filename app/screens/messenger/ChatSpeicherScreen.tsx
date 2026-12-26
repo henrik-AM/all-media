@@ -222,7 +222,7 @@ export const ChatSpeicherScreen = ({ chat, merk, onBack, onZurNachricht, onEntfe
       {exportOffen && (
         <ChatexportSheet
           chat={chat}
-          vorjahre={{ bis: vorjahr, leeren: () => chatLeeren(chat.id, vorjahr) }}
+          vorjahre={{ bis: vorjahr, leeren: (stand) => chatLeeren(chat.id, vorjahr, stand) }}
           onClose={() => { setExportOffen(false); void laden(); }}
         />
       )}

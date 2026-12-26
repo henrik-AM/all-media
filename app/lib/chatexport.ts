@@ -7,7 +7,7 @@
  * Lieber kein Export als ein lückenhafter: Jeder Netzfehler bricht ab. Nur was
  * es auf dem Server nicht mehr gibt, wird in der Datei als fehlend vermerkt.
  */
-import { Platform, Share } from 'react-native';
+import { AppState, Platform, Share } from 'react-native';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Chat, Message } from '../types';
 import { aeltereLaden, altbestandStand, type ChatOrt } from './chatverlauf';
@@ -34,6 +34,8 @@ export interface Chatexport {
   vollstaendig: boolean;
   /** Steht noch alles so im Chat, wie es in der Datei steht? */
   aktuell: () => Promise<boolean>;
+  /** Welche Fassung jeder Nachricht in der Datei steht; das Leeren prüft sie in der Datenbank noch einmal. */
+  stand: Record<string, string | null>;
 }
 
 export interface Exportwunsch {
@@ -59,18 +61,26 @@ function exportOrdner() {
 }
 
 let spaeter: ReturnType<typeof setTimeout> | undefined;
+let ablauf = 0;
 
 export function exportVergessen() {
   clearTimeout(spaeter);
+  ablauf = 0;
   if (Platform.OS === 'web') return;
   try { const o = exportOrdner(); if (o.exists) o.delete(); } catch (e: any) { console.warn('Export nicht gelöscht:', e?.message ?? e); }
 }
 
-/** Android: Die gewählte App liest die Datei erst nach dem Teilen. Zehn Minuten reichen dafür, danach geht der Klartext weg. */
-export function exportSpaeterVergessen() {
+/**
+ * Android: Die gewählte App liest die Datei erst nach dem Teilen. Zehn Minuten ab
+ * der Übergabe reichen dafür, danach geht der Klartext weg, auch bei offenem Blatt.
+ */
+function exportSpaeterVergessen() {
   clearTimeout(spaeter);
+  ablauf = Date.now() + 10 * 60_000;
   spaeter = setTimeout(exportVergessen, 10 * 60_000);
 }
+// Im Hintergrund stehen Zeitgeber still: bei der Rückkehr nachsehen.
+if (Platform.OS === 'android') AppState.addEventListener('change', (s) => { if (s === 'active' && ablauf && Date.now() >= ablauf) exportVergessen(); });
 
 /** Darf dieser Chat jetzt exportiert werden? Frisch gefragt; ohne Antwort nicht. Gibt den Leer-Strich zurück. */
 export async function exportErlaubt(client: SupabaseClient, ichId: string, chatId: string): Promise<string | null> {
@@ -118,6 +128,21 @@ async function medium(client: SupabaseClient, m: Message): Promise<Uint8Array | 
     : Krypto.istDokumentDatei(m.mediaUrl) ? Krypto.dokumentAuspacken(roh) : roh;
   if (!klar) throw eigener('Eine Datei in diesem Chat ist beschädigt. Exportiere den Chat ohne Medien.');
   return klar;
+}
+
+/** Ein GIF aus der Suche liegt nicht bei uns. Lädt es nicht, fehlt es in der Datei; geleert wird dann nicht. */
+async function gifHolen(url: string): Promise<Uint8Array | null> {
+  const halt = new AbortController();
+  const uhr = setTimeout(() => halt.abort(), 30_000);
+  try {
+    const antwort = await fetch(url, { signal: halt.signal });
+    return antwort.ok ? new Uint8Array(await antwort.arrayBuffer()) : null;
+  } catch (e: any) {
+    console.warn('GIF für den Export:', e?.message ?? e);
+    return null;
+  } finally {
+    clearTimeout(uhr);
+  }
 }
 
 /** Wohin das ZIP geht: in der App Stück für Stück auf die Platte, im Browser in einen Blob. */
@@ -183,7 +208,7 @@ async function einmal({ client, ichId, chat, medien, bis, onStand, abbruch }: Ex
   const raus = ziel(zipname);
   try {
     const zip = Regeln.zip(raus.schreiben);
-    const mitDatei = liste.filter((m) => m.mediaUrl && !Regeln.unlesbar(m));
+    const mitDatei = liste.filter((m) => !Regeln.unlesbar(m) && (m.mediaUrl || Regeln.suchGif(m)));
     const dateien: Record<string, string> = {};
     let fehlend = 0, anzahl = 0;
     if (medien) {
@@ -191,7 +216,8 @@ async function einmal({ client, ichId, chat, medien, bis, onStand, abbruch }: Ex
         weiter();
         onStand?.(`Datei ${i + 1} von ${mitDatei.length} …`);
         const m = mitDatei[i];
-        const bytes = await medium(client, m);
+        const gif = Regeln.suchGif(m);
+        const bytes = gif ? await gifHolen(gif.url) : await medium(client, m);
         weiter();
         if (!bytes) { dateien[m.id] = 'fehlt'; fehlend++; continue; }
         const nr = String(i + 1).padStart(4, '0');
@@ -225,7 +251,8 @@ async function einmal({ client, ichId, chat, medien, bis, onStand, abbruch }: Ex
     await zip.datei('Chat.txt', Regeln.utf8(Regeln.text(liste, { chatname, gruppe: chat.isGroup, gegenueber: chatname, name, stand, dateien, hinweise })), Date.now());
     await zip.ende();
     weiter();
-    return { name: zipname, ...raus.fertig(), bytes: zip.groesse(), nachrichten: liste.length, medien: anzahl, hinweise, vollstaendig: !fehlend && !unlesbar, aktuell };
+    return { name: zipname, ...raus.fertig(), bytes: zip.groesse(), nachrichten: liste.length, medien: anzahl, hinweise, vollstaendig: !fehlend && !unlesbar, aktuell,
+      stand: Object.fromEntries(liste.map((m) => [m.id, m.bearbeitetAm ?? null])) };
   } catch (e) {
     raus.weg();
     throw e;
@@ -245,6 +272,7 @@ export async function exportWeitergeben(client: SupabaseClient, ichId: string, c
     throw Object.assign(eigener('Im Chat hat sich seitdem etwas geändert. Erstelle die Datei noch einmal.'), { veraltet: true });
   }
   if (Platform.OS === 'web') {
+    vorDemTeilen();
     const { dateiWeitergeben } = require('./dateiWeitergeben') as typeof import('./dateiWeitergeben');
     return (await dateiWeitergeben(d.blob!, d.name, 'application/zip')) === 'abgebrochen' ? 'abgebrochen' : 'weitergegeben';
   }
@@ -255,7 +283,10 @@ export async function exportWeitergeben(client: SupabaseClient, ichId: string, c
   }
   const Sharing = require('expo-sharing') as typeof import('expo-sharing');
   if (!(await Sharing.isAvailableAsync())) throw eigener('Teilen geht auf diesem Gerät nicht.');
+  const { File } = require('expo-file-system') as typeof import('expo-file-system');
+  if (!new File(d.uri!).exists) throw Object.assign(eigener('Die Datei ist abgelaufen. Erstelle sie noch einmal.'), { veraltet: true });
   vorDemTeilen();
+  exportSpaeterVergessen();
   await Sharing.shareAsync(d.uri!, { mimeType: 'application/zip', dialogTitle: d.name });
   return 'weitergegeben';
 }
