@@ -55,6 +55,13 @@ export const ProfilBearbeitenScreen = ({ onBack, onProfilbild, onNotice }: Props
   const { user } = useContext(AuthContext);
   const [feld, setFeld] = useState<Feld | null>(null);
 
+  /*
+   * Eine Feldseite übernimmt den Wert nur beim Öffnen. Vor dem Laden bliebe sie
+   * leer, und „Fertig“ überschriebe die gespeicherte Biografie (26.12.2026).
+   */
+  const laedt = daten.nochNichtDa;
+  const oeffnen = (f: Feld) => (laedt ? onNotice(laedt) : setFeld(f));
+
   const handle = daten.users?.me?.handle ?? '';
   const links = eigenesProfil.links?.length
     ? eigenesProfil.links
@@ -95,7 +102,7 @@ export const ProfilBearbeitenScreen = ({ onBack, onProfilbild, onNotice }: Props
             </View>
           </View>
           <Druck style={[styles.kontozeile, styles.profilzweig]}
-            onPress={() => setFeld('name')}
+            onPress={() => oeffnen('name')}
             accessibilityRole="button"
             accessibilityLabel={`Profil ${eigenesProfil.name} bearbeiten`}
             testID="profilseite-kontoprofil"
@@ -103,7 +110,7 @@ export const ProfilBearbeitenScreen = ({ onBack, onProfilbild, onNotice }: Props
             <Avatar id="me" name={eigenesProfil.name} size={32} />
             <View style={styles.kontotext}>
               <Text style={styles.kontotitel} numberOfLines={grosseSchrift ? undefined : 1}>{eigenesProfil.name}</Text>
-              <Text style={styles.kontountertitel} numberOfLines={grosseSchrift ? undefined : 1}>{handle || 'Profil'}</Text>
+              <Text style={styles.kontountertitel} numberOfLines={grosseSchrift ? undefined : 1}>{handle || (laedt ? '…' : 'Profil')}</Text>
             </View>
             <Ionicons name="chevron-forward" size={18} color={colors.text3} />
           </Druck>
@@ -120,7 +127,7 @@ export const ProfilBearbeitenScreen = ({ onBack, onProfilbild, onNotice }: Props
             <Druck
               key={z.feld}
               style={styles.zeile}
-              onPress={() => setFeld(z.feld)}
+              onPress={() => oeffnen(z.feld)}
               accessibilityRole="button"
               accessibilityLabel={`${z.label} bearbeiten`}
               testID={`profilseite-${z.feld}`}
@@ -131,7 +138,7 @@ export const ProfilBearbeitenScreen = ({ onBack, onProfilbild, onNotice }: Props
                   style={[styles.zeileWert, grosseSchrift && styles.zeileWertGross, !z.wert && styles.zeileLeer]}
                   numberOfLines={grosseSchrift ? undefined : 1}
                 >
-                  {z.wert || z.leer}
+                  {z.wert || (laedt ? '…' : z.leer)}
                 </Text>
               </View>
               <Ionicons name="chevron-forward" size={18} color={colors.text3} />

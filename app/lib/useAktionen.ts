@@ -353,7 +353,7 @@ export interface Aktionen {
 
 export function useAktionen(melden?: (text: string) => void): Aktionen {
   const { supabase } = useSupabase();
-  const { ichId } = useDaten();
+  const { ichId, nochNichtDa } = useDaten();
   const spendenweg = useContext(SpendenwegContext);
 
   const schreiben = useCallback(
@@ -374,6 +374,16 @@ export function useAktionen(melden?: (text: string) => void): Aktionen {
       }
     },
     [supabase, ichId, melden]
+  );
+
+  /** Umschalter kippen den gespeicherten Stand. Solange er noch lädt, wäre „an“ womöglich „aus“. */
+  const kippen = useCallback(
+    async (was: string, tun: (c: SupabaseClient, ich: string) => Promise<unknown>, zurueck: Rueckweg) => {
+      if (!ichId || !nochNichtDa) return schreiben(was, tun, zurueck);
+      zurueck();
+      melden?.(nochNichtDa);
+    },
+    [schreiben, ichId, nochNichtDa, melden]
   );
 
   /*
@@ -402,12 +412,12 @@ export function useAktionen(melden?: (text: string) => void): Aktionen {
   return useMemo<Aktionen>(
     () => ({
       bereit: Boolean(supabase && ichId),
-      dislike: (id, zurueck) => schreiben('Die Negativreaktion', (c, i) => A.dislike(c, i, id), zurueck),
-      like: (id, zurueck) => schreiben('Das Like', (c, i) => A.like(c, i, id), zurueck),
-      speichern: (id, zurueck) => schreiben('Das Speichern', (c, i) => A.speichern(c, i, id), zurueck),
-      repost: (id, zurueck) => schreiben('Der Repost', (c, i) => A.repost(c, i, id), zurueck),
+      dislike: (id, zurueck) => kippen('Die Negativreaktion', (c, i) => A.dislike(c, i, id), zurueck),
+      like: (id, zurueck) => kippen('Das Like', (c, i) => A.like(c, i, id), zurueck),
+      speichern: (id, zurueck) => kippen('Das Speichern', (c, i) => A.speichern(c, i, id), zurueck),
+      repost: (id, zurueck) => kippen('Der Repost', (c, i) => A.repost(c, i, id), zurueck),
       hinweis: (id, an) => holen('Die Profilglocke', (c, i) => A.beitragshinweis(c, i, id, an)),
-      folgen: (id, zurueck) => schreiben('Das Folgen', (c, i) => A.folgen(c, i, id), zurueck),
+      folgen: (id, zurueck) => kippen('Das Folgen', (c, i) => A.folgen(c, i, id), zurueck),
       kommentarLike: (id, zurueck) =>
         schreiben('Das Like', (c, i) => A.kommentarLike(c, i, id), zurueck),
       /*
@@ -591,7 +601,7 @@ export function useAktionen(melden?: (text: string) => void): Aktionen {
         return Boolean(ergebnis);
       },
       insightZiel: (zielId, zurueck) =>
-        schreiben('Die Empfängerliste', (c, i) => A.insightZiel(c, i, zielId), zurueck),
+        kippen('Die Empfängerliste', (c, i) => A.insightZiel(c, i, zielId), zurueck),
 
       // -------------------------------------------- Nachrichten-Werkzeuge --
       nachrichtBearbeiten: (id, text, zurueck) =>
@@ -887,6 +897,6 @@ export function useAktionen(melden?: (text: string) => void): Aktionen {
         }
       },
     }),
-    [schreiben, holen, supabase, ichId, melden, spendenweg]
+    [schreiben, kippen, holen, supabase, ichId, melden, spendenweg]
   );
 }

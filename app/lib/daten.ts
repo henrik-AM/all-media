@@ -252,8 +252,9 @@ export async function ladeNutzer(
   // Fund 1: die Nummern kommen getrennt — die eigene aus `mein_profil()`, die
   // der Kontakte aus `meine_kontaktnummern()` (nur beidseitige Kontakte).
   const [{ data, error }, { data: zahlen }, { data: ich }, { data: nummern }, bilder] = await Promise.all([
-    client.from('profiles').select(PROFIL_SPALTEN).limit(500),
-    client.from('profile_zahlen').select('id, followers, following, beitraege'),
+    // Fest sortiert, damit alle Abfragen dieselben 500 treffen.
+    client.from('profiles').select(PROFIL_SPALTEN).order('id').limit(500),
+    client.from('profile_zahlen').select('id, followers, following, beitraege').order('id').limit(500),
     client.rpc('mein_profil'),
     client.rpc('meine_kontaktnummern'),
     ladeProfilbilder(client),
@@ -275,6 +276,18 @@ export async function ladeNutzer(
     const eintrag = personAusZeile(mitTexten(zeile, texte), zahlenNach.get(zeile.id), ichId, nummerVon(zeile.id), bilder.get(zeile.id), zusatz.get(zeile.id));
     users[eintrag.user.id] = eintrag.user;
     profile[eintrag.user.id] = eintrag.profile;
+  }
+
+  /*
+   * Das eigene Konto gehört immer dazu (26.12.2026): Lag es hinter den 500,
+   * fehlten Name, Bild und Biografie, und „Profil bearbeiten“ ging nie auf.
+   */
+  if (!users[ICH]) {
+    const eigen = await ladePerson(client, ichId, ICH);
+    if (eigen) {
+      users[ICH] = { ...eigen.user, ...((ich as any)?.phone ? { phone: (ich as any).phone } : {}) };
+      profile[ICH] = eigen.profile;
+    }
   }
 
   return { users, profile };
@@ -388,7 +401,7 @@ export async function ladePersonen(
  */
 export async function ladeProfilbilder(client: SupabaseClient): Promise<Map<string, string>> {
   const karte = new Map<string, string>();
-  const { data, error } = await client.from('profiles').select('id, avatar_url').not('avatar_url', 'is', null).limit(500);
+  const { data, error } = await client.from('profiles').select('id, avatar_url').not('avatar_url', 'is', null).order('id').limit(500);
   if (error) return karte;
   for (const z of (data ?? []) as any[]) if (z.avatar_url) karte.set(z.id, z.avatar_url);
   return karte;
@@ -410,7 +423,7 @@ export async function ladeProfilZusatz(
   const karte = new Map<string, { pronomen: string; links: unknown }>();
   try {
     let q = client.from('profiles').select('id, pronomen, links');
-    q = ids ? q.in('id', ids) : q.limit(500);
+    q = ids ? q.in('id', ids) : q.order('id').limit(500);
     const { data, error } = await q;
     if (error) return karte;
     for (const z of (data ?? []) as any[]) karte.set(z.id, { pronomen: z.pronomen ?? '', links: z.links });

@@ -415,14 +415,16 @@ export const ProfilProvider = ({ children }: { children: React.ReactNode }) => {
   }, [supabase, daten.ichId]);
 
   const schreiben = useCallback(
-    (was: string, tun: (c: any, ich: string) => Promise<unknown>, zurueck: () => void) => {
+    (was: string, tun: (c: any, ich: string) => Promise<unknown>, zurueck: () => void, kippt = true) => {
       if (!supabase || !daten.ichId) return;
+      // Umschalter kippen den gespeicherten Stand. Ohne ihn hieße „an“ womöglich „aus“.
+      if (kippt && daten.nochNichtDa) return zurueck();
       tun(supabase, daten.ichId).catch((e: any) => {
         console.error(`${was} fehlgeschlagen:`, e?.message ?? e);
         zurueck();
       });
     },
-    [supabase, daten.ichId]
+    [supabase, daten.ichId, daten.nochNichtDa]
   );
 
   const [alle, setAlle] = useState<Mitteilung[]>([]);
@@ -488,10 +490,10 @@ export const ProfilProvider = ({ children }: { children: React.ReactNode }) => {
   /*
    * Sobald die Inhalte da sind (oder nach neuLaden()), wird alles hier
    * uebernommen. `daten.geladen` ist der Zeitstempel des Ladevorgangs - er
-   * aendert sich bei jedem Laden und nur dann.
+   * aendert sich bei jedem Laden und nur dann. Beim Kontowechsel ist er kurz
+   * leer: dann fällt auch hier der Stand des vorigen Kontos weg.
    */
   useEffect(() => {
-    if (!daten.geladen) return;
     setCommunities(daten.communities);
     setClips(daten.clips);
     setHighlights(daten.highlights);
@@ -531,6 +533,7 @@ export const ProfilProvider = ({ children }: { children: React.ReactNode }) => {
       const { bildUri, ...felder } = werte;
       if (Object.keys(felder).length === 0) return null;
       if (!supabase || !daten.ichId) return 'Dafür musst du angemeldet sein';
+      if (daten.nochNichtDa) return daten.nochNichtDa;
       // `link` wandert mit den Links: alte Leser sehen den ersten (Schema 88
       // hält es in der Datenbank ohnehin gleich).
       if (felder.links) felder.link = felder.links[0]?.url ?? '';
@@ -542,7 +545,7 @@ export const ProfilProvider = ({ children }: { children: React.ReactNode }) => {
       setEigenesProfil((vorher) => profilZusammen(vorher, felder));
       return null;
     },
-    [supabase, daten.ichId]
+    [supabase, daten.ichId, daten.nochNichtDa]
   );
 
   /*
@@ -562,6 +565,11 @@ export const ProfilProvider = ({ children }: { children: React.ReactNode }) => {
     (userId: string, melden?: (text: string) => void, nurEntfolgen = false): FolgeZustand => {
       const vorher = folgeZustand(userId);
       if (nurEntfolgen && vorher !== 'gefolgt') return vorher;
+      // Folgen kippt den gespeicherten Stand; ohne ihn würde es womöglich entfolgen.
+      if (supabase && daten.ichId && daten.nochNichtDa) {
+        melden?.(daten.nochNichtDa);
+        return vorher;
+      }
       const vermutlich: FolgeZustand =
         vorher !== 'folgen' ? 'folgen' : daten.users[userId]?.privat ? 'angefragt' : 'gefolgt';
       folgeSetzen(userId, vermutlich);
@@ -587,7 +595,7 @@ export const ProfilProvider = ({ children }: { children: React.ReactNode }) => {
 
       return vermutlich;
     },
-    [folgeZustand, folgeSetzen, supabase, daten.ichId, daten.users]
+    [folgeZustand, folgeSetzen, supabase, daten.ichId, daten.nochNichtDa, daten.users]
   );
 
   const folgeanfrageEntscheiden = useCallback(
@@ -769,6 +777,7 @@ export const ProfilProvider = ({ children }: { children: React.ReactNode }) => {
   /** Gibt einen Fehlertext zurueck, wenn es nicht geklappt hat - sonst null. */
   const highlightAnlegen = useCallback(
     (name: string) => {
+      if (daten.nochNichtDa) return daten.nochNichtDa;
       if (highlights.includes(name)) return 'Dieses Highlight gibt es schon';
       setHighlights((prev) => [...prev, name]);
       schreiben(
@@ -785,11 +794,12 @@ export const ProfilProvider = ({ children }: { children: React.ReactNode }) => {
       );
       return null;
     },
-    [highlights, schreiben, sammlungenLaden]
+    [highlights, schreiben, sammlungenLaden, daten.nochNichtDa]
   );
 
   const playlistAnlegen = useCallback(
     (name: string) => {
+      if (daten.nochNichtDa) return daten.nochNichtDa;
       if (playlists.includes(name)) return 'Diese Playlist gibt es schon';
       setPlaylists((prev) => [...prev, name]);
       schreiben(
@@ -803,7 +813,7 @@ export const ProfilProvider = ({ children }: { children: React.ReactNode }) => {
       );
       return null;
     },
-    [playlists, schreiben, sammlungenLaden]
+    [playlists, schreiben, sammlungenLaden, daten.nochNichtDa]
   );
 
   /*
@@ -844,7 +854,7 @@ export const ProfilProvider = ({ children }: { children: React.ReactNode }) => {
       const vorher = spende;
       setSpende(neu);
       schreiben('Das Spendenziel', (c, ich) => Aktion.spendeSetzen(c, ich, neu as any), () =>
-        setSpende(vorher)
+        setSpende(vorher), false
       );
     },
     [spende, schreiben]
@@ -987,6 +997,7 @@ export const ProfilProvider = ({ children }: { children: React.ReactNode }) => {
       const zustand = Beitritt.zustand(communities.find((c) => c.id === id) ?? bekannt);
       if (zustand === 'eigen') return Promise.resolve(null);
       if (!supabase || !daten.ichId) return Promise.resolve('Dafür musst du angemeldet sein');
+      if (daten.nochNichtDa) return Promise.resolve(daten.nochNichtDa);
 
       const anfrage = zustand === 'anfragen' || zustand === 'angefragt';
       const drehen = anfrage
@@ -1015,7 +1026,7 @@ export const ProfilProvider = ({ children }: { children: React.ReactNode }) => {
           return e?.message || 'Das hat nicht geklappt';
         });
     },
-    [supabase, daten.ichId, communities]
+    [supabase, daten.ichId, daten.nochNichtDa, communities]
   );
 
   const kanalStummSetzen = useCallback((id: string, stumm: boolean, bis?: string) => {

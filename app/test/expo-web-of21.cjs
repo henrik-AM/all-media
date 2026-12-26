@@ -13,7 +13,7 @@ const bild = async (s, n) => { await s.waitForTimeout(500); await A.bilder(n); }
 const LAEDT = /laden noch|lädt noch/;
 const eigen = async (spalten) => (await sql(`select ${spalten} from profiles where id='${ICH}'`))[0];
 /** Die große Profilabfrage beim Start; einzelne Profile (`id=eq.`/`id=in.`) laufen weiter. */
-const profilListe = (u) => u.href.startsWith(SUPABASE) && u.pathname === '/rest/v1/profiles' && u.searchParams.has('limit');
+const profilListe = (u) => u.href.startsWith(SUPABASE) && u.pathname === '/rest/v1/profiles' && u.searchParams.get('limit') === '500';
 const einstellungen = async (s) => { await s.goto(`${BASIS}/?bereich=settings`); await id(s, 'einstellungen-konto').waitFor({ timeout: 20000 }); };
 const nummerAendern = async (s, n) => { await id(s, 'einstellung-konto-Telefonnummer ändern').click(); await id(s, 'formular-nummer').fill(n); await id(s, 'formular-absenden').click(); };
 const neueNummer = () => '+4915550182' + String(Math.floor(Math.random() * 900) + 100);
@@ -89,7 +89,7 @@ const GRUPPEN = {
       pruefe('Eigener Name steht trotzdem da', !!(await bis(async () => (await id(s, 'profil-name').innerText()).includes(vor.name))), await id(s, 'profil-name').innerText());
       pruefe('Beitragszahl stimmt', (await s.locator('body').innerText()).includes(String(zahl)));
       await text(s, 'Profil bearbeiten').click();
-      pruefe('„Profil bearbeiten“ öffnet mit gespeicherter Biografie', !!(await bis(() => da(id(s, 'formular-bio')))) && (await id(s, 'formular-bio').inputValue()) === (vor.bio ?? ''));
+      pruefe('„Profil bearbeiten“ öffnet mit gespeicherter Biografie', !!(await bis(async () => (await da(id(s, 'formular-bio'))) && (await id(s, 'formular-bio').inputValue()) === (vor.bio ?? ''))));
       await bild(s, `of21-500-${g}`);
       await id(s, 'formular-bio').fill(neuBio); await id(s, 'formular-absenden').click();
       pruefe('Biografie wird gespeichert', !!(await bis(async () => (await eigen('bio')).bio === neuBio)));

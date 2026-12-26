@@ -518,7 +518,7 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
   const chatSignal = useMemo(() => chatHinweisfilter(), [eigenId]);
   const chatHinweise = useRef<{ konto: string; chats: Chat[]; communityChats: Chat[] } | null>(null);
   useEffect(() => {
-    if (!eigenId || daten.ichId !== eigenId) return;
+    if (!eigenId || daten.ichId !== eigenId || !daten.geladen) return;
     const vorher = chatHinweise.current;
     chatHinweise.current = { konto: eigenId, chats: daten.chats, communityChats: daten.communityChats };
     const werte = hinweisWerte.current;
@@ -530,7 +530,7 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
         .map((hinweis) => chatSignal('chat', hinweis)).includes(true);
     if (neue('messenger', vorher.chats, daten.chats)) mitteilungHinweisen('messenger');
     if (neue('communities', vorher.communityChats, daten.communityChats)) mitteilungHinweisen('communities');
-  }, [daten.chats, daten.communityChats, daten.ichId, profil.istStumm, eigenId, chatSignal, mitteilungHinweisen]);
+  }, [daten.chats, daten.communityChats, daten.ichId, daten.geladen, profil.istStumm, eigenId, chatSignal, mitteilungHinweisen]);
 
   // Mitteilungen bleiben bei geschlossener App serverseitig verfügbar.
   // Im Vordergrund fragen wir kompakt nach neuen Einträgen für beide Glocken.
@@ -1779,7 +1779,7 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
   const profilBearbeiten = (entwurf?: Record<string, string>) => {
     // Das Blatt übernimmt die Werte nur beim Öffnen: vor dem Laden bliebe es
     // leer, und Speichern würde Biografie und Link überschreiben (24.12.2026).
-    if (!profil.eigenesProfil.name) return setNotice('Dein Profil lädt noch');
+    if (daten.nochNichtDa || !profil.eigenesProfil.name) return setNotice(daten.nochNichtDa ?? 'Dein Profil ließ sich nicht laden. Bitte versuch es später noch einmal.');
     /*
      * Kasten 1.3–1.5 (Feedback 28.09.2026): „Erstelle noch so ne kleine
      * Schrift wie ‚weitere Bearbeitungen unter Einstellungen'. Wenn man da

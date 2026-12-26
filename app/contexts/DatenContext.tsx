@@ -96,6 +96,18 @@ const LEER: AlleDaten = {
 type Beitragsart = 'post' | 'reel' | 'clip';
 
 interface DatenWert extends AlleDaten {
+  /**
+   * Kennung aus der Sitzung: sofort da, auch wenn der Bestand noch lädt
+   * (26.12.2026). Vorher kam sie aus dem Bestand, und wer in den ersten Sekunden
+   * eine Einstellung speicherte, las „Dafür musst du angemeldet sein“. Ob der
+   * Bestand schon da ist, sagt `geladen`.
+   */
+  ichId: string;
+  /**
+   * Warum gerade nichts geändert werden darf, das den gespeicherten Stand
+   * voraussetzt (Umschalter, Profilfelder); null, sobald der Bestand da ist.
+   */
+  nochNichtDa: string | null;
   /** Läuft gerade ein Ladevorgang? Beim ersten Mal steht der Bildschirm noch leer. */
   laedt: boolean;
   /**
@@ -230,8 +242,8 @@ export const DatenProvider = ({ children }: { children: React.ReactNode }) => {
     [supabase, ichId]
   );
   const sichtbarkeit = useMemo(
-    () => offeneSicht.filter((o) => o.konto === ichId).reduce((alle, o) => sichtMit(alle, o.bereich, o.was), daten.sichtbarkeit),
-    [offeneSicht, daten.sichtbarkeit, ichId]
+    () => offeneSicht.filter((o) => o.konto === ichId).reduce((alle, o) => sichtMit(alle, o.bereich, o.was), daten.ichId === ichId ? daten.sichtbarkeit : LEER.sichtbarkeit),
+    [offeneSicht, daten.sichtbarkeit, daten.ichId, ichId]
   );
 
   const laden = useCallback(async () => {
@@ -440,8 +452,8 @@ export const DatenProvider = ({ children }: { children: React.ReactNode }) => {
   }, []);
 
   // Der gemeinsame Bestand: Geladenes geht vor, Nachgeladenes ergänzt nur.
-  const users = useMemo(() => ({ ...extra.users, ...daten.users }), [extra.users, daten.users]);
-  const profile = useMemo(() => ({ ...extra.profile, ...daten.profile }), [extra.profile, daten.profile]);
+  const users = useMemo(() => ({ ...extra.users, ...(daten.ichId === ichId ? daten.users : {}) }), [extra.users, daten.users, daten.ichId, ichId]);
+  const profile = useMemo(() => ({ ...extra.profile, ...(daten.ichId === ichId ? daten.profile : {}) }), [extra.profile, daten.profile, daten.ichId, ichId]);
   const bekannt = useRef(users);
   bekannt.current = users;
 
@@ -512,20 +524,30 @@ export const DatenProvider = ({ children }: { children: React.ReactNode }) => {
     }));
   }, [ichId]);
 
+  // Bis der Bestand des neuen Kontos da ist, gilt keiner: nie Daten von A unter der Kennung von B.
+  const bestand = daten.ichId === ichId ? daten : LEER;
+  const nochNichtDa = bestand.geladen
+    ? null
+    : fehler && !laedt
+      ? 'Deine Daten konnten nicht geladen werden. Bitte versuch es später noch einmal.'
+      : 'Deine Daten laden noch. Bitte versuch es gleich noch einmal.';
+
   const wert = useMemo<DatenWert>(
     () => {
       const gesehen = geseheneInsights?.konto === ichId ? geseheneInsights.ids : null;
       return {
-        ...daten,
+        ...bestand,
+        ichId,
+        nochNichtDa,
         users,
         profile,
         sichtbarkeit,
         sichtbarkeitAendern,
-        insights: gesehen ? daten.insights
+        insights: gesehen ? bestand.insights
           .filter(i => !i.einmal || !gesehen.has(i.id))
-          .map(i => gesehen.has(i.id) ? { ...i, gesehen: true } : i) : daten.insights,
-        insightStatus: gesehen ? daten.insightStatus.map(i =>
-          i.richtung === 'empfangen' && gesehen.has(i.id) ? { ...i, gesehen: true } : i) : daten.insightStatus,
+          .map(i => gesehen.has(i.id) ? { ...i, gesehen: true } : i) : bestand.insights,
+        insightStatus: gesehen ? bestand.insightStatus.map(i =>
+          i.richtung === 'empfangen' && gesehen.has(i.id) ? { ...i, gesehen: true } : i) : bestand.insightStatus,
         insightGesehenMerken,
         laedt,
         fehler,
@@ -539,7 +561,7 @@ export const DatenProvider = ({ children }: { children: React.ReactNode }) => {
         beitragNachladen,
       };
     },
-    [daten, sichtbarkeit, sichtbarkeitAendern, geseheneInsights, ichId, insightGesehenMerken, users, profile, laedt, fehler, laden, chatsNeuLaden, chatAendern, chatsGelesenSeit, keinInteresseMerken, personMerken, personenNachladen, beitragNachladen]
+    [bestand, nochNichtDa, sichtbarkeit, sichtbarkeitAendern, geseheneInsights, ichId, insightGesehenMerken, users, profile, laedt, fehler, laden, chatsNeuLaden, chatAendern, chatsGelesenSeit, keinInteresseMerken, personMerken, personenNachladen, beitragNachladen]
   );
 
   return <DatenContext.Provider value={wert}>{children}</DatenContext.Provider>;

@@ -17,7 +17,7 @@
  * Supabase und Eltern-Regeln würden schon beim Drehen abgelehnt.
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ScrollView, View, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native';
+import { Platform, ScrollView, View, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native';
 import { Text } from './AppText';
 import { Druck } from './Druck';
 import { useFarbthema, radius, spacing, themenStyles, typography } from '../constants/design';
@@ -68,6 +68,35 @@ export const Walze = ({ werte, wert, text, onWahl, label, kennung, breite = 72 }
   };
   const ende = (e: NativeSyntheticEvent<NativeScrollEvent>) => einrasten(e.nativeEvent.contentOffset.y);
 
+  /*
+   * Browser: Dort meldet ScrollView nur onScroll, nie das Ende des Ziehens oder
+   * Rollens. Mausrad und Wischen verschoben darum nur die Anzeige, und
+   * „Speichern“ blieb gesperrt (26.12.2026). Steht die Walze kurz still und
+   * liegt kein Finger mehr darauf, rastet sie auf die ganze Zeile ein.
+   */
+  const ruhe = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const stand = useRef(0);
+  const finger = useRef(false);
+  const gilt = useRef(index);
+  gilt.current = index;
+  const still = useRef(() => {});
+  still.current = () => {
+    const i = Math.max(0, Math.min(werte.length - 1, Math.round(stand.current / ZEILE)));
+    if (Math.abs(stand.current - i * ZEILE) > 0.5) ref.current?.scrollTo({ y: i * ZEILE, animated: true });
+    einrasten(stand.current);
+    // Lehnte die Grenze die Wahl ab (0 Std. 0 Min.), zurück auf den gültigen Wert.
+    ruhe.current = setTimeout(() => {
+      if (gilt.current === i) return;
+      setMitte(gilt.current);
+      ref.current?.scrollTo({ y: gilt.current * ZEILE, animated: true });
+    }, 50);
+  };
+  const ruheAbwarten = () => {
+    clearTimeout(ruhe.current);
+    if (!finger.current) ruhe.current = setTimeout(() => still.current(), 150);
+  };
+  useEffect(() => () => clearTimeout(ruhe.current), []);
+
   const waehle = (i: number) => {
     const j = Math.max(0, Math.min(werte.length - 1, i));
     unterwegs.current = j;
@@ -104,7 +133,17 @@ export const Walze = ({ werte, wert, text, onWahl, label, kennung, breite = 72 }
         onScroll={(e) => {
           const i = Math.round(e.nativeEvent.contentOffset.y / ZEILE);
           if (i !== mitte && i >= 0 && i < werte.length) setMitte(i);
+          // Höhe 0: Das Blatt ist zu, der Browser hat die Stelle auf 0 gesetzt.
+          if (Platform.OS === 'web' && e.nativeEvent.layoutMeasurement.height > 0) {
+            stand.current = e.nativeEvent.contentOffset.y;
+            ruheAbwarten();
+          }
         }}
+        {...(Platform.OS === 'web' && {
+          onTouchStart: () => { finger.current = true; clearTimeout(ruhe.current); },
+          onTouchEnd: () => { finger.current = false; ruheAbwarten(); },
+          onTouchCancel: () => { finger.current = false; ruheAbwarten(); },
+        })}
         onMomentumScrollEnd={ende}
         onScrollEndDrag={(e) => {
           // Ohne Schwung kommt kein MomentumScrollEnd — dann hier einrasten.
