@@ -29,6 +29,7 @@ const KONTENPOOL = require('./_kontenpool').konten(); // Schema 138: Konten des 
 const fs = require('fs');
 const path = require('path');
 const { createClient } = require('@supabase/supabase-js');
+const { anfrageVergessen } = require('./_aufraeumen');
 const { nurTestkonto } = require('./_nur_testkonten');
 const { TESTKONTO_PASS, PRUEFKONTO_PASS } = require('./_testpasswoerter');
 
@@ -72,7 +73,7 @@ async function anmelden(zugang) {
   const eigner = await anmelden(EIGNER);
   const empfaenger = await anmelden(EMPFAENGER);
 
-  const wegRaeumen = [];
+  const wegRaeumen = [() => anfrageVergessen(eigner.id, empfaenger.id)];
 
   /*
    * Die Stufe setzen — und den vorherigen Stand merken.
@@ -129,6 +130,7 @@ async function anmelden(zugang) {
    * Konten — aus `chat_members` darf jeder nur die eigene Zeile nehmen.
    */
   const chatAnlegen = async (gruppe = false) => {
+    await anfrageVergessen(eigner.id, empfaenger.id);
     const { data: chat, error } = await eigner.client
       .from('chats')
       .insert({

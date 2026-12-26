@@ -175,6 +175,8 @@ async function teilZwei() {
     process.env.AM_TEST_PASS || PRUEFKONTO_PASS);
 
   console.log('\nDatenbank: Stand, Ungelesen, Bearbeiten');
+  const { anfrageVergessen } = require('./_aufraeumen');
+  await anfrageVergessen(A.id, B.id);
   const { data: chat, error } = await A.client.from('chats')
     .insert({ name: 'Prüflauf Kasten 27', is_group: false, bereich: 'community', created_by: A.id })
     .select('id').single();
@@ -184,6 +186,7 @@ async function teilZwei() {
     await B.client.from('chat_members').delete().eq('chat_id', chat.id).eq('user_id', B.id);
     await A.client.from('chat_members').delete().eq('chat_id', chat.id).eq('user_id', A.id);
     await A.client.from('chats').delete().eq('id', chat.id);
+    await anfrageVergessen(A.id, B.id);
   };
   try {
     await A.client.from('chat_members').insert({ chat_id: chat.id, user_id: A.id });

@@ -132,7 +132,22 @@ async function beispielprofilFolgen(handle) {
     on conflict (follower_id, followee_id) do update set angenommen = true`);
 }
 
-module.exports = { aufraeumen, zaehlen, frage, umgebung, beispielprofilFolgen };
+/**
+ * Schema 199 merkt sich je Absender und Empfänger, dass die eine Anfrage verschickt ist, auch
+ * wenn der Chat danach gelöscht wird. Läufe, die mehrere frische Chats zwischen denselben
+ * Testkonten brauchen, räumen den Vermerk davor und danach weg.
+ */
+async function anfrageVergessen(...konten) {
+  if (konten.length !== 2 || konten.some((k) => !/^[0-9a-f-]{36}$/i.test(k))) throw new Error('anfrageVergessen braucht zwei Kennungen');
+  const in2 = `('${konten[0]}','${konten[1]}')`;
+  await frage(`do $$ begin
+    if not (public.ist_testkonto('${konten[0]}') and public.ist_testkonto('${konten[1]}')) then raise exception 'nur Testkonten'; end if;
+    if to_regclass('intern.anfrage_verbraucht') is not null then
+      delete from intern.anfrage_verbraucht where von in ${in2} and an in ${in2};
+    end if; end $$`);
+}
+
+module.exports = { aufraeumen, zaehlen, frage, umgebung, beispielprofilFolgen, anfrageVergessen };
 
 // Direkt aufgerufen: einmal aufraeumen und nachzaehlen, ob wirklich nichts
 // mehr dasteht. Eine Erfolgsmeldung allein ist kein Nachweis.

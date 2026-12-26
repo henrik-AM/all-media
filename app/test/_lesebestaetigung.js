@@ -32,6 +32,7 @@ const KONTENPOOL = require('./_kontenpool').konten(); // Schema 138: Konten des 
 const fs = require('fs');
 const path = require('path');
 const { createClient } = require('@supabase/supabase-js');
+const { anfrageVergessen } = require('./_aufraeumen');
 const { nurTestkonto } = require('./_nur_testkonten');
 const { TESTKONTO_PASS, PRUEFKONTO_PASS } = require('./_testpasswoerter');
 
@@ -75,7 +76,7 @@ async function anmelden(zugang) {
   const absender = await anmelden(ABSENDER);
   const leser = await anmelden(LESER);
 
-  const wegRaeumen = [];
+  const wegRaeumen = [() => anfrageVergessen(absender.id, leser.id)];
 
   /*
    * Der Schalter des Lesers — mit gemerktem Ausgangswert. Bliebe er auf
@@ -123,6 +124,7 @@ async function anmelden(zugang) {
    * überschrieben, die zweite Prüfung wäre grün, ohne etwas zu prüfen.
    */
   const chatMitNachricht = async (name) => {
+    await anfrageVergessen(absender.id, leser.id);
     const { data: chat, error } = await absender.client
       .from('chats')
       .insert({ name, is_group: false, bereich: 'community' /* Fremde: Schema 57 */, created_by: absender.id })
