@@ -1749,7 +1749,8 @@ export const ChatDetailScreen = ({
 
         {/* Reaktionen haengen unten an der Blase, nicht darin — sonst
             waeren sie Teil des Textes. */}
-        {item.reaktionen?.length ? (
+        {/* Im Unterthema öffnet sich auf Zurückgenommenem kein Menü: Eine Reaktion ließe sich nie mehr entfernen. */}
+        {item.reaktionen?.length && !(istKanal && item.zurueckgenommen) ? (
           <View style={styles.reaktionen}>
             {Object.entries(
               item.reaktionen.reduce<Record<string, number>>((zaehler, r) => {

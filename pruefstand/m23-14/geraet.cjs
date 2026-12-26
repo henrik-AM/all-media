@@ -12,7 +12,7 @@ const B = ANDROID ? { b: 1080, h: 2400 } : { b: 402, h: 874 };
 function elemente() {
   if (ANDROID) {
     adb('shell', 'uiautomator', 'dump', '/sdcard/ui.xml'); const xml = adb('shell', 'cat', '/sdcard/ui.xml');
-    const w = (s, n) => (new RegExp(` ${n}="([^"]*)"`).exec(s)?.[1] ?? '').replace(/&#10;/g, '\n').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+    const w = (s, n) => (new RegExp(` ${n}="([^"]*)"`).exec(s)?.[1] ?? '').replace(/&#10;/g, '\n').replace(/&quot;/g, '"').replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n))).replace(/&amp;/g, '&');
     return [...xml.matchAll(/<node [^>]*>/g)].map(([s]) => { const [x, y, r, u] = w(s, 'bounds').match(/-?\d+/g).map(Number); return { id: w(s, 'resource-id'), text: [w(s, 'content-desc'), w(s, 'text')].filter(Boolean).join(' | '), typ: w(s, 'class').split('.').pop(), an: w(s, 'enabled') === 'true', x, y, b: r - x, h: u - y }; });
   }
   const flach = []; const lauf = (xs) => { for (const k of xs) { const f = k.frame; if (f?.width > 0) flach.push({ id: k.AXUniqueId ?? '', text: [k.AXLabel, k.AXValue].filter(Boolean).join(' | '), typ: k.type, an: k.enabled !== false, x: f.x, y: f.y, b: f.width, h: f.height }); lauf(k.children ?? []); } };

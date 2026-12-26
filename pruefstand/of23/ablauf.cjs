@@ -37,7 +37,7 @@ const W = {
       await lang(was); await G.tipp(G.enthaelt('Zurücknehmen')); pruefe(`${name}: zurückgenommen`, !!(await bis(() => sql(`select count(*) from community_channel_messages where id='${m}' and deleted_at is not null and text='' and place_id is null`) === '1'))); await G.warte(1500);
     }
     pruefe('Hinweis steht da', await sieht('Diese Nachricht wurde zurückgenommen')); pruefe('Kein Inhalt mehr zu sehen', !(await sieht('OF23 Ort', 1500))); G.bild('zurueckgenommen');
-    partner(`select kanal_nachricht_zuruecknehmen('${DU}','${FREMD}')`); pruefe('Zurücknehmen des anderen Kontos kommt ohne Neuladen an', !!(await bis(async () => !(await sieht('Text vom Partner', 300))))); G.bild('beide-zurueck');
+    partner(`select kanal_nachricht_zuruecknehmen('${DU}','${FREMD}')`); pruefe('Zurücknehmen des anderen Kontos kommt ohne Neuladen an', !!(await bis(async () => !(await sieht('Text vom Partner', 300))))); pruefe('Keine Reaktion mehr an Zurückgenommenem', !(await sieht('😂', 800)) && !(await sieht('👍', 800))); G.bild('beide-zurueck');
     await kanalAuf(); pruefe('Nach Neustart weiter weg', (await sieht('Diese Nachricht wurde zurückgenommen')) && !(await sieht('OF23 Ort', 1000)));
   },
 };
