@@ -11,9 +11,11 @@
 --  3. spendenstand(): Den Beginn des Zeitraums bestimmt die Datenbank, nicht der
 --     Aufrufer und nicht das Gerät, das das Ziel anlegt.
 --
---  Nach 197, VOR dem Code. Idempotent, ohne begin/commit.
+--  4. Datenschutz Fassung 15 und Datenauskunft nennen den Vermerk aus 1.
+--
+--  Nach 198, VOR dem Code. Idempotent, ohne begin/commit.
 --  21 neu eingespielt → Abschnitt 1 (chat_anfrage_setzen); 125 neu eingespielt → Abschnitt 1 (anfrage_erlaubt); 71/184 → Abschnitt 3 nachziehen;
---  zuruecksetzen neu eingespielt → 199 erneut.
+--  zuruecksetzen oder intern.datenauskunft neu eingespielt → 199 erneut.
 -- ===========================================================================
 
 -- ------------------------------------------- 1. Die eine Nachricht vor Annahme --
@@ -266,6 +268,21 @@ begin
     if position('anfrage_verbraucht' in d) = 0 then raise exception 'zuruecksetzen: Anker nicht gefunden'; end if;
     execute d;
   end if;
+  -- Datenauskunft: nur die eigenen Anfragen; wer mich angeschrieben hat, sind deren Daten.
+  d := pg_get_functiondef('intern.datenauskunft(boolean)'::regprocedure);
+  if position('anfrage_verbraucht' in d) = 0 then
+    d := replace(d, '''telefonbuch_abgleich_anzahl'', (select count(*)',
+      '''gesendete_chat_anfragen'', coalesce((select jsonb_agg(jsonb_build_object(''an'', v.an, ''bereich'', v.bereich, ''chat_id'', v.chat_id))'
+      || chr(10) || '        from intern.anfrage_verbraucht v where v.von = ich), ''[]''::jsonb),' || chr(10)
+      || '      ''telefonbuch_abgleich_anzahl'', (select count(*)');
+    d := replace(d, 'return jsonb_build_object(''json_bytes'', bytes);',
+      'bytes := bytes + 160 * (select count(*) from intern.anfrage_verbraucht v where v.von = ich);' || chr(10)
+      || '    return jsonb_build_object(''json_bytes'', bytes);');
+    if (length(d) - length(replace(d, 'intern.anfrage_verbraucht', ''))) / length('intern.anfrage_verbraucht') <> 2 then
+      raise exception 'datenauskunft: Anker nicht gefunden';
+    end if;
+    execute d;
+  end if;
 end $$;
 
 -- Bestand: laufende Anfragen mit Nachricht und abgelehnte.
@@ -373,6 +390,24 @@ as $$
      and public.profil_inhalt_sichtbar(p_empfaenger)
      and not public.blockiert_in(auth.uid(), p_empfaenger, 'videos');
 $$;
+
+-- ------------------------------------------ 4. Rechtstexte: Datenschutz Fassung 15 --
+-- gilt_ab vor dem Einspielen auf den Live-Tag setzen. Die Prüfsumme enthält den Text der
+-- Fassungen davor (14 aus 198): Ändert sich dort etwas, hier neu berechnen (test:recht nennt sie).
+
+insert into public.rechtstext_fassungen (dokument, version, pruefsumme, art, gilt_ab) values
+  ('datenschutz', 15, '5a82238d61443302', 'kenntnis', '2026-12-26')
+on conflict (dokument, version) do nothing;
+
+-- Nur Prüfkonten; echte Konten bestätigen selbst.
+insert into public.einwilligungen (user_id, dokument, version, pruefsumme, art, durch, quelle)
+select distinct e.user_id, f.dokument, f.version, f.pruefsumme, f.art, e.user_id, 'altbestand'
+  from (values ('datenschutz', 14, 15)) as v(dokument, alt, neu)
+  join public.einwilligungen e on e.dokument = v.dokument and e.version = v.alt and e.art in ('zustimmung', 'kenntnis')
+  join public.rechtstext_fassungen f on f.dokument = v.dokument and f.version = v.neu
+ where public.ist_testkonto(e.user_id)
+   and not exists (select 1 from public.einwilligungen x
+                    where x.user_id = e.user_id and x.dokument = v.dokument and x.version = v.neu);
 
 -- ----------------------------------------------------------------- Rechte --
 

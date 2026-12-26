@@ -241,6 +241,7 @@
       // Fassung 5 (23.12.2026): Fotos in Zweierchats verschlüsselt, was beim Melden mitgeht, Schema 176.
       // Fassung 6 (23.12.2026): App-Updates über Expo, Website über Cloudflare, Prüfung des Alters (G15-2 A7/A12).
       // Fassung 7 (24.12.2026): Standort auf der Friend-Map, was Eltern davon sehen (Messenger Kasten 12), Schema 186.
+      // Fassung 15 (26.12.2026): Vermerk zu gesendeten Chat-Anfragen (OF Allein 22), Schema 199.
       // Fassung 14 (26.12.2026): Wortfilter für Live-Abstimmungen, Zuschauerzahl im Livestream (OF Allein 21), Schema 198.
       // Fassung 13 (26.12.2026): geplante Nachrichten auch in Unterthemen (OF Allein 14), Schema 196.
       // Fassung 12 (26.12.2026): Abstimmungen im Livestream, gemeinsame Freunde (OF Allein 15), Schema 194.
@@ -249,7 +250,7 @@
       // Fassung 9 (25.12.2026): eigene Angaben zu Kontakten, Nummer in Kontaktkarten, Chat-Export (Messenger Kasten 5), Schema 191.
       // Fassung 8 (25.12.2026): Sticker und eigene Sammlung, GIF-Suche über KLIPY (Messenger Kasten 7), Schema 190.
       // KLIPY-Angaben: klipy.com/support/privacy-policy (Stand 24.12.2026), gelesen 25.12.2026.
-      version: 14,
+      version: 15,
       abschnitte: [
         { titel: 'Wer verantwortlich ist', text: [
           'Verantwortlich für deine Daten ist ' + BETREIBER.name + ', ' + BETREIBER.anschrift + ', ' + BETREIBER.email + '.',
@@ -261,6 +262,7 @@
           'Wortfilter: Bevor ein Kommentar, ein Beitrag (Titel, Beschreibung, Schlagwörter), eine Abstimmung im Livestream (Frage und Antworten), ein Name oder ein Benutzername gespeichert wird, vergleicht unser Server den Text automatisch mit einer festen Liste von Beleidigungen und Drohungen. Steht etwas davon darin, nehmen wir den Text nicht an; bei der Registrierung ersetzen wir den Namen. Wir zählen Treffer nicht, ordnen sie deinem Konto nicht zu und melden sie niemandem. Im technischen Fehlerprotokoll der Datenbank kann das Wort aus der Liste stehen, ohne deinen Text und ohne dein Konto. Chats, Storys sowie Bilder und Videos selbst prüft der Filter nicht (Art. 6 Abs. 1 f DSGVO, Schutz vor Beleidigungen, besonders für Kinder und Jugendliche).',
           'Hilfe bei Krisen: Suchst du nach Wörtern zu Suizid oder Selbstverletzung oder schreibst du sie in einen Kommentar oder Beitrag, kann die App Hilfsangebote zeigen. Das erkennt nur dein Gerät. Wir speichern nicht, dass dir die Hilfe gezeigt wurde, und melden es niemandem, auch nicht deinen Eltern.',
           'Nachrichten: Zweierchats speichern wir nur verschlüsselt; lesen können sie nur eure Geräte. Das gilt auch für Fotos, die du seit dem 23.12.2026 in Zweierchats sendest. Gruppen- und Community-Nachrichten samt Fotos sowie andere Anhänge speichern wir unverschlüsselt, um sie zuzustellen. Hat dein Gegenüber noch kein Gerät für die Verschlüsselung angemeldet, gilt das auch für euren Zweierchat. Meldest du eine Nachricht, bekommen wir ihren Text, ihr Foto und den Schlüssel nur dieser Nachricht, um sie zu prüfen. Wir lesen sie nicht und werten sie nicht aus (Fernmeldegeheimnis, § 3 TDDDG).',
+          'Chat-Anfragen: Schickst du jemandem eine Chat-Anfrage, vermerken wir, dass du dieser Person im Messenger oder in Communitys schon geschrieben hast, nicht aber, was. So bleibt es bei einer Nachricht, bis sie annimmt. Der Vermerk bleibt auch dann, wenn du die Nachricht löschst, den Chat verlässt oder die Anfrage abgelehnt wird. Wir löschen ihn, sobald die Person annimmt oder eines der beiden Konten gelöscht wird (Art. 6 Abs. 1 f DSGVO, Schutz vor unerwünschten Nachrichten).',
           'Geplante Nachrichten: Planst du eine Nachricht für später, liegt sie bis dahin auf unserem Server. In verschlüsselten Zweierchats ist sie schon dort verschlüsselt, in Gruppen und in Unterthemen von Communitys nicht. Die anderen erfahren vorher nichts davon. Löschst du sie, verlässt du den Chat oder die Community, wirst du aus einem privaten Unterthema entfernt oder löschst du dein Konto, löschen wir sie. Konnte sie nicht zugestellt werden, löschen wir sie nach 30 Tagen (Art. 6 Abs. 1 b DSGVO).',
           'Sticker: Deine Stickersammlung speichern wir unverschlüsselt auf unserem Server, damit du sie auf jedem Gerät hast; in der App siehst nur du sie. Verschickst du einen Sticker, gilt dasselbe wie für Fotos in diesem Chat. Löschst du einen Sticker oder dein Konto, löschen wir auch die Datei (Art. 6 Abs. 1 b DSGVO).',
           'Eigene Angaben zu Kontakten: Trägst du zu einem Kontakt einen eigenen Namen, Geburtstag, E-Mail, Adresse, Firma, eine Notiz oder ein Bild ein, speichern wir das unverschlüsselt auf unserem Server, damit du es auf jedem Gerät hast. In der App siehst nur du es, auch nicht die Person selbst. Entfernst du den Kontakt, blockierst du die Person im Messenger oder löschst du dein Konto, löschen wir die Angaben (Art. 6 Abs. 1 b DSGVO, für Angaben über andere Art. 6 Abs. 1 f).',
@@ -522,7 +524,7 @@
     kurz_erklaert: '1abd309245424c41',
     nutzungsbedingungen: '503de5795930eea8',
     community_richtlinien: '78549dde77a7bbe0',
-    datenschutz: 'e0256a2eda47cc4a',
+    datenschutz: '5a82238d61443302',
     eltern_info: '06452cd90d4973d6',
     impressum: 'de376c5e63a63a01',
     kinderschutz: '92a618d63c3ac557',

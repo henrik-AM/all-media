@@ -1,7 +1,7 @@
 /**
  * Schema 199 (OF Allein 22): die eine Nachricht vor der Annahme je Paar statt je
  * Chat, Anruf ohne leere Anfrage, Zeitraum des Spendenziels aus der Datenbank.
- * Eigene Testkonten, alles in einer verworfenen Transaktion (Schema 197 geht mit).
+ * Eigene Testkonten, alles in einer verworfenen Transaktion (Schemas 197 und 198 gehen mit).
  *
  * ALT=1 misst dieselben Prüfungen ohne Schema 199 und listet, was dort fehlt.
  */
@@ -14,7 +14,7 @@ const { frage } = require('./_aufraeumen');
 const ALT = process.env.ALT === '1';
 const { partnerId: a, pruefId: b } = konten();
 const datei = (n) => fs.readFileSync(path.join(__dirname, '../..', n), 'utf8');
-const S197 = datei('SUPABASE_SCHEMA_197_sperren_und_rechte.sql'), S199 = datei('SUPABASE_SCHEMA_199_anfrage_und_spendenzeitraum.sql');
+const S197 = datei('SUPABASE_SCHEMA_197_sperren_und_rechte.sql') + datei('SUPABASE_SCHEMA_198_kanal_stern_zuschauer_wortfilter.sql'), S199 = datei('SUPABASE_SCHEMA_199_anfrage_und_spendenzeitraum.sql');
 let anzahl = 0;
 const merke = (name) => (ALT ? `insert into rot values ($n$${name}$n$);` : `raise exception 'FEHLT: %', $n$${name}$n$;`);
 const pruefe = (name, ausdruck) => { anzahl++; return `do $p$ declare w boolean; begin begin w := (${ausdruck}); exception when others then w := false; end; if not coalesce(w, false) then ${merke(name)} end if; end $p$;\n`; };
@@ -57,6 +57,12 @@ async function main() {
 create temp table rot (name text) on commit drop; grant all on rot to authenticated, anon;
 ${S197}
 ${ALT ? '' : S199 + S199}
+create function public.datenauskunft_probe(s boolean) returns jsonb language sql security definer set search_path = '' as 'select intern.datenauskunft(s)';
+create function public.loeschprobe(konto uuid) returns text language plpgsql as $f$ declare v int; n int; begin
+  select count(*) into v from pg_temp.merkerzahl;
+  begin perform public.konto_loeschen_ausfuehren(konto); if exists (select 1 from auth.users where id = konto) then return 'Konto noch da'; end if; select count(*) into n from pg_temp.merkerzahl; raise exception 'zurück' using errcode = 'PX200';
+  exception when sqlstate 'PX200' then null; end; return v || ' → ' || n; end $f$;
+${ALT ? '' : `create temp view merkerzahl as select 1 from intern.anfrage_verbraucht where von = '${a}' and an = '${b}';`}
 do $$ begin if not (public.ist_testkonto('${a}') and public.ist_testkonto('${b}')) then raise exception 'Keine Testkonten'; end if; end $$;
 delete from public.blocks where user_id in ('${a}','${b}');
 delete from public.profile_bans where user_id in ('${a}','${b}');
@@ -144,6 +150,14 @@ update public.profiles set privat = false where id in ('${a}','${b}');
   + chef + `${spende({ titel: 'Bestand', ziel: 5 })};\n` + als(b) + pruefe('Ziel ohne Beginn (Testbestand) zählt alles', `${stand()} = '1200/2' or ${stand()} = '1200/1'`)
   + chef + `${spende({ titel: 'Bestand', seit: 'gestern abend' })};\n` + als(b) + pruefe('Unlesbarer Beginn wirft nicht', `${stand()} = '1200/1'`)
   + chef + `insert into public.blocks (user_id, blocked_user_id, bereich) values ('${a}','${b}','videos');\n` + als(b) + pruefe('Blockiert: keine Zeile', `not exists (select 1 from public.spendenstand('${a}'))`)
+
+  // -------------------------------------------- 4. Auskunft, Annahme, Kontolöschung
+  + (ALT ? '' : neu + geht('Nachricht 60', schreib(60)) + geht('… gelöscht', `delete from public.messages where id = '${u(60)}'`)
+    + pruefe('Auskunft nennt die eigene Anfrage auch nach dem Löschen', `public.datenauskunft_probe(false) -> 'gesendete_chat_anfragen' @> '[{"an":"${b}","bereich":"community"}]'`)
+    + als(b) + pruefe('Auskunft des Gegenübers nennt sie nicht', `not (public.datenauskunft_probe(false) -> 'gesendete_chat_anfragen')::text ~ '${a}'`)
+    + chef + [['Absenders', a], ['Gegenübers', b]].map(([wer, id]) => pruefe(`Kontolöschung des ${wer} nimmt den Vermerk mit`, `public.loeschprobe('${id}') = '1 → 0'`)).join('')
+    + pruefe('Die Löschproben sind zurückgenommen', merker('count(*) = 1')) + als(b) + geht('Gegenüber nimmt an', `update public.chats set anfrage_zustand = 'angenommen' where id = ${C}`) + chef + pruefe('Annahme löscht den Vermerk', merker('count(*) = 0'))
+    + pruefe('Datenschutz Fassung 15 eingetragen', `exists (select 1 from public.rechtstext_fassungen where dokument = 'datenschutz' and version = 15)`))
   + chef + `do $$ begin raise exception '${marker} %', (select coalesce(string_agg(name, ' | '), '') from rot); end $$;`;
   const e = await frage(sql, { erwarteterFehler: /./ });
   const text = String(e?.message ?? JSON.stringify(e));
