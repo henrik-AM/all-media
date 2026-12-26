@@ -92,6 +92,8 @@ export async function videoSchneiden(uri: string, s: Schnitt, abbruch?: AbortSig
     const { File, Paths } = require('expo-file-system') as typeof import('expo-file-system');
     const datei = new File(Paths.cache, `schnitt-${Date.now()}.mp4`);
     await datei.write(new Uint8Array(daten));
+    // Erst beim Schreiben abgebrochen: Niemand bekommt die Adresse mehr, also weg damit.
+    if (abbruch?.aborted) datei.delete();
     pruefe();
     return { uri: datei.uri, sekunden, bytes: daten.byteLength };
   } finally { zu(); }
