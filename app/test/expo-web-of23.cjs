@@ -111,7 +111,7 @@ A.laufen({
     pruefe('… aber Antworten, Weiterleiten, Stern und Melden', (await Promise.all(['Antworten', 'Weiterleiten', 'Mit Stern markieren', 'Melden'].map((t) => da(text(p, t))))).every(Boolean));
     await bild(p, `of23-menue-${g}`);
     await text(p, 'Melden').click(); await id(p, 'melden-kategorie-mobbing').click(); await id(p, 'melden-senden').click();
-    pruefe('Meldung gespeichert, mit Text als Beleg', !!(await bis(async () => (await sql(`select beleg from reports where target_type='kanal_nachricht' and target_id='${M.eigen}' and reporter_id='${DU}'`))[0]?.beleg?.text === 'OF23 vom Mitglied')));
+    pruefe('Meldung gespeichert, mit Text als Beleg', !!(await bis(async () => (await sql(`select beleg from reports where target_type='kanal_nachricht' and target_id='${M.eigen}' and reported_by='${DU}'`))[0]?.beleg?.text === 'OF23 vom Mitglied')));
     await bild(p, `of23-gemeldet-${g}`);
     await menue(s, 'eigen'); pruefe('Eigene Nachricht: kein Melden', !(await da(text(s, 'Melden'))) && (await da(text(s, 'Zurücknehmen'))));
   }),
