@@ -81,7 +81,7 @@ on conflict (wort) do update set schwere = excluded.schwere, teilwort = excluded
 
 -- Das gefundene Wort oder null. Buchstaben nur a–z, ß und à–ÿ: Ziffern, Punkt
 -- und Unterstrich trennen Wörter („wichser_99“), „Spastik“ bleibt frei.
--- Über 20.000 Zeichen wird nicht gesucht (5 Mio. brauchten 8,6 s), sondern
+-- Über 20.000 Zeichen wird nicht gesucht (10 Mio. brauchten 8,6 s), sondern
 -- „zu langer Text“ geantwortet: abgelehnt statt abgeschnitten.
 create or replace function intern.wortfilter(p_text text, p_wo text)
 returns text
