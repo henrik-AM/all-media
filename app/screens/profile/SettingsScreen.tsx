@@ -514,6 +514,7 @@ const SECTIONS: Section[] = [
       { label: 'Datenschutzerklärung', icon: 'lock-closed-outline', rechtstext: 'datenschutz' },
       { label: 'Für Eltern', icon: 'heart-outline', rechtstext: 'eltern_info' },
       { label: 'Impressum', icon: 'information-circle-outline', rechtstext: 'impressum' },
+      { label: 'Lizenzhinweise', icon: 'code-slash-outline', rechtstext: 'lizenzen' },
       { label: 'Freunde einladen', icon: 'share-social-outline', aktion: 'einladen' },
       /*
        * Einstellungen 16.11., Q78 (Kasten 1.3): „Über All Media“ stand ohne

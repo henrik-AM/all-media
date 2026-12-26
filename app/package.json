@@ -183,6 +183,8 @@
     "test:probe128": "node test/_probe128.js SUPABASE_SCHEMA_128_private_kontaktbilder.sql",
     "test:vorschlaege": "node test/_vorschlaege.js",
     "test:angriffe": "node test/_angriffe.js",
+    "lizenzen": "node tools/lizenzen.js",
+    "test:lizenzen": "node test/_lizenzen_einheit.js",
     "test:recht": "node test/_rechtstexte_einheit.js",
     "test:k28-profil": "node test/k28-profil.js",
     "test:k28-profilseite": "node test/k28-profilseite.js",

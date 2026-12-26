@@ -213,6 +213,8 @@ const UMD_BAUSTEINE = [
   ['erstellen', 'Erstellen'],
   // 25.12.2026: `hilfe.js` — Hilfe in Krisen (OF Allein 17).
   ['hilfe', 'Hilfe'],
+  // 26.12.2026: `lizenzen.js` — erzeugte Lizenzhinweise (OF Allein 24).
+  ['lizenzen', 'Lizenzen'],
   ['teilen-links', 'TeilenLinks'],
   ['upload', 'MedienUpload'],
   ['karussell', 'Karussell'],

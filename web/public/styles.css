@@ -5226,6 +5226,11 @@ body.ist-abgemeldet .ptr-indicator {
 .rechtstext__kopf { font-size: 0.9375rem; font-weight: 600; margin: 18px 0 6px; color: var(--text); }
 .rechtstext__text { font-size: 0.8125rem; line-height: 1.5; margin: 0 0 8px; color: var(--text2); }
 .rechtstext__stand { font-size: 0.75rem; color: var(--text3); margin-top: 20px; }
+.lizenz { border-bottom: 1px solid var(--border); }
+.lizenz summary { cursor: pointer; padding: 10px 0; font-size: 0.9375rem; color: var(--text); }
+.lizenz summary small { display: block; font-size: 0.75rem; color: var(--text3); }
+.lizenz a { color: var(--brand); overflow-wrap: anywhere; }
+.lizenz pre { margin: 0 0 14px; font: inherit; font-size: 0.75rem; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text2); }
 .startfehler__recht { margin-top: 18px; font-size: 0.8125rem; color: var(--text3); }
 .startfehler__recht a { color: var(--text2); }
 

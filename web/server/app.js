@@ -253,6 +253,7 @@ app.use('/gemeinsam', express.static(path.join(__dirname, '..', '..', 'gemeinsam
  * gemeinsam/rechtstexte.js — derselbe wie im Blatt der Website und der App.
  */
 const Rechtstexte = require('../../gemeinsam/rechtstexte');
+const Lizenzen = require('../../gemeinsam/lizenzen');
 const htmlEsc = (t) => String(t).replace(/[&<>"']/g, (z) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[z]);
 const rechtSeite = (titel, inhalt) => `<!doctype html>
 <html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -261,22 +262,28 @@ const rechtSeite = (titel, inhalt) => `<!doctype html>
   body { font: 15px/1.55 -apple-system, system-ui, sans-serif; max-width: 720px; margin: 0 auto; padding: 24px 20px 64px; color: #1b1d22; }
   h1 { font-size: 26px; } h2 { font-size: 17px; margin-top: 28px; } p { margin: 0 0 10px; color: #3a3d45; }
   nav a, a { color: #6b4eff; } nav { display: flex; flex-wrap: wrap; gap: 8px 16px; font-size: 14px; margin-bottom: 24px; }
+  summary { cursor: pointer; padding: 8px 0; } summary small { color: #777; } pre { white-space: pre-wrap; overflow-wrap: anywhere; font-family: inherit; font-size: 13px; }
   .stand { font-size: 13px; color: #777; margin-top: 32px; }
   @media (prefers-color-scheme: dark) { body { background: #111317; color: #eceef2; } p { color: #c4c7cf; } }
 </style></head><body>
-<nav>${Rechtstexte.liste().map((d) => `<a href="/recht/${d.id}">${htmlEsc(d.titel)}</a>`).join('')}<a href="/">Zu All Media</a></nav>
+<nav>${Rechtstexte.liste().map((d) => `<a href="/recht/${d.id}">${htmlEsc(d.titel)}</a>`).join('')}<a href="/recht/lizenzen">Lizenzhinweise</a><a href="/">Zu All Media</a></nav>
 ${inhalt}
 </body></html>`;
 
 app.get('/recht', (_req, res) => {
   // Dazu die Seiten für die Stores (Kinderschutz, Konto löschen ohne App, Kasten RS 1b).
   const seiten = Rechtstexte.SEITEN.map((id) => ({ id, titel: Rechtstexte.dokument(id).titel }));
-  res.type('html').send(rechtSeite('Rechtliches', `<h1>Rechtliches</h1>${Rechtstexte.liste().concat(seiten)
+  res.type('html').send(rechtSeite('Rechtliches', `<h1>Rechtliches</h1>${Rechtstexte.liste().concat(seiten, { id: 'lizenzen', titel: Lizenzen.TITEL })
     .map((d) => `<p><a href="/recht/${d.id}">${htmlEsc(d.titel)}</a></p>`).join('')}`));
 });
 app.get(['/impressum', '/datenschutz', '/kinderschutz'], (req, res) => res.redirect(301, '/recht' + req.path));
 // Diese Adresse steht in der Play Console (Kontolöschung ohne App).
 app.get('/konto-loeschen', (_req, res) => res.redirect(301, '/recht/konto_loeschen'));
+// Lizenzhinweise (OF Allein 24): erzeugt aus den ausgelieferten Paketen, siehe app/tools/lizenzen.js.
+app.get('/recht/lizenzen', (_req, res) => {
+  res.type('html').send(rechtSeite(Lizenzen.TITEL, `<h1>${htmlEsc(Lizenzen.TITEL)}</h1><p>${htmlEsc(Lizenzen.EINLEITUNG)}</p>${Lizenzen.liste()
+    .map((l) => `<details><summary>${htmlEsc(l.name)} <small>${htmlEsc([l.version, l.lizenz].filter(Boolean).join(' · '))}</small></summary><p><a href="${htmlEsc(l.url)}" rel="noopener noreferrer">Quelltext: ${htmlEsc(l.url)}</a></p><pre>${htmlEsc(l.text)}</pre></details>`).join('')}`));
+});
 app.get('/recht/:id', (req, res) => {
   const dok = Rechtstexte.dokument(req.params.id);
   if (!dok) return res.status(404).type('html').send(rechtSeite('Nicht gefunden', '<h1>Nicht gefunden</h1>'));

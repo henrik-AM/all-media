@@ -8,6 +8,7 @@
  *
  * Erreichbar ohne Anmeldung (Anmeldebildschirm, Registrierung) und in den
  * Einstellungen. Ohne `id` zeigt das Blatt die Liste aller Dokumente.
+ * `lizenzen` ist kein Rechtstext mit Fassung, sondern die erzeugte Lizenzliste.
  */
 import React, { useState } from 'react';
 import { ScrollView, View } from 'react-native';
@@ -15,10 +16,13 @@ import { Text } from './AppText';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { Druck } from './Druck';
+import { Lizenzliste } from './Lizenzliste';
 import { SheetRahmen } from './SheetRahmen';
 import { useFarbthema, colors, spacing, themenStyles, typography } from '../constants/design';
 
 const Rechtstexte = require('../../gemeinsam/rechtstexte') as typeof import('../../gemeinsam/rechtstexte');
+
+const LIZENZEN = { id: 'lizenzen', titel: 'Lizenzhinweise' };
 
 interface Props {
   /** Ein Dokument direkt öffnen; ohne: Liste aller Dokumente. */
@@ -33,6 +37,10 @@ export const RechtstextSheet = ({ id, onClose }: Props) => {
 
   // Aus der Liste geöffnet: Zurück führt zur Liste, nicht aus dem Blatt.
   const zurueck = () => (offen && !id ? setOffen(null) : onClose());
+
+  if (offen === LIZENZEN.id) {
+    return <SheetRahmen visible hoch title={LIZENZEN.titel} onClose={zurueck}><Lizenzliste /></SheetRahmen>;
+  }
 
   return (
     <SheetRahmen visible hoch title={dok ? dok.titel : 'Rechtliches'} onClose={zurueck}>
@@ -50,7 +58,7 @@ export const RechtstextSheet = ({ id, onClose }: Props) => {
             <Text style={styles.stand}>Stand {Rechtstexte.STAND} · Fassung {dok.version}</Text>
           </>
         ) : (
-          Rechtstexte.liste().map((d) => (
+          [...Rechtstexte.liste(), LIZENZEN].map((d) => (
             <Druck
               key={d.id}
               style={styles.zeile}

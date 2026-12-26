@@ -3578,6 +3578,7 @@ function ziehenZumSchliessen(blatt, zumachen) {
  * Anmeldung liefert der Server dieselben Texte unter /recht/<id>.
  */
 function openRechtstext(id) {
+  if (id === 'lizenzen') return openLizenzen();
   const dok = window.Rechtstexte.dokument(id);
   if (!dok) return;
   openSheet(
@@ -3590,6 +3591,25 @@ function openRechtstext(id) {
     null,
     { hoch: true }
   );
+}
+
+/** Lizenzhinweise (OF Allein 24). Die Liste ist groß und wird erst beim Öffnen geladen. */
+function openLizenzen() {
+  const zeigen = () => openSheet(
+    window.Lizenzen.TITEL,
+    `<div class="sheet__body rechtstext" data-testid="rechtstext-lizenzen"><p class="rechtstext__text">${esc(window.Lizenzen.EINLEITUNG)}</p>${window.Lizenzen.liste()
+      .map((l) => `<details class="lizenz" data-testid="lizenz-${esc(l.id)}"><summary>${esc(l.name)}<small>${l.version ? esc(l.version) + ' · ' : ''}${esc(l.lizenz)}</small></summary>
+        <p class="rechtstext__text"><a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">Quelltext: ${esc(l.url)}</a></p><pre>${esc(l.text)}</pre></details>`)
+      .join('')}</div>`,
+    null,
+    { hoch: true }
+  );
+  if (window.Lizenzen) return zeigen();
+  const skript = document.createElement('script');
+  skript.src = '/gemeinsam/lizenzen.js';
+  skript.onload = zeigen;
+  skript.onerror = () => { skript.remove(); toast('Die Lizenzhinweise ließen sich nicht laden'); };
+  document.head.appendChild(skript);
 }
 
 function openSheet(title, bodyHtml, onMount, opts = {}) {
@@ -10287,6 +10307,7 @@ const SETTINGS = [
       { label: 'Datenschutzerklärung', icon: 'lock', rechtstext: 'datenschutz' },
       { label: 'Für Eltern', icon: 'heart', rechtstext: 'eltern_info' },
       { label: 'Impressum', icon: 'info', rechtstext: 'impressum' },
+      { label: 'Lizenzhinweise', icon: 'document', rechtstext: 'lizenzen' },
       { label: 'Freunde einladen', icon: 'people', aktion: 'einladen' },
       // Einstellungen 16.11., Q78 (Kasten 1.3): „Über All Media“ gehört zur Hilfe. Wie in der App.
       { label: 'Über All Media', icon: 'info', aktion: 'ueber' },

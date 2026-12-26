@@ -113,7 +113,8 @@ pruefe('Zeitpunkt, Pflicht-Dokumente und Kenntnisnahme mit Fassung',
 pruefe('nur Zeichenketten (signUp-Metadaten)', Object.values(z).every((w) => typeof w === 'string'));
 
 console.log('\n3. App und Website gleichauf');
-const rechtIds = (quelle) => [...quelle.matchAll(/rechtstext: '([a-z_]+)'/g)].map((m) => m[1]).sort().join(',');
+// `lizenzen` ist kein Dokument mit Fassung (OF Allein 24), geprüft in _lizenzen_einheit.js.
+const rechtIds = (quelle) => [...quelle.matchAll(/rechtstext: '([a-z_]+)'/g)].map((m) => m[1]).filter((i) => i !== 'lizenzen').sort().join(',');
 const app = lies('app/screens/profile/SettingsScreen.tsx');
 const web = lies('web/public/app.js');
 pruefe('Einstellungen der App zeigen alle Dokumente', rechtIds(app) === [...ids].sort().join(','), rechtIds(app));
@@ -196,6 +197,7 @@ const dateien = codeDateien(['app/lib', 'app/contexts', 'app/components', 'app/s
   .concat(['app/App.tsx'].filter((d) => fs.existsSync(path.join(wurzel, d))));
 const fremd = new Set();
 for (const d of dateien) {
+  if (d === 'gemeinsam/lizenzen.js') continue; // Lizenztexte und Quelltext-Links, nichts davon wird abgerufen
   for (const m of lies(d).matchAll(/https?:\/\/((?:\{s\}|\*|[a-z0-9-]+)(?:\.[a-z0-9-]+)+)/gi)) {
     if (!bekannt(m[1].toLowerCase())) fremd.add(`${m[1]} (${d})`);
   }
