@@ -193,6 +193,13 @@ update public.profiles set privat = false where id in ('${a}','${b}');
   + (ALT ? '' : neu + geht('Nachricht 60', schreib(60)) + geht('… gelöscht', `delete from public.messages where id = '${u(60)}'`)
     + pruefe('Auskunft nennt die eigene Anfrage auch nach dem Löschen', `public.datenauskunft_probe(false) -> 'gesendete_chat_anfragen' @> '[{"an":"${b}","bereich":"community"}]'`)
     + als(b) + pruefe('Auskunft des Gegenübers nennt sie nicht', `not (public.datenauskunft_probe(false) -> 'gesendete_chat_anfragen')::text ~ '${a}'`)
+    + chef + `insert into public.stories (id, user_id, media_url) values ('${u(90)}','${b}','p199.jpg');\ninsert into public.story_tags (story_id, user_id) values ('${u(90)}','${a}');\n`
+    + als(a) + pruefe('Auskunft nennt die Story-Markierung', `public.datenauskunft_probe(false) -> 'story_markierungen_gemerkt' @> '[{"story_id":"${u(90)}","selbst_entfernt":false}]'`)
+    + geht('Eigene Markierung entfernen', `delete from public.story_tags where story_id = '${u(90)}' and user_id = '${a}'`)
+    + pruefe('… Auskunft nennt sie weiter, als selbst entfernt', `public.datenauskunft_probe(false) -> 'story_markierungen_gemerkt' @> '[{"story_id":"${u(90)}","selbst_entfernt":true}]'`)
+    + pruefe('Schätzung der Auskunft läuft', `(public.datenauskunft_probe(true) ->> 'json_bytes')::bigint > 4096`)
+    + als(b) + pruefe('Auskunft der Story-Eigentümerin nennt sie nicht', `not (public.datenauskunft_probe(false) -> 'story_markierungen_gemerkt')::text ~ '${u(90)}'`)
+    + chef + geht('Story löschen', `delete from public.stories where id = '${u(90)}'`) + pruefe('… nimmt den Verlauf mit', `not exists (select 1 from intern.story_markierung_verlauf where story_id = '${u(90)}')`)
     + chef + [['Absenders', a], ['Gegenübers', b]].map(([wer, id]) => pruefe(`Kontolöschung des ${wer} nimmt den Vermerk mit`, `public.loeschprobe('${id}') = '1 → 0'`)).join('')
     + pruefe('Die Löschproben sind zurückgenommen', merker('count(*) = 1')) + als(b) + geht('Gegenüber nimmt an', `update public.chats set anfrage_zustand = 'angenommen' where id = ${C}`) + chef + pruefe('Annahme löscht den Vermerk', merker('count(*) = 0'))
     + pruefe('Datenschutz Fassung 15 eingetragen', `exists (select 1 from public.rechtstext_fassungen where dokument = 'datenschutz' and version = 15)`))

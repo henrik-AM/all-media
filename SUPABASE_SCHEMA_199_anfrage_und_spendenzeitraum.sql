@@ -11,7 +11,8 @@
 --  3. spendenstand(): Den Beginn des Zeitraums bestimmt die Datenbank, nicht der
 --     Aufrufer und nicht das Gerät, das das Ziel anlegt.
 --
---  4. Datenschutz Fassung 15 und Datenauskunft nennen den Vermerk aus 1.
+--  4. Datenschutz Fassung 15 und Datenauskunft nennen den Vermerk aus 1 und den Verlauf der
+--     Story-Markierungen aus 194.
 --
 --  Nach 198, VOR dem Code. Idempotent, ohne begin/commit.
 --  21 neu eingespielt → Abschnitt 1 (chat_anfrage_setzen); 125 neu eingespielt → Abschnitt 1 (anfrage_erlaubt); 71/184 → Abschnitt 3 nachziehen;
@@ -340,6 +341,22 @@ begin
     end if;
     execute d;
   end if;
+
+  -- Ebenso der Verlauf der Story-Markierungen (Schema 194): nur, was mich betrifft.
+  d := pg_get_functiondef('intern.datenauskunft(boolean)'::regprocedure);
+  if position('story_markierung_verlauf' in d) = 0 then
+    d := replace(d, '''telefonbuch_abgleich_anzahl'', (select count(*)',
+      '''story_markierungen_gemerkt'', coalesce((select jsonb_agg(jsonb_build_object(''story_id'', v.story_id, ''selbst_entfernt'', v.selbst_entfernt))'
+      || chr(10) || '        from intern.story_markierung_verlauf v where v.user_id = ich), ''[]''::jsonb),' || chr(10)
+      || '      ''telefonbuch_abgleich_anzahl'', (select count(*)');
+    d := replace(d, 'return jsonb_build_object(''json_bytes'', bytes);',
+      'bytes := bytes + 120 * (select count(*) from intern.story_markierung_verlauf v where v.user_id = ich);' || chr(10)
+      || '    return jsonb_build_object(''json_bytes'', bytes);');
+    if (length(d) - length(replace(d, 'intern.story_markierung_verlauf', ''))) / length('intern.story_markierung_verlauf') <> 2 then
+      raise exception 'datenauskunft: Anker für Story-Markierungen nicht gefunden';
+    end if;
+    execute d;
+  end if;
 end $$;
 
 -- ------------------------------------------------------ 2. Anruf ohne Chat --
@@ -441,7 +458,7 @@ $$;
 -- Fassungen davor (14 aus 198): Ändert sich dort etwas, hier neu berechnen (test:recht nennt sie).
 
 insert into public.rechtstext_fassungen (dokument, version, pruefsumme, art, gilt_ab) values
-  ('datenschutz', 15, '5a82238d61443302', 'kenntnis', '2026-12-26')
+  ('datenschutz', 15, 'c0831933bfcf88ff', 'kenntnis', '2026-12-26')
 on conflict (dokument, version) do nothing;
 
 -- Nur Prüfkonten; echte Konten bestätigen selbst.

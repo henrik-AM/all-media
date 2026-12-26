@@ -41,7 +41,7 @@ const PRUEFSUMMEN = {
   kurz_erklaert: { 1: '8bbbd3a159c055f7', 2: '1abd309245424c41' },
   nutzungsbedingungen: { 1: '093abb7871ad3802', 2: '6f99ea16d649181b', 3: '503de5795930eea8' },
   community_richtlinien: { 1: '78549dde77a7bbe0' },
-  datenschutz: { 1: '73aa228acb1edf9d', 2: 'a7db2a57546301dc', 3: '910bec7e0ab55a11', 4: 'dc1031ded3df8ec8', 5: 'ec9038fc7914565d', 6: 'e347fa48d5fc350b', 7: 'c7b925ea90dcdb20', 8: '8afa3ed9b707d6a6', 9: '788cbca0372bd410', 10: '6cbb9d64198c2415', 11: '300f799855567d45', 12: '403a7ffd979da816', 13: 'f16910a8b2bfcfb6', 14: 'e0256a2eda47cc4a', 15: '5a82238d61443302' },
+  datenschutz: { 1: '73aa228acb1edf9d', 2: 'a7db2a57546301dc', 3: '910bec7e0ab55a11', 4: 'dc1031ded3df8ec8', 5: 'ec9038fc7914565d', 6: 'e347fa48d5fc350b', 7: 'c7b925ea90dcdb20', 8: '8afa3ed9b707d6a6', 9: '788cbca0372bd410', 10: '6cbb9d64198c2415', 11: '300f799855567d45', 12: '403a7ffd979da816', 13: 'f16910a8b2bfcfb6', 14: 'e0256a2eda47cc4a', 15: 'c0831933bfcf88ff' },
   eltern_info: { 1: 'b14f4267ef4df3fe', 2: 'f19ce0f019581fdd', 3: '06452cd90d4973d6' },
   impressum: { 1: 'de376c5e63a63a01' },
   kinderschutz: { 1: '8d5531d4ef88510d', 2: '92a618d63c3ac557' },
@@ -81,6 +81,10 @@ pruefe('Wortfilter prüft Live-Abstimmungen, Zuschauerzahl mit Löschfrist (OF A
   /Zuschauerzahl im Livestream: [^\n]*spätestens nach zwei Minuten/.test(R.alsText('datenschutz')));
 pruefe('Datenschutz: Vermerk zu Chat-Anfragen, was, wozu, wie lange (OF Allein 22)',
   /Chat-Anfragen: [^\n]*wenn du die Nachricht löschst[^\n]*sobald die Person annimmt oder eines der beiden Konten gelöscht wird/.test(R.alsText('datenschutz')));
+pruefe('Datenschutz: Dokumente verschlüsselt, Dateiname nicht, Story-Markierungen, Beleg nach dem Löschen (OF Allein 22)',
+  /In Zweierchats speichern wir Texte, Fotos, Dokumente[^\n]*nur verschlüsselt[^\n]*Dateiname/.test(R.alsText('datenschutz')) &&
+  /Markierungen in Storys: [^\n]*ob du sie selbst entfernt hast[^\n]*mit der Story oder mit deinem Konto/.test(R.alsText('datenschutz')) &&
+  /bis auf das, was hier genannt ist/.test(R.alsText('datenschutz')) && /bleibt eine Kopie als Beleg in der Meldung/.test(R.alsText('datenschutz')));
 pruefe('Datenschutz: Zahlungsdaten genannt', /letzten vier Ziffern/.test(R.alsText('datenschutz')));
 pruefe('Datenschutz: geplante Nachrichten, in Unterthemen unverschlüsselt (OF Allein 14)',
   /Geplante Nachrichten: [^\n]*in Gruppen und in Unterthemen von Communitys nicht\./.test(R.alsText('datenschutz')));
