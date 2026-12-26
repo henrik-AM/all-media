@@ -2784,7 +2784,8 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
           userId={overlay.userId}
           onBack={() => setOverlay(overlay.zurueck ?? null)}
           onMessage={openChatWith}
-          onCall={(id, art) => setOverlay({ kind: 'call', userId: id, art })}
+          // In genau diesem Chat: Ohne Kontakt legte der Anruf sonst still einen zweiten unter Communitys an.
+          onCall={(id, art) => setOverlay({ kind: 'call', userId: id, art, chatId: chats.find((c) => !c.isGroup && c.userId === id)?.id })}
           chat={chats.find((c) => !c.isGroup && c.userId === overlay.userId)}
           nachrichten={nachrichtenVon(chats.find((c) => !c.isGroup && c.userId === overlay.userId)?.id)}
           gruppen={chats.filter((c) => c.isGroup && (c.memberIds ?? []).includes(overlay.userId))}

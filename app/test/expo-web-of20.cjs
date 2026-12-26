@@ -84,6 +84,7 @@ const GRUPPEN = {
 
   anruf: mit(async (o, g) => {
     const { s, p } = o; await o.wartet(); await o.chat(s, o.ZW);
+    if (process.env.LAUT) { s.on('console', (m) => /nruf|rror/.test(m.text()) && console.log('  >>', m.text().slice(0, 300))); s.on('response', async (r) => { if (/messages|anfrage_erlaubt|chats\?/.test(r.url()) && !/realtime/.test(r.url())) console.log('  ..', r.request().method(), r.status(), r.url().split('/v1/')[1]?.slice(0, 110), r.request().method() !== 'GET' || /anfrage_von/.test(r.url()) ? (await r.text().catch(() => '')).slice(0, 160) : ''); }); }
     const info = async () => { await text(s, o.partner).click(); await text(s, 'Audioanruf').waitFor(); };
     for (const art of ['Audioanruf', 'Videoanruf']) {
       await info(); await text(s, art).click();
@@ -91,6 +92,7 @@ const GRUPPEN = {
       if (art === 'Audioanruf') await bild(s, `of20-anruf-${g}`);
       pruefe(`${art}: keine Zeile im Chat`, !(await o.meine()).length); await o.chat(s, o.ZW);
     }
+    pruefe('Kein zweiter Chat entstanden', Number((await sql(`select count(*) n from chats c where not c.is_group and exists (select 1 from chat_members where chat_id=c.id and user_id='${ICH}') and exists (select 1 from chat_members where chat_id=c.id and user_id='${DU}')`))[0].n) === 1);
     pruefe('Schreibfeld ist noch frei', !!(await bis(() => id(s, 'chat-eingabe').isEditable()))); await schicken(s, 'Meine eine Nachricht');
     pruefe('Die eine Nachricht geht noch', !!(await bis(async () => (await o.meine()).length === 1)));
     await info(); await text(s, 'Audioanruf').click(); pruefe('Danach: warten', !!(await bis(() => da(text(s, 'Warte, bis die Anfrage angenommen wurde')))) && (await o.meine()).length === 1);
@@ -146,7 +148,7 @@ const GRUPPEN = {
     const messen = async (auf, tabelle) => {
       await sql(`delete from notifications where user_id='${DU}' and actor_id='${ICH}' and art='mention' returning id`); await auf(); const t = 'zq' + randomUUID().slice(0, 6);
       await id(s, 'chat-eingabe').pressSequentially(o.handle.slice(0, -1), { delay: 40 }); await ruhe(s, 2000);
-      const vorgeschlagen = await da(s.getByText(o.handle, { exact: true }).filter({ visible: true }).last());
+      const vorgeschlagen = await da(s.getByLabel(`${o.partner} markieren`, { exact: true }).filter({ visible: true }).last());
       await id(s, 'chat-eingabe').fill(`${o.handle} ${t}`); await id(s, 'chat-senden').click();
       const m = await bis(async () => (await sql(`select id from ${tabelle} and text like '%${t}'`))[0]);
       const [{ n }] = await sql(`select count(*) n from markierungen where quelle_id='${m?.id}' and markiert_id='${DU}'`), [{ n: glocke }] = await sql(`select count(*) n from notifications where user_id='${DU}' and actor_id='${ICH}' and art='mention'`);

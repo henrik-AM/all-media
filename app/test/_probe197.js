@@ -20,7 +20,7 @@ const merke = (name) => (ALT ? `raise notice 'ROT'; insert into rot values ($n$$
 const pruefe = (name, ausdruck) => { anzahl++; return `do $p$ begin if not coalesce((${ausdruck}), false) then ${merke(name)} end if; end $p$;\n`; };
 /** Muss mit genau diesem Code und Satz scheitern. */
 const verboten = (name, befehl, code, satz) => { anzahl++; return `do $p$ declare c text := 'kein Fehler'; s text := ''; begin
-  begin ${befehl}; exception when others then c := sqlstate; s := sqlerrm; end;
+  begin ${befehl}; raise exception 'ging durch' using errcode = 'PX197'; exception when others then c := sqlstate; s := sqlerrm; end;
   if c <> '${code}' ${satz ? `or s <> $s$${satz}$s$` : ''} then ${merke(name)} end if; end $p$;\n`; };
 const als = (konto) => `reset role; select set_config('request.jwt.claim.sub', '${konto}', true);
   select set_config('request.jwt.claims', json_build_object('sub', '${konto}', 'role', 'authenticated')::text, true); set local role authenticated;\n`;
