@@ -24,6 +24,7 @@ const KONTENPOOL = require('./_kontenpool').konten(); // Schema 138: Konten des 
 const fs = require('fs');
 const path = require('path');
 const { createClient } = require('@supabase/supabase-js');
+const { frage } = require('./_aufraeumen');
 const { nurTestkonto } = require('./_nur_testkonten');
 const { TESTKONTO_PASS, PRUEFKONTO_PASS } = require('./_testpasswoerter');
 
@@ -209,6 +210,10 @@ async function anmelden(zugang) {
     pruefe('Nachgezählt: eine Nachricht', c2 === 1, `${c2} Nachrichten`);
 
     console.log('\nEine Antwort ist eine Annahme');
+
+    // Seit Schema 199 bleibt nach einer Ablehnung auch ein neuer Chat zu (_probe199). Hier geht es um die Antwort.
+    await frage(`do $$ begin if to_regclass('intern.anfrage_verbraucht') is not null then
+      delete from intern.anfrage_verbraucht where von = '${eigner.id}' and an = '${fremder.id}'; end if; end $$`);
 
     const chat3 = await chatAnlegen();
     await schreiben(eigner, chat3, 'Hallo?');

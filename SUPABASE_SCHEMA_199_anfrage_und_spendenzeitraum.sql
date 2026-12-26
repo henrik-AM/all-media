@@ -12,7 +12,8 @@
 --     Aufrufer und nicht das Gerät, das das Ziel anlegt.
 --
 --  Nach 197, VOR dem Code. Idempotent, ohne begin/commit.
---  21 neu eingespielt → Abschnitt 1 (chat_anfrage_setzen); 125 neu eingespielt → Abschnitt 1 (anfrage_erlaubt); 71/184 → Abschnitt 3 nachziehen.
+--  21 neu eingespielt → Abschnitt 1 (chat_anfrage_setzen); 125 neu eingespielt → Abschnitt 1 (anfrage_erlaubt); 71/184 → Abschnitt 3 nachziehen;
+--  zuruecksetzen neu eingespielt → 199 erneut.
 -- ===========================================================================
 
 -- ------------------------------------------- 1. Die eine Nachricht vor Annahme --
@@ -254,6 +255,18 @@ create trigger anfrage_merker_aufraeumen after delete on public.chats
 drop trigger if exists anfrage_merker_aufraeumen on public.chat_members;
 create trigger anfrage_merker_aufraeumen after delete on public.chat_members
   for each row when (current_user <> 'authenticated') execute function intern.anfrage_merker_aufraeumen();
+
+-- Zurücksetzen der Testkonten: auch Merker, deren Chat es nicht mehr gibt.
+do $$
+declare
+  d text := pg_get_functiondef('public.zuruecksetzen(uuid)'::regprocedure);
+begin
+  if position('anfrage_verbraucht' in d) = 0 then
+    d := regexp_replace(d, '(\n\s*delete from public\.location_requests)', E'\n  delete from intern.anfrage_verbraucht where ziel in (von, an);\\1');
+    if position('anfrage_verbraucht' in d) = 0 then raise exception 'zuruecksetzen: Anker nicht gefunden'; end if;
+    execute d;
+  end if;
+end $$;
 
 -- Bestand: laufende Anfragen mit Nachricht und abgelehnte.
 insert into intern.anfrage_verbraucht (von, an, bereich, chat_id, nachricht_id)

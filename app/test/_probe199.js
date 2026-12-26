@@ -119,6 +119,7 @@ update public.profiles set privat = false where id in ('${a}','${b}');
   // Die Datenbank selbst
   + neu + geht('Nachricht 40', schreib(40)) + chef + `delete from public.messages where id = '${u(40)}';\n` + als(a) + pruefe('Frist der Datenbank gibt nichts frei', `not ${frei}`)
   + chef + `delete from public.chat_members where chat_id = ${C} and user_id = '${a}';\n` + als(a) + geht('Räumt die Datenbank auf, geht der Merker mit', anschreiben)
+  + neu + geht('Nachricht 41', schreib(41)) + geht('Chat aufgeben', `delete from public.chat_members where chat_id = ${C} and user_id = '${a}'`) + geht('Zurücksetzen des Testkontos geht', `perform public.zuruecksetzen('${a}')`) + geht('… und gibt die Anfrage wieder frei', anschreiben)
   + chef + `set local role service_role;\n` + geht('Verwaltung kann Chats löschen', `delete from public.chats where name = 'P199' and created_by = '${a}'`)
   + (ALT ? '' : als(a) + verboten('Merker nicht lesbar', 'perform 1 from intern.anfrage_verbraucht', '42501') + pruefe('Fremde Anfragen nicht abfragbar', `not intern.anfrage_ist_verbraucht('${b}','${a}','community')`)
     + chef + 'set local role anon;\n' + verboten('Anonym: anfrage_erlaubt', `perform public.anfrage_erlaubt('${u(1)}','${a}')`, '42501') + verboten('Anonym: Anruf-Chat', `perform public.zweierchat_fuer_anruf('${b}')`, '42501'))
