@@ -51,7 +51,34 @@ const COMM = randomUUID(), KANAL = randomUUID();
         if (!y.ok || /deadlock/.test(x.fehler)) zu.push(x.fehler + y.fehler);
       }
       pruefe('Erste Nachricht gegen Ablehnen ohne Verklemmen', !zu.length, zu.join().slice(0, 300));
+      // Allein im Chat vorschreiben, während das Gegenüber eingetragen wird. Kontakte hätten keine Grenze, darum so lange aus.
+      const kontakt = sql(`select count(*) from public.contacts where user_id = '${b}' and contact_id = '${a}' and status = 'friend'`) === '1';
+      const stufe = (z) => kontakt && sql(`update public.contacts set status = '${z}' where user_id = '${b}' and contact_id = '${a}'`);
+      stufe('pending');
+      const vor = []; let dabei = 0;
+      try {
+        for (let i = 0; i < 12; i++) {
+          const c = randomUUID(); chats.push(c); sql(`delete from intern.anfrage_verbraucht where von = '${a}' and an = '${b}'; insert into public.chats (id, name, is_group, bereich, created_by) values ('${c}','G199',false,'community','${a}'); insert into public.chat_members (chat_id, user_id) values ('${c}','${a}')`);
+          const dazu = nebenbei(`begin; ${als(a)} select pg_sleep(${(i % 4) * 0.1}); insert into public.chat_members (chat_id, user_id) values ('${c}','${b}'); select pg_sleep(0.2); commit;`);
+          const r = await Promise.all([senden(c), senden(c), senden(c), dazu]);
+          const drin = sql(`select count(*) from public.chat_members where chat_id='${c}' and user_id='${b}'`) === '1'; if (drin) dabei++;
+          if ((drin && zahl(c) > 1) || r.some((x) => !x.ok && !/Warte, bis die Anfrage angenommen wurde|row-level security/.test(x.fehler))) vor.push(`${zahl(c)} Nachrichten ${r.map((x) => x.fehler).join(' ')}`);
+        }
+      } finally { stufe('friend'); }
+      pruefe(`Vorschreiben gegen Eintragen, 12 Runden (${dabei}-mal eingetragen): nie mehr als eine Nachricht`, !vor.length, vor.join(' | ').slice(0, 400));
     }
+
+    const paare = [];
+    for (let i = 0; i < 6; i++) {
+      const vorher = sql(`select string_agg(c.id::text, ',') from public.chats c join public.chat_members x on x.chat_id = c.id and x.user_id = '${a}' join public.chat_members y on y.chat_id = c.id and y.user_id = '${b}' where not c.is_group and c.bereich = 'community'`);
+      if (vorher) { paare.push('übersprungen'); break; } // vorhandenen Chat nicht anfassen
+      if (MERKER) sql(`delete from intern.anfrage_verbraucht where von in ('${a}','${b}') and an in ('${a}','${b}')`);
+      const anlegen = (k, z) => nebenbei(`begin; ${als(k)} select 'ID' || public.zweierchat_anlegen('${z}', 'community', 'G199'); select pg_sleep(0.2); commit;`);
+      const r = await Promise.all([anlegen(a, b), anlegen(a, b), anlegen(b, a)]), ids = new Set(r.map((x) => x.aus.match(/ID([0-9a-f-]{36})/)?.[1]));
+      if (r.some((x) => !x.ok) || ids.size !== 1) paare.push(r.map((x) => x.fehler).join(' ') + ids.size);
+      for (const id of ids) if (id) { chats.push(id); sql(`delete from public.chats where id = '${id}'`); }
+    }
+    pruefe(`Neuer Chat von zwei Geräten und vom Gegenüber zugleich: ein Chat${paare[0] === 'übersprungen' ? ' (übersprungen, es gibt schon einen)' : ''}`, !paare.filter((x) => x !== 'übersprungen').length, paare.join().slice(0, 300));
 
     const klemm = [];
     for (let i = 0; i < 8; i++) {

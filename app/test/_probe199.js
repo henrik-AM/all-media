@@ -11,18 +11,19 @@ const assert = require('node:assert/strict');
 const { konten } = require('./_kontenpool');
 const { frage } = require('./_aufraeumen');
 
-const ALT = process.env.ALT === '1';
+const ALT = process.env.ALT === '1', SAMMELN = ALT || !!process.env.S199;
 const { partnerId: a, pruefId: b } = konten();
+const c = ['3baafacd-bbdb-40fb-8ef4-a4e365ae00c4', 'cf188d34-1c06-4032-baaa-fddc1962f1e5'].find((x) => x !== a); // @test oder @test2, eigene Testkonten
 const datei = (n) => fs.readFileSync(path.join(__dirname, '../..', n), 'utf8');
-const S197 = datei('SUPABASE_SCHEMA_197_sperren_und_rechte.sql') + datei('SUPABASE_SCHEMA_198_kanal_stern_zuschauer_wortfilter.sql'), S199 = datei('SUPABASE_SCHEMA_199_anfrage_und_spendenzeitraum.sql');
+const S197 = datei('SUPABASE_SCHEMA_197_sperren_und_rechte.sql') + datei('SUPABASE_SCHEMA_198_kanal_stern_zuschauer_wortfilter.sql'), S199 = process.env.S199 ? fs.readFileSync(process.env.S199, 'utf8') : datei('SUPABASE_SCHEMA_199_anfrage_und_spendenzeitraum.sql'); // S199=<Datei>: ältere Fassung messen
 let anzahl = 0;
-const merke = (name) => (ALT ? `insert into rot values ($n$${name}$n$);` : `raise exception 'FEHLT: %', $n$${name}$n$;`);
+const merke = (name) => (SAMMELN ? `insert into rot values ($n$${name}$n$);` : `raise exception 'FEHLT: %', $n$${name}$n$;`);
 const pruefe = (name, ausdruck) => { anzahl++; return `do $p$ declare w boolean; begin begin w := (${ausdruck}); exception when others then w := false; end; if not coalesce(w, false) then ${merke(name)} end if; end $p$;\n`; };
 const verboten = (name, befehl, code, satz) => { anzahl++; return `do $p$ declare c text := 'kein Fehler'; s text := ''; begin
   begin ${befehl}; raise exception 'ging durch' using errcode = 'PX199'; exception when others then c := sqlstate; s := sqlerrm; end;
   if c <> '${code}' ${satz ? `or s <> $s$${satz}$s$` : ''} then ${merke(name)} end if; end $p$;\n`; };
 /** Muss gehen; ohne Schema darf es scheitern, ohne den Rest abzubrechen. */
-const geht = (name, befehl) => { anzahl++; return `do $p$ declare f text; begin begin ${befehl}; exception when others then f := sqlerrm; end; if f is not null then ${ALT ? merke(name) : `raise exception 'FEHLT: % (%)', $n$${name}$n$, f;`} end if; end $p$;\n`; };
+const geht = (name, befehl) => { anzahl++; return `do $p$ declare f text; begin begin ${befehl}; exception when others then f := sqlerrm; end; if f is not null then ${SAMMELN ? merke(name) : `raise exception 'FEHLT: % (%)', $n$${name}$n$, f;`} end if; end $p$;\n`; };
 const als = (konto) => `reset role; select set_config('request.jwt.claim.sub', '${konto}', true);
   select set_config('request.jwt.claims', json_build_object('sub', '${konto}', 'role', 'authenticated')::text, true); set local role authenticated;\n`;
 const chef = `reset role; select set_config('request.jwt.claim.sub', '', true); select set_config('request.jwt.claims', '', true);\n`;
@@ -37,7 +38,7 @@ const leer = chef + `delete from public.chats c where not c.is_group and (c.crea
 delete from public.contacts where ${paar('contact_id')};
 delete from public.notifications where user_id = '${b}' and actor_id = '${a}';\n` + (ALT ? '' : `delete from intern.anfrage_verbraucht where ${paar('an', 'von')};\n`);
 const anschreiben = `perform public.zweierchat_anlegen('${b}', 'community', 'P199')`;
-const chat = `(select id from public.chats where created_by = '${a}' and name = 'P199' and exists (select 1 from public.chat_members m where m.chat_id = chats.id and m.user_id = '${a}') order by created_at desc, id limit 1)`;
+const chat = `(select id from public.chats where created_by = '${a}' and name = 'P199' and not is_group and exists (select 1 from public.chat_members m where m.chat_id = chats.id and m.user_id = '${a}') order by exists (select 1 from public.chat_members m where m.chat_id = chats.id and m.user_id = '${b}') desc, created_at desc, id limit 1)`; // zuerst der mit beiden: In einer Transaktion ist created_at gleich
 /** Kennung des Chats festhalten: Nach dem Verlassen ist er nicht mehr zu sehen. */
 const halten = `select set_config('p199.chat', (${chat})::text, true);\n`;
 const C = `current_setting('p199.chat')::uuid`;
@@ -122,6 +123,43 @@ update public.profiles set privat = false where id in ('${a}','${b}');
   + neu + geht('Verschlüsselt 32', verschluesselt(32)) + `do $p$ begin update public.messages set krypto = 0, chiffre = null, krypto_nonce = null, krypto_gesendet_am = null, text = 'lesbar' where id = '${u(32)}'; exception when others then null; end $p$; delete from public.messages where id = '${u(32)}';\n`
   + pruefe('Nachträglich lesbar gemacht und gelöscht: zählt, falls es ging', `not ${frei} or not exists (select 1 from public.messages where id = '${u(32)}')`)
 
+  // Vorprüfung V4: Umwege um die eine Nachricht
+  + ['verborgen', 'geleert'].map((art, i) => leer + als(a) + `insert into public.chats (id, name, is_group, bereich, created_by) values ('${u(910 + i)}', 'P199', false, 'community', '${a}'); insert into public.chat_members (chat_id, user_id) values ('${u(910 + i)}','${a}');\n`
+    + geht(`Allein vorschreiben (${art})`, `${schreib(70 + 2 * i, '1', a, `'${u(910 + i)}'`)}; ${schreib(71 + 2 * i, '2', a, `'${u(910 + i)}'`)}`)
+    + geht(`… ${art}`, i ? `perform public.chat_leeren('${u(911)}')` : `perform public.nachrichten_verbergen(array['${u(70)}','${u(71)}']::uuid[])`)
+    + verboten(`V4-1 Vorgeschrieben und ${art}, dann eintragen: nein`, `insert into public.chat_members (chat_id, user_id) values ('${u(910 + i)}','${b}')`, '42501', WARTE)).join('')
+  + neu + geht('Nachricht 74', schreib(74)) + als(b) + geht('Gegenüber verlässt', `delete from public.chat_members where chat_id = ${C} and user_id = '${b}'`)
+  + als(a) + geht('Löschen 74', `delete from public.messages where id = '${u(74)}'`) + pruefe('V4-2 Ohne Gegenüber: Schreibfeld zu', `not ${frei}`) + verboten('V4-2 Ohne Gegenüber schreiben: nein', schreib(75), '42501')
+  + verboten('V4-2 Wieder eintragen: nein', `insert into public.chat_members (chat_id, user_id) values (${C},'${b}')`, '42501', WARTE) + verboten('V4-2 Neu anschreiben: nein', anschreiben, '42501', WARTE)
+  + neu + als(b) + geht('Verlassen ohne Nachricht', `delete from public.chat_members where chat_id = ${C} and user_id = '${b}'`) + als(a) + verboten('V4-2 Nie geschrieben, Gegenüber weg: nein', schreib(76), '42501') + geht('… ein neuer Chat geht', anschreiben) + halten + geht('… mit einer Nachricht', schreib(77)) + verboten('… und nur einer', schreib(78), '42501')
+  + neu + geht('Verschlüsselt 80', verschluesselt(80)) + als(b) + geht('Ablehnen 80', `update public.chats set anfrage_zustand = 'abgelehnt' where id = ${C}`)
+  + als(a) + `delete from public.messages where id = '${u(80)}'; delete from public.chat_members where chat_id = ${C} and user_id = '${a}';\n` + verboten('V4-3 Abgelehnt, ohne Schlüssel gelöscht: nein', anschreiben, '42501', WARTE)
+  + neu + geht('Verschlüsselt 81', verschluesselt(81)) + als(b) + `delete from public.chat_members where chat_id = ${C} and user_id = '${b}';\n`
+  + als(a) + `delete from public.messages where id = '${u(81)}'; delete from public.chat_members where chat_id = ${C} and user_id = '${a}';\n` + verboten('V4-3 Verlassen statt abgelehnt: auch nein', anschreiben, '42501', WARTE)
+  // Gegenüber austauschen: angenommener Chat mit c, c geht, b kommt.
+  + leer + als(a) + `insert into public.chats (id, name, is_group, bereich, created_by) values ('${u(920)}', 'P199', false, 'community', '${a}');\n` + chef
+  + `insert into public.chat_members (chat_id, user_id) values ('${u(920)}','${a}'), ('${u(920)}','${c}'); update public.chats set anfrage_zustand = 'angenommen', anfrage_von = '${a}' where id = '${u(920)}'; delete from public.chat_members where chat_id = '${u(920)}' and user_id = '${c}';\n`
+  + als(a) + verboten('Angenommener Chat: Gegenüber austauschen geht nicht', `insert into public.chat_members (chat_id, user_id) values ('${u(920)}','${b}')`, '42501', WARTE)
+  + leer + `insert into public.chats (id, name, is_group, bereich, created_by) values ('${u(923)}', 'P199', false, 'community', '${b}'); insert into public.chat_members (chat_id, user_id) values ('${u(923)}','${b}'); insert into public.messages (id, chat_id, sender_id, text) values ('${u(83)}', '${u(923)}', '${b}', 'Fremd');\n`
+  + als(a) + `do $p$ declare x text; y text; begin begin insert into public.chat_members (chat_id, user_id) values ('${u(923)}','${a}'); exception when others then x := sqlerrm; end; begin insert into public.chat_members (chat_id, user_id) values ('${u(999)}','${a}'); exception when others then y := sqlerrm; end; perform set_config('p199.fremd', (x is not distinct from y and x is not null)::text, true); end $p$;\n`
+  + pruefe('Fremder Chat: gleiche Antwort wie bei keinem Chat', `current_setting('p199.fremd') = 'true'`)
+  // Erlaubtes geht weiter.
+  + leer + als(a) + `insert into public.chats (id, name, is_group, bereich, created_by) values ('${u(924)}', 'P199', false, 'community', '${a}');\n` + geht('Neuer Chat: erst ich, dann das Gegenüber', `insert into public.chat_members (chat_id, user_id) values ('${u(924)}','${a}'); insert into public.chat_members (chat_id, user_id) values ('${u(924)}','${b}')`) + pruefe('… ist eine Anfrage', `(select anfrage_zustand = 'wartet' from public.chats where id = '${u(924)}')`)
+  + neu + geht('Nachricht 84', schreib(84)) + als(b) + geht('Annehmen 84', `update public.chats set anfrage_zustand = 'angenommen' where id = ${C}`) + geht('Gegenüber verlässt den angenommenen Chat', `delete from public.chat_members where chat_id = ${C} and user_id = '${b}'`)
+  + als(a) + pruefe('Allein im angenommenen Chat: Schreibfeld wie bisher offen', frei) + geht('… schreiben geht', schreib(85)) + geht('… neu anschreiben geht wie in der App', anschreiben) + pruefe('… als neuer Chat', `${chat} is not null and (select count(*) from public.chats where created_by = '${a}' and name = 'P199') = 2`)
+  + leer + `insert into public.contacts (user_id, contact_id, status) values ('${b}','${a}','friend');\n` + als(a) + geht('Kontakt anschreiben', anschreiben) + halten + geht('Kontakt: mehrere Nachrichten', `${schreib(86)}; ${schreib(87)}`)
+  + als(b) + geht('Kontakt verlässt', `delete from public.chat_members where chat_id = ${C} and user_id = '${b}'`) + als(a) + geht('Einzelchat mit einem Mitglied: schreiben geht weiter', schreib(88)) + geht('… verlassen und löschen geht', `delete from public.chat_members where chat_id = ${C} and user_id = '${a}'; delete from public.chats where id = ${C}`) + geht('… neu anschreiben geht', anschreiben)
+  // Gruppen bleiben, wie sie sind.
+  + `insert into public.chats (id, name, is_group, bereich, created_by) values ('${u(921)}', 'P199', true, 'community', '${a}'); insert into public.chat_members (chat_id, user_id) values ('${u(921)}','${a}');\n`
+  + geht('Gruppe: erst schreiben, dann jemanden holen geht', `${schreib(82, 'Hallo', a, `'${u(921)}'`)}; insert into public.chat_members (chat_id, user_id) values ('${u(921)}','${b}')`)
+  // Erneut einspielen: nach einer Annahme kommt kein Vermerk zurück.
+  + (ALT ? '' : neu + als(b) + geht('Ablehnen, dann', `update public.chats set anfrage_zustand = 'abgelehnt' where id = ${C}`) + geht('… selbst anschreiben', `perform public.zweierchat_anlegen('${a}', 'community', 'P199b')`)
+    + chef + `insert into public.chats (id, name, is_group, bereich, created_by) values ('${u(922)}', 'P199', false, 'community', '${b}'); insert into public.chat_members (chat_id, user_id) values ('${u(922)}','${a}'), ('${u(922)}','${b}'); update public.chats set anfrage_zustand = 'wartet', anfrage_von = '${b}' where id = '${u(922)}'; update public.chats set anfrage_zustand = 'angenommen' where id = '${u(922)}';\n`
+    + pruefe('Annahme im zweiten Chat löscht den Vermerk', merker('count(*) = 0')) + S199 + pruefe('V4-4 199 erneut: kein Vermerk', merker('count(*) = 0'))
+    + `drop table intern.anfrage_verbraucht cascade;\n` + S199 + pruefe('V4-4 Erstes Einspielen lässt angenommene Paare aus', merker('count(*) = 0'))
+    + `delete from public.chats where id = '${u(922)}'; drop table intern.anfrage_verbraucht cascade;\n` + S199 + pruefe('… und trägt abgelehnte ein', merker('count(*) = 1'))
+    + `drop view if exists merkerzahl; create temp view merkerzahl as select 1 from intern.anfrage_verbraucht where von = '${a}' and an = '${b}';\n`)
+
   // Die Datenbank selbst
   + neu + geht('Nachricht 40', schreib(40)) + chef + `delete from public.messages where id = '${u(40)}';\n` + als(a) + pruefe('Frist der Datenbank gibt nichts frei', `not ${frei}`)
   + chef + `delete from public.chat_members where chat_id = ${C} and user_id = '${a}';\n` + als(a) + geht('Räumt die Datenbank auf, geht der Merker mit', anschreiben)
@@ -162,9 +200,9 @@ update public.profiles set privat = false where id in ('${a}','${b}');
   const e = await frage(sql, { erwarteterFehler: /./ });
   const text = String(e?.message ?? JSON.stringify(e));
   assert.ok(text.includes(marker), text);
-  if (ALT) {
+  if (SAMMELN) {
     const rot = text.slice(text.indexOf(marker) + marker.length).split('CONTEXT')[0].split(' | ');
-    console.log(`Ohne Schema 199 rot: ${rot.length}\n  ${rot.join('\n  ')}`);
+    console.log(`${ALT ? 'Ohne Schema 199' : process.env.S199} rot: ${rot.length}\n  ${rot.join('\n  ')}`);
   } else console.log(`${anzahl} von ${anzahl} Prüfungen bestanden (Schema 199, verworfen)`);
 }
 main().catch((e) => { console.error(e.message.slice(0, 1800)); process.exitCode = 1; });

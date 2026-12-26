@@ -21,19 +21,38 @@
 -- ------------------------------------------- 1. Die eine Nachricht vor Annahme --
 
 /** Wer wem schon eine erste Nachricht geschickt hat (oder abgelehnt wurde). Weg bei Annahme. */
-create table if not exists intern.anfrage_verbraucht (
-  von uuid not null references public.profiles(id) on delete cascade,
-  an uuid not null references public.profiles(id) on delete cascade,
-  bereich text not null,
-  chat_id uuid not null,
-  nachricht_id uuid,
-  -- Verschlüsselt gesendet, ohne lesbaren Bezug und seitdem unverändert.
-  verschlossen boolean not null default false,
-  -- Unlesbar gebliebene Nachricht (Schlüssel kamen nicht an): noch einmal frei, höchstens fünfmal.
-  frei boolean not null default false,
-  freigaben smallint not null default 0,
-  primary key (von, an, bereich)
-);
+do $$
+begin
+  if to_regclass('intern.anfrage_verbraucht') is not null then return; end if;
+  create table intern.anfrage_verbraucht (
+    von uuid not null references public.profiles(id) on delete cascade,
+    an uuid not null references public.profiles(id) on delete cascade,
+    bereich text not null,
+    chat_id uuid not null,
+    nachricht_id uuid,
+    -- Verschlüsselt gesendet, ohne lesbaren Bezug und seitdem unverändert.
+    verschlossen boolean not null default false,
+    -- Unlesbar gebliebene Nachricht (Schlüssel kamen nicht an): noch einmal frei, höchstens fünfmal.
+    frei boolean not null default false,
+    freigaben smallint not null default 0,
+    primary key (von, an, bereich)
+  );
+  -- Bestand: laufende Anfragen mit Nachricht und abgelehnte. Nur beim Anlegen, sonst kämen beim
+  -- erneuten Einspielen gelöschte Vermerke zurück. Paare mit angenommenem Chat bleiben draußen.
+  insert into intern.anfrage_verbraucht (von, an, bereich, chat_id, nachricht_id)
+  select distinct on (c.anfrage_von, m.user_id, coalesce(c.bereich, 'messenger'))
+         c.anfrage_von, m.user_id, coalesce(c.bereich, 'messenger'), c.id, n.id
+    from public.chats c
+    join public.chat_members m on m.chat_id = c.id and m.user_id <> c.anfrage_von
+    left join lateral (select x.id from public.messages x where x.chat_id = c.id and x.sender_id = c.anfrage_von and x.hinweis is null
+                        order by x.created_at limit 1) n on true
+   where not c.is_group and (c.anfrage_zustand = 'abgelehnt' or (c.anfrage_zustand = 'wartet' and n.id is not null))
+     and not exists (select 1 from public.chats o join public.chat_members x on x.chat_id = o.id and x.user_id = c.anfrage_von
+                       join public.chat_members y on y.chat_id = o.id and y.user_id = m.user_id
+                      where not o.is_group and o.anfrage_zustand = 'angenommen' and coalesce(o.bereich, 'messenger') = coalesce(c.bereich, 'messenger'))
+   order by c.anfrage_von, m.user_id, coalesce(c.bereich, 'messenger'), c.created_at
+  on conflict do nothing;
+end $$;
 create index if not exists anfrage_verbraucht_an_idx on intern.anfrage_verbraucht (an);
 create index if not exists anfrage_verbraucht_chat_idx on intern.anfrage_verbraucht (chat_id);
 create index if not exists anfrage_verbraucht_nachricht_idx on intern.anfrage_verbraucht (nachricht_id);
@@ -80,8 +99,10 @@ begin
   end if;
 
   if zustand = 'wartet' then
-    -- Genau eine. Die zweite erst nach der Annahme.
-    return not exists (
+    -- Genau eine. Die zweite erst nach der Annahme. Hat das Gegenüber den Chat verlassen: keine.
+    return exists (
+      select 1 from public.chat_members m where m.chat_id = ziel_chat and m.user_id <> absender
+    ) and not exists (
       select 1 from public.messages
        where chat_id = ziel_chat and sender_id = absender
     ) and not exists (
@@ -116,7 +137,9 @@ begin
   select * into c from public.chats x where x.id = new.chat_id;
   if c.anfrage_zustand is distinct from 'wartet' or c.anfrage_von is distinct from new.sender_id then return null; end if;
   select m.user_id into gegenueber from public.chat_members m where m.chat_id = new.chat_id and m.user_id <> new.sender_id limit 1;
-  if gegenueber is null then return null; end if;
+  if gegenueber is null then
+    raise exception 'Warte, bis die Anfrage angenommen wurde.' using errcode = '42501';
+  end if;
   insert into intern.anfrage_verbraucht as v (von, an, bereich, chat_id, nachricht_id, verschlossen)
   values (new.sender_id, gegenueber, coalesce(c.bereich, 'messenger'), new.chat_id, new.id, zu)
   on conflict (von, an, bereich) do update
@@ -147,7 +170,9 @@ begin
   end if;
   if auth.uid() = old.sender_id and not exists (select 1 from public.message_keys k where k.message_id = old.id) then
     update intern.anfrage_verbraucht v set frei = true, freigaben = v.freigaben + 1
-     where v.nachricht_id = old.id and v.von = old.sender_id and v.verschlossen and not v.frei and v.freigaben < 5;
+     where v.nachricht_id = old.id and v.von = old.sender_id and v.verschlossen and not v.frei and v.freigaben < 5
+       -- Hat das Gegenüber den Chat verlassen, ist das wie eine Ablehnung: nichts mehr frei.
+       and exists (select 1 from public.chat_members m where m.chat_id = v.chat_id and m.user_id = v.an);
   end if;
   return old;
 end;
@@ -172,7 +197,7 @@ begin
     insert into intern.anfrage_verbraucht as v (von, an, bereich, chat_id)
     select new.anfrage_von, m.user_id, coalesce(new.bereich, 'messenger'), new.id
       from public.chat_members m where m.chat_id = new.id and m.user_id <> new.anfrage_von
-    on conflict (von, an, bereich) do update set frei = false;
+    on conflict (von, an, bereich) do update set frei = false, verschlossen = false, nachricht_id = null;
   end if;
   return null;
 end;
@@ -187,16 +212,14 @@ create trigger anfrage_entschieden after update of anfrage_zustand on public.cha
  * bekommt keine zweite Anfrage. Nur für Nutzer (WHEN am Auslöser): Legt die
  * Datenbank selbst eine Anfrage an (Story-Markierung), bleibt das erlaubt, die
  * nächste Nachricht darin hält erste_nachricht_merken auf.
- * Auch zu: allein im Chat vorschreiben und das Gegenüber erst danach eintragen.
  */
 create or replace function intern.anfrage_nicht_doppelt()
 returns trigger language plpgsql set search_path = '' as $$
 begin
-  if (exists (
+  if exists (
        select 1 from public.chat_members m
         where m.chat_id = new.id and m.user_id <> new.anfrage_von
-          and intern.anfrage_ist_verbraucht(new.anfrage_von, m.user_id, new.bereich))
-     or exists (select 1 from public.messages n where n.chat_id = new.id and n.sender_id = new.anfrage_von)) then
+          and intern.anfrage_ist_verbraucht(new.anfrage_von, m.user_id, new.bereich)) then
     raise exception 'Warte, bis die Anfrage angenommen wurde.' using errcode = '42501';
   end if;
   return new;
@@ -206,6 +229,40 @@ drop trigger if exists anfrage_nicht_doppelt on public.chats;
 create trigger anfrage_nicht_doppelt before update of anfrage_zustand on public.chats
   for each row when (old.anfrage_zustand = 'offen' and new.anfrage_zustand = 'wartet' and current_user = 'authenticated')
   execute function intern.anfrage_nicht_doppelt();
+
+/**
+ * Ein Einzelchat nimmt sein Gegenüber nur auf, solange er frisch und leer ist. Eine
+ * Stelle für alle Umwege: allein vorschreiben (auch „bei mir gelöscht“ oder geleert) und
+ * dann eintragen, nach dem Verlassen wieder eintragen, in einem angenommenen Chat das
+ * Gegenüber austauschen (es entstünde keine Anfrage, und der alte Verlauf wäre lesbar).
+ * Mit den Rechten des Eigentümers, sonst blendet die Leseregel Nachrichten aus. FOR
+ * UPDATE wartet auf Nachrichten, die gerade gespeichert werden (deren Fremdschlüssel
+ * hält die Chatzeile). Nur für Nutzer; App und Website tragen beide in einem Zug ein.
+ */
+create or replace function intern.einzelchat_frisch()
+returns trigger language plpgsql security definer set search_path = '' as $$
+declare
+  c public.chats;
+begin
+  -- Wer mit dem Chat nichts zu tun hat, bekommt die Antwort der Zugriffsregel und erfährt hier nichts.
+  if not exists (select 1 from public.chats x where x.id = new.chat_id and not x.is_group
+                  and (x.created_by = auth.uid()
+                       or exists (select 1 from public.chat_members m where m.chat_id = x.id and m.user_id = auth.uid()))) then
+    return new;
+  end if;
+  select * into c from public.chats x where x.id = new.chat_id for update;
+  if exists (select 1 from public.chat_members m where m.chat_id = new.chat_id and m.user_id <> new.user_id)
+     or new.user_id is distinct from auth.uid() then
+    if c.anfrage_zustand is distinct from 'offen' or exists (select 1 from public.messages n where n.chat_id = new.chat_id) then
+      raise exception 'Warte, bis die Anfrage angenommen wurde.' using errcode = '42501';
+    end if;
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists einzelchat_frisch on public.chat_members;
+create trigger einzelchat_frisch before insert on public.chat_members
+  for each row when (current_user = 'authenticated') execute function intern.einzelchat_frisch();
 
 /**
  * Wie Schema 21, nur zählt jetzt das Gegenüber und nicht, wer zuletzt eingetragen
@@ -284,18 +341,6 @@ begin
     execute d;
   end if;
 end $$;
-
--- Bestand: laufende Anfragen mit Nachricht und abgelehnte.
-insert into intern.anfrage_verbraucht (von, an, bereich, chat_id, nachricht_id)
-select distinct on (c.anfrage_von, m.user_id, coalesce(c.bereich, 'messenger'))
-       c.anfrage_von, m.user_id, coalesce(c.bereich, 'messenger'), c.id, n.id
-  from public.chats c
-  join public.chat_members m on m.chat_id = c.id and m.user_id <> c.anfrage_von
-  left join lateral (select x.id from public.messages x where x.chat_id = c.id and x.sender_id = c.anfrage_von and x.hinweis is null
-                      order by x.created_at limit 1) n on true
- where not c.is_group and (c.anfrage_zustand = 'abgelehnt' or (c.anfrage_zustand = 'wartet' and n.id is not null))
- order by c.anfrage_von, m.user_id, coalesce(c.bereich, 'messenger'), c.created_at
-on conflict do nothing;
 
 -- ------------------------------------------------------ 2. Anruf ohne Chat --
 
@@ -411,7 +456,7 @@ select distinct e.user_id, f.dokument, f.version, f.pruefsumme, f.art, e.user_id
 
 -- ----------------------------------------------------------------- Rechte --
 
-revoke execute on function intern.erste_nachricht_merken(), intern.erste_nachricht_unlesbar(), intern.anfrage_entschieden(),
+revoke execute on function intern.einzelchat_frisch(), intern.erste_nachricht_merken(), intern.erste_nachricht_unlesbar(), intern.anfrage_entschieden(),
   intern.anfrage_nicht_doppelt(), intern.anfrage_merker_aufraeumen(), intern.spende_beginn_setzen(), intern.spende_seit(text)
   from public, anon, authenticated;
 revoke execute on function intern.anfrage_ist_verbraucht(uuid, uuid, text) from public, anon;
