@@ -29,6 +29,7 @@ const aendern = (id, text, wer = a) => `perform public.kanal_nachricht_aendern('
 const zurueck = (id, wer = a) => `perform public.kanal_nachricht_zuruecknehmen('${wer}','${id}')`;
 const zeile = (id, was) => `exists (select 1 from public.community_channel_messages m where m.id = '${id}' and ${was})`;
 const melden = (id) => `public.inhalt_melden('kanal_nachricht','${id}','mobbing','Probe 200: bitte ansehen',true,'{}'::jsonb)`;
+let mod; // drittes Testkonto, nur in dieser verworfenen Transaktion Moderator
 const klingelt = (art) => `exists (select 1 from realtime.messages r where r.topic = 'kanal:${KANAL}' and r.payload::text like '%${art}%')`;
 const NICHT_AENDERN = 'Diese Nachricht lässt sich nicht ändern.', NICHT_ZURUECK = 'Diese Nachricht lässt sich nicht zurücknehmen.';
 // In dieser Transaktion entstanden, vom ersten an das zweite Konto.
@@ -37,6 +38,7 @@ const sperre = (konto) => `insert into public.profile_bans (user_id, bereich, gr
 
 async function main() {
   const marker = 'Probe 200 vollständig';
+  mod = (await frage(`select id from public.profiles where public.ist_testkonto(id) and id not in ('${a}','${b}') order by id limit 1`))[0].id;
   const sql = `begin;
 ${schema}
 ${schema}
@@ -118,6 +120,20 @@ delete from realtime.messages where topic = 'kanal:${KANAL}';
   + pruefe('Ohne Zugang: die eigene Nachricht zurücknehmen geht', `public.kanal_nachricht_zuruecknehmen('${a}','${u(31)}') is null`)
   + chef + `update public.communities set moderiert_am = now() where id = '${COMM}';\n` + als(a) + verboten('Entfernte Community: zurücknehmen geht nicht', zurueck(TERMIN), '42501', NICHT_ZURUECK)
   + chef + `update public.communities set moderiert_am = null where id = '${COMM}';\n`
+  // ------------------------- Moderation: entfernen und wiederherstellen
+  + `delete from public.moderatoren;\ninsert into public.moderatoren (user_id) values ('${mod}');\ninsert into public.konto_alter (user_id, geburtsdatum, land, mindestalter, status) values ('${mod}','1990-01-01','DE',16,'frei') on conflict (user_id) do update set geburtsdatum = '1990-01-01', status = 'frei';\ndelete from public.profile_bans where user_id = '${mod}';\ndelete from public.reports where target_id in ('${VON_B}','${u(40)}');\n`
+  + `insert into public.community_channel_messages (id, channel_id, sender_id, text) values ('${u(40)}','${KANAL}','${b}','nach der Meldung weg');\n`
+  + als(b) + pruefe('Gründer ändert die eigene Nachricht', `public.kanal_nachricht_aendern('${b}','${VON_B}','von B, neu') is not null`)
+  + als(a) + pruefe('Beide lassen sich melden', `(${melden(VON_B)} ->> 'ok')::boolean and (${melden(u(40))} ->> 'ok')::boolean`)
+  + als(b) + pruefe('Nach der Meldung zurücknehmen geht', `public.kanal_nachricht_zuruecknehmen('${b}','${u(40)}') is null`)
+  + chef + pruefe('Der Beleg behält den Text', `(select beleg ->> 'text' from public.reports where target_id = '${u(40)}') = 'nach der Meldung weg'`)
+  + [VON_B, u(40)].map((id, i) => chef + `select set_config('p200.m', (select id::text from public.reports where target_id = '${id}'), true);\n`
+    + als(mod) + pruefe(`Moderation entfernt (${i + 1})`, `(public.meldung_entscheiden(current_setting('p200.m')::uuid, 'entfernen', 'Verstoß gegen die Richtlinien, Probe 200.', 'regeln') ->> 'ok')::boolean`)
+    + chef + pruefe(`… Zeile weg (${i + 1})`, `not ${zeile(id, 'true')}`)
+    + `insert into public.beschwerden (id, meldung_id, von, rolle, text) values ('${u(50 + i)}', current_setting('p200.m')::uuid, '${b}', 'betroffen', 'Bitte noch einmal prüfen, Probe 200.');\n`
+    + als(mod) + pruefe(`Beschwerde aufgehoben (${i + 1})`, `(public.beschwerde_entscheiden('${u(50 + i)}', 'aufgehoben', 'Kein Verstoß erkennbar, Probe 200.') ->> 'ok')::boolean`)).join('')
+  + chef + pruefe('Wiederhergestellt mit Text und „bearbeitet“', zeile(VON_B, `m.text = 'von B, neu' and m.edited_at is not null and m.deleted_at is null`))
+  + pruefe('Zurückgenommenes bleibt nach dem Wiederherstellen leer', zeile(u(40), `m.text = '' and m.deleted_at is not null`))
   // ---------------------------------------------- Auskunft, Zurücksetzen
   + als(a) + `${reagiere(VON_B)};\n` + chef.replace(/select set_config[^;]*;/g, '') + pruefe('Auskunft nennt Reaktionen', `(select intern.datenauskunft(false) -> 'kanalreaktionen')::text ~ '${VON_B}'`)
   + als(a) + `select public.zuruecksetzen('${a}');\n` + chef + pruefe('Zurücksetzen leert Reaktionen', `not exists (select 1 from public.kanalnachricht_reaktionen where user_id = '${a}')`)
