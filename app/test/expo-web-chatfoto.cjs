@@ -16,9 +16,7 @@ const { id, text, KONTO, BASIS, SUPABASE, sql, pruefe, warteAuf } = A;
 const ICH = KONTO.pruef.id, DU = KONTO.partner.id;
 const DIENST = process.env.SUPABASE_SERVICE_ROLE_KEY;
 const { MEDIUM } = require('../../gemeinsam/meldung');
-// Unbeteiligtes drittes Konto als Moderator auf Zeit (nur lokale Datenbank).
-const DRITTER = require('./_kontenpool').PLAETZE[process.env.AM_PLATZ === '2' ? 4 : 3];
-const MOD = { email: DRITTER.pruef, passwort: process.env.AM_POOL_PASS || (require('node:fs').readFileSync(require('node:path').join(__dirname, '../.env.local'), 'utf8').match(/^AM_POOL_PASS=(.*)$/m) || [])[1]?.trim(), id: DRITTER.pruefId };
+const W = require('./_wegwerfkonto');
 const GEHEIM = 'GPSGEHEIM-51.4344';
 const sichtbar = (l) => l.isVisible().catch(() => false);
 const lang = async (s, ziel) => { await s.waitForTimeout(600); const b = await ziel.boundingBox(); await s.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await s.mouse.down(); await s.waitForTimeout(800); await s.mouse.up(); };
@@ -66,7 +64,8 @@ const GRUPPEN = {
     await sql(`delete from chats c where not c.is_group and exists(select 1 from chat_members where chat_id=c.id and user_id='${ICH}') and exists(select 1 from chat_members where chat_id=c.id and user_id='${DU}') returning id`);
     await sql(`insert into chats(id,is_group,name,created_by) values('${ZWEI}',false,null,'${ICH}'),('${VIELE}',true,'${name}','${ICH}') returning id`);
     await sql(`insert into chat_members(chat_id,user_id) values('${ZWEI}','${ICH}'),('${ZWEI}','${DU}'),('${VIELE}','${ICH}'),('${VIELE}','${DU}') on conflict do nothing returning chat_id`);
-    const modAlter = (await sql(`select count(*)::int n from konto_alter where user_id='${MOD.id}'`))[0].n, modRolle = (await sql(`select count(*)::int n from moderatoren where user_id='${MOD.id}'`))[0].n;
+    // Unbeteiligter Moderator: eigenes Wegwerfkonto. Das feste Konto von Platz 3 war dort das Prüfkonto selbst.
+    const MOD = await W.anlegen(sql, 'chatfoto');
     // Das Teilen-Blatt der Kamera zeigt nur Kontakte.
     const kontakt = await sql(`insert into contacts(user_id,contact_id,status) select '${ICH}','${DU}','friend' where not exists (select 1 from contacts where user_id='${ICH}' and contact_id='${DU}') returning id`);
     const ich = await A.fenster(g), du = await A.fenster(g), s = await ich.newPage(), p = await du.newPage();
@@ -139,8 +138,7 @@ const GRUPPEN = {
       await id(p, 'melden-bestaetigung').waitFor();
       const [m] = await sql(`select id, beleg->>'medien' medien, (beleg->>'sitzung') is not null schluessel from reports where target_id='${z.id}'`);
       pruefe('Meldung trägt Foto und Schlüssel', m?.schluessel === true && /\.amk\.jpg$/.test(m.medien || ''));
-      if (!modAlter) await sql(`insert into konto_alter (user_id, geburtsdatum, land, mindestalter, status) values ('${MOD.id}','1990-01-01','DE',16,'frei') returning user_id`);
-      if (!modRolle) await sql(`insert into moderatoren (user_id) values ('${MOD.id}') returning user_id`);
+      await sql(`insert into moderatoren (user_id) values ('${MOD.id}') returning user_id`);
       const mk = await A.fenster(g), mo = await mk.newPage(); await A.anmelden(mo, MOD); await A.bereich(mo, 'settings'); await id(mo, 'moderation-oeffnen').scrollIntoViewIfNeeded(); await id(mo, 'moderation-oeffnen').click();
       const zeilen = mo.locator('section button').filter({ has: mo.locator('strong') }); await zeilen.first().waitFor();
       let da = false; for (let n = 0; n < Math.min(await zeilen.count(), 20) && !da; n++) { await zeilen.nth(n).click(); da = await sichtbar(mo.getByText(z.id.slice(0, 8), { exact: false }).first()); if (!da) await mo.getByRole('button', { name: 'Zur Liste' }).click(); }
@@ -183,12 +181,11 @@ const GRUPPEN = {
       pruefe('Verschlüsseln unmöglich: nichts hochgeladen, nichts gesendet', ich.protokoll.anfragen.filter((r) => r.url.includes('/api/hochladen/datei')).length === vorher && (await sql(`select count(*)::int n from messages where chat_id='${ZWEI}'`))[0].n === anzahl);
     } finally {
       if (kontakt[0]) await sql(`delete from contacts where id='${kontakt[0].id}' returning id`);
-      if (!modRolle) await sql(`delete from moderatoren where user_id='${MOD.id}' returning user_id`);
-      if (!modAlter) await sql(`delete from konto_alter where user_id='${MOD.id}' and geburtsdatum='1990-01-01' returning user_id`);
 const meine = `select id from reports where reported_by='${DU}' and reason like 'Prüfmeldung Chat-Foto %'`;
       await sql(`delete from moderation_protokoll where meldung_id in (${meine}); delete from reports where id in (${meine}) returning id`).catch((e) => console.log('       Aufräumen Meldung:', e.message));
       await sql(`delete from chats where id in ('${ZWEI}','${VIELE}') returning id`);
       await sql(`delete from communities where id='${COMM}' returning id`);
+      await W.weg(sql, MOD.id).catch((e) => console.log('       Aufräumen Moderator:', e.message));
     }
     return ich;
   },
