@@ -380,7 +380,9 @@ export const HomeFeedScreen = ({
             }}
           />
         ) : (
-        <Pressable style={styles.media} onPress={() => bildGetippt(item)}>
+        <Pressable style={styles.media} onPress={() => bildGetippt(item)}
+          // Sonst fasst iOS das Karussell zu einem Element zusammen: „Nächstes Medium“ und „Vollbild“ wären mit VoiceOver unerreichbar.
+          accessible={!item.medien?.length}>
           {item.medien?.length ? <Karussell beitrag={item} sichtbar={sichtbareMedien.has(item.id)}/> : item.mediaUri ? (
             <Image source={{ uri: item.mediaUri }} style={styles.mediaBild} />
           ) : (
