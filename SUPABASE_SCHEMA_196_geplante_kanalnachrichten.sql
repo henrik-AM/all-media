@@ -15,7 +15,7 @@
 --     konto_freigegeben() und nicht_gesperrt() mit „ja“ und kanal_sichtbar()
 --     nur für öffentliche Communitys. ÄNDERT SICH EINE DIESER REGELN, HIER
 --     NACHZIEHEN; test/_probe196.js vergleicht beide.
---  3. intern.geplante_kanal_zustellen(): jede Minute über pg_cron, ohne App.
+--  3. intern.geplante_kanal_lauf(): jede Minute über pg_cron, ohne App.
 --     Markierungen, Mitteilungen, Klingel und Löschfrist kommen aus den
 --     Auslösern der Nachricht, also erst bei der Zustellung.
 --
@@ -108,17 +108,22 @@ begin
       raise warning 'Geplante Kanalnachricht %: %', p_id, sqlstate;
   end;
   -- Hierher nur nach einem Fehler; alles aus dem Block oben ist zurückgerollt.
-  update intern.geplante_kanalnachrichten g
-     set versuche = g.versuche + 1, geaendert = now(),
-         zustand = case when g.versuche >= 2 then 'gescheitert' else g.zustand end,
-         grund   = case when g.versuche >= 2 then 'fehler' else g.grund end
-   where g.sender_id = p_sender and g.id = p_id and g.zustand = 'geplant';
+  begin
+    update intern.geplante_kanalnachrichten g
+       set versuche = g.versuche + 1, geaendert = now(),
+           zustand = case when g.versuche >= 2 then 'gescheitert' else g.zustand end,
+           grund   = case when g.versuche >= 2 then 'fehler' else g.grund end
+   where g.sender_id = p_sender and g.id = p_id and g.zustand = 'geplant' and g.version = p.version;
+  exception when lock_not_available or deadlock_detected then return 'spaeter';
+  end;
   return 'fehler';
 end $$;
 revoke execute on function intern.geplante_kanal_zustellen_eine(uuid, uuid) from public, anon, authenticated;
 
-create or replace function intern.geplante_kanal_zustellen()
-returns void language plpgsql security definer set search_path = '' as $$
+-- Je Plan eine Transaktion, siehe intern.geplante_lauf in Schema 192.
+drop function if exists intern.geplante_kanal_zustellen();
+create or replace procedure intern.geplante_kanal_lauf(p_je_plan boolean default true)
+language plpgsql as $$
 declare z record;
 begin
   -- Je Unterthema in der Folge, in der geplant wurde. Feste Folge, damit zwei Läufe einander nicht über Kreuz sperren.
@@ -127,13 +132,14 @@ begin
             order by x.channel_id, x.faellig, x.erstellt, x.sender_id, x.id
   loop
     perform intern.geplante_kanal_zustellen_eine(z.sender_id, z.id);
+    if p_je_plan then commit; end if;
   end loop;
   delete from intern.geplante_kanalnachrichten g where g.zustand = 'gescheitert' and g.geaendert < now() - interval '30 days';
 end $$;
-revoke execute on function intern.geplante_kanal_zustellen() from public, anon, authenticated;
+revoke execute on procedure intern.geplante_kanal_lauf(boolean) from public, anon, authenticated;
 
 create extension if not exists pg_cron with schema pg_catalog;
-select cron.schedule('all-media-geplante-kanalnachrichten', '* * * * *', 'select intern.geplante_kanal_zustellen()');
+select cron.schedule('all-media-geplante-kanalnachrichten', '* * * * *', 'call intern.geplante_kanal_lauf()');
 
 -- Wer die Community verlässt oder aus einem privaten Unterthema genommen wird,
 -- verliert seine Pläne dort; ein Wiedereintritt belebt sie nicht.
@@ -178,6 +184,10 @@ begin
     raise exception 'Nicht erlaubt' using errcode = '42501';
   end if;
   if p_id is null or p_faellig is null or p_faellig <= now() then
+    -- Ging nur die Antwort verloren und ist sie schon da, zählt das.
+    if exists (select 1 from public.community_channel_messages m where m.id = p_id and m.sender_id = ich) then
+      return jsonb_build_object('zustand', 'zugestellt');
+    end if;
     raise exception 'Der Zeitpunkt liegt in der Vergangenheit.' using errcode = '22023';
   end if;
   if p_faellig > now() + interval '366 days' then
@@ -318,7 +328,7 @@ do $$
 begin
   if has_table_privilege('authenticated', 'intern.geplante_kanalnachrichten', 'select, insert, update, delete')
      or has_function_privilege('authenticated', 'intern.kanal_schreiben_erlaubt(uuid,uuid)', 'execute')
-     or has_function_privilege('authenticated', 'intern.geplante_kanal_zustellen()', 'execute')
+     or has_function_privilege('authenticated', 'intern.geplante_kanal_lauf(boolean)', 'execute')
      or has_function_privilege('authenticated', 'intern.geplante_kanal_zustellen_eine(uuid,uuid)', 'execute')
      or has_function_privilege('anon', 'public.kanalnachricht_planen(uuid,uuid,uuid,timestamptz,text,integer)', 'execute')
      or has_function_privilege('anon', 'public.geplante_kanalnachrichten(uuid,uuid)', 'execute')

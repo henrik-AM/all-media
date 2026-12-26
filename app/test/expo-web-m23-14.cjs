@@ -4,7 +4,7 @@
  * planen, ansehen, ändern, löschen; Zustellung durch den echten Zeitplan bei
  * geschlossener App; neues Gerät vor und nach der Zustellung; Fehlschläge; Zeitzonen.
  *
- *   npm run test:expo-web-m23-14       (NUR=zweier|geraete|scheitern|gruppe|netz|spaet|zeit, GROESSE=handy|desktop)
+ *   npm run test:expo-web-m23-14       (NUR=zweier|geraete|scheitern|gruppe|netz|spaet|doppelt|zeit, GROESSE=handy|desktop)
  *
  * NICHT hier: Datenbankregeln im Einzelnen (_probe192.js), gleichzeitige Läufe (geplant-gleichzeitig.cjs).
  */
@@ -158,6 +158,17 @@ const GRUPPEN = {
     await id(s, 'geplant-speichern').dblclick(); await bis(() => rufe > 0); await s.waitForTimeout(1500); pruefe('Doppeltipp ruft einmal', rufe === 1, String(rufe));
     await ctx.unroute('**/rpc/nachricht_planen'); await bis(() => da(id(s, 'geplant-fehler'))); await id(s, 'geplant-speichern').click(); await bis(() => da(id(s, 'chat-geplant')));
     pruefe('Zweiter Versuch nach verlorener Antwort: ein Plan', (await plaene(ZWEI)).length === 1, String((await plaene(ZWEI)).length));
+    // Antwort verloren, Blatt geschlossen, derselbe Entwurf noch einmal: weiter ein Plan.
+    const verlieren = async (r) => { if (r.request().method() !== 'POST') return r.continue(); await r.fetch(); return r.abort(); };
+    const verloren = async (t) => {
+      await ctx.route('**/rpc/nachricht_planen', verlieren); await id(s, 'chat-eingabe').fill(t); await id(s, 'chat-anhang').click(); await id(s, 'anhang-planen').click();
+      await id(s, 'geplant-speichern').click(); await bis(() => da(id(s, 'geplant-fehler'))); await id(s, 'blatt-zurueck').click(); await bis(async () => !(await da(id(s, 'geplant-text')))); await ctx.unroute('**/rpc/nachricht_planen');
+    };
+    await verloren('Blatt zu'); await id(s, 'chat-anhang').click(); await id(s, 'anhang-planen').click(); await id(s, 'geplant-speichern').click(); await bis(async () => !(await da(id(s, 'geplant-text'))));
+    pruefe('Antwort verloren, Blatt zu, neu geplant: nichts doppelt', (await plaene(ZWEI)).length === 2, String((await plaene(ZWEI)).length));
+    await verloren('Doch gleich'); pruefe('Der ungewisse Plan liegt in der Datenbank', (await plaene(ZWEI)).length === 3); await id(s, 'chat-senden').click();
+    pruefe('Danach normal gesendet: eine Nachricht, der ungewisse Plan ist weg', !!(await bis(async () => (await nachrichten(ZWEI)).length === 1 && (await plaene(ZWEI)).length === 2)), `${(await nachrichten(ZWEI)).length}/${(await plaene(ZWEI)).length}`);
+    await sql(`delete from intern.geplante_nachrichten where id = (select id from intern.geplante_nachrichten where chat_id='${ZWEI}' order by erstellt desc limit 1) returning id`); await chatAuf(s, ZWEI);
     await id(s, 'chat-geplant').click(); await id(s, 'geplant-aendern').click(); await uhrzeit(s, 0, 0); if ((await id(s, 'geplant-wann').innerText()).includes('Heute')) { await id(s, 'geplant-speichern').click(); pruefe('Vergangenheit: Hinweis im Blatt', /Zukunft/.test(await id(s, 'geplant-fehler').innerText())); }
   }),
 
@@ -165,11 +176,23 @@ const GRUPPEN = {
   spaet: mit(async ({ VIELE, s, ctx }, g) => {
     await chatAuf(s, VIELE); await ctx.route('**/rpc/nachricht_planen', async (r) => { if (r.request().method() !== 'POST') return r.continue(); await r.fetch(); return r.abort(); });
     await id(s, 'chat-anhang').click(); await id(s, 'anhang-planen').click(); await id(s, 'geplant-text').fill('Schon draussen'); await id(s, 'geplant-speichern').click(); await bis(() => da(id(s, 'geplant-fehler')));
-    await sql(`update intern.geplante_nachrichten set faellig = now() - interval '1 second' where chat_id='${VIELE}' returning id`); await sql(`select intern.geplante_zustellen()::text`);
+    await sql(`update intern.geplante_nachrichten set faellig = now() - interval '1 second' where chat_id='${VIELE}' returning id`); await sql(`call intern.geplante_lauf()`);
     pruefe('Zugestellt, während die Antwort fehlte', (await nachrichten(VIELE)).length === 1); await ctx.unroute('**/rpc/nachricht_planen'); await id(s, 'geplant-speichern').click();
     pruefe('Zweiter Versuch sagt „gerade gesendet“ statt „Geplant“', !!(await bis(async () => /gerade gesendet/.test(await id(s, 'geplant-fehler').innerText().catch(() => '')), 8000)) && !/Geplant: /.test(await ganz(s))); await bild(s, `m23-14-spaet-${g}`);
     await id(s, 'blatt-zurueck').click(); await s.waitForTimeout(500); pruefe('… und nichts doppelt', (await nachrichten(VIELE)).length === 1 && !(await plaene(VIELE)).length && (await id(s, 'chat-eingabe').inputValue()) === '');
   }),
+
+  /** Gerät in New York: 01:30 gibt es am 07.11.2027 zweimal. */
+  doppelt: mit(async ({ ZWEI, s }, g) => {
+    await chatAuf(s, ZWEI); await id(s, 'chat-anhang').click(); await id(s, 'anhang-planen').click(); await id(s, 'geplant-text').fill('Doppelte Stunde');
+    pruefe('Sonst keine Auswahl', !(await da(id(s, 'senden-doppelt'))));
+    await id(s, 'senden-tag').click(); for (let i = 0; i < 12 && !(await id(s, 'monat').innerText()).includes('November 2027'); i++) await id(s, 'monat-weiter').click(); await id(s, 'tag-7').click();
+    await uhrzeit(s, 1, 30); await id(s, 'senden-winterzeit').click();
+    pruefe('Winterzeit wählbar', /01:30 Uhr \(Winterzeit\)/.test(await id(s, 'geplant-wann').innerText()), await id(s, 'geplant-wann').innerText()); await bild(s, `m23-14-doppelt-${g}`);
+    await id(s, 'senden-sommerzeit').click(); pruefe('… und zurück', /\(Sommerzeit\)/.test(await id(s, 'geplant-wann').innerText())); await id(s, 'senden-winterzeit').click();
+    await id(s, 'geplant-speichern').click(); await bis(async () => (await plaene(ZWEI)).length); const [z] = await plaene(ZWEI);
+    pruefe('Gespeichert ist die zweite 01:30', new Date(z.faellig).toISOString() === '2027-11-07T06:30:00.000Z', z.faellig);
+  }, { timezoneId: 'America/New_York' }),
 
   /** Gerät in New York, Umstellung am 14.03.2027 02:00 → 03:00. */
   zeit: mit(async ({ ZWEI, s }, g) => {

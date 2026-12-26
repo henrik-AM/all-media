@@ -10,7 +10,7 @@ const { konten } = require('./_kontenpool');
 if (process.env.PRUEF_ZIEL !== 'lokal') { console.error('Nur lokal'); process.exit(2); }
 const { partnerId: a, pruefId: b } = konten();
 const DB = execFileSync('docker', ['ps', '--format', '{{.Names}}']).toString().split('\n').find((n) => n.startsWith('supabase_db_'));
-const args = (q) => ['exec', DB, 'psql', '-U', 'postgres', '-qAt', '-v', 'ON_ERROR_STOP=1', '-c', q];
+const args = (q) => ['exec', DB, 'psql', '-U', 'postgres', '-d', process.env.P5_DB || 'postgres', '-qAt', '-v', 'ON_ERROR_STOP=1', '-c', q];
 const sql = (q) => execFileSync('docker', args(q)).toString().trim();
 const nebenbei = (q) => new Promise((ok) => execFile('docker', args(q), (e, out, err) => ok({ ok: !e, aus: String(out).trim(), fehler: String(err) })));
 const warte = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -25,7 +25,7 @@ const plan = (id, text, wann = "now() - interval '1 second'", kanal = KANAL) => 
 const zahl = (id) => Number(sql(`select count(*) from public.community_channel_messages where id = '${id}'`));
 const planDa = (id) => Number(sql(`select count(*) from intern.geplante_kanalnachrichten where id = '${id}'`));
 const eine = (id) => `intern.geplante_kanal_zustellen_eine('${a}','${id}')`;
-const ALLE = 'select intern.geplante_kanal_zustellen()';
+const ALLE = 'call intern.geplante_kanal_lauf()';
 const planRuf = (id, text) => `public.kanalnachricht_planen('${a}','${KANAL}','${id}', now() + interval '1 hour', '${text}', 1)`;
 
 (async () => {
@@ -114,6 +114,7 @@ const planRuf = (id, text) => `public.kanalnachricht_planen('${a}','${KANAL}','$
     }
 
     // Der echte Zeitplan stellt ohne App zu.
+    if (process.env.P5_DB) return; // Eigene Probe-Datenbank ohne pg_cron
     sql(`select cron.alter_job(jobid, active := true) ${JOB}`);
     const e = randomUUID(); plan(e, 'Vom Zeitplan', "date_trunc('minute', now()) + interval '1 minute'");
     const ende = Date.now() + 130000; while (!zahl(e) && Date.now() < ende) await warte(500);
@@ -123,6 +124,6 @@ const planRuf = (id, text) => `public.kanalnachricht_planen('${a}','${KANAL}','$
     sql(`select cron.alter_job(jobid, active := true) ${JOB}`);
     const liste = comms.map((c) => `'${c}'`).join();
     sql(`delete from public.communities where id in (${liste}); delete from public.notifications where target_id in (${liste})`);
+    console.log(`\n  ${gut} von ${alle} Prüfungen bestanden`); process.exitCode = gut === alle ? 0 : 1;
   }
-  console.log(`\n  ${gut} von ${alle} Prüfungen bestanden`); process.exitCode = gut === alle ? 0 : 1;
 })().catch((e) => { console.error(e.message); process.exitCode = 1; });

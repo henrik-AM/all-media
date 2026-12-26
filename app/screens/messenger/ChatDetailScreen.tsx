@@ -312,6 +312,9 @@ export const ChatDetailScreen = ({
   const geplant = useGeplante(supabase, ichId, mitPlaenen ? chat.id : null, istKanal, messages);
   /** Offenes Blatt; `entwurf` null zeigt die Liste. `id` bleibt bei einem zweiten Versuch gleich. */
   const [planBlatt, setPlanBlatt] = useState<{ entwurf: string | null; id: string } | null>(null);
+  /** Kennung eines Plans, dessen Antwort ausblieb. Der nächste Versuch nimmt sie wieder. */
+  const planUngewiss = useRef<string | null>(null);
+  useEffect(() => { planUngewiss.current = null; }, [chat.id]);
   const [absagen, setAbsagen] = useState<Message | null>(null);
   const [absageFehler, setAbsageFehler] = useState<string | null>(null);
   const [wer, setWer] = useState<string | null>(null);
@@ -721,6 +724,18 @@ export const ChatDetailScreen = ({
       return;
     }
 
+    // Der Entwurf sollte erst geplant werden, die Antwort darauf fehlt: sonst ginge er zweimal hinaus.
+    if (planUngewiss.current) {
+      try {
+        const a = await planAbbrechen(supabase, ichId, planUngewiss.current, istKanal);
+        planUngewiss.current = null;
+        void geplant.laden().catch(() => {});
+        if (a === 'zugestellt') { setDraft(''); return onNotice?.('Diese Nachricht wurde gerade gesendet.'); }
+      } catch (e: any) {
+        return onNotice?.('Die Nachricht ging nicht raus');
+      }
+    }
+
     haptic.success();
     setDraft('');
     if (wartet) ersteUnterwegsSetzen(chat.id, true);
@@ -801,12 +816,15 @@ export const ChatDetailScreen = ({
   };
 
   const planbar = mitPlaenen && !gesperrt && !wartet && !bearbeitet;
-  const planenOeffnen = () => { if (planbar) setPlanBlatt({ entwurf: draft.trim(), id: randomUUID() }); };
+  const planenOeffnen = () => { if (planbar) setPlanBlatt({ entwurf: draft.trim(), id: planUngewiss.current ?? randomUUID() }); };
   const planSpeichern: React.ComponentProps<typeof GeplantSheet>['onSpeichern'] = async (plan, text, wann) => {
     if (!supabase || !ichId || !planBlatt) return 'Dafür musst du angemeldet sein';
     const id = plan?.id ?? planBlatt.id;
+    const warUngewiss = planUngewiss.current !== null;
     try {
+      if (!plan) planUngewiss.current = id;
       let a = await nachrichtPlanen(supabase, ichId, planOrt, id, text, wann, plan?.version);
+      if (!plan) planUngewiss.current = null;
       if (plan && a.zustand === 'veraltet') {
         // Hat nur das Auffrischen der Schlüssel die Fassung erhöht, gilt die Änderung trotzdem.
         const neu = (await geplant.laden()).find((p) => p.id === id);
@@ -826,6 +844,9 @@ export const ChatDetailScreen = ({
       onNotice?.(`Geplant: ${planzeitText(wann)}`);
       return null;
     } catch (e: any) {
+      // Ein Satz der Datenbank heißt: nichts gespeichert. Ohne Kennung blieb die Antwort aus.
+      if (!plan && e?.code && !warUngewiss) planUngewiss.current = null;
+      void geplant.laden().catch(() => {});
       return satzVon(e, 'Das hat nicht geklappt. Bitte versuche es noch einmal.');
     }
   };

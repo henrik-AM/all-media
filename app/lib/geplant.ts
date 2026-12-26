@@ -39,7 +39,7 @@ export const PLAN_GRUND: Record<string, string> = {
   empfang: 'Nicht gesendet. In diesem Chat ließ sie sich nicht zustellen.',
   kanal: 'Nicht gesendet. In diesem Unterthema ließ sie sich nicht zustellen.',
   schluessel: 'Nicht gesendet. Im Chat hat ein Gerät gewechselt. Plane sie bitte neu.',
-  verspaetet: 'Nicht gesendet. Der Zeitpunkt war schon über eine Stunde vorbei.',
+  verspaetet: 'Nicht gesendet. Der Zeitpunkt war schon zu lange vorbei.',
   fehler: 'Nicht gesendet. Plane sie bitte neu.',
 };
 

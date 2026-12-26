@@ -13,12 +13,12 @@ const laden = (datei) => {
   m._compile(ts.transpileModule(fs.readFileSync(voll, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText, voll);
   return m.exports;
 };
-const { planzeitFehler, planzeitText } = laden('lib/planzeit.ts');
+const { planzeitFehler, planzeitText, doppelteUhrzeit } = laden('lib/planzeit.ts');
 
 if (process.argv[2] === 'zone') {
   const [, , , j, mo, t, h, mi] = process.argv.map(Number);
   const d = new Date(j, mo - 1, t, h, mi);
-  console.log(JSON.stringify({ iso: d.toISOString(), text: planzeitText(d, new Date(2027, 0, 1)), spaeter: planzeitText(new Date(d.getTime() + 3600000), new Date(2027, 0, 1)) }));
+  console.log(JSON.stringify({ beide: doppelteUhrzeit(d), von: doppelteUhrzeit(new Date(d.getTime() + 3600000)), iso: d.toISOString(), text: planzeitText(d, new Date(2027, 0, 1)), spaeter: planzeitText(new Date(d.getTime() + 3600000), new Date(2027, 0, 1)) }));
   process.exit(0);
 }
 const zone = (tz, ...teile) => JSON.parse(execFileSync(process.execPath, [__filename, 'zone', ...teile.map(String)], { env: { ...process.env, TZ: tz } }));
@@ -31,6 +31,7 @@ const luecke = zone(B, 2027, 3, 28, 2, 30);
 pruefe('28.03.2027 02:30 gibt es nicht: gezeigt und gesendet wird 03:30', luecke.iso === '2027-03-28T01:30:00.000Z' && /03:30 Uhr$/.test(luecke.text), JSON.stringify(luecke));
 const doppelt = zone(B, 2027, 10, 31, 2, 30);
 pruefe('31.10.2027 02:30 gibt es zweimal: Anzeige unterscheidet sie', /02:30 Uhr \(Sommerzeit\)$/.test(doppelt.text) && /02:30 Uhr \(Winterzeit\)$/.test(doppelt.spaeter), JSON.stringify(doppelt));
+pruefe('… und beide sind wählbar, von jeder aus', [doppelt.beide, doppelt.von].every((b) => JSON.stringify(b) === '["2027-10-31T00:30:00.000Z","2027-10-31T01:30:00.000Z"]') && zone(B, 2027, 10, 31, 18, 30).beide === null, JSON.stringify(doppelt));
 pruefe('Sonst steht kein Zusatz da', /18:30 Uhr$/.test(zone(B, 2027, 10, 31, 18, 30).text) && /01:30 Uhr$/.test(zone(B, 2027, 10, 31, 1, 30).text));
 pruefe('New York und Kolkata', zone('America/New_York', 2027, 7, 15, 18, 30).iso === '2027-07-15T22:30:00.000Z' && zone('Asia/Kolkata', 2027, 7, 15, 18, 30).iso === '2027-07-15T13:00:00.000Z');
 const jetzt = new Date(2026, 11, 31, 22, 0);

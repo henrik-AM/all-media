@@ -37,7 +37,7 @@ const ruf = (konto, kanal, nr, text = 'Probe 196', { wann = "now() + interval '1
   `public.kanalnachricht_planen('${konto}', '${kanal}', '${u(nr)}', ${wann}, '${text}', ${version})`;
 const planen = (nr, kanal, text, o) => `${als(a)} ${pruefe(`Plan ${nr} angenommen`, `${ruf(a, kanal, nr, text, o)} ->> 'zustand' = 'geplant'`)} ${chef}`;
 const faellig = (nr, vor = '1 second') => `update intern.geplante_kanalnachrichten set faellig = now() - interval '${vor}' where id = '${u(nr)}';`;
-const lauf = `select intern.geplante_kanal_zustellen();`;
+const lauf = `call intern.geplante_kanal_lauf(false);`;
 const da = (nr) => `exists (select 1 from public.community_channel_messages where id = '${u(nr)}')`;
 const planDa = (nr) => `exists (select 1 from intern.geplante_kanalnachrichten where id = '${u(nr)}')`;
 const grund = (nr) => `(select grund from intern.geplante_kanalnachrichten where id = '${u(nr)}' and zustand = 'gescheitert')`;
@@ -89,7 +89,7 @@ ${verboten('Leerer Text', `perform ${ruf(a, K, 21, '  ')}`, "'22023'")}
 ${verboten('Im Namen eines anderen', `perform ${ruf(b, K, 21)}`)}
 ${verboten('Tabelle direkt lesen', `perform 1 from intern.geplante_kanalnachrichten`)}
 ${verboten('Tabelle direkt schreiben', `insert into intern.geplante_kanalnachrichten (sender_id, id, channel_id, faellig, text) values ('${b}','${u(21)}','${K}',now(),'x')`)}
-${verboten('Zustellung selbst auslösen', `perform intern.geplante_kanal_zustellen()`)}
+${verboten('Zustellung selbst auslösen', `call intern.geplante_kanal_lauf(false)`)}
 ${verboten('Einzelne Zustellung selbst auslösen', `perform intern.geplante_kanal_zustellen_eine('${a}','${u(20)}')`)}
 ${verboten('Regel nicht abfragbar', `perform intern.kanal_schreiben_erlaubt('${K}','${b}')`)}
 ${pruefe('Ich sehe meinen Plan', `(select x ->> 'text' = 'Hallo ${pruefHandle} geplant' and x ->> 'version' = '1' from jsonb_array_elements(public.geplante_kanalnachrichten('${a}', '${K}')) x)`)}

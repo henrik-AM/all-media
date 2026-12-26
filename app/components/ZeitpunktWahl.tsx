@@ -5,6 +5,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useFarbthema, colors, radius, spacing, themenStyles, typography } from '../constants/design';
 import { Text } from './AppText';
 import { Druck } from './Druck';
+import { doppelteUhrzeit } from '../lib/planzeit';
 import { UhrzeitWalze } from './Drehwalze';
 
 const ChatKarten = require('../../gemeinsam/chatkarten') as typeof import('../../gemeinsam/chatkarten');
@@ -73,6 +74,7 @@ export const Zeitpunkt = ({ name, wert, onChange, offen, setOffen }: {
   const [neu, setNeu] = useState(0);
   const uhrSetzen = (t: string) => { const d = mitZeit(wert, t); onChange(d); if (ChatKarten.uhr(d) !== t) setNeu((n) => n + 1); };
   // Die offene Tastatur ließe vom Kalender nur zwei Wochen übrig.
+  const beide = doppelteUhrzeit(wert);
   const um = (teil: string) => { Keyboard.dismiss(); setOffen(offen === kennung + teil ? null : kennung + teil); };
   return (
     <>
@@ -87,6 +89,23 @@ export const Zeitpunkt = ({ name, wert, onChange, offen, setOffen }: {
       </View>
       {offen === `${kennung}-tag` ? <Monat wert={wert} onWahl={(d) => { onChange(mitTag(wert, d)); setOffen(null); }} /> : null}
       {offen === `${kennung}-uhr` ? <UhrzeitWalze key={neu} wert={ChatKarten.uhr(wert)} onChange={uhrSetzen} kennung={`${kennung}-walze`} /> : null}
+      {beide ? (
+        <View style={styles.reihe} testID={`${kennung}-doppelt`}>
+          <Text style={styles.reiheName}>Diese Uhrzeit gibt es zweimal</Text>
+          {beide.map((d, i) => (
+            <Druck
+              key={i}
+              style={[styles.wert, d.getTime() === wert.getTime() && styles.wertAn]}
+              onPress={() => onChange(d)}
+              accessibilityRole="button"
+              accessibilityState={{ selected: d.getTime() === wert.getTime() }}
+              testID={`${kennung}-${i ? 'winterzeit' : 'sommerzeit'}`}
+            >
+              <Text style={styles.wertText}>{i ? 'Winterzeit' : 'Sommerzeit'}</Text>
+            </Druck>
+          ))}
+        </View>
+      ) : null}
     </>
   );
 };

@@ -10,7 +10,7 @@ const { konten } = require('./_kontenpool');
 if (process.env.PRUEF_ZIEL !== 'lokal') { console.error('Nur lokal'); process.exit(2); }
 const { partnerId: a, pruefId: b } = konten();
 const DB = execFileSync('docker', ['ps', '--format', '{{.Names}}']).toString().split('\n').find((n) => n.startsWith('supabase_db_'));
-const args = (q) => ['exec', DB, 'psql', '-U', 'postgres', '-qAt', '-v', 'ON_ERROR_STOP=1', '-c', q];
+const args = (q) => ['exec', DB, 'psql', '-U', 'postgres', '-d', process.env.P5_DB || 'postgres', '-qAt', '-v', 'ON_ERROR_STOP=1', '-c', q];
 const sql = (q) => execFileSync('docker', args(q)).toString().trim();
 const nebenbei = (q) => new Promise((ok) => execFile('docker', args(q), (e, out, err) => ok({ ok: !e, aus: String(out).trim(), fehler: String(err) })));
 const warte = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -30,9 +30,9 @@ const planDa = (id) => Number(sql(`select count(*) from intern.geplante_nachrich
 
     const ids = Array.from({ length: 40 }, () => randomUUID());
     ids.forEach((id, i) => plan(id, `G${i}`));
-    const laeufe = await Promise.all(Array.from({ length: 6 }, () => nebenbei('select intern.geplante_zustellen()')));
+    const laeufe = await Promise.all(Array.from({ length: 6 }, () => nebenbei('call intern.geplante_lauf()')));
     pruefe('Sechs Läufe zugleich ohne Fehler', laeufe.every((l) => l.ok), laeufe.map((l) => l.fehler).join());
-    sql('select intern.geplante_zustellen()');
+    sql('call intern.geplante_lauf()');
     pruefe('40 Pläne ergeben genau 40 Nachrichten', sql(`select count(*) || '/' || count(distinct text) from public.messages where chat_id = '${CHAT}'`) === '40/40', sql(`select count(*) from public.messages where chat_id = '${CHAT}'`));
     pruefe('Kein Plan bleibt übrig', sql(`select count(*) from intern.geplante_nachrichten where chat_id = '${CHAT}'`) === '0');
 
@@ -65,13 +65,13 @@ const planDa = (id) => Number(sql(`select count(*) from intern.geplante_nachrich
     const halt = nebenbei(`begin; select 1 from public.chats where id = '${CHAT}' for update; select pg_sleep(4); commit;`); await warte(500);
     const zu5 = await nebenbei(`select 'Z=' || intern.geplante_zustellen_eine('${a}','${z}')`); await halt;
     pruefe('Gesperrter Chat: nächster Versuch, kein Fehlschlag', /Z=spaeter/.test(zu5.aus) && planDa(z) === 1, JSON.stringify(zu5));
-    sql('select intern.geplante_zustellen()'); pruefe('… und kommt dann genau einmal', zahl(z) === 1 && planDa(z) === 0);
+    sql('call intern.geplante_lauf()'); pruefe('… und kommt dann genau einmal', zahl(z) === 1 && planDa(z) === 0);
 
     // Austritt gegen Zustellung, zwölfmal: nie ein Deadlock.
     let verklemmt = 0;
     for (let i = 0; i < 12; i++) {
       const q = randomUUID(); plan(q, `Austritt ${i}`);
-      const [r, s] = await Promise.all([nebenbei('select intern.geplante_zustellen()'), nebenbei(`delete from public.chat_members where chat_id='${CHAT}' and user_id='${a}'`)]);
+      const [r, s] = await Promise.all([nebenbei('call intern.geplante_lauf()'), nebenbei(`delete from public.chat_members where chat_id='${CHAT}' and user_id='${a}'`)]);
       if (!r.ok || !s.ok) verklemmt++;
       sql(`insert into public.chat_members (chat_id, user_id) values ('${CHAT}','${a}') on conflict do nothing`);
     }
@@ -99,7 +99,7 @@ const planDa = (id) => Number(sql(`select count(*) from intern.geplante_nachrich
         nebenbei(`begin; ${als} select public.nachricht_planen('${a}','${CHAT}','${neu}', ${morgen}, ${paket('Kreuz neu')}); commit;`),
         nebenbei(`begin; ${als} select public.nachricht_planen('${a}','${CHAT}','${alt}', ${morgen}, ${paket('Kreuz anders')}, 1); commit;`),
         nebenbei(`delete from public.chat_members where chat_id='${CHAT}' and user_id='${a}'`),
-        nebenbei('select intern.geplante_zustellen()')]);
+        nebenbei('call intern.geplante_lauf()')]);
       klemmt += r.map((x) => x.fehler).filter((f) => /deadlock|40P01/i.test(f)).join(); if (!r[2].ok || !r[3].ok) klemmt += r[2].fehler + r[3].fehler;
       verwaist += Number(sql(`select count(*) from intern.geplante_nachrichten where chat_id='${CHAT}' and sender_id='${a}'`)); drin(); sql(`delete from intern.geplante_nachrichten where chat_id='${CHAT}'`);
     }
@@ -111,6 +111,40 @@ const planDa = (id) => Number(sql(`select count(*) from intern.geplante_nachrich
     const weg = await nebenbei(`delete from public.chats where id='${C2}'`); const pl3e = await pl3;
     pruefe('Chat löschen während des Planens: beides gelingt, kein Plan', weg.ok && pl3e.ok && planDa(m3) === 0, weg.fehler + pl3e.fehler);
 
+    // Blockieren gegen Zustellen im Zweierchat: Nach der bestätigten Blockierung kommt nichts mehr an.
+    const D = randomUUID();
+    try {
+      sql(`delete from public.blocks where user_id in ('${a}','${b}') and blocked_user_id in ('${a}','${b}');
+        insert into public.chats (id, is_group, created_by, bereich) values ('${D}', false, '${a}', 'messenger'); insert into public.chat_members (chat_id, user_id) values ('${D}','${a}'),('${D}','${b}');
+        update public.chats set anfrage_zustand = 'angenommen' where id = '${D}'`);
+      sql(`delete from public.krypto_schluessel where user_id in ('${a}','${b}')`);
+      const zuZweit = (id) => sql(`insert into intern.geplante_nachrichten (id, sender_id, chat_id, faellig, text, empfaenger) values ('${id}','${a}','${D}', now() - interval '1 second', 'Block', '${b}')`);
+      const sperren = `insert into public.blocks (user_id, blocked_user_id) values ('${b}','${a}')`;
+      const b1 = randomUUID(); zuZweit(b1);
+      const l1 = nebenbei(`begin; select 'Z=' || intern.geplante_zustellen_eine('${a}','${b1}'); select pg_sleep(1.5); commit;`); await warte(600);
+      const s1 = await nebenbei(sperren); const beimBestaetigen = zahl(b1); const l1e = await l1;
+      pruefe('Blockieren wartet auf die laufende Zustellung', s1.ok && /Z=zugestellt/.test(l1e.aus) && beimBestaetigen === 1, `sichtbar ${beimBestaetigen} ${s1.fehler}${JSON.stringify(l1e)}`);
+      sql(`delete from public.blocks where user_id = '${b}' and blocked_user_id = '${a}'`);
+      const b2 = randomUUID(); zuZweit(b2);
+      const s2 = nebenbei(`begin; ${sperren}; select pg_sleep(1.2); commit;`); await warte(500);
+      const l2 = await nebenbei(`select 'Z=' || intern.geplante_zustellen_eine('${a}','${b2}')`); await s2;
+      pruefe('Zustellung wartet auf die laufende Blockierung und geht nicht hinaus', /Z=empfang/.test(l2.aus) && zahl(b2) === 0, JSON.stringify(l2));
+    } finally {
+      sql(`delete from public.blocks where user_id = '${b}' and blocked_user_id = '${a}'; delete from public.chats where id = '${D}'`);
+    }
+
+    // Ein Plan scheitert, eine Änderung hält ihn danach fest: Die anderen Zustellungen bleiben.
+    const g1 = randomUUID(), g2 = randomUUID(); plan(g1, 'Zuerst', "now() - interval '3 seconds'"); plan(g2, 'Stolpert');
+    sql(`create or replace function public.p5_stolpern() returns trigger language plpgsql as $$ begin if new.id = '${g2}' then perform pg_sleep(1.5); raise exception 'Probe'; end if; return new; end $$;
+      create trigger p5_stolpern before insert on public.messages for each row execute function public.p5_stolpern()`);
+    try {
+      const lf = nebenbei('call intern.geplante_lauf()'); await warte(700);
+      const fest = nebenbei(`begin; select 1 from intern.geplante_nachrichten where id = '${g2}' for update; select pg_sleep(4); commit;`);
+      const erg = await lf; await fest;
+      pruefe('Sperrkonflikt beim Zählen des Fehlversuchs rollt nichts zurück', erg.ok && zahl(g1) === 1 && planDa(g2) === 1, `${zahl(g1)} ${erg.fehler}`);
+    } finally { sql(`drop trigger p5_stolpern on public.messages; drop function public.p5_stolpern(); delete from intern.geplante_nachrichten where id = '${g2}'`); }
+
+    if (process.env.P5_DB) return; // Eigene Probe-Datenbank ohne pg_cron
     // Der echte Zeitplan stellt ohne App zu.
     sql(`select cron.alter_job(jobid, active := true) from cron.job where jobname = 'all-media-geplante-nachrichten'`);
     const e = randomUUID(); plan(e, 'Vom Zeitplan', "date_trunc('minute', now()) + interval '1 minute'");
@@ -120,6 +154,6 @@ const planDa = (id) => Number(sql(`select count(*) from intern.geplante_nachrich
   } finally {
     sql(`select cron.alter_job(jobid, active := true) from cron.job where jobname = 'all-media-geplante-nachrichten'`);
     sql(`delete from public.chats where id = '${CHAT}'`);
+    console.log(`\n  ${gut} von ${alle} Prüfungen bestanden`); process.exitCode = gut === alle ? 0 : 1;
   }
-  console.log(`\n  ${gut} von ${alle} Prüfungen bestanden`); process.exitCode = gut === alle ? 0 : 1;
 })().catch((e) => { console.error(e.message); process.exitCode = 1; });

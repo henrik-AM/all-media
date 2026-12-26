@@ -952,7 +952,7 @@ Nach Schema 162 anwenden. Fügt die Ablaufzeit nur für neu versendete Nachricht
 
 192 (25.12.2026, Messenger-Feedback Kasten 14): `SUPABASE_SCHEMA_192_geplante_nachrichten.sql` —
 `intern.geplante_nachrichten` und `intern.geplante_nachtraege` (kein Direktzugriff), Zustellung
-jede Minute über pg_cron (`all-media-geplante-nachrichten` → `intern.geplante_zustellen()`),
+jede Minute über pg_cron (`all-media-geplante-nachrichten` → `intern.geplante_lauf()`),
 `nachricht_planen()`, `geplante_nachrichten()`, `geplante_abbrechen()`, `geplante_nachtraege()`,
 Auslöser `geplante_beim_verlassen` an `chat_members`. Nach 191, **vor** dem Code. Trägt auch die Datenschutzhinweise Fassung 10 ein (`gilt_ab` vor dem
   Einspielen auf den Live-Tag setzen und prüfen, ob 10 noch frei ist). Wird
@@ -964,7 +964,7 @@ Auslöser `geplante_beim_verlassen` an `chat_members`. Nach 191, **vor** dem Cod
 
 196 (25.12.2026, Paket OF Allein 14): `SUPABASE_SCHEMA_196_geplante_kanalnachrichten.sql` —
 `intern.geplante_kanalnachrichten` (kein Direktzugriff), Zustellung jede Minute über pg_cron
-(`all-media-geplante-kanalnachrichten` → `intern.geplante_kanal_zustellen()`),
+(`all-media-geplante-kanalnachrichten` → `intern.geplante_kanal_lauf()`),
 `kanalnachricht_planen()`, `geplante_kanalnachrichten()`, `geplante_kanalnachricht_abbrechen()`,
 Auslöser `geplante_kanal_beim_verlassen` an `community_members` und `unterthema_mitglieder`.
 Nach 192, **vor** dem Code. `intern.kanal_schreiben_erlaubt()` wiederholt die INSERT-Regeln von

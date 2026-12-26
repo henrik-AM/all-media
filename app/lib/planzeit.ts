@@ -16,10 +16,19 @@ export function planzeitFehler(d: Date, jetzt = new Date()): string | null {
   return null;
 }
 
+/** Beginn der Winterzeit: beide Zeitpunkte mit dieser Uhrzeit, die Sommerzeit zuerst. Sonst null. */
+export function doppelteUhrzeit(d: Date): [Date, Date] | null {
+  for (const ms of [3600000, -3600000]) {
+    const andere = new Date(d.getTime() + ms);
+    if (ChatKarten.uhr(andere) === ChatKarten.uhr(d)) return ms > 0 ? [d, andere] : [andere, d];
+  }
+  return null;
+}
+
 /** „ (Sommerzeit)“, wenn es diese Uhrzeit an dem Tag zweimal gibt. */
 function welche(d: Date): string {
-  const gleich = (ms: number) => ChatKarten.uhr(new Date(d.getTime() + ms)) === ChatKarten.uhr(d);
-  return gleich(3600000) ? ' (Sommerzeit)' : gleich(-3600000) ? ' (Winterzeit)' : '';
+  const beide = doppelteUhrzeit(d);
+  return !beide ? '' : beide[0].getTime() === d.getTime() ? ' (Sommerzeit)' : ' (Winterzeit)';
 }
 
 /** „Heute, 18:30 Uhr“, „Morgen, …“, sonst „Fr., 24.12.2027, …“. */
