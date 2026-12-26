@@ -99,6 +99,8 @@ async function veroeffentlichen(p, text) {
   await p.getByText('Beitrag', { exact: true }).first().click();
   const [fc] = await Promise.all([p.waitForEvent('filechooser'), p.getByLabel('Aus der Galerie wählen', { exact: true }).click()]);
   await fc.setFiles(BILD);
+  // Seit Messenger-Feedback (Dezember 2026) Kasten 9 zeigt die Kamera das Medium erst groß, mit eigenem „Weiter“.
+  await p.getByTestId('medium-weiter').filter({ visible: true }).last().click();
   await p.getByText('Weiter zur Beschreibung', { exact: true }).click();
   await p.locator('textarea').first().fill(text);
   await p.getByLabel('Nein', { exact: true }).click();
