@@ -83,13 +83,22 @@ on conflict (wort) do update set schwere = excluded.schwere, teilwort = excluded
 -- und Unterstrich trennen Wörter („wichser_99“), „Spastik“ bleibt frei.
 -- Über 20.000 Zeichen wird nicht gesucht (10 Mio. brauchten 8,6 s), sondern
 -- „zu langer Text“ geantwortet: abgelehnt statt abgeschnitten.
+-- Bis Fassung 2 der Nutzungsbedingungen gilt, findet er nichts: Fassung 1 schließt den Filter aus.
+-- Das trifft Auslöser und direkte Aufrufe (Registrierung, Namenswechsel) zugleich.
+create or replace function intern.wortfilter_gilt() returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.rechtstext_fassungen f
+                  where f.dokument = 'nutzungsbedingungen' and f.version >= 2 and f.gilt_ab <= now());
+$$;
+revoke execute on function intern.wortfilter_gilt() from public, anon, authenticated;
+
 create or replace function intern.wortfilter(p_text text, p_wo text)
 returns text
 language sql
 stable
 security definer set search_path = public
 as $$
-  select case when length(p_text) > 20000 then 'zu langer Text' else (
+  select case when not intern.wortfilter_gilt() then null when length(p_text) > 20000 then 'zu langer Text' else (
   with t as (
     -- Unsichtbare Zeichen vorher weg, lose Striche und Akzente nach dem Zusammensetzen („h̶u̶r̶…“).
     select lower(regexp_replace(normalize(regexp_replace(coalesce(p_text, ''),

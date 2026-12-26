@@ -124,10 +124,11 @@ export function useFotosSichern(client: SupabaseClient | null, ichId: string | n
   useEffect(() => {
     if (Platform.OS === 'web' || !client || !ichId) return;
     // Direkt vor dem Schreiben gefragt: Datenschutz oder Sperre können seit dem Einreihen dazugekommen sein.
-    const darfNoch = async (id: string) => {
+    // `seit`: Wurde zwischendurch aus- und wieder eingeschaltet, gehört dieses Foto zu einem Beginn, der nicht mehr gilt.
+    const darfNoch = async (id: string, seit: string) => {
       const { data, error } = await client.from('chat_members').select('is_locked, chats!inner(datenschutz)').eq('chat_id', id).eq('user_id', ichId).single();
       if (error) throw error;
-      return konto === ichId && Boolean(staende[id]) && !data.is_locked && !(data.chats as any).datenschutz;
+      return konto === ichId && staende[id]?.seit === seit && !data.is_locked && !(data.chats as any).datenschutz;
     };
     const laufen = () => {
       if (AppState.currentState !== 'active') return;
@@ -149,10 +150,10 @@ export function useFotosSichern(client: SupabaseClient | null, ichId: string | n
           // Zwischendurch aus- und wieder eingeschaltet: Der Beginn ist ein anderer, der nächste Takt lädt neu.
           if (stand.seit !== vorher.seit) { gesehen.current.delete(chat.id); return; }
           for (const m of Regeln.fotosZuSichern(alle, stand, 'me')) {
-            if (konto !== ichId || !staende[chat.id]) return;
+            if (konto !== ichId || staende[chat.id]?.seit !== stand.seit) { gesehen.current.delete(chat.id); return; }
             if ((fehlschlaege.current.get(m.id) ?? 0) >= 3) continue;
             try {
-              if (!(await sichern(client, m, () => darfNoch(chat.id)))) { gesehen.current.delete(chat.id); return; }
+              if (!(await sichern(client, m, () => darfNoch(chat.id, stand.seit)))) { gesehen.current.delete(chat.id); return; }
             } catch (e: any) {
               fehlschlaege.current.set(m.id, (fehlschlaege.current.get(m.id) ?? 0) + 1);
               gesehen.current.delete(chat.id);
@@ -160,10 +161,11 @@ export function useFotosSichern(client: SupabaseClient | null, ichId: string | n
               continue;
             }
             const jetzt = staende[chat.id];
-            if (konto === ichId && jetzt) await speichern(ichId, { ...staende, [chat.id]: Regeln.fotoGesichert(jetzt, m.id) });
+            if (konto === ichId && jetzt?.seit === stand.seit) await speichern(ichId, { ...staende, [chat.id]: Regeln.fotoGesichert(jetzt, m.id) });
           }
           const jetzt = staende[chat.id];
-          if (konto !== ichId || !jetzt || !(ende || bisSeit)) return;
+          if (konto !== ichId || jetzt?.seit !== stand.seit) { gesehen.current.delete(chat.id); return; }
+          if (!(ende || bisSeit)) return;
           const geprueft = Regeln.fotosGeprueft(alle, jetzt, 'me');
           if (geprueft === jetzt) return;
           // Der neue Beginn soll keinen weiteren Durchgang auslösen, ein fehlgeschlagenes Foto schon.

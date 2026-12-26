@@ -56,6 +56,14 @@ do $$ begin
 end $$;
 delete from public.blocks where user_id in ('${a}','${b}','${c}') or blocked_user_id in ('${a}','${b}','${c}');
 
+-- 0. Der Filter schaltet mit den Texten ein: Solange Fassung 1 gilt, findet er nirgends etwas.
+update public.rechtstext_fassungen set gilt_ab = now() + interval '1 day' where dokument = 'nutzungsbedingungen' and version >= 2;
+${gleich('Vor Fassung 2: Filter schweigt, auch bei Namen', `intern.wortfilter('hurensohn', 'kommentar')`, 'null::text')}
+savepoint vor_fassung_2;
+${registrieren(NEU1, 'hurensohn193', 'Hurensohn', 'probe193a@beispiel.test')}
+${pruefe('Vor Fassung 2: Registrierung ändert den Namen nicht', `(select name from public.profiles where id = '${NEU1}') = 'Hurensohn'`)}
+rollback to vor_fassung_2;
+update public.rechtstext_fassungen set gilt_ab = now() where dokument = 'nutzungsbedingungen' and version = 2;
 -- 1. Wortfilter: Trefferliste
 ${HARMLOS.map((w) => gleich(`„${w}“ ist frei`, `intern.wortfilter('${w}', 'kommentar')`, 'null::text')).join('\n')}
 ${Object.entries(TREFFER).map(([w, t]) => gleich(`„${w}“ wird erkannt`, `intern.wortfilter('${w}', 'name')`, `'${t}'`)).join('\n')}
