@@ -76,6 +76,18 @@ const GRUPPEN = {
       pruefe('Veralteter Stand: abgelehnt mit Satz', !!(await bis(async () => /woanders geändert/.test(await id(s, 'story-fehler').innerText().catch(() => '')))) && (await lies()).overlays.filter === 'sw');
       await id(s, 'story-zurueck').click(); await id(s, 'aktion-weg').click();
       pruefe('Verwerfen führt zurück zur Story', !!(await bis(() => da(id(s, 'story-betrachter')))));
+      // „Öffne sie neu“ muss weiterführen: Der Betrachter zeigt den fremden Stand, von dort lässt sich speichern.
+      await menue(s); await id(s, 'story-option-bearbeiten').click(); await id(s, 'story-speichern').waitFor();
+      await s.getByLabel('Filter', { exact: true }).click(); await s.getByLabel('Filter Kühl').click(); await id(s, 'story-speichern').click();
+      pruefe('Neu geöffnet: Speichern geht wieder', !!(await bis(async () => (await lies()).overlays?.filter === 'kalt')), await id(s, 'story-fehler').innerText({ timeout: 300 }).catch(() => ''));
+      if (await da(id(s, 'story-fehler'))) { await id(s, 'story-zurueck').click(); await id(s, 'aktion-weg').click(); }
+      // Gespeichert, aber die Antwort kam nicht an: noch einmal „Speichern“ meldet keinen fremden Stand.
+      await id(s, 'story-speichern').waitFor({ state: 'detached' }); await s.waitForTimeout(500);
+      await menue(s); await id(s, 'story-option-bearbeiten').click(); await id(s, 'story-speichern').waitFor();
+      await s.getByLabel('Filter', { exact: true }).click(); await s.getByLabel('Filter Sepia').click();
+      await s.route('**/rpc/story_bearbeiten', async (r) => { await r.fetch(); await r.abort(); }, { times: 1 }); await id(s, 'story-speichern').click();
+      await bis(() => da(id(s, 'story-fehler'))); await id(s, 'story-speichern').click();
+      pruefe('Antwort verloren: zweites Speichern gelingt', !!(await bis(() => da(id(s, 'story-betrachter')))) && (await lies()).overlays?.filter === 'sepia', await id(s, 'story-fehler').innerText({ timeout: 300 }).catch(() => ''));
       return ctx;
     } finally {
       await sql(`delete from messages where reply_to_story in ('${sid}','${alt}') returning id`); await sql(`delete from stories where id in ('${sid}','${alt}') returning id`);

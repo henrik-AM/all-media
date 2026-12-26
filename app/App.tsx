@@ -1612,6 +1612,21 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
         : 'Story geändert');
       return null;
     } catch (e: any) {
+      // Anderer Stand in der Datenbank: übernehmen, sonst scheitert auch das neu geöffnete Bearbeiten daran.
+      if (e?.code === '55000') {
+        const { data } = await sbClient.from('stories').select('overlays, bearbeitet_am').eq('id', id).maybeSingle();
+        if (data) {
+          const da = StoryRegeln.overlaysPruefen(data.overlays);
+          storysAendern((prev) => prev.map((s) => (s.id === id ? { ...s, overlays: data.overlays ? da : null, bearbeitetAm: data.bearbeitet_am ?? undefined } : s)));
+          // Genau das steht schon da: Nur die Antwort des ersten Versuchs ging verloren.
+          const kern = (o: StoryFertig['overlays']) => JSON.stringify([o.filter, o.texte, o.markiert.map((m) => [m.userId, m.x, m.y])]);
+          if (data.bearbeitet_am !== (stand ?? null) && kern(da) === kern(StoryRegeln.overlaysPruefen(overlays))) {
+            setOverlay((prev) => zurueckVor(prev, ['storyEditor']));
+            setNotice('Story geändert');
+            return null;
+          }
+        }
+      }
       return e?.message || 'Das ließ sich nicht speichern. Versuch es noch einmal.';
     }
   };
