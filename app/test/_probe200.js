@@ -1,0 +1,130 @@
+/**
+ * Schema 200 (OF Allein 23): Reagieren, Bearbeiten und Zurücknehmen im Unterthema.
+ * Zwei eigene Testkonten, alles in einer verworfenen Transaktion. Schema 193 bis 199
+ * müssen eingespielt sein.
+ */
+const fs = require('node:fs');
+const path = require('node:path');
+const assert = require('node:assert/strict');
+const { konten } = require('./_kontenpool');
+const { frage } = require('./_aufraeumen');
+
+const { partnerId: a, pruefId: b } = konten();
+const schema = fs.readFileSync(path.join(__dirname, '../../SUPABASE_SCHEMA_200_unterthemen_nachrichten.sql'), 'utf8');
+let anzahl = 0;
+const pruefe = (name, ausdruck) => { anzahl++; return `do $p$ begin if not coalesce((${ausdruck}), false) then raise exception 'FEHLT: %', $n$${name}$n$; end if; end $p$;\n`; };
+const verboten = (name, befehl, code, satz) => { anzahl++; return `do $p$ declare c text := 'kein Fehler'; s text := ''; begin
+  begin ${befehl}; raise exception 'ging durch' using errcode = 'PX200'; exception when others then c := sqlstate; s := sqlerrm; end;
+  if c <> '${code}' ${satz ? `or s <> $s$${satz}$s$` : ''} then raise exception 'FEHLT: % (% %)', $n$${name}$n$, c, s; end if; end $p$;\n`; };
+const trifft = (name, befehl, zahl) => { anzahl++; return `do $p$ declare n int; begin ${befehl}; get diagnostics n = row_count; if n <> ${zahl} then raise exception 'FEHLT: % (% Zeilen)', $n$${name}$n$, n; end if; end $p$;\n`; };
+const als = (konto) => `reset role; select set_config('request.jwt.claim.sub', '${konto}', true);
+  select set_config('request.jwt.claims', json_build_object('sub', '${konto}', 'role', 'authenticated')::text, true); set local role authenticated;\n`;
+const chef = `reset role; select set_config('request.jwt.claim.sub', '', true); select set_config('request.jwt.claims', '', true);\n`;
+const u = (n) => `20000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+const [COMM, KANAL, GEHEIM, VON_B, VON_A, FOTO, POLL, TERMIN, ANRUF, FREMD, NIE, ALT, KARTE, ANTWORT, ORT, GIF] = Array.from({ length: 16 }, (_, i) => u(i + 1));
+const BILD = `public.medien_adresse('messages/${a}-200.jpg')`;
+
+const reagiere = (id, wer = a, e = '👍') => `insert into public.kanalnachricht_reaktionen (message_id, user_id, emoji) values ('${id}','${wer}','${e}')`;
+const aendern = (id, text, wer = a) => `perform public.kanal_nachricht_aendern('${wer}','${id}',$t$${text}$t$)`;
+const zurueck = (id, wer = a) => `perform public.kanal_nachricht_zuruecknehmen('${wer}','${id}')`;
+const zeile = (id, was) => `exists (select 1 from public.community_channel_messages m where m.id = '${id}' and ${was})`;
+const melden = (id) => `public.inhalt_melden('kanal_nachricht','${id}','mobbing','Probe',true,'{}'::jsonb)`;
+const klingelt = (art) => `exists (select 1 from realtime.messages r where r.topic = 'kanal:${KANAL}' and r.payload::text like '%${art}%')`;
+const NICHT_AENDERN = 'Diese Nachricht lässt sich nicht ändern.', NICHT_ZURUECK = 'Diese Nachricht lässt sich nicht zurücknehmen.';
+const sperre = (konto) => `insert into public.profile_bans (user_id, bereich, grund) values ('${konto}','alles','Probe 200');\n`;
+
+async function main() {
+  const marker = 'Probe 200 vollständig';
+  const sql = `begin;
+${schema}
+${schema}
+do $$ begin if not (public.ist_testkonto('${a}') and public.ist_testkonto('${b}')) then raise exception 'Keine Testkonten'; end if; end $$;
+delete from public.blocks where user_id in ('${a}','${b}');
+delete from public.profile_bans where user_id in ('${a}','${b}');
+insert into public.communities (id, name, visibility, created_by) values ('${COMM}','Probe 200','public','${b}');
+insert into public.community_members (community_id, user_id) values ('${COMM}','${a}'), ('${COMM}','${b}') on conflict do nothing;
+insert into public.community_channels (id, community_id, slug, name, erstellt_von) values ('${KANAL}','${COMM}','p200','p200','${b}'), ('${GEHEIM}','${COMM}','p200g','p200g','${b}');
+update public.community_channels set privat = true where id = '${GEHEIM}';
+insert into public.places (id, name) values ('${ORT}','P200');
+insert into public.community_channel_messages (id, channel_id, sender_id, text, media_url, media_type, place_id, contact_user_id) values
+  ('${VON_B}','${KANAL}','${b}','von B',null,null,null,null), ('${VON_A}','${KANAL}','${a}','von A',null,null,null,null),
+  ('${FOTO}','${KANAL}','${a}','Foto',${BILD},'image',null,null), ('${KARTE}','${KANAL}','${a}','',null,null,'${ORT}','${b}'),
+  ('${GIF}','${KANAL}','${a}','x',null,'gif',null,null),
+  ('${POLL}','${KANAL}','${a}',E'📊 Abstimmung: Wo?\\nHier\\nDort',null,null,null,null), ('${TERMIN}','${KANAL}','${a}','📅 Ereignis: Essen',null,null,null,null),
+  ('${FREMD}','${GEHEIM}','${b}','geheim',null,null,null,null), ('${ALT}','${KANAL}','${a}','alt',null,null,null,null);
+insert into public.community_channel_messages (id, channel_id, sender_id, text, reply_to) values ('${ANTWORT}','${KANAL}','${b}','Antwort','${VON_A}');
+insert into public.community_channel_messages (id, channel_id, sender_id, text, anruf_art, anruf_status) values ('${ANRUF}','${KANAL}','${a}','','audio','verpasst');
+delete from realtime.messages where topic = 'kanal:${KANAL}';
+`
+  // ---------------------------------------------------------- Reaktion
+  + als(a) + pruefe('Aufbau: offenes Unterthema lesbar, privates nicht', `${zeile(VON_B, 'true')} and not ${zeile(FREMD, 'true')}`)
+  + trifft('Reaktion an fremder Nachricht', reagiere(VON_B), 1)
+  + verboten('Zweite Reaktion derselben Person', reagiere(VON_B, a, '😂'), '23505')
+  + trifft('Reaktion wechseln', `update public.kanalnachricht_reaktionen set emoji = '😂' where message_id = '${VON_B}' and user_id = '${a}'`, 1)
+  + verboten('Reaktion nicht auf andere Nachricht umhängen', `update public.kanalnachricht_reaktionen set message_id = '${VON_A}'`, '42501')
+  + verboten('Nur die sechs aus dem Menü', reagiere(VON_A, a, '<b>'), '23514')
+  + verboten('Reaktion für ein anderes Konto', reagiere(VON_A, b), '42501')
+  + verboten('Unlesbare Nachricht', reagiere(FREMD), '42501') + verboten('Unbekannte Nachricht klingt gleich', reagiere(NIE), '42501')
+  + chef + pruefe('Reaktion klingelt im Unterthema', klingelt('reaktion')) + `insert into public.kanalnachricht_reaktionen (message_id, user_id, emoji) values ('${FREMD}','${b}','👍');\n`
+  + als(b) + pruefe('Das andere Konto sieht die Reaktion', `exists (select 1 from public.kanalnachricht_reaktionen where message_id = '${VON_B}' and user_id = '${a}' and emoji = '😂')`)
+  + trifft('Fremde Reaktion nicht ändern', `update public.kanalnachricht_reaktionen set emoji = '👍' where user_id = '${a}'`, 0)
+  + trifft('Fremde Reaktion nicht löschen', `delete from public.kanalnachricht_reaktionen where user_id = '${a}'`, 0)
+  + als(a) + pruefe('Reaktion im privaten Unterthema bleibt verborgen', `not exists (select 1 from public.kanalnachricht_reaktionen where message_id = '${FREMD}')`)
+  // -------------------------------------------------------- Bearbeiten
+  + trifft('Direktes Ändern bleibt zu', `update public.community_channel_messages set text = 'x' where id = '${VON_A}'`, 0)
+  + trifft('Direktes Löschen bleibt zu', `delete from public.community_channel_messages where id = '${VON_A}'`, 0)
+  + pruefe('Eigene Nachricht ändern gibt den neuen Stand', `public.kanal_nachricht_aendern('${a}','${VON_A}','von A, neu') is not null`)
+  + als(b) + pruefe('Das andere Konto sieht Text und „bearbeitet“', zeile(VON_A, `m.text = 'von A, neu' and m.edited_at is not null`))
+  + verboten('Gründer ändert fremde Nachricht nicht', aendern(VON_A, 'x', b), '42501', NICHT_AENDERN)
+  + als(a) + verboten('Mitglied ändert Nachricht des Gründers nicht', aendern(VON_B, 'x'), '42501', NICHT_AENDERN)
+  + verboten('Unbekannt klingt gleich', aendern(NIE, 'x'), '42501', NICHT_AENDERN) + verboten('Im privaten Unterthema klingt gleich', aendern(FREMD, 'x'), '42501', NICHT_AENDERN)
+  + verboten('Fremde Kontokennung', aendern(VON_B, 'x', b), '42501', 'Nicht erlaubt')
+  + verboten('Abstimmung bleibt fest', aendern(POLL, 'x'), '42501', NICHT_AENDERN) + verboten('Ereignis nur über den eigenen Weg', aendern(TERMIN, 'x'), '42501', NICHT_AENDERN)
+  + verboten('GIF bleibt fest', aendern(GIF, 'x'), '42501', NICHT_AENDERN) + verboten('Anruf bleibt fest', aendern(ANRUF, 'x'), '42501', NICHT_AENDERN)
+  + verboten('Aus Text wird keine Abstimmung', aendern(ALT, '📊 Abstimmung: Wo?'), '22023') + verboten('Leerer Text', aendern(ALT, '  '), '22023')
+  + verboten('Zu langer Text', `perform public.kanal_nachricht_aendern('${a}','${ALT}', repeat('x', 20001))`, '22023')
+  + pruefe('Bildtext ändern lässt das Bild stehen', `public.kanal_nachricht_aendern('${a}','${FOTO}','Neuer Text') is not null and ${zeile(FOTO, 'm.media_url is not null')}`)
+  // ------------------------------------------------ Markierung zieht mit
+  + `do $p$ begin ${aendern(ALT, `Hallo @x`).replace('$t$Hallo @x$t$', `'Hallo @' || (select ltrim(handle, '@') from public.profiles where id = '${b}')`)}; end $p$;\n`
+  + chef + pruefe('Bearbeiten meldet neu Markierte', `exists (select 1 from public.notifications where user_id = '${b}' and target_id::text = '${ALT}')`)
+  + als(a) + `do $p$ begin ${zurueck(ALT)}; end $p$;\n` + chef + pruefe('Zurücknehmen nimmt die Mitteilung mit', `not exists (select 1 from public.notifications where user_id = '${b}' and target_id::text = '${ALT}')`)
+  // ------------------------------------------------------ Zurücknehmen
+  + als(b) + verboten('Gründer nimmt fremde Nachricht nicht zurück', zurueck(VON_A, b), '42501', NICHT_ZURUECK)
+  + als(a) + verboten('Mitglied nimmt fremde nicht zurück', zurueck(VON_B), '42501', NICHT_ZURUECK) + verboten('Unbekannt klingt gleich', zurueck(NIE), '42501', NICHT_ZURUECK)
+  + verboten('Anrufeintrag bleibt', zurueck(ANRUF), '42501', NICHT_ZURUECK)
+  + verboten('Als zurückgenommen einfügen geht nicht', `insert into public.community_channel_messages (channel_id, sender_id, text, deleted_at) values ('${KANAL}','${a}','', now())`, '42501')
+  + verboten('Leer einfügen geht weiter nicht', `insert into public.community_channel_messages (channel_id, sender_id, text) values ('${KANAL}','${a}','')`, '23514')
+  + pruefe('Foto zurücknehmen nennt die Datei', `public.kanal_nachricht_zuruecknehmen('${a}','${FOTO}') = ${BILD}`)
+  + pruefe('Text zurücknehmen', `public.kanal_nachricht_zuruecknehmen('${a}','${VON_A}') is null`)
+  + pruefe('Zweimal zurücknehmen ist kein Fehler', `public.kanal_nachricht_zuruecknehmen('${a}','${VON_A}') is null`)
+  + pruefe('Karte zurücknehmen', `public.kanal_nachricht_zuruecknehmen('${a}','${KARTE}') is null`)
+  + als(b) + pruefe('Das andere Konto sieht keinen Inhalt mehr', `(select count(*) from public.community_channel_messages m where m.id in ('${VON_A}','${FOTO}','${KARTE}') and m.deleted_at is not null and m.text = ''
+      and num_nulls(m.media_url, m.media_type, m.file_name, m.file_size, m.place_id, m.contact_user_id, m.shared_post_id) = 7) = 3`)
+  + pruefe('Die Antwort behält ihren Bezug', zeile(ANTWORT, `m.reply_to = '${VON_A}'`))
+  + verboten('Keine Reaktion an Zurückgenommenem', reagiere(VON_A, b), '42501')
+  + pruefe('Zurückgenommenes lässt sich nicht melden', `${melden(VON_A)} ->> 'grund' = 'ziel'`)
+  + als(a) + verboten('Zurückgenommenes nicht mehr ändern', aendern(VON_A, 'x'), '42501', NICHT_AENDERN)
+  + pruefe('Eine stehende Nachricht lässt sich melden', `(${melden(VON_B)} ->> 'ok')::boolean`)
+  + chef + pruefe('Zurücknehmen klingelt', klingelt('update'))
+  // --------------------------------------------------- Sperre, Austritt
+  + `insert into public.community_channel_messages (id, channel_id, sender_id, text) values ('${u(30)}','${KANAL}','${a}','gesperrt'), ('${u(31)}','${GEHEIM}','${a}','ausgetreten');\n` + sperre(a)
+  + als(a) + verboten('Gesperrt: nicht bearbeiten', aendern(u(30), 'x'), '42501', 'Nicht erlaubt') + verboten('Gesperrt: nicht reagieren', reagiere(u(30)), '42501')
+  + trifft('Gesperrt: Reaktion entfernen geht', `delete from public.kanalnachricht_reaktionen where user_id = '${a}'`, 1)
+  + pruefe('Gesperrt: zurücknehmen geht', `public.kanal_nachricht_zuruecknehmen('${a}','${u(30)}') is null`)
+  + chef + `delete from public.profile_bans where user_id = '${a}';\n`
+  + als(a) + verboten('Ohne Zugang zum Unterthema: nicht bearbeiten', aendern(u(31), 'x'), '42501', NICHT_AENDERN)
+  + pruefe('Ohne Zugang: die eigene Nachricht zurücknehmen geht', `public.kanal_nachricht_zuruecknehmen('${a}','${u(31)}') is null`)
+  + chef + `update public.communities set moderiert_am = now() where id = '${COMM}';\n` + als(a) + verboten('Entfernte Community: zurücknehmen geht nicht', zurueck(TERMIN), '42501', NICHT_ZURUECK)
+  + chef + `update public.communities set moderiert_am = null where id = '${COMM}';\n`
+  // ---------------------------------------------- Auskunft, Zurücksetzen
+  + als(a) + `${reagiere(VON_B)};\n` + chef.replace(/select set_config[^;]*;/g, '') + pruefe('Auskunft nennt Reaktionen', `(select intern.datenauskunft(false) -> 'kanalreaktionen')::text ~ '${VON_B}' or (select intern.datenauskunft(false)::text) ~ 'kanalreaktionen'`)
+  + als(a) + `select public.zuruecksetzen('${a}');\n` + chef + pruefe('Zurücksetzen leert Reaktionen', `not exists (select 1 from public.kanalnachricht_reaktionen where user_id = '${a}')`)
+  + pruefe('Nachricht weg, Reaktion weg', `exists (select 1 from public.kanalnachricht_reaktionen where message_id = '${FREMD}')`) + `delete from public.community_channel_messages where id = '${FREMD}';\n`
+  + pruefe('… auch über den Fremdschlüssel', `not exists (select 1 from public.kanalnachricht_reaktionen where message_id = '${FREMD}')`)
+  + `do $$ begin raise exception '${marker}'; end $$;`;
+  const e = await frage(sql, { erwarteterFehler: /./ });
+  const text = String(e?.message ?? JSON.stringify(e));
+  assert.ok(text.includes(marker), text);
+  console.log(`${anzahl} von ${anzahl} Prüfungen bestanden (Schema 200, verworfen)`);
+}
+main().catch((e) => { console.error(e.message.slice(0, 1500)); process.exitCode = 1; });

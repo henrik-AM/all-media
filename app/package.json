@@ -244,6 +244,8 @@
     "test:probe197": "node test/_probe197.js",
     "test:probe198": "node test/_probe198.js",
     "test:probe199": "node test/_probe199.js",
+    "test:probe200": "node test/_probe200.js",
+    "test:expo-web-of23": "ALL_MEDIA_EXPO_WEB=1 bash ../scripts/lokale-supabase/pruefen-lokal.sh -- test/expo-web-of23.sh",
     "test:galerie-rueckwaerts": "node test/_galerie_rueckwaerts.js",
     "test:erste-nachricht-gleichzeitig": "node test/erste-nachricht-gleichzeitig.cjs",
     "test:expo-web-of22": "ALL_MEDIA_EXPO_WEB=1 bash ../scripts/lokale-supabase/pruefen-lokal.sh -- test/expo-web-of22.sh",

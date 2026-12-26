@@ -243,11 +243,20 @@ const pruefe = (name, wahr, zusatz = '') => {
    */
   const beitrag = await seite.evaluate(async () => {
     const boot = await (await fetch('/api/bootstrap')).json();
-    const fremde = (boot.posts || []).filter((p) => p.userId !== 'me');
+    /*
+     * Nur Beiträge öffentlicher Profile (OF Allein 23, 26.12.2026). Weiter unten wird dem
+     * Verfasser ge- und entfolgt: Bei einem privaten Profil wird daraus eine Anfrage, der
+     * Beitrag verschwindet, und „Teilen“ hatte nichts mehr zu teilen.
+     */
+    const client = await window.Anmeldung.aufbauen();
+    const alle = (boot.posts || []).filter((p) => p.userId !== 'me');
+    const { data: offene, error } = await client.from('profiles').select('id').eq('privat', false).in('id', [...new Set(alle.map((p) => p.userId))]);
+    if (error) throw new Error('Öffentliche Profile nicht lesbar: ' + error.message);
+    const fremde = alle.filter((p) => offene.some((o) => o.id === p.userId));
     return (
       fremde.find((p) => !p.liked && !p.saved && !p.reposted && !p.notify) ||
       fremde[0] ||
-      (boot.posts || [])[0]
+      null
     );
   });
 
@@ -322,7 +331,7 @@ const pruefe = (name, wahr, zusatz = '') => {
     const nachZustand = await folgeIch();
 
     await app('folgen', ziel); // wieder auf Anfang
-    return gesetzt === nachZustand && nachZustand !== vorZustand;
+    return gesetzt === nachZustand && nachZustand !== vorZustand && (await folgeIch()) === vorZustand;
   })());
 
   await pruefe('Community-Beitritt aus der App steht auf der Website', await (async () => {

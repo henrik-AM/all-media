@@ -8440,7 +8440,12 @@ function kanalNachricht(m, i, absender) {
   if (m.pttSitzung) return pttSitzungZeile(m);
   // Anhaenge seit 04.09.2026 — derselbe Inhalt wie im Chat, aus derselben
   // Funktion. Ein Sticker steht auch hier ohne Blase (msg--sticker).
-  const inhalt = m.geteilt ? geteiltKarte(m.geteilt) : anhangInhalt(m);
+  // Zurückgenommen (Schema 200): wie im Chat, ohne Ziehen.
+  const inhalt = m.zurueckgenommen
+    ? '<span class="msg__zurueck">Diese Nachricht wurde zurückgenommen</span>'
+    : m.geteilt ? geteiltKarte(m.geteilt) : anhangInhalt(m);
+  const ziehbar = m.zurueckgenommen ? '' : ' data-ziehbar';
+  const antwortKnopf = m.zurueckgenommen ? '' : antwortKnopfHtml();
   const stickerKlasse = m.media === 'sticker' ? ' msg--sticker' : '';
   const karteKlasse = m.geteilt ? ' msg--karte' : '';
 
@@ -8451,15 +8456,15 @@ function kanalNachricht(m, i, absender) {
   const bild = blasenBild(m.from, window.Chatblase.profilbildAn(absender, i));
   if (m.from === 'me') {
     return inBildZeile(
-      `<div class="msg msg--out${stickerKlasse}${karteKlasse}" data-msgid="${esc(m.id)}" data-ziehbar>${antwortKnopfHtml()}${bezug}${inhalt}<div class="msg__foot">${esc(m.time)}</div></div>`,
+      `<div class="msg msg--out${stickerKlasse}${karteKlasse}" data-msgid="${esc(m.id)}"${ziehbar}>${antwortKnopf}${bezug}${inhalt}<div class="msg__foot">${esc(m.time)}</div></div>`,
       true,
       bild
     );
   }
   const u = user(m.from);
   return inBildZeile(
-    `<div class="msg msg--in${stickerKlasse}${karteKlasse}" data-msgid="${esc(m.id)}" data-ziehbar>
-      ${antwortKnopfHtml()}
+    `<div class="msg msg--in${stickerKlasse}${karteKlasse}" data-msgid="${esc(m.id)}"${ziehbar}>
+      ${antwortKnopf}
       <button class="msg__sender" data-profile="${esc(m.from)}">${esc(u.name)}</button>
       ${bezug}${inhalt}
       <div class="msg__foot">${esc(m.time)}</div>
