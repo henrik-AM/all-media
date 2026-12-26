@@ -28,7 +28,7 @@ const reagiere = (id, wer = a, e = '👍') => `insert into public.kanalnachricht
 const aendern = (id, text, wer = a) => `perform public.kanal_nachricht_aendern('${wer}','${id}',$t$${text}$t$)`;
 const zurueck = (id, wer = a) => `perform public.kanal_nachricht_zuruecknehmen('${wer}','${id}')`;
 const zeile = (id, was) => `exists (select 1 from public.community_channel_messages m where m.id = '${id}' and ${was})`;
-const melden = (id) => `public.inhalt_melden('kanal_nachricht','${id}','mobbing','Probe',true,'{}'::jsonb)`;
+const melden = (id) => `public.inhalt_melden('kanal_nachricht','${id}','mobbing','Probe 200: bitte ansehen',true,'{}'::jsonb)`;
 const klingelt = (art) => `exists (select 1 from realtime.messages r where r.topic = 'kanal:${KANAL}' and r.payload::text like '%${art}%')`;
 const NICHT_AENDERN = 'Diese Nachricht lässt sich nicht ändern.', NICHT_ZURUECK = 'Diese Nachricht lässt sich nicht zurücknehmen.';
 // In dieser Transaktion entstanden, vom ersten an das zweite Konto.
@@ -119,7 +119,7 @@ delete from realtime.messages where topic = 'kanal:${KANAL}';
   + chef + `update public.communities set moderiert_am = now() where id = '${COMM}';\n` + als(a) + verboten('Entfernte Community: zurücknehmen geht nicht', zurueck(TERMIN), '42501', NICHT_ZURUECK)
   + chef + `update public.communities set moderiert_am = null where id = '${COMM}';\n`
   // ---------------------------------------------- Auskunft, Zurücksetzen
-  + als(a) + `${reagiere(VON_B)};\n` + chef.replace(/select set_config[^;]*;/g, '') + pruefe('Auskunft nennt Reaktionen', `(select intern.datenauskunft(false) -> 'kanalreaktionen')::text ~ '${VON_B}' or (select intern.datenauskunft(false)::text) ~ 'kanalreaktionen'`)
+  + als(a) + `${reagiere(VON_B)};\n` + chef.replace(/select set_config[^;]*;/g, '') + pruefe('Auskunft nennt Reaktionen', `(select intern.datenauskunft(false) -> 'kanalreaktionen')::text ~ '${VON_B}'`)
   + als(a) + `select public.zuruecksetzen('${a}');\n` + chef + pruefe('Zurücksetzen leert Reaktionen', `not exists (select 1 from public.kanalnachricht_reaktionen where user_id = '${a}')`)
   + pruefe('Nachricht weg, Reaktion weg', `exists (select 1 from public.kanalnachricht_reaktionen where message_id = '${FREMD}')`) + `delete from public.community_channel_messages where id = '${FREMD}';\n`
   + pruefe('… auch über den Fremdschlüssel', `not exists (select 1 from public.kanalnachricht_reaktionen where message_id = '${FREMD}')`)
