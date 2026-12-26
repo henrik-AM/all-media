@@ -14,4 +14,5 @@ export function datenschutzSatz(n: { hinweis?: string | null }, eigene: boolean,
 export interface FotoStand { seit: string; fertig: string[] }
 export function fotosZuSichern<M extends { id: string; senderId: string; media?: string; mediaUrl?: string; zeitpunkt?: string; zurueckgenommen?: boolean; selbstloeschungAm?: string }>(nachrichten: M[], stand: FotoStand, ich: string): M[];
 export function fotoGesichert(stand: FotoStand, id: string): FotoStand;
+export function fotosGeprueft<M extends Parameters<typeof fotosZuSichern>[0][number]>(nachrichten: M[], stand: FotoStand, ich: string): FotoStand;
 export function vorjahresende(jetzt?: number): number;

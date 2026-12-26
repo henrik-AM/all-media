@@ -121,7 +121,7 @@ const GRUPPEN = {
     const gesperrt = async (x) => !(await id(x, 'chat-eingabe').isEditable());
     pruefe('Danach sind beide Felder gesperrt', !!(await bis(async () => (await gesperrt(s)) && (await gesperrt(t)), 15000))); await bild(t, `of20-zwei-${g}`);
     // Nacheinander, mit veralteter Anzeige auf dem zweiten Gerät.
-    await sql(`delete from messages where chat_id='${o.ZW}' returning id`); await o.chat(s, o.ZW); await o.chat(t, o.ZW); await bis(() => id(t, 'chat-eingabe').isEditable()); await id(t, 'chat-eingabe').fill('Zu spät');
+    await sql(`delete from messages where chat_id='${o.ZW}' returning id`); await sql(`delete from intern.anfrage_verbraucht where chat_id='${o.ZW}' returning von`); /* Schema 199: Löschen allein gibt nichts frei */ await o.chat(s, o.ZW); await o.chat(t, o.ZW); await bis(() => id(t, 'chat-eingabe').isEditable()); await id(t, 'chat-eingabe').fill('Zu spät');
     await sql(`insert into messages(chat_id,sender_id,text,hinweis) values('${o.ZW}','${ICH}','','story_like') returning id`); await id(t, 'chat-senden').click();
     pruefe('Zweites Gerät liest, worauf es wartet, der Entwurf bleibt', !!(await bis(() => da(t.getByText(/^Warte, bis die Anfrage angenommen wurde/).last()))) && (await id(t, 'chat-eingabe').inputValue()) === 'Zu spät'); await bild(t, `of20-zu-spaet-${g}`);
     pruefe('Nichts dazugekommen', (await o.meine()).length === 1);

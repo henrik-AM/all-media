@@ -1319,7 +1319,9 @@ interface RohBeitrag {
 export async function ladeBeitraege(
   client: SupabaseClient,
   ichId: string,
-  nurId?:string
+  nurId?:string,
+  /** Nur Beiträge mit einer dieser Ortsangaben, die neuesten 300 (Ortsseite). */
+  orte?: string[]
 ): Promise<{ posts: Post[]; videos: Video[]; clips: Clip[] }> {
   const {data,error}=await Beitragschema.lesen((mitMedien:boolean)=>{
     let abfrage = client
@@ -1334,6 +1336,8 @@ export async function ladeBeitraege(
     .order('created_at', { ascending: false })
     .limit(nurId?1:300);
   if(nurId)abfrage=abfrage.eq('id',nurId);
+  // Ein freier Ort ist beliebiger Text: eq braucht keine Anführungszeichen, in schon.
+  if(orte)abfrage=orte.length===1?abfrage.eq('location',orte[0]):abfrage.in('location',orte);
     return abfrage;
   });
   if (error) throw error;

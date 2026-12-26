@@ -433,16 +433,17 @@ async function messengerErlaubt(client, nutzerId, zielId) {
  */
 const chatMitLaeuft = new Map();
 
-function chatMit(client, nutzerId, zielId, bereich = 'messenger') {
-  const schluessel = `${nutzerId}|${zielId}|${bereich}`;
+/** `fuerAnruf`: Entstünde dabei eine leere Anfrage, bricht die Datenbank ab (Schema 199). */
+function chatMit(client, nutzerId, zielId, bereich = 'messenger', fuerAnruf = false) {
+  const schluessel = `${nutzerId}|${zielId}|${bereich}|${fuerAnruf}`;
   const laufend = chatMitLaeuft.get(schluessel);
   if (laufend) return laufend;
-  const lauf = chatMitErmitteln(client, nutzerId, zielId, bereich).finally(() => chatMitLaeuft.delete(schluessel));
+  const lauf = chatMitErmitteln(client, nutzerId, zielId, bereich, fuerAnruf).finally(() => chatMitLaeuft.delete(schluessel));
   chatMitLaeuft.set(schluessel, lauf);
   return lauf;
 }
 
-async function chatMitErmitteln(client, nutzerId, zielId, bereich) {
+async function chatMitErmitteln(client, nutzerId, zielId, bereich, fuerAnruf) {
   /*
    * Fremde lernt man unter Communitys kennen (Feedback 21.09., Kasten 3).
    * Ein Teilen aus Videos an jemanden, der kein Kontakt ist, legte bis zum
@@ -489,7 +490,7 @@ async function chatMitErmitteln(client, nutzerId, zielId, bereich) {
    * verschwindet auch die Chatzeile — kein halber Chat mehr zum Wegräumen.
    * Gleicher Aufruf in app/lib/aktionen.ts (chatMit).
    */
-  const { data: chatId, error: fehlerNeu } = await client.rpc('zweierchat_anlegen', {
+  const { data: chatId, error: fehlerNeu } = await client.rpc(fuerAnruf ? 'zweierchat_fuer_anruf' : 'zweierchat_anlegen', {
     p_ziel: zielId,
     p_bereich: bereich,
     p_name: person?.name || 'Chat',
@@ -713,7 +714,7 @@ const handleContactFavorite = handler('Kontakt-Favorit', async (client, nutzerId
 const handleAnrufNotieren = handler('Anrufeintrag', async (client, nutzerId, zielId, werte) => {
   const art = werte.art === 'video' ? 'video' : 'audio';
   const status = ['beendet', 'verpasst', 'abgelehnt'].includes(werte.status) ? werte.status : 'beendet';
-  const chatId = await chatMit(client, nutzerId, zielId);
+  const chatId = await chatMit(client, nutzerId, zielId, 'messenger', true);
 
   const { error } = await client.from('messages').insert({
     chat_id: chatId,
@@ -757,7 +758,7 @@ const handleAnrufStarten = handler('Anrufeintrag', async (client, nutzerId, wert
     return { ok: true, id: data.id, kanalId: werte.kanalId };
   }
 
-  const chatId = werte.chatId || (werte.zielId ? await chatMit(client, nutzerId, werte.zielId) : null);
+  const chatId = werte.chatId || (werte.zielId ? await chatMit(client, nutzerId, werte.zielId, 'messenger', true) : null);
   if (!chatId) return { ok: false, error: 'Kein Chat für diesen Anruf' };
 
   const { data, error } = await client

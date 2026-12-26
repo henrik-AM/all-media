@@ -19,7 +19,9 @@ const senden = (chat, k = a) => nebenbei(`begin; ${als(k)} insert into public.me
 let gut = 0, alle = 0;
 const pruefe = (n, w, z = '') => { alle++; if (w) gut++; console.log(`  ${w ? 'OK  ' : 'FEHL'} ${n}${w ? '' : ` — ${z}`}`); };
 const chats = [];
-const neu = () => { const c = randomUUID(); chats.push(c);
+const MERKER = sql(`select to_regclass('intern.anfrage_verbraucht') is not null`) === 't'; // Schema 199
+const neu = (frisch = true) => { const c = randomUUID(); chats.push(c);
+  if (MERKER && frisch) sql(`delete from intern.anfrage_verbraucht where von = '${a}' and an = '${b}'`);
   sql(`insert into public.chats (id, name, is_group, bereich, created_by) values ('${c}','G197',false,'messenger','${a}'); insert into public.chat_members (chat_id, user_id) values ('${c}','${a}'),('${c}','${b}'); update public.chats set anfrage_zustand='wartet', anfrage_von='${a}' where id='${c}'`); return c; };
 const zahl = (c, k = a) => Number(sql(`select count(*) from public.messages where chat_id='${c}' and sender_id='${k}'`));
 const COMM = randomUUID(), KANAL = randomUUID();
@@ -34,6 +36,22 @@ const COMM = randomUUID(), KANAL = randomUUID();
     }
     pruefe('Drei Geräte zugleich, 8 Runden: jedes Mal genau eine Nachricht', genau === 8, `${genau}/8`);
     pruefe('Die anderen bekommen den Satz, kein Verklemmen', !fremd.length, fremd.join().slice(0, 300));
+
+    if (MERKER) {
+      let je = 0; const satz = [];
+      for (let i = 0; i < 8; i++) {
+        const c = neu(), d = neu(false), r = await Promise.all([senden(c), senden(d)]);
+        if (r.filter((x) => x.ok).length === 1 && zahl(c) + zahl(d) === 1) je++;
+        satz.push(...r.filter((x) => !x.ok && !/Warte, bis die Anfrage angenommen wurde/.test(x.fehler)).map((x) => x.fehler));
+      }
+      pruefe('Zwei Chats mit derselben Person zugleich, 8 Runden: genau eine Nachricht', je === 8 && !satz.length, `${je}/8 ${satz.join().slice(0, 200)}`);
+      const zu = [];
+      for (let i = 0; i < 8; i++) {
+        const c = neu(), [x, y] = await Promise.all([senden(c), nebenbei(`begin; ${als(b)} update public.chats set anfrage_zustand = 'abgelehnt' where id = '${c}'; select pg_sleep(0.2); commit;`)]);
+        if (!y.ok || /deadlock/.test(x.fehler)) zu.push(x.fehler + y.fehler);
+      }
+      pruefe('Erste Nachricht gegen Ablehnen ohne Verklemmen', !zu.length, zu.join().slice(0, 300));
+    }
 
     const klemm = [];
     for (let i = 0; i < 8; i++) {

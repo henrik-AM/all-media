@@ -148,7 +148,8 @@ function attrappe() {
   await pruefe('Server und App legen nur noch über zweierchat_anlegen an', async () => {
     for (const datei of ['web/server/sync-handlers.js', 'app/lib/aktionen.ts']) {
       const s = quelle(datei);
-      if (!/rpc\('zweierchat_anlegen'/.test(s)) throw new Error(datei + ': kein zweierchat_anlegen');
+      // Für Anrufe seit Schema 199 über zweierchat_fuer_anruf, das dieselbe Funktion ruft.
+      if (!/rpc\([^)]*'zweierchat_anlegen'/.test(s)) throw new Error(datei + ': kein zweierchat_anlegen');
       const rumpf = s.slice(s.indexOf('function chatMitErmitteln'), s.indexOf('function chatMitErmitteln') + 4000);
       if (/from\('chats'\)\s*\.insert/.test(rumpf)) throw new Error(datei + ': legt Chat noch selbst an');
     }

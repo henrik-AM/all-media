@@ -1564,7 +1564,12 @@ async function karteSenden(client: SupabaseClient, ichId: string, chatId: string
     if (error) throw error;
     if (data && !(data as any).krypto) return void versuche.offen.delete(chatId);
     if (data) {
-      // Verschlüsselt: Ob alle Kuverts ankamen, ist offen. Ersetzen, sonst bliebe sie vielleicht unlesbar.
+      // Alle Kuverts kommen in einem Schritt an: Ist eines da, ging die Karte vollständig raus. Löschen und
+      // neu senden wäre vor der Annahme nicht möglich (Schema 199: Die eine Nachricht zählt trotz Löschen).
+      const { data: kuverts, error: fehlerK } = await client.from('message_keys').select('schluessel_id').eq('message_id', kennung).limit(1);
+      if (fehlerK) throw fehlerK;
+      if (kuverts?.length) return void versuche.offen.delete(chatId);
+      // Ohne Kuvert kann sie niemand lesen: ersetzen.
       const { error: weg } = await client.from('messages').delete().eq('id', kennung).eq('sender_id', ichId);
       if (weg) throw weg;
     }
@@ -1704,7 +1709,9 @@ export function chatMit(
   client: SupabaseClient,
   ichId: string,
   zielId: string,
-  bereich = 'messenger'
+  bereich = 'messenger',
+  /** Für einen Anruf: Entstünde dabei eine leere Anfrage, bricht die Datenbank ab (Schema 199). */
+  fuerAnruf = false
 ): Promise<string> {
   /*
    * Codex-Prüfung 10.11.2026: zweimal schnell angetippt liefen zwei
@@ -1712,10 +1719,10 @@ export function chatMit(
    * zwei Chats für dasselbe Paar. Laufende Aufrufe je Paar und Bereich
    * werden zusammengeführt. Gleicher Schutz in web/server/sync-handlers.js.
    */
-  const schluessel = `${ichId}|${zielId}|${bereich}`;
+  const schluessel = `${ichId}|${zielId}|${bereich}|${fuerAnruf}`;
   const laufend = chatMitLaeuft.get(schluessel);
   if (laufend) return laufend;
-  const lauf = chatMitErmitteln(client, ichId, zielId, bereich).finally(() => chatMitLaeuft.delete(schluessel));
+  const lauf = chatMitErmitteln(client, ichId, zielId, bereich, fuerAnruf).finally(() => chatMitLaeuft.delete(schluessel));
   chatMitLaeuft.set(schluessel, lauf);
   return lauf;
 }
@@ -1724,7 +1731,8 @@ async function chatMitErmitteln(
   client: SupabaseClient,
   ichId: string,
   zielId: string,
-  bereich: string
+  bereich: string,
+  fuerAnruf: boolean
 ): Promise<string> {
   /*
    * Fremde lernt man unter Communitys kennen (Feedback 21.09., Kasten 3).
@@ -1782,12 +1790,16 @@ async function chatMitErmitteln(
    * verschwindet auch die Chatzeile. Gleicher Aufruf in
    * web/server/sync-handlers.js (chatMit).
    */
-  const { data: chatId, error: fehlerNeu } = await client.rpc('zweierchat_anlegen', {
+  const { data: chatId, error: fehlerNeu } = await client.rpc(fuerAnruf ? 'zweierchat_fuer_anruf' : 'zweierchat_anlegen', {
     p_ziel: zielId,
     p_bereich: bereich,
     p_name: person?.name || 'Chat',
   });
-  if (fehlerNeu) throw fehlerNeu;
+  if (fehlerNeu) {
+    // Die Sätze aus Schema 199 sind für Menschen geschrieben.
+    if (fuerAnruf && /^(Schreib zuerst|Warte, bis)/.test(fehlerNeu.message)) throw new VorAnnahmeFehler(fehlerNeu.message);
+    throw fehlerNeu;
+  }
   return chatId as string;
 }
 
@@ -2257,7 +2269,7 @@ export async function anrufNotieren(
   sekunden: number,
   status: 'beendet' | 'verpasst' | 'abgelehnt' = 'beendet'
 ): Promise<boolean> {
-  const chatId = await chatMit(client, ichId, zielId);
+  const chatId = await chatMit(client, ichId, zielId, 'messenger', true);
   await vorAnnahmePruefen(client, ichId, [chatId], 'anruf');
 
   const { error } = await client.from('messages').insert({
@@ -2325,7 +2337,7 @@ export async function anrufStarten(
     return (data as { id: string }).id;
   }
 
-  const chatId = ziel.chatId || (ziel.zielId ? await chatMit(client, ichId, ziel.zielId) : null);
+  const chatId = ziel.chatId || (ziel.zielId ? await chatMit(client, ichId, ziel.zielId, 'messenger', true) : null);
   if (!chatId) throw new Error('Kein Chat für diesen Anruf');
   // Ein Anruf schreibt eine Zeile in den Chat und verbrauchte sonst die eine freie Nachricht.
   await vorAnnahmePruefen(client, ichId, [chatId], 'anruf');

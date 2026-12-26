@@ -1,0 +1,155 @@
+/**
+ * Schema 199 (OF Allein 22): die eine Nachricht vor der Annahme je Paar statt je
+ * Chat, Anruf ohne leere Anfrage, Zeitraum des Spendenziels aus der Datenbank.
+ * Eigene Testkonten, alles in einer verworfenen Transaktion (Schema 197 geht mit).
+ *
+ * ALT=1 misst dieselben Prüfungen ohne Schema 199 und listet, was dort fehlt.
+ */
+const fs = require('node:fs');
+const path = require('node:path');
+const assert = require('node:assert/strict');
+const { konten } = require('./_kontenpool');
+const { frage } = require('./_aufraeumen');
+
+const ALT = process.env.ALT === '1';
+const { partnerId: a, pruefId: b } = konten();
+const datei = (n) => fs.readFileSync(path.join(__dirname, '../..', n), 'utf8');
+const S197 = datei('SUPABASE_SCHEMA_197_sperren_und_rechte.sql'), S199 = datei('SUPABASE_SCHEMA_199_anfrage_und_spendenzeitraum.sql');
+let anzahl = 0;
+const merke = (name) => (ALT ? `insert into rot values ($n$${name}$n$);` : `raise exception 'FEHLT: %', $n$${name}$n$;`);
+const pruefe = (name, ausdruck) => { anzahl++; return `do $p$ declare w boolean; begin begin w := (${ausdruck}); exception when others then w := false; end; if not coalesce(w, false) then ${merke(name)} end if; end $p$;\n`; };
+const verboten = (name, befehl, code, satz) => { anzahl++; return `do $p$ declare c text := 'kein Fehler'; s text := ''; begin
+  begin ${befehl}; raise exception 'ging durch' using errcode = 'PX199'; exception when others then c := sqlstate; s := sqlerrm; end;
+  if c <> '${code}' ${satz ? `or s <> $s$${satz}$s$` : ''} then ${merke(name)} end if; end $p$;\n`; };
+/** Muss gehen; ohne Schema darf es scheitern, ohne den Rest abzubrechen. */
+const geht = (name, befehl) => { anzahl++; return `do $p$ declare f text; begin begin ${befehl}; exception when others then f := sqlerrm; end; if f is not null then ${ALT ? merke(name) : `raise exception 'FEHLT: % (%)', $n$${name}$n$, f;`} end if; end $p$;\n`; };
+const als = (konto) => `reset role; select set_config('request.jwt.claim.sub', '${konto}', true);
+  select set_config('request.jwt.claims', json_build_object('sub', '${konto}', 'role', 'authenticated')::text, true); set local role authenticated;\n`;
+const chef = `reset role; select set_config('request.jwt.claim.sub', '', true); select set_config('request.jwt.claims', '', true);\n`;
+const u = (n) => `19900000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+const WARTE = 'Warte, bis die Anfrage angenommen wurde.', ZUERST = 'Schreib zuerst eine Nachricht';
+
+const paar = (x, wer = 'user_id') => `((${wer} = '${a}' and ${x} = '${b}') or (${wer} = '${b}' and ${x} = '${a}'))`;
+const chatsMit = `(select c.id from public.chats c where not c.is_group and c.bereich = 'community' and exists (select 1 from public.chat_members m where m.chat_id = c.id and m.user_id = '${a}') and exists (select 1 from public.chat_members m where m.chat_id = c.id and m.user_id = '${b}'))`;
+const offene = `(select count(*) from public.notifications where user_id = '${b}' and actor_id = '${a}' and art = 'anfrage')`;
+/** Alles zwischen den beiden weg, wie es die Datenbank selbst täte. */
+const leer = chef + `delete from public.chats c where not c.is_group and (c.created_by in ('${a}','${b}') and c.name like 'P199%' or c.id in (select x.chat_id from public.chat_members x join public.chat_members y on y.chat_id = x.chat_id where x.user_id = '${a}' and y.user_id = '${b}'));
+delete from public.contacts where ${paar('contact_id')};
+delete from public.notifications where user_id = '${b}' and actor_id = '${a}';\n` + (ALT ? '' : `delete from intern.anfrage_verbraucht where ${paar('an', 'von')};\n`);
+const anschreiben = `perform public.zweierchat_anlegen('${b}', 'community', 'P199')`;
+const chat = `(select id from public.chats where created_by = '${a}' and name = 'P199' and exists (select 1 from public.chat_members m where m.chat_id = chats.id and m.user_id = '${a}') order by created_at desc, id limit 1)`;
+/** Kennung des Chats festhalten: Nach dem Verlassen ist er nicht mehr zu sehen. */
+const halten = `select set_config('p199.chat', (${chat})::text, true);\n`;
+const C = `current_setting('p199.chat')::uuid`;
+const schreib = (id, text = 'Probe', wer = a, wo = C) => `insert into public.messages (id, chat_id, sender_id, text) values ('${u(id)}', ${wo}, '${wer}', '${text}')`;
+const verschluesselt = (id, spalten = '', werte = '') => `insert into public.messages (id, chat_id, sender_id, text, krypto, chiffre, krypto_nonce, absender_schluessel, created_at, krypto_gesendet_am${spalten}) values ('${u(id)}', ${C}, '${a}', '', 2, 'Y2hpZmZyZQ==', 'bm9uY2U=', 'c2NobHVlc3NlbA==', now(), now()${werte})`;
+const neu = leer + als(a) + geht('Anschreiben geht', anschreiben) + halten;
+const frei = `public.anfrage_erlaubt(${C}, '${a}')`;
+const merker = (wo) => (ALT ? 'false' : `(select ${wo} from intern.anfrage_verbraucht where von = '${a}' and an = '${b}' and bereich = 'community')`);
+
+const spende = (o) => `update public.profiles set spende = '${typeof o === 'string' ? o : JSON.stringify(o)}' where id = '${a}'`;
+const stand = (seit) => `(select summe_cent || '/' || spender from public.spendenstand('${a}'${seit ? `, ${seit}` : ''}))`;
+const seit = `(select (spende::jsonb ->> 'seit')::timestamptz from public.profiles where id = '${a}')`;
+
+async function main() {
+  const marker = 'Probe 199 vollständig';
+  const sql = `begin;
+create temp table rot (name text) on commit drop; grant all on rot to authenticated, anon;
+${S197}
+${ALT ? '' : S199 + S199}
+do $$ begin if not (public.ist_testkonto('${a}') and public.ist_testkonto('${b}')) then raise exception 'Keine Testkonten'; end if; end $$;
+delete from public.blocks where user_id in ('${a}','${b}');
+delete from public.profile_bans where user_id in ('${a}','${b}');
+delete from public.visibility_settings where user_id in ('${a}','${b}');
+delete from public.visibility_exceptions where user_id in ('${a}','${b}');
+update public.profiles set privat = false where id in ('${a}','${b}');
+` // ------------------------------------------------------- 1. Löschen und Verlassen
+  + neu + pruefe('Neue Anfrage: eine Nachricht frei', frei) + geht('Erste Nachricht', schreib(1)) + pruefe('Danach nichts mehr frei', `not ${frei}`)
+  + geht('Löschen geht', `delete from public.messages where id = '${u(1)}'`) + pruefe('Gelöscht ist sie wirklich', `not exists (select 1 from public.messages where id = '${u(1)}')`)
+  + pruefe('Gelöscht: Schreibfeld bleibt zu', `not ${frei}`) + verboten('Gelöscht: keine zweite', schreib(2), '42501')
+  + geht('Verlassen geht', `delete from public.chat_members where chat_id = ${C} and user_id = '${a}'`)
+  + verboten('Verlassen und neu anschreiben: kein neuer Chat', anschreiben, '42501', WARTE)
+  + chef + pruefe('… und nur eine Mitteilung', `${offene} = 1`)
+  + als(b) + geht('Das Gegenüber kann im alten Chat antworten', schreib(3, 'Antwort', b)) + chef + pruefe('Antwort nimmt an', `(select anfrage_zustand = 'angenommen' from public.chats where id = ${C})`)
+  + als(a) + geht('Danach geht neu anschreiben', anschreiben) + halten + geht('… mit einer Nachricht', schreib(4)) + verboten('… und nur einer', schreib(5), '42501')
+
+  // Der Chat ist ganz weg: Beide haben ihn verlassen.
+  + neu + geht('Nachricht 6', schreib(6)) + `delete from public.chat_members where chat_id = ${C} and user_id = '${a}';\n` + als(b) + `delete from public.chat_members where chat_id = ${C} and user_id = '${b}';\n`
+  + als(a) + `delete from public.chats where id = ${C};\n` + verboten('Beide weg: trotzdem kein neuer Chat', anschreiben, '42501', WARTE)
+  + als(b) + geht('Das Gegenüber darf selbst anschreiben', `perform public.zweierchat_anlegen('${a}', 'community', 'P199b')`)
+  + geht('… mit einer Nachricht', `insert into public.messages (id, chat_id, sender_id, text) select '${u(7)}', id, '${b}', 'Hallo' from public.chats where name = 'P199b' and created_by = '${b}'`)
+  + als(a) + geht('… und ich darf antworten', `insert into public.messages (id, chat_id, sender_id, text) select '${u(8)}', id, '${a}', 'Hallo' from public.chats where name = 'P199b' and created_by = '${b}'`)
+  + chef + (ALT ? '' : pruefe('Angenommen: Merker beider Richtungen weg', `not exists (select 1 from intern.anfrage_verbraucht where ${paar('an', 'von')})`))
+
+  // Ablehnung
+  + neu + geht('Nachricht 9', schreib(9)) + als(b) + geht('Ablehnen geht', `update public.chats set anfrage_zustand = 'abgelehnt' where id = ${C}`)
+  + als(a) + `delete from public.chat_members where chat_id = ${C} and user_id = '${a}';\n` + verboten('Abgelehnt, verlassen, neu anschreiben: nein', anschreiben, '42501', WARTE)
+  + neu + als(b) + geht('Ablehnen ohne Nachricht geht', `update public.chats set anfrage_zustand = 'abgelehnt' where id = ${C}`)
+  + als(a) + `delete from public.chat_members where chat_id = ${C} and user_id = '${a}';\n` + verboten('Ohne Nachricht abgelehnt: auch nicht', anschreiben, '42501', WARTE)
+  // Kontakt hebt die Anfrage auf.
+  + chef + `insert into public.contacts (user_id, contact_id, status) values ('${b}','${a}','friend');\n` + als(a) + geht('Als Kontakt geführt: geht wieder', `perform public.zweierchat_anlegen('${b}', 'community', 'P199')`)
+
+  // Direkt über die Schnittstelle
+  + neu + geht('Nachricht 10', schreib(10)) + `insert into public.chats (id, name, is_group, bereich, created_by) values ('${u(900)}', 'P199', false, 'community', '${a}');\n`
+  + verboten('Zweiter Chat mit derselben Person', `insert into public.chat_members (chat_id, user_id) values ('${u(900)}','${a}'), ('${u(900)}','${b}')`, '42501', WARTE)
+  + leer + als(a) + `insert into public.chats (id, name, is_group, bereich, created_by) values ('${u(901)}', 'P199', false, 'community', '${a}');\n`
+  + geht('Gegenüber zuerst eintragen', `insert into public.chat_members (chat_id, user_id) values ('${u(901)}','${b}'); insert into public.chat_members (chat_id, user_id) values ('${u(901)}','${a}')`)
+  + pruefe('… ist auch eine Anfrage', `(select anfrage_zustand = 'wartet' and anfrage_von = '${a}' from public.chats where id = '${u(901)}')`)
+  + leer + als(a) + `insert into public.chats (id, name, is_group, bereich, created_by) values ('${u(902)}', 'P199', false, 'community', '${a}'); insert into public.chat_members (chat_id, user_id) values ('${u(902)}','${a}');\n`
+  + geht('Allein im Chat schreiben', `${schreib(11, '1', a, `'${u(902)}'`)}; ${schreib(12, '2', a, `'${u(902)}'`)}`)
+  + verboten('… und das Gegenüber danach eintragen: nein', `insert into public.chat_members (chat_id, user_id) values ('${u(902)}','${b}')`, '42501', WARTE)
+
+  // „Für alle löschen“ und angenommene Chats
+  + neu + geht('Nachricht 13', schreib(13)) + geht('Für alle löschen vor der Annahme geht', `update public.messages set deleted_at = now(), text = '' where id = '${u(13)}'`) + pruefe('… gibt nichts frei', `not ${frei}`)
+  + als(b) + geht('Annehmen geht', `update public.chats set anfrage_zustand = 'angenommen' where id = ${C}`)
+  + als(a) + geht('Angenommen: schreiben', `${schreib(14)}; ${schreib(15)}; ${schreib(16)}`) + geht('Angenommen: für alle löschen', `update public.messages set deleted_at = now(), text = '' where id = '${u(14)}'`)
+  + geht('Angenommen: ganz löschen', `delete from public.messages where id = '${u(15)}'`) + pruefe('Beides ist passiert', `(select deleted_at is not null from public.messages where id = '${u(14)}') and not exists (select 1 from public.messages where id = '${u(15)}')`)
+  + geht('… und weiter schreiben', schreib(17))
+
+  // Verschlüsselt, Schlüssel kamen nicht an
+  + neu + geht('Verschlüsselte Nachricht', verschluesselt(20)) + `delete from public.messages where id = '${u(20)}';\n` + pruefe('Ohne Schlüssel zurückgenommen: wieder frei', frei)
+  + geht('Zweiter Versuch geht', verschluesselt(21)) + verboten('Danach nichts mehr', schreib(22), '42501')
+  + [23, 24, 25, 26].map((n) => `delete from public.messages where id = '${u(n === 23 ? 21 : n - 1)}';\n` + geht(`Versuch ${n - 21} geht`, verschluesselt(n))).join('')
+  + `delete from public.messages where id = '${u(26)}';\n` + pruefe('Nach fünf Freigaben ist Schluss', `not ${frei}`)
+  + neu + geht('Verschlüsselt mit lesbarem Kontakt', verschluesselt(30, ', contact_user_id', `, '${a}'`)) + `delete from public.messages where id = '${u(30)}';\n` + pruefe('… zählt trotz Löschen', `not ${frei}`)
+  + neu + geht('Klartext 31', schreib(31)) + `do $p$ begin update public.messages set text = '', krypto = 2, chiffre = 'eA==', krypto_nonce = 'eA==', absender_schluessel = 'eA==', krypto_gesendet_am = now() where id = '${u(31)}'; exception when others then null; end $p$; delete from public.messages where id = '${u(31)}';\n` + pruefe('Nachträglich verschlüsselt und gelöscht: zählt', `not ${frei}`)
+  + neu + geht('Verschlüsselt 32', verschluesselt(32)) + `do $p$ begin update public.messages set krypto = 0, chiffre = null, krypto_nonce = null, krypto_gesendet_am = null, text = 'lesbar' where id = '${u(32)}'; exception when others then null; end $p$; delete from public.messages where id = '${u(32)}';\n`
+  + pruefe('Nachträglich lesbar gemacht und gelöscht: zählt, falls es ging', `not ${frei} or not exists (select 1 from public.messages where id = '${u(32)}')`)
+
+  // Die Datenbank selbst
+  + neu + geht('Nachricht 40', schreib(40)) + chef + `delete from public.messages where id = '${u(40)}';\n` + als(a) + pruefe('Frist der Datenbank gibt nichts frei', `not ${frei}`)
+  + chef + `delete from public.chat_members where chat_id = ${C} and user_id = '${a}';\n` + als(a) + geht('Räumt die Datenbank auf, geht der Merker mit', anschreiben)
+  + chef + `set local role service_role;\n` + geht('Verwaltung kann Chats löschen', `delete from public.chats where name = 'P199' and created_by = '${a}'`)
+  + (ALT ? '' : als(a) + verboten('Merker nicht lesbar', 'perform 1 from intern.anfrage_verbraucht', '42501') + pruefe('Fremde Anfragen nicht abfragbar', `not intern.anfrage_ist_verbraucht('${b}','${a}','community')`)
+    + chef + 'set local role anon;\n' + verboten('Anonym: anfrage_erlaubt', `perform public.anfrage_erlaubt('${u(1)}','${a}')`, '42501') + verboten('Anonym: Anruf-Chat', `perform public.zweierchat_fuer_anruf('${b}')`, '42501'))
+
+  // ------------------------------------------------------------- 2. Anruf ohne Chat
+  + leer + als(a) + verboten('Anruf an Fremde: Grund statt Chat', `perform public.zweierchat_fuer_anruf('${b}', 'community', 'P199')`, '42501', ZUERST)
+  + chef + pruefe('Kein Chat, keine Anfrage, keine Mitteilung', `not exists ${chatsMit} and ${offene} = 0`)
+  + als(a) + geht('Danach ist die eine Nachricht noch frei', anschreiben) + halten + geht('… und geht', schreib(50)) + verboten('Anruf in die wartende Anfrage', `perform public.zweierchat_fuer_anruf('${b}', 'community')`, '42501', ZUERST)
+  + leer + `insert into public.contacts (user_id, contact_id, status) values ('${b}','${a}','friend');\n` + als(a) + geht('Kontakt ohne Chat: Anruf legt ihn an', `perform public.zweierchat_fuer_anruf('${b}', 'community', 'P199')`) + pruefe('… ohne Anfrage', `(select anfrage_zustand = 'offen' from public.chats where id = ${chat})`)
+  + pruefe('Zweiter Anruf: derselbe Chat', `public.zweierchat_fuer_anruf('${b}', 'community') = ${chat}`)
+
+  // ---------------------------------------------------------- 3. Spendenzeitraum
+  + chef + `delete from public.donations where empfaenger_id = '${a}'; delete from public.donations where sender_id = '${b}';\n`
+  + `insert into public.donations (sender_id, empfaenger_id, betrag_cent, created_at) values ('${b}','${a}',500, now() - interval '2 days');\n`
+  + als(a) + geht('Ziel anlegen mit altem Beginn', spende({ titel: 'P199', ziel: 100, seit: '2020-01-01T00:00:00.000Z' })) + pruefe('Beginn ist jetzt, nicht 2020', `${seit} > now() - interval '1 minute'`)
+  + als(b) + pruefe('Alte Spende zählt nicht ins neue Ziel', `${stand()} = '0/0'`) + pruefe('Auch nicht mit altem Beginn vom Aufrufer', `${stand(`'2000-01-01'`)} = '0/0'`)
+  + chef + `insert into public.donations (sender_id, empfaenger_id, betrag_cent, created_at) values ('${b}','${a}',700, now() + interval '1 second');\n`
+  + als(b) + pruefe('Neue Spende zählt', `${stand()} = '700/1'`) + pruefe('Späterer Beginn vom Aufrufer blendet nichts aus', `${stand(`now() + interval '1 day'`)} = '700/1'`)
+  + als(a) + `select set_config('p199.spende', (select spende from public.profiles where id = '${a}'), true);\n` + geht('Unverändert speichern', `update public.profiles set spende = current_setting('p199.spende') where id = '${a}'`) + pruefe('… behält den Beginn', `(select spende = current_setting('p199.spende') from public.profiles where id = '${a}')`)
+  + pruefe('Die übrigen Angaben bleiben', `(select spende::jsonb ->> 'titel' = 'P199' and (spende::jsonb ->> 'ziel')::int = 100 from public.profiles where id = '${a}')`)
+  + verboten('Unsinn statt Ziel', spende('kein json'), '22023') + geht('Ziel entfernen', `update public.profiles set spende = null where id = '${a}'`) + als(b) + pruefe('Ohne Ziel kein Betrag', `${stand()} = '0/0'`)
+  + chef + `${spende({ titel: 'Bestand', ziel: 5 })};\n` + als(b) + pruefe('Ziel ohne Beginn (Testbestand) zählt alles', `${stand()} = '1200/2' or ${stand()} = '1200/1'`)
+  + chef + `${spende({ titel: 'Bestand', seit: 'gestern abend' })};\n` + als(b) + pruefe('Unlesbarer Beginn wirft nicht', `${stand()} = '1200/1'`)
+  + chef + `insert into public.blocks (user_id, blocked_user_id, bereich) values ('${a}','${b}','videos');\n` + als(b) + pruefe('Blockiert: keine Zeile', `not exists (select 1 from public.spendenstand('${a}'))`)
+  + chef + `do $$ begin raise exception '${marker} %', (select coalesce(string_agg(name, ' | '), '') from rot); end $$;`;
+  const e = await frage(sql, { erwarteterFehler: /./ });
+  const text = String(e?.message ?? JSON.stringify(e));
+  assert.ok(text.includes(marker), text);
+  if (ALT) {
+    const rot = text.slice(text.indexOf(marker) + marker.length).split('CONTEXT')[0].split(' | ');
+    console.log(`Ohne Schema 199 rot: ${rot.length}\n  ${rot.join('\n  ')}`);
+  } else console.log(`${anzahl} von ${anzahl} Prüfungen bestanden (Schema 199, verworfen)`);
+}
+main().catch((e) => { console.error(e.message.slice(0, 1800)); process.exitCode = 1; });

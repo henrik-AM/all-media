@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Dimensions, Image, Linking, ScrollView, StyleSheet, View, type ScrollViewInstance } from 'react-native';
+import { ActivityIndicator, Dimensions, Image, Linking, ScrollView, StyleSheet, View, type ScrollViewInstance } from 'react-native';
 import { Text } from '../../components/AppText';
 import { Modal } from '../../components/SperrModal';
 import { KarteWeb, KartenSteuerung, Pin as KartenPin } from '../../components/KarteWeb';
@@ -18,7 +18,7 @@ import { useFarbthema, colors, radius, sizes, spacing, themenStyles, typography 
 import { useDaten } from '../../contexts/DatenContext';
 import { useProfil } from '../../contexts/ProfilContext';
 import { useSupabase } from '../../contexts/SupabaseContext';
-import { ladeSoundStellen } from '../../lib/daten';
+import { ladeBeitraege, ladeSoundStellen } from '../../lib/daten';
 import { CameraScreen, kameraZurueck } from '../messenger/CameraScreen';
 import type { KameraMedium } from '../../lib/kameraRegeln';
 import { Clip, Hashtag, Place, Post, Sound, User, Video } from '../../types';
@@ -124,7 +124,8 @@ const ExplorerSeite = ({
   onNotice,
 }: Props & { onWeiter: (ziel: ExplorerZiel) => void }) => {
   useFarbthema();
-  const { hashtags: alleHashtags, places: alleOrte, posts: alleBeitraege, sounds: alleSounds, users: alleNutzer, videos: alleVideos } = useDaten();
+  const { hashtags: alleHashtags, places: alleOrte, posts: alleBeitraege, sounds: alleSounds, users: alleNutzer, videos: alleVideos, ichId, personenNachladen } = useDaten();
+  const { supabase } = useSupabase();
   const kachelHoehe = useKachelHoehe();
   const insets = useSafeAreaInsets();
   const { clips, eigeneBeitraege, eigeneVideos, folgtPerson } = useProfil();
@@ -136,16 +137,46 @@ const ExplorerSeite = ({
   const platz = ziel.art === 'standort' ? ortZeigen(alleOrte, ziel.wert) : undefined;
   const sound = ziel.art === 'sound' ? soundFinden(alleSounds, ziel.wert) : undefined;
 
+  /*
+   * OF Allein 22: Die Ortsseite zeigte nur, was der Feed gerade geladen hatte (die
+   * neuesten 300 Beiträge überhaupt). Jetzt fragt sie nach diesem Ort. Der Bestand
+   * steht sofort da, der Rest kommt dazu und bleibt hier, der Feed ändert sich nicht.
+   */
+  const [amOrtGeladen, setAmOrtGeladen] = useState<Awaited<ReturnType<typeof ladeBeitraege>> | null>(null);
+  const [ortStand, setOrtStand] = useState<'laedt' | 'fertig' | 'fehler'>('laedt');
+  const [versuch, setVersuch] = useState(0);
+  const ortFelder = platz && !uebersicht ? JSON.stringify([...new Set([platz.ort, platz.name].filter(Boolean))]) : '';
+  useEffect(() => {
+    if (!ortFelder || !supabase || !ichId) return;
+    let gilt = true;
+    setAmOrtGeladen(null);
+    setOrtStand('laedt');
+    ladeBeitraege(supabase, ichId, undefined, JSON.parse(ortFelder))
+      .then((neu) => {
+        if (!gilt) return;
+        void personenNachladen([...neu.posts, ...neu.videos, ...neu.clips].map((e) => e.userId).filter((id) => id !== 'me'));
+        setAmOrtGeladen(neu);
+        setOrtStand('fertig');
+      })
+      .catch((e: any) => {
+        if (!gilt) return;
+        console.warn('Beiträge am Ort laden:', e?.message ?? e);
+        setOrtStand('fehler');
+      });
+    return () => { gilt = false; };
+  }, [ortFelder, supabase, ichId, versuch, personenNachladen]);
+
   const treffer = useMemo(() => {
     // Was gerade erst angelegt wurde, steht noch nicht in der geladenen Liste
     // - es käme erst beim nächsten Laden mit. Deshalb vorne dran.
     // Gezielt geöffnete Fremdbeiträge (nurEinzeln) gehören nicht in den Explorer.
-    // Ausnahme: die Seite eines freien Orts besteht nur aus seinen Beiträgen — der
-    // eben angetippte darf dort nicht fehlen.
-    const dabei = (e: { nurEinzeln?: boolean }) => !e.nurEinzeln || !!platz?.frei;
-    const beitraege = [...eigeneBeitraege, ...alleBeitraege].filter(dabei);
-    const videos = [...eigeneVideos, ...alleVideos].filter(dabei);
-    const querformat = clips.filter(dabei);
+    // Ausnahme: die Seite eines Orts, dort steht jeder Beitrag von diesem Ort.
+    const dabei = (e: { nurEinzeln?: boolean }) => !e.nurEinzeln || !!platz;
+    // Der Bestand geht vor: Er kennt die eigenen Likes seit dem Laden.
+    const einmal = <E extends { id: string }>(l: E[]) => [...new Map([...l].reverse().map((e) => [e.id, e])).values()].reverse();
+    const beitraege = einmal([...eigeneBeitraege, ...alleBeitraege, ...(amOrtGeladen?.posts ?? [])]).filter(dabei);
+    const videos = einmal([...eigeneVideos, ...alleVideos, ...(amOrtGeladen?.videos ?? [])]).filter(dabei);
+    const querformat = einmal([...clips, ...(amOrtGeladen?.clips ?? [])]).filter(dabei);
 
     const q = (ziel.suche ?? '').trim().toLowerCase();
     const hit = (text?: string) => !q || (text ?? '').toLowerCase().includes(q);
@@ -180,7 +211,7 @@ const ExplorerSeite = ({
       clips: nachInteresse(querformat.filter(passt), (c) => c.views, gefolgt),
       beitraege: nachInteresse(beitraege.filter(passt), (p) => p.likes, gefolgt),
     };
-  }, [ziel, uebersicht, platz, sound, clips, eigeneBeitraege, eigeneVideos, alleBeitraege, alleVideos, folgtPerson]);
+  }, [ziel, uebersicht, platz, sound, clips, eigeneBeitraege, eigeneVideos, alleBeitraege, alleVideos, folgtPerson, amOrtGeladen]);
 
   // Die Listen der Uebersichten, die keine Aufnahmen sind.
   const liste = useMemo(() => {
@@ -284,7 +315,9 @@ const ExplorerSeite = ({
 
         {krise ? (
           <View style={{ padding: spacing.lg }}><HilfeKarte art="suche" /></View>
-        ) : leer ? (
+        ) : leer && ortFelder && ortStand === 'laedt' ? (
+          <ActivityIndicator color={colors.text} style={{ marginTop: spacing.xl }} accessibilityLabel="Beiträge werden geladen" />
+        ) : leer && ortFelder && ortStand === 'fehler' ? null : leer ? (
           <EmptyState icon="search-outline" title="Noch nichts hier" text="Dazu gibt es bisher keine Beiträge." />
         ) : liste ? (
           <UebersichtListe liste={liste} onWeiter={onWeiter} onOpenProfile={onOpenProfile} />
@@ -373,6 +406,11 @@ const ExplorerSeite = ({
               </>
             )}
           </>
+        )}
+        {!!ortFelder && ortStand === 'fehler' && (
+          <Druck onPress={() => setVersuch((v) => v + 1)} accessibilityRole="button">
+            <EmptyState icon="cloud-offline-outline" title="Nicht alles geladen" text="Tippe hier, um die Beiträge von diesem Ort noch einmal zu laden." />
+          </Druck>
         )}
       </ScrollView>
     </View>
@@ -596,9 +634,9 @@ const OrtFotos = ({
                   {p.kiGeneriert ? <KiLabel art="kachel" /> : null}
                 </View>
                 <View style={styles.ortfotoZeile}>
-                  <StoryAvatar id={p.userId} name={person.name} size={40} bereich="videos" tippbar={false} />
+                  <StoryAvatar id={p.userId} name={person?.name ?? ''} size={40} bereich="videos" tippbar={false} />
                   <View style={styles.ortfotoWer}>
-                    <Text style={styles.ortfotoName}>{person.name}</Text>
+                    <Text style={styles.ortfotoName}>{person?.name ?? ''}</Text>
                     <OrtSoundZeile
                       ort={p.location}
                       sound={p.music}

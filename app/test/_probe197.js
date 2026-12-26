@@ -60,6 +60,8 @@ const ereignis = (wer, text, stand) => `public.kanal_ereignis_aendern('${wer}', 
 const stand = `(select edited_at from public.community_channel_messages where id = '${EREIGNIS}')`;
 const inhalt = `(select text from public.community_channel_messages where id = '${EREIGNIS}')`;
 
+const merkerWeg = `do $p$ begin if to_regclass('intern.anfrage_verbraucht') is not null then delete from intern.anfrage_verbraucht where von = '${a}' and an = '${b}'; end if; end $p$;\n`;
+
 async function main() {
   const marker = 'Probe 197 vollständig';
   const sql = `begin;
@@ -92,7 +94,8 @@ insert into public.community_channels (id, community_id, slug, name, erstellt_vo
   + pruefe('Danach ist die eine Nachricht noch frei', `public.anfrage_erlaubt('${ZW}','${a}')`)
   + `${nachricht(11)};\n` + pruefe('Erste Textnachricht geht', `exists (select 1 from public.messages where id = '${u(11)}')`)
   + verboten('Zweite Nachricht nicht', nachricht(12), '42501')
-  + `delete from public.messages where chat_id = '${ZW}';\n`
+  // Seit Schema 199 gibt Löschen die freie Nachricht nicht zurück; hier räumt der Prüflauf den Merker selbst weg.
+  + `delete from public.messages where chat_id = '${ZW}';\n` + chef + merkerWeg + als(a)
   + verboten('Zwei in einer Anweisung nicht', `insert into public.messages (chat_id, sender_id, text) values ('${ZW}','${a}','1'), ('${ZW}','${a}','2')`, '42501')
   + `${nachricht(18)};\n`
   + [['Foto', `media_type = 'image'`], ['Anruf', `anruf_art = 'audio', anruf_status = 'gestartet', anruf_dauer = 0`]].map(([n, setz]) => verboten(`Gesendeter Text wird kein ${n}`, `update public.messages set ${setz} where id = '${u(18)}'`, '42501', NURTEXT)).join('')

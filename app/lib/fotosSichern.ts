@@ -10,7 +10,7 @@ import { AppState, Platform } from 'react-native';
 import type { Chat, Message } from '../types';
 import type { FotoStand } from '../../gemeinsam/chateinstellungen';
 import { chatfotoOeffnen } from './chatfoto';
-import { seiteLaden } from './chatverlauf';
+import { aeltereLaden } from './chatverlauf';
 import { frischeAdresse } from './medien';
 
 const Regeln = require('../../gemeinsam/chateinstellungen') as typeof import('../../gemeinsam/chateinstellungen');
@@ -137,9 +137,17 @@ export function useFotosSichern(client: SupabaseClient | null, ichId: string | n
         if (gesehen.current.get(chat.id) === marke) continue;
         gesehen.current.set(chat.id, marke);
         kette = kette.then(async () => {
-          const alle = await seiteLaden(client, ichId, { chatId: chat.id, kanal: false });
+          const vorher = staende[chat.id];
+          if (konto !== ichId || !vorher) return;
+          // OF Allein 22: rückwärts bis zum Beginn, nicht nur die jüngsten 500. Nach dem Entsperren kann viel dazwischenliegen.
+          const seit = Date.parse(vorher.seit);
+          let bisSeit = false;
+          const { nachrichten: alle, ende } = await aeltereLaden(client, ichId, { chatId: chat.id, kanal: false }, undefined,
+            (seite) => (bisSeit = seite.some((m) => Date.parse(m.zeitpunkt || '') <= seit)), () => konto !== ichId || !staende[chat.id]);
           const stand = staende[chat.id];
           if (konto !== ichId || !stand) return;
+          // Zwischendurch aus- und wieder eingeschaltet: Der Beginn ist ein anderer, der nächste Takt lädt neu.
+          if (stand.seit !== vorher.seit) { gesehen.current.delete(chat.id); return; }
           for (const m of Regeln.fotosZuSichern(alle, stand, 'me')) {
             if (konto !== ichId || !staende[chat.id]) return;
             if ((fehlschlaege.current.get(m.id) ?? 0) >= 3) continue;
@@ -154,6 +162,14 @@ export function useFotosSichern(client: SupabaseClient | null, ichId: string | n
             const jetzt = staende[chat.id];
             if (konto === ichId && jetzt) await speichern(ichId, { ...staende, [chat.id]: Regeln.fotoGesichert(jetzt, m.id) });
           }
+          const jetzt = staende[chat.id];
+          if (konto !== ichId || !jetzt || !(ende || bisSeit)) return;
+          const geprueft = Regeln.fotosGeprueft(alle, jetzt, 'me');
+          if (geprueft === jetzt) return;
+          // Der neue Beginn soll keinen weiteren Durchgang auslösen, ein fehlgeschlagenes Foto schon.
+          const marke2 = `${chat.letzteNachricht?.id}|${geprueft.seit}`;
+          if (gesehen.current.get(chat.id) === marke) gesehen.current.set(chat.id, marke2);
+          await speichern(ichId, { ...staende, [chat.id]: geprueft });
         }).catch((e: any) => { gesehen.current.delete(chat.id); console.warn('Fotos sichern:', e?.message ?? e); });
       }
     };

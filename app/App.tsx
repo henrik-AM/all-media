@@ -1915,6 +1915,15 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
   };
 
   /**
+   * Ein Treffer aus dem Explorer. Ortsseiten zeigen auch Beiträge, die nicht im Bestand
+   * sind (OF Allein 22): Feed und Player finden sie erst nach dem Nachladen.
+   */
+  const trefferOeffnen = (art: 'reel' | 'clip' | 'beitrag', id: string) => {
+    const da = [...daten.posts, ...daten.videos, ...daten.clips, ...profil.eigeneBeitraege, ...profil.eigeneVideos, ...profil.clips].some((e) => e.id === id);
+    if (da) eintragOeffnen(art, id); else void kachelOeffnen({ id });
+  };
+
+  /**
    * Eine Einladung (Link oder QR-Code) zeigt erst, wohin sie führt. Mitglied
    * wird man nur über „Beitreten“ (OF Allein 17, DSA-Leitlinien Rn. 78 f).
    * Wer schon dabei ist, landet gleich in der Community.
@@ -3001,8 +3010,8 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
       <ExplorerScreen
         ziel={overlay.ziel}
         onBack={() => setOverlay(overlay.zurueck ?? null)}
-        onOpenClip={(clipId) => setOverlay({ kind: 'clip', clipId })}
-        onOpenEintrag={eintragOeffnen}
+        onOpenClip={(clipId) => trefferOeffnen('clip', clipId)}
+        onOpenEintrag={trefferOeffnen}
         onOpenProfile={openPublicProfile}
         onNotice={setNotice}
       />

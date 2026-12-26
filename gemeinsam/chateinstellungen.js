@@ -84,9 +84,27 @@
     }).sort(function (a, b) { return Date.parse(a.zeitpunkt) - Date.parse(b.zeitpunkt); });
   }
 
-  /** Nach dem Sichern: Kennung merken, die Liste bleibt kurz. */
+  /** Nach dem Sichern: Kennung merken. Kurz wird die Liste erst durch fotosGeprueft. */
   function fotoGesichert(stand, id) {
-    return { seit: stand.seit, fertig: (stand.fertig || []).concat(id).slice(-1000) };
+    return { seit: stand.seit, fertig: (stand.fertig || []).concat(id) };
+  }
+
+  var FOTOS_PUFFER_MS = 10 * 60 * 1000;
+  /**
+   * Nach einem vollständigen Durchgang: Alles vor dem neuen Beginn ist erledigt und
+   * wird nicht mehr geladen. Er bleibt vor dem ältesten Foto, das noch fehlt, und
+   * zehn Minuten vor der jüngsten Nachricht, falls eine verspätet dazwischenrutscht.
+   */
+  function fotosGeprueft(nachrichten, stand, ich) {
+    var zeiten = (nachrichten || []).map(function (m) { return Date.parse(m.zeitpunkt || ''); }).filter(isFinite);
+    if (!zeiten.length) return stand;
+    var ende = Math.max.apply(null, [0].concat(zeiten.slice(-1000))) - FOTOS_PUFFER_MS;
+    var offen = fotosZuSichern(nachrichten, stand, ich)[0];
+    if (offen) ende = Math.min(ende, Date.parse(offen.zeitpunkt) - 1);
+    if (!(ende > Date.parse(stand.seit))) return stand;
+    var danach = {};
+    nachrichten.forEach(function (m) { if (!(Date.parse(m.zeitpunkt || '') <= ende)) danach[m.id] = true; });
+    return { seit: new Date(ende).toISOString(), fertig: (stand.fertig || []).filter(function (id) { return danach[id]; }) };
   }
 
   /** Letzter Augenblick des Vorjahres: Alles bis dahin zählt zu „Vorjahre“. */
@@ -109,6 +127,7 @@
     datenschutzSatz: datenschutzSatz,
     fotosZuSichern: fotosZuSichern,
     fotoGesichert: fotoGesichert,
+    fotosGeprueft: fotosGeprueft,
     vorjahresende: vorjahresende,
   };
 });
