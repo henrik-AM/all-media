@@ -68,6 +68,7 @@ const COMM = randomUUID(), KANAL = randomUUID();
       pruefe(`Vorschreiben gegen Eintragen, 12 Runden (${dabei}-mal eingetragen): nie mehr als eine Nachricht`, !vor.length, vor.join(' | ').slice(0, 400));
     }
 
+    if (chats.length) sql(`delete from public.chats where id in (${chats.map((c) => `'${c}'`).join()})`); // eigene von oben, sonst übersprungen
     const paare = [];
     for (let i = 0; i < 6; i++) {
       const vorher = sql(`select string_agg(c.id::text, ',') from public.chats c join public.chat_members x on x.chat_id = c.id and x.user_id = '${a}' join public.chat_members y on y.chat_id = c.id and y.user_id = '${b}' where not c.is_group and c.bereich = 'community'`);
