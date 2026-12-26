@@ -12,7 +12,7 @@
  *   Angriffe: direkt einfügen, ändern, fremde lesen, anonym aufrufen.
  *   Kind K wartet auf Elternteil E; Freigabe → Eltern-Einwilligung mit E als
  *   „durch“; E liest die Zeilen des Kindes.
- *   Neue Fassung 2 der Nutzungsbedingungen → A muss neu zustimmen.
+ *   Nächste Fassung der Nutzungsbedingungen → A muss neu zustimmen.
  *   Ergebnis per raise → alles zurückgerollt, nichts bleibt.
  *
  * Nur Wegwerf-Konten in der Transaktion (@prueflauf.invalid).
@@ -61,13 +61,18 @@ const konto = (id, nr, meta) => `
   values ('${id}', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated',
           'probe106-${nr}@prueflauf.invalid',
           '${JSON.stringify(Object.assign({ name: 'Probe 106 ' + nr, phone: '+491519999061' + nr, handle: '@prueflauf.p106' + nr }, meta))}', now(), now());`;
+// Fassungen aus dem Code, nicht fest „1“: Sonst scheitert die Probe mit jeder neuen Fassung (OF Allein 19).
+const R = require('../../gemeinsam/rechtstexte');
+const v = (dok) => R.fassung(dok).version;
+const NB = v('nutzungsbedingungen');
+const NB_SUMME = R.PRUEFSUMMEN.nutzungsbedingungen;
 // Wie App und Website beim Registrieren: mit Prüfsummen des gezeigten Texts (F6).
-const ZUSTIMMUNG = require('../../gemeinsam/rechtstexte').zustimmungsDaten(new Date('2026-10-31T12:00:00Z'));
+const ZUSTIMMUNG = R.zustimmungsDaten(new Date('2026-10-31T12:00:00Z'));
 // Alter Client: Versionen ohne Prüfsummen.
-const ZUSTIMMUNG_ALT = { zustimmung_am: '2026-10-31T12:00:00Z', zustimmung_nutzungsbedingungen: '1', zustimmung_community_richtlinien: '1', kenntnis_datenschutz: '1' };
+const ZUSTIMMUNG_ALT = { zustimmung_am: '2026-10-31T12:00:00Z', zustimmung_nutzungsbedingungen: String(NB), zustimmung_community_richtlinien: String(v('community_richtlinien')), kenntnis_datenschutz: String(v('datenschutz')) };
 // Eltern-Einwilligung wie App und Website: Fassungen der Texte im Elternblatt (F12).
 const FASSUNGEN = JSON.stringify(require('../../gemeinsam/einwilligung').elternFassungen());
-const FASSUNGEN_FALSCH = JSON.stringify(Object.assign(JSON.parse(FASSUNGEN), { nutzungsbedingungen: { version: 1, pruefsumme: 'ffffffffffffffff' } }));
+const FASSUNGEN_FALSCH = JSON.stringify(Object.assign(JSON.parse(FASSUNGEN), { nutzungsbedingungen: { version: NB, pruefsumme: 'ffffffffffffffff' } }));
 const FASSUNGEN_TEIL = JSON.stringify((({ nutzungsbedingungen, community_richtlinien }) => ({ nutzungsbedingungen, community_richtlinien }))(JSON.parse(FASSUNGEN)));
 const entscheiden = (ja, fassungen) => `public.einwilligung_entscheiden('${K}', ${ja}, ${fassungen ? `'${fassungen}'::jsonb` : 'null'})`;
 const halte = (n, ausdruck) => `perform set_config('probe.${n}', (${ausdruck})::text, true)`;
@@ -82,6 +87,15 @@ const zeilen = (wer, bedingung = 'true') => `(select count(*) from public.einwil
     path.join(__dirname, '..', '..', 'SUPABASE_SCHEMA_106_einwilligung_fassung.sql'),
     'utf8'
   );
+
+  // Die neue Fassung in Teil 5 bekommt die nächste freie Nummer.
+  const stand = await frage("select dokument, max(version)::int as v, max(version) filter (where gilt_ab <= now())::int as gilt from public.rechtstext_fassungen group by 1");
+  const naechste = (dok) => Number(stand.find((z) => z.dokument === dok)?.v || 0) + 1;
+  const NEU = naechste('nutzungsbedingungen');
+  const CR_NEU = naechste('community_richtlinien');
+  for (const { dokument, gilt: db } of stand) {
+    if (db !== v(dokument)) console.log(`  HINWEIS  ${dokument}: Datenbank Fassung ${db}, Code Fassung ${v(dokument)}. Rote Zeilen zu offenen Fassungen und Elternfreigabe kommen davon.`);
+  }
 
   const sql = `
 begin;
@@ -119,19 +133,19 @@ ${als(A, `
 `)}
 ${als(B, `
   ${merke('b_offen', "jsonb_array_length(public.zustimmung_offen())")}
-  ${merke('b_falsch', "public.zustimmen('nutzungsbedingungen', 7, '093abb7871ad3802') ->> 'grund'")}
+  ${merke('b_falsch', `public.zustimmen('nutzungsbedingungen', ${NEU + 5}, '${NB_SUMME}') ->> 'grund'`)}
   ${merke('b_unbekannt', "public.zustimmen('erfunden', 1, 'abcdefabcdefabcd') ->> 'grund'")}
-  ${merke('b_falsche_summe', "public.zustimmen('nutzungsbedingungen', 1, 'ffffffffffffffff') ->> 'grund'")}
-  ${merke('b_ohne_summe', "public.zustimmen('nutzungsbedingungen', 1, null) ->> 'grund'")}
-  ${merke('b_richtig', "public.zustimmen('nutzungsbedingungen', 1, '093abb7871ad3802') ->> 'ok'")}
-  ${merke('b_zweimal', "public.zustimmen('nutzungsbedingungen', 1, '093abb7871ad3802') ->> 'schon'")}
+  ${merke('b_falsche_summe', `public.zustimmen('nutzungsbedingungen', ${NB}, 'ffffffffffffffff') ->> 'grund'`)}
+  ${merke('b_ohne_summe', `public.zustimmen('nutzungsbedingungen', ${NB}, null) ->> 'grund'`)}
+  ${merke('b_richtig', `public.zustimmen('nutzungsbedingungen', ${NB}, '${NB_SUMME}') ->> 'ok'`)}
+  ${merke('b_zweimal', `public.zustimmen('nutzungsbedingungen', ${NB}, '${NB_SUMME}') ->> 'schon'`)}
   ${merke('b_offen_danach', "jsonb_array_length(public.zustimmung_offen())")}
   ${merke('b_liest_eigene', "(select count(*) from public.einwilligungen)")}
   ${merke('b_liest_fremde', `(select count(*) from public.einwilligungen where user_id = '${A}')`)}
-  ${versuch('b_direkt', `insert into public.einwilligungen (user_id, dokument, version, pruefsumme, art, durch, quelle) values ('${B}', 'community_richtlinien', 1, '78549dde77a7bbe0', 'zustimmung', '${B}', 'nachtrag')`)}
+  ${versuch('b_direkt', `insert into public.einwilligungen (user_id, dokument, version, pruefsumme, art, durch, quelle) values ('${B}', 'community_richtlinien', ${v('community_richtlinien')}, '${R.PRUEFSUMMEN.community_richtlinien}', 'zustimmung', '${B}', 'nachtrag')`)}
   ${versuch('b_aendern', `update public.einwilligungen set am = '2020-01-01' where user_id = '${B}'`)}
   get diagnostics n = row_count;
-  ${versuch('b_fassung', `insert into public.rechtstext_fassungen (dokument, version, pruefsumme, art) values ('nutzungsbedingungen', 9, '0000000000000000', 'zustimmung')`)}
+  ${versuch('b_fassung', `insert into public.rechtstext_fassungen (dokument, version, pruefsumme, art) values ('nutzungsbedingungen', ${NEU + 7}, '0000000000000000', 'zustimmung')`)}
 `)}
 ${eigner(`
   ${merke('b_geaendert', `(select count(*) from public.einwilligungen where user_id = '${B}' and am < '2021-01-01')`)}
@@ -198,9 +212,9 @@ ${als(E, `
 `)}
 ${eigner(`
   insert into public.rechtstext_fassungen (dokument, version, pruefsumme, art, gilt_ab)
-  values ('nutzungsbedingungen', 2, 'abcdefabcdefabcd', 'zustimmung', now() - interval '1 second');
+  values ('nutzungsbedingungen', ${NEU}, 'abcdefabcdefabcd', 'zustimmung', now() - interval '1 second');
   insert into public.rechtstext_fassungen (dokument, version, pruefsumme, art, gilt_ab)
-  values ('community_richtlinien', 2, 'abcdefabcdefabce', 'zustimmung', now() + interval '30 days');
+  values ('community_richtlinien', ${CR_NEU}, 'abcdefabcdefabce', 'zustimmung', now() + interval '30 days');
 `)}
 ${eigner(`
   -- F12: Fassung wechselt, während das Elternblatt offen ist.
@@ -220,10 +234,10 @@ ${als(A, `
   ${merke('a_neu_offen', "jsonb_array_length(j)")}
   ${merke('a_neu_dok', "j -> 0 ->> 'dokument'")}
   ${merke('a_neu_bisher', "j -> 0 ->> 'bisher'")}
-  ${merke('a_alt_fassung', "public.zustimmen('nutzungsbedingungen', 1, '093abb7871ad3802') ->> 'grund'")}
-  ${merke('a_alte_app', "public.zustimmen('nutzungsbedingungen', 2, '093abb7871ad3802') ->> 'grund'")}
-  ${merke('a_zukunft', "public.zustimmen('community_richtlinien', 2, 'abcdefabcdefabce') ->> 'grund'")}
-  ${merke('a_neu_ok', "public.zustimmen('nutzungsbedingungen', 2, 'abcdefabcdefabcd') ->> 'ok'")}
+  ${merke('a_alt_fassung', `public.zustimmen('nutzungsbedingungen', ${NB}, '${NB_SUMME}') ->> 'grund'`)}
+  ${merke('a_alte_app', `public.zustimmen('nutzungsbedingungen', ${NEU}, '${NB_SUMME}') ->> 'grund'`)}
+  ${merke('a_zukunft', `public.zustimmen('community_richtlinien', ${CR_NEU}, 'abcdefabcdefabce') ->> 'grund'`)}
+  ${merke('a_neu_ok', `public.zustimmen('nutzungsbedingungen', ${NEU}, 'abcdefabcdefabcd') ->> 'ok'`)}
   ${merke('a_danach', "jsonb_array_length(public.zustimmung_offen())")}
 `)}
 ${eigner(`
@@ -312,9 +326,9 @@ do $p$ begin raise exception 'ERG:%', current_setting('probe.erg', true); end $p
 
   console.log('\n5. Neue Fassung');
   pruefe('nur die geltende neue Fassung ist offen', e.a_neu_offen === '1' && e.a_neu_dok === 'nutzungsbedingungen', `${e.a_neu_offen}/${e.a_neu_dok}`);
-  pruefe('„bisher“ nennt Fassung 1', e.a_neu_bisher === '1', e.a_neu_bisher);
+  pruefe(`„bisher“ nennt Fassung ${NB}`, e.a_neu_bisher === String(NB), e.a_neu_bisher);
   pruefe('alter Fassung kann man nicht mehr zustimmen', e.a_alt_fassung === 'fassung', e.a_alt_fassung);
-  pruefe('F6: alte App (Text Fassung 1) stimmt Fassung 2 nicht zu', e.a_alte_app === 'veraltet', e.a_alte_app);
+  pruefe('F6: alte App (Text der alten Fassung) stimmt der neuen nicht zu', e.a_alte_app === 'veraltet', e.a_alte_app);
   pruefe('F6: falsche bzw. fehlende Prüfsumme abgewiesen', e.b_falsche_summe === 'veraltet' && e.b_ohne_summe === 'veraltet', `${e.b_falsche_summe}/${e.b_ohne_summe}`);
   pruefe('F6: alte Signatur ohne Prüfsumme gibt es nicht mehr', e.alte_signatur === 'weg', e.alte_signatur);
   pruefe('künftiger Fassung noch nicht', e.a_zukunft === 'fassung', e.a_zukunft);
