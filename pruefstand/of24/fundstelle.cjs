@@ -1,0 +1,43 @@
+// Messung OF Allein 24: Bleibt der Treffer stehen, wenn eine Nachricht kommt? Mehrere Runden mit Verlauf der Stelle.
+//   RUNDEN=8 PAUSEN=0,300,900 GROESSE=desktop … node ../pruefstand/of24/fundstelle.cjs
+const { randomUUID } = require('node:crypto');
+const A = require('../../app/test/expo-web-adapter.cjs');
+const { id, KONTO, BASIS, sql, warteAuf } = A; const ICH = KONTO.pruef.id, DU = KONTO.partner.id;
+const RUNDEN = Number(process.env.RUNDEN || 6), PAUSEN = (process.env.PAUSEN || '0').split(',').map(Number);
+const lage = (s, m) => s.evaluate((m) => {
+  const e = [...document.querySelectorAll(`[data-testid="nachricht-${m}"]`)].pop(); if (!e) return { da: false };
+  const r = e.getBoundingClientRect(); let l = e; while (l && !(l.scrollHeight > l.clientHeight + 50 && getComputedStyle(l).overflowY !== 'visible')) l = l.parentElement;
+  return { da: true, im: r.height > 0 && r.top >= 40 && r.bottom <= innerHeight - 20, y: Math.round(r.top), st: Math.round(l?.scrollTop), sh: l?.scrollHeight };
+}, m);
+(async () => {
+  await A.starten(); let weg = 0, n = 0, spaet = 0;
+  for (const g of (process.env.GROESSE || 'desktop').split(',')) {
+    const ctx = await A.fenster(g), s = await ctx.newPage(); await A.anmelden(s);
+    for (let r = 0; r < RUNDEN; r++) {
+      const C = randomUUID(), name = 'Fundstelle ' + C.slice(0, 6), pause = PAUSEN[r % PAUSEN.length];
+      try {
+        await sql(`insert into chats(id,is_group,name,created_by) values('${C}',true,'${name}','${ICH}') returning id`);
+        await sql(`insert into chat_members(chat_id,user_id) values('${C}','${ICH}'),('${C}','${DU}') on conflict do nothing returning chat_id`);
+        const nad = await sql(`with neu as (insert into messages(chat_id,sender_id,text,created_at) select '${C}','${DU}', case when i % 100 = 0 then 'Hier ist die Nadel Nummer '||i else 'Heu '||i||repeat(' noch mehr Heu', i % 7) end, now() - (i||' minutes')::interval - interval '10 minutes' from generate_series(1,1210) i returning id, created_at, text) select id from neu where text like '%Nadel%' order by created_at desc`);
+        await s.goto(`${BASIS}/?bereich=messenger&ansicht=chats`); await A.angemeldet(s); await A.chatOeffnen(s, name);
+        await id(s, 'chat-kopf-name').click(); await id(s, 'info-liste').waitFor();
+        await s.getByText('Suchen', { exact: true }).filter({ visible: true }).last().click(); await id(s, 'liste-suche').fill('NADEL');
+        await s.getByTestId('liste-nachricht').filter({ hasText: 'Nadel Nummer 1000' }).last().click({ timeout: 25000 });
+        const im = (k) => warteAuf(async () => (await lage(s, nad[k].id)).im, 9000);
+        await im(9); for (let i = 10; i < 12; i++) { await id(s, 'chat-suche-hoch').click(); await im(i); }
+        for (let i = 10; i >= 0; i--) { await id(s, 'chat-suche-runter').click(); await im(i); }
+        for (let i = 1; i < 5; i++) { await id(s, 'chat-suche-hoch').click(); await im(i); }
+        await s.waitForTimeout(pause); await s.evaluate(() => { globalThis.__fs = []; });
+        await sql(`insert into messages(chat_id,sender_id,text) values('${C}','${DU}','ganz neu') returning id`);
+        const t0 = Date.now(), v = []; let letzte = '', bei65 = null;
+        while (Date.now() - t0 < 8000) { const l = await lage(s, nad[4].id), k = JSON.stringify(l); if (k !== letzte) { v.push(`${Date.now() - t0}:${l.da ? `${l.im ? '' : 'AUS '}y${l.y} st${l.st} sh${l.sh}` : 'NICHT GEZEICHNET'}`); letzte = k; } if (bei65 === null && Date.now() - t0 >= 6500) bei65 = l.im === true; await s.waitForTimeout(60); }
+        const ende = (await lage(s, nad[4].id)).im === true; n++; if (!bei65) weg++; if (!ende) spaet++;
+        console.log(`${g} Runde ${r + 1} Pause ${pause}: ${bei65 ? 'steht' : 'WEG'} · nach 8 s ${ende ? 'steht' : 'WEG'}\n   ${v.slice(0, 40).join(' | ')}`);
+        if (!bei65 || process.env.LAUT) console.log('   Spur ' + JSON.stringify(await s.evaluate(() => globalThis.__fs)));
+      } catch (e) { console.log(`Runde ${r + 1} ABBRUCH ${String(e.message).split('\n')[0]}`); }
+      await sql(`delete from chats where id='${C}' returning id`);
+    }
+    await A.schliessen();
+  }
+  console.log(`ERGEBNIS weg nach 6,5 s: ${weg}/${n}, nach 8 s: ${spaet}/${n}`); await A.beenden(); process.exit(0);
+})().catch(async (e) => { console.log('ABBRUCH', e.message); await A.beenden(); process.exit(2); });
