@@ -105,7 +105,8 @@ const GRUPPEN = {
   /** Zwei Geräte: Beide Felder sind frei, das zweite sendet, bevor es vom ersten weiß. */
   zwei: mit(async (o, g) => {
     const { s } = o; await o.wartet();
-    const c2 = await A.fenster(g), t = await c2.newPage(); await A.anmelden(t);
+    const c2 = await A.fenster(g); await c2.routeWebSocket(/realtime/, () => {}); // das zweite Gerät erfährt nichts live
+    const t = await c2.newPage(); await A.anmelden(t);
     await o.chat(s, o.ZW); await o.chat(t, o.ZW); await bis(() => id(s, 'chat-eingabe').isEditable()); await bis(() => id(t, 'chat-eingabe').isEditable());
     await id(s, 'chat-eingabe').fill('Vom ersten Gerät'); await id(t, 'chat-eingabe').fill('Vom zweiten Gerät');
     await Promise.all([id(s, 'chat-senden').click(), id(t, 'chat-senden').click()]);
