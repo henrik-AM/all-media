@@ -1316,6 +1316,17 @@ interface RohBeitrag {
  * der die Zahl aus den Beispielinhalten trägt. Ein neu angelegter Beitrag hat
  * Sockel 0, dort ist jede Zahl vollständig echt.
  */
+/**
+ * Eine Abfrage über viele Kennungen in Teilen zu hundert: Ab etwa 250 Kennungen wird die
+ * Adresse zu lang (414), und eigene Likes, Merkungen und Umfragen fehlten still.
+ */
+async function inTeilen(ids: string[], frage: (teil: string[]) => PromiseLike<{ data: any; error: any }>) {
+  const teile: string[][] = [];
+  for (let i = 0; i < ids.length; i += 100) teile.push(ids.slice(i, i + 100));
+  const antworten = await Promise.all(teile.map((t) => frage(t)));
+  return { data: antworten.flatMap((a) => (a.data ?? []) as any[]), error: antworten.find((a) => a.error)?.error ?? null };
+}
+
 export async function ladeBeitraege(
   client: SupabaseClient,
   ichId: string,
@@ -1345,7 +1356,7 @@ export async function ladeBeitraege(
   const zeilen = (data ?? []) as any[];
   const ids = zeilen.map((b) => b.id);
 
-  const { data: negativ } = ids.length ? await client.from('post_dislikes').select('post_id').eq('user_id', ichId).in('post_id', ids) : { data: [] };
+  const { data: negativ } = await inTeilen(ids, (t) => client.from('post_dislikes').select('post_id').eq('user_id', ichId).in('post_id', t));
   const abgelehnt = new Set((negativ || []).map((z: any) => z.post_id));
 
   const Profilglocke = require('../../gemeinsam/profilglocke') as typeof import('../../gemeinsam/profilglocke');
@@ -1354,9 +1365,9 @@ export async function ladeBeitraege(
     ids.length === 0
       ? [leer, leer, leer, [], []]
       : await Promise.all([
-          client.from('post_likes').select('post_id').eq('user_id', ichId).in('post_id', ids),
-          client.from('saves').select('post_id').eq('user_id', ichId).in('post_id', ids),
-          client.from('reposts').select('post_id').eq('user_id', ichId).in('post_id', ids),
+          inTeilen(ids, (t) => client.from('post_likes').select('post_id').eq('user_id', ichId).in('post_id', t)),
+          inTeilen(ids, (t) => client.from('saves').select('post_id').eq('user_id', ichId).in('post_id', t)),
+          inTeilen(ids, (t) => client.from('reposts').select('post_id').eq('user_id', ichId).in('post_id', t)),
           Profilglocke.laden(client, ichId),
           // Kasten 24: die eigenen „Feed steuern"-Einträge (Schema 82).
           ladeLenkung(client, ichId),
@@ -2462,7 +2473,7 @@ export async function ladeUmfragen(
   ))];
   if (!datenbankIds.length) return {};
 
-  const { data, error } = await client
+  const { data, error } = await inTeilen(datenbankIds, (teil) => client
     .from('polls')
     /*
      * "!poll_id" ist noetig, nicht Zierde. poll_votes zeigt auf polls UND auf
@@ -2475,16 +2486,16 @@ export async function ladeUmfragen(
      */
     .select('id, traeger_id, frage, mehrfach, ende_at, poll_options!poll_id(id, text, position)')
     .eq('traeger_art', art)
-    .in('traeger_id', datenbankIds);
+    .in('traeger_id', teil));
   if (error) throw error;
 
   const umfragen = (data ?? []) as any[];
   if (!umfragen.length) return {};
 
-  const { data: stimmen } = await client
+  const { data: stimmen } = await inTeilen(umfragen.map((u) => u.id), (teil) => client
     .from('poll_votes')
     .select('poll_id, option_id, user_id')
-    .in('poll_id', umfragen.map((u) => u.id));
+    .in('poll_id', teil));
 
   const proOption = new Map<string, number>();
   const eigene = new Set<string>();

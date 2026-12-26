@@ -38,6 +38,8 @@ const mit = (f) => async (g) => {
   try { await f(o, g); return o.ctx; } catch (e) { await A.bilder(`of22-fehler-${g}`); throw e; } finally { await weg(); await sql(`delete from chats where id='${o.GR}' returning id`).catch(() => {}); }
 };
 const schicken = async (s, t) => { await id(s, 'chat-eingabe').fill(t); await id(s, 'chat-senden').click(); };
+/** Farbe des Herzens an einem Beitrag, ohne Kennung an einem anderen. */
+const herz = (s, b) => s.evaluate((b) => { const alle = [...document.querySelectorAll('[data-testid^="beitrag-like-"]')], e = b ? alle.find((x) => x.dataset.testid === 'beitrag-like-' + b) : alle.find((x) => x.dataset.testid !== 'beitrag-like-' + alle[0].dataset.testid.slice(13)); return e ? getComputedStyle(e.querySelector('div,span') || e).color : ''; }, b);
 /** Ein neuer Chat kennt seinen Anfragezustand erst nach dem Nachladen; bis dahin sperrt das Feld noch einmal kurz. */
 const neuerChat = async (s) => { await s.getByText(/eine erste Nachricht\. Weitere sind/).filter({ visible: true }).last().waitFor(); await bis(() => id(s, 'chat-eingabe').isEditable()); };
 /** Wie über die Schnittstelle: mit dem Token des angemeldeten Kontos. */
@@ -94,9 +96,12 @@ const GRUPPEN = {
     await sql(`insert into posts(id,user_id,kind,title,description,location,created_at,views) values ('${I.frei}','${DU}','post','OF22 Start','Einstieg ${o.marke}',${q(frei)},now(),0),('${I.alt}','${DU}','post','OF22 alt','Alt ${o.marke}',${q(frei)},'2020-01-01',0),
       ('${I.reel}','${DU}','reel','OF22 reel','Altes Reel ${o.marke}',${q(frei)},'2020-01-02',0),('${I.clip}','${DU}','clip','OF22 Clip ${o.marke}','c',${q(frei)},'2020-01-03',0),
       ('${I.name}','${DU}','post','OF22 n','Name ${o.marke}',${q(bekannt.name)},now(),0),('${I.ort}','${DU}','clip','OF22 Ortsfeld ${o.marke}','c',${q(bekannt.ort)},'2020-01-04',99999999) returning id`);
+    await sql(`insert into post_likes(post_id,user_id) values('${I.frei}','${ICH}') returning post_id`);
     const s = await o.start(); const auf = async (b, ort) => { await s.goto(`${BASIS}/?beitrag=${b}`); await id(s, 'beitrag-' + b).waitFor({ timeout: 60000 }); await id(s, 'beitrag-' + b).getByText(ort, { exact: false }).last().click(); await s.getByText('Alle Fotos').filter({ visible: true }).first().waitFor({ timeout: 30000 }); };
     await auf(I.frei, frei);
     pruefe('Link auf einen Beitrag irgendwo im vollen Feed öffnet genau ihn', true);
+    // Über 250 Beiträge: Die Abfrage nach eigenen Likes wurde zu lang (414) und fiel still aus.
+    pruefe('Voller Feed: eigenes „Gefällt mir“ ist zu sehen', !!(await bis(async () => /^rgb\((2\d\d), (\d+), (\d+)\)$/.test(await herz(s, I.frei)) && (await herz(s, I.frei)) !== (await herz(s, null)))), await herz(s, I.frei));
     pruefe('Freier Ort: altes Reel und alter Clip stehen da', !!(await bis(async () => (await da(text(s, `OF22 Clip ${o.marke}`))) && (await da(text(s, `Altes Reel ${o.marke}`)))))); await bild(s, `of22-ort-${g}`);
     await text(s, `OF22 Clip ${o.marke}`).click(); pruefe('Alter Clip öffnet im Player', !!(await bis(async () => (await s.getByText(`OF22 Clip ${o.marke}`).filter({ visible: true }).count()) > 0 && !(await da(text(s, 'Alle Fotos')))))); await bild(s, `of22-ort-clip-${g}`);
     await auf(I.frei, frei); await bis(() => da(text(s, `Altes Reel ${o.marke}`))); await text(s, `Altes Reel ${o.marke}`).click(); pruefe('Altes Reel öffnet', !!(await bis(async () => (await da(text(s, `Altes Reel ${o.marke}`, false))) && !(await da(text(s, 'Alle Fotos')))))); await bild(s, `of22-ort-reel-${g}`);

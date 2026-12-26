@@ -23,7 +23,7 @@ async function galerie(name) {
   if (G.ANDROID) return (G.adb('shell', 'content', 'query', '--uri', 'content://media/external/images/media', '--projection', '_id').match(/_id=/g) || []).length;
   G.tue('xcrun', ['simctl', 'launch', G.SIM, 'com.apple.mobileslideshow']); await G.warte(4000);
   for (const t of ['Fortfahren', 'Weiter', 'Nicht jetzt']) { const k = await G.finde((e) => e.text === t, 700); if (k) { G.punkt(k.x + k.b / 2, k.y + k.h / 2); await G.warte(1500); } }
-  const n = new Set(G.elemente().filter((e) => e.typ === 'Image' && /^(Foto|Video),/.test(e.text)).map((e) => `${e.text}${e.x}${e.y}`)).size; if (name) G.bild(name); return n;
+  const kopf = await G.finde((e) => /\d+ (Items|Objekte)/.test(e.text), 8000); if (!kopf) throw new Error('Zahl der Fotos nicht lesbar: ' + G.liste()); const n = Number(kopf.text.match(/(\d+) (Items|Objekte)/)[1]); if (name) G.bild(name); return n;
 }
 const gruppe = () => sql(`insert into chats(id,is_group,name,bereich,created_by) values('${GR}',true,'AA Gruppe 22','messenger','${ICH}'); insert into chat_members(chat_id,user_id) values('${GR}','${ICH}'),('${GR}','${DU}'); insert into messages(chat_id,sender_id,text) values('${GR}','${DU}','Start')`);
 /** Kontaktinfo ohne Zweierchat: über die Mitgliederliste einer gemeinsamen Gruppe. */
@@ -34,7 +34,8 @@ const W = {
     gruppe();
     await auf('messenger', 'chats'); await G.tipp('chat-' + GR); await G.warte(1500); await G.tipp('chat-kopf-name'); await G.finde(G.enthaelt('Benachrichtigungen'), 12000); await G.warte(700);
     await G.rolle(G.enthaelt('In Fotos speichern')); await G.tipp(G.enthaelt('In Fotos speichern')); await G.warte(900); await G.tipp('chatwahl-an'); await G.warte(1500); await erlauben(); await G.warte(1500); G.bild('galerie-an');
-    pruefe('Schalter steht auf An', await sieht('landen in deiner Galerie', 4000) || !!(await G.finde((e) => /In Fotos speichern/.test(e.text) && /An/.test(e.text), 4000)), G.liste());
+    // iOS liest den Wert der Zeile nicht vor; dort belegen ihn Bild und die Fotos unten.
+    if (G.ANDROID) pruefe('Schalter steht auf An', await sieht('landen in deiner Galerie', 4000) || !!(await G.finde((e) => /In Fotos speichern/.test(e.text) && /An/.test(e.text), 4000)), G.liste());
     const vor = await galerie('galerie-vorher');
     sql(`update chat_members set is_locked=true where chat_id='${GR}' and user_id='${ICH}'`);
     const bilder = []; for (let i = 0; i < 4; i++) bilder.push(await foto(DU, `of22-${Date.now()}-${i}.png`));
@@ -53,7 +54,7 @@ const W = {
     sql(`insert into contacts(user_id,contact_id,status) values('${ICH}','${DU}','friend')`); gruppe();
     await kontakt(); await G.tipp(G.enthaelt('Audioanruf')); pruefe('Anruf ohne Chat: Grund', await sieht('Schreib zuerst eine Nachricht'), G.liste()); G.bild('anruf');
     pruefe('Kein Chat, keine Mitteilung', chats() === 0 && sql(`select count(*) from notifications where user_id='${DU}' and actor_id='${ICH}' and art='anfrage'`) === '0', chats());
-    await kontakt(); await G.tipp((e) => e.text === 'Nachricht' || /^Nachricht$/.test(e.text)); await G.finde('chat-eingabe', 15000); await G.warte(2500); await G.tipp('chat-eingabe'); await G.schreibe('meine eine'); await G.tipp('chat-senden');
+    await kontakt(); await G.tipp((e) => /^[,\s]*Nachricht$/.test(e.text)); await G.finde('chat-eingabe', 15000); await G.warte(2500); await G.tipp('chat-eingabe'); await G.schreibe('meine eine'); await G.tipp('chat-senden');
     const eine = () => Number(sql(`select count(*) from messages m join chats c on c.id=m.chat_id where ${beide} and m.sender_id='${ICH}'`)); pruefe('Danach geht die erste Nachricht', !!(await bis(() => eine() === 1)), eine());
     // Über die Schnittstelle gelöscht: das Feld bleibt zu.
     sql(`begin; select set_config('request.jwt.claims','{"sub":"${ICH}","role":"authenticated"}',true); set local role authenticated; delete from messages where sender_id='${ICH}' and chat_id in (select c.id from chats c where ${beide}); commit`); await tastaturZu();
@@ -62,9 +63,11 @@ const W = {
   },
   async ort() {
     const o = sql(`select name from places where name='Hamburger Hafen'`);
-    sql(`insert into posts(user_id,kind,title,description,created_at) select '${DU}','post','OF22 Füller','Füller', now() - (n || ' seconds')::interval from generate_series(1,320) n; insert into posts(id,user_id,kind,title,description,location,created_at) values('${CLIP}','${DU}','clip','OF22 alter Clip','c','${o}','2020-01-01')`);
+    sql(`insert into posts(user_id,kind,title,description,created_at) select '${DU}','post','OF22 Füller','Füller', now() - (n || ' seconds')::interval from generate_series(1,320) n; insert into posts(id,user_id,kind,title,description,location,created_at,views) values('${CLIP}','${DU}','clip','OF22 alter Clip','c','${o}','2020-01-01',99999999)`);
     await auf('videos', 'search'); await G.warte(1500); const feld = await G.finde((e) => /TextField|EditText|SearchField/.test(e.typ), 8000); G.punkt(feld.x + feld.b / 2, feld.y + feld.h / 2); await G.warte(900); await G.schreibe('hamburger'); await G.warte(1500); await tastaturZu(); G.bild('ort-suche');
-    await G.tipp((e) => e.text.includes(o) && !/TextField|EditText/.test(e.typ) && e.y > G.B.h * 0.12); await G.finde(G.enthaelt('Alle Fotos'), 12000); await G.warte(2500);
+    const treffer = (e) => e.text.includes(o) && !/TextField|EditText/.test(e.typ) && e.y > G.B.h * 0.12;
+    // Auf iOS schließt der erste Tipp nur die Tastatur.
+    for (let i = 0; i < 2 && !(await G.finde(G.enthaelt('Alle Fotos'), i ? 12000 : 300)); i++) { await G.tipp(treffer); await G.finde(G.enthaelt('Alle Fotos'), 6000); } await G.warte(2500);
     for (let i = 0; i < 8 && !(await G.finde(G.enthaelt('OF22 alter Clip'), 800)); i++) { G.wische(0.8, 0.35); await G.warte(700); } pruefe('Alter Clip von 2020 steht auf der Ortsseite', await sieht('OF22 alter Clip', 3000), G.liste()); G.bild('ort');
     await G.tipp(G.enthaelt('OF22 alter Clip')); await G.warte(3000); pruefe('… und öffnet', (await sieht('OF22 alter Clip')) && !(await G.finde(G.enthaelt('Querformat →'), 800)), G.liste()); G.bild('ort-clip');
   },
