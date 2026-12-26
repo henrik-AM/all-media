@@ -23,6 +23,7 @@ const { chromium } = require('playwright-core');
 const { createClient } = require('@supabase/supabase-js');
 const { anmelden, zuruecksetzen, beenden } = require('./_konto');
 const K = require('./_kennungen');
+const { paarLoesen } = require('./_paar_loesen');
 
 const { chatOffen } = require('./_warten');
 const { nurTestkonto } = require('./_nur_testkonten');
@@ -78,6 +79,12 @@ async function abraeumen(a, b) {
   }
   const pruefer = await direkt(PRUEFER);
   const fremder = await direkt(FREMDER);
+  await paarLoesen();
+  // Der Anzeigename steht in der Datenbank: Auf den Plätzen 2 bis 4 hieß der Partner anders als im Kontenpool.
+  // Damit lief die Suche ins Leere, und die beiden Prüfungen „Fremder steht nicht da“ waren blind.
+  const { data: fremdesProfil } = await fremder.client.from('profiles').select('name').eq('id', fremder.id).single();
+  const FREMDER_NAME = fremdesProfil?.name;
+  if (!FREMDER_NAME) throw new Error('Name des Partnerkontos nicht lesbar');
   if (await abraeumen(pruefer, fremder)) {
     console.error('Alter Chat zwischen @prueflauf und @test ließ sich nicht entfernen.');
     process.exit(1);
@@ -169,7 +176,7 @@ async function abraeumen(a, b) {
     if (koepfe.includes('Weitere Vorschläge')) throw new Error('alle Profile stehen wieder drin');
     const liste = await namen();
     if (!liste.includes('Anna Schmidt')) throw new Error(liste.join(' | '));
-    if (liste.includes(KONTENPOOL.partnerName)) throw new Error('Fremder steht ohne Suche in der Liste');
+    if (liste.includes(FREMDER_NAME)) throw new Error('Fremder steht ohne Suche in der Liste');
   });
 
   await pruefe('Ohne Auswahl ist Senden aus', async () => {
@@ -200,14 +207,14 @@ async function abraeumen(a, b) {
     await tippen('tes');
     await page.waitForTimeout(800);
     const liste = await namen();
-    if (liste.includes(KONTENPOOL.partnerName)) throw new Error('@test über "tes" gefunden');
+    if (liste.includes(FREMDER_NAME)) throw new Error('@test über "tes" gefunden');
   });
 
   await pruefe('Der genaue Nutzername findet den Fremden', async () => {
     await tippen(KONTENPOOL.partnerHandle);
     await page.waitForFunction(
       (name) => [...document.querySelectorAll('.teilen__name')].some((e) => e.textContent === name),
-      KONTENPOOL.partnerName, { timeout: 8000 }
+      FREMDER_NAME, { timeout: 8000 }
     );
     const kopf = await page.$$eval('.teilen__kopf', (els) => els.map((e) => e.textContent));
     if (!kopf.includes('Nutzername')) throw new Error(kopf.join(' | '));
@@ -492,6 +499,7 @@ async function abraeumen(a, b) {
 
   await zuruecksetzen(page);
   const rest = await abraeumen(pruefer, fremder);
+  await paarLoesen();
   if (rest) console.log(`  WARNUNG ${rest} Chat(s) zwischen @prueflauf und @test blieben stehen`);
 
   const fehler = ergebnisse.filter((ok) => !ok).length;

@@ -25,6 +25,7 @@ const fs = require('fs');
 const path = require('path');
 const { createClient } = require('@supabase/supabase-js');
 const { nurTestkonto } = require('./_nur_testkonten');
+const { paarLoesen } = require('./_paar_loesen');
 const { TESTKONTO_PASS, PRUEFKONTO_PASS } = require('./_testpasswoerter');
 
 const UMGEBUNG = fs.existsSync(path.join(__dirname, '..', '.env.local'))
@@ -68,6 +69,7 @@ async function anmelden(zugang) {
   const eigner = await anmelden(EIGNER);
   const fremder = await anmelden(FREMDER);
   const wegRaeumen = [];
+  await paarLoesen();
 
   // Kontakte zwischen den beiden, in beide Richtungen.
   const kontakte = async () => {
