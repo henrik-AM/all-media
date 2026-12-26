@@ -391,8 +391,8 @@ grant execute on function public.einladung_annehmen(text) to authenticated;
 -- ---------------------------------------------------------------------------
 
 insert into public.rechtstext_fassungen (dokument, version, pruefsumme, art, gilt_ab) values
-  ('datenschutz', 11, '300f799855567d45', 'kenntnis', '2026-12-26'),
-  ('nutzungsbedingungen', 2, '6f99ea16d649181b', 'zustimmung', '2026-12-26')
+  ('datenschutz', 11, '300f799855567d45', 'kenntnis', '2027-01-02 04:00+01'),
+  ('nutzungsbedingungen', 2, '6f99ea16d649181b', 'zustimmung', '2027-01-02 04:00+01')
 on conflict (dokument, version) do nothing;
 
 -- Nur Prüfkonten; echte Konten bestätigen selbst.

@@ -458,7 +458,7 @@ $$;
 -- Fassungen davor (14 aus 198): Ändert sich dort etwas, hier neu berechnen (test:recht nennt sie).
 
 insert into public.rechtstext_fassungen (dokument, version, pruefsumme, art, gilt_ab) values
-  ('datenschutz', 15, 'c0831933bfcf88ff', 'kenntnis', '2026-12-26')
+  ('datenschutz', 15, 'c0831933bfcf88ff', 'kenntnis', '2027-01-02 04:00+01')
 on conflict (dokument, version) do nothing;
 
 -- Nur Prüfkonten; echte Konten bestätigen selbst.

@@ -571,7 +571,7 @@ end $$;
 -- ---------------------------------------------------------------------------
 
 insert into public.rechtstext_fassungen (dokument, version, pruefsumme, art, gilt_ab) values
-  ('datenschutz', 12, '403a7ffd979da816', 'kenntnis', '2026-12-26')
+  ('datenschutz', 12, '403a7ffd979da816', 'kenntnis', '2027-01-02 04:00+01')
 on conflict (dokument, version) do nothing;
 
 -- Nur Prüfkonten; echte Konten bestätigen selbst.
