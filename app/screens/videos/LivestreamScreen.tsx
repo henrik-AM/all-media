@@ -284,7 +284,7 @@ export const LivestreamScreen = ({ onEnd, onStart, onNotice }: Props) => {
           onSubmitEditing={senden}
           returnKeyType="send"
         />
-        <Druck style={styles.senden} onPress={senden} disabled={!entwurf.trim() || !postId}>
+        <Druck style={styles.senden} onPress={senden} disabled={!entwurf.trim() || !postId} accessibilityLabel="Senden">
           <Ionicons name="send" size={16} color={colors.white} />
         </Druck>
       </View>

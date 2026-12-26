@@ -64,8 +64,9 @@ ${gleich('„Idiot“ geht nicht als Kommentar (wie bisher)', `intern.wortfilter
 
 -- 1a. Umgehen mit Unsichtbarem, Strichen oder Länge
 ${Object.entries({ 'Schreibrichtung 200E': "U&'huren\\200Esohn'", 'Schreibrichtung 202E': "U&'huren\\202Esohn'", 'Bindezeichen 034F': "U&'huren\\034Fsohn'", 'Variante FE0F': "U&'huren\\FE0Fsohn'",
-    'durchgestrichen': "U&'h\\0336u\\0336r\\0336e\\0336n\\0336s\\0336o\\0336h\\0336n'", 'hinter 20000 Zeichen': "repeat('a ', 10001) || 'hurensohn'" })
+    'durchgestrichen': "U&'h\\0336u\\0336r\\0336e\\0336n\\0336s\\0336o\\0336h\\0336n'", 'hinter 19900 Zeichen': "repeat('a ', 9950) || 'hurensohn'" })
     .map(([n, t]) => gleich(`Umgehen: ${n}`, `intern.wortfilter(${t}, 'kommentar')`, `'hurensohn'`)).join('\n')}
+${gleich('Über 20000 Zeichen: abgelehnt, nicht abgeschnitten', `intern.wortfilter(repeat('a ', 10001), 'kommentar')`, `'zu langer Text'`)}
 ${gleich('Umlaut aus zwei Zeichen', `intern.wortfilter(U&'to\\0308te dich', 'kommentar')`, `'töte dich'`)}
 ${['Ich bring dich um 8 Uhr nach Hause', 'ich bring dich um halb acht', 'bring dich um zwölf heim', 'ich bring dich um 18:30 Uhr hin', 'ich bring dich um kurz nach acht hin'].map((w) => gleich(`„${w}“ ist frei`, `intern.wortfilter('${w}', 'kommentar')`, 'null::text')).join('\n')}
 ${['bring dich um!', 'ich bring dich um du Opfer', 'ich bring dich um!!!1', 'ich bring dich um, dreister Kerl', 'ich bring dich um 1000 mal', 'ich bring dich um dreister Kerl', 'ich bring dich um kurz und schmerzlos'].map((w) => gleich(`„${w}“ bleibt gesperrt`, `intern.wortfilter('${w}', 'kommentar')`, `'bring dich um'`)).join('\n')}
@@ -75,6 +76,8 @@ ${als(a)}
 insert into public.posts (id, user_id, kind, title, description) values ('${POST}', '${a}', 'post', '', 'Probe 193');
 ${tu(kommentar('Schöne Spastik-Reha'))}
 ${verboten('Kommentar mit Beleidigung', kommentar('so ein Wichser'), FILTER)}
+${verboten('Kommentar mit 5 Mio. Zeichen', `insert into public.comments (post_id, user_id, text) values ('${POST}', '${a}', repeat('a ', 2500000))`, "'22001'")}
+${verboten('Vorabfrage mit 5 Mio. Zeichen', `perform public.wortfilter_pruefen(repeat('a ', 2500000), 'kommentar')`, "'22001'")}
 ${verboten('Kommentar nachträglich ändern', `update public.comments set text = 'Hurensohn' where post_id = '${POST}' and user_id = '${a}'`, "'P0001','42501'")}
 ${verboten('Beitrag mit Beleidigung', `insert into public.posts (user_id, kind, title, description) values ('${a}', 'post', '', 'du Hurensohn')`, FILTER)}
 ${verboten('Titel mit Beleidigung', `insert into public.posts (user_id, kind, title, description) values ('${a}', 'clip', 'Arschloch', '')`, FILTER)}

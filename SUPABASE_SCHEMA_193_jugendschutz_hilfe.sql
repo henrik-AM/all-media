@@ -81,12 +81,15 @@ on conflict (wort) do update set schwere = excluded.schwere, teilwort = excluded
 
 -- Das gefundene Wort oder null. Buchstaben nur a–z, ß und à–ÿ: Ziffern, Punkt
 -- und Unterstrich trennen Wörter („wichser_99“), „Spastik“ bleibt frei.
+-- Über 20.000 Zeichen wird nicht gesucht (5 Mio. brauchten 8,6 s), sondern
+-- „zu langer Text“ geantwortet: abgelehnt statt abgeschnitten.
 create or replace function intern.wortfilter(p_text text, p_wo text)
 returns text
 language sql
 stable
 security definer set search_path = public
 as $$
+  select case when length(p_text) > 20000 then 'zu langer Text' else (
   with t as (
     -- Unsichtbare Zeichen vorher weg, lose Striche und Akzente nach dem Zusammensetzen („h̶u̶r̶…“).
     select lower(regexp_replace(normalize(regexp_replace(coalesce(p_text, ''),
@@ -108,7 +111,7 @@ as $$
      and t.klein ~ (case when w.teilwort then w.muster
                          else '(^|[^a-zßà-öø-ÿ])' || w.muster || '([^a-zßà-öø-ÿ]|$)' end)
    order by length(w.wort) desc
-   limit 1;
+   limit 1) end;
 $$;
 
 revoke execute on function intern.wortfilter(text, text) from public, anon, authenticated;
@@ -127,6 +130,9 @@ begin
   end if;
   if p_wo is null or p_wo not in ('kommentar', 'beitrag', 'name') then
     raise exception 'Unbekannte Stelle' using errcode = '22023';
+  end if;
+  if length(p_text) > 20000 then
+    raise exception 'Der Text ist zu lang (höchstens 20.000 Zeichen).' using errcode = '22001', hint = 'textlaenge';
   end if;
   return intern.wortfilter(p_text, p_wo);
 end $$;
@@ -155,7 +161,9 @@ begin
   foreach spalte in array tg_argv[1:] loop
     if (neu ->> spalte) is distinct from (alt ->> spalte) then
       wort := intern.wortfilter(neu ->> spalte, tg_argv[0]);
-      if wort is not null then
+      if wort = 'zu langer Text' then
+        raise exception 'Der Text ist zu lang (höchstens 20.000 Zeichen).' using errcode = '22001', hint = 'textlaenge';
+      elsif wort is not null then
         raise exception '„%“ geht hier nicht. Formuliere es bitte anders.', wort
           using errcode = 'P0001', hint = 'wortfilter';
       end if;

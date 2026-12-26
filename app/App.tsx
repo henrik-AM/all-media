@@ -1893,6 +1893,13 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
 
   /** Gibt einen Fehlertext zurück, dann bleibt die Rückfrage offen. */
   const einladungAnnehmen = async (code: string, kanalOeffnen: boolean): Promise<string | null> => {
+    // Die Rückfrage kann einen Kontowechsel überdauern, auch einen in einem anderen Tab. Den kennt
+    // nur die Sitzung selbst: Beitreten darf nur, wer gefragt wurde.
+    const sitzung = (await sbClient?.auth.getSession())?.data.session;
+    if (aktuelleAnmeldung.current !== eigenId || (sitzung && sitzung.user.id !== eigenId)) {
+      setNotice('Du hast das Konto gewechselt. Öffne die Einladung bitte noch einmal.');
+      return null;
+    }
     const ergebnis = await profil.einladungAnnehmen(code);
     if (aktuelleAnmeldung.current !== eigenId) return null;
     if (ergebnis.fehler || !ergebnis.communityId) {

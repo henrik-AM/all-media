@@ -4,7 +4,7 @@
  * Beitritt per Einladung. Räumt eigene Zeilen weg.
  *
  *   ALL_MEDIA_EXPO_WEB=1 scripts/lokale-supabase/pruefen-lokal.sh -- node test/expo-web-of17.cjs   (aus dem Repo)
- *   NUR=einladung|suche|kommentar|doppelt|schliessen|live|umfrage|beitrag|melden|hilfe|eltern|name, GROESSE=handy|desktop
+ *   NUR=einladung|wechsel|suche|kommentar|doppelt|schliessen|live|gastgeber|wiederherstellen|umfrage|beitrag|melden|hilfe|eltern|name, GROESSE=handy|desktop
  *
  * NICHT hier: Anrufen über tel: (nur Telefon), QR-Kamera (App); Datenbankregeln im Einzelnen (_probe193.js).
  */
@@ -24,6 +24,10 @@ const direkt = (s, tabelle, zeile) => s.evaluate(async ([url, key, t, z]) => {
   const r = await fetch(`${url}/rest/v1/${t}`, { method: 'POST', headers: { apikey: key, Authorization: 'Bearer ' + jwt, 'Content-Type': 'application/json' }, body: JSON.stringify(z) });
   return { status: r.status, text: await r.text() };
 }, [SUPABASE, process.env.SUPABASE_ANON_KEY, tabelle, zeile]);
+const holen = (s, pfad) => s.evaluate(async ([url, key, p]) => {
+  const jwt = JSON.parse(localStorage.getItem('all-media-sitzung')).access_token;
+  const r = await fetch(`${url}/rest/v1/${p}`, { headers: { apikey: key, Authorization: 'Bearer ' + jwt } }); return { status: r.status, text: await r.text() };
+}, [SUPABASE, process.env.SUPABASE_ANON_KEY, pfad]);
 /** Taucht ein Wort irgendwo im Netz oder im Browserspeicher auf? */
 const spur = async (ctx, s, wort) => {
   const netz = ctx.protokoll.anfragen.filter((a) => decodeURIComponent(a.url.replace(/%(?![0-9a-f]{2})/gi, '')).toLowerCase().includes(wort) || (a.body || '').toLowerCase().includes(wort));
@@ -69,6 +73,23 @@ const GRUPPEN = {
       pruefe('Zurückgezogen, während sie offen ist: Satz im Blatt, kein Mitglied', !!(await bis(() => da(id(s, 'formular-fehler')))) && !(await dabei()));
       return ctx;
     } finally { await sql(`delete from communities where id in ('${cid}','${offen}') returning id`); }
+  },
+
+  /** Rückfrage offen, ein anderer Tab wechselt das Konto, dann „Beitreten“: Das neue Konto darf nicht beitreten. */
+  async wechsel(g) {
+    const code = [...randomBytes(16)].map((b) => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]).join(''), eigner = require('./_kontenpool').PLAETZE[(Number(process.env.AM_PLATZ || 1) % 4) + 1].pruefId;
+    const cid = (await sql(`insert into communities(name,visibility,created_by) values('OF17 ${randomUUID().slice(0, 6)}','private','${eigner}') returning id`))[0].id;
+    try {
+      await sql(`insert into einladungen(code,community_id,channel_id,erstellt_von) values('${code}','${cid}',null,'${eigner}') returning code`);
+      const [, z] = await start(g, KONTO.partner), sitzung = await z.evaluate(() => localStorage.getItem('all-media-sitzung')), [ctx, s] = await start(g);
+      await s.goto(`${BASIS}/?einladung=${code}`); await id(s, 'einladung-vorschau').waitFor({ timeout: 20000 });
+      // So meldet supabase-js die Anmeldung aus einem anderen Tab.
+      await s.evaluate((t) => { localStorage.setItem('all-media-sitzung', t); new BroadcastChannel('all-media-sitzung').postMessage({ event: 'SIGNED_IN', session: JSON.parse(t) }); }, sitzung);
+      await s.waitForTimeout(1500); await id(s, 'formular-absenden').click();
+      pruefe('Konto gewechselt: Satz statt Beitritt', !!(await bis(async () => /Konto gewechselt/.test(await inhalt(s)))));
+      pruefe('Konto gewechselt: niemand ist beigetreten', !(await sql(`select 1 from community_members where community_id='${cid}' and user_id in ('${ICH}','${DU}')`)).length);
+      return ctx;
+    } finally { await sql(`delete from communities where id='${cid}' returning id`); }
   },
 
   async suche(g) {
@@ -146,6 +167,50 @@ const GRUPPEN = {
       const f2 = s.getByPlaceholder('Etwas sagen …').filter({ visible: true }).last(); await doppeltipp(ctx, s, 'Live', f2, s.getByLabel('Senden', { exact: true }).filter({ visible: true }).last(), 'stream_comments', live);
       return ctx;
     } finally { if (live) await sql(`delete from posts where id='${live}' returning id`); }
+  },
+
+  /** Die Person, die sendet: derselbe Doppeltipp in ihrer eigenen Kommentarspalte. */
+  async gastgeber(g) {
+    const weg = () => sql(`delete from posts where user_id='${ICH}' and title='Livestream' returning id`);
+    try {
+      await weg(); const [ctx, s] = await start(g); await A.bereich(s, 'videos', 'profile'); await id(s, 'profil-erstellen').click(); await id(s, 'erstellen-punkt-livestream').click();
+      const pid = await bis(async () => (await sql(`select id from posts where user_id='${ICH}' and format='live' and title='Livestream'`))[0]?.id); await text(s, 'Noch keine Kommentare.').waitFor();
+      await doppeltipp(ctx, s, 'Gastgeber', s.getByPlaceholder('Etwas sagen …').filter({ visible: true }).last(), s.getByPlaceholder('Etwas sagen …').filter({ visible: true }).last().locator('xpath=following-sibling::*[1]'), 'stream_comments', pid);
+      return ctx;
+    } finally { await weg(); await sql(`update profiles set live=null where id='${ICH}' returning id`); }
+  },
+
+  /**
+   * Alter Kommentar mit Listenwort: gemeldet, entfernt, Beschwerde, wiederhergestellt. Verfasst hat
+   * ihn das Partnerkonto, gemeldet das Prüfkonto, entschieden ein drittes; alles über die Schnittstelle.
+   */
+  async wiederherstellen(g) {
+    const pid = await beitrag(ICH), wort = 'Alter Satz mit Hurensohn', { PLAETZE } = require('./_kontenpool');
+    const dritter = PLAETZE[(Number(process.env.AM_PLATZ || 1) % 4) + 1], modId = dritter.pruefId;
+    try {
+      const kid = (await sql(`insert into comments(post_id,user_id,text) values('${pid}','${DU}','${wort}') returning id`))[0].id;
+      const [ctx, s] = await start(g), [, d] = await start(g, KONTO.partner), m = await (await A.fenster(g)).newPage();
+      await A.anmelden(m, { email: dritter.pruef, passwort: dritter === PLAETZE[1] ? KONTO.pruef.passwort : require('node:fs').readFileSync(require('node:path').join(__dirname, '../.env.local'), 'utf8').match(/^AM_POOL_PASS=(.*)$/m)[1].trim() });
+      const liest = async (x) => JSON.parse((await holen(x, `comments?id=eq.${kid}&select=text`)).text)[0]?.text ?? null;
+      pruefe('Vorher lesen beide den alten Kommentar', (await liest(s)) === wort && (await liest(d)) === wort);
+      const gemeldet = await direkt(s, 'rpc/inhalt_melden', { p_art: 'comment', p_ziel: kid, p_kategorie: 'hass', p_begruendung: 'Probe Wiederherstellung nach Beschwerde', p_gutglaeubig: true });
+      const mid = (await sql(`select id from reports where target_id='${kid}' and reported_by='${ICH}'`))[0]?.id; pruefe('Gemeldet', gemeldet.status === 200 && !!mid, gemeldet.text);
+      await sql(`insert into moderatoren(user_id) values('${modId}') returning user_id`);
+      const ent = await direkt(m, 'rpc/meldung_entscheiden', { p_id: mid, p_massnahme: 'entfernen', p_begruendung: 'Probe: Das ist eine Beleidigung.', p_grundlage: 'regeln' });
+      pruefe('Entfernt: niemand liest ihn mehr', /"ok": ?true/.test(ent.text) && (await liest(s)) === null, ent.text);
+      const wid = await direkt(d, 'rpc/entscheidung_widersprechen', { p_meldung: mid, p_text: 'Probe: Das war ein Zitat, bitte noch einmal ansehen.' });
+      const bid = (await sql(`select id from beschwerden where meldung_id='${mid}'`))[0]?.id; pruefe('Beschwerde angekommen', !!bid, wid.text);
+      const auf = await direkt(m, 'rpc/beschwerde_entscheiden', { p_id: bid, p_ergebnis: 'aufgehoben', p_begruendung: 'Probe: Das Zitat ist zulässig.' });
+      pruefe('Aufgehoben: beide lesen den alten Text wieder', /"ok": ?true/.test(auf.text) && (await liest(s)) === wort && (await liest(d)) === wort, auf.text);
+      await A.bereich(s, 'videos', 'home'); await id(s, 'beitrag-kommentar-' + pid).click(); pruefe('Er steht wieder im Kommentarblatt', !!(await bis(() => da(s.getByText(wort).filter({ visible: true }).last())))); await bild(s, `of17-wiederhergestellt-${g}`);
+      const neu = await direkt(d, 'comments', { post_id: pid, user_id: DU, text: wort }); pruefe('Danach gilt der Filter weiter', neu.status >= 400 && /geht hier nicht/.test(neu.text), neu.text);
+      const lang = await direkt(d, 'comments', { post_id: pid, user_id: DU, text: 'a '.repeat(500000) }); pruefe('1 Mio. Zeichen: abgelehnt mit Satz', lang.status >= 400 && /zu lang/.test(lang.text), lang.text.slice(0, 200));
+      return ctx;
+    } finally {
+      await sql(`delete from moderatoren where user_id='${modId}' returning user_id`); await sql(`delete from notifications where user_id in ('${ICH}','${DU}') and created_at > now() - interval '3 minutes' and text ilike '%Probe: Das%' returning id`);
+      await sql(`delete from beschwerden where text like 'Probe: Das war ein Zitat%' returning id`); await sql(`delete from reports where reported_by='${ICH}' and target_type='comment' and reason='Probe Wiederherstellung nach Beschwerde' returning id`);
+      await wegBeitrag(ICH);
+    }
   },
 
   async umfrage(g) {

@@ -3987,13 +3987,17 @@ export async function wortfilter(
   wo: WortfilterStelle = 'kommentar'
 ): Promise<{ wort: string } | null> {
   if (!text.trim()) return null;
+  if (text.length > 20000) return { wort: ZU_LANG };
   const { data, error } = await client.rpc('wortfilter_pruefen', { p_text: text, p_wo: wo });
   if (error) throw error;
   return data ? { wort: data as string } : null;
 }
 
 /** Ein Satz für alle Stellen; wortgleich mit dem Auslöser in Schema 193. */
-export const wortfilterText = (wort: string) => `„${wort}“ geht hier nicht. Formuliere es bitte anders.`;
+export const wortfilterText = (wort: string) =>
+  wort === ZU_LANG ? 'Der Text ist zu lang (höchstens 20.000 Zeichen).' : `„${wort}“ geht hier nicht. Formuliere es bitte anders.`;
+/** So antwortet intern.wortfilter() auf Texte über 20.000 Zeichen; gesucht wird darin nicht. */
+const ZU_LANG = 'zu langer Text';
 
 // ------------------------------------------------------- Push-to-Talk --
 
