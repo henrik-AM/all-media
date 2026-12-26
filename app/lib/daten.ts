@@ -989,13 +989,13 @@ export async function ladeNachrichten(
   ];
   const bezugZeilen: any[] = [];
   if (bezugIds.length) {
-    const { data: gefunden } = await client
+    const { data: gefunden } = await inTeilen(bezugIds, (teil: string[]) => client
       .from('messages')
       // Die vier Kryptospalten muessen mit: eine verschluesselte Nachricht,
       // auf die geantwortet wird, haette sonst einen leeren `text` — und im
       // Antwortbezug staende eine leere Zeile statt des Zitierten.
       .select('id, chat_id, sender_id, reply_to, quote_of, krypto_gesendet_am, text, krypto, chiffre, krypto_nonce, absender_schluessel')
-      .in('id', bezugIds);
+      .in('id', teil));
     bezugZeilen.push(...((gefunden ?? []) as any[]));
   }
 
@@ -1032,10 +1032,10 @@ export async function ladeNachrichten(
 
   const reaktionen = new Map<string, { userId: string; emoji: string }[]>();
   if (zeilen.length) {
-    const { data: reakZeilen } = await client
+    const { data: reakZeilen } = await inTeilen(zeilen.map((n) => n.id), (teil: string[]) => client
       .from('message_reactions')
       .select('message_id, user_id, emoji')
-      .in('message_id', zeilen.map((n) => n.id));
+      .in('message_id', teil));
     for (const r of (reakZeilen ?? []) as any[]) {
       const liste = reaktionen.get(r.message_id) ?? [];
       liste.push({ userId: r.user_id === ichId ? ICH : r.user_id, emoji: r.emoji });

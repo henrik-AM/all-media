@@ -50,6 +50,7 @@ const StoryRegeln = require('../../gemeinsam/story');
 const ChatKarten = require('../../gemeinsam/chatkarten');
 const ChatEinstellungen = require('../../gemeinsam/chateinstellungen');
 // Kasten 27: Stand und Reihenfolge offener Chats — gemeinsam mit der App.
+const { inStuecken } = require('../../gemeinsam/kryptodaten');
 const ChatAbgleich = require('../../gemeinsam/chatabgleich');
 // Kasten 4/7 (28.09.): Bezug im Unterthema und die Karte geteilter Beitraege.
 const Chatblase = require('../../gemeinsam/chatblase');
@@ -623,12 +624,13 @@ async function ladeChats(client, nutzerId, bereich = 'messenger', schluesselId =
     .filter((n) => Number(n.krypto) > 0)
     .map((n) => n.id);
   if (vorschauIds.length) {
-    let abfrage = client
-      .from('message_keys')
-      .select('message_id, nonce, chiffre')
-      .in('message_id', vorschauIds);
-    if (schluesselId) abfrage = abfrage.eq('schluessel_id', schluesselId);
-    const { data: kZeilen } = await abfrage;
+    const { data: kZeilen } = await inStuecken(vorschauIds, (teil) => {
+      const abfrage = client
+        .from('message_keys')
+        .select('message_id, nonce, chiffre')
+        .in('message_id', teil);
+      return schluesselId ? abfrage.eq('schluessel_id', schluesselId) : abfrage;
+    });
     for (const k of kZeilen || []) {
       vorschauKuverts.set(k.message_id, { nonce: k.nonce, chiffre: k.chiffre });
     }
@@ -825,13 +827,13 @@ async function ladeNachrichten(client, chatId, nutzerId, schluesselId = null, si
   const bezugIds = [...new Set(zeilen.flatMap((n) => [n.reply_to, n.quote_of]).filter(Boolean))];
   let bezugZeilen = [];
   if (bezugIds.length) {
-    const { data: gefunden } = await client
+    const { data: gefunden } = await inStuecken(bezugIds, (teil) => client
       .from('messages')
       // Die vier Kryptospalten muessen mit: eine verschluesselte Nachricht,
       // auf die geantwortet wird, haette sonst einen leeren Text — und im
       // Antwortbezug staende eine leere Zeile statt des Zitierten.
       .select('id, chat_id, sender_id, reply_to, quote_of, created_at, krypto_gesendet_am, text, krypto, chiffre, krypto_nonce, absender_schluessel')
-      .in('id', bezugIds);
+      .in('id', teil));
     bezugZeilen = gefunden || [];
   }
 
@@ -842,10 +844,10 @@ async function ladeNachrichten(client, chatId, nutzerId, schluesselId = null, si
 
   const reaktionen = new Map();
   if (zeilen.length) {
-    const { data: reakZeilen } = await client
+    const { data: reakZeilen } = await inStuecken(zeilen.map((n) => n.id), (teil) => client
       .from('message_reactions')
       .select('message_id, user_id, emoji')
-      .in('message_id', zeilen.map((n) => n.id));
+      .in('message_id', teil));
     for (const r of reakZeilen || []) {
       const liste = reaktionen.get(r.message_id) || [];
       liste.push({ userId: r.user_id === nutzerId ? 'me' : r.user_id, emoji: r.emoji });
@@ -880,12 +882,13 @@ async function ladeNachrichten(client, chatId, nutzerId, schluesselId = null, si
     .filter((n) => Number(n.krypto) > 0)
     .map((n) => n.id);
   if (verschlossenIds.length) {
-    let abfrage = client
-      .from('message_keys')
-      .select('message_id, nonce, chiffre')
-      .in('message_id', verschlossenIds);
-    if (schluesselId) abfrage = abfrage.eq('schluessel_id', schluesselId);
-    const { data: kZeilen } = await abfrage;
+    const { data: kZeilen } = await inStuecken(verschlossenIds, (teil) => {
+      const abfrage = client
+        .from('message_keys')
+        .select('message_id, nonce, chiffre')
+        .in('message_id', teil);
+      return schluesselId ? abfrage.eq('schluessel_id', schluesselId) : abfrage;
+    });
     for (const k of kZeilen || []) {
       kuverts.set(k.message_id, { nonce: k.nonce, chiffre: k.chiffre });
     }

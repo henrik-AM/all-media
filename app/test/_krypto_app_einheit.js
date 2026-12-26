@@ -52,18 +52,18 @@ const Krypto = require(path.join(W, 'gemeinsam/krypto.js'));
 function client(db, stoerung = {}) {
   return {
     from(tabelle) {
-      const f = []; let bereich = null; let lim = null; let einzeln = false; let upsertWert = null;
+      const f = []; let zuLang = false; let bereich = null; let lim = null; let einzeln = false; let upsertWert = null;
       const q = {
         select() { return q; }, order() { return q; },
         eq(s, v) { f.push((z) => z[s] === v); return q; },
         gt(s, v) { f.push((z) => Number(z[s]) > v); return q; },
-        in(s, l) { f.push((z) => l.includes(z[s])); return q; },
+        in(s, l) { if (l.length > 250) zuLang = true; f.push((z) => l.includes(z[s])); return q; },
         limit(n) { lim = n; return q; },
         range(a, b) { bereich = [a, b]; return q; },
         maybeSingle() { einzeln = 'vielleicht'; return q; }, single() { einzeln = 'genau'; return q; },
         upsert(w) { upsertWert = w; return q; },
         then(res, rej) {
-          return Promise.resolve().then(() => {
+          return Promise.resolve().then(() => { if (zuLang) return { data: null, error: { message: '414 URI Too Long' } };
             if (stoerung[tabelle]) return { data: null, error: { message: 'Störung ' + tabelle } };
             const t = (db[tabelle] = db[tabelle] || []);
             if (upsertWert) {
@@ -190,6 +190,12 @@ function client(db, stoerung = {}) {
   pruefe('Web: neues Konto legt Paar in localStorage an (Website-Fachnamen)', me && speicher['allmedia.krypto.geheim.' + E] === me.geheim && speicher['allmedia.krypto.geraet.' + E] === me.geraet);
   pruefe('Web: neues Paar als art "web" angemeldet', dbW.krypto_schluessel.some((z) => z.user_id === E && z.art === 'web'));
   pruefe('App: art "app"', db.krypto_schluessel.some((z) => z.user_id === C && z.art === 'app'));
+
+  // OF Allein 24: Ab etwa 250 Kennungen lehnt der Server die Adresse ab (Attrappe: Fehler).
+  const viele = Array.from({ length: 500 }, (_, i) => ({ id: 'viel' + i, chat_id: 'zwei', sender_id: B, krypto: 1, chiffre: echt.chiffre, krypto_nonce: echt.nonce, absender_schluessel: echt.absender }));
+  db.message_keys.push(...viele.map((z) => ({ message_id: z.id, schluessel_id: meiner.id, ...echt.kuverts[0] })));
+  await K.aufschliessen(client(db), viele, meiner, {});
+  pruefe('500 verschlüsselte Nachrichten auf einmal: alle lesbar', viele.every((z) => z.text === 'echt'), viele.filter((z) => z.text === 'echt').length);
 
   // G15-1: Ein freiwilliger Meldebeleg gilt für die ausgewählte Nachricht.
   for (const [plattform, krypto, daten, konto, empfaenger, nachricht, paket, erwartet] of [
