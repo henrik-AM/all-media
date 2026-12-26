@@ -27,6 +27,8 @@ interface Props {
   chats: Chat[];
   /** Der Chat, in dem die Nachricht steht — als Ziel sinnlos. */
   ausserId?: string;
+  /** Warum dieser Chat gerade kein Ziel ist; null heißt: wählbar. */
+  gesperrtWeil?: (chat: Chat) => string | null;
   onClose: () => void;
   onWeiterleiten: (chatIds: string[]) => void;
 }
@@ -35,6 +37,7 @@ export const WeiterleitenSheet = ({
   visible,
   chats,
   ausserId,
+  gesperrtWeil,
   onClose,
   onWeiterleiten,
 }: Props) => {
@@ -81,12 +84,25 @@ export const WeiterleitenSheet = ({
         )}
         {ziele.map((c) => {
           const an = gewaehlt.includes(c.id);
+          const grund = gesperrtWeil?.(c) ?? null;
           return (
-            <Druck key={c.id} style={styles.zeile} onPress={() => umschalten(c.id)}>
+            <Druck
+              key={c.id}
+              style={[styles.zeile, !!grund && styles.zeileAus]}
+              disabled={!!grund}
+              onPress={() => umschalten(c.id)}
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: an, disabled: !!grund }}
+              accessibilityLabel={grund ? `${c.name}, ${grund}` : c.name}
+              testID={`weiterleiten-${c.id}`}
+            >
               <Avatar id={c.userId ?? c.id} name={c.name} size={38} group={c.isGroup} />
-              <Text style={styles.name} numberOfLines={1}>
-                {c.name}
-              </Text>
+              <View style={styles.mitte}>
+                <Text style={styles.name} numberOfLines={1}>
+                  {c.name}
+                </Text>
+                {grund ? <Text style={styles.grund} numberOfLines={2}>{grund}</Text> : null}
+              </View>
               <Ionicons
                 name={an ? 'checkmark-circle' : 'ellipse-outline'}
                 size={22}
@@ -104,7 +120,10 @@ const styles = themenStyles((colors) => ({
   inhalt: { paddingHorizontal: spacing.lg, paddingBottom: spacing.xl },
   leer: { ...typography.small, color: colors.text2, paddingVertical: spacing.md },
   zeile: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: 9 },
-  name: { flex: 1, ...typography.name, color: colors.text },
+  zeileAus: { opacity: 0.55 },
+  mitte: { flex: 1 },
+  name: { ...typography.name, color: colors.text },
+  grund: { ...typography.small, color: colors.text2 },
   knopf: {
     flexDirection: 'row',
     alignItems: 'center',

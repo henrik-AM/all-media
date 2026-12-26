@@ -2374,6 +2374,11 @@ export const ChatDetailScreen = ({
         visible={!!weiterleiten}
         chats={alleChats}
         ausserId={chat.id}
+        // Der Stand der Liste kann alt sein; die Aktion fragt vor dem Senden noch einmal.
+        gesperrtWeil={(c) =>
+          c.requestState === 'declined' ? 'Anfrage abgelehnt'
+            : c.requestState === 'pending' && weiterleiten?.media ? 'Vor der Annahme geht nur eine Textnachricht'
+            : null}
         onClose={() => setWeiterleiten(null)}
         onWeiterleiten={async (chatIds) => {
           const m = weiterleiten;

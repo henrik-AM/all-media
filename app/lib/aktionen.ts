@@ -2134,6 +2134,33 @@ export async function nachrichtSenden(
   return data as { id: string; created_at: string };
 }
 
+/** Vor der Annahme (oder nach einer Ablehnung) geht das hier nicht raus; `message` ist der Satz dazu. */
+export class VorAnnahmeFehler extends Error {
+  constructor(satz: string) {
+    super(satz);
+    this.name = 'VorAnnahmeFehler';
+  }
+}
+
+/**
+ * Darf in alle diese Chats etwas hinein? Vor der Annahme geht genau eine
+ * Textnachricht. Die Regel steht in der Datenbank (Schema 197); gefragt wird
+ * vorher, damit nichts hochgeladen wird und kein Teil schon hinausging.
+ */
+async function vorAnnahmePruefen(client: SupabaseClient, ichId: string, chatIds: string[], was: 'text' | 'datei' | 'anruf') {
+  const { data, error } = await client.from('chats').select('id, anfrage_zustand, anfrage_von').in('id', chatIds);
+  if (error) throw error;
+  for (const c of (data ?? []) as any[]) {
+    if (c.anfrage_von !== ichId || !['wartet', 'abgelehnt'].includes(c.anfrage_zustand)) continue;
+    if (c.anfrage_zustand === 'abgelehnt') throw new VorAnnahmeFehler('Deine Anfrage wurde abgelehnt');
+    const { data: frei, error: fehler } = await client.rpc('anfrage_erlaubt', { ziel_chat: c.id, absender: ichId });
+    if (fehler) throw fehler;
+    if (!frei) throw new VorAnnahmeFehler('Warte, bis die Anfrage angenommen wurde');
+    if (was === 'anruf') throw new VorAnnahmeFehler('Schreib zuerst eine Nachricht');
+    if (was === 'datei') throw new VorAnnahmeFehler('Vor der Annahme geht nur eine Textnachricht');
+  }
+}
+
 /**
  * Ein Foto senden — in einen Chat (`chatId`) oder ein Unterthema (`kanalId`).
  *
@@ -2156,6 +2183,7 @@ export async function chatfotoSenden(
   typ: 'image' | 'sticker' = 'image'
 ): Promise<{ id: string; created_at: string; ohneBezug?: boolean }> {
   if (!ziel.kanalId && !ziel.chatId) throw new Error('Kein Chat für dieses Foto');
+  if (ziel.chatId && !ziel.kanalId) await vorAnnahmePruefen(client, ichId, [ziel.chatId], 'datei');
   const verschluss = ziel.kanalId ? null : await fotoVerschluss(client, ziel.chatId!, ichId);
   const foto = vorbereitet ? uri : await fotoVorbereiten(uri);
   const url = await chatfotoHochladen(client, foto, verschluss);
@@ -2187,6 +2215,7 @@ export async function dokumentSenden(
   typ: 'file' | 'gif' = 'file'
 ): Promise<{ id: string; created_at: string; ohneBezug?: boolean }> {
   if (!ziel.kanalId && !ziel.chatId) throw new Error('Kein Chat für diese Datei');
+  if (ziel.chatId && !ziel.kanalId) await vorAnnahmePruefen(client, ichId, [ziel.chatId], 'datei');
   dokumentGroessePruefen(datei.uri, datei.groesse);
   const verschluss = ziel.kanalId ? null : await fotoVerschluss(client, ziel.chatId!, ichId);
   const url = await dokumentHochladen(client, datei.uri, verschluss);
@@ -2228,6 +2257,7 @@ export async function anrufNotieren(
   status: 'beendet' | 'verpasst' | 'abgelehnt' = 'beendet'
 ): Promise<boolean> {
   const chatId = await chatMit(client, ichId, zielId);
+  await vorAnnahmePruefen(client, ichId, [chatId], 'anruf');
 
   const { error } = await client.from('messages').insert({
     chat_id: chatId,
@@ -2296,6 +2326,8 @@ export async function anrufStarten(
 
   const chatId = ziel.chatId || (ziel.zielId ? await chatMit(client, ichId, ziel.zielId) : null);
   if (!chatId) throw new Error('Kein Chat für diesen Anruf');
+  // Ein Anruf schreibt eine Zeile in den Chat und verbrauchte sonst die eine freie Nachricht.
+  await vorAnnahmePruefen(client, ichId, [chatId], 'anruf');
 
   const { data, error } = await client
     .from('messages')
@@ -3516,6 +3548,8 @@ export async function nachrichtWeiterleiten(
 
   const alt = data as any;
 
+  await vorAnnahmePruefen(client, ichId, chatIds, alt.media_url || alt.media_type ? 'datei' : 'text');
+
   // Frisch gefragt, nicht aus der Liste: Das Gegenüber kann es eben eingeschaltet haben.
   // Ein GIF aus der Suche hat keine eigene Datei, gehört aber genauso dazu.
   if (alt.media_url || alt.media_type === 'gif') {
@@ -4349,11 +4383,10 @@ export const standortSchliessen = (client: SupabaseClient, ichId: string, anfrag
 export const kartenAntwort = (client: SupabaseClient, ichId: string, nachrichtId: string, kanal: boolean, auswahl: number[]) =>
   karte<null>(client, 'chat_antwort_setzen', { p_konto: ichId, p_nachricht: nachrichtId, p_kanal: kanal, p_auswahl: auswahl });
 
-/** Ein eigenes Ereignis ändern oder absagen. Im Zweierchat wird der Text neu verschlossen. */
-export async function ereignisAendern(client: SupabaseClient, ichId: string, nachrichtId: string, kanal: boolean, text: string, bearbeitetAm: string | null): Promise<string | undefined> {
+/** Ein eigenes Ereignis ändern oder absagen. Im Zweierchat wird der Text neu verschlossen. Ein veralteter Stand überschreibt nichts. */
+export async function ereignisAendern(client: SupabaseClient, ichId: string, nachrichtId: string, kanal: boolean, text: string, bearbeitetAm: string | null): Promise<string> {
   if (kanal) {
-    await karte(client, 'kanal_ereignis_aendern', { p_konto: ichId, p_nachricht: nachrichtId, p_text: text });
-    return undefined;
+    return karte<string>(client, 'kanal_ereignis_aendern', { p_konto: ichId, p_nachricht: nachrichtId, p_text: text, p_stand: bearbeitetAm });
   }
   return nachrichtBearbeiten(client, ichId, nachrichtId, text, { bearbeitetAm });
 }

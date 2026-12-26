@@ -26,14 +26,17 @@ const Anruf = require('../../../gemeinsam/anruf') as typeof import('../../../gem
  * die dann als „Anruf · 02:14" im Chat stand. Das war eine erfundene
  * Anzeige. Jetzt:
  *
- *   gestartet -> beendet
+ *   startet -> gestartet -> beendet
+ *
+ * „startet“ gilt, bis die Datenbank den Eintrag angenommen hat. Lehnt sie ihn
+ * ab (Anfrage noch offen, blockiert), schließt der Bildschirm mit dem Grund.
  *
  * Beim Start steht der Anruf im Chat (Kasten 5.2, Schema 89), bei beiden
  * gleich (5.4). Es gibt kein „verbunden" und keine Dauer, solange niemand
  * verbunden sein kann. Gleiche Regel auf der Website (openCall).
  */
 
-type Zustand = 'gestartet' | 'beendet';
+type Zustand = 'startet' | 'gestartet' | 'beendet';
 
 interface Props {
   /** Bei einem Gruppenanruf leer - dann zaehlen name und teilnehmer. */
@@ -66,7 +69,7 @@ export const CallScreen = ({ userId, gruppenName, teilnehmer = [], chatId, kanal
   const person = userId ? alleNutzer[userId] : undefined;
   const dabei = teilnehmer.filter((id) => alleNutzer[id]);
 
-  const [zustand, setZustand] = useState<Zustand>('gestartet');
+  const [zustand, setZustand] = useState<Zustand>('startet');
   const [stumm, setStumm] = useState(false);
   const [lautsprecher, setLautsprecher] = useState(art === 'video');
   const [kameraAn, setKameraAn] = useState(art === 'video');
@@ -80,12 +83,14 @@ export const CallScreen = ({ userId, gruppenName, teilnehmer = [], chatId, kanal
   useEffect(() => {
     if (vermerkt.current) return;
     vermerkt.current = true;
-    if (!chatId && !kanalId && !userId) return;
+    if (!chatId && !kanalId && !userId) return setZustand('gestartet');
     void aktionen
       .anrufStarten({ chatId: chatId ?? null, kanalId: kanalId ?? null, zielId: userId ?? null }, art)
       // Danach neu laden, sonst steht der Eintrag zwar in der Datenbank,
       // aber nicht im Chat, in den man gleich zurueckkehrt.
       .then((id) => {
+        if (id === false) return onClose();
+        setZustand((z) => (z === 'startet' ? 'gestartet' : z));
         if (id) neuLaden();
       });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -99,7 +104,7 @@ export const CallScreen = ({ userId, gruppenName, teilnehmer = [], chatId, kanal
     setTimeout(onClose, 700);
   };
 
-  const statusText = zustand === 'gestartet' ? `${Anruf.artName(art)} gestartet` : 'Beendet';
+  const statusText = zustand === 'startet' ? 'Wird gestartet …' : zustand === 'gestartet' ? `${Anruf.artName(art)} gestartet` : 'Beendet';
 
   return (
     <View style={[styles.container, { paddingTop: insets.top + spacing.xl, paddingBottom: insets.bottom + spacing.lg }]}>
