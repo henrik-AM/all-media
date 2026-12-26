@@ -84,7 +84,6 @@ const GRUPPEN = {
 
   anruf: mit(async (o, g) => {
     const { s, p } = o; await o.wartet(); await o.chat(s, o.ZW);
-    if (process.env.LAUT) { s.on('console', (m) => /nruf|rror/.test(m.text()) && console.log('  >>', m.text().slice(0, 300))); s.on('response', async (r) => { if (/messages|anfrage_erlaubt|chats\?/.test(r.url()) && !/realtime/.test(r.url())) console.log('  ..', r.request().method(), r.status(), r.url().split('/v1/')[1]?.slice(0, 110), r.request().method() !== 'GET' || /anfrage_von/.test(r.url()) ? (await r.text().catch(() => '')).slice(0, 160) : ''); }); }
     const info = async () => { await text(s, o.partner).click(); await text(s, 'Audioanruf').waitFor(); };
     for (const art of ['Audioanruf', 'Videoanruf']) {
       await info(); await text(s, art).click();
@@ -99,6 +98,11 @@ const GRUPPEN = {
     await o.chat(p, o.ZW); await schicken(p, 'Hallo zurück'); await bis(async () => (await sql(`select anfrage_zustand z from chats where id='${o.ZW}'`))[0].z === 'angenommen');
     await o.chat(s, o.ZW); await info(); await text(s, 'Audioanruf').click();
     pruefe('Nach der Annahme: Anruf startet und steht im Chat', !!(await bis(async () => (await o.meine()).some((m) => m.anruf_art === 'audio'))) && !!(await bis(async () => /gestartet/.test(await s.getByLabel('Anrufstatus').innerText().catch(() => ''))))); await bild(s, `of20-anruf-geht-${g}`);
+    // Ein jüngerer, noch wartender Community-Chat mit derselben Person darf den Anruf weder anziehen noch sperren.
+    const vorher = (await o.meine()).length, CO = randomUUID();
+    await sql(`insert into chats(id,is_group,bereich,created_by) values('${CO}',false,'community','${ICH}') returning id`); await sql(`insert into chat_members(chat_id,user_id) values('${CO}','${ICH}'),('${CO}','${DU}') returning user_id`);
+    await sql(`update chats set anfrage_zustand='wartet', anfrage_von='${ICH}', updated_at=now() + interval '1 minute' where id='${CO}' returning id`); await o.chat(s, o.ZW); await info(); await text(s, 'Audioanruf').click();
+    pruefe('Zweiter Chat unter Communitys: Anruf bleibt im Messenger-Chat', !!(await bis(async () => (await o.meine()).length === vorher + 1)) && Number((await sql(`select count(*) n from messages where chat_id='${CO}'`))[0].n) === 0);
     // Blockiert: vorher stand dort „sieht den Anruf im Chat“, obwohl nichts ankam.
     await o.chat(s, o.ZW); await info(); await sql(`insert into blocks(user_id,blocked_user_id,bereich) values('${DU}','${ICH}','messenger') returning user_id`); await text(s, 'Audioanruf').click();
     pruefe('Blockiert: kein vorgetäuschter Anruf', !!(await bis(() => da(text(s, 'In diesem Chat kannst du gerade nicht anrufen')))) && !!(await bis(async () => !(await da(s.getByLabel('Anrufstatus'))))));
