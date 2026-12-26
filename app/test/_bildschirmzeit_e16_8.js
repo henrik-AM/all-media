@@ -373,8 +373,21 @@ const speichern = async (page, feld) => {
     const h = await page.evaluate(() => new Date().getHours());
     const ah = (h + 23) % 24;
     const bh = (h + 2) % 24;
+    // Start fern vom Ziel und nie gleich ihm: Mit der Vorgabe 22:00–07:00 war der Lauf um 5, 8 und 23 Uhr rot.
+    const start = (h + 5) % 24;
+    const ende = (h + 11) % 24;
+    const uhr = (n) => `${String(n).padStart(2, '0')}:00`;
+    await frage(`update public.bildschirmzeit_regeln set regeln = jsonb_set(jsonb_set(regeln, '{auszeit,von}', '"${uhr(start)}"'), '{auszeit,bis}', '"${uhr(ende)}"') where user_id = ${sql(p.id)}`);
+    await page.evaluate(() => bzLaden());
+    await oeffne(page, 'Auszeit');
     await feldAuf(page, 'av');
-    await drehen(page, 'av', 'h', ah - 22);
+    await drehen(page, 'av', 'h', ende - start);
+    await page.locator('[data-bz-speichern="av"]').click();
+    await page.waitForTimeout(700);
+    r = await regelnDb(p.id);
+    pruefe('Beginn = Ende: Absage mit Grund, die Auszeit bleibt an', (await page.locator('.sheet').last().innerText()).includes('Beginn und Ende der Auszeit sind gleich')
+      && r?.auszeit?.an === true && r.auszeit.von === uhr(start), JSON.stringify(r?.auszeit));
+    await drehen(page, 'av', 'h', ah - ende);
     await speichern(page, 'av');
     await feldAuf(page, 'ab');
     await scrollen(page, 'ab', 'h', bh);

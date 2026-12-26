@@ -323,7 +323,9 @@
     const von = minuteAus(a.von);
     const bis = minuteAus(a.bis);
     const auszeit = {
-      an: a.an === true && von != null && bis != null && von !== bis,
+      // Gleicher Beginn und gleiches Ende bleiben „an“: pruefen() lehnt sie dann mit Grund ab,
+      // statt dass die Auszeit beim Speichern still ausgeht (OF Allein 19).
+      an: a.an === true && von != null && bis != null,
       von: von == null ? '22:00' : uhrzeit(von),
       bis: bis == null ? '07:00' : uhrzeit(bis),
     };

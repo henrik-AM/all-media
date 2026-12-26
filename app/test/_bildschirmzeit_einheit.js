@@ -76,6 +76,7 @@ pruefe('leere Regeln sind gültig', B.pruefen(B.normalisieren({})) === null);
 pruefe('Limit ohne Minuten wird abgelehnt', B.pruefen({ bereiche: { videos: { modus: 'limit' } } }) !== null);
 pruefe('unbekannter Bereich wird abgelehnt', B.pruefen({ bereiche: { kino: { modus: 'immer' } } }) !== null);
 pruefe('Auszeit mit gleichem Beginn und Ende wird abgelehnt', B.pruefen({ auszeit: { an: true, von: '22:00', bis: '22:00' } }) !== null);
+pruefe('… auch so, wie App und Website prüfen (erst normalisieren)', B.pruefen(B.normalisieren({ auszeit: { an: true, von: '07:00', bis: '07:00' } })) === 'Beginn und Ende der Auszeit sind gleich.');
 const norm = B.normalisieren({ bereiche: { videos: { modus: 'standard' }, chats: { modus: 'immer', werktag: 5 } }, unsinn: 1 });
 pruefe('normalisieren wirft „standard" und Unbekanntes weg',
   !('videos' in norm.bereiche) && norm.bereiche.chats.modus === 'immer' && !('werktag' in norm.bereiche.chats) && !('unsinn' in norm));
