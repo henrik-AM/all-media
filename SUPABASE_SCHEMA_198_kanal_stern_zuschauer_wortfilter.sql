@@ -228,7 +228,7 @@ end $$;
 
 insert into public.rechtstext_fassungen (dokument, version, pruefsumme, art, gilt_ab) values
   ('datenschutz', 14, 'e0256a2eda47cc4a', 'kenntnis', '2026-12-26'),
-  ('nutzungsbedingungen', 3, '4a151a20c5e23750', 'zustimmung', '2026-12-26')
+  ('nutzungsbedingungen', 3, '503de5795930eea8', 'zustimmung', '2026-12-26')
 on conflict (dokument, version) do nothing;
 
 -- Nur Prüfkonten; echte Konten bestätigen selbst.

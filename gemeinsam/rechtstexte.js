@@ -101,7 +101,7 @@
     // Art. 14 Abs. 3 DSA: so erklären, dass Minderjährige es verstehen.
     kurz_erklaert: {
       titel: 'Die Regeln kurz erklärt',
-      version: 1,
+      version: 2, // 26.12.2026: Fotos, Dokumente und Sticker in Zweierchats sind verschlüsselt
       abschnitte: [
         { titel: 'Das Wichtigste in zehn Sätzen', text: [
           '1. ' + altersSatz,
@@ -111,7 +111,7 @@
           '5. Wenn dich etwas stört oder dir Angst macht: Tippe auf „Melden". Wir schauen es uns an und sagen dir, was wir entschieden haben. Wer gemeldet wurde, erfährt nicht, dass du es warst.',
           '6. Du kannst jeden blockieren oder stummschalten.',
           '7. Wenn wir etwas von dir löschen oder dein Konto sperren, sagen wir dir warum. Du kannst widersprechen (über „Problem melden") — dann prüft es jemand noch einmal.',
-          '8. Deine Zweierchats sind verschlüsselt. Gruppen, Communitys, Anhänge und Anrufe noch nicht. Wir lesen eure Chats nicht.',
+          '8. In Zweierchats sind Texte, Fotos, Dokumente und Sticker verschlüsselt, sobald ihr euch beide auf einem Gerät angemeldet habt. Gruppen und Communitys sind es noch nicht. Wir lesen eure Chats nicht.',
           '9. Du kannst dein Konto jederzeit in den Einstellungen löschen und vorher alle deine Daten herunterladen.',
           '10. Hilfe bekommst du auch außerhalb von All Media: Nummer gegen Kummer 116 111 — kostenlos und anonym.',
         ] },
@@ -120,7 +120,8 @@
 
     nutzungsbedingungen: {
       titel: 'Nutzungsbedingungen',
-      // Fassung 3 (26.12.2026): Wortfilter auch für Live-Abstimmungen (OF Allein 21), Schema 198.
+      // Fassung 3 (26.12.2026): Wortfilter auch für Live-Abstimmungen (OF Allein 21), Verschlüsselung und Löschen
+      // auf dem Stand des Codes, Schema 198.
       // Fassung 2 (26.12.2026): Wortfilter und Hilfe bei Krisenwörtern (OF Allein 17), Schema 193.
       version: 3,
       abschnitte: [
@@ -138,7 +139,7 @@
         ] },
         { titel: 'Dein Konto', text: [
           'Pro Telefonnummer gibt es ein Konto. Halte dein Passwort geheim. Merkst du, dass jemand anderes dein Konto benutzt, ändere sofort dein Passwort und melde dich bei uns.',
-          'Du kannst dein Konto jederzeit in den Einstellungen löschen. Es wird sofort und endgültig gelöscht — mit Profil, Beiträgen, Storys, Kommentaren, Nachrichten, Fotos und Videos.',
+          'Du kannst dein Konto jederzeit in den Einstellungen löschen. Es wird sofort und endgültig gelöscht — mit Profil, Beiträgen, Storys, Kommentaren, Nachrichten, Fotos und Videos. Wurde etwas von dir gemeldet, bleibt eine Kopie davon als Beleg in der Meldung; gemeldete Fotos und Videos behalten wir bis zur Entscheidung, bei gemeldetem Kindesmissbrauch auch danach. Andere Nutzer sehen das nicht.',
         ] },
         { titel: 'Deine Inhalte', text: [
           'Was du postest, gehört weiter dir. Damit wir es anzeigen können, erlaubst du uns, deine Inhalte auf All Media zu speichern, zu zeigen und technisch anzupassen (z. B. kleinere Vorschaubilder) — nur so weit, wie du sie selbst sichtbar machst. Die Erlaubnis endet, wenn du den Inhalt oder dein Konto löschst.',
@@ -170,7 +171,9 @@
           'Du kannst den Feed lenken („mehr", „weniger", „Kein Interesse") und ihn in den Einstellungen ganz zurücksetzen.',
         ] },
         { titel: 'Verschlüsselung', text: [
-          'Texte in Zweierchats sind Ende-zu-Ende verschlüsselt: Lesen können sie nur die beiden Geräte. Gruppen, Community-Chats, Anhänge (Fotos, Videos, Sprachnachrichten) und Anrufe sind auf dem Weg verschlüsselt, liegen aber unverschlüsselt auf unseren Servern.',
+          'In Zweierchats sind Texte, Fotos, Dokumente, GIFs aus deiner Galerie und Sticker Ende-zu-Ende verschlüsselt, sobald dein Gegenüber ein Gerät dafür angemeldet hat: Lesen können sie nur eure Geräte. Für Fotos gilt das seit dem 23.12.2026.',
+          'Angaben rund um eine Nachricht verschlüsseln wir nicht, zum Beispiel Zeitpunkt, Dateiname und Dateigröße sowie geteilte Beiträge und Kontakte. Gruppen und Communitys samt Fotos, Dateien und Sprachnachrichten sind auf dem Weg verschlüsselt, liegen aber unverschlüsselt auf unseren Servern.',
+          'Anrufe übertragen wir noch nicht. Im Chat steht nur, dass jemand angerufen hat; auch das ist nicht verschlüsselt.',
         ] },
         { titel: 'Spenden', text: [
           'Spenden an andere Nutzer sind noch nicht freigeschaltet. Eine Spende wird nur vorgemerkt; es wird kein Geld bewegt, bis ein Zahlungsdienst angeschlossen ist. Darüber informieren wir vorher.',
@@ -382,7 +385,7 @@
      */
     kinderschutz: {
       titel: 'Kinderschutz-Standards',
-      version: 1,
+      version: 2, // 26.12.2026: wer die Telefonnummer sehen kann (Schema 57, 58, 191)
       abschnitte: [
         { titel: 'Worum es geht', text: [
           'Diese Standards gelten für die App All Media und die Website von All Media. Anbieter: ' + BETREIBER.name + ', ' + BETREIBER.anschrift + '.',
@@ -408,7 +411,8 @@
         { titel: 'Schutz von Kindern und Jugendlichen', text: [
           altersSatz,
           'Konten unter der Altersgrenze ihres Landes sind erst nach der Freigabe durch ein Elternteil sichtbar und können vorher niemandem schreiben.',
-          'Die Telefonnummer ist für andere nie sichtbar. Wer jemandem schreiben darf, entscheidet der Empfänger.',
+          'Die Telefonnummer steht nicht im Profil. Sehen können sie nur Personen, die man selbst als Kontakt gespeichert hat, und das Elternteil, dessen Zustimmung ein Kind anfragt. Auf Kontaktkarten, die andere im Messenger teilen, steht sie nur, wenn man das in den Einstellungen einschaltet; ab Werk ist es aus.',
+          'Wer jemandem schreiben darf, entscheidet der Empfänger.',
         ] },
         { titel: 'Gesetze', text: [
           'Wir halten die Kinderschutzgesetze ein, die für uns gelten, insbesondere das Gesetz über digitale Dienste der EU (DSA), das deutsche Strafgesetzbuch (§§ 184b, 184c, 176 ff.) und das Jugendschutzgesetz.',
@@ -515,13 +519,13 @@
    * die geltende Fassung ist (grund 'veraltet').
    */
   var PRUEFSUMMEN = {
-    kurz_erklaert: '8bbbd3a159c055f7',
-    nutzungsbedingungen: '4a151a20c5e23750',
+    kurz_erklaert: '1abd309245424c41',
+    nutzungsbedingungen: '503de5795930eea8',
     community_richtlinien: '78549dde77a7bbe0',
     datenschutz: 'e0256a2eda47cc4a',
     eltern_info: '06452cd90d4973d6',
     impressum: 'de376c5e63a63a01',
-    kinderschutz: '8d5531d4ef88510d',
+    kinderschutz: '92a618d63c3ac557',
     konto_loeschen: '66e47f5feea2e9f8',
   };
 

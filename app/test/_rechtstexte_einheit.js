@@ -38,13 +38,13 @@ const pruefe = (name, wahr, zusatz = '') => {
  * Launch: Fassung 1 war nie live und niemand hat ihr zugestimmt, sie wird ersetzt.
  */
 const PRUEFSUMMEN = {
-  kurz_erklaert: { 1: '8bbbd3a159c055f7' },
-  nutzungsbedingungen: { 1: '093abb7871ad3802', 2: '6f99ea16d649181b', 3: '4a151a20c5e23750' },
+  kurz_erklaert: { 1: '8bbbd3a159c055f7', 2: '1abd309245424c41' },
+  nutzungsbedingungen: { 1: '093abb7871ad3802', 2: '6f99ea16d649181b', 3: '503de5795930eea8' },
   community_richtlinien: { 1: '78549dde77a7bbe0' },
   datenschutz: { 1: '73aa228acb1edf9d', 2: 'a7db2a57546301dc', 3: '910bec7e0ab55a11', 4: 'dc1031ded3df8ec8', 5: 'ec9038fc7914565d', 6: 'e347fa48d5fc350b', 7: 'c7b925ea90dcdb20', 8: '8afa3ed9b707d6a6', 9: '788cbca0372bd410', 10: '6cbb9d64198c2415', 11: '300f799855567d45', 12: '403a7ffd979da816', 13: 'f16910a8b2bfcfb6', 14: 'e0256a2eda47cc4a' },
   eltern_info: { 1: 'b14f4267ef4df3fe', 2: 'f19ce0f019581fdd', 3: '06452cd90d4973d6' },
   impressum: { 1: 'de376c5e63a63a01' },
-  kinderschutz: { 1: '8d5531d4ef88510d' },
+  kinderschutz: { 1: '8d5531d4ef88510d', 2: '92a618d63c3ac557' },
   konto_loeschen: { 1: 'eb8c47750a80e28d', 2: '66e47f5feea2e9f8' },
 };
 
@@ -92,6 +92,11 @@ pruefe('Kinderschutz: Chats werden nicht gescannt', /scannen sie nicht/.test(ks)
 const kl = R.alsText('konto_loeschen');
 pruefe('Konto löschen: Weg in der App, Weg ohne App, was gelöscht wird, was bleibt',
   /Einstellungen → Konto → „Konto löschen"/.test(kl) && /Ohne App/.test(kl) && /Was gelöscht wird/.test(kl) && /bis zum Ende der Sperre/.test(kl));
+pruefe('Verschlüsselung: Fotos und Dokumente in Zweierchats ja, Dateinamen und Gruppen nein, Anrufe gibt es noch nicht',
+  /Zweierchats sind Texte, Fotos, Dokumente[^\n]*Ende-zu-Ende/.test(R.alsText('nutzungsbedingungen')) && /Dateiname/.test(R.alsText('nutzungsbedingungen')) &&
+  /Anrufe übertragen wir noch nicht/.test(R.alsText('nutzungsbedingungen')) && /8\. In Zweierchats sind Texte, Fotos, Dokumente/.test(R.alsText('kurz_erklaert')) &&
+  !/Anhänge \(Fotos/.test(alles) && !/nie sichtbar/.test(ks));
+pruefe('Nutzungsbedingungen: Gemeldetes bleibt beim Löschen als Beleg (Schema 177)', /Dein Konto[\s\S]*Wurde etwas von dir gemeldet, bleibt eine Kopie davon als Beleg/.test(R.alsText('nutzungsbedingungen')));
 pruefe('nur Zweierchats heißen Ende-zu-Ende', !/(Gruppen|Community-Chats|Anhänge|Anrufe)[^.]*sind Ende-zu-Ende/.test(alles));
 
 console.log('\n2. Zustimmung');
