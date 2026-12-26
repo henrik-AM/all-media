@@ -110,13 +110,14 @@ export const PersonenVorschlaege = ({ bereich, onOpenProfile, onNotice }: Props)
   };
 
   const folgen = (v: Vorschlag) => {
-    wegnehmen(v.id);
     // Die vorhandene Folgen-Aktion. Sie schaltet um — folgt man (auf einem
     // anderen Gerät) schon, darf sie nicht entfolgen.
     // Kasten 6.7 (E16-6): auch eine offene Anfrage darf nicht zurückgezogen
     // werden. Die Meldung („Folgeanfrage gesendet" bei privaten Profilen)
     // kommt nach der Antwort der Datenbank.
-    if (folgeZustand(v.id) === 'folgen') folgenUmschalten(v.id, onNotice);
+    // Bleibt es bei „folgen", ging nichts ab (Daten laden noch): Die Karte bleibt für den nächsten Versuch.
+    if (folgeZustand(v.id) === 'folgen' && folgenUmschalten(v.id, onNotice) === 'folgen') return;
+    wegnehmen(v.id);
     // Nachladen, damit die Reihe wieder voll wird.
     setTimeout(laden, 800);
   };

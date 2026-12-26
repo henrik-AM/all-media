@@ -144,7 +144,9 @@ const GRUPPEN = {
     const [ctx, s] = await start(g, 'videos', 'home'); const karte = () => id(s, 'vorschlaege-videos').getByTestId('vorschlag-karte').filter({ hasText: KONTO.partner.handle }).first(); const folgt = () => zahl(`select count(*)::int n from follows where follower_id='${ICH}' and followee_id='${PARTNER}'`);
     try {
       await karte().waitFor(); pruefe('Vorschlag nennt einen Grund, keine Nummer', /gemeinsam|Gefolgt|Folgt/.test(await karte().innerText()) && !/\+?\d{6,}/.test(await karte().innerText()));
-      await karte().getByTestId('vorschlag-folgen').click(); pruefe('Folgen steht in der Datenbank', await warteAuf(async () => (await folgt()) === 1));
+      // Solange das Konto noch lädt, sagt die App „gleich noch einmal": Dann muss die Karte stehen bleiben (OF Allein 21).
+      for (let i = 0; i < 8 && (await folgt()) === 0; i++) { if (await karte().count()) await karte().getByTestId('vorschlag-folgen').click({ timeout: 2000 }).catch(() => {}); await s.waitForTimeout(600); }
+      pruefe('Folgen steht in der Datenbank', await warteAuf(async () => (await folgt()) === 1));
     } finally { await sql(`delete from follows where follower_id='${ICH}' and followee_id='${PARTNER}' returning follower_id`); }
     await oeffne(s, 'videos', 'home'); await karte().waitFor();
     try { await id(s, 'vorschlaege-videos').getByTestId('vorschlag-entfernen').first().click(); pruefe('Entfernen merkt sich die Person', await warteAuf(async () => (await zahl(`select count(*)::int n from vorschlag_entfernt where user_id='${ICH}'`)) === 1)); }
