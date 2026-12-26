@@ -13,6 +13,7 @@ const lage = (s, m) => s.evaluate((m) => {
   await A.starten(); let weg = 0, n = 0, spaet = 0;
   for (const g of (process.env.GROESSE || 'desktop').split(',')) {
     const ctx = await A.fenster(g), s = await ctx.newPage(); await A.anmelden(s);
+    if (process.env.LAUT) { const t = Date.now(); s.on('response', (r) => /rest\/v1\/(rpc|messages|community)/.test(r.url()) && console.log('  net', Date.now() - t, r.status(), decodeURIComponent(r.url().split('/rest/v1/')[1]).slice(0, 60) + '…' + decodeURIComponent(r.url()).slice(-170))); s.on('requestfailed', (r) => console.log('  net FEHL', r.url().slice(0, 200), r.failure()?.errorText)); s.on('console', (m) => ['warning', 'error'].includes(m.type()) && console.log('  konsole', m.text().slice(0, 300))); }
     for (let r = 0; r < RUNDEN; r++) {
       const C = randomUUID(), name = 'Fundstelle ' + C.slice(0, 6), pause = PAUSEN[r % PAUSEN.length];
       try {
@@ -23,7 +24,7 @@ const lage = (s, m) => s.evaluate((m) => {
         await id(s, 'chat-kopf-name').click(); await id(s, 'info-liste').waitFor();
         await s.getByText('Suchen', { exact: true }).filter({ visible: true }).last().click(); await id(s, 'liste-suche').fill('NADEL');
         await s.getByTestId('liste-nachricht').filter({ hasText: 'Nadel Nummer 1000' }).last().click({ timeout: 25000 });
-        const im = (k) => warteAuf(async () => (await lage(s, nad[k].id)).im, 9000);
+        const im = async (k) => { if (!(await warteAuf(async () => (await id(s, 'chat-suche-stand').textContent().catch(() => '')) === `${k + 1} von 12` && (await lage(s, nad[k].id)).im, 20000))) throw new Error('Treffer ' + (k + 1) + ' kam nicht ins Bild'); };
         await im(9); for (let i = 10; i < 12; i++) { await id(s, 'chat-suche-hoch').click(); await im(i); }
         for (let i = 10; i >= 0; i--) { await id(s, 'chat-suche-runter').click(); await im(i); }
         for (let i = 1; i < 5; i++) { await id(s, 'chat-suche-hoch').click(); await im(i); }
@@ -34,7 +35,7 @@ const lage = (s, m) => s.evaluate((m) => {
         const ende = (await lage(s, nad[4].id)).im === true; n++; if (!bei65) weg++; if (!ende) spaet++;
         console.log(`${g} Runde ${r + 1} Pause ${pause}: ${bei65 ? 'steht' : 'WEG'} · nach 8 s ${ende ? 'steht' : 'WEG'}\n   ${v.slice(0, 40).join(' | ')}`);
         if (!bei65 || process.env.LAUT) console.log('   Spur ' + JSON.stringify(await s.evaluate(() => globalThis.__fs)));
-      } catch (e) { console.log(`Runde ${r + 1} ABBRUCH ${String(e.message).split('\n')[0]}`); }
+      } catch (e) { console.log(`Runde ${r + 1} ABBRUCH ${String(e.message).split('\n').slice(0, 4).join(' ')}`); await A.bilder('fund-abbruch-' + r); }
       await sql(`delete from chats where id='${C}' returning id`);
     }
     await A.schliessen();

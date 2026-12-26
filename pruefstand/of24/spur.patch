@@ -1,0 +1,41 @@
+diff --git a/app/lib/useChatVerlauf.ts b/app/lib/useChatVerlauf.ts
+index 857a8f2e..7cd4cf6b 100644
+--- a/app/lib/useChatVerlauf.ts
++++ b/app/lib/useChatVerlauf.ts
+@@ -30,6 +30,7 @@ const messen = (v: Messbar | null | undefined) => new Promise<{ y: number; h: nu
+   v.measureInWindow((_x, y, _b, h) => { clearTimeout(uhr); r(h ? { y, h } : null); });
+ });
+ 
++const spur = (...a: unknown[]) => (globalThis as any).__fs?.push([Math.round(performance.now()), ...a]); // SPUR
+ const warte = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+ const NACHRICHT_WEG = 'Diese Nachricht gibt es nicht mehr.';
+ const NACHRICHT_FERN = 'Die Nachricht ließ sich nicht laden. Bitte erneut versuchen.';
+@@ -193,6 +194,7 @@ export function useChatVerlauf({ client, ichId, ort, geladen, messages, messages
+       let gesehen = 0;
+       for (let i = 0; i < 50 && gilt(); i++) {
+         const index = messagesRef.current.findIndex((m) => m.id === id);
++        spur('schritt', i, index, gesehen, stand.current); // SPUR
+         if (index < 0) { amZiel.current = null; return; }
+         if (i > 0 && await stehtDa(id)) {
+           // Dreimal in Ruhe dort: Danach schiebt keine nachgemessene Zeile sie mehr weg.
+@@ -216,10 +218,11 @@ export function useChatVerlauf({ client, ichId, ort, geladen, messages, messages
+   // Kommt eine Nachricht dazu, misst die Liste Zeilen neu, und im Browser rutscht die
+   // Stelle dabei manchmal aus dem Bild. Wieder hin, solange niemand selbst gerollt hat.
+   useEffect(() => {
+-    const z = amZiel.current;
++    const z = amZiel.current; spur('wechsel', messages.length, z?.id?.slice(0, 4), z?.laeuft, vonHand.current, halten.current); // SPUR
+     if (!z || z.laeuft || vonHand.current) return;
+     const t = setTimeout(async () => {
+       const gilt = () => amZiel.current === z && !vonHand.current && halten.current && !weg.current;
++      const sd = await stehtDa(z.id); spur('nachgesehen', gilt(), sd, stand.current, laenge.current); // SPUR
+       if (gilt() && !(await stehtDa(z.id)) && gilt()) void hinrollen(z.id, true);
+     }, 400);
+     return () => clearTimeout(t);
+@@ -372,6 +375,7 @@ export function useChatVerlauf({ client, ichId, ort, geladen, messages, messages
+ 
+   const beiScroll = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
+     const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent;
++    if (Math.abs(stand.current - contentOffset.y) > 5) spur('scroll', stand.current, contentOffset.y, contentSize.height); // SPUR
+     stand.current = contentOffset.y;
+     laenge.current = contentSize.height;
+     abstand.current = contentSize.height - contentOffset.y - layoutMeasurement.height;
