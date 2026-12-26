@@ -757,7 +757,8 @@ export const ChatDetailScreen = ({
        * Klasse verliert unter Babel/Hermes gern ihren Prototyp.
        */
       onNotice?.(
-        e?.name === 'VerschluesselnFehler' ? e.message : 'Die Nachricht ging nicht raus'
+        // Ein zweites Gerät war schneller (Schema 197): Der Satz der Datenbank sagt, worauf man wartet.
+        e?.name === 'VerschluesselnFehler' || (wartet && /^Warte, bis die Anfrage/.test(e?.message ?? '')) ? e.message : 'Die Nachricht ging nicht raus'
       );
       setDraft(text);
       ersteUnterwegsSetzen(chat.id, false);

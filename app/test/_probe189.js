@@ -10,7 +10,8 @@ const { konten } = require('./_kontenpool');
 const { frage } = require('./_aufraeumen');
 
 const { partnerId: a, pruefId: b } = konten();
-const schema = fs.readFileSync(path.join(__dirname, '../../SUPABASE_SCHEMA_189_chatkarten.sql'), 'utf8');
+// 197 ersetzt kanal_ereignis_aendern(); geprüft wird die Fassung, die gilt.
+const schema = ['189_chatkarten', '197_sperren_und_rechte'].map((n) => fs.readFileSync(path.join(__dirname, `../../SUPABASE_SCHEMA_${n}.sql`), 'utf8')).join('\n');
 let anzahl = 0;
 const zaehl = (sql) => { anzahl++; return sql; };
 const pruefe = (name, ausdruck) => zaehl(`do $p$ begin
@@ -164,7 +165,7 @@ insert into public.community_channel_messages (channel_id, sender_id, text) valu
 ${als(b)}
 ${verboten('Unterthema: fremdes Ereignis', `perform public.kanal_ereignis_aendern('${b}', '${kEreignis}', '📅 Ereignis: X')`)}
 ${als(a)}
-${tu(`perform public.kanal_ereignis_aendern('${a}', '${kEreignis}', '📅 Abgesagt: Neu')`)}
+${tu(`perform public.kanal_ereignis_aendern('${a}', '${kEreignis}', '📅 Abgesagt: Neu', (select edited_at from public.community_channel_messages where id = '${kEreignis}'))`)}
 ${verboten('Unterthema: Abgesagtes bleibt abgesagt', `perform public.kanal_ereignis_aendern('${a}', '${kEreignis}', '📅 Ereignis: X')`)}
 
 -- Standortanfrage

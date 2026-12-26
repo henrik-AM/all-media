@@ -92,7 +92,13 @@ insert into public.community_channels (id, community_id, slug, name, erstellt_vo
   + pruefe('Danach ist die eine Nachricht noch frei', `public.anfrage_erlaubt('${ZW}','${a}')`)
   + `${nachricht(11)};\n` + pruefe('Erste Textnachricht geht', `exists (select 1 from public.messages where id = '${u(11)}')`)
   + verboten('Zweite Nachricht nicht', nachricht(12), '42501')
-  + verboten('Zwei in einer Anweisung nicht', `delete from public.messages where chat_id = '${ZW}'; insert into public.messages (chat_id, sender_id, text) values ('${ZW}','${a}','1'), ('${ZW}','${a}','2')`, '42501')
+  + `delete from public.messages where chat_id = '${ZW}';\n`
+  + verboten('Zwei in einer Anweisung nicht', `insert into public.messages (chat_id, sender_id, text) values ('${ZW}','${a}','1'), ('${ZW}','${a}','2')`, '42501')
+  + `${nachricht(18)};\n`
+  + [['Foto', `media_type = 'image'`], ['Anruf', `anruf_art = 'audio', anruf_status = 'gestartet', anruf_dauer = 0`]].map(([n, setz]) => verboten(`Gesendeter Text wird kein ${n}`, `update public.messages set ${setz} where id = '${u(18)}'`, '42501', NURTEXT)).join('')
+  + `update public.messages set text = 'Bearbeitet', edited_at = now() where id = '${u(18)}';\n` + pruefe('Bearbeiten geht', `(select text = 'Bearbeitet' from public.messages where id = '${u(18)}')`)
+  + `update public.messages set deleted_at = now(), text = '', media_url = null, media_type = null where id = '${u(18)}';\n` + pruefe('Zurücknehmen geht', `(select deleted_at is not null from public.messages where id = '${u(18)}')`)
+  + pruefe('Zurückgenommen zählt weiter als die eine', `not public.anfrage_erlaubt('${ZW}','${a}')`)
   + als(b) + `insert into public.messages (id, chat_id, sender_id, text, media_type) values ('${u(13)}','${ZW}','${b}','','image');\n`
   + chef + pruefe('Antwort des Gegenübers nimmt an, auch mit Foto', `(select anfrage_zustand = 'angenommen' from public.chats where id = '${ZW}')`)
   + als(a) + `${nachricht(14)}; ${nachricht(15, ', media_type', `, 'image'`)}; ${nachricht(16, ', anruf_art, anruf_status, anruf_dauer', `, 'audio', 'gestartet', 0`)};\n`
@@ -112,7 +118,7 @@ insert into public.community_channels (id, community_id, slug, name, erstellt_vo
     + pruefe('Text ist unverändert', `${inhalt} = '📅 Ereignis: Eins'`)
     + als(b) + verboten('Fremdes Ereignis: gleicher Satz mit und ohne richtigen Stand', `perform ${ereignis(b, '📅 Ereignis: X', stand)}`, '42501', 'Dieses Ereignis lässt sich nicht ändern.')
     + verboten('… und mit falschem', `perform ${ereignis(b, '📅 Ereignis: X', 'null')}`, '42501', 'Dieses Ereignis lässt sich nicht ändern.')
-    + als(a) + pruefe('Richtiger Stand ändert', `${ereignis(a, '📅 Abgesagt: Eins', stand)} is not null and ${inhalt} = '📅 Abgesagt: Eins'`)
+    + als(a) + pruefe('Richtiger Stand wird angenommen', `${ereignis(a, '📅 Abgesagt: Eins', stand)} is not null`) + pruefe('… und ändert den Text', `${inhalt} = '📅 Abgesagt: Eins'`)
     + verboten('Abgesagt bleibt abgesagt', `perform ${ereignis(a, '📅 Ereignis: X', stand)}`, '42501')
     + chef + `set local role anon;\n` + verboten('Anonym', `perform ${ereignis(a, '📅 Ereignis: X', 'null')}`, '42501') + chef
     + pruefe('Nur eine Fassung der Funktion', `(select count(*) = 1 from pg_proc where proname = 'kanal_ereignis_aendern')`)

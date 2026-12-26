@@ -151,6 +151,17 @@ returns trigger language plpgsql security definer set search_path = '' as $$
 declare
   c public.chats;
 begin
+  -- Aus der gesendeten Textnachricht wird nachträglich keine Datei und kein Anruf. Leeren (Zurücknehmen) geht.
+  if tg_op = 'UPDATE' then
+    if auth.uid() = new.sender_id
+       and ((new.media_url is not null and new.media_url is distinct from old.media_url)
+         or (new.media_type is not null and new.media_type is distinct from old.media_type)
+         or (new.anruf_art is not null and new.anruf_art is distinct from old.anruf_art))
+       and exists (select 1 from public.chats x where x.id = new.chat_id and x.anfrage_von = new.sender_id and x.anfrage_zustand in ('wartet', 'abgelehnt')) then
+      raise exception 'Vor der Annahme geht nur eine Textnachricht.' using errcode = '42501';
+    end if;
+    return new;
+  end if;
   if new.hinweis is not null or auth.uid() is distinct from new.sender_id then return new; end if;
   if not exists (select 1 from public.chats x where x.id = new.chat_id and x.anfrage_von = new.sender_id and x.anfrage_zustand in ('wartet', 'abgelehnt')) then
     return new;
@@ -169,6 +180,9 @@ end;
 $$;
 drop trigger if exists erste_nachricht on public.messages;
 create trigger erste_nachricht before insert on public.messages
+  for each row execute function intern.erste_nachricht_pruefen();
+drop trigger if exists erste_nachricht_bleibt_text on public.messages;
+create trigger erste_nachricht_bleibt_text before update of media_url, media_type, anruf_art on public.messages
   for each row execute function intern.erste_nachricht_pruefen();
 
 -- ------------------------------------------ 3. Ereignis mit Fassungsvergleich --

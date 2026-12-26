@@ -80,6 +80,9 @@ export const CallScreen = ({ userId, gruppenName, teilnehmer = [], chatId, kanal
    * Riegel verhindert zwei Eintraege fuer einen Anruf.
    */
   const vermerkt = useRef(false);
+  // Nach dem Auflegen oder Verlassen darf eine späte Ablehnung nichts mehr schließen.
+  const offen = useRef(true);
+  useEffect(() => { offen.current = true; return () => { offen.current = false; }; }, []);
   useEffect(() => {
     if (vermerkt.current) return;
     vermerkt.current = true;
@@ -89,7 +92,7 @@ export const CallScreen = ({ userId, gruppenName, teilnehmer = [], chatId, kanal
       // Danach neu laden, sonst steht der Eintrag zwar in der Datenbank,
       // aber nicht im Chat, in den man gleich zurueckkehrt.
       .then((id) => {
-        if (id === false) return onClose();
+        if (id === false) return void (offen.current && onClose());
         setZustand((z) => (z === 'startet' ? 'gestartet' : z));
         if (id) neuLaden();
       });
@@ -97,6 +100,7 @@ export const CallScreen = ({ userId, gruppenName, teilnehmer = [], chatId, kanal
   }, []);
 
   const auflegen = () => {
+    offen.current = false;
     setZustand('beendet');
     // Der Eintrag steht seit dem Start im Chat; beim Auflegen kommt nichts
     // dazu — es gab kein Gespraech, also auch keine Dauer.
