@@ -135,7 +135,7 @@ export const CallScreen = ({ userId, gruppenName, teilnehmer = [], chatId, kanal
         )}
         <Text style={styles.name}>{gruppe ? gruppenName : person?.name ?? 'Unbekannt'}</Text>
         {gruppe && <Text style={styles.dabei}>{dabei.map((id) => alleNutzer[id].name.split(' ')[0]).join(', ')}</Text>}
-        <Text style={styles.status} accessibilityLabel="Anrufstatus">{statusText}</Text>
+        <Text style={styles.status} accessibilityLabel={`Anrufstatus: ${statusText}`}>{statusText}</Text>
         {/*
           Kasten 5.1: offen sagen, was dieser Bildschirm ist. Ohne den Satz
           wartet man auf ein Abheben, das nicht kommen kann.
