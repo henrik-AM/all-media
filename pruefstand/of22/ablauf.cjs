@@ -59,7 +59,8 @@ const W = {
     // Über die Schnittstelle gelöscht: das Feld bleibt zu.
     sql(`begin; select set_config('request.jwt.claims','{"sub":"${ICH}","role":"authenticated"}',true); set local role authenticated; delete from messages where sender_id='${ICH}' and chat_id in (select c.id from chats c where ${beide}); commit`); await tastaturZu();
     const c = sql(`select c.id from chats c where ${beide}`); await auf('messenger', 'chats'); await G.rolle('chat-' + c); await G.tipp('chat-' + c); await G.warte(3500);
-    const feld = await G.finde('chat-eingabe', 5000); pruefe('Gelöscht: Schreibfeld bleibt gesperrt', eine() === 0 && (await sieht('Warte')) && (!feld || !feld.an), `${eine()} ${JSON.stringify(feld)}`); G.bild('geloescht');
+    // iOS meldet das gesperrte Feld als bedienbar: wirklich tippen.
+    await G.tipp('chat-eingabe'); await G.schreibe('nochmal'); const feld = await G.finde('chat-eingabe', 5000); pruefe('Gelöscht: Schreibfeld bleibt gesperrt', eine() === 0 && (await sieht('Warte')) && !/nochmal/i.test(feld?.text ?? ''), `${eine()} ${JSON.stringify(feld)}`); await tastaturZu(); G.bild('geloescht');
   },
   async ort() {
     const o = sql(`select name from places where name='Hamburger Hafen'`);
