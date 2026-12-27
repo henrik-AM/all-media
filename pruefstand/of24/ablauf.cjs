@@ -15,7 +15,12 @@ const W = {
     await G.rolle('einstellung-hilfe-Lizenzhinweise', 0.8, 0.3, 30, 0.85); await G.tipp('einstellung-hilfe-Lizenzhinweise');
     pruefe('Blatt offen mit Einleitung', await sieht('All Media nutzt offene Software')); G.bild('lizenzen');
     await G.rolle('lizenz-' + m.id, 0.8, 0.45, 30, 0.8); await G.tipp('lizenz-' + m.id);
-    pruefe('mediabunny: Lizenztext', await sieht('Mozilla Public License')); pruefe('mediabunny: Link zur Fassung', await sieht(m.url)); G.bild('mediabunny');
+    await G.warte(1500);
+    // Der Lizenztext ist höher als der Bildschirm, seine Mitte liegt darunter: hier zählt, dass sein Anfang zu sehen ist.
+    const t = G.elemente().find((e) => e.text.includes('Mozilla Public License') && e.y > 0 && e.y < G.B.h * 0.8);
+    pruefe('mediabunny: Lizenztext', !!t, G.liste());
+    // iPhone meldet beim Link die Beschriftung statt der Adresse; die Adresse zeigt das Bild.
+    pruefe('mediabunny: Link zur Fassung', await sieht(G.ANDROID ? m.url : 'Quelltext von mediabunny'), G.liste()); G.bild('mediabunny');
   },
   async fundstelle() {
     const n = Number(process.env.RUNDEN || 6); let steht = 0;
@@ -41,7 +46,7 @@ const W = {
   },
 };
 (async () => {
-  await G.oeffnen(); await G.anmelden(P.pruef, require('../../app/test/_testpasswoerter').PRUEFKONTO_PASS);
+  await G.oeffnen(); await G.anmelden(P.pruef, require('../../app/test/_testpasswoerter').PRUEFKONTO_PASS, true);
   for (const n of process.env.NUR.split(',')) { console.log('\n' + n); try { await W[n](); } catch (e) { pruefe(n + ' läuft durch', false, e.message); G.bild('abbruch-' + n); } }
   console.log(`\n${gut} von ${alle} bestanden`); process.exitCode = gut === alle ? 0 : 1;
 })().catch((e) => { console.log('ABBRUCH', String(e.message).slice(0, 2500)); process.exitCode = 2; });
