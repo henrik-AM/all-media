@@ -121,7 +121,7 @@
     nutzungsbedingungen: {
       titel: 'Nutzungsbedingungen',
       // Fassung 3 (26.12.2026): Wortfilter auch für Live-Abstimmungen (OF Allein 21), Verschlüsselung und Löschen
-      // auf dem Stand des Codes, Schema 198.
+      // auf dem Stand des Codes, Schema 198. 27.12.2026: keine Ankündigung vorab mehr versprochen (Änderungen, Spenden).
       // Fassung 2 (26.12.2026): Wortfilter und Hilfe bei Krisenwörtern (OF Allein 17), Schema 193.
       version: 3,
       abschnitte: [
@@ -176,10 +176,10 @@
           'Anrufe übertragen wir noch nicht. Im Chat steht nur, dass jemand angerufen hat; auch das ist nicht verschlüsselt.',
         ] },
         { titel: 'Spenden', text: [
-          'Spenden an andere Nutzer sind noch nicht freigeschaltet. Eine Spende wird nur vorgemerkt; es wird kein Geld bewegt, bis ein Zahlungsdienst angeschlossen ist. Darüber informieren wir vorher.',
+          'Spenden an andere Nutzer sind noch nicht freigeschaltet. Eine Spende wird nur vorgemerkt; es wird kein Geld bewegt, bis ein Zahlungsdienst angeschlossen ist.',
         ] },
         { titel: 'Änderungen', text: [
-          'Ändern wir diese Bedingungen wesentlich, sagen wir es dir vorher in der App. Du kannst dann zustimmen oder dein Konto löschen.',
+          'Ändern wir diese Bedingungen wesentlich, zeigen wir dir die neue Fassung in der App. Du kannst dann zustimmen oder dein Konto löschen.',
         ] },
         { titel: 'Haftung und Recht', text: [
           'Wir bemühen uns, dass All Media läuft, können das aber nicht jederzeit versprechen. Für Schäden haften wir nach den gesetzlichen Vorschriften.',
@@ -524,7 +524,7 @@
    */
   var PRUEFSUMMEN = {
     kurz_erklaert: '1abd309245424c41',
-    nutzungsbedingungen: '5ef90cc4565361e3',
+    nutzungsbedingungen: 'd121c68cb41b457d',
     community_richtlinien: '78549dde77a7bbe0',
     datenschutz: '7eecd1f21be39860',
     eltern_info: '06452cd90d4973d6',
