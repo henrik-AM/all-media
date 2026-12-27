@@ -150,7 +150,7 @@ const GRUPPEN = {
       await karte.getByTestId('umfrage-antwort-0').click();
       pruefe('Umentscheiden: weiter eine Stimme', !!(await bis(async () => (await zahl(`select count(*)::int n from stream_umfrage_stimmen t join stream_umfragen u on u.id=t.umfrage_id where u.post_id='${pid}' and t.antwort=0`)) === 1)) && /1 Stimme/.test(await karte.innerText()));
       // Der erste Aufruf fällt aus: Er wird wiederholt, sonst bliebe die Abstimmung nach der Sendung offen.
-      let ausfall = 0; await s.route('**/rpc/stream_umfrage_beenden', (r) => { ausfall++; return r.abort(); }, { times: 1 });
+      let ausfall = 0; await s.route('**/rpc/stream_beenden', (r) => { ausfall++; return r.abort(); }, { times: 1 });
       await text(s, 'Livestream beenden').click();
       pruefe('Sendung beendet: geschlossen, auch nach einem Netzausfall', !!(await bis(async () => (await zahl(`select count(*)::int n from stream_umfragen where post_id='${pid}' and beendet_am is not null`)) === 1)) && ausfall === 1);
       pruefe('Zuschauer sieht „beendet“ ohne Neuladen', !!(await bis(async () => /beendet/.test(await karte.innerText().catch(() => ''))))); await bild(d, `of15-live-ende-${g}`);

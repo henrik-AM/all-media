@@ -256,7 +256,7 @@
     "test:hilfe": "node test/_hilfe_einheit.js",
     "test:expo-web-of17": "ALL_MEDIA_EXPO_WEB=1 ../scripts/lokale-supabase/pruefen-lokal.sh -- test/expo-web-of17.sh",
     "test:chatkarten": "node test/chatkarten.js",
-    "test:expo-web-m23-5": "ALL_MEDIA_EXPO_WEB=1 ../scripts/lokale-supabase/pruefen-lokal.sh -- test/expo-web-m23-5.sh",
+    "test:expo-web-m23-5": "ALL_MEDIA_EXPO_WEB=1 KLIPY_AN=1 KLIPY_SCHLUESSEL_WEB=attrappe-web KLIPY_SCHLUESSEL_APP=attrappe-app ../scripts/lokale-supabase/pruefen-lokal.sh -- test/expo-web-m23-5.sh",
     "test:chatexport-einheit": "node test/chatexport-einheit.js",
     "test:expo-web-m23-4": "ALL_MEDIA_EXPO_WEB=1 ../scripts/lokale-supabase/pruefen-lokal.sh -- test/expo-web-m23-4.sh",
     "test:expo-web-of16": "ALL_MEDIA_EXPO_WEB=1 ../scripts/lokale-supabase/pruefen-lokal.sh -- bash test/expo-web-of16.sh",

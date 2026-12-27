@@ -156,7 +156,7 @@ const GRUPPEN = {
     await ctx.unroute('**/rpc/nachricht_planen'); let rufe = 0;
     await ctx.route('**/rpc/nachricht_planen', async (r) => { if (r.request().method() !== 'POST') return r.continue(); rufe++; await r.fetch(); return r.abort(); }); // kommt an, Antwort geht verloren
     await id(s, 'geplant-speichern').dblclick(); await bis(() => rufe > 0); await s.waitForTimeout(1500); pruefe('Doppeltipp ruft einmal', rufe === 1, String(rufe));
-    await ctx.unroute('**/rpc/nachricht_planen'); await bis(() => da(id(s, 'geplant-fehler'))); await id(s, 'geplant-speichern').click(); await bis(() => da(id(s, 'chat-geplant')));
+    await ctx.unroute('**/rpc/nachricht_planen'); await bis(() => da(id(s, 'geplant-fehler'))); await id(s, 'geplant-speichern').click(); await bis(async () => !(await da(id(s, 'geplant-text')))); await bis(() => da(id(s, 'chat-geplant')));
     pruefe('Zweiter Versuch nach verlorener Antwort: ein Plan', (await plaene(ZWEI)).length === 1, String((await plaene(ZWEI)).length));
     // Antwort verloren, Blatt geschlossen, derselbe Entwurf noch einmal: weiter ein Plan.
     const verlieren = async (r) => { if (r.request().method() !== 'POST') return r.continue(); await r.fetch(); return r.abort(); };
