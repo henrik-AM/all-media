@@ -218,8 +218,8 @@ interface ProfilWert {
   /* --- Kontaktinfo (Prototyp "MC + Kontakteinstellungen") --- */
   /** Mit einem Stern markierte Nachrichten. */
   markierte: string[];
-  /** `kanal`: Nachricht aus einem Community-Unterthema. */
-  markieren: (messageId: string, kanal?: boolean) => boolean;
+  /** `kanal`: Nachricht aus einem Community-Unterthema. Ergebnis: was jetzt gespeichert ist; null heißt gescheitert. */
+  markieren: (messageId: string, kanal?: boolean) => Promise<boolean | null>;
   /** Geleerte Chats und wann (ms) - Nachrichten von davor werden nicht mehr angezeigt. */
   geleerteChats: Record<string, number>;
   /** Nur für mich; `bis` leert nur ältere Nachrichten. Wirft, wenn es nicht gespeichert ist. */
@@ -1111,9 +1111,21 @@ export const ProfilProvider = ({ children }: { children: React.ReactNode }) => {
   };
 
   const markieren = useCallback(
-    (id: string, kanal = false) =>
-      mitRueckweg(markierte, setMarkierte, 'Der Stern', (c, ich, x) => Aktion.nachrichtMarkieren(c, ich, x, kanal))(id),
-    [markierte, schreiben]
+    async (id: string, kanal = false): Promise<boolean | null> => {
+      if (!supabase || !daten.ichId || daten.nochNichtDa) return null;
+      const drin = markierte.includes(id);
+      const setzen = (an: boolean) => setMarkierte((prev) => (an ? [...prev.filter((x) => x !== id), id] : prev.filter((x) => x !== id)));
+      setzen(!drin);
+      try {
+        await Aktion.nachrichtMarkieren(supabase, daten.ichId, id, kanal);
+        return !drin;
+      } catch (e: any) {
+        console.error('Der Stern fehlgeschlagen:', e?.message ?? e);
+        setzen(drin);
+        return null;
+      }
+    },
+    [markierte, supabase, daten.ichId, daten.nochNichtDa]
   );
 
   /*

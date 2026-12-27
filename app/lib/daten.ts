@@ -222,7 +222,9 @@ export async function ladeProfilTexte(
   const raus = new Map<string, { about: string; bio: string; bildMessenger: boolean; bildProfil: boolean }>();
   const ziele = [...new Set(ids.filter(Boolean))];
   for (let i = 0; i < ziele.length; i += 500) {
-    const { data, error } = await client.rpc('profil_texte', { p_ids: ziele.slice(i, i + 500) });
+    const frage = () => client.rpc('profil_texte', { p_ids: ziele.slice(i, i + 500) });
+    let { data, error } = await frage();
+    if (error) ({ data, error } = await frage());
     if (error) {
       console.error('Profiltexte laden fehlgeschlagen:', error.message);
       continue;
@@ -238,6 +240,8 @@ export async function ladeProfilTexte(
   }
   return raus;
 }
+
+const EIGENE_TEXTE_FEHLEN = 'Dein Profil ließ sich nicht vollständig laden';
 
 /** Zeile aus `profiles` um Texte und Bild-Freigaben ergänzen (E16-6). */
 function mitTexten(zeile: any, texte: Map<string, { about: string; bio: string; bildMessenger: boolean; bildProfil: boolean }>) {
@@ -262,8 +266,13 @@ export async function ladeNutzer(
   if (error) throw error;
   const [zusatz, texte] = await Promise.all([
     ladeProfilZusatz(client),
-    ladeProfilTexte(client, ((data ?? []) as any[]).map((z) => z.id)),
+    ladeProfilTexte(client, [...((data ?? []) as any[]).map((z) => z.id), ichId]),
   ]);
+  /*
+   * Ohne die eigenen Texte gilt nichts als geladen: „Profil bearbeiten“ zeigte sonst
+   * eine leere Biografie und speicherte sie so (Codex, OF Allein 21).
+   */
+  if (!texte.has(ichId)) throw new Error(EIGENE_TEXTE_FEHLEN);
 
   const nummerVon = (id: string): string | undefined =>
     (id === ichId ? (ich as any)?.phone : (nummern as any)?.[id]) || undefined;
@@ -321,6 +330,7 @@ export async function ladePerson(
   if (error) throw error;
   if (!data) return null;
   const [zusatz, texte] = await Promise.all([ladeProfilZusatz(client, [ziel]), ladeProfilTexte(client, [ziel])]);
+  if (ziel === ichId && !texte.has(ziel)) throw new Error(EIGENE_TEXTE_FEHLEN);
   const eintrag = personAusZeile(
     mitTexten(data, texte),
     z,
@@ -1323,16 +1333,23 @@ interface RohBeitrag {
 async function inTeilen(ids: string[], frage: (teil: string[]) => PromiseLike<{ data: any; error: any }>) {
   const teile: string[][] = [];
   for (let i = 0; i < ids.length; i += 100) teile.push(ids.slice(i, i + 100));
-  const antworten = await Promise.all(teile.map((t) => frage(t)));
+  // Ein gescheiterter Teil wird einmal wiederholt. Gewollt eins: Danach entscheidet, wer fragt.
+  const antworten = await Promise.all(teile.map(async (t) => {
+    const a = await frage(t);
+    return a.error ? frage(t) : a;
+  }));
   return { data: antworten.flatMap((a) => (a.data ?? []) as any[]), error: antworten.find((a) => a.error)?.error ?? null };
 }
+
+/** So viele Beiträge je Art holt die Ortsseite auf einmal. */
+export const ORT_SEITE = 100;
 
 export async function ladeBeitraege(
   client: SupabaseClient,
   ichId: string,
   nurId?:string,
-  /** Nur Beiträge mit einer dieser Ortsangaben, die neuesten 300 (Ortsseite). */
-  orte?: string[]
+  /** Ortsseite: nur Beiträge dieser Art mit einer dieser Ortsangaben, seitenweise ab der neuesten. */
+  ort?: { orte: string[]; art: 'post' | 'reel' | 'clip'; ab: number }
 ): Promise<{ posts: Post[]; videos: Video[]; clips: Clip[] }> {
   const {data,error}=await Beitragschema.lesen((mitMedien:boolean)=>{
     let abfrage = client
@@ -1347,8 +1364,12 @@ export async function ladeBeitraege(
     .order('created_at', { ascending: false })
     .limit(nurId?1:300);
   if(nurId)abfrage=abfrage.eq('id',nurId);
-  // Ein freier Ort ist beliebiger Text: eq braucht keine Anführungszeichen, in schon.
-  if(orte)abfrage=orte.length===1?abfrage.eq('location',orte[0]):abfrage.in('location',orte);
+  if(ort){
+    // Ein freier Ort ist beliebiger Text: eq braucht keine Anführungszeichen, in schon.
+    abfrage=ort.orte.length===1?abfrage.eq('location',ort.orte[0]):abfrage.in('location',ort.orte);
+    // Die Kennung als zweite Ordnung: Gleichzeitig Angelegtes stünde sonst auf zwei Seiten oder keiner.
+    abfrage=abfrage.eq('kind',ort.art).order('id').range(ort.ab,ort.ab+ORT_SEITE-1);
+  }
     return abfrage;
   });
   if (error) throw error;
@@ -1356,12 +1377,12 @@ export async function ladeBeitraege(
   const zeilen = (data ?? []) as any[];
   const ids = zeilen.map((b) => b.id);
 
-  const { data: negativ } = await inTeilen(ids, (t) => client.from('post_dislikes').select('post_id').eq('user_id', ichId).in('post_id', t));
+  const { data: negativ, error: negativFehler } = await inTeilen(ids, (t) => client.from('post_dislikes').select('post_id').eq('user_id', ichId).in('post_id', t));
   const abgelehnt = new Set((negativ || []).map((z: any) => z.post_id));
 
   const Profilglocke = require('../../gemeinsam/profilglocke') as typeof import('../../gemeinsam/profilglocke');
-  const leer = { data: [] as any[] };
-  const [{ data: likes }, { data: gespeichert }, { data: geteilt }, hinweise, lenkung] =
+  const leer = { data: [] as any[], error: null as any };
+  const [{ data: likes, error: f1 }, { data: gespeichert, error: f2 }, { data: geteilt, error: f3 }, hinweise, lenkung] =
     ids.length === 0
       ? [leer, leer, leer, [], []]
       : await Promise.all([
@@ -1372,6 +1393,12 @@ export async function ladeBeitraege(
           // Kasten 24: die eigenen „Feed steuern"-Einträge (Schema 82).
           ladeLenkung(client, ichId),
         ]);
+  /*
+   * Fehlt ein Teil auch beim zweiten Mal, ist unbekannt, was geliked oder gemerkt ist.
+   * Dann bleibt der bisherige Bestand stehen, statt alles als „aus“ zu zeigen.
+   */
+  const eigenesFehlt = negativFehler ?? f1 ?? f2 ?? f3;
+  if (eigenesFehlt) throw eigenesFehlt;
 
   /*
    * Der Name unter dem Beitrag — "Gefaellt Anna und 14 weiteren Personen".

@@ -1836,10 +1836,13 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
       // F-02: erst nach dem Speichern melden; ein Fehler bleibt im Blatt stehen.
       absenden: async (werte) => {
         speichert = true;
+        // Nur, was geändert wurde: Unberührtes darf einen neueren Stand (zweites Gerät) nicht überschreiben.
+        const { name, bio, link } = profil.eigenesProfil;
+        const neu = { name: werte.name?.trim() || name, bio: werte.bio ?? bio, link: werte.link ?? link };
         const fehler = await profil.profilSpeichernWarten({
-          name: werte.name?.trim() || profil.eigenesProfil.name,
-          bio: werte.bio ?? profil.eigenesProfil.bio,
-          link: werte.link ?? profil.eigenesProfil.link,
+          ...(neu.name !== name && { name: neu.name }),
+          ...(neu.bio !== bio && { bio: neu.bio }),
+          ...(neu.link !== link && { link: neu.link }),
         }).finally(() => {
           speichert = false;
         });

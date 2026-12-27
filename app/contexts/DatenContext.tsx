@@ -148,7 +148,8 @@ interface DatenWert extends AlleDaten {
    * und Gefolgt lasen `users` und fanden sie nicht. Überschreibt nichts,
    * was ladeAlles schon geliefert hat.
    */
-  personMerken: (eintrag: { user: User; profile: Profile }) => void;
+  /** `konto`: für wen geladen wurde. Nach einem Kontowechsel wird die Antwort verworfen. */
+  personMerken: (eintrag: { user: User; profile: Profile }, konto: string) => void;
   /**
    * Fehlende Personen per ID nachladen und übernehmen (ladePersonen). Jede
    * ID wird je Anmeldung höchstens EINMAL versucht — auch nach einem
@@ -441,7 +442,8 @@ export const DatenProvider = ({ children }: { children: React.ReactNode }) => {
     []
   );
 
-  const personMerken = useCallback((eintrag: { user: User; profile: Profile }) => {
+  const personMerken = useCallback((eintrag: { user: User; profile: Profile }, konto: string) => {
+    if (kontoRef.current !== konto) return;
     const id = eintrag.user.id;
     versucht.current.add(id);
     setExtra((x) =>
@@ -464,7 +466,15 @@ export const DatenProvider = ({ children }: { children: React.ReactNode }) => {
       if (!fehlend.length) return 'fertig';
       fehlend.forEach((id) => versucht.current.add(id));
       try {
+        const { data: vor } = await supabase.auth.getSession();
         const neu = await ladePersonen(supabase, ichId, fehlend);
+        /*
+         * Zwischendurch abgemeldet oder das Konto gewechselt: Die Antwort gilt für
+         * das alte Konto (Telefonnummern seiner Kontakte) und kommt nicht ins neue.
+         * Ein erneuertes Token desselben Kontos ist in Ordnung.
+         */
+        const { data: nach } = await supabase.auth.getSession();
+        if (kontoRef.current !== ichId || vor.session?.user.id !== ichId || nach.session?.user.id !== ichId) return 'fertig';
         setExtra((x) => ({ users: { ...neu.users, ...x.users }, profile: { ...neu.profile, ...x.profile } }));
         return 'fertig';
       } catch (e: any) {

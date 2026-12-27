@@ -46,7 +46,7 @@ export const FolgeanfragenSheet = ({ onClose }: { onClose: () => void }) => {
     ladePersonen(supabase, ichId, fehlen)
       .then(({ users: u, profile: p }) => {
         if (abgebrochen) return;
-        for (const id of Object.keys(u)) if (p[id]) personMerken({ user: u[id], profile: p[id] });
+        for (const id of Object.keys(u)) if (p[id]) personMerken({ user: u[id], profile: p[id] }, ichId);
       })
       .catch(() => undefined);
     return () => {

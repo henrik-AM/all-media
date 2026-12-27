@@ -922,7 +922,8 @@ export const ChatDetailScreen = ({
     }
 
     if (was === 'markieren') {
-      const jetzt = markieren(m.id, istKanal);
+      const jetzt = await markieren(m.id, istKanal);
+      if (jetzt === null) return onNotice?.('Das ließ sich nicht speichern. Versuch es noch einmal.');
       return onNotice?.(jetzt ? 'Nachricht markiert' : 'Markierung entfernt');
     }
 

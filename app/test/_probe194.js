@@ -85,6 +85,11 @@ insert into public.stories (id,user_id,caption,in_videos,in_messenger,created_at
   + pruefe('59 Minuten: geht', `(select overlays->>'filter'='sw' from public.stories where id='${s2}')`)
   + scheitert('61 Minuten: zu spät', '55000', `perform ${bearbeite(sAlt, ov())}`)
   + scheitert('61 Minuten: auch keine direkte Markierung', '42501', `insert into public.story_tags (story_id,user_id) values ('${sAlt}','${b}')`)
+  // Codex-Runde 1: Die Stunde gilt auch beim direkten Löschen, und das Namensschild geht mit.
+  + chef + `insert into public.story_tags (story_id,user_id) values ('${sAlt}','${b}'),('${sAlt}','${c}') on conflict do nothing; update public.stories set overlays=jsonb_build_object('filter','warm','markiert',jsonb_build_array(jsonb_build_object('userId','${b}','name','B'),jsonb_build_object('userId','${c}','name','C'))) where id='${sAlt}';\n`
+  + als(a) + scheitert('61 Minuten: Markierung auch nicht direkt löschen', '55000', `delete from public.story_tags where story_id='${sAlt}' and user_id='${b}'`)
+  + als(b) + `delete from public.story_tags where story_id='${sAlt}' and user_id='${b}';\n` + chef
+  + pruefe('Selbst ausgetragen, auch später: Namensschild weg, das andere bleibt', `(select jsonb_array_length(overlays->'markiert')=1 and overlays->'markiert'->0->>'userId'='${c}' and overlays->>'filter'='warm' from public.stories where id='${sAlt}') and not exists (select 1 from public.story_tags where story_id='${sAlt}' and user_id='${b}')`)
   + als(b) + scheitert('Fremde Story', '42501', `perform ${bearbeite(s1, ov(), stand(s1))}`)
   + als(a) + `update public.stories set overlays='{"filter":"nacht"}', bearbeitet_am=null, expires_at=now()+interval '9 days' where id='${s1}';\n` + chef
   + pruefe('Direktes UPDATE bleibt wirkungslos', `(select overlays->>'filter'='warm' and bearbeitet_am is not null and expires_at=now()+interval '1 day' from public.stories where id='${s1}')`)
@@ -115,6 +120,13 @@ insert into public.stories (id,user_id,caption,in_videos,in_messenger,created_at
   + scheitert('Privat: Fremde stimmen nicht ab', '42501', `perform public.stream_umfrage_stimmen((select id from u194),0)`)
   + chef + `update public.profiles set privat=false where id='${a}';\n` + als(b)
   + pruefe('Auskunft enthält die eigene Stimme', `jsonb_array_length(public.meine_daten()->'live_abstimmungen_stimmen')=1`)
+  // Codex-Runde 1: Ist die Sendung vorbei oder die sendende App weg, zählt keine Stimme mehr.
+  + chef + `update intern.stream_stand set gesehen_am=now()-interval '61 seconds' where post_id='${live}';\n` + als(b)
+  + scheitert('Sendende App seit einer Minute weg: keine Stimme', '55000', `perform public.stream_umfrage_stimmen((select id from u194),1)`)
+  + chef + `update intern.stream_stand set gesehen_am=now(), beendet_am=now() where post_id='${live}';\n` + als(b)
+  + scheitert('Sendung beendet, Aufzeichnung noch offen: keine Stimme', '55000', `perform public.stream_umfrage_stimmen((select id from u194),1)`)
+  + als(a) + scheitert('Sendung beendet: keine neue Abstimmung', '42501', `perform public.stream_umfrage_starten('${live}','F?',array['A','B'])`)
+  + chef + `update intern.stream_stand set beendet_am=null where post_id='${live}';\n`
   + als(a) + pruefe('Streamer beendet', `(public.stream_umfrage_beenden((select id from u194))->>'beendet')::boolean`)
   + als(c) + scheitert('Nach dem Ende keine Stimme', '55000', `perform public.stream_umfrage_stimmen((select id from u194),0)`)
   + pruefe('Nach dem Ende Zahlen für alle', `public.stream_umfrage('${live}')->'stimmen'='[1,0,0]'::jsonb`)
@@ -134,6 +146,7 @@ insert into public.stories (id,user_id,caption,in_videos,in_messenger,created_at
   + [[a, b, 'ich und Ziel'], [c, a, 'Freund und ich'], [b, c, 'Ziel und Freund']].map(([x, y, n]) => ['videos', 'messenger'].map((ber) => ohne(`blockiert ${n} (${ber})`, `insert into public.blocks (user_id,blocked_user_id,bereich) values ('${x}','${y}','${ber}');`, `delete from public.blocks where user_id='${x}';`) + chef + paar(a, c) + paar(b, c)).join('')).join('')
   + ohne('Ziel privat und ich folge nicht', `update public.profiles set privat=true where id='${b}';`, `update public.profiles set privat=false where id='${b}';`)
   + ohne('Freund gesperrt', `insert into public.profile_bans (user_id,bereich,grund) values ('${c}','videos','Probe');`, `delete from public.profile_bans where user_id='${c}';`)
+  + [[a, 'ich'], [b, 'Ziel'], [c, 'Freund']].map(([k, n]) => ohne(`${n} ohne Geburtsdatum`, `create temp table alter194 as select * from public.konto_alter where user_id='${k}'; delete from public.konto_alter where user_id='${k}';`, `insert into public.konto_alter select * from alter194; drop table alter194;`)).join('')
   + ohne('Freund wartet auf die Eltern', `update public.konto_alter set status='wartet', geburtsdatum=current_date-interval '12 years' where user_id='${c}';`, '')
   + chef + `update public.konto_alter set status='frei', geburtsdatum=current_date-interval '16 years' where user_id='${c}';\n` + als(a) + pruefe('Freunde: freigegeben unter 18 wie andere', `${freunde(b)} = '${c}'`)
   + chef + `insert into public.visibility_settings (user_id,bereich,stufe) values ('${c}','profilbild_profil','niemand');\n` + als(a) + pruefe('Freunde: verborgenes Profilbild bleibt weg', `(select avatar_url is null from public.gemeinsame_freunde('${b}'))`)

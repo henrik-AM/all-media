@@ -142,10 +142,34 @@ begin
   return new;
 end $$;
 
-/** Eigener Auslöser neben mitteilung_weg_story_markierung: merkt sich, wer sich selbst entfernt hat. */
+/** Verfassende nehmen Markierungen nur in der ersten Stunde heraus, auch am Editor vorbei. Sich selbst austragen geht immer. */
+create or replace function intern.story_markierung_frist()
+returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  if auth.uid() is distinct from old.user_id
+     and exists (select 1 from public.stories s where s.id = old.story_id and not intern.story_frist_offen(s.created_at, s.expires_at)) then
+    raise exception 'Eine Story lässt sich nur in der ersten Stunde bearbeiten.' using errcode = '55000';
+  end if;
+  return old;
+end;
+$$;
+drop trigger if exists story_markierung_frist on public.story_tags;
+create trigger story_markierung_frist before delete on public.story_tags
+  for each row when (current_user = 'authenticated') execute function intern.story_markierung_frist();
+
+/**
+ * Eigener Auslöser neben mitteilung_weg_story_markierung: Mit der Markierung geht
+ * auch das Namensschild auf der Story. Dazu merkt er sich, wer sich selbst entfernt hat.
+ */
 create or replace function intern.story_markierung_selbst_weg()
 returns trigger language plpgsql security definer set search_path = '' as $$
 begin
+  update public.stories s
+     set overlays = jsonb_set(s.overlays, '{markiert}', coalesce((select jsonb_agg(m.e order by m.nr)
+           from jsonb_array_elements(s.overlays -> 'markiert') with ordinality as m(e, nr)
+          where m.e ->> 'userId' is distinct from old.user_id::text), '[]'::jsonb))
+   where s.id = old.story_id and jsonb_typeof(s.overlays -> 'markiert') = 'array'
+     and s.overlays -> 'markiert' @> jsonb_build_array(jsonb_build_object('userId', old.user_id));
   if auth.uid() is distinct from old.user_id then
     return null;
   end if;
@@ -301,6 +325,31 @@ end $$;
 
 -- ------------------------------------------------------- 2. Live-Abstimmung --
 
+/*
+ * Läuft die Sendung noch? Der Beitrag bleibt bis zur Wahl über die Aufzeichnung
+ * „live“, deshalb steht das Ende hier. `gesehen_am` ist das letzte Lebenszeichen
+ * der Person, die sendet (Schema 198): Stürzt ihre App ab, gilt die Sendung nach
+ * einer Minute als vorbei. NULL = sie hat sich nie gemeldet (alte Fassung).
+ * `zahl` ist die zuletzt gezählte Zuschauerzahl.
+ */
+create table if not exists intern.stream_stand (
+  post_id uuid primary key references public.posts(id) on delete cascade,
+  gesehen_am timestamptz,
+  beendet_am timestamptz,
+  zahl integer,
+  gezaehlt_am timestamptz
+);
+alter table intern.stream_stand enable row level security;
+revoke all on intern.stream_stand from public, anon, authenticated;
+
+create or replace function intern.stream_laeuft(p_post uuid)
+returns boolean language plpgsql volatile security definer set search_path = '' as $$
+begin
+  return not exists (select 1 from intern.stream_stand x where x.post_id = p_post
+                      and (x.beendet_am is not null or x.gesehen_am < clock_timestamp() - interval '60 seconds'));
+end;
+$$;
+
 create table if not exists public.stream_umfragen (
   id uuid primary key default gen_random_uuid(),
   post_id uuid not null references public.posts(id) on delete cascade,
@@ -374,6 +423,12 @@ begin
   if not found then
     raise exception 'Abstimmungen gehen nur in deinem laufenden Livestream.' using errcode = '42501';
   end if;
+  -- Zählt zugleich als Lebenszeichen der Person, die sendet.
+  insert into intern.stream_stand as x (post_id, gesehen_am) values (p_post, clock_timestamp())
+  on conflict (post_id) do update set gesehen_am = clock_timestamp() where x.beendet_am is null;
+  if not found then
+    raise exception 'Abstimmungen gehen nur in deinem laufenden Livestream.' using errcode = '42501';
+  end if;
   select array_agg(btrim(regexp_replace(a, '\s+', ' ', 'g')) order by nr) into antw
     from unnest(p_antworten) with ordinality as x(a, nr) where btrim(coalesce(a, '')) <> '';
   if length(frage) not between 1 and 200 or coalesce(cardinality(antw), 0) not between 2 and 12
@@ -425,6 +480,9 @@ begin
      or not exists (select 1 from public.posts b where b.id = u.post_id and b.format = 'live') then
     raise exception 'Diese Abstimmung gibt es nicht mehr.' using errcode = '42501';
   end if;
+  if not intern.stream_laeuft(u.post_id) then
+    raise exception 'Der Livestream sendet nicht mehr.' using errcode = '55000';
+  end if;
   if u.user_id = ich then
     raise exception 'In deiner eigenen Abstimmung kannst du nicht abstimmen.' using errcode = '42501';
   end if;
@@ -463,6 +521,7 @@ create or replace function intern.stream_umfragen_weg()
 returns trigger language plpgsql security definer set search_path = '' as $$
 begin
   delete from public.stream_umfragen u where u.post_id = new.id;
+  delete from intern.stream_stand x where x.post_id = new.id;
   return null;
 end;
 $$;
@@ -477,6 +536,8 @@ create or replace function intern.gemeinsam_zeigbar(k uuid)
 returns boolean language plpgsql stable security definer set search_path = '' as $$
 begin
   return public.konto_stand(k) = 'frei'
+     -- konto_stand nennt Altkonten ohne Angabe „frei“.
+     and exists (select 1 from public.konto_alter x where x.user_id = k and x.geburtsdatum is not null)
      and not public.gesperrt(k, 'videos')
      and exists (select 1 from auth.users u where u.id = k and u.deleted_at is null
                    and (u.banned_until is null or u.banned_until <= now()))
@@ -541,7 +602,7 @@ grant execute on function public.story_bearbeiten(uuid, jsonb, timestamptz), pub
   public.gemeinsame_freunde(uuid) to authenticated;
 revoke execute on function intern.story_frist_offen(timestamptz, timestamptz), intern.story_markierung_selbst_weg(),
   intern.story_zahl(jsonb, numeric, numeric, numeric), intern.story_overlays(jsonb, uuid[]), intern.story_bearbeitet_leer(),
-  intern.stream_umfrage_stand(uuid, uuid), intern.stream_umfragen_weg(), intern.gemeinsam_zeigbar(uuid),
+  intern.stream_umfrage_stand(uuid, uuid), intern.stream_umfragen_weg(), intern.stream_laeuft(uuid), intern.story_markierung_frist(), intern.gemeinsam_zeigbar(uuid),
   intern.irgendwo_blockiert(uuid, uuid) from public, anon, authenticated;
 
 -- ------------------------------------------- Auskunft und Zurücksetzen --

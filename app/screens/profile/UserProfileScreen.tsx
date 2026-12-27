@@ -130,7 +130,7 @@ export const UserProfileScreen = ({ userId, onBack, onMessage, onAvatarPress, on
         setNachgeladen({ id: userId, stand: eintrag ? 'da' : 'fehlt', eintrag });
         // Codex-Fund Runde 2: in den gemeinsamen Bestand, damit Optionen
         // (Blockieren/Melden), Follower und Gefolgt die Person auch finden.
-        if (eintrag) personMerken(eintrag);
+        if (eintrag) personMerken(eintrag, ichId);
       })
       .catch((e) => {
         console.error('Profil nachladen fehlgeschlagen:', e?.message ?? e);

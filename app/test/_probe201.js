@@ -101,10 +101,10 @@ reset role; set local role anon;
 ${verboten('Ohne Anmeldung leeren', leeren(`'{}'::jsonb`))}
 ${verboten('Ohne Anmeldung senden', `perform public.nachricht_mit_kuverts('{}'::jsonb, '[]'::jsonb)`)}
 reset role;
-select '${marker}' as ergebnis;
-rollback;`;
-  const r = await frage(sql);
-  assert.ok(JSON.stringify(r).includes(marker), 'Probe lief nicht bis zum Ende: ' + JSON.stringify(r).slice(0, 300));
+do $$ begin raise exception '${marker}'; end $$;`;
+  // Der gewollte Fehler am Ende verwirft alles und belegt, dass jede Zeile lief.
+  const r = await frage(sql, { erwarteterFehler: /./ }).catch((e) => e);
+  assert.ok(String(r?.message ?? JSON.stringify(r)).includes(marker), 'Probe lief nicht bis zum Ende: ' + String(r?.message ?? JSON.stringify(r)).slice(0, 300));
   console.log(` ${anzahl} von ${anzahl} Prüfungen bestanden (Schema 201, verworfen)`);
 }
 main().catch((e) => { console.error(e.message || e); process.exit(1); });

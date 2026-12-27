@@ -3157,6 +3157,18 @@ export async function livestreamSetzen(
 }
 
 /**
+ * „Beenden“ getippt: Sendung sofort zu, noch vor der Wahl über die Aufzeichnung
+ * (Schema 198). true: steht in der Datenbank. false: noch einmal versuchen.
+ */
+export async function streamBeenden(client: SupabaseClient, postId: string): Promise<boolean> {
+  const { error } = await client.rpc('stream_beenden', { p_post: postId });
+  // 42501: Den Livestream gibt es nicht mehr, er ist also schon zu.
+  if (!error || error.code === '42501') return true;
+  console.warn('Livestream beenden:', error.message);
+  return false;
+}
+
+/**
  * Einen Livestream beenden: aus dem Profil nehmen und mit dem Stream-Beitrag
  * tun, was der Host gewaehlt hat.
  *

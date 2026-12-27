@@ -219,23 +219,28 @@ export const LivestreamScreen = ({ onEnd, onStart, onNotice }: Props) => {
       onEnd(veroeffentlichen && !!postId);
     } catch (e: any) {
       setSchliesst(false);
+      // Auch beim automatischen Veröffentlichen: Die Sendung ist zu Ende, jetzt steht die Wahl da.
+      setVorbei(true);
       onNotice?.(e?.message ?? 'Das ging nicht durch');
     }
   };
 
   /*
-   * Schon mit dem Ende der Sendung zu, nicht erst nach der Wahl zur Aufzeichnung.
-   * Ein Aussetzer im Netz darf sie nicht offen lassen: alle drei Sekunden noch einmal.
+   * Schon mit dem Ende der Sendung zu, nicht erst nach der Wahl zur Aufzeichnung:
+   * Abstimmung beendet, Zuschauer gelöscht, Profil nicht mehr live. Ein Aussetzer im
+   * Netz darf sie nicht offen lassen: alle drei Sekunden noch einmal. Bricht die App
+   * vorher ab, beendet die Datenbank die Sendung nach einer Minute ohne Lebenszeichen.
    */
-  const offeneUmfrage = vorbei && umfrage && !umfrage.beendet ? umfrage.id : null;
-  const schliessen = useRef(live.beenden);
-  schliessen.current = live.beenden;
   useEffect(() => {
-    if (!offeneUmfrage) return;
-    void schliessen.current(offeneUmfrage);
-    const uhr = setInterval(() => void schliessen.current(offeneUmfrage), 3000);
-    return () => clearInterval(uhr);
-  }, [offeneUmfrage]);
+    if (!vorbei || !supabase || !postId) return;
+    let uhr: ReturnType<typeof setTimeout> | undefined;
+    let weg = false;
+    const los = async () => {
+      if (!(await Aktion.streamBeenden(supabase, postId).catch(() => false)) && !weg) uhr = setTimeout(los, 3000);
+    };
+    void los();
+    return () => { weg = true; clearTimeout(uhr); };
+  }, [vorbei, supabase, postId]);
 
   const beenden = () => {
     stand.current.vorbei = true;

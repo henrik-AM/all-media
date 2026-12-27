@@ -100,8 +100,10 @@ revoke execute on function public.medienreferenz_pruefen() from public, anon, au
 create table if not exists public.stream_zuschauer (
   post_id uuid not null references public.posts(id) on delete cascade,
   user_id uuid not null references public.profiles(id) on delete cascade,
+  -- Je offenem Player eine Zeile: Wer einen von zweien schließt, sieht im anderen noch zu.
+  player uuid not null default '00000000-0000-0000-0000-000000000000',
   zuletzt timestamptz not null default clock_timestamp(),
-  primary key (post_id, user_id)
+  primary key (post_id, user_id, player)
 );
 create index if not exists stream_zuschauer_zuletzt_idx on public.stream_zuschauer (zuletzt);
 create index if not exists stream_zuschauer_user_idx on public.stream_zuschauer (user_id);
@@ -115,38 +117,106 @@ revoke all on public.stream_zuschauer from public, anon, authenticated;
 /*
  * Lebenszeichen und Zahl in einem Aufruf (alle vier Sekunden). Wer sendet, zählt
  * nicht mit. Ohne Lebenszeichen gilt jemand nach 20 Sekunden als weg. NULL heißt
- * „unbekannt“ (nicht live, nicht sichtbar): Dann zeigt die App keine Zahl.
- * p_weg = true meldet ab; die Antwort ist dann NULL.
+ * „unbekannt“ (nicht live, beendet, nicht sichtbar): Dann zeigt die App keine Zahl.
+ * p_weg = true meldet diesen Player ab; die Antwort ist dann NULL.
+ * Gezählt wird je Stream höchstens alle drei Sekunden und wenn jemand kommt oder
+ * geht, nicht bei jedem Lebenszeichen. Jedes Konto zählt einmal.
  */
-create or replace function public.stream_zuschauen(p_post uuid, p_weg boolean default false)
+drop function if exists public.stream_zuschauen(uuid, boolean);
+create or replace function public.stream_zuschauen(p_post uuid, p_weg boolean default false, p_player uuid default null)
 returns integer language plpgsql security definer set search_path = '' as $$
 declare
   ich uuid := auth.uid();
+  der_player uuid := coalesce(p_player, '00000000-0000-0000-0000-000000000000');
   sender uuid;
+  neu boolean := false;
+  stand intern.stream_stand%rowtype;
 begin
   if ich is null then return null; end if;
   if p_weg then
-    delete from public.stream_zuschauer z where z.post_id = p_post and z.user_id = ich;
+    -- Erst der Stand, dann der Eintrag: dieselbe Reihenfolge wie stream_beenden, sonst warteten beide aufeinander.
+    if exists (select 1 from public.stream_zuschauer z where z.post_id = p_post and z.user_id = ich and z.player = der_player) then
+      update intern.stream_stand x set gezaehlt_am = null where x.post_id = p_post;
+      delete from public.stream_zuschauer z where z.post_id = p_post and z.user_id = ich and z.player = der_player;
+    end if;
     return null;
   end if;
   if not public.konto_freigegeben() or not public.beitrag_lesbar(p_post) then return null; end if;
   -- for share: Das Ende der Sendung wartet auf diesen Aufruf, danach bleibt kein Eintrag übrig.
   select b.user_id into sender from public.posts b where b.id = p_post and b.kind = 'clip' and b.format = 'live' for share;
   if not found then return null; end if;
-  if sender <> ich then
-    insert into public.stream_zuschauer as z (post_id, user_id) values (p_post, ich)
-    on conflict (post_id, user_id) do update set zuletzt = clock_timestamp()
-      where z.zuletzt < clock_timestamp() - interval '3 seconds';
+  if sender = ich then
+    insert into intern.stream_stand as x (post_id, gesehen_am) values (p_post, clock_timestamp())
+    on conflict (post_id) do update set gesehen_am = clock_timestamp() where x.beendet_am is null;
+  else
+    insert into intern.stream_stand (post_id) values (p_post) on conflict do nothing;
   end if;
-  return (select count(*) from public.stream_zuschauer z
-           where z.post_id = p_post and z.user_id <> sender and z.zuletzt > clock_timestamp() - interval '20 seconds')::int;
+  if not intern.stream_laeuft(p_post) then return null; end if;
+
+  if sender <> ich then
+    update public.stream_zuschauer z set zuletzt = clock_timestamp()
+     where z.post_id = p_post and z.user_id = ich and z.player = der_player;
+    if not found then
+      -- Höchstens zehn Player je Konto und Stream; weitere zeigen nur die Zahl.
+      insert into public.stream_zuschauer (post_id, user_id, player)
+      select p_post, ich, der_player
+       where (select count(*) from public.stream_zuschauer z where z.post_id = p_post and z.user_id = ich) < 10
+      on conflict do nothing;
+      neu := found;
+    end if;
+  end if;
+
+  if neu then
+    select * into stand from intern.stream_stand x where x.post_id = p_post for update;
+  else
+    select * into stand from intern.stream_stand x where x.post_id = p_post;
+    if stand.gezaehlt_am > clock_timestamp() - interval '3 seconds' then return stand.zahl; end if;
+    -- Zählt gerade jemand anderes, reicht dessen letzter Stand.
+    perform 1 from intern.stream_stand x where x.post_id = p_post for update skip locked;
+    if not found and stand.zahl is not null then return stand.zahl; end if;
+  end if;
+  update intern.stream_stand x set gezaehlt_am = clock_timestamp(), zahl = (
+    select count(distinct z.user_id) from public.stream_zuschauer z
+     where z.post_id = p_post and z.user_id <> sender and z.zuletzt > clock_timestamp() - interval '20 seconds')
+   where x.post_id = p_post returning x.zahl into stand.zahl;
+  return stand.zahl;
 end;
 $$;
 
-/** Wer ohne Abmeldung weg ist (Absturz, kein Netz): Eintrag nach höchstens zwei Minuten gelöscht. */
+/**
+ * „Beenden“ getippt: sofort und in einem Schritt, nicht erst nach der Wahl über
+ * die Aufzeichnung. Abstimmung zu, Zuschauer gelöscht, Profil nicht mehr live.
+ * Wartet auf laufende Meldungen (for share dort). Zweimal beenden ist erlaubt.
+ */
+create or replace function public.stream_beenden(p_post uuid)
+returns void language plpgsql security definer set search_path = '' as $$
+declare ich uuid := auth.uid();
+begin
+  if ich is null or not public.konto_freigegeben() then
+    raise exception 'Nicht erlaubt' using errcode = '42501';
+  end if;
+  perform 1 from public.posts b where b.id = p_post and b.user_id = ich and b.kind = 'clip' and b.format = 'live' for no key update;
+  if not found then
+    raise exception 'Diesen Livestream gibt es nicht mehr.' using errcode = '42501';
+  end if;
+  insert into intern.stream_stand as x (post_id, beendet_am, zahl) values (p_post, clock_timestamp(), 0)
+  on conflict (post_id) do update set beendet_am = coalesce(x.beendet_am, clock_timestamp()), zahl = 0;
+  delete from public.stream_zuschauer z where z.post_id = p_post;
+  update public.stream_umfragen u set beendet_am = clock_timestamp() where u.post_id = p_post and u.beendet_am is null;
+  update public.profiles p set live = null where p.id = ich and p.live is not null;
+end;
+$$;
+
+/**
+ * Wer ohne Abmeldung weg ist (Absturz, kein Netz): Eintrag nach höchstens zwei Minuten
+ * gelöscht. Ist die sendende Person so weg, endet ihre Abstimmung.
+ */
 create or replace function intern.stream_zuschauer_aufraeumen()
 returns void language sql security definer set search_path = '' as $$
   delete from public.stream_zuschauer z where z.zuletzt < clock_timestamp() - interval '30 seconds';
+  update public.stream_umfragen u set beendet_am = clock_timestamp()
+   where u.id in (select o.id from public.stream_umfragen o where o.beendet_am is null and not intern.stream_laeuft(o.post_id)
+                     for update skip locked);
 $$;
 create extension if not exists pg_cron with schema pg_catalog;
 select cron.schedule('all-media-stream-zuschauer', '* * * * *', 'select intern.stream_zuschauer_aufraeumen()');
@@ -194,8 +264,8 @@ create trigger stream_umfrage_wortfilter before insert or update of frage, antwo
 
 -- ------------------------------------------------------------------ Rechte --
 
-revoke execute on function public.stream_zuschauen(uuid, boolean) from public, anon;
-grant execute on function public.stream_zuschauen(uuid, boolean) to authenticated;
+revoke execute on function public.stream_zuschauen(uuid, boolean, uuid), public.stream_beenden(uuid) from public, anon;
+grant execute on function public.stream_zuschauen(uuid, boolean, uuid), public.stream_beenden(uuid) to authenticated;
 revoke execute on function intern.stream_zuschauer_aufraeumen(), intern.stream_zuschauer_weg(),
   intern.stream_umfrage_wortfilter() from public, anon, authenticated;
 
@@ -247,7 +317,7 @@ begin
   if has_table_privilege('authenticated', 'public.stream_zuschauer', 'select, insert, update, delete')
      or has_table_privilege('anon', 'public.kanalnachricht_sterne', 'select, insert, update, delete')
      or has_table_privilege('authenticated', 'public.kanalnachricht_sterne', 'update')
-     or has_function_privilege('anon', 'public.stream_zuschauen(uuid,boolean)', 'execute')
+     or has_function_privilege('anon', 'public.stream_zuschauen(uuid,boolean,uuid)', 'execute')
      or has_function_privilege('authenticated', 'intern.stream_umfrage_wortfilter()', 'execute') then
     raise exception 'Schema 198: Rechte zu weit';
   end if;

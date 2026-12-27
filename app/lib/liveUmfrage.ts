@@ -44,12 +44,16 @@ export function useLiveUmfrage(client: SupabaseClient | null, postId: string | n
   /** Gibt den Fehlersatz zurück oder null. Die Antwort enthält den neuen Stand. */
   const rufen = async (name: string, werte: object): Promise<string | null> => {
     if (!client || !postId) return 'Dafür musst du angemeldet sein.';
+    const nummer = ++abruf.current.nummer;
     const { data, error } = await client.rpc(name, werte);
     if (error) {
       void holen();
       return error.code === 'PGRST202' ? 'Abstimmungen gehen gerade noch nicht.' : error.message || 'Das hat nicht geklappt.';
     }
     if (post.current === postId) {
+      // Ein später gestarteter Abruf ist schon da: Diese Antwort ist älter (die Abstimmung kann
+      // inzwischen beendet sein). Dann neu nachsehen, statt sie wieder zu öffnen.
+      if (nummer < abruf.current.gezeigt) { void holen(); return null; }
       // Was vor dieser Antwort losging, ist älter.
       abruf.current.gezeigt = ++abruf.current.nummer;
       setStand({ postId, umfrage: lesen(data) });

@@ -8,6 +8,7 @@
 import { useEffect, useState } from 'react';
 import { AppState } from 'react-native';
 import { SupabaseClient } from '@supabase/supabase-js';
+import { randomUUID } from 'expo-crypto';
 
 const TAKT_MS = 4000;
 const GILT_MS = 12000;
@@ -18,6 +19,8 @@ export function useLiveZuschauer(client: SupabaseClient | null, postId: string |
   useEffect(() => {
     if (!client || !postId) return;
     let da = true;
+    // Je offenem Player eine eigene Kennung: Schließt man einen von zweien, zählt der andere weiter.
+    const player = randomUUID();
     let aktiv = AppState.currentState !== 'background';
     let frisch = 0;
     // Der Reihe nach: Eine Meldung, die noch unterwegs ist, darf die Abmeldung nicht überholen.
@@ -27,7 +30,7 @@ export function useLiveZuschauer(client: SupabaseClient | null, postId: string |
       (kette = kette.then(async () => {
         if (!weg) wartet = false;
         if (!weg && (!da || !aktiv)) return;
-        const { data, error } = await client.rpc('stream_zuschauen', { p_post: postId, p_weg: weg });
+        const { data, error } = await client.rpc('stream_zuschauen', { p_post: postId, p_weg: weg, p_player: player });
         if (weg || !da || !aktiv) return;
         if (!error && typeof data === 'number') {
           frisch = Date.now();
