@@ -82,19 +82,25 @@ export const CallScreen = ({ userId, gruppenName, teilnehmer = [], chatId, kanal
   const vermerkt = useRef(false);
   // Nach dem Auflegen oder Verlassen darf eine späte Ablehnung nichts mehr schließen.
   const offen = useRef(true);
-  useEffect(() => { offen.current = true; return () => { offen.current = false; }; }, []);
+  /** Wer die Ansicht vorher verlässt (Escape), darf nicht aus der nächsten geworfen werden. */
+  const uhr = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => { offen.current = true; return () => { offen.current = false; clearTimeout(uhr.current); }; }, []);
   useEffect(() => {
     if (vermerkt.current) return;
     vermerkt.current = true;
-    if (!chatId && !kanalId && !userId) return setZustand('gestartet');
     void aktionen
       .anrufStarten({ chatId: chatId ?? null, kanalId: kanalId ?? null, zielId: userId ?? null }, art)
       // Danach neu laden, sonst steht der Eintrag zwar in der Datenbank,
       // aber nicht im Chat, in den man gleich zurueckkehrt.
       .then((id) => {
-        if (id === false) return void (offen.current && onClose());
-        setZustand((z) => (z === 'startet' ? 'gestartet' : z));
-        if (id) neuLaden();
+        if (id) {
+          setZustand((z) => (z === 'startet' ? 'gestartet' : z));
+          return neuLaden();
+        }
+        // false: nicht erlaubt, der Grund ist gemeldet. null: Netz weg, nichts steht im Chat.
+        if (!offen.current) return;
+        if (id === null) onNotice('Der Anruf ließ sich nicht starten. Prüfe deine Verbindung.');
+        onClose();
       });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -105,7 +111,7 @@ export const CallScreen = ({ userId, gruppenName, teilnehmer = [], chatId, kanal
     // Der Eintrag steht seit dem Start im Chat; beim Auflegen kommt nichts
     // dazu — es gab kein Gespraech, also auch keine Dauer.
     onNotice('Anruf beendet');
-    setTimeout(onClose, 700);
+    uhr.current = setTimeout(onClose, 700);
   };
 
   const statusText = zustand === 'startet' ? 'Wird gestartet …' : zustand === 'gestartet' ? `${Anruf.artName(art)} gestartet` : 'Beendet';

@@ -42,9 +42,11 @@ export const WeiterleitenSheet = ({
   onWeiterleiten,
 }: Props) => {
   useFarbthema();
-  const [gewaehlt, setGewaehlt] = useState<string[]>([]);
+  const [angetippt, setGewaehlt] = useState<string[]>([]);
 
   const ziele = chats.filter((c) => c.id !== ausserId);
+  // Ein inzwischen gesperrter Chat (abgelehnt, verlassen) fällt heraus und hält die übrigen nicht auf.
+  const gewaehlt = angetippt.filter((id) => ziele.some((c) => c.id === id && !gesperrtWeil?.(c)));
 
   const umschalten = (id: string) =>
     setGewaehlt((v) => (v.includes(id) ? v.filter((x) => x !== id) : [...v, id]));
