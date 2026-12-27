@@ -105,6 +105,38 @@ A.laufen({
     await auf(p); pruefe('Nach dem Neuladen weiter weg', (await hat(z(p, 'eigen'), WEG)()) && (await hat(z(p, 'ort'), WEG)()));
     await lang(s, 'eigen'); pruefe('Langes Drücken auf Zurückgenommenes öffnet nichts', !(await da(text(s, 'Mit Stern markieren'))));
   }),
+  // 520 Nachrichten: `alt` liegt vor dem jüngsten Fenster (500), `mitte` darin, aber weit hinter den jüngsten 30.
+  alt: (g) => imUnterthema(g, async ({ s, p, M, z, KANAL }) => {
+    const ALT = randomUUID(), BEZUG = randomUUID(), MITTE = randomUUID();
+    await sql(`insert into community_channel_messages(channel_id,sender_id,text,created_at) select '${KANAL}','${DU}','OF23 Füllung '||i, now()-interval '2 hours'+i*interval '5 seconds' from generate_series(1,520) i returning id`);
+    await sql(`insert into community_channel_messages(id,channel_id,sender_id,text,created_at) values ('${ALT}','${KANAL}','${ICH}','OF23 ganz alt',now()-interval '3 hours'),('${MITTE}','${KANAL}','${ICH}','OF23 Mitte',now()-interval '100 minutes') returning id`);
+    await sql(`insert into community_channel_messages(id,channel_id,sender_id,text,reply_to,created_at) values ('${BEZUG}','${KANAL}','${DU}','OF23 alte Antwort','${ALT}',now()-interval '170 minutes') returning id`);
+    await p.reload(); await A.angemeldet(p);
+    await p.goto(`${BASIS}/?bereich=communities&ansicht=home`); await A.angemeldet(p);
+    await p.locator('[data-testid^="community-"]').filter({ hasText: 'OF23' }).first().click(); await id(p, 'unterthema-' + KANAL).click();
+    await id(p, 'nachricht-' + M.ort).waitFor({ timeout: 20000 }); await p.waitForTimeout(800);
+    // Nach oben rollen, bis das Gesuchte gezeichnet ist; am Anfang ältere Nachrichten laden.
+    const hoch = async (n) => !!(await bis(async () => {
+      if (await da(z(p, n))) return true;
+      if (await da(id(p, 'chat-aeltere'))) await id(p, 'chat-aeltere').click().catch(() => {});
+      const k = await p.locator('[data-testid^="nachricht-"]').filter({ visible: true }).first().boundingBox().catch(() => null);
+      if (k) { await p.mouse.move(k.x + 20, Math.max(k.y + 10, 200)); await p.mouse.wheel(0, -2500); }
+      return false;
+    }, 90000));
+    pruefe('Mitte erreicht', await hoch(MITTE));
+    await sql(`insert into kanalnachricht_reaktionen(message_id,user_id,emoji) values('${MITTE}','${ICH}','👍') returning emoji`);
+    pruefe('Reaktion jenseits der jüngsten 30 kommt an', !!(await bis(hat(z(p, MITTE), '👍'), 20000)));
+    pruefe('Anfang erreicht, mit Zitat', (await hoch(ALT)) && !!(await bis(hat(z(p, BEZUG), 'OF23 ganz alt'))));
+    await sql(`insert into kanalnachricht_reaktionen(message_id,user_id,emoji) values('${ALT}','${ICH}','👍') returning emoji`);
+    pruefe('Reaktion vor dem jüngsten Fenster kommt an', !!(await bis(hat(z(p, ALT), '👍'), 20000)));
+    await sql(`delete from kanalnachricht_reaktionen where message_id='${ALT}' and user_id='${ICH}' returning emoji`);
+    pruefe('… und geht wieder', !!(await bis(async () => !(await hat(z(p, ALT), '👍')()), 20000)));
+    await sql(`update community_channel_messages set text='OF23 berichtigt', edited_at=now() where id='${ALT}' returning id`);
+    pruefe('Zitat zieht beim Bearbeiten nach', !!(await bis(hat(z(p, BEZUG), 'OF23 berichtigt'), 20000)));
+    await sql(`update community_channel_messages set text='', deleted_at=now() where id='${ALT}' returning id`);
+    pruefe('Zitat zeigt „Zurückgenommen“', !!(await bis(async () => (await hat(z(p, BEZUG), 'Zurückgenommen')()) && !(await hat(z(p, BEZUG), 'OF23 berichtigt')()), 20000)));
+    await bild(p, `of23-alt-${g}`);
+  }),
   rechte: (g) => imUnterthema(g, async ({ s, p, M, z, menue }) => {
     await menue(p, 'eigen');
     pruefe('Gründer: an fremder Nachricht kein Bearbeiten, kein Zurücknehmen', !(await da(text(p, 'Bearbeiten'))) && !(await da(text(p, 'Zurücknehmen'))));

@@ -10,9 +10,14 @@ const { konten } = require('./_kontenpool');
 const { frage } = require('./_aufraeumen');
 
 const { partnerId: a, pruefId: b } = konten();
-const schema = fs.readFileSync(path.join(__dirname, '../../SUPABASE_SCHEMA_200_unterthemen_nachrichten.sql'), 'utf8');
+// SCHEMA200: andere Fassung für Rot-Belege; WEITER=1 nennt dann alle Fehler statt nur des ersten.
+const schema = fs.readFileSync(process.env.SCHEMA200 || path.join(__dirname, '../../SUPABASE_SCHEMA_200_unterthemen_nachrichten.sql'), 'utf8');
+// Der CHECK-Block, so wie er in 184 steht.
+const CHECK184 = fs.readFileSync(path.join(__dirname, '../../SUPABASE_SCHEMA_184_stream_spendenstand.sql'), 'utf8').match(/alter table public\.community_channel_messages drop[\s\S]*?\n\)(?=;)/)[0];
 let anzahl = 0;
-const pruefe = (name, ausdruck) => { anzahl++; return `do $p$ begin if not coalesce((${ausdruck}), false) then raise exception 'FEHLT: %', $n$${name}$n$; end if; end $p$;\n`; };
+const WEITER = process.env.WEITER === '1';
+const pruefe = (name, ausdruck) => { anzahl++; return WEITER
+  ? `do $p$ declare w boolean := false; begin begin w := coalesce((${ausdruck}), false); exception when others then w := false; end; if not w then perform set_config('p200.fehlt', concat(current_setting('p200.fehlt', true), E'\\n- ', $n$${name}$n$), true); end if; end $p$;\n` : `do $p$ begin if not coalesce((${ausdruck}), false) then raise exception 'FEHLT: %', $n$${name}$n$; end if; end $p$;\n`; };
 const verboten = (name, befehl, code, satz) => { anzahl++; return `do $p$ declare c text := 'kein Fehler'; s text := ''; begin
   begin ${befehl}; raise exception 'ging durch' using errcode = 'PX200'; exception when others then c := sqlstate; s := sqlerrm; end;
   if c <> '${code}' ${satz ? `or s <> $s$${satz}$s$` : ''} then raise exception 'FEHLT: % (% %)', $n$${name}$n$, c, s; end if; end $p$;\n`; };
@@ -29,6 +34,17 @@ const aendern = (id, text, wer = a) => `perform public.kanal_nachricht_aendern('
 const zurueck = (id, wer = a) => `perform public.kanal_nachricht_zuruecknehmen('${wer}','${id}')`;
 const zeile = (id, was) => `exists (select 1 from public.community_channel_messages m where m.id = '${id}' and ${was})`;
 const melden = (id) => `public.inhalt_melden('kanal_nachricht','${id}','mobbing','Probe 200: bitte ansehen',true,'{}'::jsonb)`;
+const auftrag = (was) => `exists (select 1 from public.medien_loeschauftraege a where public.medien_adresse(a.pfad) = ${BILD} and ${was})`;
+/** Gibt medien_loeschauftraege_holen() die Datei heraus, nachdem `davor` geschah? Läuft in einem Unterblock, der zurückrollt. */
+const geholt = (davor) => `pg_temp.geholt200($d$${davor}$d$)`;
+const GEHOLT = `create function pg_temp.geholt200(davor text) returns boolean language plpgsql as $f$ declare r boolean; begin
+  begin
+    if davor <> '' then execute davor; end if;
+    update public.medien_loeschauftraege set versuche = -1, zuletzt = null where public.medien_adresse(pfad) = ${BILD};
+    select exists (select 1 from public.medien_loeschauftraege_holen(200) h where public.medien_adresse(h.pfad) = ${BILD}) into r;
+    raise exception 'zurück' using errcode = 'PX201';
+  exception when sqlstate 'PX201' then null; end;
+  return r; end $f$;\n`;
 let mod; // drittes Testkonto, nur in dieser verworfenen Transaktion Moderator
 const klingelt = (art) => `exists (select 1 from realtime.messages r where r.topic = 'kanal:${KANAL}' and r.payload::text like '%${art}%')`;
 const NICHT_AENDERN = 'Diese Nachricht lässt sich nicht ändern.', NICHT_ZURUECK = 'Diese Nachricht lässt sich nicht zurücknehmen.';
@@ -44,7 +60,7 @@ ${schema}
 ${schema}
 do $$ begin if not (public.ist_testkonto('${a}') and public.ist_testkonto('${b}')) then raise exception 'Keine Testkonten'; end if; end $$;
 delete from public.blocks where user_id in ('${a}','${b}');
-delete from public.profile_bans where user_id in ('${a}','${b}');
+${GEHOLT}delete from public.profile_bans where user_id in ('${a}','${b}');
 insert into public.communities (id, name, visibility, created_by) values ('${COMM}','Probe 200','public','${b}');
 insert into public.community_members (community_id, user_id) values ('${COMM}','${a}'), ('${COMM}','${b}') on conflict do nothing;
 insert into public.community_channels (id, community_id, slug, name, erstellt_von) values ('${KANAL}','${COMM}','p200','p200','${b}'), ('${GEHEIM}','${COMM}','p200g','p200g','${b}');
@@ -69,7 +85,7 @@ delete from realtime.messages where topic = 'kanal:${KANAL}';
   + verboten('Nur die sechs aus dem Menü', reagiere(VON_A, a, '<b>'), '23514')
   + verboten('Reaktion für ein anderes Konto', reagiere(VON_A, b), '42501')
   + verboten('Unlesbare Nachricht', reagiere(FREMD), '42501') + verboten('Unbekannte Nachricht klingt gleich', reagiere(NIE), '42501')
-  + chef + pruefe('Reaktion klingelt im Unterthema', klingelt('reaktion')) + `insert into public.kanalnachricht_reaktionen (message_id, user_id, emoji) values ('${FREMD}','${b}','👍');\n`
+  + chef + pruefe('Reaktion klingelt im Unterthema', klingelt(WEITER ? '' : 'update')) + `insert into public.kanalnachricht_reaktionen (message_id, user_id, emoji) values ('${FREMD}','${b}','👍');\n`
   + als(b) + pruefe('Das andere Konto sieht die Reaktion', `exists (select 1 from public.kanalnachricht_reaktionen where message_id = '${VON_B}' and user_id = '${a}' and emoji = '😂')`)
   + trifft('Fremde Reaktion nicht ändern', `update public.kanalnachricht_reaktionen set emoji = '👍' where user_id = '${a}'`, 0)
   + trifft('Fremde Reaktion nicht löschen', `delete from public.kanalnachricht_reaktionen where user_id = '${a}'`, 0)
@@ -99,7 +115,15 @@ delete from realtime.messages where topic = 'kanal:${KANAL}';
   + verboten('Als zurückgenommen einfügen geht nicht', `insert into public.community_channel_messages (channel_id, sender_id, text, deleted_at) values ('${KANAL}','${a}','', now())`, '42501')
   + verboten('Leer einfügen geht weiter nicht', `insert into public.community_channel_messages (channel_id, sender_id, text) values ('${KANAL}','${a}','')`, '23514')
   + pruefe('Foto zurücknehmen nennt die Datei', `public.kanal_nachricht_zuruecknehmen('${a}','${FOTO}') = ${BILD}`)
-  + pruefe('Text zurücknehmen', `public.kanal_nachricht_zuruecknehmen('${a}','${VON_A}') is null`)
+  + chef + pruefe('Die Datei ist in derselben Transaktion vorgemerkt', auftrag('a.frist'))
+  + pruefe('Unbenutzt: der Server bekommt sie', geholt(''))
+  + pruefe('Noch in einer anderen Nachricht verwendet: bleibt', `not ${geholt(`insert into public.community_channel_messages (channel_id, sender_id, text, media_url, media_type) values ('${KANAL}','${a}','', ${BILD}, 'image')`)}`)
+  + pruefe('Offen gemeldet: bleibt', `not ${geholt(`insert into public.reports (id, reported_by, target_type, target_id, reason, kategorie) values ('${u(70)}','${b}','kanal_nachricht','${FOTO}','Probe 200','mobbing'); update public.reports set status = 'eingegangen', beleg = jsonb_build_object('medien', ${BILD}) where id = '${u(70)}'`)}`)
+  + `insert into public.kanalnachricht_reaktionen (message_id, user_id, emoji) values ('${VON_A}','${b}','👍'), ('${POLL}','${b}','👍');\ninsert into public.chat_antworten (kanal_message_id, user_id, auswahl) values ('${POLL}','${b}','{0}');\n`
+  + pruefe('Reaktion stempelt die Nachricht', zeile(VON_A, 'm.reaktion_am is not null'))
+  + als(a) + pruefe('Abstimmung zurücknehmen', `public.kanal_nachricht_zuruecknehmen('${a}','${POLL}') is null`)
+  + chef + pruefe('Reaktionen und Stimmen gehen mit', `not exists (select 1 from public.kanalnachricht_reaktionen where message_id = '${POLL}') and not exists (select 1 from public.chat_antworten where kanal_message_id = '${POLL}')`)
+  + als(a) + pruefe('Text zurücknehmen', `public.kanal_nachricht_zuruecknehmen('${a}','${VON_A}') is null`)
   + pruefe('Zweimal zurücknehmen ist kein Fehler', `public.kanal_nachricht_zuruecknehmen('${a}','${VON_A}') is null`)
   + pruefe('Karte zurücknehmen', `public.kanal_nachricht_zuruecknehmen('${a}','${KARTE}') is null`)
   + als(b) + pruefe('Das andere Konto sieht keinen Inhalt mehr', `(select count(*) from public.community_channel_messages m where m.id in ('${VON_A}','${FOTO}','${KARTE}') and m.deleted_at is not null and m.text = ''
@@ -134,15 +158,21 @@ delete from realtime.messages where topic = 'kanal:${KANAL}';
     + als(mod) + pruefe(`Beschwerde aufgehoben (${i + 1})`, `(public.beschwerde_entscheiden('${u(50 + i)}', 'aufgehoben', 'Kein Verstoß erkennbar, Probe 200.') ->> 'ok')::boolean`)).join('')
   + chef + pruefe('Wiederhergestellt mit Text und „bearbeitet“', zeile(VON_B, `m.text = 'von B, neu' and m.edited_at is not null and m.deleted_at is null`))
   + pruefe('Zurückgenommenes bleibt nach dem Wiederherstellen leer', zeile(u(40), `m.text = '' and m.deleted_at is not null`))
+  // ------------------------------------------ CHECK aus 184 nach einer Rücknahme
+  + chef + verboten('184 scheitert an geleerten Zeilen (darum der Hinweis in der Reihenfolge)', CHECK184, '23514')
+  + pruefe('… der CHECK aus 200 steht danach noch', `(select pg_get_constraintdef(oid) ~ 'deleted_at' from pg_constraint where conname = 'kanalnachricht_nicht_leer')`)
+  + (WEITER ? () => '' : verboten)('Direkt mit Stempel einfügen geht nicht', `set local role authenticated; perform set_config('request.jwt.claims', json_build_object('sub','${a}','role','authenticated')::text, true); insert into public.community_channel_messages (channel_id, sender_id, text, reaktion_am) values ('${KANAL}','${a}','x', now())`, '42501')
   // ---------------------------------------------- Auskunft, Zurücksetzen
   + als(a) + `${reagiere(VON_B)};\n` + chef.replace(/select set_config[^;]*;/g, '') + pruefe('Auskunft nennt Reaktionen', `(select intern.datenauskunft(false) -> 'kanalreaktionen')::text ~ '${VON_B}'`)
   + als(a) + `select public.zuruecksetzen('${a}');\n` + chef + pruefe('Zurücksetzen leert Reaktionen', `not exists (select 1 from public.kanalnachricht_reaktionen where user_id = '${a}')`)
   + pruefe('Nachricht weg, Reaktion weg', `exists (select 1 from public.kanalnachricht_reaktionen where message_id = '${FREMD}')`) + `delete from public.community_channel_messages where id = '${FREMD}';\n`
   + pruefe('… auch über den Fremdschlüssel', `not exists (select 1 from public.kanalnachricht_reaktionen where message_id = '${FREMD}')`)
-  + `do $$ begin raise exception '${marker}'; end $$;`;
+  + `do $$ begin raise exception '${marker}%', current_setting('p200.fehlt', true); end $$;`;
   const e = await frage(sql, { erwarteterFehler: /./ });
   const text = String(e?.message ?? JSON.stringify(e));
   assert.ok(text.includes(marker), text);
+  const fehlt = text.split(marker)[1].split('\n').filter((z) => z.startsWith('- '));
+  if (fehlt.length) { console.log(`${fehlt.length} von ${anzahl} rot:\n${fehlt.join('\n')}`); process.exitCode = 1; return; }
   console.log(`${anzahl} von ${anzahl} Prüfungen bestanden (Schema 200, verworfen)`);
 }
 main().catch((e) => { console.error(e.message.slice(0, 1500)); process.exitCode = 1; });
