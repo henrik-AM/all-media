@@ -6,7 +6,7 @@ const { spawn } = require('node:child_process');
 const { konten } = require('./_kontenpool');
 const { partnerId: a, pruefId: b } = konten();
 const u = (n) => `20000000-0000-4000-9000-${String(n).padStart(12, '0')}`;
-const [COMM, KANAL, EINS, ZWEI, DREI, M1, M3, B1, B3] = Array.from({ length: 9 }, (_, i) => u(i + 1));
+const [COMM, KANAL, EINS, ZWEI, DREI, B1] = Array.from({ length: 6 }, (_, i) => u(i + 1));
 let gut = 0, alle = 0;
 const pruefe = (n, w, z = '') => { alle++; if (w) gut++; console.log(`${w ? '  OK  ' : '  FEHL'} ${n}${w ? '' : ' — ' + String(z).slice(0, 300)}`); };
 const sql = (s) => new Promise((ok) => {
@@ -22,18 +22,24 @@ const zurueck = (id) => `select public.kanal_nachricht_zuruecknehmen('${a}','${i
 
 (async () => {
   if (await muss(`select public.ist_testkonto('${a}') and public.ist_testkonto('${b}')`) !== 't') throw new Error('Keine Testkonten');
-  const mod = await muss(`select id from public.profiles where public.ist_testkonto(id) and id not in ('${a}','${b}') and not exists (select 1 from public.moderatoren m where m.user_id = id) and not exists (select 1 from public.konto_alter k where k.user_id = id) order by id desc limit 1`);
-  if (!mod) throw new Error('Kein drittes Testkonto ohne Rolle und Altersangabe');
-  const weg = () => muss(`delete from public.beschwerden where id in ('${B1}','${B3}'); delete from public.moderation_protokoll where meldung_id in ('${M1}','${M3}'); delete from public.reports where id in ('${M1}','${M3}');
-    delete from public.communities where id = '${COMM}'; delete from public.moderatoren where user_id = '${mod}'; delete from public.konto_alter where user_id = '${mod}';`);
+  const mod = await muss(`select id from public.profiles where public.ist_testkonto(id) and id not in ('${a}','${b}') and not exists (select 1 from public.moderatoren m where m.user_id = profiles.id) and exists (select 1 from public.konto_alter k where k.user_id = profiles.id and k.status = 'frei' and k.geburtsdatum < '2000-01-01') order by id desc limit 1`);
+  if (!mod) throw new Error('Kein drittes volljähriges Testkonto ohne Rolle');
+  const meine = `(select id from public.reports where target_id in ('${EINS}','${DREI}'))`;
+  const weg = () => muss(`delete from public.beschwerden where meldung_id in ${meine}; delete from public.moderation_protokoll where meldung_id in ${meine}; delete from public.reports where target_id in ('${EINS}','${DREI}');
+    delete from public.communities where id = '${COMM}'; delete from public.moderatoren where user_id = '${mod}';`);
   try {
     await muss(`insert into public.communities(id,name,visibility,created_by) values('${COMM}','Gleichzeitig 200','public','${b}');
       insert into public.community_members(community_id,user_id) values('${COMM}','${a}'),('${COMM}','${b}') on conflict do nothing;
       insert into public.community_channels(id,community_id,slug,name) values('${KANAL}','${COMM}','g200','g200');
       insert into public.community_channel_messages(id,channel_id,sender_id,text) values('${EINS}','${KANAL}','${a}','geheim eins'),('${ZWEI}','${KANAL}','${a}','geheim zwei'),('${DREI}','${KANAL}','${a}','geheim drei');
-      insert into public.moderatoren(user_id) values('${mod}'); insert into public.konto_alter(user_id,geburtsdatum,land,mindestalter,status) values('${mod}','1990-01-01','DE',16,'frei');`);
-    for (const [m, n] of [[M1, EINS], [M3, DREI]]) await muss(`insert into public.reports(id,reported_by,target_type,target_id,reason,kategorie) values('${m}','${b}','kanal_nachricht','${n}','Gleichzeitig 200','mobbing');
-      update public.reports set status='eingegangen', ziel_profil='${a}' where id='${m}'`);
+      insert into public.moderatoren(user_id) values('${mod}');`);
+    const gemeldet = async (n) => {
+      const r = await als(b, `select public.inhalt_melden('kanal_nachricht','${n}','mobbing','Gleichzeitig 200: bitte ansehen',true,'{}'::jsonb)`);
+      const id = await muss(`select id from public.reports where target_id='${n}'`);
+      if (r.code || !id) throw new Error('Melden: ' + r.fehler + r.aus);
+      return id;
+    };
+    const M1 = await gemeldet(EINS), M3 = await gemeldet(DREI);
 
     // Rücknahme zuerst, die Moderation trifft auf die offene Transaktion.
     const [r, e] = await Promise.all([als(a, zurueck(EINS), 2), pause(700).then(() => als(mod, entfernen(M1)))]);

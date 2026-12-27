@@ -37,6 +37,7 @@ const melden = (id) => `public.inhalt_melden('kanal_nachricht','${id}','mobbing'
 const auftrag = (was) => `exists (select 1 from public.medien_loeschauftraege a where public.medien_adresse(a.pfad) = ${BILD} and ${was})`;
 /** Gibt medien_loeschauftraege_holen() die Datei heraus, nachdem `davor` geschah? Läuft in einem Unterblock, der zurückrollt. */
 const geholt = (davor) => `pg_temp.geholt200($d$${davor}$d$)`;
+const OHNE_MELDUNG = `delete from public.reports where target_id = '${FOTO}'`; // nur im Unterblock
 const GEHOLT = `create function pg_temp.geholt200(davor text) returns boolean language plpgsql as $f$ declare r boolean; begin
   begin
     if davor <> '' then execute davor; end if;
@@ -114,11 +115,12 @@ delete from realtime.messages where topic = 'kanal:${KANAL}';
   + verboten('Anrufeintrag bleibt', zurueck(ANRUF), '42501', NICHT_ZURUECK)
   + verboten('Als zurückgenommen einfügen geht nicht', `insert into public.community_channel_messages (channel_id, sender_id, text, deleted_at) values ('${KANAL}','${a}','', now())`, '42501')
   + verboten('Leer einfügen geht weiter nicht', `insert into public.community_channel_messages (channel_id, sender_id, text) values ('${KANAL}','${a}','')`, '23514')
-  + pruefe('Foto zurücknehmen nennt die Datei', `public.kanal_nachricht_zuruecknehmen('${a}','${FOTO}') = ${BILD}`)
+  + als(b) + pruefe('Foto melden', `(${melden(FOTO)} ->> 'ok')::boolean`)
+  + als(a) + pruefe('Foto zurücknehmen nennt die Datei', `public.kanal_nachricht_zuruecknehmen('${a}','${FOTO}') = ${BILD}`)
   + chef + pruefe('Die Datei ist in derselben Transaktion vorgemerkt', auftrag('a.frist'))
-  + pruefe('Unbenutzt: der Server bekommt sie', geholt(''))
-  + pruefe('Noch in einer anderen Nachricht verwendet: bleibt', `not ${geholt(`insert into public.community_channel_messages (channel_id, sender_id, text, media_url, media_type) values ('${KANAL}','${a}','', ${BILD}, 'image')`)}`)
-  + pruefe('Offen gemeldet: bleibt', `not ${geholt(`insert into public.reports (id, reported_by, target_type, target_id, reason, kategorie) values ('${u(70)}','${b}','kanal_nachricht','${FOTO}','Probe 200','mobbing'); update public.reports set status = 'eingegangen', beleg = jsonb_build_object('medien', ${BILD}) where id = '${u(70)}'`)}`)
+  + pruefe('Offen gemeldet: bleibt', `not ${geholt('')}`)
+  + pruefe('Meldung erledigt, unbenutzt: der Server bekommt sie', geholt(OHNE_MELDUNG))
+  + pruefe('Noch in einer anderen Nachricht verwendet: bleibt', `not ${geholt(`${OHNE_MELDUNG}; insert into public.community_channel_messages (channel_id, sender_id, text, media_url, media_type) values ('${KANAL}','${a}','', ${BILD}, 'image')`)}`)
   + `insert into public.kanalnachricht_reaktionen (message_id, user_id, emoji) values ('${VON_A}','${b}','👍'), ('${POLL}','${b}','👍');\ninsert into public.chat_antworten (kanal_message_id, user_id, auswahl) values ('${POLL}','${b}','{0}');\n`
   + pruefe('Reaktion stempelt die Nachricht', zeile(VON_A, 'm.reaktion_am is not null'))
   + als(a) + pruefe('Abstimmung zurücknehmen', `public.kanal_nachricht_zuruecknehmen('${a}','${POLL}') is null`)
