@@ -269,6 +269,7 @@ const LAEUFE = [
   ['bildschirmzeit-einheit', '_bildschirmzeit_einheit.js'],
   ['recht', '_rechtstexte_einheit.js'],
   ['lizenzen', '_lizenzen_einheit.js'],
+  ['inteilen', '_inteilen_einheit.js'],
   // Ablauf „Konto löschen“ ohne Netz (Schema 177); Ende zu Ende: test:kontoloeschen, nur lokal.
   ['kontoloeschen', '_konto_loeschen_einheit.js'],
   ['bildschirmzeit', '_bildschirmzeit.js'],
