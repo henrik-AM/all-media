@@ -99,7 +99,8 @@
 
   /** Die Spalten der Standabfrage auf `messages` (Kanäle: ohne Lesen). */
   var STAND_SPALTEN = 'id, created_at, edited_at, deleted_at, read_at';
-  var STAND_SPALTEN_KANAL = 'id, created_at, edited_at, deleted_at';
+  // reaktion_am (Schema 200): wann zuletzt jemand reagiert hat; die Reaktionen selbst braucht der Stand dort nicht.
+  var STAND_SPALTEN_KANAL = 'id, created_at, edited_at, deleted_at, reaktion_am';
 
   function wert(x) {
     return x === null || x === undefined ? '' : String(x);
@@ -109,13 +110,14 @@
    * Der Stand eines Verlaufs — ein Text, der sich genau dann ändert, wenn
    * eine Nachricht dazukommt, bearbeitet, zurückgenommen oder gelesen wird
    * oder (Kasten AF 1) eine Reaktion dazukommt, wechselt oder wegfällt.
-   * `reaktionen`: Zeilen aus `message_reactions` (Kanäle: `kanalnachricht_reaktionen`) zu den Standzeilen
+   * `reaktionen`: Zeilen aus `message_reactions` zu den Standzeilen (Kanäle: `reaktion_am` an der Zeile)
    * (message_id, user_id, emoji); fehlt das Feld, zählen sie nicht mit.
    */
   function stand(zeilen, reaktionen) {
     var n = (zeilen || [])
       .map(function (z) {
-        return [wert(z.id), wert(z.edited_at), wert(z.deleted_at), wert(z.read_at)].join('|');
+        return [wert(z.id), wert(z.edited_at), wert(z.deleted_at), wert(z.read_at)]
+          .concat(z.reaktion_am ? [wert(z.reaktion_am)] : []).join('|');
       })
       .join(';');
     if (!reaktionen) return n;
@@ -333,6 +335,26 @@
   }
 
   /**
+   * Unterthema: Der Bezug einer Antwort zeigt, was das Original jetzt sagt. Wird ein altes Original
+   * bearbeitet oder zurückgenommen, lädt nur dessen Zeile nach; die Antworten darunter behielten
+   * sonst den alten Wortlaut. Ohne Änderung kommt dieselbe Liste zurück.
+   */
+  function bezuegeNachziehen(liste) {
+    var nach = {};
+    (liste || []).forEach(function (m) { nach[m.id] = m; });
+    var anders = false;
+    var neu = (liste || []).map(function (m) {
+      var o = m.antwortAuf && !m.antwortAuf.fehlt ? nach[m.antwortAuf.id] : null;
+      if (!o) return m;
+      var text = o.zurueckgenommen ? '' : o.text || (o.media ? 'Anhang' : '');
+      if (text === (m.antwortAuf.text || '')) return m;
+      anders = true;
+      return Object.assign({}, m, { antwortAuf: Object.assign({}, m.antwortAuf, { text: text }) });
+    });
+    return anders ? neu : liste;
+  }
+
+  /**
    * Welche Kennungen in `neu` fremde Nachrichten sind, die in `alt` fehlten.
    * Danach richtet sich, ob der offene Chat als gelesen vermerkt wird und ob
    * er nach unten rollt.
@@ -478,6 +500,7 @@ function offeneKuvertIds(nachrichten) {
     listenStand: listenStand,
     fingerabdruck: fingerabdruck,
     nachrichtenAbgleichen: nachrichtenAbgleichen,
+    bezuegeNachziehen: bezuegeNachziehen,
     neueFremde: neueFremde,
     chatlisteAbgleichen: chatlisteAbgleichen,
     chronologisch: chronologisch,

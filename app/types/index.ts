@@ -109,6 +109,8 @@ export interface Message {
   bearbeitet?: boolean;
   /** Wann zuletzt, wie die Datenbank es sagt — so fällt auch eine zweite Änderung auf. */
   bearbeitetAm?: string;
+  /** Unterthema: wann zuletzt jemand reagiert hat (Schema 200). */
+  reaktionAm?: string;
   /**
    * Verschluesselt, aber mit einem Schluessel, den der Absender nie
    * angemeldet hat (AR-04, 16.10.2026). Die Blase sagt „Absender nicht

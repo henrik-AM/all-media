@@ -1010,6 +1010,9 @@ export const ChatDetailScreen = ({
 
   // Kasten 28/11.3: wer welche Blase geschrieben hat — für „Bild nur an der
   // letzten Blase einer Folge" (Chatblase.profilbildAn).
+  /** Unterthema: Zitate zeigen, was das Original jetzt sagt, auch wenn nur dessen Zeile nachgeladen wurde. */
+  const gezeigt = useMemo(() => (istKanal ? ChatAbgleich.bezuegeNachziehen(messages) : messages), [istKanal, messages]);
+
   const absender = useMemo(
     () => messages.map((m) => Chatblase.blasenAbsender(m, m.senderId)),
     [messages]
@@ -2066,7 +2069,7 @@ export const ChatDetailScreen = ({
             ref={listRef}
             style={styles.flex}
             contentContainerStyle={styles.messagesContent}
-            data={messages}
+            data={gezeigt}
             renderItem={(z) => <View ref={(v) => verlauf.zeileMerken(z.item.id, v)} collapsable={false}>{renderMessage(z)}</View>}
             keyExtractor={(item) => item.id}
             onContentSizeChange={nachUnten}

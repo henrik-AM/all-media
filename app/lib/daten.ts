@@ -880,12 +880,12 @@ export async function ladeChatStand(
    * Kasten AF 1: Reaktionen gehoeren zum Stand. Vorher aenderte eine
    * Reaktion ihn nicht — sie kam erst mit der naechsten Nachricht an.
    * Scheitert die Abfrage, zaehlen sie diesmal nicht mit (dann laedt der
-   * naechste Takt einmal zu viel, nie zu wenig).
+   * naechste Takt einmal zu viel, nie zu wenig). Im Unterthema traegt die
+   * Nachricht selbst den Stempel (reaktion_am, Schema 200).
    */
-  const { data: reaktionen, error: reaktionsFehler } = !zeilen.length ? { data: [], error: null } : await client
-    .from(istKanal ? 'kanalnachricht_reaktionen' : 'message_reactions')
+  const { data: reaktionen, error: reaktionsFehler } = istKanal || !zeilen.length ? { data: [], error: null } : await client
+    .from('message_reactions')
     .select('message_id, user_id, emoji')
-    .order('message_id').order('user_id')
     .in('message_id', zeilen.map((z) => z.id));
   if (reaktionsFehler) return null;
   try {
@@ -1840,7 +1840,7 @@ export async function ladeKanalNachrichten(
    * ausgeliefert —, faellt die Abfrage mit 42703 um und das ganze
    * Unterthema saehe leer aus. Dann ohne genau diese Gruppe nochmal.
    */
-  let zusatz = ['reply_to', 'anruf_art, anruf_status, anruf_dauer', 'ptt_sitzung', 'selbstloeschung_am', 'edited_at', 'deleted_at'];
+  let zusatz = ['reply_to', 'anruf_art, anruf_status, anruf_dauer', 'ptt_sitzung', 'selbstloeschung_am', 'edited_at', 'deleted_at', 'reaktion_am'];
   const holen = () => {
     const abfrage = client
       .from('community_channel_messages')
@@ -1937,6 +1937,7 @@ export async function ladeKanalNachrichten(
     // Schema 200: Zurücknehmen und Reaktionen, wie in ladeNachrichten.
     zurueckgenommen: Boolean(m.deleted_at),
     reaktionen: reaktionen.get(m.id),
+    reaktionAm: m.reaktion_am ?? undefined,
     bearbeitet: Boolean(m.edited_at),
     bearbeitetAm: m.edited_at ?? undefined,
     zeitpunkt: m.created_at,

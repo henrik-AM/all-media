@@ -11,9 +11,11 @@
 -- 3. kanal_nachricht_aendern() und kanal_nachricht_zuruecknehmen(): nur die eigene.
 --    Eine Änderungsregel auf der Tabelle gibt es weiter nicht.
 -- 4. inhalt_melden(): Zurückgenommenes lässt sich nicht mehr melden (wie im Chat).
+--    meldung_entscheiden(): sichert den Stand unter Sperre, sonst kam Zurückgenommenes wieder.
 --
 -- Nach 178, 184, 194, 196, 198 und 199, VOR App und Server. Mehrfach einspielbar. Wird
--- intern.datenauskunft, zuruecksetzen oder inhalt_melden neu eingespielt → 200 erneut.
+-- intern.datenauskunft, zuruecksetzen, inhalt_melden oder meldung_entscheiden (102, 178) neu
+-- eingespielt → 200 erneut.
 -- Probe: app/test/_probe200.js
 -- ============================================================================
 
@@ -30,6 +32,7 @@ create index if not exists kanalnachricht_reaktionen_user_idx on public.kanalnac
 alter table public.kanalnachricht_reaktionen enable row level security;
 
 alter table public.community_channel_messages add column if not exists deleted_at timestamptz;
+alter table public.community_channel_messages add column if not exists reaktion_am timestamptz;
 
 drop policy if exists nur_freigegebene on public.kanalnachricht_reaktionen;
 create policy nur_freigegebene on public.kanalnachricht_reaktionen as restrictive for all to authenticated
@@ -61,36 +64,43 @@ create policy "Eigene Reaktion entfernen" on public.kanalnachricht_reaktionen fo
 revoke all on public.kanalnachricht_reaktionen from public, anon, authenticated;
 grant select, delete, insert (message_id, user_id, emoji), update (emoji) on public.kanalnachricht_reaktionen to authenticated;
 
--- Klingel wie bei message_reactions (Schema 100). Fällt die Reaktion mit ihrer
--- Nachricht, klingelt schon der Auslöser der Nachricht.
-create or replace function intern.chat_klingel_kanalreaktion()
+-- Jede Änderung stempelt die Nachricht (reaktion_am). Daran erkennen offene Chats auch bei alten
+-- Nachrichten, dass sie neu laden müssen, ohne alle Reaktionen abzufragen; es klingelt der Auslöser
+-- der Nachricht. Die Sperre reiht Reaktion und Rücknahme: Wer zu spät kommt, wird abgewiesen.
+-- Fällt die Reaktion mit ihrer Nachricht, ist die Zeile schon weg und nichts zu stempeln.
+create or replace function intern.kanalreaktion_vermerken()
 returns trigger language plpgsql security definer set search_path = '' as $$
 declare
-  kanal uuid;
+  m record;
 begin
-  for kanal in select distinct m.channel_id from zeilen z join public.community_channel_messages m on m.id = z.message_id loop
-    perform public.chat_klingeln('kanal:' || kanal, 'reaktion');
+  for m in select x.id, x.deleted_at from public.community_channel_messages x
+            where x.id in (select z.message_id from zeilen z) order by x.id for no key update loop
+    if tg_op <> 'DELETE' and m.deleted_at is not null then
+      raise exception 'Diese Nachricht wurde zurückgenommen.' using errcode = '42501';
+    end if;
+    update public.community_channel_messages x set reaktion_am = clock_timestamp() where x.id = m.id;
   end loop;
   return null;
 end $$;
-revoke execute on function intern.chat_klingel_kanalreaktion() from public, anon, authenticated;
-drop trigger if exists chat_klingel_neu on public.kanalnachricht_reaktionen;
-drop trigger if exists chat_klingel_geaendert on public.kanalnachricht_reaktionen;
-drop trigger if exists chat_klingel_weg on public.kanalnachricht_reaktionen;
-create trigger chat_klingel_neu after insert on public.kanalnachricht_reaktionen
-  referencing new table as zeilen for each statement execute function intern.chat_klingel_kanalreaktion();
-create trigger chat_klingel_geaendert after update on public.kanalnachricht_reaktionen
-  referencing new table as zeilen for each statement execute function intern.chat_klingel_kanalreaktion();
-create trigger chat_klingel_weg after delete on public.kanalnachricht_reaktionen
-  referencing old table as zeilen for each statement execute function intern.chat_klingel_kanalreaktion();
+revoke execute on function intern.kanalreaktion_vermerken() from public, anon, authenticated;
+drop trigger if exists reaktion_neu on public.kanalnachricht_reaktionen;
+drop trigger if exists reaktion_geaendert on public.kanalnachricht_reaktionen;
+drop trigger if exists reaktion_weg on public.kanalnachricht_reaktionen;
+create trigger reaktion_neu after insert on public.kanalnachricht_reaktionen
+  referencing new table as zeilen for each statement execute function intern.kanalreaktion_vermerken();
+create trigger reaktion_geaendert after update on public.kanalnachricht_reaktionen
+  referencing new table as zeilen for each statement execute function intern.kanalreaktion_vermerken();
+create trigger reaktion_weg after delete on public.kanalnachricht_reaktionen
+  referencing old table as zeilen for each statement execute function intern.kanalreaktion_vermerken();
 
 -- --------------------------------------------- 2. Zurückgenommene Zeilen --
 
 drop policy if exists "Zurückgenommen nur vom Server" on public.community_channel_messages;
 create policy "Zurückgenommen nur vom Server" on public.community_channel_messages as restrictive for insert to authenticated
-  with check (deleted_at is null);
+  with check (deleted_at is null and reaktion_am is null);
 
--- Gewinner 200, ersetzt 184: Eine zurückgenommene Nachricht darf leer sein.
+-- Gewinner 200, ersetzt 184: Eine zurückgenommene Nachricht darf leer sein. Gibt es solche Zeilen,
+-- scheitert der CHECK-Block aus 59, 90 und 184 mit 23514: ihn dann auslassen (SUPABASE_REIHENFOLGE.md).
 alter table public.community_channel_messages drop constraint if exists kanalnachricht_nicht_leer;
 alter table public.community_channel_messages add constraint kanalnachricht_nicht_leer check (
   coalesce(text, '') <> '' or media_url is not null or media_type is not null
@@ -114,7 +124,7 @@ begin
   if ich is null or ich is distinct from p_konto or not public.konto_freigegeben() or not public.nicht_gesperrt() then
     raise exception 'Nicht erlaubt' using errcode = '42501';
   end if;
-  select * into k from public.community_channel_messages x where x.id = p_nachricht and x.sender_id = ich for update;
+  select * into k from public.community_channel_messages x where x.id = p_nachricht and x.sender_id = ich for no key update;
   if k.id is null or not intern.kanal_schreiben_erlaubt(k.channel_id, ich) or k.selbstloeschung_am <= now()
      or k.deleted_at is not null or k.anruf_art is not null or k.ptt_sitzung
      or k.media_type in ('sticker', 'gif') or k.text ~ '^(📊|📅) (Abstimmung|Ereignis|Abgesagt): ' then
@@ -137,19 +147,23 @@ $$;
 
 /**
  * Die eigene Nachricht für alle zurücknehmen. Die Zeile bleibt für Antworten stehen, jeder Inhalt
- * geht weg. Auch gesperrte Konten dürfen das (Schema 102) und wer die Community verlassen hat.
- * Gibt die Adresse des Anhangs zurück, damit die App die Datei löscht. Zweimal ist kein Fehler.
+ * geht weg, auch Reaktionen und Stimmen. Auch gesperrte Konten dürfen das (Schema 102) und wer die
+ * Community verlassen hat. Die Chatdatei wird in derselben Transaktion zum Löschen vorgemerkt wie bei
+ * abgelaufenen Nachrichten (Schema 187): Bricht die App danach ab, räumt der Server auf. `frist` hält
+ * den Auftrag, solange die Datei noch verwendet wird oder gemeldet ist. Die Adresse kommt zurück,
+ * damit die App sofort löschen kann. Zweimal ist kein Fehler.
  */
 create or replace function public.kanal_nachricht_zuruecknehmen(p_konto uuid, p_nachricht uuid)
 returns text language plpgsql security definer set search_path = '' as $$
 declare
   ich uuid := auth.uid();
   k   public.community_channel_messages;
+  v_pfad text;
 begin
   if ich is null or ich is distinct from p_konto or not public.konto_freigegeben() then
     raise exception 'Nicht erlaubt' using errcode = '42501';
   end if;
-  select * into k from public.community_channel_messages x where x.id = p_nachricht and x.sender_id = ich for update;
+  select * into k from public.community_channel_messages x where x.id = p_nachricht and x.sender_id = ich for no key update;
   if k.id is null or intern.kanal_ausgeblendet(k.channel_id) or k.selbstloeschung_am <= now()
      or k.anruf_art is not null or k.ptt_sitzung then
     raise exception 'Diese Nachricht lässt sich nicht zurücknehmen.' using errcode = '42501';
@@ -159,6 +173,20 @@ begin
      set deleted_at = now(), text = '', media_url = null, media_type = null, file_name = null, file_size = null,
          place_id = null, contact_user_id = null, shared_post_id = null
    where x.id = k.id;
+  delete from public.kanalnachricht_reaktionen r where r.message_id = k.id;
+  delete from public.chat_antworten a where a.kanal_message_id = k.id;
+  if public.medien_adresse_gueltig(k.media_url) then
+    v_pfad := pg_catalog.substr(k.media_url, pg_catalog.length(public.medien_adresse('')) + 1);
+    -- Nur Chatdateien. Ein Beitrag oder Beispielbild gehört nicht der Nachricht.
+    if v_pfad like 'messages/%' then
+      insert into public.medien_loeschauftraege (pfad, bunny, speicher_id, frist)
+      values (v_pfad,
+              exists (select 1 from public.medien_objekte m where m.pfad = v_pfad),
+              (select o.id from storage.objects o where o.bucket_id = 'media' and o.name = v_pfad),
+              true)
+      on conflict (pfad) do nothing;
+    end if;
+  end if;
   return k.media_url;
 end;
 $$;
@@ -168,16 +196,30 @@ revoke execute on function public.kanal_nachricht_aendern(uuid, uuid, text),
 grant execute on function public.kanal_nachricht_aendern(uuid, uuid, text),
   public.kanal_nachricht_zuruecknehmen(uuid, uuid) to authenticated;
 
--- ------------------------------ 4. Melden, Auskunft und Zurücksetzen (am Anker) --
+-- ------------------ 4. Melden, Moderation, Auskunft und Zurücksetzen (am Anker) --
 do $$
 declare
   d text := pg_get_functiondef('public.inhalt_melden(text,uuid,text,text,boolean,jsonb)'::regprocedure);
   alt constant text := 'where id = p_ziel and public.kanal_sichtbar(channel_id)';
+  alt2 text;
 begin
   if position(alt || ' and deleted_at is null' in d) = 0 then
     if position(alt in d) = 0 then raise exception 'inhalt_melden: Anker nicht gefunden'; end if;
     execute replace(d, alt, alt || ' and deleted_at is null');
   end if;
+  -- Entfernen liest den Stand für das Wiederherstellen unter Sperre. Ohne sie konnte eine Rücknahme
+  -- dazwischen liegen, und eine erfolgreiche Beschwerde brachte den alten Inhalt zurück. Dieselbe
+  -- Lücke bei Chatnachrichten in derselben Funktion.
+  d := pg_get_functiondef('public.meldung_entscheiden(uuid,text,text,text,integer,text,boolean)'::regprocedure);
+  foreach alt2 in array array[
+    'select to_jsonb(x) into zeile from public.community_channel_messages x where id = r.target_id',
+    'select to_jsonb(x) into zeile from public.messages x where id = r.target_id and deleted_at is null'] loop
+    if position(alt2 || ' for update;' in d) = 0 then
+      if position(alt2 || ';' in d) = 0 then raise exception 'meldung_entscheiden: Anker nicht gefunden'; end if;
+      d := replace(d, alt2 || ';', alt2 || ' for update;');
+      execute d;
+    end if;
+  end loop;
   d := pg_get_functiondef('intern.datenauskunft(boolean)'::regprocedure);
   if position('kanalnachricht_reaktionen' in d) = 0 then
     d := replace(d, '(''markierte_kanalnachrichten'',',
@@ -201,7 +243,7 @@ begin
      or has_column_privilege('authenticated', 'public.kanalnachricht_reaktionen', 'message_id', 'update')
      or has_function_privilege('anon', 'public.kanal_nachricht_aendern(uuid,uuid,text)', 'execute')
      or has_function_privilege('anon', 'public.kanal_nachricht_zuruecknehmen(uuid,uuid)', 'execute')
-     or has_function_privilege('authenticated', 'intern.chat_klingel_kanalreaktion()', 'execute') then
+     or has_function_privilege('authenticated', 'intern.kanalreaktion_vermerken()', 'execute') then
     raise exception 'Schema 200: Rechte zu weit';
   end if;
   if exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'community_channel_messages'

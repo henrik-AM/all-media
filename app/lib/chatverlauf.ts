@@ -65,8 +65,8 @@ export async function stelleVon(client: SupabaseClient, ort: ChatOrt, id: string
   return data ? { id: (data as any).id, zeitpunkt: (data as any).created_at } : null;
 }
 
-/** Je Nachricht, wann sie bearbeitet und zurückgenommen wurde. */
-export type Verlaufsstand = Map<string, { bearbeitet: string; zurueck: string }>;
+/** Je Nachricht, wann sie bearbeitet und zurückgenommen wurde und wann zuletzt jemand reagiert hat (nur Unterthema). */
+export type Verlaufsstand = Map<string, { bearbeitet: string; zurueck: string; reaktion: string }>;
 
 /**
  * Was die Datenbank zwischen `von` und `vor` kennt, ohne Inhalte: Bearbeiten und
@@ -77,13 +77,13 @@ export async function altbestandStand(client: SupabaseClient, ort: ChatOrt, von:
   for (let ab = 0; ; ab += 1000) {
     let abfrage = client
       .from(ort.kanal ? 'community_channel_messages' : 'messages')
-      .select('id, edited_at, deleted_at')
+      .select(ort.kanal ? 'id, edited_at, deleted_at, reaktion_am' : 'id, edited_at, deleted_at')
       .eq(ort.kanal ? 'channel_id' : 'chat_id', ort.chatId)
       .gte('created_at', von.zeitpunkt);
     if (vor) abfrage = abfrage.lt('created_at', vor.zeitpunkt);
     const { data, error } = await abfrage.order('created_at').order('id').range(ab, ab + 999);
     if (error) throw error;
-    for (const z of (data ?? []) as any[]) stand.set(z.id, { bearbeitet: z.edited_at ?? '', zurueck: z.deleted_at ?? '' });
+    for (const z of (data ?? []) as any[]) stand.set(z.id, { bearbeitet: z.edited_at ?? '', zurueck: z.deleted_at ?? '', reaktion: z.reaktion_am ?? '' });
     if ((data ?? []).length < 1000) return stand;
   }
 }
@@ -95,8 +95,8 @@ const veraltet = (m: Message, neu: Verlaufsstand, vorher: Verlaufsstand | null) 
   const z = neu.get(m.id);
   if (!z) return false;
   const alt = vorher?.get(m.id);
-  if (alt && alt.bearbeitet === z.bearbeitet && alt.zurueck === z.zurueck) return false;
-  return !!z.zurueck !== !!m.zurueckgenommen || (!z.zurueck && z.bearbeitet !== (m.bearbeitetAm ?? ''));
+  if (alt && alt.bearbeitet === z.bearbeitet && alt.zurueck === z.zurueck && alt.reaktion === z.reaktion) return false;
+  return !!z.zurueck !== !!m.zurueckgenommen || (!z.zurueck && (z.bearbeitet !== (m.bearbeitetAm ?? '') || z.reaktion !== (m.reaktionAm ?? '')));
 };
 
 /** Zeigt `liste` dieselben Nachrichten, Bearbeitungen und Rücknahmen wie `stand`? */
@@ -135,7 +135,9 @@ export async function altesAbgleichen(
   }
   if (!weg.size && !frisch.size) return { stand };
   const geaendert = new Set(alt.map((m) => m.id));
-  return { stand, neu: (jetzt) => jetzt.filter((m) => !weg.has(m.id)).map((m) => (geaendert.has(m.id) && frisch.get(m.id)) || m) };
+  return { stand, neu: (jetzt) => jetzt.filter((m) => !weg.has(m.id)).map((m) => (geaendert.has(m.id) && frisch.get(m.id)) || m)
+    // Unterthema: Mit dem Original löst die Datenbank den Bezug der Antwort.
+    .map((m) => (ort.kanal && m.antwortAuf && weg.has(m.antwortAuf.id) ? { ...m, antwortAuf: undefined } : m)) };
 }
 
 /** Nach „Chat leeren“ zählt nur, was danach kam. `seit` fehlt: nicht geleert. */
