@@ -213,17 +213,26 @@ export function useChatVerlauf({ client, ichId, ort, geladen, messages, messages
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Kommt eine Nachricht dazu, misst die Liste Zeilen neu, und im Browser rutscht die
-  // Stelle dabei manchmal aus dem Bild. Wieder hin, solange niemand selbst gerollt hat.
-  useEffect(() => {
-    const z = amZiel.current;
-    if (!z || z.laeuft || vonHand.current) return;
-    const t = setTimeout(async () => {
+  /**
+   * Steht der Treffer noch da? Kommt eine Nachricht dazu oder misst die Liste Zeilen nach,
+   * rutscht er im Browser manchmal aus dem Bild, auch erst Sekunden später und ohne dass die
+   * Liste rollt. Dann wieder hin, solange niemand selbst gerollt hat. Läuft gerade ein Sprung,
+   * wird danach nachgesehen: Eine Nachricht, die mitten hineinkam, blieb sonst ungeprüft.
+   */
+  const nachsehUhr = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const nachsehen = useCallback(() => {
+    if (nachsehUhr.current || !amZiel.current || vonHand.current) return;
+    nachsehUhr.current = setTimeout(async () => {
+      nachsehUhr.current = null;
+      const z = amZiel.current;
+      if (!z || weg.current) return;
+      if (z.laeuft) { nachsehen(); return; }
       const gilt = () => amZiel.current === z && !vonHand.current && halten.current && !weg.current;
       if (gilt() && !(await stehtDa(z.id)) && gilt()) void hinrollen(z.id, true);
     }, 400);
-    return () => clearTimeout(t);
-  }, [messages, stehtDa, hinrollen]);
+  }, [stehtDa, hinrollen]);
+  useEffect(() => { nachsehen(); }, [messages, nachsehen]);
+  useEffect(() => () => { if (nachsehUhr.current) clearTimeout(nachsehUhr.current); }, []);
 
   /** Zu dieser Nachricht, auch wenn sie noch nicht geladen ist. */
   const zuNachricht = useCallback(async (id: string): Promise<boolean> => {
@@ -445,8 +454,8 @@ export function useChatVerlauf({ client, ichId, ort, geladen, messages, messages
   altesRef.current = altesNachsehen;
 
   return {
-    hervor, zeileMerken, laedt, zuNachricht, darfAnsEnde, nahAmEnde, loslassen, mehrDavor, davorLaden, altesNachsehen, fensterGeaendert,
-    liste: { onScrollToIndexFailed: annaehern, onScroll: beiScroll, onScrollBeginDrag: beiZiehen, ...(Platform.OS === 'web' ? { onWheel: beiZiehen, onPointerDown: beiZiehen, onKeyDown: beiZiehen } : null) },
+    hervor, zeileMerken, laedt, zuNachricht, darfAnsEnde, nahAmEnde, loslassen, mehrDavor, davorLaden, altesNachsehen, fensterGeaendert, nachsehen,
+    liste: { onScrollToIndexFailed: annaehern, onScroll: beiScroll, onScrollBeginDrag: beiZiehen, onScrollToTop: beiZiehen, ...(Platform.OS === 'web' ? { onWheel: beiZiehen, onPointerDown: beiZiehen, onKeyDown: beiZiehen } : null) },
     suche: suche ? {
       text: suche.text, anzahl: gefunden.length, stelle, laedt, fehler: fehler && !ende,
       suchen, weiter, zu: sucheZu, nochmal: () => { setFehler(false); setVollVersuch((v) => v + 1); },

@@ -452,7 +452,7 @@ export const ChatDetailScreen = ({
     client: supabase, ichId, ort: { chatId: chat.id, kanal: istKanal }, geladen,
     messages, messagesRef, setMessages, listRef, springeZu, merk, onNotice,
   });
-  const { hervor, zuNachricht, darfAnsEnde, loslassen, altesNachsehen, fensterGeaendert } = verlauf;
+  const { hervor, zuNachricht, darfAnsEnde, loslassen, altesNachsehen, fensterGeaendert, nachsehen } = verlauf;
   weich.current = verlauf.nahAmEnde;
   const nachUnten = useCallback(() => { if (darfAnsEnde()) scrollToEnd(); }, [darfAnsEnde, scrollToEnd]);
 
@@ -2084,7 +2084,7 @@ export const ChatDetailScreen = ({
             data={gezeigt}
             renderItem={(z) => <View ref={(v) => verlauf.zeileMerken(z.item.id, v)} collapsable={false}>{renderMessage(z)}</View>}
             keyExtractor={(item) => item.id}
-            onContentSizeChange={nachUnten}
+            onContentSizeChange={() => { nachUnten(); nachsehen(); }}
             // Ältere Seiten kommen vorn dazu; was gerade zu sehen ist, bleibt stehen.
             maintainVisibleContentPosition={HALTEN}
             {...verlauf.liste}
