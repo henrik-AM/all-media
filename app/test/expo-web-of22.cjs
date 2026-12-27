@@ -114,6 +114,12 @@ const GRUPPEN = {
     let kaputt = true; await o.ctx.route(/\/rest\/v1\/posts\?.*location=/, (r) => (kaputt ? r.abort() : r.continue()));
     await auf(I.frei, frei); pruefe('Fehler: Hinweis statt „Noch nichts hier“', !!(await bis(() => da(text(s, 'Nicht alles geladen')))) && !(await da(text(s, 'Noch nichts hier')))); await bild(s, `of22-ort-fehler-${g}`);
     kaputt = false; await text(s, 'Nicht alles geladen').click(); pruefe('Antippen lädt nach', !!(await bis(() => da(text(s, `Altes Reel ${o.marke}`)))) && !(await da(text(s, 'Nicht alles geladen'))));
+    // Mehr als eine Seite (100): „Alle Fotos“ holt den Rest auf Tippen, keiner doppelt.
+    await sql(`insert into posts(user_id,kind,title,description,location,created_at) select '${DU}','post','OF22 Seite','Seite ${o.marke}',${q(frei)}, now() - interval '1 day' from generate_series(1,110) n returning id`);
+    await auf(I.frei, frei); await bis(() => da(text(s, `Altes Reel ${o.marke}`))); await text(s, 'Alle Fotos', false).click();
+    pruefe('Volle Seite: Zahl mit Plus', !!(await bis(() => da(s.getByText(/· 100\+ Fotos$/).filter({ visible: true }).last()))));
+    await id(s, 'ort-mehr-post').scrollIntoViewIfNeeded(); await bild(s, `of22-ort-mehr-${g}`); await id(s, 'ort-mehr-post').click();
+    pruefe('Ältere laden: alle 112, Knopf weg', !!(await bis(async () => (await da(s.getByText(/· 112 Fotos$/).filter({ visible: true }).last())) && !(await id(s, 'ort-mehr-post').count()))));
     await s.goto(`${BASIS}/?bereich=videos&ansicht=home`); await A.angemeldet(s); await s.waitForTimeout(1500); pruefe('Der Feed bekommt die alten Beiträge nicht', !(await da(text(s, `Alt ${o.marke}`, false))));
   }),
 
