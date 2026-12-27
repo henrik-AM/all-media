@@ -140,6 +140,21 @@ A.laufen({
     pruefe('Zitat zeigt „Zurückgenommen“', !!(await bis(async () => (await hat(z(p, BEZUG), 'Zurückgenommen')()) && !(await hat(z(p, BEZUG), 'OF23 berichtigt')()), 20000)));
     await bild(p, `of23-alt-${g}`);
   }),
+  // Die App kommt nach dem Zurücknehmen nicht mehr zum Löschen: Der Server räumt auf.
+  abbruch: (g) => imUnterthema(g, async ({ s, p, M, z, menue, pfad }) => {
+    const datei = async () => (await sql(`select id from storage.objects where bucket_id='media' and name='${pfad}'`)).length;
+    const auftrag = async () => (await sql(`select pfad from medien_loeschauftraege where pfad='${pfad}'`)).length;
+    let versuche = 0;
+    await s.route((u) => /medien\/(loeschen|aufraeumen)|storage\/v1\/object\/media/.test(u.href), (r) => (r.request().method() === 'DELETE' || r.request().method() === 'POST' ? (versuche++, r.abort()) : r.continue()));
+    await menue(s, 'foto'); await text(s, 'Zurücknehmen').click();
+    pruefe('Zurückgenommen, obwohl das Löschen der Datei scheitert', !!(await bis(async () => (await zeile(M.foto, 'deleted_at')).deleted_at, 6000)) && !!(await bis(async () => versuche > 0, 6000)));
+    await s.waitForTimeout(1500);
+    pruefe('Der Absender sieht weiter „zurückgenommen“', await hat(z(s, 'foto'), WEG)());
+    pruefe('Beim anderen Konto ebenso', !!(await bis(hat(z(p, 'foto'), WEG))));
+    pruefe('Die Datei liegt noch da und ist vorgemerkt', (await datei()) === 1 && (await auftrag()) === 1);
+    const r = await fetch(`${BASIS}/api/medien/aufraeumen`, { method: 'POST' });
+    pruefe('Der Server löscht Datei und Auftrag', r.status === 202 && !!(await bis(async () => !(await datei()) && !(await auftrag()), 30000)));
+  }),
   rechte: (g) => imUnterthema(g, async ({ s, p, M, z, menue }) => {
     await menue(p, 'eigen');
     pruefe('Gründer: an fremder Nachricht kein Bearbeiten, kein Zurücknehmen', !(await da(text(p, 'Bearbeiten'))) && !(await da(text(p, 'Zurücknehmen'))));

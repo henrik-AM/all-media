@@ -25,7 +25,7 @@
  */
 
 import { SupabaseClient } from '@supabase/supabase-js';
-import { signiereMedien, medienAnfrage, eigeneMedienadresse } from './medien';
+import { signiereMedien, medienAnfrage, medienAufraeumen, eigeneMedienadresse } from './medien';
 import { captchaHolen } from './captcha';
 import { DOKUMENT_NIE_UEBERTRAGEN, dokumentGroessePruefen, dokumentHochladen, dokumentOeffnen, dokumentRunde } from './dokument';
 import { chatfotoHochladen, chatfotoLoeschen, chatfotoMerken, chatfotoOeffnen, fotoVorbereiten } from './chatfoto';
@@ -3772,7 +3772,8 @@ export const kanalNachrichtAendern = (client: SupabaseClient, ichId: string, nac
 /** Eine eigene Nachricht im Unterthema für alle zurücknehmen (Schema 200), samt Datei. */
 export async function kanalNachrichtZuruecknehmen(client: SupabaseClient, ichId: string, nachrichtId: string) {
   const adresse = await karte<string | null>(client, 'kanal_nachricht_zuruecknehmen', { p_konto: ichId, p_nachricht: nachrichtId });
-  if (adresse) await chatfotoLoeschen(client, adresse);
+  // Die Datei ist schon vorgemerkt: Scheitert das Löschen hier, holt der Server es nach.
+  if (adresse && !(await chatfotoLoeschen(client, adresse))) medienAufraeumen().catch(() => {});
   return true;
 }
 

@@ -6,7 +6,7 @@ const { spawn } = require('node:child_process');
 const { konten } = require('./_kontenpool');
 const { partnerId: a, pruefId: b } = konten();
 const u = (n) => `20000000-0000-4000-9000-${String(n).padStart(12, '0')}`;
-const [COMM, KANAL, EINS, ZWEI, DREI, B1] = Array.from({ length: 6 }, (_, i) => u(i + 1));
+const [COMM, KANAL, EINS, ZWEI, DREI, B1, VIER, FUENF, SECHS] = Array.from({ length: 9 }, (_, i) => u(i + 1));
 let gut = 0, alle = 0;
 const pruefe = (n, w, z = '') => { alle++; if (w) gut++; console.log(`${w ? '  OK  ' : '  FEHL'} ${n}${w ? '' : ' — ' + String(z).slice(0, 300)}`); };
 const sql = (s) => new Promise((ok) => {
@@ -24,14 +24,15 @@ const zurueck = (id) => `select public.kanal_nachricht_zuruecknehmen('${a}','${i
   if (await muss(`select public.ist_testkonto('${a}') and public.ist_testkonto('${b}')`) !== 't') throw new Error('Keine Testkonten');
   const mod = await muss(`select id from public.profiles where public.ist_testkonto(id) and id not in ('${a}','${b}') and not exists (select 1 from public.moderatoren m where m.user_id = profiles.id) and exists (select 1 from public.konto_alter k where k.user_id = profiles.id and k.status = 'frei' and k.geburtsdatum < '2000-01-01') order by id desc limit 1`);
   if (!mod) throw new Error('Kein drittes volljähriges Testkonto ohne Rolle');
-  const meine = `(select id from public.reports where target_id in ('${EINS}','${DREI}'))`;
-  const weg = () => muss(`delete from public.beschwerden where meldung_id in ${meine}; delete from public.moderation_protokoll where meldung_id in ${meine}; delete from public.reports where target_id in ('${EINS}','${DREI}');
+  const meine = `(select id from public.reports where target_id in ('${EINS}','${DREI}','${SECHS}'))`;
+  const weg = () => muss(`drop trigger if exists g200_bremse on public.community_channel_messages; drop function if exists intern.g200_bremse(); delete from public.beschwerden where meldung_id in ${meine}; delete from public.moderation_protokoll where meldung_id in ${meine}; delete from public.reports where target_id in ('${EINS}','${DREI}','${SECHS}');
     delete from public.communities where id = '${COMM}'; delete from public.moderatoren where user_id = '${mod}';`);
   try {
     await muss(`insert into public.communities(id,name,visibility,created_by) values('${COMM}','Gleichzeitig 200','public','${b}');
       insert into public.community_members(community_id,user_id) values('${COMM}','${a}'),('${COMM}','${b}') on conflict do nothing;
       insert into public.community_channels(id,community_id,slug,name) values('${KANAL}','${COMM}','g200','g200');
-      insert into public.community_channel_messages(id,channel_id,sender_id,text) values('${EINS}','${KANAL}','${a}','geheim eins'),('${ZWEI}','${KANAL}','${a}','geheim zwei'),('${DREI}','${KANAL}','${a}','geheim drei');
+      insert into public.community_channel_messages(id,channel_id,sender_id,text) values('${EINS}','${KANAL}','${a}','geheim eins'),('${ZWEI}','${KANAL}','${a}','geheim zwei'),('${DREI}','${KANAL}','${a}','geheim drei'),('${VIER}','${KANAL}','${a}','vier'),('${FUENF}','${KANAL}','${a}','fünf'),('${SECHS}','${KANAL}','${a}','sechs');
+      insert into public.kanalnachricht_reaktionen(message_id,user_id,emoji) select x,'${b}','👍' from unnest(array['${VIER}','${FUENF}','${SECHS}']::uuid[]) x;
       insert into public.moderatoren(user_id) values('${mod}');`);
     const gemeldet = async (n) => {
       const r = await als(b, `select public.inhalt_melden('kanal_nachricht','${n}','mobbing','Gleichzeitig 200: bitte ansehen',true,'{}'::jsonb)`);
@@ -58,6 +59,21 @@ const zurueck = (id) => `select public.kanal_nachricht_zuruecknehmen('${a}','${i
     const [r2, k] = await Promise.all([als(a, zurueck(ZWEI), 2), pause(700).then(() => als(b, `insert into public.kanalnachricht_reaktionen(message_id,user_id,emoji) values('${ZWEI}','${b}','👍')`))]);
     pruefe('Reaktion während der Rücknahme wird abgewiesen', !r2.code && k.code !== 0, r2.fehler + k.fehler);
     pruefe('Keine Reaktion bleibt hängen', await muss(`select count(*) from public.kanalnachricht_reaktionen where message_id='${ZWEI}'`) === '0');
+
+    // Vorhandene Reaktion wegnehmen oder wechseln, während die Nachricht schon gesperrt ist: kein 40P01.
+    // Die Bremse hält die Rücknahme und das Entfernen zwischen Sperren und Löschen der Reaktionen an.
+    const M6 = await gemeldet(SECHS);
+    await muss(`create function intern.g200_bremse() returns trigger language plpgsql as $f$ begin perform pg_sleep(3); return coalesce(new, old); end $f$;
+      create trigger g200_bremse before update of deleted_at or delete on public.community_channel_messages for each row execute function intern.g200_bremse();`);
+    for (const [name, erst, dann, n] of [
+      ['Reaktion wegnehmen gegen Zurücknehmen', () => als(a, zurueck(VIER)), 'delete from public.kanalnachricht_reaktionen where', VIER],
+      ['Reaktion wechseln gegen Zurücknehmen', () => als(a, zurueck(FUENF)), "update public.kanalnachricht_reaktionen set emoji='😂' where", FUENF],
+      ['Reaktion wegnehmen gegen Entfernen', () => als(mod, entfernen(M6)), 'delete from public.kanalnachricht_reaktionen where', SECHS],
+    ]) {
+      const [x, y] = await Promise.all([erst(), pause(900).then(() => als(b, `${dann} message_id='${n}' and user_id='${b}'`))]);
+      pruefe(name + ': beide laufen durch', !x.code && !y.code, x.fehler + y.fehler);
+      pruefe('… und keine Reaktion bleibt', await muss(`select count(*) from public.kanalnachricht_reaktionen where message_id='${n}'`) === '0');
+    }
   } finally { await weg(); }
   console.log(`${gut} von ${alle} Prüfungen bestanden (gleichzeitig, Schema 200)`); process.exitCode = gut === alle ? 0 : 1;
 })().catch((e) => { console.error('ABBRUCH', e.message.slice(0, 900)); process.exitCode = 2; });

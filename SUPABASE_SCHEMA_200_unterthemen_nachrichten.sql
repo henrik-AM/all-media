@@ -163,6 +163,12 @@ begin
   if ich is null or ich is distinct from p_konto or not public.konto_freigegeben() then
     raise exception 'Nicht erlaubt' using errcode = '42501';
   end if;
+  -- Erst die Reaktionen, dann die Nachricht: Wer eine Reaktion wechselt oder wegnimmt, hält deren Zeile
+  -- und stempelt danach die Nachricht. Umgekehrt blockierten sich beide (40P01).
+  perform 1 from public.kanalnachricht_reaktionen r
+    where r.message_id = p_nachricht
+      and exists (select 1 from public.community_channel_messages x where x.id = p_nachricht and x.sender_id = ich)
+    order by r.user_id for update of r;
   select * into k from public.community_channel_messages x where x.id = p_nachricht and x.sender_id = ich for no key update;
   if k.id is null or intern.kanal_ausgeblendet(k.channel_id) or k.selbstloeschung_am <= now()
      or k.anruf_art is not null or k.ptt_sitzung then
@@ -216,7 +222,10 @@ begin
     'select to_jsonb(x) into zeile from public.messages x where id = r.target_id and deleted_at is null'] loop
     if position(alt2 || ' for update;' in d) = 0 then
       if position(alt2 || ';' in d) = 0 then raise exception 'meldung_entscheiden: Anker nicht gefunden'; end if;
-      d := replace(d, alt2 || ';', alt2 || ' for update;');
+      -- Reaktionen vor der Nachricht, wie in kanal_nachricht_zuruecknehmen().
+      d := replace(d, alt2 || ';', case when alt2 like '%community_channel_messages%' then
+        'perform 1 from public.kanalnachricht_reaktionen z where z.message_id = r.target_id order by z.user_id for update; ' else '' end
+        || alt2 || ' for update;');
       execute d;
     end if;
   end loop;
