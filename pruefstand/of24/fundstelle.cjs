@@ -34,7 +34,7 @@ const lage = (s, m) => s.evaluate((m) => {
         while (Date.now() - t0 < 8000) { const l = await lage(s, nad[4].id), k = JSON.stringify(l); if (k !== letzte) { v.push(`${Date.now() - t0}:${l.da ? `${l.im ? '' : 'AUS '}y${l.y} st${l.st} sh${l.sh}` : 'NICHT GEZEICHNET'}`); letzte = k; } if (bei65 === null && Date.now() - t0 >= 6500) bei65 = l.im === true; await s.waitForTimeout(60); }
         const ende = (await lage(s, nad[4].id)).im === true; n++; if (!bei65) weg++; if (!ende) spaet++;
         console.log(`${g} Runde ${r + 1} Pause ${pause}: ${bei65 ? 'steht' : 'WEG'} · nach 8 s ${ende ? 'steht' : 'WEG'}\n   ${v.slice(0, 40).join(' | ')}`);
-        if (!bei65 || process.env.LAUT) console.log('   Spur ' + JSON.stringify(await s.evaluate(() => globalThis.__fs)));
+        if (!bei65 || !ende || process.env.LAUT) console.log('   Spur ' + JSON.stringify(await s.evaluate(() => globalThis.__fs)));
       } catch (e) { console.log(`Runde ${r + 1} ABBRUCH ${String(e.message).split('\n').slice(0, 4).join(' ')}`); await A.bilder('fund-abbruch-' + r); }
       await sql(`delete from chats where id='${C}' returning id`);
     }
