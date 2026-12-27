@@ -235,6 +235,8 @@
     "test:probe191": "node test/_probe191.js",
     "test:probe201": "node test/_probe201.js",
     "test:kontoloeschen-gleichzeitig": "node test/kontoloeschen-gleichzeitig.cjs",
+    "test:videoschnitt": "node test/_videoschnitt_einheit.cjs",
+    "test:p5-haken": "node test/_p5_haken_einheit.cjs",
     "test:geplant-einheit": "node test/_geplant_einheit.js",
     "test:probe192": "node test/_probe192.js",
     "test:geplant-gleichzeitig": "node test/geplant-gleichzeitig.cjs",
