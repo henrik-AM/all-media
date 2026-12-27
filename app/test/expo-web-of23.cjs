@@ -5,7 +5,7 @@
  * offen: Was das eine tut, muss beim anderen ohne Neuladen ankommen. Das zweite Konto hat die
  * Community gegründet.
  *
- *   npm run test:expo-web-of23    (NUR=reaktion|bearbeiten|zuruecknehmen|rechte, GROESSE=handy|desktop)
+ *   npm run test:expo-web-of23    (NUR=reaktion|bearbeiten|zuruecknehmen|abbruch|rechte|gruender|alt, GROESSE=handy|desktop)
  */
 const { randomUUID } = require('node:crypto');
 const A = require('./expo-web-adapter.cjs');
@@ -13,7 +13,8 @@ const { id, text, KONTO, BASIS, SUPABASE, sql, pruefe, warteAuf: bis } = A;
 const ICH = KONTO.pruef.id, DU = KONTO.partner.id, DIENST = process.env.SUPABASE_SERVICE_ROLE_KEY;
 const da = (l) => l.isVisible().catch(() => false);
 const bild = async (s, n) => { await s.waitForTimeout(500); await A.bilder(n); };
-const WEG = 'Diese Nachricht wurde zurückgenommen';
+const WEG = 'Diese Nachricht wurde zurückgenommen', VOM_ERSTELLER = 'Diese Nachricht wurde vom Ersteller der Community gelöscht';
+const { PLAETZE, konten } = require('./_kontenpool');
 
 /** Community mit Unterthema; `f` bekommt beide Seiten, schon im Unterthema. */
 async function imUnterthema(g, f) {
@@ -39,7 +40,7 @@ async function imUnterthema(g, f) {
     const z = (x, n) => id(x, 'nachricht-' + (M[n] ?? n));
     const lang = async (x, n) => {
       const blase = z(x, n); await blase.scrollIntoViewIfNeeded(); await x.waitForTimeout(200);
-      const ziel = n === 'foto' ? blase.locator('img').last() : n === 'ort' ? blase.getByText('OF23 Ort') : blase.getByText(/OF23|zurückgenommen/).last();
+      const ziel = n === 'foto' ? blase.locator('img').last() : n === 'ort' ? blase.getByText('OF23 Ort') : blase.getByText(/OF23|zurückgenommen|gelöscht/).last();
       const k = await ziel.boundingBox(); await x.mouse.move(k.x + Math.min(k.width / 2, 60), k.y + k.height / 2); await x.mouse.down(); await x.waitForTimeout(900); await x.mouse.up(); await x.waitForTimeout(300);
     };
     const menue = async (x, n) => { await lang(x, n); await text(x, 'Mit Stern markieren').waitFor(); };
@@ -47,7 +48,7 @@ async function imUnterthema(g, f) {
     await f({ s, p, M, z, lang, menue, auf, KANAL, COMM, pfad });
     pruefe('Zweites Fenster ohne Fehler', !pctx.protokoll.fehler.length, pctx.protokoll.fehler[0]);
   } finally {
-    for (const q of [`delete from reports where target_id in ('${M.eigen}','${M.fremd}') returning id`, `delete from communities where id='${COMM}' returning id`, `delete from places where id='${ORT}' returning id`]) await sql(q).catch((e) => console.log('  Aufräumen:', e.message));
+    for (const q of [`delete from reports where target_id in ('${M.eigen}','${M.fremd}','${M.foto}') returning id`, `delete from communities where id='${COMM}' returning id`, `delete from places where id='${ORT}' returning id`]) await sql(q).catch((e) => console.log('  Aufräumen:', e.message));
     await fetch(`${SUPABASE}/storage/v1/object/media/${pfad}`, { method: 'DELETE', headers: { apikey: DIENST, Authorization: `Bearer ${DIENST}` } }).catch(() => {});
   }
   return ctx;
@@ -155,10 +156,66 @@ A.laufen({
     const r = await fetch(`${BASIS}/api/medien/aufraeumen`, { method: 'POST' });
     pruefe('Der Server löscht Datei und Auftrag', r.status === 202 && !!(await bis(async () => !(await datei()) && !(await auftrag()), 30000)));
   }),
+  // Drei Konten sehen zu: s schreibt, p hat die Community angelegt, d ist nur Mitglied. Dazu f, das mit
+  // der Community nichts zu tun hat und selbst eine andere angelegt hat.
+  gruender: (g) => imUnterthema(g, async ({ s, p, M, z, lang, menue, auf, COMM, KANAL, pfad }) => {
+    const platz = konten().platz; if (platz === 1) throw new Error('gruender braucht Platz 2 bis 4 (gemeinsames Passwort).');
+    const paar = PLAETZE[platz === 2 ? 3 : 2], andere = randomUUID(), von = { M: paar.pruefId, F: paar.partnerId };
+    const dctx = await A.fenster(g), d = await dctx.newPage(), fctx = await A.fenster(g), f = await fctx.newPage();
+    const loeschen = 'Für alle löschen', gibt = (m) => zeile(m, 'text, deleted_at, vom_ersteller, media_url');
+    const rpc = (x, konto, m) => x.evaluate(async ([url, key, k, n]) => {
+      const t = JSON.parse(localStorage.getItem('all-media-sitzung')).access_token;
+      const r = await fetch(`${url}/rest/v1/rpc/kanal_nachricht_zuruecknehmen`, { method: 'POST', headers: { apikey: key, Authorization: `Bearer ${t}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_konto: k, p_nachricht: n }) });
+      return { status: r.status, text: await r.text() };
+    }, [SUPABASE, process.env.SUPABASE_ANON_KEY, konto, m]);
+    try {
+      await sql(`insert into community_members(community_id,user_id) values('${COMM}','${von.M}') on conflict do nothing returning user_id`);
+      await sql(`insert into communities(id,name,created_by) values('${andere}','OF23 andere','${von.F}') returning id`);
+      await sql(`insert into community_channel_messages(channel_id,sender_id,text,reply_to) values('${KANAL}','${von.M}','OF23 Bezug','${M.eigen}') returning id`);
+      const pass = { passwort: KONTO.partner.passwort };
+      await A.anmelden(d, { email: paar.pruef, ...pass }); await A.anmelden(f, { email: paar.partner, ...pass }); await auf(d); await auf(p);
+      const bezug = (await sql(`select id from community_channel_messages where channel_id='${KANAL}' and text='OF23 Bezug'`))[0].id;
+
+      await menue(d, 'eigen'); pruefe('Mitglied: kein „Für alle löschen“', !(await da(text(d, loeschen))) && (await da(text(d, 'Melden'))));
+      await text(d, 'Mit Stern markieren').click();
+      await lang(d, 'foto'); await text(d, 'Melden').click(); await id(d, 'melden-kategorie-mobbing').click(); await id(d, 'melden-senden').click(); await id(d, 'melden-bestaetigung').waitFor();
+      for (const [x, konto, wer] of [[d, von.M, 'Mitglied'], [f, von.F, 'Fremder mit eigener Community'], [d, DU, 'Mitglied mit der Kennung des Gründers']]) {
+        const r = await rpc(x, konto, M.eigen); pruefe(`Schnittstelle: ${wer} wird abgewiesen`, r.status === 403 && /42501/.test(r.text), JSON.stringify(r));
+      }
+      pruefe('… und die Nachricht steht noch', (await gibt(M.eigen)).text === 'OF23 vom Mitglied');
+
+      await menue(p, 'eigen'); await bild(p, `of23-gruender-menue-${g}`);
+      let frage = ''; p.once('dialog', (x) => { frage = x.message(); x.dismiss(); }); await text(p, loeschen).click(); await p.waitForTimeout(800);
+      pruefe('Rückfrage; Abbrechen löscht nichts', /für alle in diesem Unterthema/.test(frage) && !(await gibt(M.eigen)).deleted_at, frage);
+      await p.route('**/rpc/kanal_nachricht_zuruecknehmen', (r) => r.abort());
+      await menue(p, 'eigen'); p.once('dialog', (x) => x.accept()); await text(p, loeschen).click();
+      pruefe('Ohne Verbindung: Meldung, und die Nachricht steht wieder da', !!(await bis(() => da(text(p, 'Das Löschen hat nicht geklappt')), 6000)) && !!(await bis(hat(z(p, 'eigen'), 'OF23 vom Mitglied'))));
+      await p.unroute('**/rpc/kanal_nachricht_zuruecknehmen');
+      for (const [n, name] of [['eigen', 'Text'], ['foto', 'Gemeldetes Foto'], ['ort', 'Standort']]) {
+        if (n === 'eigen') await menue(p, n); else await lang(p, n);
+        p.once('dialog', (x) => x.accept()); await text(p, loeschen).click();
+        pruefe(`${name}: leer, mit Vermerk`, !!(await bis(async () => { const r = await gibt(M[n]); return r.deleted_at && r.vom_ersteller && !r.text && !r.media_url; }, 6000)));
+        for (const [x, wer] of [[p, 'Gründer'], [s, 'Absender'], [d, 'Mitglied']]) pruefe(`${name}: ${wer} liest „vom Ersteller … gelöscht“, nicht „zurückgenommen“`, !!(await bis(hat(z(x, n), VOM_ERSTELLER))) && !(await hat(z(x, n), 'zurückgenommen')()));
+      }
+      pruefe('Antwort zeigt „Vom Ersteller gelöscht“', !!(await bis(async () => (await hat(z(s, bezug), 'Vom Ersteller gelöscht')()) && !(await hat(z(s, bezug), 'OF23 vom Mitglied')()))));
+      await bild(s, `of23-gruender-${g}`);
+      const datei = async () => (await sql(`select id from storage.objects where bucket_id='media' and name='${pfad}'`)).length;
+      const raeumen = () => fetch(`${BASIS}/api/medien/aufraeumen`, { method: 'POST' });
+      await raeumen(); await s.waitForTimeout(6000);
+      const m = (await sql(`select beleg, status from reports where target_id='${M.foto}'`))[0];
+      pruefe('Gemeldetes Foto: Beleg und Datei bleiben', !!m && String(m.beleg?.medien).includes(pfad) && (await datei()) === 1, JSON.stringify(m));
+      await sql(`update reports set status='erledigt' where target_id='${M.foto}' returning id`); await raeumen();
+      pruefe('Nach der Entscheidung löscht der Server die Datei', !!(await bis(async () => !(await datei()), 30000)));
+      await auf(s); pruefe('Nach dem Neuladen unverändert', await hat(z(s, 'eigen'), VOM_ERSTELLER)());
+      await lang(p, 'eigen'); pruefe('Langes Drücken auf Gelöschtes öffnet nichts', !(await da(text(p, 'Mit Stern markieren'))));
+      await menue(p, 'fremd'); pruefe('Eigene Nachricht des Gründers: Zurücknehmen, kein Löschen', (await da(text(p, 'Zurücknehmen'))) && !(await da(text(p, loeschen))));
+      pruefe('Weitere Fenster ohne Fehler', !dctx.protokoll.fehler.length && !fctx.protokoll.fehler.length, dctx.protokoll.fehler[0] ?? fctx.protokoll.fehler[0]);
+    } finally { await sql(`delete from communities where id='${andere}' returning id`); }
+  }),
   rechte: (g) => imUnterthema(g, async ({ s, p, M, z, menue }) => {
     await menue(p, 'eigen');
     pruefe('Gründer: an fremder Nachricht kein Bearbeiten, kein Zurücknehmen', !(await da(text(p, 'Bearbeiten'))) && !(await da(text(p, 'Zurücknehmen'))));
-    pruefe('… aber Antworten, Weiterleiten, Stern und Melden', (await Promise.all(['Antworten', 'Weiterleiten', 'Mit Stern markieren', 'Melden'].map((t) => da(text(p, t))))).every(Boolean));
+    pruefe('… aber Antworten, Weiterleiten, Stern, Melden und Löschen', (await Promise.all(['Antworten', 'Weiterleiten', 'Mit Stern markieren', 'Melden', 'Für alle löschen'].map((t) => da(text(p, t))))).every(Boolean));
     await bild(p, `of23-menue-${g}`);
     await text(p, 'Melden').click(); await id(p, 'melden-kategorie-mobbing').click(); await id(p, 'melden-text').fill('OF23 Prüfmeldung aus dem Unterthema'); await id(p, 'melden-senden').click(); await id(p, 'melden-bestaetigung').waitFor();
     pruefe('Meldung gespeichert, mit Text als Beleg', !!(await bis(async () => (await sql(`select beleg from reports where target_type='kanal_nachricht' and target_id='${M.eigen}' and reported_by='${DU}'`))[0]?.beleg?.text === 'OF23 vom Mitglied')));

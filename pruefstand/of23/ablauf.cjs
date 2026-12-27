@@ -40,6 +40,22 @@ const W = {
     partner(`select kanal_nachricht_zuruecknehmen('${DU}','${FREMD}')`); pruefe('Zurücknehmen des anderen Kontos kommt ohne Neuladen an', !!(await bis(async () => !(await sieht('Text vom Partner', 300))))); pruefe('Keine Reaktion mehr an Zurückgenommenem', !(await sieht('😂', 800)) && !(await sieht('👍', 800))); G.bild('beide-zurueck');
     await kanalAuf(); pruefe('Nach Neustart weiter weg', (await sieht('Diese Nachricht wurde zurückgenommen')) && !(await sieht('OF23 Ort', 1000)));
   },
+  // Die Community gehört jetzt dem Konto am Gerät; das andere ist Mitglied und schreibt.
+  async gruender() {
+    const L = 'Für alle löschen', knopf = (e) => String(e.text ?? '').toLowerCase().includes(L.toLowerCase()), m = u(7);
+    const stand = () => sql(`select concat_ws(',', text='', deleted_at is not null, vom_ersteller) from community_channel_messages where id='${m}'`);
+    bestand(); sql(`update communities set created_by='${ICH}' where id='${COMM}'; insert into community_channel_messages(id,channel_id,sender_id,text) values('${m}','${KANAL}','${DU}','Fremder Satz')`);
+    await kanalAuf(); await lang(G.enthaelt('Fremder Satz')); pruefe('Menü: Für alle löschen, kein Zurücknehmen', (await sieht(L)) && !(await sieht('Zurücknehmen', 800))); G.bild('gruender-menue');
+    await G.tipp(knopf); pruefe('Rückfrage erscheint', await sieht('Nachricht löschen?')); G.bild('gruender-frage');
+    await G.tipp((e) => /^abbrechen$/i.test(e.text ?? '')); await G.warte(1000); pruefe('Abbrechen löscht nichts', stand() === 'f,f');
+    await lang(G.enthaelt('Fremder Satz')); await G.tipp(knopf); await sieht('Nachricht löschen?'); await G.tipp(knopf);
+    pruefe('Gelöscht, mit Vermerk', !!(await bis(() => stand() === 't,t,t')), stand());
+    pruefe('Text nennt den Ersteller', (await sieht('vom Ersteller der Community gelöscht')) && !(await sieht('Fremder Satz', 800))); G.bild('gruender-geloescht');
+    await lang(G.enthaelt('eigener satz')); pruefe('Eigene Nachricht: Zurücknehmen, kein Löschen', (await sieht('Zurücknehmen')) && !(await sieht(L, 800)));
+    bestand(); await kanalAuf(); await lang(G.enthaelt('Text vom Partner')); pruefe('Nur Mitglied: kein Löschen', (await sieht('Melden')) && !(await sieht(L, 800)));
+    sql(`update communities set created_by='${DU}' where id='${COMM}'`); partner(`select kanal_nachricht_zuruecknehmen('${DU}','${EIGEN}')`);
+    await kanalAuf(); pruefe('Als Absender: vom Ersteller gelöscht, nicht zurückgenommen', (await sieht('vom Ersteller der Community gelöscht')) && !(await sieht('zurückgenommen', 800))); G.bild('gruender-absender');
+  },
 };
 (async () => {
   bestand(); await G.oeffnen(); const pw = require('../../app/test/_testpasswoerter'); await G.anmelden(P.pruef, pw.PRUEFKONTO_PASS);

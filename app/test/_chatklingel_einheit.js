@@ -197,6 +197,9 @@ function offenerChat(client, db) {
     pruefe('Website: Unterthema hört kanal:', /klingelThema\('kanal'/.test(web));
     pruefe('Website: Zurück in den Tab / online → nachholen', /addEventListener\('visibilitychange', chatsNachholen\)/.test(web) && /addEventListener\('online', chatsNachholen\)/.test(web));
     pruefe('Stand mit Reaktionen: Unterthema über reaktion_am', /reaktion_am/.test(ChatAbgleich.STAND_SPALTEN_KANAL) && ChatAbgleich.stand([{ id: 'a' }]) !== ChatAbgleich.stand([{ id: 'a', reaktion_am: 'x' }]));
+    const [vorher, nachher] = [{}, { vomErsteller: true }].map((v) => ChatAbgleich.bezuegeNachziehen([
+      { id: 'a', text: '', zurueckgenommen: true, ...v }, { id: 'b', text: 'x', antwortAuf: { id: 'a', text: 'alt', autor: 'A' } }])[1].antwortAuf);
+    pruefe('Zitat zieht „vom Ersteller gelöscht“ nach', nachher.vomErsteller === true && nachher.text === '' && !vorher.vomErsteller);
     pruefe('Stand mit Reaktionen: App', /from\('message_reactions'\)[\s\S]{0,450}ChatAbgleich\.stand\(zeilen, /.test(lies('app/lib/daten.ts')));
     pruefe('Stand mit Reaktionen: Website-Server', /from\('message_reactions'\)[\s\S]{0,450}ChatAbgleich\.stand\(zeilen, /.test(lies('web/server/supabase-api.js')));
     pruefe('keine postgres_changes (Schema 95 bleibt)', !/postgres_changes/.test(detail + daten + web));

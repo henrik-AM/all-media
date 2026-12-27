@@ -86,6 +86,9 @@ function teilA() {
   pruefe('4.2 Bezug: Autor und Text aus dem Original', b && b.id === 'a' && b.autor === 'Anna' && b.text === 'Original');
   const c = C.kanalBezug(alle[2], alle, 'me', {});
   pruefe('4.2 Bezug: Original nicht geladen → ehrlich markiert, kein erfundener Text', c && c.fehlt === true && c.text === '');
+  const d = C.kanalBezug({ id: 'e', sender_id: 'me', reply_to: 'd' }, [{ id: 'd', sender_id: 'u1', text: '', vom_ersteller: true }], 'me', {});
+  pruefe('Schema 200: vom Ersteller Gelöschtes heißt nicht „zurückgenommen“', C.bezugWeg(d) === 'Vom Ersteller gelöscht' && !/zurückgenommen/i.test(C.wegText(true)));
+  pruefe('Schema 200: selbst Zurückgenommenes und Fehlendes wie bisher', C.bezugWeg({}) === 'Zurückgenommen' && C.bezugWeg(c) === C.BEZUG_WEG && C.wegText() === 'Diese Nachricht wurde zurückgenommen');
   pruefe('4.2 Ohne reply_to kein Bezug', C.kanalBezug(alle[0], alle, 'me', {}) === undefined);
   pruefe('Fehlende Spalte wird erkannt (42703 / PGRST204)',
     C.fehltSpalte({ code: '42703', message: 'column community_channel_messages.reply_to does not exist' }, 'reply_to') &&
