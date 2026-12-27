@@ -16,6 +16,7 @@ PLATZ=""; trap loesen EXIT
 for i in $(seq 1 31); do belegt && break; bash "$KI" freigeben claude lokale-datenbank >/dev/null 2>&1; [ "$i" = 31 ] && { echo "ABBRUCH: nach 15 min belegt durch $(fremd)"; exit 9; }; sleep 30; done
 PLATZ="$(bash "$KI" platz claude "OF Allein 24" 2>/dev/null)"; [ -n "$PLATZ" ] || { echo "ABBRUCH: kein Prüfplatz frei"; exit 9; }
 VOR="$(bash ~/allmedia-wt/_logs/lokal-stand.sh)"; echo "Platz $PLATZ, Stand $VOR"
+[ "$VOR" = b36580f3d695567d668e4104c5ef6f78 ] || { echo "ABBRUCH: Datenbank nicht im Ausgangsstand"; exit 8; }
 export AM_PLATZ="$PLATZ" SERVER_PORT=3220 WEICHE_PORT=3221 EDGE_PORT=54420
 bash -c "$1"; A=$?
 NACH="$(bash ~/allmedia-wt/_logs/lokal-stand.sh)"; echo "Stand danach $NACH"
