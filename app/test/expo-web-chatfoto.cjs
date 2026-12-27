@@ -66,10 +66,12 @@ const GRUPPEN = {
     await sql(`insert into chat_members(chat_id,user_id) values('${ZWEI}','${ICH}'),('${ZWEI}','${DU}'),('${VIELE}','${ICH}'),('${VIELE}','${DU}') on conflict do nothing returning chat_id`);
     // Unbeteiligter Moderator: eigenes Wegwerfkonto. Das feste Konto von Platz 3 war dort das Prüfkonto selbst.
     const MOD = await W.anlegen(sql, 'chatfoto');
-    // Das Teilen-Blatt der Kamera zeigt nur Kontakte.
-    const kontakt = await sql(`insert into contacts(user_id,contact_id,status) select '${ICH}','${DU}','friend' where not exists (select 1 from contacts where user_id='${ICH}' and contact_id='${DU}') returning id`);
-    const ich = await A.fenster(g), du = await A.fenster(g), s = await ich.newPage(), p = await du.newPage();
+    // Ab hier im try: Auch ein Abbruch beim Aufbau lässt weder Konto noch Moderationsrolle zurück.
+    let ich, kontakt = [];
     try {
+    // Das Teilen-Blatt der Kamera zeigt nur Kontakte.
+    kontakt = await sql(`insert into contacts(user_id,contact_id,status) select '${ICH}','${DU}','friend' where not exists (select 1 from contacts where user_id='${ICH}' and contact_id='${DU}') returning id`);
+    ich = await A.fenster(g); const du = await A.fenster(g), s = await ich.newPage(), p = await du.newPage();
       await A.anmelden(s); await A.anmelden(p, KONTO.partner);
       pruefe('Beide Geräte haben einen Schlüssel angemeldet', await warteAuf(async () => (await sql(`select count(distinct user_id)::int n from krypto_schluessel where user_id in ('${ICH}','${DU}')`))[0].n === 2));
 
@@ -180,12 +182,15 @@ const GRUPPEN = {
       await senden(s, '#ff0000'); await s.waitForTimeout(3000);
       pruefe('Verschlüsseln unmöglich: nichts hochgeladen, nichts gesendet', ich.protokoll.anfragen.filter((r) => r.url.includes('/api/hochladen/datei')).length === vorher && (await sql(`select count(*)::int n from messages where chat_id='${ZWEI}'`))[0].n === anzahl);
     } finally {
-      if (kontakt[0]) await sql(`delete from contacts where id='${kontakt[0].id}' returning id`);
-const meine = `select id from reports where reported_by='${DU}' and reason like 'Prüfmeldung Chat-Foto %'`;
-      await sql(`delete from moderation_protokoll where meldung_id in (${meine}); delete from reports where id in (${meine}) returning id`).catch((e) => console.log('       Aufräumen Meldung:', e.message));
-      await sql(`delete from chats where id in ('${ZWEI}','${VIELE}') returning id`);
-      await sql(`delete from communities where id='${COMM}' returning id`);
-      await W.weg(sql, MOD.id).catch((e) => console.log('       Aufräumen Moderator:', e.message));
+      // Jeder Schritt für sich: Scheitert einer, laufen die übrigen trotzdem. Reste machen den Lauf rot.
+      const meine = `select id from reports where reported_by='${DU}' and reason like 'Prüfmeldung Chat-Foto %'`;
+      const weg = async (was, tun) => { try { await tun(); } catch (e) { pruefe(`Aufgeräumt: ${was}`, false, e.message); } };
+      await weg('Moderationsrolle', () => sql(`delete from moderatoren where user_id='${MOD.id}' returning user_id`));
+      await weg('Wegwerfkonto', async () => { await W.weg(sql, MOD.id); if ((await sql(`select count(*)::int n from auth.users where id='${MOD.id}'`))[0].n) throw new Error('Konto steht noch'); });
+      if (kontakt[0]) await weg('Kontakt', () => sql(`delete from contacts where id='${kontakt[0].id}' returning id`));
+      await weg('Meldung', () => sql(`delete from moderation_protokoll where meldung_id in (${meine}); delete from reports where id in (${meine}) returning id`));
+      await weg('Chats', () => sql(`delete from chats where id in ('${ZWEI}','${VIELE}') returning id`));
+      await weg('Community', () => sql(`delete from communities where id='${COMM}' returning id`));
     }
     return ich;
   },

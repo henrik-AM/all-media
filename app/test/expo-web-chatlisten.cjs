@@ -313,9 +313,11 @@ const GRUPPEN = {
     // Mit einer sichtbaren Story öffnet das Bild in der Kontaktinfo die Story. Hier geht es um das Profilbild:
     // Storys des Partners ruhen so lange (sichtbar nur, wenn ein früherer Lauf einen Kontakt übrig ließ).
     const storys = await sql(`select id, in_videos from stories where user_id='${DU}' and in_messenger`);
-    const ruhen = (x, ja) => sql(`update stories set in_messenger=${!ja}, in_videos=${ja || x.in_videos} where id='${x.id}' returning id`);
-    for (const x of storys) await ruhen(x, true);
+    // Alle in einer Anweisung: ganz oder gar nicht, nie nur die erste.
+    const ruhen = (ja) => storys.length && sql(`update stories s set in_messenger=${!ja}, in_videos=${ja ? 'true' : 'w.in_videos'}
+      from (values ${storys.map((x) => `('${x.id}'::uuid, ${x.in_videos})`).join(',')}) w(id, in_videos) where s.id = w.id returning s.id`);
     try {
+      await ruhen(true);
       const pfad = `avatars/${DU}-listen.png`; await fetch(`${SUPABASE}/storage/v1/object/media/${pfad}`, { method: 'POST', headers: { ...kopf, 'Content-Type': 'image/png', 'x-upsert': 'true' }, body: A.BILD });
       await sql(`update profiles set avatar_url='${SUPABASE}/storage/v1/object/public/media/${pfad}' where id='${DU}' returning id`);
       await infoAuf(s, o.partner); await s.getByLabel(`Profilbild von ${o.partner} ansehen`).filter({ visible: true }).last().click();
@@ -337,7 +339,7 @@ const GRUPPEN = {
         if (alt) await stufe(alt.stufe); else await sql(`delete from visibility_settings where user_id='${DU}' and bereich='profilbild_messenger' returning bereich`);
       }
       return o.ich;
-    } finally { for (const x of storys) await ruhen(x, false); await sql(`update profiles set avatar_url=${vor.avatar_url ? `'${vor.avatar_url}'` : 'null'} where id='${DU}' returning id`); await o.ab(); }
+    } finally { try { await ruhen(false); } finally { try { await sql(`update profiles set avatar_url=${vor.avatar_url ? `'${vor.avatar_url}'` : 'null'} where id='${DU}' returning id`); } finally { await o.ab(); } } }
   },
 };
 A.laufen(GRUPPEN);

@@ -9,7 +9,7 @@
  * Nur die zwei festen Kennungen des Platzes, nie andere Konten.
  * Braucht SUPABASE_TOKEN; ohne ihn passiert nichts, und der Lauf meldet die Reste selbst.
  */
-const { frage } = require('./_aufraeumen');
+const { frage, anfrageVergessen } = require('./_aufraeumen');
 const { konten } = require('./_kontenpool');
 
 async function paarLoesen() {
@@ -21,12 +21,17 @@ async function paarLoesen() {
   await frage(`delete from public.contacts where ${paar('user_id', 'contact_id')};
     delete from public.nummer_treffer where ${paar('nutzer', 'ziel')};
     delete from public.chats where id in (${chats});`);
+  // Schema 199: Der Vermerk der einen Anfrage bleibt auch ohne Chat stehen und sperrte die nächste.
+  await anfrageVergessen(a, b);
   // Nicht der Meldung glauben, sondern nachzählen.
   const rest = await frage(`select (select count(*) from public.contacts where ${paar('user_id', 'contact_id')})
     + (select count(*) from public.nummer_treffer where ${paar('nutzer', 'ziel')})
     + (select count(*) from (${chats}) x) as n`);
+  const [{ da } = {}] = (await frage(`select to_regclass('intern.anfrage_verbraucht') is not null as da`)) ?? [];
+  const vermerk = da ? await frage(`select count(*) as n from intern.anfrage_verbraucht where ${paar('von', 'an')}`) : [{ n: 0 }];
   if (rest === null) return console.log('  HINWEIS  ohne SUPABASE_TOKEN bleiben Reste zwischen den Prüfkonten stehen');
-  if (Number(rest[0]?.n) !== 0) throw new Error(`Prüf- und Partnerkonto lassen sich nicht lösen (${rest[0]?.n} Reste)`);
+  const n = Number(rest[0]?.n) + Number(vermerk[0]?.n);
+  if (n !== 0) throw new Error(`Prüf- und Partnerkonto lassen sich nicht lösen (${n} Reste)`);
 }
 
 module.exports = { paarLoesen };

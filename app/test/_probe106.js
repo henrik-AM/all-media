@@ -83,18 +83,23 @@ const zeilen = (wer, bedingung = 'true') => `(select count(*) from public.einwil
     console.log('ÜBERSPRUNGEN  SUPABASE_TOKEN fehlt.');
     process.exit(2);
   }
-  const schema = fs.readFileSync(
-    path.join(__dirname, '..', '..', 'SUPABASE_SCHEMA_106_einwilligung_fassung.sql'),
-    'utf8'
-  );
+  /*
+   * Geprüft wird, was installiert ist. Früher spielte die Probe Schema 106 vorher neu ein und
+   * blieb damit grün, auch wenn das installierte zustimmen() defekt war. SCHEMA_NEU=1: mit der Datei.
+   */
+  const schema = process.env.SCHEMA_NEU === '1'
+    ? fs.readFileSync(path.join(__dirname, '..', '..', 'SUPABASE_SCHEMA_106_einwilligung_fassung.sql'), 'utf8')
+    : '';
 
   // Die neue Fassung in Teil 5 bekommt die nächste freie Nummer.
   const stand = await frage("select dokument, max(version)::int as v, max(version) filter (where gilt_ab <= now())::int as gilt from public.rechtstext_fassungen group by 1");
   const naechste = (dok) => Number(stand.find((z) => z.dokument === dok)?.v || 0) + 1;
   const NEU = naechste('nutzungsbedingungen');
   const CR_NEU = naechste('community_richtlinien');
-  for (const { dokument, gilt: db } of stand) {
-    if (db !== v(dokument)) console.log(`  HINWEIS  ${dokument}: Datenbank Fassung ${db}, Code Fassung ${v(dokument)}. Rote Zeilen zu offenen Fassungen und Elternfreigabe kommen davon.`);
+  const geltend = await frage("select distinct on (dokument) dokument, version::int as version, pruefsumme from public.rechtstext_fassungen where gilt_ab <= now() order by dokument, version desc");
+  for (const { dokument, version, pruefsumme } of geltend) {
+    const code = R.fassung(dokument);
+    pruefe(`${dokument}: Datenbank und Code haben dieselbe Fassung und Prüfsumme`, code?.version === version && code.pruefsumme === pruefsumme, `Datenbank ${version}/${pruefsumme}, Code ${code?.version}/${code?.pruefsumme}`);
   }
 
   const sql = `
