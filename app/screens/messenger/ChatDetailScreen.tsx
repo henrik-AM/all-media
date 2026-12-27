@@ -950,6 +950,8 @@ export const ChatDetailScreen = ({
 
     const entfernen = async (fremde: boolean) => {
       const vorher = messagesRef.current;
+      // Während der Rückfrage kann der Absender sie selbst zurückgenommen haben.
+      if (fremde && vorher.find((x) => x.id === m.id)?.zurueckgenommen) return;
       setMessages((prev) =>
         prev.map((x) => (x.id === m.id ? { ...x, text: '', zurueckgenommen: true, vomErsteller: fremde || undefined, media: undefined, mediaUrl: undefined, bildUri: undefined,
           // Im Unterthema nimmt Schema 200 auch Karten und Datei mit.
@@ -2419,7 +2421,7 @@ export const ChatDetailScreen = ({
       <NachrichtSheet
         visible={!!gewaehlt}
         eigene={gewaehlt?.senderId === CURRENT_USER_ID}
-        darfLoeschen={!!kanalCommunity?.eigen}
+        darfLoeschen={!!kanalCommunity?.eigen && !gewaehlt?.anruf && !gewaehlt?.pttSitzung}
         hinweis={!!gewaehlt?.hinweis}
         mitSticker={!!gewaehlt && gewaehlt.media === 'sticker' && !!gewaehlt.mediaUrl && gewaehlt.senderId !== CURRENT_USER_ID}
         fest={!!gewaehlt && (gewaehlt.media === 'sticker' || gewaehlt.media === 'gif' || (() => { const k = ChatKarten.ausText(gewaehlt.text); return k?.art === 'abstimmung' || (k?.art === 'ereignis' && k.abgesagt); })())}

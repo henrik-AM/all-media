@@ -177,6 +177,13 @@ insert into public.kanalnachricht_reaktionen (message_id, user_id, emoji) values
       + trifft(`${n}: direktes Löschen trifft nichts`, `delete from public.community_channel_messages where id = '${u(62)}'`, 0)
       + trifft(`${n}: direktes Ändern trifft nichts`, `update public.community_channel_messages set text = '' where id = '${u(62)}'`, 0))).join('')
   + als(mod) + pruefe('Bild lässt sich melden', `(${melden(u(63))} ->> 'ok')::boolean`)
+  // Das Recht hängt an zwei Spalten: Niemand darf sie auf sich umhängen.
+  + `insert into public.community_channels (id, community_id, slug, name, erstellt_von) values ('${u(68)}','${COMM}','p200m','p200m','${mod}');\n`
+  + als(mod) + trifft('Unterthema lässt sich nicht in die eigene Community umhängen', `update public.community_channels set community_id = '${u(60)}' where id in ('${KANAL}','${u(68)}')`, 0)
+  + trifft('Mitglied macht sich nicht zum Gründer', `update public.communities set created_by = '${mod}' where id = '${COMM}'`, 0)
+  + als(fremder) + trifft('Fremder macht sich nicht zum Gründer', `update public.communities set created_by = '${fremder}' where id = '${COMM}'`, 0)
+  + trifft('Fremder hängt das Unterthema nicht um', `update public.community_channels set community_id = '${u(60)}' where id = '${KANAL}'`, 0)
+  + verboten('Community unter fremdem Namen anlegen', `insert into public.communities (id, name, created_by) values ('${u(69)}','Probe 200 falsch','${b}')`, '42501')
   + als(b) + verboten('Gründer löscht nicht in der anderen Community', zurueck(u(65), b), '42501', NICHT_ZURUECK)
   + verboten('Gründer bearbeitet fremde weiter nicht', aendern(u(62), 'x', b), '42501', NICHT_AENDERN)
   + verboten('Gründer löscht keinen Anrufeintrag', zurueck(ANRUF, b), '42501', NICHT_ZURUECK)
