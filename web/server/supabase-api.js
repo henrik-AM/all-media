@@ -1453,7 +1453,7 @@ async function ladeKanalNachrichten(client, nutzerId, kanalId) {
   // Spalten aus spaeteren Schemas: Bezug (91), Anrufeintrag (89), PTT-Sitzung
   // (90). Fehlt eine noch (42703), ohne genau diese Gruppe nochmal — sonst
   // saehe das Unterthema leer aus. Gleiche Regel in app/lib/daten.ts.
-  let zusatz = ['reply_to', 'anruf_art, anruf_status, anruf_dauer', 'ptt_sitzung', 'selbstloeschung_am', 'edited_at', 'deleted_at'];
+  let zusatz = ['reply_to', 'anruf_art, anruf_status, anruf_dauer', 'ptt_sitzung', 'selbstloeschung_am', 'edited_at', 'deleted_at', 'vom_ersteller'];
   const holen = () =>
     client
       .from('community_channel_messages')
@@ -1532,6 +1532,7 @@ async function ladeKanalNachrichten(client, nutzerId, kanalId) {
     // Schema 200: bearbeitet und zurückgenommen wie im Chat.
     bearbeitet: Boolean(m.edited_at),
     zurueckgenommen: Boolean(m.deleted_at),
+    vomErsteller: m.vom_ersteller ? true : undefined,
   }));
 }
 

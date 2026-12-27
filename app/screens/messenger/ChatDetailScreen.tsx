@@ -62,6 +62,7 @@ const Krypto = require('../../../gemeinsam/krypto') as typeof import('../../../g
 const ChatKarten = require('../../../gemeinsam/chatkarten') as typeof import('../../../gemeinsam/chatkarten');
 const OrtSuche = require('../../../gemeinsam/ortsuche') as typeof import('../../../gemeinsam/ortsuche');
 import { CameraScreen, kameraZurueck } from './CameraScreen';
+import { Alert } from '../../lib/rueckfrage'; // im Browser echte Rückfrage
 import { NachrichtSheet, NachrichtAktion } from '../../components/NachrichtSheet';
 import { WeiterleitenSheet } from '../../components/WeiterleitenSheet';
 import { MeldenSheet, MeldeZiel } from '../../components/MeldenSheet';
@@ -947,14 +948,23 @@ export const ChatDetailScreen = ({
       return onNotice?.(jetzt ? 'Nachricht markiert' : 'Markierung entfernt');
     }
 
-    if (was === 'zuruecknehmen') {
-      const vorher = messages;
+    const entfernen = async (fremde: boolean) => {
+      const vorher = messagesRef.current;
       setMessages((prev) =>
-        prev.map((x) => (x.id === m.id ? { ...x, text: '', zurueckgenommen: true, media: undefined, mediaUrl: undefined, bildUri: undefined,
+        prev.map((x) => (x.id === m.id ? { ...x, text: '', zurueckgenommen: true, vomErsteller: fremde || undefined, media: undefined, mediaUrl: undefined, bildUri: undefined,
           // Im Unterthema nimmt Schema 200 auch Karten und Datei mit.
           ...(istKanal && { geteilt: undefined, standort: undefined, kontakt: undefined, datei: undefined }) } : x))
       );
-      await aktionen.nachrichtZuruecknehmen(m.id, () => setMessages(vorher), istKanal);
+      // Nur diese Nachricht zurückstellen: Während der Anfrage kann anderes dazugekommen sein.
+      const alt = vorher.find((x) => x.id === m.id) ?? m;
+      await aktionen.nachrichtZuruecknehmen(m.id, () => setMessages((prev) => prev.map((x) => (x.id === m.id ? alt : x))), istKanal, fremde);
+    };
+    if (was === 'zuruecknehmen') return entfernen(false);
+    if (was === 'loeschen') {
+      Alert.alert('Nachricht löschen?', 'Sie verschwindet für alle in diesem Unterthema. An ihrer Stelle steht, dass der Ersteller der Community sie gelöscht hat. Das lässt sich nicht rückgängig machen.', [
+        { text: 'Abbrechen', style: 'cancel' },
+        { text: 'Für alle löschen', style: 'destructive', onPress: () => void entfernen(true) },
+      ]);
     }
   };
 
@@ -1343,7 +1353,7 @@ export const ChatDetailScreen = ({
               ) : null}
               <Text style={styles.bezugZeile} numberOfLines={2}>
                 {ChatKarten.vorschau(item.antwortAuf.text) || item.antwortAuf.text ||
-                  ((item.antwortAuf as { fehlt?: boolean }).fehlt ? Chatblase.BEZUG_WEG : 'Zurückgenommen')}
+                  Chatblase.bezugWeg(item.antwortAuf)}
               </Text>
             </View>
           </Druck>
@@ -1706,7 +1716,7 @@ export const ChatDetailScreen = ({
            * und die Gegenseite fragte sich, ob sie sich das Gelesene
            * eingebildet hat.
            */
-          <Text style={styles.zurueck}>Diese Nachricht wurde zurückgenommen</Text>
+          <Text style={styles.zurueck}>{Chatblase.wegText(item.vomErsteller)}</Text>
         ) : (
           // Kasten 25.3: @-Namen in der Blase führen zum Profil.
           <MarkierterText
@@ -2409,6 +2419,7 @@ export const ChatDetailScreen = ({
       <NachrichtSheet
         visible={!!gewaehlt}
         eigene={gewaehlt?.senderId === CURRENT_USER_ID}
+        darfLoeschen={!!kanalCommunity?.eigen}
         hinweis={!!gewaehlt?.hinweis}
         mitSticker={!!gewaehlt && gewaehlt.media === 'sticker' && !!gewaehlt.mediaUrl && gewaehlt.senderId !== CURRENT_USER_ID}
         fest={!!gewaehlt && (gewaehlt.media === 'sticker' || gewaehlt.media === 'gif' || (() => { const k = ChatKarten.ausText(gewaehlt.text); return k?.art === 'abstimmung' || (k?.art === 'ereignis' && k.abgesagt); })())}

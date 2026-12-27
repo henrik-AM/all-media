@@ -8,7 +8,8 @@
 --
 -- 1. kanalnachricht_reaktionen: je Person und Nachricht eine Reaktion.
 -- 2. deleted_at auf community_channel_messages; die Zeile bleibt für Bezüge stehen.
--- 3. kanal_nachricht_aendern() und kanal_nachricht_zuruecknehmen(): nur die eigene.
+-- 3. kanal_nachricht_aendern(): nur die eigene. kanal_nachricht_zuruecknehmen(): die eigene, und wer
+--    die Community angelegt hat, auch fremde in ihren Unterthemen (Henrik, 27.12.2026).
 --    Eine Änderungsregel auf der Tabelle gibt es weiter nicht.
 -- 4. inhalt_melden(): Zurückgenommenes lässt sich nicht mehr melden (wie im Chat).
 --    meldung_entscheiden(): sichert den Stand unter Sperre, sonst kam Zurückgenommenes wieder.
@@ -33,6 +34,9 @@ alter table public.kanalnachricht_reaktionen enable row level security;
 
 alter table public.community_channel_messages add column if not exists deleted_at timestamptz;
 alter table public.community_channel_messages add column if not exists reaktion_am timestamptz;
+-- Wahr, wenn der Ersteller der Community eine fremde Nachricht gelöscht hat. Ohne not null: Eine Beschwerde
+-- stellt Zeilen wieder her, die vor 200 gesichert wurden und die Spalte nicht kennen.
+alter table public.community_channel_messages add column if not exists vom_ersteller boolean;
 
 drop policy if exists nur_freigegebene on public.kanalnachricht_reaktionen;
 create policy nur_freigegebene on public.kanalnachricht_reaktionen as restrictive for all to authenticated
@@ -97,7 +101,7 @@ create trigger reaktion_weg after delete on public.kanalnachricht_reaktionen
 
 drop policy if exists "Zurückgenommen nur vom Server" on public.community_channel_messages;
 create policy "Zurückgenommen nur vom Server" on public.community_channel_messages as restrictive for insert to authenticated
-  with check (deleted_at is null and reaktion_am is null);
+  with check (deleted_at is null and reaktion_am is null and vom_ersteller is null);
 
 -- Gewinner 200, ersetzt 184: Eine zurückgenommene Nachricht darf leer sein. Gibt es solche Zeilen,
 -- scheitert der CHECK-Block aus 59, 90 und 184 mit 23514: ihn dann auslassen (SUPABASE_REIHENFOLGE.md).
@@ -152,6 +156,11 @@ $$;
  * abgelaufenen Nachrichten (Schema 187): Bricht die App danach ab, räumt der Server auf. `frist` hält
  * den Auftrag, solange die Datei noch verwendet wird oder gemeldet ist. Die Adresse kommt zurück,
  * damit die App sofort löschen kann. Zweimal ist kein Fehler.
+ *
+ * Fremde Nachrichten löscht nur, wer die Community angelegt hat, zu der das Unterthema der Nachricht
+ * gehört. Beides liest die Funktion selbst nach. vom_ersteller hält fest, dass es nicht der Absender war.
+ * Eine Meldung behält ihren Beleg, und solange sie offen ist, auch die Datei. Die Adresse einer fremden
+ * Datei kommt nicht zurück: Löschen darf sie nur der Server. Wer gesperrt ist, löscht nichts Fremdes.
  */
 create or replace function public.kanal_nachricht_zuruecknehmen(p_konto uuid, p_nachricht uuid)
 returns text language plpgsql security definer set search_path = '' as $$
@@ -159,6 +168,7 @@ declare
   ich uuid := auth.uid();
   k   public.community_channel_messages;
   v_pfad text;
+  fremd boolean;
 begin
   if ich is null or ich is distinct from p_konto or not public.konto_freigegeben() then
     raise exception 'Nicht erlaubt' using errcode = '42501';
@@ -167,17 +177,24 @@ begin
   -- und stempelt danach die Nachricht. Umgekehrt blockierten sich beide (40P01).
   perform 1 from public.kanalnachricht_reaktionen r
     where r.message_id = p_nachricht
-      and exists (select 1 from public.community_channel_messages x where x.id = p_nachricht and x.sender_id = ich)
+      and exists (select 1 from public.community_channel_messages x where x.id = p_nachricht
+                    and (x.sender_id = ich or exists (select 1 from public.community_channels c join public.communities m on m.id = c.community_id
+                                         where c.id = x.channel_id and m.created_by = ich)))
     order by r.user_id for update of r;
-  select * into k from public.community_channel_messages x where x.id = p_nachricht and x.sender_id = ich for no key update;
+  select * into k from public.community_channel_messages x where x.id = p_nachricht
+                    and (x.sender_id = ich or exists (select 1 from public.community_channels c join public.communities m on m.id = c.community_id
+                                         where c.id = x.channel_id and m.created_by = ich))
+    for no key update;
+  fremd := k.sender_id is distinct from ich;
   if k.id is null or intern.kanal_ausgeblendet(k.channel_id) or k.selbstloeschung_am <= now()
-     or k.anruf_art is not null or k.ptt_sitzung then
+     or k.anruf_art is not null or k.ptt_sitzung or (fremd and not public.nicht_gesperrt()) then
     raise exception 'Diese Nachricht lässt sich nicht zurücknehmen.' using errcode = '42501';
   end if;
   if k.deleted_at is not null then return null; end if;
   update public.community_channel_messages x
      set deleted_at = now(), text = '', media_url = null, media_type = null, file_name = null, file_size = null,
-         place_id = null, contact_user_id = null, shared_post_id = null
+         place_id = null, contact_user_id = null, shared_post_id = null,
+         vom_ersteller = case when fremd then true end
    where x.id = k.id;
   delete from public.kanalnachricht_reaktionen r where r.message_id = k.id;
   delete from public.chat_antworten a where a.kanal_message_id = k.id;
@@ -193,7 +210,7 @@ begin
       on conflict (pfad) do nothing;
     end if;
   end if;
-  return k.media_url;
+  return case when not fremd then k.media_url end;
 end;
 $$;
 

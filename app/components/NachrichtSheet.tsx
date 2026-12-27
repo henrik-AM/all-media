@@ -48,6 +48,7 @@ export type NachrichtAktion =
   | 'markieren'
   | 'zuruecknehmen'
   | 'melden'
+  | 'loeschen'
   | 'ereignis'
   | 'stickerSichern';
 
@@ -55,6 +56,8 @@ interface Props {
   visible: boolean;
   /** Ist es die eigene Nachricht? Nur dann gibt es Bearbeiten und Zurücknehmen. */
   eigene: boolean;
+  /** Unterthema der eigenen Community: Wer sie angelegt hat, darf auch fremde Nachrichten löschen. */
+  darfLoeschen?: boolean;
   /** Schon mit Stern markiert? Der Punkt heißt dann anders herum. */
   markiert: boolean;
   /*
@@ -81,6 +84,7 @@ interface Props {
 export const NachrichtSheet = ({
   visible,
   eigene,
+  darfLoeschen = false,
   markiert,
   hinweis = false,
   fest = false,
@@ -123,6 +127,7 @@ export const NachrichtSheet = ({
   // Kasten RS 3: fremde Nachrichten melden (DSA Art. 16). Hinweise der
   // Datenbank sind keine Nachricht eines Menschen, dort gibt es nichts zu melden.
   if (!eigene && !hinweis) punkte.push({ key: 'melden', label: 'Melden', icon: 'flag-outline', gefahr: true });
+  if (!eigene && darfLoeschen) punkte.push({ key: 'loeschen', label: 'Für alle löschen', icon: 'trash-outline', gefahr: true });
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>

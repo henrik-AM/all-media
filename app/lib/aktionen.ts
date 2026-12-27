@@ -3769,11 +3769,12 @@ export async function nachrichtReaktion(
 export const kanalNachrichtAendern = (client: SupabaseClient, ichId: string, nachrichtId: string, text: string) =>
   karte<string>(client, 'kanal_nachricht_aendern', { p_konto: ichId, p_nachricht: nachrichtId, p_text: text });
 
-/** Eine eigene Nachricht im Unterthema für alle zurücknehmen (Schema 200), samt Datei. */
-export async function kanalNachrichtZuruecknehmen(client: SupabaseClient, ichId: string, nachrichtId: string) {
+/** Eine eigene Nachricht im Unterthema für alle zurücknehmen (Schema 200), samt Datei. Eine fremde löscht nur der Ersteller der Community; das prüft die Datenbank. */
+export async function kanalNachrichtZuruecknehmen(client: SupabaseClient, ichId: string, nachrichtId: string, fremde = false) {
   const adresse = await karte<string | null>(client, 'kanal_nachricht_zuruecknehmen', { p_konto: ichId, p_nachricht: nachrichtId });
   // Die Datei ist schon vorgemerkt: Scheitert das Löschen hier, holt der Server es nach.
-  if (adresse && !(await chatfotoLoeschen(client, adresse))) medienAufraeumen().catch(() => {});
+  // Eine fremde Datei darf nur der Server löschen.
+  if (fremde || (adresse && !(await chatfotoLoeschen(client, adresse)))) medienAufraeumen().catch(() => {});
   return true;
 }
 

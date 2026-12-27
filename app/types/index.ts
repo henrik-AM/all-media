@@ -101,7 +101,7 @@ export interface Message {
    * Auf einer gemeinsamen Spalte liessen sie sich in der Anzeige nicht mehr
    * auseinanderhalten.
    */
-  antwortAuf?: { id: string; text: string; autor: string };
+  antwortAuf?: { id: string; text: string; autor: string; fehlt?: boolean; vomErsteller?: boolean };
   zitat?: { id: string; text: string; autor: string };
   /** Name dessen, von dem sie urspruenglich stammt. */
   weitergeleitetVon?: string;
@@ -120,6 +120,8 @@ export interface Message {
   nichtPruefbar?: boolean;
   /** Zurueckgenommen. Die Zeile bleibt, damit Antworten ihren Bezug behalten. */
   zurueckgenommen?: boolean;
+  /** Unterthema: Nicht der Absender, sondern der Ersteller der Community hat sie gelöscht (Schema 200). */
+  vomErsteller?: boolean;
   /** Emoji je Person, die reagiert hat. */
   reaktionen?: { userId: string; emoji: string }[];
   /** Bei einer Datei: Name und Groesse, sonst steht dort ein graues Kaestchen. */

@@ -17,10 +17,14 @@ export interface Bezug {
   autor: string;
   /** Das Original ist nicht unter den geladenen Nachrichten. */
   fehlt?: boolean;
+  /** Das Original hat der Ersteller der Community gelöscht. */
+  vomErsteller?: boolean;
 }
+export function wegText(vomErsteller?: boolean): string;
+export function bezugWeg(bezug: { fehlt?: boolean; vomErsteller?: boolean } | null | undefined): string;
 export function kanalBezug(
   zeile: { reply_to?: string | null } | null | undefined,
-  alle: { id: string; sender_id: string; text?: string | null; media_type?: string | null }[] | null | undefined,
+  alle: { id: string; sender_id: string; text?: string | null; media_type?: string | null; vom_ersteller?: boolean | null }[] | null | undefined,
   ichId: string,
   namen: Record<string, string> | null | undefined
 ): Bezug | undefined;

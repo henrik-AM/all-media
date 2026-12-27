@@ -1840,7 +1840,7 @@ export async function ladeKanalNachrichten(
    * ausgeliefert —, faellt die Abfrage mit 42703 um und das ganze
    * Unterthema saehe leer aus. Dann ohne genau diese Gruppe nochmal.
    */
-  let zusatz = ['reply_to', 'anruf_art, anruf_status, anruf_dauer', 'ptt_sitzung', 'selbstloeschung_am', 'edited_at', 'deleted_at', 'reaktion_am'];
+  let zusatz = ['reply_to', 'anruf_art, anruf_status, anruf_dauer', 'ptt_sitzung', 'selbstloeschung_am', 'edited_at', 'deleted_at', 'reaktion_am', 'vom_ersteller'];
   const holen = () => {
     const abfrage = client
       .from('community_channel_messages')
@@ -1936,6 +1936,7 @@ export async function ladeKanalNachrichten(
     pttSitzung: Boolean(m.ptt_sitzung) || undefined,
     // Schema 200: Zurücknehmen und Reaktionen, wie in ladeNachrichten.
     zurueckgenommen: Boolean(m.deleted_at),
+    vomErsteller: m.vom_ersteller ? true : undefined,
     reaktionen: reaktionen.get(m.id),
     reaktionAm: m.reaktion_am ?? undefined,
     bearbeitet: Boolean(m.edited_at),

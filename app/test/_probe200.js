@@ -27,6 +27,7 @@ const als = (konto) => `reset role; select set_config('request.jwt.claim.sub', '
 const chef = `reset role; select set_config('request.jwt.claim.sub', '', true); select set_config('request.jwt.claims', '', true);\n`;
 const u = (n) => `20000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const [COMM, KANAL, GEHEIM, VON_B, VON_A, FOTO, POLL, TERMIN, ANRUF, FREMD, NIE, ALT, KARTE, ANTWORT, ORT, GIF] = Array.from({ length: 16 }, (_, i) => u(i + 1));
+const BILD2 = `public.medien_adresse('messages/${a}-200g.jpg')`;
 const BILD = `public.medien_adresse('messages/${a}-200.jpg')`;
 
 const reagiere = (id, wer = a, e = '👍') => `insert into public.kanalnachricht_reaktionen (message_id, user_id, emoji) values ('${id}','${wer}','${e}')`;
@@ -36,16 +37,17 @@ const zeile = (id, was) => `exists (select 1 from public.community_channel_messa
 const melden = (id) => `public.inhalt_melden('kanal_nachricht','${id}','mobbing','Probe 200: bitte ansehen',true,'{}'::jsonb)`;
 const auftrag = (was) => `exists (select 1 from public.medien_loeschauftraege a where public.medien_adresse(a.pfad) = ${BILD} and ${was})`;
 /** Gibt medien_loeschauftraege_holen() die Datei heraus, nachdem `davor` geschah? Läuft in einem Unterblock, der zurückrollt. */
-const geholt = (davor) => `pg_temp.geholt200($d$${davor}$d$)`;
+const geholt = (davor, adresse = BILD) => `pg_temp.geholt200($d$${davor}$d$, ${adresse})`;
 const OHNE_MELDUNG = `delete from public.reports where target_id = '${FOTO}'`; // nur im Unterblock
-const GEHOLT = `create function pg_temp.geholt200(davor text) returns boolean language plpgsql as $f$ declare r boolean; begin
+const GEHOLT = `create function pg_temp.geholt200(davor text, adresse text) returns boolean language plpgsql as $f$ declare r boolean; begin
   begin
     if davor <> '' then execute davor; end if;
-    update public.medien_loeschauftraege set versuche = -1, zuletzt = null where public.medien_adresse(pfad) = ${BILD};
-    select exists (select 1 from public.medien_loeschauftraege_holen(200) h where public.medien_adresse(h.pfad) = ${BILD}) into r;
+    update public.medien_loeschauftraege set versuche = -1, zuletzt = null where public.medien_adresse(pfad) = adresse;
+    select exists (select 1 from public.medien_loeschauftraege_holen(200) h where public.medien_adresse(h.pfad) = adresse) into r;
     raise exception 'zurück' using errcode = 'PX201';
   exception when sqlstate 'PX201' then null; end;
   return r; end $f$;\n`;
+let fremder; // viertes Testkonto: kein Mitglied, Gründer einer anderen Community
 let mod; // drittes Testkonto, nur in dieser verworfenen Transaktion Moderator
 const klingelt = (art) => `exists (select 1 from realtime.messages r where r.topic = 'kanal:${KANAL}' and r.payload::text like '%${art}%')`;
 const NICHT_AENDERN = 'Diese Nachricht lässt sich nicht ändern.', NICHT_ZURUECK = 'Diese Nachricht lässt sich nicht zurücknehmen.';
@@ -56,6 +58,7 @@ const sperre = (konto) => `insert into public.profile_bans (user_id, bereich, gr
 async function main() {
   const marker = 'Probe 200 vollständig';
   mod = (await frage(`select id from public.profiles where public.ist_testkonto(id) and id not in ('${a}','${b}') order by id limit 1`))[0].id;
+  fremder = (await frage(`select id from public.profiles where public.ist_testkonto(id) and id not in ('${a}','${b}','${mod}') order by id limit 1`))[0].id;
   const sql = `begin;
 ${schema}
 ${schema}
@@ -110,7 +113,6 @@ delete from realtime.messages where topic = 'kanal:${KANAL}';
   + chef + pruefe('Bearbeiten meldet neu Markierte', `exists (select 1 from public.markierungen where quelle_art = 'kanal' and quelle_id = '${ALT}' and markiert_id = '${b}')${MITTEILUNG}`)
   + als(a) + `do $p$ begin ${zurueck(ALT)}; end $p$;\n` + chef + pruefe('Zurücknehmen nimmt Markierung und Mitteilung mit', `not exists (select 1 from public.markierungen where quelle_art = 'kanal' and quelle_id = '${ALT}' and markiert_id = '${b}') and not (true${MITTEILUNG})`)
   // ------------------------------------------------------ Zurücknehmen
-  + als(b) + verboten('Gründer nimmt fremde Nachricht nicht zurück', zurueck(VON_A, b), '42501', NICHT_ZURUECK)
   + als(a) + verboten('Mitglied nimmt fremde nicht zurück', zurueck(VON_B), '42501', NICHT_ZURUECK) + verboten('Unbekannt klingt gleich', zurueck(NIE), '42501', NICHT_ZURUECK)
   + verboten('Anrufeintrag bleibt', zurueck(ANRUF), '42501', NICHT_ZURUECK)
   + verboten('Als zurückgenommen einfügen geht nicht', `insert into public.community_channel_messages (channel_id, sender_id, text, deleted_at) values ('${KANAL}','${a}','', now())`, '42501')
@@ -160,6 +162,43 @@ delete from realtime.messages where topic = 'kanal:${KANAL}';
     + als(mod) + pruefe(`Beschwerde aufgehoben (${i + 1})`, `(public.beschwerde_entscheiden('${u(50 + i)}', 'aufgehoben', 'Kein Verstoß erkennbar, Probe 200.') ->> 'ok')::boolean`)).join('')
   + chef + pruefe('Wiederhergestellt mit Text und „bearbeitet“', zeile(VON_B, `m.text = 'von B, neu' and m.edited_at is not null and m.deleted_at is null`))
   + pruefe('Zurückgenommenes bleibt nach dem Wiederherstellen leer', zeile(u(40), `m.text = '' and m.deleted_at is not null`))
+  // ------------------------------------- Gründer löscht fremde Nachrichten
+  // a schreibt, b hat die Community angelegt, mod ist Mitglied, fremder hat nur eine andere Community.
+  + `delete from public.blocks where user_id in ('${mod}','${fremder}');\ndelete from public.profile_bans where user_id in ('${mod}','${fremder}');
+insert into public.communities (id, name, visibility, created_by) values ('${u(60)}','Probe 200 andere','public','${fremder}');
+insert into public.community_members (community_id, user_id) values ('${COMM}','${mod}'), ('${u(60)}','${a}'), ('${u(60)}','${fremder}') on conflict do nothing;
+insert into public.community_channels (id, community_id, slug, name) values ('${u(61)}','${u(60)}','p200x','p200x');
+insert into public.community_channel_messages (id, channel_id, sender_id, text) values ('${u(62)}','${KANAL}','${a}','G Text'), ('${u(64)}','${GEHEIM}','${a}','G geheim'), ('${u(65)}','${u(61)}','${a}','G andere'), ('${u(66)}','${KANAL}','${a}','G gesperrt');
+insert into public.community_channel_messages (id, channel_id, sender_id, text, media_url, media_type) values ('${u(63)}','${KANAL}','${a}','G Bild',${BILD2},'image');
+insert into public.kanalnachricht_reaktionen (message_id, user_id, emoji) values ('${u(62)}','${mod}','👍');\n`
+  + [[mod, 'Mitglied'], [fremder, 'Gründer einer anderen Community'], [a, 'Absender als anderes Konto ausgegeben', b]].map(([k, n, als_]) => als(k) + (als_
+    ? verboten(`${n}: abgewiesen`, zurueck(u(62), als_), '42501', 'Nicht erlaubt')
+    : verboten(`${n}: löscht nicht`, zurueck(u(62), k), '42501', NICHT_ZURUECK) + verboten(`${n}: Kennung des Gründers hilft nicht`, zurueck(u(62), b), '42501', 'Nicht erlaubt')
+      + trifft(`${n}: direktes Löschen trifft nichts`, `delete from public.community_channel_messages where id = '${u(62)}'`, 0)
+      + trifft(`${n}: direktes Ändern trifft nichts`, `update public.community_channel_messages set text = '' where id = '${u(62)}'`, 0))).join('')
+  + als(mod) + pruefe('Bild lässt sich melden', `(${melden(u(63))} ->> 'ok')::boolean`)
+  + als(b) + verboten('Gründer löscht nicht in der anderen Community', zurueck(u(65), b), '42501', NICHT_ZURUECK)
+  + verboten('Gründer bearbeitet fremde weiter nicht', aendern(u(62), 'x', b), '42501', NICHT_AENDERN)
+  + verboten('Gründer löscht keinen Anrufeintrag', zurueck(ANRUF, b), '42501', NICHT_ZURUECK)
+  + trifft('Gründer: direktes Löschen trifft nichts', `delete from public.community_channel_messages where id = '${u(62)}'`, 0)
+  + chef + sperre(b) + als(b) + verboten('Gesperrter Gründer löscht nichts Fremdes', zurueck(u(66), b), '42501', NICHT_ZURUECK)
+  + chef + `delete from public.profile_bans where user_id = '${b}';\n` + als(b)
+  + pruefe('Gründer löscht fremden Text', `public.kanal_nachricht_zuruecknehmen('${b}','${u(62)}') is null`)
+  + pruefe('… auch im privaten Unterthema', `public.kanal_nachricht_zuruecknehmen('${b}','${u(64)}') is null`)
+  + pruefe('… und ein gemeldetes Bild, ohne dessen Adresse zu bekommen', `public.kanal_nachricht_zuruecknehmen('${b}','${u(63)}') is null`)
+  + pruefe('Zweimal löschen ist kein Fehler', `public.kanal_nachricht_zuruecknehmen('${b}','${u(62)}') is null`)
+  + als(a) + pruefe('Der Absender sieht: leer und vom Ersteller', `${zeile(u(62), `m.text = '' and m.deleted_at is not null and m.vom_ersteller`)} and ${zeile(u(63), 'm.media_url is null and m.vom_ersteller')}`)
+  + pruefe('Selbst Zurückgenommenes trägt den Vermerk nicht', zeile(VON_A, 'm.deleted_at is not null and m.vom_ersteller is null'))
+  + verboten('Vermerk beim Einfügen gefälscht', `insert into public.community_channel_messages (channel_id, sender_id, text, vom_ersteller) values ('${KANAL}','${a}','x', true)`, '42501')
+  + chef + pruefe('Die Reaktion ist weg', `not exists (select 1 from public.kanalnachricht_reaktionen where message_id = '${u(62)}')`)
+  + pruefe('Die Meldung behält Text und Bildadresse', `(select beleg ->> 'text' = 'G Bild' and beleg ->> 'medien' = ${BILD2} and status = 'eingegangen' from public.reports where target_id = '${u(63)}')`)
+  + pruefe('Die gemeldete Datei ist vorgemerkt, der Server bekommt sie nicht', `exists (select 1 from public.medien_loeschauftraege x where public.medien_adresse(x.pfad) = ${BILD2} and x.frist) and not ${geholt('', BILD2)}`)
+  + pruefe('Nach der Entscheidung bekommt er sie', geholt(`update public.reports set status = 'erledigt' where target_id = '${u(63)}'`, BILD2))
+  + `select set_config('p200.m', (select id::text from public.reports where target_id = '${u(63)}'), true);\n`
+  + als(mod) + pruefe('Moderation entscheidet über die gelöschte Nachricht', `(public.meldung_entscheiden(current_setting('p200.m')::uuid, 'entfernen', 'Verstoß gegen die Richtlinien, Probe 200.', 'regeln') ->> 'ok')::boolean`)
+  + chef + `insert into public.beschwerden (id, meldung_id, von, rolle, text) values ('${u(67)}', current_setting('p200.m')::uuid, '${a}', 'betroffen', 'Bitte noch einmal prüfen, Probe 200.');\n`
+  + als(mod) + pruefe('Beschwerde aufgehoben', `(public.beschwerde_entscheiden('${u(67)}', 'aufgehoben', 'Kein Verstoß erkennbar, Probe 200.') ->> 'ok')::boolean`)
+  + chef + pruefe('Vom Gründer Gelöschtes kommt so nicht zurück', zeile(u(63), `m.text = '' and m.media_url is null and m.vom_ersteller`))
   // ------------------------------------------ CHECK aus 184 nach einer Rücknahme
   + chef + verboten('184 scheitert an geleerten Zeilen (darum der Hinweis in der Reihenfolge)', CHECK184, '23514')
   + pruefe('… der CHECK aus 200 steht danach noch', `(select pg_get_constraintdef(oid) ~ 'deleted_at' from pg_constraint where conname = 'kanalnachricht_nicht_leer')`)

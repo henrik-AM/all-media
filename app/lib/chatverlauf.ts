@@ -206,7 +206,7 @@ export function reiterVon(m: Message): Reiter[] {
 /** Eine Zeile, die sagt, was in der Nachricht steht. */
 export function kurztext(m: Message): string {
   if (m.geteilt) return m.geteilt.weg ? 'Beitrag nicht mehr verfügbar' : [m.geteilt.autor, m.geteilt.titel || m.geteilt.beschreibung].filter(Boolean).join(': ') || 'Beitrag';
-  if (m.zurueckgenommen) return 'Nachricht zurückgenommen';
+  if (m.zurueckgenommen) return m.vomErsteller ? 'Nachricht gelöscht' : 'Nachricht zurückgenommen';
   if (ChatKarten.istAnfrage(m)) return 'Standortanfrage';
   if (m.standort) return m.standort.name;
   if (m.kontakt) return m.kontakt.name;

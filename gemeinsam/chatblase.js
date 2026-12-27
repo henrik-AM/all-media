@@ -85,6 +85,19 @@
   var BEZUG_WEG = 'Nachricht nicht mehr verfügbar';
 
   /**
+   * Was statt einer zurückgenommenen Nachricht dasteht. Hat sie im Unterthema der Ersteller der
+   * Community gelöscht (Schema 200, vom_ersteller), darf da nicht stehen, der Absender sei es gewesen.
+   */
+  function wegText(vomErsteller) {
+    return vomErsteller ? 'Diese Nachricht wurde vom Ersteller der Community gelöscht' : 'Diese Nachricht wurde zurückgenommen';
+  }
+  /** Dasselbe im Bezugskopf einer Antwort. */
+  function bezugWeg(bezug) {
+    if (bezug && bezug.fehlt) return BEZUG_WEG;
+    return bezug && bezug.vomErsteller ? 'Vom Ersteller gelöscht' : 'Zurückgenommen';
+  }
+
+  /**
    * Bezüge im Unterthema (Schema XX, `community_channel_messages.reply_to`).
    *
    * `zeilen` sind die geladenen Kanalnachrichten, `namen` eine Zuordnung
@@ -104,11 +117,13 @@
     if (!original) return { id: zeile.reply_to, text: '', autor: '', fehlt: true };
     var autor =
       original.sender_id === ichId ? 'Du' : (namen && namen[original.sender_id]) || '';
-    return {
+    var bezug = {
       id: original.id,
       text: original.text || (original.media_type ? 'Anhang' : ''),
       autor: autor,
     };
+    if (original.vom_ersteller) bezug.vomErsteller = true;
+    return bezug;
   }
 
   /**
@@ -444,6 +459,8 @@
     ausgeloest: ausgeloest,
     pfeilSichtbar: pfeilSichtbar,
     BEZUG_WEG: BEZUG_WEG,
+    wegText: wegText,
+    bezugWeg: bezugWeg,
     kanalBezug: kanalBezug,
     fehltSpalte: fehltSpalte,
     OHNE_BEZUG: OHNE_BEZUG,

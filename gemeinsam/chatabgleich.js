@@ -267,13 +267,14 @@
       Boolean(m.bearbeitet),
       m.bearbeitetAm || null,
       Boolean(m.zurueckgenommen),
+      Boolean(m.vomErsteller),
       // AR-04: wird die Kennzeichnung „Absender nicht prüfbar" erst beim
       // nächsten Nachsehen klar, muss die Blase neu gezeichnet werden.
       Boolean(m.nichtPruefbar),
       Boolean(m.kuvertFehlt),
       // Ein nachträglich geöffnetes Kuvert eines Antwort-/Zitatbezugs
       // muss auch bei unverändertem Haupttext neu gezeichnet werden.
-      m.antwortAuf ? [m.antwortAuf.id, m.antwortAuf.text, m.antwortAuf.autor, Boolean(m.antwortAuf.kuvertFehlt)] : null,
+      m.antwortAuf ? [m.antwortAuf.id, m.antwortAuf.text, m.antwortAuf.autor, Boolean(m.antwortAuf.kuvertFehlt), Boolean(m.antwortAuf.vomErsteller)] : null,
       m.zitat ? [m.zitat.id, m.zitat.text, m.zitat.autor, Boolean(m.zitat.kuvertFehlt)] : null,
       m.reaktionen || [],
       m.media || null,
@@ -347,9 +348,9 @@
       var o = m.antwortAuf && !m.antwortAuf.fehlt ? nach[m.antwortAuf.id] : null;
       if (!o) return m;
       var text = o.zurueckgenommen ? '' : o.text || (o.media ? 'Anhang' : '');
-      if (text === (m.antwortAuf.text || '')) return m;
+      if (text === (m.antwortAuf.text || '') && Boolean(o.vomErsteller) === Boolean(m.antwortAuf.vomErsteller)) return m;
       anders = true;
-      return Object.assign({}, m, { antwortAuf: Object.assign({}, m.antwortAuf, { text: text }) });
+      return Object.assign({}, m, { antwortAuf: Object.assign({}, m.antwortAuf, { text: text, vomErsteller: o.vomErsteller || undefined }) });
     });
     return anders ? neu : liste;
   }

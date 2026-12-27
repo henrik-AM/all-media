@@ -8070,7 +8070,7 @@ async function renderCommunityChat(community, kanal, thema, entwurfBehalten = fa
 /** Der Bezugskopf über einer Antwort — antippbar, springt zum Original. */
 function bezugHtml(a) {
   if (!a) return '';
-  const text = a.text || (a.fehlt ? window.Chatblase.BEZUG_WEG : 'Zurückgenommen');
+  const text = a.text || window.Chatblase.bezugWeg(a);
   return `<button type="button" class="msg__bezug" data-bezugid="${esc(a.id)}" data-testid="antwort-bezug">
        <span class="msg__bezugBalken"></span>
        <span class="msg__bezugText">
@@ -8442,7 +8442,7 @@ function kanalNachricht(m, i, absender) {
   // Funktion. Ein Sticker steht auch hier ohne Blase (msg--sticker).
   // Zurückgenommen (Schema 200): wie im Chat, ohne Ziehen.
   const inhalt = m.zurueckgenommen
-    ? '<span class="msg__zurueck">Diese Nachricht wurde zurückgenommen</span>'
+    ? `<span class="msg__zurueck">${esc(window.Chatblase.wegText(m.vomErsteller))}</span>`
     : m.geteilt ? geteiltKarte(m.geteilt) : anhangInhalt(m);
   const ziehbar = m.zurueckgenommen ? '' : ' data-ziehbar';
   const antwortKnopf = m.zurueckgenommen ? '' : antwortKnopfHtml();
