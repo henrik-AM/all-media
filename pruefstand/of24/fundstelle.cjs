@@ -23,17 +23,20 @@ const lage = (s, m) => s.evaluate((m) => {
         await s.goto(`${BASIS}/?bereich=messenger&ansicht=chats`); await A.angemeldet(s); await A.chatOeffnen(s, name);
         await id(s, 'chat-kopf-name').click(); await id(s, 'info-liste').waitFor();
         await s.getByText('Suchen', { exact: true }).filter({ visible: true }).last().click(); await id(s, 'liste-suche').fill('NADEL');
-        await s.getByTestId('liste-nachricht').filter({ hasText: 'Nadel Nummer 1000' }).last().click({ timeout: GEDULD + 5000 });
+        await s.getByTestId('liste-nachricht').filter({ hasText: process.env.KURZ ? 'Nadel Nummer 500' : 'Nadel Nummer 1000' }).last().click({ timeout: GEDULD + 5000 });
         const im = async (k) => { if (!(await warteAuf(async () => (await id(s, 'chat-suche-stand').textContent().catch(() => '')) === `${k + 1} von 12` && (await lage(s, nad[k].id)).im, GEDULD))) throw new Error('Treffer ' + (k + 1) + ' kam nicht ins Bild'); };
+        if (process.env.KURZ) await im(4); else {
         await im(9); for (let i = 10; i < 12; i++) { await id(s, 'chat-suche-hoch').click(); await im(i); }
         for (let i = 10; i >= 0; i--) { await id(s, 'chat-suche-runter').click(); await im(i); }
         for (let i = 1; i < 5; i++) { await id(s, 'chat-suche-hoch').click(); await im(i); }
-        await s.waitForTimeout(pause); await s.evaluate(() => { globalThis.__fs = []; });
+        }
+        await s.waitForTimeout(pause); await s.evaluate(() => { globalThis.__fs = []; globalThis.__t0 = Math.round(performance.now()); });
         await sql(`insert into messages(chat_id,sender_id,text) values('${C}','${DU}','ganz neu') returning id`);
         const t0 = Date.now(), v = []; let neu = null, ausAb = null; const aus = []; let letzte = '', bei65 = null;
         while (Date.now() - t0 < DAUER) { const l = await lage(s, nad[4].id), k = JSON.stringify(l); if (k !== letzte) { v.push(`${Date.now() - t0}:${l.da ? `${l.im ? '' : 'AUS '}y${l.y} st${l.st} sh${l.sh}` : 'NICHT GEZEICHNET'}`); letzte = k; } if (neu === null && await s.getByText('ganz neu').count()) neu = Date.now() - t0; if (!l.im && ausAb === null) ausAb = Date.now() - t0; if (l.im && ausAb !== null) { aus.push(`${ausAb}–${Date.now() - t0}`); ausAb = null; } if (bei65 === null && Date.now() - t0 >= 6500) bei65 = l.im === true; await s.waitForTimeout(60); }
         const ende = (await lage(s, nad[4].id)).im === true; n++; if (!bei65) weg++; if (!ende) spaet++;
         console.log(`${g} Runde ${r + 1} Pause ${pause}: Nachricht da nach ${neu} ms, aus dem Bild [${aus.join(', ')}${ausAb !== null ? `, ab ${ausAb}` : ''}] · ${bei65 ? 'steht' : 'WEG'} · am Ende ${ende ? 'steht' : 'WEG'}\n   ${v.slice(0, 40).join(' | ')}`);
+        console.log('   Wechsel ' + JSON.stringify(await s.evaluate((t) => globalThis.__fs.filter((x) => x[1] === 'wechsel' || x[1] === 'nachgesehen' || x[3] === -1).map((x) => [x[0] - t, ...x.slice(1)]), await s.evaluate(() => globalThis.__t0))));
         if (!bei65 || !ende || process.env.LAUT) console.log('   Spur ' + JSON.stringify(await s.evaluate(() => globalThis.__fs)));
       } catch (e) { console.log(`Runde ${r + 1} ABBRUCH ${String(e.message).split('\n').slice(0, 4).join(' ')}`); await A.bilder('fund-abbruch-' + r); }
       await sql(`delete from chats where id='${C}' returning id`);
