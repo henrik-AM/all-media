@@ -127,9 +127,9 @@ export const KAPITEL: Kapitel[] = [
       },
       {
         titel: 'Unterthemen, Rollen und Push-to-Talk',
-        erklaerung: 'Unterthemen bündeln Nachrichten. Die Gruppenrolle legt fest, welche Aktionen verfügbar sind.',
+        erklaerung: 'Unterthemen bündeln Nachrichten. Die Gruppenrolle legt fest, welche Aktionen verfügbar sind. Wer die Community angelegt hat, kann in ihren Unterthemen auch Nachrichten anderer für alle löschen.',
         loesung: 'Fehlt die Schaltfläche für ein Unterthema, frage bei der Gruppenleitung nach deiner Rolle. Bei ausbleibenden Push-to-Talk-Hinweisen prüfe die Stummschaltung der Community und die Mitteilungseinstellungen.',
-        suchwoerter: 'Kanal Moderator Admin PTT Nachricht Umfrage Reaktion',
+        suchwoerter: 'Kanal Moderator Admin PTT Nachricht Umfrage Reaktion löschen Ersteller',
       },
     ],
   },
