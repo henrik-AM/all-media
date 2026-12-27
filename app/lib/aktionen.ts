@@ -1550,20 +1550,12 @@ export async function kontaktTeilen(
   return jePerson(client, ichId, empfaenger, bereiche, (chatId) => karteSenden(client, ichId, chatId, personId, versuche));
 }
 
-/** Je Chat die Kennung einer noch unbestätigten Karte; `neu` erzeugt eine. */
-export interface Kartenversuche { offen: Map<string, string>; neu: () => string }
-
-const offeneKarten = new Map<string, { versuche: Kartenversuche; seit: number }>();
-/**
- * Die offenen Versuche zu einer Person überstehen das Schließen des Blatts. Nach zehn
- * Minuten ist erneutes Teilen eine neue Karte und nicht mehr die Wiederholung.
- */
-export function kartenversuche(ichId: string, personId: string, neu: () => string): Kartenversuche {
-  const k = `${ichId}|${personId}`, alt = offeneKarten.get(k);
-  if (alt && alt.versuche.offen.size && Date.now() - alt.seit < 10 * 60_000) return alt.versuche;
-  const versuche = { offen: new Map<string, string>(), neu };
-  offeneKarten.set(k, { versuche, seit: Date.now() });
-  return versuche;
+/** Je Chat die Kennung einer noch unbestätigten Karte (lib/kartenversuche.ts); `neu` erzeugt eine. */
+export interface Kartenversuche {
+  offen: (chatId: string) => Promise<string | null>;
+  merken: (chatId: string, id: string) => Promise<void>;
+  fertig: (chatId: string) => Promise<void>;
+  neu: () => string;
 }
 
 /**
@@ -1571,16 +1563,17 @@ export function kartenversuche(ichId: string, personId: string, neu: () => strin
  * Der zweite Versuch sieht erst nach, ob sie schon da ist.
  */
 async function karteSenden(client: SupabaseClient, ichId: string, chatId: string, personId: string, versuche: Kartenversuche) {
-  const kennung = versuche.offen.get(chatId) ?? versuche.neu();
-  if (versuche.offen.has(chatId)) {
+  const alt = await versuche.offen(chatId);
+  const kennung = alt ?? versuche.neu();
+  if (alt) {
     const { data, error } = await client.from('messages').select('id').eq('id', kennung).eq('sender_id', ichId).maybeSingle();
     if (error) throw error;
     // Samt Schlüsseln, wenn sie da ist: nachricht_mit_kuverts legt beides zusammen an (Schema 201).
-    if (data) return void versuche.offen.delete(chatId);
+    if (data) return versuche.fertig(chatId);
   }
-  versuche.offen.set(chatId, kennung);
+  await versuche.merken(chatId, kennung);
   await nachrichtSenden(client, ichId, chatId, '', { kontaktId: personId, kennung });
-  versuche.offen.delete(chatId);
+  await versuche.fertig(chatId);
 }
 
 export async function kontaktInGruppen(client: SupabaseClient, ichId: string, personId: string, chatIds: string[], versuche: Kartenversuche) {

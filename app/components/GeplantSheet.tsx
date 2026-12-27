@@ -57,6 +57,8 @@ export const GeplantSheet = ({ entwurf, plaene, hinweis, onSpeichern, onLoeschen
     if (arbeitet.current) return;
     arbeitet.current = true;
     setLaeuft(true);
+    // Der alte Satz sähe sonst aus wie die Antwort auf diesen Versuch.
+    setFehler('');
     const grund = await tun();
     arbeitet.current = false;
     setLaeuft(false);

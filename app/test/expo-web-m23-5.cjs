@@ -179,7 +179,7 @@ const GRUPPEN = {
     pruefe('Untergeschobene Zeile ist eingerückt', !/^\[01\.01\.2020/m.test(mitM.chat) && /^ {4}\[01\.01\.2020/m.test(mitM.chat));
     pruefe('5.8 Zurückgenommenes fehlt, auch im Zitat', !mitM.chat.includes('Zurückgenommener') && mitM.chat.includes('nicht enthalten ist]'));
     pruefe('5.8 Selbstlöschendes fehlt und ist vermerkt', !mitM.chat.includes('Selbstlöschender Satz') && mitM.chat.includes('1 selbstlöschende Nachricht ist nicht enthalten'));
-    pruefe('Fehlende Datei ist vermerkt', mitM.chat.includes('(nicht mehr vorhanden)') && mitM.chat.includes('1 Datei ist nicht mehr vorhanden'));
+    pruefe('Fehlende Datei ist vermerkt', mitM.chat.includes('(nicht mehr vorhanden)') && mitM.chat.includes('1 Datei ist nicht enthalten, weil sie nicht mehr abrufbar ist.'));
     pruefe('Kontaktkarte ohne Nummer', /\[Kontakt\]/.test(mitM.chat) && !/\+49/.test(mitM.chat));
     const raus = ctx.protokoll.anfragen.slice(vorher).filter((a) => /Grüße|Gr\\u00fc|Zeile eins/.test(a.body || '')); pruefe('Inhalt geht an keinen Server', !raus.length, JSON.stringify(raus.map((r) => r.url)));
     await infoAuf(s, VIELE); await zeile(s, 'Chat exportieren').click(); const ohne = await exportieren(s, 'ohne');
@@ -256,7 +256,7 @@ const GRUPPEN = {
 const GIF = 'https://static.klipy.com/ii/probe201/k5.gif', GIFBYTES = Buffer.from('R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==', 'base64');
 /** Such-GIFs, Bearbeiten nach dem Sichern, Schließen während der letzten Prüfung. */
 GRUPPEN.vorjahre3 = mit(async ({ VIELE, s, ctx }, g) => {
-  const jahr = new Date().getFullYear() - 1, wann = `${jahr}-06-01T10:00:00Z`; const alt = await schreibe(VIELE, 'Altes Wort', DU, { wann }); await schreibe(VIELE, `GIF: Probe\n${GIF}\n10 × 10`, DU, { wann: `${jahr}-06-02T10:00:00Z` });
+  const jahr = new Date().getFullYear() - 1, wann = `${jahr}-06-01T10:00:00Z`; const alt = await schreibe(VIELE, 'Altes Wort', DU, { wann }); await schreibe(VIELE, `🎞️ GIF: Probe\n${GIF}\n10 × 10`, DU, { wann: `${jahr}-06-02T10:00:00Z` });
   const auf = async () => { await infoAuf(s, VIELE); await zeile(s, 'Speicher verwalten').click(); await id(s, 'chatspeicher-export').click(); await id(s, 'chatexport').waitFor(); };
   const klipy = (u) => u.href === GIF;
   await ctx.route(klipy, (r) => r.abort()); await auf(); const ohne = await exportieren(s, 'mit');
