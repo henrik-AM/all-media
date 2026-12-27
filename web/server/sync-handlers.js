@@ -15,6 +15,7 @@
  * Videos sind Beiträge mit kind = 'reel'/'clip', Likes stehen in post_likes.
  */
 
+const { inTeilen } = require('../../gemeinsam/inteilen');
 const { PROFIL_RUECKGABE_SPALTEN } = require('../../gemeinsam/spalten');
 const Profilfelder = require('../../gemeinsam/profilfelder');
 // Kästen 28/9 und 15: Beitrittsanfragen, Mitgliederliste, Suche (Schema 97).
@@ -463,11 +464,13 @@ async function chatMitErmitteln(client, nutzerId, zielId, bereich, fuerAnruf) {
 
   const zweier = (meine || []).filter((m) => m.chats && !m.chats.is_group && (m.chats.bereich || 'messenger') === bereich);
   if (zweier.length > 0) {
-    const { data: andere } = await client
+    const { data: andere, error: fehlerAndere } = await inTeilen(zweier.map((z) => z.chat_id), (teil) => client
       .from('chat_members')
       .select('chat_id, user_id')
-      .in('chat_id', zweier.map((z) => z.chat_id))
-      .eq('user_id', zielId);
+      .in('chat_id', teil)
+      .eq('user_id', zielId));
+    // Sonst entstünde neben dem vorhandenen Chat ein zweiter.
+    if (fehlerAndere) throw fehlerAndere;
     if (andere && andere.length > 0) return andere[0].chat_id;
   }
 
@@ -679,12 +682,12 @@ const handleContactFavorite = handler('Kontakt-Favorit', async (client, nutzerId
     .eq('chats.is_group', false)
     .eq('chats.bereich', 'messenger');
   if (error) throw error;
-  const { data: gemeinsam, error: fehlerPaar } = await client
+  const { data: gemeinsam, error: fehlerPaar } = await inTeilen((meine || []).map((z) => z.chat_id), (teil) => client
     .from('chat_members')
     .select('chat_id')
     .eq('user_id', zielId)
-    .in('chat_id', (meine || []).map((z) => z.chat_id))
-    .limit(1);
+    .in('chat_id', teil)
+    .limit(1));
   if (fehlerPaar) throw fehlerPaar;
   const chat = (meine || []).find((z) => z.chat_id === gemeinsam?.[0]?.chat_id);
   if (!chat) return { ok: false, fehler: 'Noch kein Chat mit dieser Person. Schreib zuerst eine Nachricht.' };
@@ -1898,7 +1901,7 @@ const handleMitglieder = handler('Mitglieder laden', async (client, nutzerId, co
   const alle = [...new Set([...mitgliedIds, ...anfrageIds])];
   const profile = new Map();
   if (alle.length) {
-    const { data, error: fehlerProfile } = await client.from('profiles').select('id, name, handle').in('id', alle);
+    const { data, error: fehlerProfile } = await inTeilen(alle, (teil) => client.from('profiles').select('id, name, handle').in('id', teil));
     if (fehlerProfile) throw fehlerProfile;
     for (const p of data || []) profile.set(p.id, p);
   }

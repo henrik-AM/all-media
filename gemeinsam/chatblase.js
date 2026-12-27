@@ -24,11 +24,11 @@
 
 (function (global, factory) {
   if (typeof module === 'object' && module.exports) {
-    module.exports = factory();
+    module.exports = factory(require('./inteilen'));
   } else {
-    global.Chatblase = factory();
+    global.Chatblase = factory(global.InTeilen);
   }
-})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (InTeilen) {
   'use strict';
 
   /* ------------------------------------------------------------------ */
@@ -325,7 +325,7 @@
     var leer = {};
     if (!client || !ids || !ids.length) return Promise.resolve(leer);
     var holen = function (spalten) {
-      return Promise.resolve(client.from('profiles').select(spalten).in('id', ids));
+      return InTeilen.inTeilen(ids, function (teil) { return client.from('profiles').select(spalten).in('id', teil); });
     };
     var abbilden = function (antwort) {
       var karte = {};
@@ -374,7 +374,7 @@
   function geteiltSichtbar(client, ids) {
     if (!client || !ids || !ids.length) return Promise.resolve(null);
     try {
-      return Promise.resolve(client.from('posts').select('id').in('id', ids))
+      return InTeilen.inTeilen(ids, function (teil) { return client.from('posts').select('id').in('id', teil); })
         .then(function (antwort) {
           if (!antwort || antwort.error) return null;
           var menge = new Set();

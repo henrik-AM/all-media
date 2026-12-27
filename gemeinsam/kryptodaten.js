@@ -68,22 +68,4 @@ async function kuvertStandHolen(client, schluesselId, ids = []) {
   return '|kuverts:' + gesucht.map(id => id + ':' + (gefunden.has(id) ? 1 : 0)).join(',');
 }
 
-/**
- * Eine Abfrage mit `.in(…)` für beliebig viele Kennungen, in Stücken zu 100.
- *
- * Ab etwa 250 Kennungen wird die Adresse zu lang, und der Server lehnt sie ab. Ein Chat
- * lädt 500 Nachrichten: Reaktionen und Kuverts fehlten dann ganz, und jeder Abruf
- * wiederholte sich erst rund 7 s lang (27.12.2026). Ein Fehler kommt zurück wie bei einer
- * einzelnen Abfrage; was andere Stücke geliefert haben, bleibt in `data`.
- */
-async function inStuecken(ids, abfrage) {
-  const teile = [];
-  for (let i = 0; i < ids.length; i += 100) teile.push(ids.slice(i, i + 100));
-  const antworten = await Promise.all(teile.map((t) => abfrage(t)));
-  return {
-    data: antworten.flatMap((a) => a.data || []),
-    error: (antworten.find((a) => a.error) || {error: null}).error,
-  };
-}
-
-module.exports = { inStuecken, schluesselHolen, offeneKuvertIds, kuvertStandHolen, kuvertListeGueltig };
+module.exports = { schluesselHolen, offeneKuvertIds, kuvertStandHolen, kuvertListeGueltig };

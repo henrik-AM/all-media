@@ -32,6 +32,7 @@ import { chatfotoHochladen, chatfotoLoeschen, chatfotoMerken, chatfotoOeffnen, f
 // Kasten 1.3 (Nachtrag 10.10.2026): Texte der Seite „Profil bearbeiten“.
 const { DATENSCHUTZ_WEITERLEITEN } = require('../../gemeinsam/chateinstellungen') as typeof import('../../gemeinsam/chateinstellungen');
 import type { StummDauer } from '../../gemeinsam/chateinstellungen';
+const { inTeilen } = require('../../gemeinsam/inteilen') as typeof import('../../gemeinsam/inteilen');
 const Profilfelder = require('../../gemeinsam/profilfelder') as typeof import('../../gemeinsam/profilfelder');
 const Sichtbarkeit = require('../../gemeinsam/sichtbarkeit') as typeof import('../../gemeinsam/sichtbarkeit');
 const Kontaktbild = require('../../gemeinsam/kontaktbild') as typeof import('../../gemeinsam/kontaktbild');
@@ -347,7 +348,7 @@ export async function mitgliederLaden(
   const alle = [...new Set([...mitgliedIds, ...anfrageIds])];
   const profile = new Map<string, any>();
   if (alle.length) {
-    const { data, error: fehlerProfile } = await client.from('profiles').select('id, name, handle').in('id', alle);
+    const { data, error: fehlerProfile } = await inTeilen(alle, (teil) => client.from('profiles').select('id, name, handle').in('id', teil));
     if (fehlerProfile) throw fehlerProfile;
     for (const p of (data ?? []) as any[]) profile.set(p.id, p);
   }
@@ -1759,11 +1760,13 @@ async function chatMitErmitteln(
   });
 
   if (zweier.length > 0) {
-    const { data: andere } = await client
+    const { data: andere, error: fehlerAndere } = await inTeilen(zweier.map((z: any) => z.chat_id), (teil) => client
       .from('chat_members')
       .select('chat_id, user_id')
-      .in('chat_id', zweier.map((z: any) => z.chat_id))
-      .eq('user_id', zielId);
+      .in('chat_id', teil)
+      .eq('user_id', zielId));
+    // Sonst entstünde neben dem vorhandenen Chat ein zweiter.
+    if (fehlerAndere) throw fehlerAndere;
     if (andere && andere.length > 0) return andere[0].chat_id;
   }
 
@@ -5221,11 +5224,11 @@ export async function highlightStorys(
   const zeilen = ((data ?? []) as any[]).map((z) => z.stories).filter(Boolean);
   if (!zeilen.length) return [];
 
-  const { data: likes } = await client
+  const { data: likes } = await inTeilen(zeilen.map((s: any) => s.id), (teil) => client
     .from('story_likes')
     .select('story_id')
     .eq('user_id', ichId)
-    .in('story_id', zeilen.map((s: any) => s.id));
+    .in('story_id', teil));
   const gemocht = new Set<string>(((likes ?? []) as any[]).map((l) => l.story_id));
 
   const storys = zeilen.map(

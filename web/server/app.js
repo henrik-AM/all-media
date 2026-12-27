@@ -36,6 +36,7 @@ const rateLimit = require('express-rate-limit');
 const { anschlussAdresse } = require('./anschluss');
 const supabaseApi = require('./supabase-api');
 // Kasten 1.3: Grenzen und Link-Regel der Seite „Profil bearbeiten“ — gemeinsam mit der App.
+const { inTeilen } = require('../../gemeinsam/inteilen');
 const Profilfelder = require('../../gemeinsam/profilfelder');
 // Kasten 28/7.8: eigenes Kontaktbild — Prüfung und Texte gemeinsam mit der App.
 const Kontaktbild = require('../../gemeinsam/kontaktbild');
@@ -3003,10 +3004,10 @@ app.get('/api/sammlung/:id', route(async (req) => {
 
   const storys = new Map();
   if (storyIds.length) {
-    const { data: roh, error: storyFehler } = await req.db
+    const { data: roh, error: storyFehler } = await inTeilen(storyIds, (teil) => req.db
       .from('stories')
       .select('id, media_url, created_at')
-      .in('id', storyIds);
+      .in('id', teil));
     if (storyFehler) throw storyFehler;
     for (const s of await signiereMedien(req.db, roh || [])) {
       storys.set(s.id, { id: s.id, mediaUrl: s.media_url, thumbnail: null, kind: 'story' });
@@ -3062,11 +3063,11 @@ app.get('/api/sammlung/:id/storys', route(async (req) => {
   const zeilen = (data || []).map((z) => z.stories).filter(Boolean);
   if (!zeilen.length) return [];
 
-  const { data: likes } = await req.db
+  const { data: likes } = await inTeilen(zeilen.map((z) => z.id), (teil) => req.db
     .from('story_likes')
     .select('story_id')
     .eq('user_id', req.nutzerId)
-    .in('story_id', zeilen.map((z) => z.id));
+    .in('story_id', teil));
   const gemocht = new Set((likes || []).map((l) => l.story_id));
 
   // Die Website kennt zusätzlich `mediaUrl` und `zeit` (wie ladeStorys).

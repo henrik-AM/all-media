@@ -30,7 +30,8 @@ import * as ExpoCrypto from 'expo-crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 const Krypto = require('../../gemeinsam/krypto');
-const { schluesselHolen, inStuecken } = require('../../gemeinsam/kryptodaten');
+const { schluesselHolen } = require('../../gemeinsam/kryptodaten');
+const { inTeilen } = require('../../gemeinsam/inteilen') as typeof import('../../gemeinsam/inteilen');
 
 /*
  * Die Zufallsquelle, einmal beim Laden des Moduls.
@@ -667,7 +668,7 @@ export async function aufschliessen(
     return zeilen;
   }
 
-  const { data: kuverts, error: fehlerKuverts } = await inStuecken(verschlossen.map((z) => z.id), (teil: string[]) => client
+  const { data: kuverts, error: fehlerKuverts } = await inTeilen(verschlossen.map((z) => z.id), (teil) => client
     .from('message_keys')
     .select('message_id, nonce, chiffre')
     .eq('schluessel_id', meiner.id)

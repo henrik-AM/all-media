@@ -31,11 +31,11 @@
 
 (function (global, factory) {
   if (typeof module === 'object' && module.exports) {
-    module.exports = factory();
+    module.exports = factory(require('./inteilen'));
   } else {
-    global.Erstellen = factory();
+    global.Erstellen = factory(global.InTeilen);
   }
-})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (InTeilen) {
   'use strict';
 
   var WEBSITE = 'https://all-media.app';
@@ -260,8 +260,8 @@
     var leer = { bild: {}, kanal: {} };
     if (!client || !ids || !ids.length) return Promise.resolve(leer);
     return Promise.all([
-      client.from('communities').select('id, bild_url').in('id', ids),
-      client.from('community_channels').select('id, bio, link, privat, erstellt_von').in('community_id', ids),
+      InTeilen.inTeilen(ids, function (teil) { return client.from('communities').select('id, bild_url').in('id', teil); }),
+      InTeilen.inTeilen(ids, function (teil) { return client.from('community_channels').select('id, bio, link, privat, erstellt_von').in('community_id', teil); }),
     ]).then(function (antworten) {
       var aus = { bild: {}, kanal: {} };
       if (!antworten[0].error) {

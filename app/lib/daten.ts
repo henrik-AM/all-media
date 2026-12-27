@@ -432,9 +432,8 @@ export async function ladeProfilZusatz(
 ): Promise<Map<string, { pronomen: string; links: unknown }>> {
   const karte = new Map<string, { pronomen: string; links: unknown }>();
   try {
-    let q = client.from('profiles').select('id, pronomen, links');
-    q = ids ? q.in('id', ids) : q.order('id').limit(500);
-    const { data, error } = await q;
+    const q = () => client.from('profiles').select('id, pronomen, links');
+    const { data, error } = await (ids ? inTeilen(ids, (teil) => q().in('id', teil)) : q().order('id').limit(500));
     if (error) return karte;
     for (const z of (data ?? []) as any[]) karte.set(z.id, { pronomen: z.pronomen ?? '', links: z.links });
   } catch {
@@ -661,7 +660,7 @@ export async function ladeChats(
   const [{ data: nachrichten, error: fN }, { data: mitglieder, error: fM }, { data: kontakte, error: fK }] =
     await Promise.all([
       client.rpc('letzte_nachrichten', { chat_ids: ids }),
-      client.from('chat_members').select('chat_id, user_id').in('chat_id', ids),
+      inTeilen(ids, (teil) => client.from('chat_members').select('chat_id, user_id').in('chat_id', teil)),
       client.from('contacts').select('contact_id, status, spitzname').eq('user_id', ichId),
     ]);
   if (fN) throw fN;
@@ -747,7 +746,7 @@ export async function ladeChats(
   ];
   const namen = new Map<string, string>();
   if (gegenueberIds.length) {
-    const { data: profile } = await client.from('profiles').select('id, name').in('id', gegenueberIds);
+    const { data: profile } = await inTeilen(gegenueberIds, (teil) => client.from('profiles').select('id, name').in('id', teil));
     for (const p of (profile ?? []) as any[]) namen.set(p.id, p.name);
   }
 
@@ -989,13 +988,14 @@ export async function ladeNachrichten(
   ];
   const bezugZeilen: any[] = [];
   if (bezugIds.length) {
-    const { data: gefunden } = await inTeilen(bezugIds, (teil: string[]) => client
+    const { data: gefunden, error: bezugFehler } = await inTeilen(bezugIds, (teil) => client
       .from('messages')
       // Die vier Kryptospalten muessen mit: eine verschluesselte Nachricht,
       // auf die geantwortet wird, haette sonst einen leeren `text` — und im
       // Antwortbezug staende eine leere Zeile statt des Zitierten.
       .select('id, chat_id, sender_id, reply_to, quote_of, krypto_gesendet_am, text, krypto, chiffre, krypto_nonce, absender_schluessel')
       .in('id', teil));
+    if (bezugFehler) throw bezugFehler;
     bezugZeilen.push(...((gefunden ?? []) as any[]));
   }
 
@@ -1032,10 +1032,11 @@ export async function ladeNachrichten(
 
   const reaktionen = new Map<string, { userId: string; emoji: string }[]>();
   if (zeilen.length) {
-    const { data: reakZeilen } = await inTeilen(zeilen.map((n) => n.id), (teil: string[]) => client
+    const { data: reakZeilen, error: reakFehler } = await inTeilen(zeilen.map((n) => n.id), (teil) => client
       .from('message_reactions')
       .select('message_id, user_id, emoji')
       .in('message_id', teil));
+    if (reakFehler) throw reakFehler;
     for (const r of (reakZeilen ?? []) as any[]) {
       const liste = reaktionen.get(r.message_id) ?? [];
       liste.push({ userId: r.user_id === ichId ? ICH : r.user_id, emoji: r.emoji });
@@ -1054,7 +1055,7 @@ export async function ladeNachrichten(
   const namenIds = [...new Set([...weiterIds, ...bezugZeilen.map((b) => b.sender_id)])];
   const namen = new Map<string, string>();
   if (namenIds.length) {
-    const { data: profile } = await client.from('profiles').select('id, name').in('id', namenIds);
+    const { data: profile } = await inTeilen(namenIds, (teil) => client.from('profiles').select('id, name').in('id', teil));
     for (const p of (profile ?? []) as any[]) namen.set(p.id, p.name);
   }
 
@@ -1211,6 +1212,7 @@ export interface StoryListen {
 const ChatEinstellungen = require('../../gemeinsam/chateinstellungen') as typeof import('../../gemeinsam/chateinstellungen');
 const StoryRegeln = require('../../gemeinsam/story') as typeof import('../../gemeinsam/story');
 // Kasten 27: Takt, Stand und Reihenfolge offener Chats — gemeinsam mit der Website.
+const { inTeilen } = require('../../gemeinsam/inteilen') as typeof import('../../gemeinsam/inteilen');
 const ChatAbgleich = require('../../gemeinsam/chatabgleich') as typeof import('../../gemeinsam/chatabgleich');
 // Kasten 4/7 (28.09.): Bezug im Unterthema und die Karte geteilter Beitraege.
 const ChatKarten = require('../../gemeinsam/chatkarten') as typeof import('../../gemeinsam/chatkarten');
@@ -1327,21 +1329,6 @@ interface RohBeitrag {
  * der die Zahl aus den Beispielinhalten trägt. Ein neu angelegter Beitrag hat
  * Sockel 0, dort ist jede Zahl vollständig echt.
  */
-/**
- * Eine Abfrage über viele Kennungen in Teilen zu hundert: Ab etwa 250 Kennungen wird die
- * Adresse zu lang (414), und eigene Likes, Merkungen und Umfragen fehlten still.
- */
-async function inTeilen(ids: string[], frage: (teil: string[]) => PromiseLike<{ data: any; error: any }>) {
-  const teile: string[][] = [];
-  for (let i = 0; i < ids.length; i += 100) teile.push(ids.slice(i, i + 100));
-  // Ein gescheiterter Teil wird einmal wiederholt. Gewollt eins: Danach entscheidet, wer fragt.
-  const antworten = await Promise.all(teile.map(async (t) => {
-    const a = await frage(t);
-    return a.error ? frage(t) : a;
-  }));
-  return { data: antworten.flatMap((a) => (a.data ?? []) as any[]), error: antworten.find((a) => a.error)?.error ?? null };
-}
-
 /** So viele Beiträge je Art holt die Ortsseite auf einmal. */
 const ORT_SEITE = 100;
 
@@ -1878,7 +1865,7 @@ export async function ladeKanalNachrichten(
   ];
   const namen: Record<string, string> = {};
   if (bezugAbsender.length) {
-    const { data: profile } = await client.from('profiles').select('id, name').in('id', bezugAbsender);
+    const { data: profile } = await inTeilen(bezugAbsender, (teil) => client.from('profiles').select('id, name').in('id', teil));
     for (const p of (profile ?? []) as any[]) namen[p.id] = p.name;
   }
 

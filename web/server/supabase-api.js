@@ -50,7 +50,7 @@ const StoryRegeln = require('../../gemeinsam/story');
 const ChatKarten = require('../../gemeinsam/chatkarten');
 const ChatEinstellungen = require('../../gemeinsam/chateinstellungen');
 // Kasten 27: Stand und Reihenfolge offener Chats — gemeinsam mit der App.
-const { inStuecken } = require('../../gemeinsam/kryptodaten');
+const { inTeilen } = require('../../gemeinsam/inteilen');
 const ChatAbgleich = require('../../gemeinsam/chatabgleich');
 // Kasten 4/7 (28.09.): Bezug im Unterthema und die Karte geteilter Beitraege.
 const Chatblase = require('../../gemeinsam/chatblase');
@@ -123,9 +123,8 @@ function profilZuNutzer(zeile) {
 async function profilbilder(client, ids) {
   const karte = new Map();
   if (!client) return karte;
-  let abfrage = client.from('profiles').select('id, avatar_url').not('avatar_url', 'is', null);
-  abfrage = ids ? abfrage.in('id', ids) : abfrage.limit(500);
-  const { data, error } = await abfrage;
+  const abfrage = () => client.from('profiles').select('id, avatar_url').not('avatar_url', 'is', null);
+  const { data, error } = await (ids ? inTeilen(ids, (teil) => abfrage().in('id', teil)) : abfrage().limit(500));
   if (error) return karte;
   for (const z of data || []) if (z.avatar_url) karte.set(z.id, z.avatar_url);
   return karte;
@@ -142,9 +141,8 @@ async function profilZusatz(client, ids) {
   const karte = new Map();
   if (!client) return karte;
   try {
-    let abfrage = client.from('profiles').select('id, pronomen, links');
-    abfrage = ids ? abfrage.in('id', ids) : abfrage.limit(500);
-    const { data, error } = await abfrage;
+    const abfrage = () => client.from('profiles').select('id, pronomen, links');
+    const { data, error } = await (ids ? inTeilen(ids, (teil) => abfrage().in('id', teil)) : abfrage().limit(500));
     if (error) return karte;
     for (const z of data || []) karte.set(z.id, { pronomen: z.pronomen || '', links: z.links });
   } catch {
@@ -551,7 +549,7 @@ async function ladeChats(client, nutzerId, bereich = 'messenger', schluesselId =
   const [{ data: nachrichten, error: fN }, { data: mitglieder, error: fM }, { data: kontakte, error: fK }] =
     await Promise.all([
       client.rpc('letzte_nachrichten', { chat_ids: ids }),
-      client.from('chat_members').select('chat_id, user_id').in('chat_id', ids),
+      inTeilen(ids, (teil) => client.from('chat_members').select('chat_id, user_id').in('chat_id', teil)),
       client.from('contacts').select('contact_id, status, spitzname').eq('user_id', nutzerId),
     ]);
   if (fN) throw fN;
@@ -607,7 +605,7 @@ async function ladeChats(client, nutzerId, bereich = 'messenger', schluesselId =
   ];
   const namen = new Map();
   if (gegenueberIds.length) {
-    const { data: profile } = await client.from('profiles').select('id, name').in('id', gegenueberIds);
+    const { data: profile } = await inTeilen(gegenueberIds, (teil) => client.from('profiles').select('id, name').in('id', teil));
     for (const p of profile || []) namen.set(p.id, p.name);
   }
 
@@ -624,7 +622,7 @@ async function ladeChats(client, nutzerId, bereich = 'messenger', schluesselId =
     .filter((n) => Number(n.krypto) > 0)
     .map((n) => n.id);
   if (vorschauIds.length) {
-    const { data: kZeilen } = await inStuecken(vorschauIds, (teil) => {
+    const { data: kZeilen } = await inTeilen(vorschauIds, (teil) => {
       const abfrage = client
         .from('message_keys')
         .select('message_id, nonce, chiffre')
@@ -827,14 +825,15 @@ async function ladeNachrichten(client, chatId, nutzerId, schluesselId = null, si
   const bezugIds = [...new Set(zeilen.flatMap((n) => [n.reply_to, n.quote_of]).filter(Boolean))];
   let bezugZeilen = [];
   if (bezugIds.length) {
-    const { data: gefunden } = await inStuecken(bezugIds, (teil) => client
+    const { data: gefunden, error: bezugFehler } = await inTeilen(bezugIds, (teil) => client
       .from('messages')
       // Die vier Kryptospalten muessen mit: eine verschluesselte Nachricht,
       // auf die geantwortet wird, haette sonst einen leeren Text — und im
       // Antwortbezug staende eine leere Zeile statt des Zitierten.
       .select('id, chat_id, sender_id, reply_to, quote_of, created_at, krypto_gesendet_am, text, krypto, chiffre, krypto_nonce, absender_schluessel')
       .in('id', teil));
-    bezugZeilen = gefunden || [];
+    if (bezugFehler) throw bezugFehler;
+    bezugZeilen = gefunden;
   }
 
   // Nachtrag 11.10. (7.5–7.7): Merker „gelöscht" (Schema 93, nachsichtig)
@@ -844,11 +843,12 @@ async function ladeNachrichten(client, chatId, nutzerId, schluesselId = null, si
 
   const reaktionen = new Map();
   if (zeilen.length) {
-    const { data: reakZeilen } = await inStuecken(zeilen.map((n) => n.id), (teil) => client
+    const { data: reakZeilen, error: reakFehler } = await inTeilen(zeilen.map((n) => n.id), (teil) => client
       .from('message_reactions')
       .select('message_id, user_id, emoji')
       .in('message_id', teil));
-    for (const r of reakZeilen || []) {
+    if (reakFehler) throw reakFehler;
+    for (const r of reakZeilen) {
       const liste = reaktionen.get(r.message_id) || [];
       liste.push({ userId: r.user_id === nutzerId ? 'me' : r.user_id, emoji: r.emoji });
       reaktionen.set(r.message_id, liste);
@@ -859,7 +859,7 @@ async function ladeNachrichten(client, chatId, nutzerId, schluesselId = null, si
   const namenIds = [...new Set([...weiterIds, ...bezugZeilen.map((b) => b.sender_id)])];
   const namen = new Map();
   if (namenIds.length) {
-    const { data: profile } = await client.from('profiles').select('id, name').in('id', namenIds);
+    const { data: profile } = await inTeilen(namenIds, (teil) => client.from('profiles').select('id, name').in('id', teil));
     for (const p of profile || []) namen.set(p.id, p.name);
   }
 
@@ -882,7 +882,7 @@ async function ladeNachrichten(client, chatId, nutzerId, schluesselId = null, si
     .filter((n) => Number(n.krypto) > 0)
     .map((n) => n.id);
   if (verschlossenIds.length) {
-    const { data: kZeilen } = await inStuecken(verschlossenIds, (teil) => {
+    const { data: kZeilen } = await inTeilen(verschlossenIds, (teil) => {
       const abfrage = client
         .from('message_keys')
         .select('message_id, nonce, chiffre')
@@ -1143,7 +1143,7 @@ async function ladeBeitraege(client, nutzerId, { arten = null, limit = 200, nurI
   const beitraege = data || [];
   const ids = beitraege.map((b) => b.id);
 
-  const { data: negativ } = ids.length ? await client.from('post_dislikes').select('post_id').eq('user_id', nutzerId).in('post_id', ids) : { data: [] };
+  const { data: negativ } = ids.length ? await inTeilen(ids, (teil) => client.from('post_dislikes').select('post_id').eq('user_id', nutzerId).in('post_id', teil)) : { data: [] };
   const abgelehnt = new Set((negativ || []).map((z) => z.post_id));
 
   const Profilglocke = require('../../gemeinsam/profilglocke');
@@ -1152,9 +1152,9 @@ async function ladeBeitraege(client, nutzerId, { arten = null, limit = 200, nurI
     ids.length === 0
       ? [{ data: [] }, { data: [] }, { data: [] }, [], []]
       : await Promise.all([
-          client.from('post_likes').select('post_id').eq('user_id', nutzerId).in('post_id', ids),
-          client.from('saves').select('post_id').eq('user_id', nutzerId).in('post_id', ids),
-          client.from('reposts').select('post_id').eq('user_id', nutzerId).in('post_id', ids),
+          inTeilen(ids, (teil) => client.from('post_likes').select('post_id').eq('user_id', nutzerId).in('post_id', teil)),
+          inTeilen(ids, (teil) => client.from('saves').select('post_id').eq('user_id', nutzerId).in('post_id', teil)),
+          inTeilen(ids, (teil) => client.from('reposts').select('post_id').eq('user_id', nutzerId).in('post_id', teil)),
           Profilglocke.laden(client, nutzerId),
           // Kasten 24: die eigenen „Feed steuern"-Einträge (Schema 82).
           ladeLenkung(client, nutzerId),
@@ -1487,7 +1487,7 @@ async function ladeKanalNachrichten(client, nutzerId, kanalId) {
   ];
   const namen = {};
   if (bezugAbsender.length) {
-    const { data: profile } = await client.from('profiles').select('id, name').in('id', bezugAbsender);
+    const { data: profile } = await inTeilen(bezugAbsender, (teil) => client.from('profiles').select('id, name').in('id', teil));
     for (const p of profile || []) namen[p.id] = p.name;
   }
 
@@ -2004,7 +2004,7 @@ async function ladeUmfragen(client, nutzerId, art, traegerIds) {
   ))];
   if (!datenbankIds.length) return {};
 
-  const { data, error } = await client
+  const { data, error } = await inTeilen(datenbankIds, (teil) => client
     .from('polls')
     /*
      * "!poll_id" ist noetig, nicht Zierde. poll_votes zeigt auf polls UND auf
@@ -2017,16 +2017,16 @@ async function ladeUmfragen(client, nutzerId, art, traegerIds) {
      */
     .select('id, traeger_id, frage, mehrfach, ende_at, poll_options!poll_id(id, text, position)')
     .eq('traeger_art', art)
-    .in('traeger_id', datenbankIds);
+    .in('traeger_id', teil));
   if (error) throw error;
 
   const umfragen = data || [];
   if (!umfragen.length) return {};
 
-  const { data: stimmen } = await client
+  const { data: stimmen } = await inTeilen(umfragen.map((u) => u.id), (teil) => client
     .from('poll_votes')
     .select('poll_id, option_id, user_id')
-    .in('poll_id', umfragen.map((u) => u.id));
+    .in('poll_id', teil));
 
   const proOption = new Map();
   const eigene = new Set();

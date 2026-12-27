@@ -78,6 +78,7 @@ function gemeinsameSpalten() {
  * neuen gemeinsamen Baustein einfuehrt, muss ihn in diese Liste eintragen.
  */
 const UMD_BAUSTEINE = [
+  ['inteilen', 'InTeilen'],
   ['mitteilungseinstellungen', 'Mitteilungseinstellungen'],
   ['chat-hintergrund', 'ChatHintergrund'],
   ['nachrichtenfrist', 'Nachrichtenfrist'],
@@ -338,7 +339,9 @@ const ExpoCrypto = {
     .replace(/^\s*import\s+\{[^}]*\}\s+from\s+['"]\.\/kryptofach['"];?\s*$/gm, '')
     .replace(/require\(['"][^'"]*gemeinsam\/tweetnacl['"]\)/g, 'globalThis.nacl')
     .replace(/require\(['"][^'"]*gemeinsam\/krypto['"]\)/g, 'globalThis.Krypto')
-    .replace(/const \{ schluesselHolen, inStuecken \} = require\([^;]+;/, '')
+    .replace(/const \{ schluesselHolen \} = require\([^;]+;/, '')
+    // Dasselbe Wort holen sich daten.ts und aktionen.ts; zweimal im Modul wäre ein Syntaxfehler.
+    .replace(/^const \{ inTeilen \} = require\([^;]+;/m, '')
     // Im Prüfbrowser gibt es keine weiteren gespeicherten Konten. Ohne Ersatz warf
     // `require` hier, und das Prüfkonto bekam still gar keinen Schlüssel.
     .replace(/require\(['"]\.\/kontenspeicher['"]\)/g, '{ gespeicherteKonten: async () => [] }')
