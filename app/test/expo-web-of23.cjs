@@ -116,15 +116,17 @@ A.laufen({
     await p.locator('[data-testid^="community-"]').filter({ hasText: 'OF23' }).first().click(); await id(p, 'unterthema-' + KANAL).click();
     await id(p, 'nachricht-' + M.ort).waitFor({ timeout: 20000 }); await p.waitForTimeout(800);
     // Nach oben rollen, bis das Gesuchte gezeichnet ist; am Anfang ältere Nachrichten laden.
+    let richtung = -1;
     const hoch = async (n, schritt = 2500) => !!(await bis(async () => {
       if (await da(z(p, n))) return true;
-      if (await da(id(p, 'chat-aeltere'))) await id(p, 'chat-aeltere').click().catch(() => {});
+      // Das Rad kann das Gesuchte überspringen: Mit kleinem Schritt an beiden Enden umkehren.
+      if (await da(id(p, 'chat-aeltere'))) { if (schritt < 1000) richtung = 1; else await id(p, 'chat-aeltere').click().catch(() => {}); } else if (await da(z(p, M.ort))) richtung = -1;
       const k = await p.locator('[data-testid^="nachricht-"]').filter({ visible: true }).first().boundingBox().catch(() => null);
-      if (k) { await p.mouse.move(k.x + 20, Math.max(k.y + 10, 200)); await p.mouse.wheel(0, -schritt); await p.waitForTimeout(150); }
+      if (k) { await p.mouse.move(k.x + 20, Math.max(k.y + 10, 200)); await p.mouse.wheel(0, (schritt < 1000 ? richtung : -1) * schritt); await p.waitForTimeout(150); }
       return false;
     }, 90000));
     pruefe('Aufbau: mindestens 40 jüngere Nachrichten als die Mitte', (await sql(`select count(*)::int n from community_channel_messages where channel_id='${KANAL}' and created_at > (select created_at from community_channel_messages where id='${MITTE}')`))[0].n >= 40);
-    pruefe('Mitte erreicht', await hoch(MITTE, 700));
+    pruefe('Mitte erreicht', await hoch(MITTE, 400));
     await sql(`insert into kanalnachricht_reaktionen(message_id,user_id,emoji) values('${MITTE}','${ICH}','👍') returning emoji`);
     pruefe('Reaktion jenseits der jüngsten 30 kommt an', !!(await bis(hat(z(p, MITTE), '👍'), 20000)));
     pruefe('Anfang erreicht, mit Zitat', (await hoch(ALT)) && !!(await bis(hat(z(p, BEZUG), 'OF23 ganz alt'))));
