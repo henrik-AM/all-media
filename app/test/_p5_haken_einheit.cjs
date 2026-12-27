@@ -17,12 +17,14 @@ const warte = (ms) => new Promise((r) => setTimeout(r, ms));
 
 (async () => {
   const { useListensprung } = laden('listensprung.ts');
-  let eintraege = [...Array(50)].map((_, i) => ({ id: 'b' + i })), misst = false, ziele = [], sprung;
-  const liste = { current: { scrollToOffset: () => {}, scrollToIndex: ({ index }) => { ziele.push(eintraege[index].id); if (!misst) sprung.onScrollToIndexFailed({ index, averageItemLength: 100 }); } } };
+  let eintraege = [...Array(50)].map((_, i) => ({ id: 'b' + i })), misst = false, ziele = [], sprung, gemessen = 5, schritt = 0;
+  const liste = { current: { scrollToOffset: () => {}, scrollToIndex: ({ index }) => { ziele.push(eintraege[index].id); if (!misst && gemessen < index) sprung.onScrollToIndexFailed({ index, averageItemLength: 100, highestMeasuredFrameIndex: (gemessen += schritt) }); } } };
   const neu = () => { sprung = zeichnen(() => useListensprung(liste, eintraege)); };
   neu(); sprung.springen('b40'); await warte(1800);
   pruefe('Misst die Liste nie: Schluss nach 11 Versuchen', ziele.length === 11, ziele.length);
-  ziele = []; sprung.springen('b40'); await warte(50); eintraege = [{ id: 'neu' }, ...eintraege]; neu(); misst = true; await warte(200);
+  ziele = []; schritt = 2; sprung.springen('b40'); await warte(2600);
+  pruefe('Misst die Liste langsam weiter: Der Sprung kommt an', ziele.length > 12 && gemessen >= 40, `${ziele.length} Versuche, gemessen ${gemessen}`);
+  gemessen = 5; schritt = 0; ziele = []; sprung.springen('b40'); await warte(50); eintraege = [{ id: 'neu' }, ...eintraege]; neu(); misst = true; await warte(200);
   pruefe('Liste ordnet sich neu: Der Sprung landet auf derselben Kennung', ziele.at(-1) === 'b40' && ziele.length === 2, ziele.join());
   misst = false; ziele = []; sprung.springen('b40'); sprung.abbrechen(); await warte(300);
   pruefe('Selbst ziehen bricht ab', ziele.length === 1, ziele.length);

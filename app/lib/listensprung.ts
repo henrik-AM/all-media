@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef } from 'react';
 import type { RefObject } from 'react';
 
-/** Danach gibt der Sprung auf: Die Liste misst an der geschätzten Stelle nichts Neues mehr. */
+/** So oft ohne eine neu gemessene Zeile, dann gibt der Sprung auf. Kommt die Liste voran, darf er weiter. */
 const VERSUCHE = 10;
 const PAUSE_MS = 120;
 
@@ -19,7 +19,7 @@ interface Liste {
 export function useListensprung(liste: RefObject<Liste | null>, eintraege: { id: string }[], viewPosition?: number) {
   const stand = useRef(eintraege);
   stand.current = eintraege;
-  const ziel = useRef<{ id: string; versuche: number } | null>(null);
+  const ziel = useRef<{ id: string; versuche: number; gemessen: number } | null>(null);
   const uhr = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(uhr.current), []);
 
@@ -31,13 +31,16 @@ export function useListensprung(liste: RefObject<Liste | null>, eintraege: { id:
 
   const springen = useCallback((id: string) => {
     clearTimeout(uhr.current);
-    ziel.current = { id, versuche: 0 };
+    ziel.current = { id, versuche: 0, gemessen: -1 };
     los();
   }, [los]);
 
-  const onScrollToIndexFailed = useCallback(({ index, averageItemLength }: { index: number; averageItemLength: number }) => {
+  const onScrollToIndexFailed = useCallback(({ index, averageItemLength, highestMeasuredFrameIndex: gemessen }: { index: number; averageItemLength: number; highestMeasuredFrameIndex: number }) => {
     clearTimeout(uhr.current);
-    if (!ziel.current || ++ziel.current.versuche > VERSUCHE) { ziel.current = null; return; }
+    const z = ziel.current;
+    if (!z) return;
+    if (gemessen > z.gemessen) { z.gemessen = gemessen; z.versuche = 0; }
+    if (++z.versuche > VERSUCHE) { ziel.current = null; return; }
     liste.current?.scrollToOffset({ offset: averageItemLength * index, animated: false });
     uhr.current = setTimeout(los, PAUSE_MS);
   }, [liste, los]);
