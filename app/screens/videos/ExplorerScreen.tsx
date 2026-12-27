@@ -18,7 +18,7 @@ import { useFarbthema, colors, radius, sizes, spacing, themenStyles, typography 
 import { useDaten } from '../../contexts/DatenContext';
 import { useProfil } from '../../contexts/ProfilContext';
 import { useSupabase } from '../../contexts/SupabaseContext';
-import { ladeBeitraege, ladeSoundStellen } from '../../lib/daten';
+import { ladeBeitraege, ladeSoundStellen, ORT_SEITE } from '../../lib/daten';
 import { CameraScreen, kameraZurueck } from '../messenger/CameraScreen';
 import type { KameraMedium } from '../../lib/kameraRegeln';
 import { Clip, Hashtag, Place, Post, Sound, User, Video } from '../../types';
@@ -70,6 +70,12 @@ interface Props {
 
 /** Wie viele Eintraege ein Abschnitt zeigt, bevor man auf die Ueberschrift tippt. */
 const ABSCHNITT_VORSCHAU = { reels: VORSCHAU, clips: 3, beitraege: 6 };
+
+type OrtArt = 'post' | 'reel' | 'clip';
+type OrtBestand = Awaited<ReturnType<typeof ladeBeitraege>>;
+const ORT_ARTEN: OrtArt[] = ['post', 'reel', 'clip'];
+const ORT_FELD = { post: 'posts', reel: 'videos', clip: 'clips' } as const;
+const KEINE_MEHR: Record<OrtArt, boolean> = { post: false, reel: false, clip: false };
 
 const istUebersicht = (z: ExplorerZiel) =>
   ['reels', 'querformat', 'beitraege', 'profile'].includes(z.art) ||
@@ -142,20 +148,30 @@ const ExplorerSeite = ({
    * neuesten 300 Beiträge überhaupt). Jetzt fragt sie nach diesem Ort. Der Bestand
    * steht sofort da, der Rest kommt dazu und bleibt hier, der Feed ändert sich nicht.
    */
-  const [amOrtGeladen, setAmOrtGeladen] = useState<Awaited<ReturnType<typeof ladeBeitraege>> | null>(null);
+  const [amOrtGeladen, setAmOrtGeladen] = useState<OrtBestand | null>(null);
+  /** Welche Art noch ältere Beiträge hat, und welche gerade lädt. */
+  const [mehrDa, setMehrDa] = useState<Record<OrtArt, boolean>>(KEINE_MEHR);
+  const [mehrLaedt, setMehrLaedt] = useState<OrtArt | null>(null);
+  const ortLauf = useRef(0);
   const [ortStand, setOrtStand] = useState<'laedt' | 'fertig' | 'fehler'>('laedt');
   const [versuch, setVersuch] = useState(0);
   const ortFelder = platz && !uebersicht ? JSON.stringify([...new Set([platz.ort, platz.name].filter(Boolean))]) : '';
   useEffect(() => {
     if (!ortFelder || !supabase || !ichId) return;
     let gilt = true;
+    ortLauf.current += 1;
     setAmOrtGeladen(null);
+    setMehrDa(KEINE_MEHR);
+    setMehrLaedt(null);
     setOrtStand('laedt');
-    ladeBeitraege(supabase, ichId, undefined, JSON.parse(ortFelder))
-      .then((neu) => {
+    // Je Art für sich: Sonst verdrängen viele neue Reels ältere Fotos aus „Alle Fotos“.
+    Promise.all(ORT_ARTEN.map((art) => ladeBeitraege(supabase, ichId, undefined, { orte: JSON.parse(ortFelder), art, ab: 0 })))
+      .then(([b, r, c]) => {
         if (!gilt) return;
+        const neu = { posts: b.posts, videos: r.videos, clips: c.clips };
         void personenNachladen([...neu.posts, ...neu.videos, ...neu.clips].map((e) => e.userId).filter((id) => id !== 'me'));
         setAmOrtGeladen(neu);
+        setMehrDa({ post: neu.posts.length >= ORT_SEITE, reel: neu.videos.length >= ORT_SEITE, clip: neu.clips.length >= ORT_SEITE });
         setOrtStand('fertig');
       })
       .catch((e: any) => {
@@ -165,6 +181,32 @@ const ExplorerSeite = ({
       });
     return () => { gilt = false; };
   }, [ortFelder, supabase, ichId, versuch, personenNachladen]);
+
+  const mehrLaden = async (art: OrtArt) => {
+    if (!supabase || !ichId || !amOrtGeladen || mehrLaedt) return;
+    const lauf = ortLauf.current;
+    const feld = ORT_FELD[art];
+    setMehrLaedt(art);
+    try {
+      const ab = amOrtGeladen[feld].length;
+      const neu = (await ladeBeitraege(supabase, ichId, undefined, { orte: JSON.parse(ortFelder), art, ab }))[feld];
+      if (lauf !== ortLauf.current) return;
+      void personenNachladen(neu.map((e) => e.userId).filter((id) => id !== 'me'));
+      setAmOrtGeladen((v) => v && ({ ...v, [feld]: [...v[feld], ...neu] }));
+      setMehrDa((v) => ({ ...v, [art]: neu.length >= ORT_SEITE }));
+    } catch (e: any) {
+      console.warn('Ältere Beiträge am Ort laden:', e?.message ?? e);
+      if (lauf === ortLauf.current) onNotice('Ältere Beiträge ließen sich nicht laden. Versuch es noch einmal.');
+    } finally {
+      if (lauf === ortLauf.current) setMehrLaedt(null);
+    }
+  };
+  const mehrKnopf = (art: OrtArt) =>
+    mehrDa[art] ? (
+      <Druck style={styles.mehr} onPress={() => void mehrLaden(art)} disabled={!!mehrLaedt} accessibilityRole="button" testID={`ort-mehr-${art}`}>
+        {mehrLaedt === art ? <ActivityIndicator color={colors.text} /> : <Text style={styles.mehrText}>Ältere laden</Text>}
+      </Druck>
+    ) : null;
 
   const treffer = useMemo(() => {
     // Was gerade erst angelegt wurde, steht noch nicht in der geladenen Liste
@@ -277,6 +319,7 @@ const ExplorerSeite = ({
       <OrtFotos
         platz={platz}
         fotos={treffer.beitraege}
+        mehr={mehrKnopf('post')}
         onBack={() => setNurFotos(false)}
         onNotice={onNotice}
         onWeiter={onWeiter}
@@ -407,6 +450,8 @@ const ExplorerSeite = ({
             )}
           </>
         )}
+        {/* Auf der aufgeklappten Seite einer Art stehen auch die älteren. */}
+        {!!ortFelder && !!ziel.nur && mehrKnopf(({ reels: 'reel', clips: 'clip', beitraege: 'post' } as const)[ziel.nur])}
         {!!ortFelder && ortStand === 'fehler' && (
           <Druck onPress={() => setVersuch((v) => v + 1)} accessibilityRole="button">
             <EmptyState icon="cloud-offline-outline" title="Nicht alles geladen" text="Tippe hier, um die Beiträge von diesem Ort noch einmal zu laden." />
@@ -516,12 +561,15 @@ const HashtagKopf = ({ tag }: { tag: string }) => {
 const OrtFotos = ({
   platz,
   fotos,
+  mehr,
   onBack,
   onNotice,
   onWeiter,
 }: {
   platz: Place;
   fotos: Post[];
+  /** Knopf für ältere Fotos, wenn es welche gibt. */
+  mehr: React.ReactNode;
   onBack: () => void;
   onNotice: (message: string) => void;
   /** Kasten 8.2: Ort und Sound unter dem Namen öffnen ihre Seite. */
@@ -605,7 +653,7 @@ const OrtFotos = ({
 
       <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + spacing.xl }}>
         <Text style={styles.fotosSub}>
-          {platz.name} · {alle.length} {alle.length === 1 ? 'Foto' : 'Fotos'}
+          {platz.name} · {alle.length}{mehr ? '+' : ''} {alle.length === 1 ? 'Foto' : 'Fotos'}
         </Text>
 
         {alle.length === 0 ? (
@@ -651,6 +699,7 @@ const OrtFotos = ({
             );
           })
         )}
+        {mehr}
       </ScrollView>
 
       <Modal
@@ -1286,6 +1335,8 @@ const styles = themenStyles((colors) => ({
   },
 
   barTitel: { flex: 1, ...typography.h3, fontSize: 17, color: colors.text },
+  mehr: { alignSelf: 'center', minHeight: 44, justifyContent: 'center', paddingHorizontal: spacing.xl, marginTop: spacing.md, borderRadius: radius.soft, backgroundColor: colors.surface2 },
+  mehrText: { ...typography.body, color: colors.text, fontWeight: '600' },
   sucheHinweis: { ...typography.small, color: colors.text3, paddingHorizontal: spacing.lg, paddingTop: spacing.md },
   liste: { paddingTop: spacing.sm },
   zeile: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: 9 },

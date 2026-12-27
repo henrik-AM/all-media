@@ -42,6 +42,7 @@ import { useImpressionen } from '../../lib/useImpressionen';
 import { useZielOeffnen } from '../../lib/ziele';
 import type { ExplorerZiel } from '../videos/ExplorerScreen';
 import { useScrollstelle } from '../../lib/scrollstelle';
+import { useListensprung } from '../../lib/listensprung';
 import type { FeedMerkzettel } from '../../lib/rueckweg';
 import { MarkierterText } from '../../components/MarkierterText';
 
@@ -123,13 +124,13 @@ export const VideoFeedScreen = ({
     [videos, keinInteresse, startBei, einzelZiel]
   );
 
+  const { springen, onScrollToIndexFailed, abbrechen } = useListensprung(liste, sichtbareVideos);
   useEffect(() => {
     if (!startBei) return;
-    const platz = sichtbareVideos.findIndex((v) => v.id === startBei);
-    if (platz < 0) return;
-    liste.current?.scrollToIndex({ index: platz, animated: false });
+    if (!sichtbareVideos.some((v) => v.id === startBei)) return;
+    springen(startBei);
     onStartErreicht?.();
-  }, [startBei, sichtbareVideos, onStartErreicht]);
+  }, [startBei, sichtbareVideos, onStartErreicht, springen]);
 
   // Wie im Bild-Feed: eigene Reels kommen in dieselbe Liste, damit Like,
   // Speichern und Repost auch bei ihnen wirken.
@@ -590,15 +591,12 @@ export const VideoFeedScreen = ({
       <FlatList
         ref={liste}
         {...stelle}
+        onScrollBeginDrag={() => { stelle.onScrollBeginDrag(); abbrechen(); }}
         initialNumToRender={zuerst}
         data={sichtbareVideos}
         renderItem={renderVideo}
         keyExtractor={(item) => item.id}
-        onScrollToIndexFailed={({ index, averageItemLength }) => {
-          // Erst weiter nach hinten, damit die Zeile entsteht (wie im HomeFeedScreen).
-          liste.current?.scrollToOffset({ offset: averageItemLength * index, animated: false });
-          setTimeout(() => liste.current?.scrollToIndex({ index, animated: false }), 120);
-        }}
+        onScrollToIndexFailed={onScrollToIndexFailed}
         pagingEnabled
         showsVerticalScrollIndicator={false}
         decelerationRate="fast"

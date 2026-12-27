@@ -45,16 +45,36 @@ export const NeueBedingungen = ({ children }: { children: React.ReactNode }) => 
   }, [pruefen]);
 
   if (supabase && liste === null) return <View style={{ flex: 1, backgroundColor: colors.surface }} />;
-  if (liste && liste.length > 0) return <Zustimmen liste={liste} fertig={() => setListe([])} />;
+  if (liste && liste.length > 0) {
+    return (
+      <Zustimmen
+        liste={liste}
+        fertig={() => setListe([])}
+        /*
+         * Die Fassung hat sich geändert, während das Blatt offen stand: Ohne neue Liste
+         * scheiterte jedes weitere Zustimmen bis zum Neustart. true: Es steht etwas anderes da.
+         */
+        neuLaden={async () => {
+          if (!supabase) return false;
+          const r = await Einwilligung.offen(supabase);
+          if (!r.ok || JSON.stringify(r.liste) === JSON.stringify(liste)) return false;
+          setListe(r.liste);
+          return true;
+        }}
+      />
+    );
+  }
   return <>{children}</>;
 };
 
 const Zustimmen = ({
   liste,
   fertig,
+  neuLaden,
 }: {
   liste: import('../../gemeinsam/einwilligung').OffeneFassung[];
   fertig: () => void;
+  neuLaden: () => Promise<boolean>;
 }) => {
   useFarbthema();
   const { supabase } = useSupabase();
@@ -72,10 +92,11 @@ const Zustimmen = ({
     setArbeitet(true);
     setFehler(null);
     const r = await Einwilligung.zustimmen(supabase, liste);
+    const anders = !r.ok && r.grund !== 'netz' && (await neuLaden());
     laeuft.current = false;
     setArbeitet(false);
     if (r.ok) return fertig();
-    setFehler(r.text);
+    setFehler(anders ? 'Die Bedingungen wurden gerade geändert. Bitte lies die neue Fassung und stimme dann zu.' : r.text);
   };
 
   const zeilen = Einwilligung.zeilen(liste);

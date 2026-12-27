@@ -34,6 +34,7 @@ import { useZielOeffnen } from '../../lib/ziele';
 import type { ExplorerZiel } from '../videos/ExplorerScreen';
 import { Post, Story } from '../../types';
 import { useScrollstelle } from '../../lib/scrollstelle';
+import { useListensprung } from '../../lib/listensprung';
 import type { FeedMerkzettel } from '../../lib/rueckweg';
 import { MarkierterText } from '../../components/MarkierterText';
 
@@ -149,15 +150,15 @@ export const HomeFeedScreen = ({
     [posts, keinInteresse, startBei, einzelZiel]
   );
 
+  const { springen, onScrollToIndexFailed, abbrechen } = useListensprung(liste, sichtbarePosts, 0);
   useEffect(() => {
     if (!startBei) return;
-    const platz = sichtbarePosts.findIndex((p) => p.id === startBei);
-    if (platz < 0) return;
+    if (!sichtbarePosts.some((p) => p.id === startBei)) return;
     // `viewPosition: 0` setzt den Beitrag an den oberen Rand — so, wie man es
     // von einer geoeffneten Kachel erwartet.
-    liste.current?.scrollToIndex({ index: platz, viewPosition: 0, animated: false });
+    springen(startBei);
     onStartErreicht?.();
-  }, [startBei, sichtbarePosts, onStartErreicht]);
+  }, [startBei, sichtbarePosts, onStartErreicht, springen]);
 
   const [commentsFor, setCommentsFor] = useState<string | null>(merk?.kommentare ?? null);
   useEffect(() => { if (merk) merk.kommentare = commentsFor; }, [merk, commentsFor]);
@@ -465,6 +466,7 @@ export const HomeFeedScreen = ({
       <FlatList
         ref={liste}
         {...stelle}
+        onScrollBeginDrag={() => { stelle.onScrollBeginDrag(); abbrechen(); }}
         initialNumToRender={zuerst}
         data={sichtbarePosts}
         /*
@@ -494,16 +496,9 @@ export const HomeFeedScreen = ({
          * Beitraege sind unterschiedlich hoch (Bild, Beschreibung, Umfrage),
          * eine feste Zeilenhoehe gaebe es also nicht ehrlich. Ohne sie kann
          * `scrollToIndex` daneben greifen, solange die Zeile noch nicht
-         * gemessen ist. Dann erst ans Ende des Gemessenen, damit weitere Zeilen
-         * entstehen, und noch einmal (OF Allein 22: Ohne diesen Schritt blieb der
-         * Feed bei einem Beitrag weit hinten einfach oben stehen).
+         * gemessen ist (lib/listensprung.ts).
          */
-        onScrollToIndexFailed={({ index, averageItemLength }) => {
-          liste.current?.scrollToOffset({ offset: averageItemLength * index, animated: false });
-          setTimeout(() => {
-            liste.current?.scrollToIndex({ index, viewPosition: 0, animated: false });
-          }, 120);
-        }}
+        onScrollToIndexFailed={onScrollToIndexFailed}
         ListHeaderComponent={<StoryRail stories={stories} onPress={onOpenStory} />}
         /*
          * Mitschreiben, was tatsaechlich gesehen wurde — die Grundlage des

@@ -24,7 +24,13 @@
 /** Wer wem schon eine erste Nachricht geschickt hat (oder abgelehnt wurde). Weg bei Annahme. */
 do $$
 begin
-  if to_regclass('intern.anfrage_verbraucht') is not null then return; end if;
+  if to_regclass('intern.anfrage_verbraucht') is not null then
+    -- Angelegt, aber ohne den Vermerk unten: Niemand weiß, ob der Bestand übernommen ist.
+    if obj_description('intern.anfrage_verbraucht'::regclass, 'pg_class') is distinct from 'Bestand übernommen' then
+      raise exception 'intern.anfrage_verbraucht gibt es schon, die Übernahme des Bestands ist nicht vermerkt. Erst prüfen, dann Tabelle löschen oder Vermerk setzen.';
+    end if;
+    return;
+  end if;
   create table intern.anfrage_verbraucht (
     von uuid not null references public.profiles(id) on delete cascade,
     an uuid not null references public.profiles(id) on delete cascade,
@@ -53,6 +59,7 @@ begin
                       where not o.is_group and o.anfrage_zustand = 'angenommen' and coalesce(o.bereich, 'messenger') = coalesce(c.bereich, 'messenger'))
    order by c.anfrage_von, m.user_id, coalesce(c.bereich, 'messenger'), c.created_at
   on conflict do nothing;
+  comment on table intern.anfrage_verbraucht is 'Bestand übernommen';
 end $$;
 create index if not exists anfrage_verbraucht_an_idx on intern.anfrage_verbraucht (an);
 create index if not exists anfrage_verbraucht_chat_idx on intern.anfrage_verbraucht (chat_id);
@@ -170,14 +177,31 @@ begin
     return new;
   end if;
   if auth.uid() = old.sender_id and not exists (select 1 from public.message_keys k where k.message_id = old.id) then
-    update intern.anfrage_verbraucht v set frei = true, freigaben = v.freigaben + 1
-     where v.nachricht_id = old.id and v.von = old.sender_id and v.verschlossen and not v.frei and v.freigaben < 5
-       -- Hat das Gegenüber den Chat verlassen, ist das wie eine Ablehnung: nichts mehr frei.
-       and exists (select 1 from public.chat_members m where m.chat_id = v.chat_id and m.user_id = v.an);
+    -- Hat das Gegenüber den Chat verlassen, ist das wie eine Ablehnung: nichts mehr frei. Die
+    -- Zeilensperre wartet auf ein gleichzeitiges Verlassen; kommt es danach, siehe anfrage_verlassen.
+    perform 1 from public.chat_members m where m.chat_id = old.chat_id and m.user_id <> old.sender_id for key share;
+    if found then
+      update intern.anfrage_verbraucht v set frei = true, freigaben = v.freigaben + 1
+       where v.nachricht_id = old.id and v.von = old.sender_id and v.verschlossen and not v.frei and v.freigaben < 5
+         and exists (select 1 from public.chat_members m where m.chat_id = v.chat_id and m.user_id = v.an);
+    end if;
   end if;
   return old;
 end;
 $$;
+
+/** Verlässt das Gegenüber den wartenden Chat, gilt eine schon erteilte Freigabe nicht mehr. */
+create or replace function intern.anfrage_verlassen()
+returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  update intern.anfrage_verbraucht v set frei = false, verschlossen = false
+   where v.chat_id = old.chat_id and v.an = old.user_id and (v.frei or v.verschlossen);
+  return null;
+end;
+$$;
+drop trigger if exists anfrage_verlassen on public.chat_members;
+create trigger anfrage_verlassen after delete on public.chat_members
+  for each row when (current_user = 'authenticated') execute function intern.anfrage_verlassen();
 drop trigger if exists erste_nachricht_unlesbar on public.messages;
 create trigger erste_nachricht_unlesbar before delete on public.messages
   for each row execute function intern.erste_nachricht_unlesbar();
@@ -346,7 +370,10 @@ begin
   d := pg_get_functiondef('intern.datenauskunft(boolean)'::regprocedure);
   if position('story_markierung_verlauf' in d) = 0 then
     d := replace(d, '''telefonbuch_abgleich_anzahl'', (select count(*)',
-      '''story_markierungen_gemerkt'', coalesce((select jsonb_agg(jsonb_build_object(''story_id'', v.story_id, ''selbst_entfernt'', v.selbst_entfernt))'
+      -- Die Kennung einer fremden Story nur, solange ich sie auch sehen darf.
+      '''story_markierungen_gemerkt'', coalesce((select jsonb_agg(jsonb_build_object(''story_id'', (select s.id from public.stories s'
+      || chr(10) || '          where s.id = v.story_id and s.expires_at > now() and intern.ist_story_markiert(s.id, ich) and intern.sichtbar_fuer(s.user_id, ''story'', ich)),'
+      || chr(10) || '          ''selbst_entfernt'', v.selbst_entfernt))'
       || chr(10) || '        from intern.story_markierung_verlauf v where v.user_id = ich), ''[]''::jsonb),' || chr(10)
       || '      ''telefonbuch_abgleich_anzahl'', (select count(*)');
     d := replace(d, 'return jsonb_build_object(''json_bytes'', bytes);',
@@ -473,7 +500,7 @@ select distinct e.user_id, f.dokument, f.version, f.pruefsumme, f.art, e.user_id
 
 -- ----------------------------------------------------------------- Rechte --
 
-revoke execute on function intern.einzelchat_frisch(), intern.erste_nachricht_merken(), intern.erste_nachricht_unlesbar(), intern.anfrage_entschieden(),
+revoke execute on function intern.einzelchat_frisch(), intern.anfrage_verlassen(), intern.erste_nachricht_merken(), intern.erste_nachricht_unlesbar(), intern.anfrage_entschieden(),
   intern.anfrage_nicht_doppelt(), intern.anfrage_merker_aufraeumen(), intern.spende_beginn_setzen(), intern.spende_seit(text)
   from public, anon, authenticated;
 revoke execute on function intern.anfrage_ist_verbraucht(uuid, uuid, text) from public, anon;

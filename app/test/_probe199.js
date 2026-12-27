@@ -118,6 +118,10 @@ update public.profiles set privat = false where id in ('${a}','${b}');
   + geht('Zweiter Versuch geht', verschluesselt(21)) + verboten('Danach nichts mehr', schreib(22), '42501')
   + [23, 24, 25, 26].map((n) => `delete from public.messages where id = '${u(n === 23 ? 21 : n - 1)}';\n` + geht(`Versuch ${n - 21} geht`, verschluesselt(n))).join('')
   + `delete from public.messages where id = '${u(26)}';\n` + pruefe('Nach fünf Freigaben ist Schluss', `not ${frei}`)
+  // Codex-Runde 1: Verlassen nach erteilter Freigabe widerruft sie (die andere Reihenfolge steht bei V4-2).
+  + neu + geht('Nachricht 27', verschluesselt(27)) + `delete from public.messages where id = '${u(27)}';\n` + pruefe('Freigabe erteilt', frei)
+  + als(b) + geht('Gegenüber verlässt danach', `delete from public.chat_members where chat_id = ${C} and user_id = '${b}'`) + chef + pruefe('Freigabe widerrufen', ALT ? 'false' : `(select not v.frei and not v.verschlossen from intern.anfrage_verbraucht v where v.von = '${a}' and v.an = '${b}' and v.bereich = 'community')`)
+  + als(a) + geht('Eigener Austritt danach', `delete from public.chat_members where chat_id = ${C} and user_id = '${a}'`) + verboten('… neu anschreiben: nein', anschreiben, '42501', WARTE)
   + neu + geht('Verschlüsselt mit lesbarem Kontakt', verschluesselt(30, ', contact_user_id', `, '${a}'`)) + `delete from public.messages where id = '${u(30)}';\n` + pruefe('… zählt trotz Löschen', `not ${frei}`)
   + neu + geht('Klartext 31', schreib(31)) + `do $p$ begin update public.messages set text = '', krypto = 2, chiffre = 'eA==', krypto_nonce = 'eA==', absender_schluessel = 'eA==', krypto_gesendet_am = now() where id = '${u(31)}'; exception when others then null; end $p$; delete from public.messages where id = '${u(31)}';\n` + pruefe('Nachträglich verschlüsselt und gelöscht: zählt', `not ${frei}`)
   + neu + geht('Verschlüsselt 32', verschluesselt(32)) + `do $p$ begin update public.messages set krypto = 0, chiffre = null, krypto_nonce = null, krypto_gesendet_am = null, text = 'lesbar' where id = '${u(32)}'; exception when others then null; end $p$; delete from public.messages where id = '${u(32)}';\n`
@@ -196,7 +200,7 @@ update public.profiles set privat = false where id in ('${a}','${b}');
     + chef + `insert into public.stories (id, user_id, caption) values ('${u(90)}','${b}','P199');\ninsert into public.story_tags (story_id, user_id) values ('${u(90)}','${a}');\n`
     + als(a) + pruefe('Auskunft nennt die Story-Markierung', `public.datenauskunft_probe(false) -> 'story_markierungen_gemerkt' @> '[{"story_id":"${u(90)}","selbst_entfernt":false}]'`)
     + geht('Eigene Markierung entfernen', `delete from public.story_tags where story_id = '${u(90)}' and user_id = '${a}'`)
-    + pruefe('… Auskunft nennt sie weiter, als selbst entfernt', `public.datenauskunft_probe(false) -> 'story_markierungen_gemerkt' @> '[{"story_id":"${u(90)}","selbst_entfernt":true}]'`)
+    + pruefe('… Auskunft nennt den Vermerk weiter, ohne die fremde Kennung', `public.datenauskunft_probe(false) -> 'story_markierungen_gemerkt' @> '[{"story_id":null,"selbst_entfernt":true}]' and not (public.datenauskunft_probe(false) -> 'story_markierungen_gemerkt')::text ~ '${u(90)}'`)
     + pruefe('Schätzung der Auskunft läuft', `(public.datenauskunft_probe(true) ->> 'json_bytes')::bigint > 4096`)
     + als(b) + pruefe('Auskunft der Story-Eigentümerin nennt sie nicht', `not (public.datenauskunft_probe(false) -> 'story_markierungen_gemerkt')::text ~ '${u(90)}'`)
     + chef + geht('Story löschen', `delete from public.stories where id = '${u(90)}'`) + pruefe('… nimmt den Verlauf mit', `not exists (select 1 from intern.story_markierung_verlauf where story_id = '${u(90)}')`)
