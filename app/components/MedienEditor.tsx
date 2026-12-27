@@ -22,7 +22,7 @@ import {
   anfangRasten, ausschnitt, BILD_NEUTRAL, bildUnveraendert, endeKlemmen, FORMATE, gedreht, geklemmt, schnittUnveraendert, verhaeltnis,
   weiterDrehen, zeitText, ZOOM_MAX, type Bild, type EntwurfMedium, type Quelle, type Schnitt,
 } from '../lib/medienBearbeitung';
-import { videoLesen, videoSchneiden, type VideoAngaben } from '../lib/videoSchnitt';
+import { videoLesen, videoSchneiden, wegwerfen, ZuGross, type VideoAngaben } from '../lib/videoSchnitt';
 import * as Reel from '../../gemeinsam/reel';
 import * as Story from '../../gemeinsam/story';
 
@@ -99,11 +99,18 @@ const FotoTeil = ({ medium, oben, unten, onAbbrechen, onFertig }: Props) => {
 
   useEffect(() => {
     weg.current = false;
+    let zu = false;
+    let klein: string | undefined;
     // Zum Ansehen reicht eine kleine Fassung; Android bricht bei sehr großen Bildern ab.
     fotoAufbereiten(quelle.url, { kante: 2048 })
-      .then((f) => { if (!weg.current) setSchau({ uri: f.uri, w: f.breite, h: f.hoehe }); })
-      .catch(() => { if (!weg.current) setFehler('Dieses Foto lässt sich nicht öffnen.'); });
-    return () => { weg.current = true; };
+      .then((f) => {
+        if (zu) return wegwerfen(f.uri);
+        klein = f.uri;
+        setSchau({ uri: f.uri, w: f.breite, h: f.hoehe });
+      })
+      .catch(() => { if (!zu) setFehler('Dieses Foto lässt sich nicht öffnen.'); });
+    // Die Vorschau gehört nur diesem Öffnen.
+    return () => { zu = true; weg.current = true; wegwerfen(klein); };
   }, [quelle.url]);
 
   const r = schau ? verhaeltnis(schau.w, schau.h, b) : 1;
@@ -144,8 +151,11 @@ const FotoTeil = ({ medium, oben, unten, onAbbrechen, onFertig }: Props) => {
     setArbeitet(true); setFehler(null);
     try {
       const f = await fotoBearbeiten(quelle.url, b);
-      const uri = await brenner.current!.brennen(f.uri, b.filter);
-      if (!weg.current) onFertig({ ...medium, url: uri, mime: 'image/jpeg', bytes: null, breite: f.breite, hoehe: f.hoehe, original: quelle, bild: b });
+      if (weg.current) return wegwerfen(f.uri);
+      const uri = await brenner.current!.brennen(f.uri, b.filter).catch((e) => { wegwerfen(f.uri); throw e; });
+      if (uri !== f.uri) wegwerfen(f.uri);
+      if (weg.current) wegwerfen(uri);
+      else onFertig({ ...medium, url: uri, mime: 'image/jpeg', bytes: null, breite: f.breite, hoehe: f.hoehe, original: quelle, bild: b });
     } catch (e: any) {
       console.warn('[editor] Foto:', e?.message ?? e);
       if (!weg.current) { setFehler('Das hat nicht geklappt. Dein Foto ist unverändert, versuche es noch einmal.'); setArbeitet(false); }
@@ -254,19 +264,18 @@ const VideoTeil = ({ medium, oben, unten, onAbbrechen, onFertig }: Props) => {
   const fertig = async () => {
     if (arbeitet) return;
     if (unveraendert) return onFertig({ ...medium, ...quelle, sekunden: quelle.sekunden ?? angaben?.sekunden, bytes: quelle.bytes ?? angaben?.bytes, original: undefined, schnitt: undefined });
-    // 5 % Luft: die Schätzung geht von gleichmäßiger Bitrate aus, gemessen wird danach.
-    if (bytes > Story.VIDEO_BYTES_HOECHSTENS * 1.05) return setFehler(Story.videoPruefen({ bytes }) + ' Kürze es weiter.');
     setArbeitet(true); setLaeuft(false); setFehler(null);
     const steuerung = new AbortController();
     abbruch.current = steuerung;
     try {
-      const f = await videoSchneiden(quelle.url, s, steuerung.signal);
-      if (weg.current) return;
+      const f = await videoSchneiden(quelle.url, s, Story.VIDEO_BYTES_HOECHSTENS, steuerung.signal);
+      if (weg.current) return wegwerfen(f.uri);
       const grund = Reel.pruefen(f.sekunden) || Story.videoPruefen({ bytes: f.bytes });
-      if (grund) { setFehler(grund); setArbeitet(false); return; }
+      if (grund) { wegwerfen(f.uri); setFehler(grund); setArbeitet(false); return; }
       onFertig({ ...medium, url: f.uri, mime: 'video/mp4', sekunden: f.sekunden, bytes: f.bytes, breite: angaben!.breite, hoehe: angaben!.hoehe, original: quelle, schnitt: s });
     } catch (e: any) {
       if (weg.current) return;
+      if (e instanceof ZuGross) { setFehler(Story.videoPruefen({ bytes: e.bytes }) + ' Kürze es weiter.'); setArbeitet(false); return; }
       console.warn('[editor] Schnitt:', e?.message ?? e);
       setFehler('Das hat nicht geklappt. Dein Video ist unverändert, versuche es noch einmal.'); setArbeitet(false);
     }

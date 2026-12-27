@@ -62,16 +62,69 @@ export async function videoLesen(uri: string): Promise<VideoAngaben> {
   } finally { zu(); }
 }
 
-/** Das Ergebnis als neue MP4. `abbruch` beendet die Arbeit und hinterlässt keine Datei. */
-export async function videoSchneiden(uri: string, s: Schnitt, abbruch?: AbortSignal): Promise<{ uri: string; sekunden: number; bytes: number }> {
+/** Der Ausschnitt ist zu groß; `bytes` ist die gezählte Größe. Es wurde nichts geschrieben. */
+export class ZuGross extends Error { constructor(public bytes: number) { super('Ausschnitt zu groß'); } }
+
+/**
+ * Was der Schnitt wirklich enthält, gezählt an den Paketen, bevor etwas entsteht:
+ * Aus Länge und Dateigröße geschätzt, lag das bei schwankender Bitrate oder ohne Ton
+ * daneben, in beide Richtungen.
+ *
+ * `bis`: B-Bilder stehen hinter dem Bild, auf das sie sich beziehen. Mediabunny nähme
+ * deshalb ein Bild von hinter dem gewählten Ende mit. Darum endet der Schnitt vor der
+ * ersten Bildgruppe, die über das Ende hinausreicht, höchstens wenige Bilder früher.
+ */
+async function ausmessen(M: typeof import('mediabunny'), input: Input, s: Schnitt, pruefe: () => void): Promise<{ bis: number; bytes: number }> {
+  let bytes = 0, bis = s.bis;
+  const bild = await input.getPrimaryVideoTrack();
+  if (!bild) throw new Error('Keine Bildspur');
+  const senke = new M.EncodedPacketSink(bild);
+  let drueber = false;
+  for (let p = await senke.getKeyPacket(s.von + 0.001, { metadataOnly: true }); p; p = await senke.getNextPacket(p, { metadataOnly: true })) {
+    if (!drueber && p.timestamp >= s.bis) drueber = true;
+    else if (drueber && p.type === 'key') break;
+    if (drueber) bis = Math.min(bis, p.timestamp);
+    else bytes += p.byteLength;
+    // Hinter einer Bildgruppe kommt nichts Früheres mehr; 32 Bilder sind mehr als jede Gruppe.
+    if (drueber && p.timestamp > s.bis + 32 / 24) break;
+    pruefe();
+  }
+  const ton = s.ohneTon ? null : await input.getPrimaryAudioTrack();
+  if (ton) {
+    const klang = new M.EncodedPacketSink(ton);
+    const erstes = (await klang.getPacket(s.von, { metadataOnly: true })) ?? (await klang.getFirstPacket({ metadataOnly: true }));
+    for (let p = erstes; p && p.timestamp < bis; p = await klang.getNextPacket(p, { metadataOnly: true })) { bytes += p.byteLength; pruefe(); }
+  }
+  return { bis, bytes };
+}
+
+/** Eine Zwischendatei, die niemand mehr braucht: im Browser die blob:-Adresse, in der App nur Dateien im eigenen Cache. */
+export function wegwerfen(uri: string | undefined) {
+  if (!uri) return;
+  try {
+    if (Platform.OS === 'web') { if (uri.startsWith('blob:')) URL.revokeObjectURL(uri); return; }
+    const { File, Paths } = require('expo-file-system') as typeof import('expo-file-system');
+    if (!uri.startsWith(Paths.cache.uri)) return;
+    const datei = new File(uri);
+    if (datei.exists) datei.delete();
+  } catch (e: any) { console.warn('[editor] Zwischendatei:', e?.message ?? e); }
+}
+
+/**
+ * Das Ergebnis als neue MP4. `abbruch` beendet die Arbeit und hinterlässt keine Datei.
+ * Über `hoechstens` Bytes wirft es ZuGross, bevor das Video im Speicher entsteht.
+ */
+export async function videoSchneiden(uri: string, s: Schnitt, hoechstens: number, abbruch?: AbortSignal): Promise<{ uri: string; sekunden: number; bytes: number }> {
   const { M, input, zu } = await oeffnen(uri);
   const pruefe = () => { if (abbruch?.aborted) throw new Error('abgebrochen'); };
   try {
+    const { bis, bytes } = await ausmessen(M, input, s, pruefe);
+    if (bytes > hoechstens) throw new ZuGross(bytes);
     const ziel = new M.BufferTarget();
     const lauf = await M.Conversion.init({
       input,
       output: new M.Output({ format: new M.Mp4OutputFormat({ fastStart: 'in-memory' }), target: ziel }),
-      trim: { start: s.von, end: s.bis },
+      trim: { start: s.von, end: bis },
       audio: { discard: s.ohneTon },
       // Keine Angaben aus dem Original, vor allem keinen Ort.
       tags: () => ({}),
