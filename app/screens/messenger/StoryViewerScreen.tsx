@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useContext, useEffect, useRef, useState } from 'react';
 import { Animated, Dimensions, Easing, Image, Keyboard, KeyboardAvoidingView, Platform, StyleSheet, View } from 'react-native';
 import { useBrowserTasten } from '../../lib/browserTasten';
 import { useBrowserTastatur } from '../../lib/browserTastatur';
@@ -19,6 +19,8 @@ import { Videoflaeche, istVideo as istVideoAdresse } from '../../components/Vide
 import { StoryOverlaySchicht } from '../../components/StoryOverlaySchicht';
 import { KiLabel } from '../../components/KiLabel';
 import { ActionSheet } from '../../components/ActionSheet';
+import { AuthContext } from '../../contexts/AuthContext';
+import { ohneMarkierung } from '../../lib/storyMarkierung';
 
 const StoryRegeln = require('../../../gemeinsam/story') as typeof import('../../../gemeinsam/story');
 const SammlungRegel = require('../../../gemeinsam/sammlungen') as typeof import('../../../gemeinsam/sammlungen');
@@ -60,6 +62,8 @@ interface Props {
   onDelete?: (story: Story) => void;
   /** Text, Filter und Markierungen der eigenen Story ändern (OF Allein 15). */
   onBearbeiten?: (story: Story) => void;
+  /** Man hat die eigene Markierung aus dieser fremden Story genommen. */
+  onAusgetragen?: (storyId: string) => void;
   /** Eine weitere eigene Story aufnehmen (Kasten 11.4). */
   onWeitere?: () => void;
   onClose: () => void;
@@ -106,6 +110,7 @@ export const StoryViewerScreen = ({
   onNotice,
   onDelete,
   onBearbeiten,
+  onAusgetragen,
   onWeitere,
   contacts = [],
   onOpenProfile,
@@ -120,11 +125,15 @@ export const StoryViewerScreen = ({
   const aktion = useAktionen(onNotice);
   const [ansichtenOffen, setAnsichtenOffen] = useState(false);
   const [optionenOffen, setOptionenOffen] = useState(false);
+  /** Auch dort ohne eigenes Schild, wo die Liste nicht aus App.tsx kommt (Highlights). */
+  const [ausgetragen, setAusgetragen] = useState<string[]>([]);
+  const { user } = useContext(AuthContext);
   // Kasten 17.1: das Mehr-Menue des eigenen Highlights.
   const [highlightMenue, setHighlightMenue] = useState(false);
   const insets = useSafeAreaInsets();
   // Die eigene Story ist nur dabei, wenn wirklich etwas aufgenommen wurde.
-  const stories = alle.filter((s) => (!s.own || s.mediaUri) && (highlight || !StoryRegeln.abgelaufen(s)));
+  const stories = alle.filter((s) => (!s.own || s.mediaUri) && (highlight || !StoryRegeln.abgelaufen(s)))
+    .map((s) => (ausgetragen.includes(s.id) ? ohneMarkierung(s, user?.id) : s));
   /*
    * Gemerkt wird die Story, nicht ihre Stelle: läuft während des Ansehens eine
    * andere ab (Kasten 2.1), verschiebt sich die Liste, und mit einer Stelle
@@ -702,6 +711,7 @@ export const StoryViewerScreen = ({
           eigene={istEigene}
           onClose={() => setOptionenOffen(false)}
           onBearbeiten={onBearbeiten && !highlight ? () => onBearbeiten(current) : undefined}
+          onAusgetragen={() => { setAusgetragen((v) => [...v, current.id]); onAusgetragen?.(current.id); }}
           onDelete={() => {
             onDelete?.(current);
             onClose();

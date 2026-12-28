@@ -77,6 +77,8 @@ export const LivestreamScreen = ({ onEnd, onStart, onNotice }: Props) => {
   const [postId, setPostId] = useState<string | null>(null);
   /** Das laufende Anlegen: Wer sofort beendet, wartet darauf, sonst bliebe der Beitrag live. */
   const anlegen = useRef<Promise<string | null>>(Promise.resolve(null));
+  /** Über den eigenen Knopf abgeschlossen. */
+  const fertig = useRef(false);
   const [kommentare, setKommentare] = useState<Kommentar[]>([]);
   const [spenden, setSpenden] = useState(0);
   const [entwurf, setEntwurf] = useState('');
@@ -112,6 +114,8 @@ export const LivestreamScreen = ({ onEnd, onStart, onNotice }: Props) => {
 
     return () => {
       abgebrochen = true;
+      // Verlassen ohne „Beenden“ (Browser, Abmeldung), auch bevor der Beitrag da war: Sonst bliebe er ohne Lebenszeichen für immer live.
+      if (!fertig.current) void anlegen.current?.then((id) => (id ? Aktion.streamBeenden(supabase, id) : null)).catch(() => undefined);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -223,6 +227,7 @@ export const LivestreamScreen = ({ onEnd, onStart, onNotice }: Props) => {
         // Ohne Beitrag gibt es nichts zu entscheiden, nur das Profil zu leeren.
         await Aktion.livestreamSetzen(supabase, ichId, null);
       }
+      fertig.current = true;
       onEnd(veroeffentlichen && !!id);
     } catch (e: any) {
       // Auch beim automatischen Veröffentlichen: Die Sendung ist zu Ende, jetzt steht die Wahl da.

@@ -18,6 +18,7 @@ import {
 import { useDaten } from '../contexts/DatenContext';
 import { useSupabase } from '../contexts/SupabaseContext';
 import * as Aktion from '../lib/aktionen';
+import { kontoToken } from '../lib/kontoToken';
 import type { BlockBereich } from '../lib/aktionen';
 import { beitragSpeichern } from '../lib/beitragSpeichern';
 
@@ -268,7 +269,8 @@ interface ProfilWert {
   /** Kästen 28/10.2 und 16: Einladung annehmen (QR-Code). */
   /** Erst ansehen, dann entscheiden (OF Allein 17). Trägt nichts ein. */
   einladungAnsehen: (code: string) => Promise<{ fehler: string } | Aktion.EinladungVorschau>;
-  einladungAnnehmen: (code: string) => Promise<{ fehler?: string; communityId?: string; kanalId?: string | null }>;
+  /** `konto`: wer gefragt wurde; nur dieses Konto tritt bei. */
+  einladungAnnehmen: (code: string, konto: string) => Promise<{ fehler?: string; kontoGewechselt?: boolean; communityId?: string; kanalId?: string | null }>;
   /** Kasten 28/10.2: Unterthema mit Biografie, Link, privat, Einladung. */
   unterthemaErstellen: (
     communityId: string,
@@ -541,7 +543,8 @@ export const ProfilProvider = ({ children }: { children: React.ReactNode }) => {
       // hält es in der Datenbank ohnehin gleich).
       if (felder.links) felder.link = felder.links[0]?.url ?? '';
       try {
-        await Aktion.profilAendern(supabase, daten.ichId, felder);
+        // Link und Links, wie sie jetzt gespeichert sind: Ein anderes Gerät kann die weiteren Links geändert haben.
+        Object.assign(felder, await Aktion.profilAendern(supabase, daten.ichId, felder));
       } catch (e: any) {
         return e?.message ?? 'Das Profil ließ sich nicht speichern';
       }
@@ -971,10 +974,12 @@ export const ProfilProvider = ({ children }: { children: React.ReactNode }) => {
 
   /** Kästen 28/10.2 und 16: Einladung (QR-Code) annehmen — die Datenbank entscheidet. */
   const einladungAnnehmen = useCallback(
-    async (code: string): Promise<{ fehler?: string; communityId?: string; kanalId?: string | null }> => {
+    async (code: string, konto: string): Promise<{ fehler?: string; kontoGewechselt?: boolean; communityId?: string; kanalId?: string | null }> => {
       if (!supabase) return { fehler: 'Dafür musst du angemeldet sein' };
       try {
-        const e = await Aktion.einladungAnnehmen(supabase, code);
+        const token = await kontoToken(supabase, konto);
+        if (!token) return { kontoGewechselt: true };
+        const e = await Aktion.einladungAnnehmen(supabase, code, token);
         await daten.neuLaden();
         return e;
       } catch (e: any) {

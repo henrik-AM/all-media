@@ -3,7 +3,7 @@
  * OF Allein 15 im Browser, lokale Supabase, zwei Konten: Story nach dem Posten ändern,
  * Abstimmung im Livestream, gemeinsame Freunde unter Videos. Räumt eigene Zeilen weg.
  *
- *   npm run test:expo-web-of15        NUR=story|video|live|gleichzeitig|freunde, GROESSE=handy|desktop
+ *   npm run test:expo-web-of15        NUR=story|austragen|video|live|gleichzeitig|freunde, GROESSE=handy|desktop
  *
  * NICHT hier: Kamera, Hochladen und Android-Zurück (Geräte); Datenbankregeln im Einzelnen (_probe194.js).
  */
@@ -97,6 +97,38 @@ const GRUPPEN = {
     }
   },
 
+  /** Fremde Story mit eigenem Schild: im Menü entfernen, sofort weg und in der Datenbank weg. Wer nicht markiert ist, hat den Punkt nicht. */
+  async austragen(g) {
+    const [mit, ohne] = [randomUUID(), randomUUID()], pfad = `stories/${DU}-of15-${mit}.png`;
+    const andere = await sql(`select id, expires_at::text bis from stories where user_id='${DU}' and expires_at > now()`);
+    try {
+      if (andere.length) await sql(`update stories set expires_at=now()-interval '1 second' where id in (${andere.map((x) => `'${x.id}'`)}) returning id`);
+      await sql(`insert into follows(follower_id,followee_id,angenommen) values('${ICH}','${DU}',true) on conflict (follower_id,followee_id) do update set angenommen=true returning follower_id`);
+      const r = await fetch(`${SUPABASE}/storage/v1/object/media/${pfad}`, { method: 'POST', headers: { apikey: DIENST, Authorization: `Bearer ${DIENST}`, 'Content-Type': 'image/png', 'x-upsert': 'true' }, body: A.BILD }); if (!r.ok) throw new Error(await r.text());
+      const [dctx, d] = await start(g, KONTO.partner);
+      for (const [x, min] of [[ohne, 5], [mit, 1]]) await sql(`insert into stories(id,user_id,media_url,media_type,caption,in_videos,in_messenger,created_at,expires_at) values('${x}','${DU}','${SUPABASE}/storage/v1/object/public/media/${pfad}','image','',true,false,now()-interval '${min} minutes',now()+interval '20 hours') returning id`);
+      const m = await rpc(d, 'story_bearbeiten', { p_story: mit, p_overlays: { filter: 'keiner', texte: [{ text: 'Mit dir', x: 0.5, y: 0.3, farbe: '#FFFFFF', schrift: 'klassisch', groesse: 28, hintergrund: false }], markiert: [{ userId: ICH, name: 'x', x: 0.5, y: 0.6 }] }, p_stand: null });
+      if (m.status !== 200) throw new Error(JSON.stringify(m)); await dctx.close();
+      const stand = async () => (await sql(`select (select count(*)::int from story_tags where story_id='${mit}' and user_id='${ICH}') tags, jsonb_array_length(coalesce(overlays->'markiert','[]')) schilder, overlays->'texte'->0->>'text' satz from stories where id='${mit}'`))[0];
+      const [ctx, s] = await start(g); await videos(s); await idBeginn(s, 'story-').and(s.locator(`[data-testid="story-${mit}"],[data-testid="story-${ohne}"]`)).first().click(); await id(s, 'story-betrachter').waitFor();
+      const auf = async () => { await s.getByLabel('Mehr', { exact: true }).filter({ visible: true }).last().click(); await idBeginn(s, 'story-option-').first().waitFor(); };
+      const punkt = id(s, 'story-option-austragen'), schild = () => da(s.getByText(/^@/).filter({ visible: true }).last());
+      await auf(); pruefe('Nicht markiert: kein Punkt „Meine Markierung entfernen“', !(await da(punkt))); await id(s, 'blatt-zurueck').click(); await id(s, 'story-weiter').click();
+      pruefe('Eigenes Schild ist zu sehen', !!(await bis(schild)) && (await stand()).tags === 1, JSON.stringify(await stand()));
+      await auf(); pruefe('Markiert: Punkt da', await da(punkt)); await bild(s, `of15-austragen-menue-${g}`);
+      await s.route('**/rpc/story_austragen', (x) => x.abort(), { times: 1 }); await punkt.click();
+      pruefe('Ausfall: Satz, Schild bleibt', !!(await bis(() => da(text(s, 'Das ging nicht. Versuch es bitte noch einmal.')))) && (await stand()).tags === 1);
+      if (!(await da(id(s, 'story-betrachter')))) { await videos(s); await oeffnen(s, mit); } await auf(); await punkt.click();
+      pruefe('Entfernt: Schild und Markierung in der Datenbank weg, der Text bleibt', !!(await bis(async () => { const x = await stand(); return !x.tags && !x.schilder && x.satz === 'Mit dir'; })), JSON.stringify(await stand()));
+      pruefe('… und sofort nicht mehr zu sehen', !!(await bis(async () => !(await schild())))); await bild(s, `of15-austragen-danach-${g}`);
+      return ctx;
+    } finally {
+      await sql(`delete from messages where reply_to_story in ('${mit}','${ohne}') returning id`); await sql(`delete from notifications where target_id in ('${mit}','${ohne}') returning id`); await sql(`delete from stories where id in ('${mit}','${ohne}') returning id`);
+      await fetch(`${SUPABASE}/storage/v1/object/media/${pfad}`, { method: 'DELETE', headers: { apikey: DIENST, Authorization: `Bearer ${DIENST}` } });
+      for (const x of andere) await sql(`update stories set expires_at='${x.bis}' where id='${x.id}' returning id`);
+    }
+  },
+
   /** Video-Story mit vorhandenem Text, Filter und Markierung: vorausgefüllt, Video läuft im Editor, keine zweite Meldung. */
   async video(g) {
     const sid = randomUUID(), pfad = `stories/${ICH}-of15-${sid}.mp4`; const vor = { filter: 'kino', texte: [{ text: 'Schon da', x: 0.5, y: 0.3, farbe: '#FFFFFF', schrift: 'klassisch', groesse: 28, hintergrund: false }], markiert: [{ userId: DU, name: 'x', x: 0.5, y: 0.6 }] };
@@ -149,6 +181,9 @@ const GRUPPEN = {
       pruefe('Streamer sieht die Stimme ohne Neuladen', !!(await bis(async () => /1 Stimme/.test(await id(s, 'live-umfrage').innerText())))); await bild(s, `of15-live-stand-${g}`);
       await karte.getByTestId('umfrage-antwort-0').click();
       pruefe('Umentscheiden: weiter eine Stimme', !!(await bis(async () => (await zahl(`select count(*)::int n from stream_umfrage_stimmen t join stream_umfragen u on u.id=t.umfrage_id where u.post_id='${pid}' and t.antwort=0`)) === 1)) && /1 Stimme/.test(await karte.innerText()));
+      // OF Allein 21: Weder Escape noch Zurück im Browser lassen die Sendung ohne Ende stehen.
+      await s.keyboard.press('Escape'); await s.waitForTimeout(700); pruefe('Escape verlässt die Sendung nicht', await da(text(s, 'Livestream beenden')));
+      await s.goBack().catch(() => {}); await s.waitForTimeout(900); pruefe('Browser-Zurück auch nicht', await da(text(s, 'Livestream beenden')));
       // Der erste Aufruf fällt aus: Er wird wiederholt, sonst bliebe die Abstimmung nach der Sendung offen.
       let ausfall = 0; await s.route('**/rpc/stream_beenden', (r) => { ausfall++; return r.abort(); }, { times: 1 });
       await text(s, 'Livestream beenden').click();

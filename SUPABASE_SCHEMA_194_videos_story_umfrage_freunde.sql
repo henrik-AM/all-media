@@ -153,10 +153,13 @@ declare
   person uuid;
 begin
   if auth.uid() is distinct from new.user_id then return null; end if;
+  -- Feste Folge: Jede Markierung sperrt einen Chat. Zwei Storys mit denselben Personen warteten sonst über Kreuz.
   for person in
-    select pr.id from jsonb_array_elements(new.overlays -> 'markiert') with ordinality as x(e, nr)
-      join public.profiles pr on pr.id::text = x.e ->> 'userId'
-     where pr.id <> new.user_id group by pr.id order by min(x.nr) limit 20
+    select q.id from (
+      select pr.id from jsonb_array_elements(new.overlays -> 'markiert') with ordinality as x(e, nr)
+        join public.profiles pr on pr.id::text = x.e ->> 'userId'
+       where pr.id <> new.user_id group by pr.id order by min(x.nr) limit 20) q
+     order by q.id
   loop
     if intern.darf_story_markieren(new.id, person, new.user_id) then
       insert into public.story_tags (story_id, user_id) values (new.id, person) on conflict do nothing;
@@ -319,7 +322,8 @@ begin
     raise exception 'Diese Story wurde inzwischen woanders geändert. Öffne sie neu.' using errcode = '55000';
   end if;
 
-  select coalesce(array_agg(q.id), '{}') into gewollt from (
+  -- Dieselbe feste Folge wie in story_markierungen_anlegen().
+  select coalesce(array_agg(q.id order by q.id), '{}') into gewollt from (
     select pr.id from jsonb_array_elements(case when jsonb_typeof(p_overlays -> 'markiert') = 'array'
                                                 then p_overlays -> 'markiert' else '[]'::jsonb end) with ordinality as x(e, nr)
       join public.profiles pr on pr.id::text = x.e ->> 'userId'
@@ -422,14 +426,13 @@ end;
 $$;
 
 /**
- * Nach dem Ende keine Live-Kommentare mehr, auch solange die Wahl zur Aufzeichnung offen
- * ist. Beiträge, die nie live waren, nimmt die Regel aus: Dort stehen sie in Altbeständen.
+ * Neue Live-Kommentare nur, solange gesendet wird: nicht, wenn die Wahl zur Aufzeichnung offen
+ * ist, und nicht mehr, wenn sie als Video veröffentlicht ist (ein noch offener Player). Vorhandene bleiben.
  */
 create or replace function intern.stream_kommentar_offen()
 returns trigger language plpgsql security definer set search_path = '' as $$
 begin
-  if exists (select 1 from public.posts b where b.id = new.post_id and b.format = 'live')
-     and intern.stream_stufe(new.post_id) = 'beendet' then
+  if intern.stream_stufe(new.post_id) = 'beendet' then
     raise exception 'Der Livestream ist beendet.' using errcode = '55000';
   end if;
   return new;

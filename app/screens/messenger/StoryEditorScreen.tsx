@@ -43,6 +43,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Druck } from '../../components/Druck';
 import { Avatar } from '../../components/Avatar';
+import { HilfeKarte } from '../../components/HilfeKarte';
 import { Videoflaeche } from '../../components/Videoflaeche';
 import { spielbareAdresse } from '../../components/KameraTeile';
 import { BEZUG_BREITE, StoryOverlaySchicht, schriftStil } from '../../components/StoryOverlaySchicht';
@@ -54,6 +55,7 @@ import { MarkierungsEingabe } from '../../components/MarkierungsEingabe';
 import { ActionSheet } from '../../components/ActionSheet';
 import { kameraZurueck } from './CameraScreen';
 
+const Hilfe = require('../../../gemeinsam/hilfe') as typeof import('../../../gemeinsam/hilfe');
 const StoryRegeln = require('../../../gemeinsam/story') as typeof import('../../../gemeinsam/story');
 
 type Ziel = import('../../../gemeinsam/story').StoryZiel;
@@ -185,8 +187,11 @@ export const StoryEditorScreen = ({
   const faktor = flaeche.w / BEZUG_BREITE;
 
   // Die Personenliste kommt aus der Datenbank — nur wer markiert werden darf.
+  const krise = Hilfe.istKrise(suche);
   useEffect(() => {
     if (werkzeug !== 'markieren') return;
+    // Die Anfrage geht gar nicht erst hinaus (gemeinsam/hilfe.js).
+    if (krise) { setTreffer([]); setSucheLaeuft(false); return; }
     let aus = false;
     setSucheLaeuft(true);
     const t = setTimeout(async () => {
@@ -495,7 +500,7 @@ export const StoryEditorScreen = ({
             autoCapitalize="none"
           />
           <ScrollView keyboardShouldPersistTaps="handled">
-            {sucheLaeuft && !treffer.length ? (
+            {krise ? <HilfeKarte art="suche" /> : sucheLaeuft && !treffer.length ? (
               <ActivityIndicator color={colors.white} style={{ margin: spacing.md }} />
             ) : !treffer.length ? (
               <Text style={styles.hinweis}>

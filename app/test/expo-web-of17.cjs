@@ -4,7 +4,7 @@
  * Beitritt per Einladung. Räumt eigene Zeilen weg.
  *
  *   ALL_MEDIA_EXPO_WEB=1 scripts/lokale-supabase/pruefen-lokal.sh -- node test/expo-web-of17.cjs   (aus dem Repo)
- *   NUR=einladung|wechsel|suche|kommentar|doppelt|schliessen|live|gastgeber|wiederherstellen|umfrage|beitrag|melden|hilfe|eltern|name, GROESSE=handy|desktop
+ *   NUR=einladung|wechsel|suche|personen|kommentar|doppelt|schliessen|live|gastgeber|wiederherstellen|umfrage|beitrag|melden|hilfe|eltern|name, GROESSE=handy|desktop
  *
  * NICHT hier: Anrufen über tel: (nur Telefon), QR-Kamera (App); Datenbankregeln im Einzelnen (_probe193.js).
  */
@@ -112,6 +112,29 @@ const GRUPPEN = {
     pruefe('Gegenprobe: ein harmloses Wort geht hinaus', (await spur(ctx, s, 'ofsiebzehn')).netz > 0);
     pruefe('Anrufen als Knopf', await (async () => { await eintippen('suizid'); return da(id(s, 'hilfe-seelsorge')); })());
     return ctx;
+  },
+
+  /** Wo man Personen oder Orte sucht: Hilfe statt Anfrage. Der Ort ginge sonst sogar an den Kartendienst. */
+  async personen(g) {
+    const sid = randomUUID(), GR = randomUUID(), wort = 'suizid';
+    try {
+      await sql(`insert into stories(id,user_id,media_url,media_type,caption,in_videos,in_messenger,created_at,expires_at) values('${sid}','${ICH}','${A.BILDADRESSE ?? `${SUPABASE}/storage/v1/object/public/media/stories/${ICH}-of17.png`}','image','',true,false,now(),now()+interval '20 hours') returning id`);
+      await sql(`insert into chats(id,is_group,name,bereich,created_by) values('${GR}',true,'${MARKE} Gruppe','messenger','${ICH}') returning id`); await sql(`insert into chat_members(chat_id,user_id) values('${GR}','${ICH}'),('${GR}','${DU}') returning user_id`);
+      const [ctx, s] = await start(g);
+      const messen = async (wo, feld, harmlos) => {
+        await feld.fill(wort); if (wo === 'Standort') await feld.press('Enter'); await s.waitForTimeout(1200);
+        pruefe(`${wo}: Hilfe statt Treffer`, await da(id(s, 'hilfe-karte'))); await bild(s, `of17-hilfe-${wo.replace(/\W/g, '')}-${g}`);
+        const sp = await spur(ctx, s, wort); pruefe(`${wo}: Das Wort geht nicht hinaus`, !sp.netz, JSON.stringify(sp));
+        await feld.fill(harmlos); if (wo === 'Standort') await feld.press('Enter'); await s.waitForTimeout(1200);
+        pruefe(`${wo}: Gegenprobe geht hinaus, Hilfe ist weg`, (await spur(ctx, s, harmlos)).netz > 0 && !(await da(id(s, 'hilfe-karte'))));
+      };
+      await s.goto(`${BASIS}/?bereich=settings`); await id(s, 'einstellung-konto-Enge Freunde').click(); await messen('Enge Freunde', s.getByLabel('Enge Freunde suchen').filter({ visible: true }), 'ofeng');
+      await ctx.route(/nominatim|\/api\/ort/i, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '[]' }));
+      await s.goto(`${BASIS}/?bereich=messenger&ansicht=chats`); await A.angemeldet(s); await id(s, 'chat-' + GR).click(); await id(s, 'chat-anhang').click(); await id(s, 'anhang-standort').click(); await messen('Standort', s.getByLabel('Ort oder Adresse suchen').filter({ visible: true }), 'ofort');
+      await s.goto(`${BASIS}/?bereich=videos&ansicht=home`); await A.angemeldet(s); await id(s, 'story-' + sid).click(); await id(s, 'story-betrachter').waitFor(); await s.getByLabel('Mehr', { exact: true }).filter({ visible: true }).last().click(); await id(s, 'story-option-bearbeiten').click(); await id(s, 'story-speichern').waitFor();
+      await s.getByLabel('Personen markieren').click(); await messen('Story-Markierung', s.getByLabel('Person suchen'), 'ofstory');
+      return ctx;
+    } finally { await sql(`delete from stories where id='${sid}' returning id`); await sql(`delete from chats where id='${GR}' returning id`); }
   },
 
   async kommentar(g) {

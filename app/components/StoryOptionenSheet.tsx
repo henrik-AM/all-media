@@ -123,10 +123,12 @@ interface OptionenProps {
   onDelete: () => void;
   /** Text, Filter und Markierungen ändern; der Punkt steht nur in der ersten Stunde da. */
   onBearbeiten?: () => void;
+  /** Nach dem Austragen: Das eigene Namensschild ist weg. */
+  onAusgetragen?: () => void;
   onNotice: (message: string) => void;
 }
 
-export const StoryOptionenSheet = ({ story, eigene, onClose, onDelete, onBearbeiten, onNotice }: OptionenProps) => {
+export const StoryOptionenSheet = ({ story, eigene, onClose, onDelete, onBearbeiten, onAusgetragen, onNotice }: OptionenProps) => {
   useFarbthema();
   const { users: alleNutzer } = useDaten();
   const { stummSchalten, istStumm } = useProfil();
@@ -197,6 +199,9 @@ export const StoryOptionenSheet = ({ story, eigene, onClose, onDelete, onBearbei
         { key: 'loeschen', label: 'Story löschen', icon: 'trash-outline', gefahr: true },
       ]
     : [
+        ...(nutzerId && story.overlays?.markiert?.some((m) => m.userId === nutzerId)
+          ? [{ key: 'austragen', label: 'Meine Markierung entfernen', icon: 'person-remove-outline' as IconName }]
+          : []),
         ...(darfSichern
           ? [{ key: 'sichern', label: 'Auf dem Gerät sichern', icon: 'bookmark-outline' as IconName }]
           : []),
@@ -228,6 +233,15 @@ export const StoryOptionenSheet = ({ story, eigene, onClose, onDelete, onBearbei
       medienSichern(story.mediaUri, `all-media-story-${story.id}.${story.mediaType === 'video' ? 'mp4' : 'jpg'}`).then((ok) => {
         if (ok) onNotice(ok);
       });
+      return;
+    }
+    if (key === 'austragen') {
+      onClose();
+      if (!supabase) return;
+      Aktion.storyAustragen(supabase, story.id).then(
+        () => { onAusgetragen?.(); onNotice('Du bist in dieser Story nicht mehr markiert'); },
+        (e) => { console.warn('Austragen:', e?.message ?? e); onNotice('Das ging nicht. Versuch es bitte noch einmal.'); },
+      );
       return;
     }
     if (key === 'sichtbar') return setSichtOffen(true);

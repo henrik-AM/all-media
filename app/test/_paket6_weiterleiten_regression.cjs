@@ -40,6 +40,8 @@ test('Zwei gültige Ziele: getrennte Chiffren, jedes Ziel mit passendem lesbarem
 const ablehnend=(db,ziele)=>{
  const c=client(db);
  return new Proxy(c,{get(o,k){
+  // Mit Kuverts geht alles in einem Aufruf (Schema 201).
+  if(k==='rpc')return async(n,a)=>n==='nachricht_mit_kuverts'&&ziele.includes(a.p_nachricht.chat_id)?{data:null,error:Object.assign(new Error('Deine Anfrage wurde abgelehnt'),{code:'42501'})}:o.rpc(n,a);
   if(k!=='from')return typeof o[k]==='function'?o[k].bind(o):o[k];
   return (tabelle)=>{
    const t=o.from(tabelle);
@@ -58,8 +60,31 @@ test('Ein Ziel lehnt nach der Prüfung ab: Die übrigen bekommen die Nachricht, 
  assert.deepEqual(e,{gesendet:['zweites'],abgelehnt:[{chatId:'zwei',grund:'Deine Anfrage wurde abgelehnt'}]});
  assert.deepEqual(db.messages.filter(m=>m.id!=='quelle').map(m=>m.chat_id),['zweites']);
 });
-test('Alle Ziele lehnen ab: kein vorgetäuschter Erfolg',async()=>{
+test('Nach einem Teilerfolg noch einmal: Wer sie hat, bekommt sie nicht doppelt',async()=>{
+ const db=bestand(),Ak=app().aktionen();
+ const sperre=['zweites'],c=ablehnend(db,sperre);
+ const eins=await Ak.nachrichtWeiterleiten(c,A,'quelle',['zwei','zweites']);
+ assert.deepEqual(eins.gesendet,['zwei']);
+ sperre.length=0;
+ const zwei=await Ak.nachrichtWeiterleiten(c,A,'quelle',['zwei','zweites']);
+ assert.deepEqual(zwei,{gesendet:['zwei','zweites'],abgelehnt:[]});
+ assert.deepEqual(db.messages.filter(m=>m.id!=='quelle').map(m=>m.chat_id),['zwei','zweites']);
+ // Alles angekommen: Danach ist es ein neues, gewolltes Weiterleiten.
+ await Ak.nachrichtWeiterleiten(c,A,'quelle',['zwei']);
+ assert.equal(db.messages.filter(m=>m.chat_id==='zwei'&&m.id!=='quelle').length,2);
+});
+test('Gespeichert, aber die Antwort ging verloren: Die Wiederholung legt nichts doppelt an',async()=>{
+ const db=bestand(),Ak=app().aktionen(),echt=client(db);let verloren=true;
+ const c=new Proxy(echt,{get(o,k){
+  if(k==='rpc')return async(n,a)=>{const r=await o.rpc(n,a);if(n==='nachricht_mit_kuverts'&&verloren){verloren=false;return {data:null,error:new Error('Netz weg')};}return r;};
+  return typeof o[k]==='function'?o[k].bind(o):o[k];}});
+ const eins=await Ak.nachrichtWeiterleiten(c,A,'quelle',['zwei']);assert.deepEqual(eins,{gesendet:[],abgelehnt:[{chatId:'zwei',grund:'Netz weg'}]});
+ assert.deepEqual((await Ak.nachrichtWeiterleiten(c,A,'quelle',['zwei'])).gesendet,['zwei']);
+ assert.equal(db.messages.filter(m=>m.id!=='quelle').length,1);
+});
+test('Alle Ziele lehnen ab: kein vorgetäuschter Erfolg, jedes mit seinem Grund',async()=>{
  const db=bestand();
- await assert.rejects(app().aktionen().nachrichtWeiterleiten(ablehnend(db,['zwei','zweites']),A,'quelle',['zwei','zweites']),/abgelehnt/);
+ const e=await app().aktionen().nachrichtWeiterleiten(ablehnend(db,['zwei','zweites']),A,'quelle',['zwei','zweites']);
+ assert.deepEqual(e,{gesendet:[],abgelehnt:['zwei','zweites'].map(chatId=>({chatId,grund:'Deine Anfrage wurde abgelehnt'}))});
  assert.equal(db.messages.length,1);
 });

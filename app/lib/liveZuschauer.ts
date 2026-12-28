@@ -7,6 +7,8 @@
  *
  * `stufe` ist der Stand der Sendung (Schema 194, dieselbe Regel wie für Stimmen und
  * Kommentare). Gefragt wird nur, wenn die Zahl ausbleibt. `null` heißt „noch unbekannt“.
+ * Er hängt nicht an der Zahl: Veraltet sie, bleibt der zuletzt bestätigte Stand stehen,
+ * und ein bestätigtes Ende gilt für diesen Beitrag endgültig.
  */
 import { useEffect, useState } from 'react';
 import { AppState } from 'react-native';
@@ -32,6 +34,7 @@ export function useLiveZuschauer(client: SupabaseClient | null, postId: string |
     // Der Reihe nach: Eine Meldung, die noch unterwegs ist, darf die Abmeldung nicht überholen.
     let kette: Promise<unknown> = Promise.resolve();
     let wartet = false;
+    let vorbei = false;
     const rufen = (weg: boolean) =>
       (kette = kette.then(async () => {
         if (!weg) wartet = false;
@@ -39,18 +42,21 @@ export function useLiveZuschauer(client: SupabaseClient | null, postId: string |
         const { data, error } = await client.rpc('stream_zuschauen', { p_post: postId, p_weg: weg, p_player: player });
         if (weg || !da || !aktiv) return;
         if (!error && typeof data === 'number') {
+          if (vorbei) return;
           frisch = Date.now();
           setStand({ postId, zahl: data, stufe: 'laeuft' });
         } else if (!error) {
           const z = await client.rpc('stream_zustand', { p_post: postId });
           if (!da || !aktiv) return;
+          if (z.error) return ohneZahl();
+          if (z.data === 'beendet') vorbei = true;
           // Kein Stand ohne Fehler: Der Beitrag ist gelöscht oder nicht mehr sichtbar, also vorbei.
-          setStand({ postId, zahl: null, stufe: z.error ? null : z.data ?? 'beendet' });
+          setStand({ postId, zahl: null, stufe: vorbei ? 'beendet' : z.data ?? 'beendet' });
         } else ohneZahl();
       }).catch(() => undefined));
-    // Netz weg: keine alte Zahl. „Beendet“ bleibt stehen, das ändert sich nicht mehr.
+    // Netz weg: keine alte Zahl. Der Stand der Sendung bleibt, wie er zuletzt bestätigt war.
     const ohneZahl = () => {
-      if (Date.now() - frisch > GILT_MS) setStand((v) => (v?.stufe === 'beendet' ? v : null));
+      if (Date.now() - frisch > GILT_MS) setStand((v) => (v?.postId === postId && v.zahl !== null ? { ...v, zahl: null } : v));
     };
     const melden = () => {
       if (!aktiv) return;
@@ -67,7 +73,7 @@ export function useLiveZuschauer(client: SupabaseClient | null, postId: string |
       if (jetzt === aktiv) return;
       aktiv = jetzt;
       if (jetzt) return melden();
-      setStand(null);
+      setStand((v) => (v?.postId === postId ? { ...v, zahl: null } : null));
       void rufen(true);
     });
     return () => {

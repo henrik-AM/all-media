@@ -91,16 +91,21 @@ export const MarkierungsEingabe = forwardRef<TextInputInstance, Props>(
       setListe((bisher) => (imChat ? MarkierungRegel.vorschlaegeOrdnen(bisher, suche) : ersatz));
       if (!supabase) return;
       const client = supabase;
+      // Antwortet die Datenbank nicht, bleibt im Chat niemand stehen, der dort inzwischen blockiert sein kann.
+      const verwerfen = () => { if (imChat && nr === anfrage.current) setListe([]); };
+      const frist = setTimeout(verwerfen, 3000);
       const t = setTimeout(async () => {
         try {
           const aus = await Aktion.markierungVorschlaege(client, suche, { chat: chatId, kanal: kanalId });
+          clearTimeout(frist);
           if (nr !== anfrage.current) return;
           setListe(MarkierungRegel.vorschlaegeOrdnen(aus, suche).slice(0, 8));
         } catch (e: any) {
           console.warn('[markierung] Vorschläge nicht geladen:', e?.message ?? e);
+          verwerfen();
         }
       }, 180);
-      return () => clearTimeout(t);
+      return () => { clearTimeout(t); clearTimeout(frist); };
       // users absichtlich nicht: sonst fragt jede neu geladene Liste erneut.
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [suche, chatId, kanalId, supabase]);

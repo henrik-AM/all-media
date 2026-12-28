@@ -3,11 +3,13 @@ import { ActivityIndicator, Platform, ScrollView, View } from 'react-native';
 import { Text, TextInput } from './AppText';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Druck } from './Druck';
+import { HilfeKarte } from './HilfeKarte';
 import { StandortKarte, type StandortKartenSteuerung } from './StandortKarte';
 import { useFarbthema, colors, radius, spacing, themenStyles, typography } from '../constants/design';
 
 // Gemeinsam mit der Website (openStandortWahl in web/public/app.js).
 const OrtSuche = require('../../gemeinsam/ortsuche') as typeof import('../../gemeinsam/ortsuche');
+const Hilfe = require('../../gemeinsam/hilfe') as typeof import('../../gemeinsam/hilfe');
 type Ort = import('../../gemeinsam/ortsuche').Ort;
 
 /*
@@ -39,6 +41,7 @@ export const StandortWahl = ({ onWahl, onNotice }: Props) => {
   const [suche, setSuche] = useState('');
   const [treffer, setTreffer] = useState<Ort[] | null>(null);
   const [laedt, setLaedt] = useState(false);
+  const [hilfe, setHilfe] = useState(false);
   const [mitte, setMitte] = useState<{ lat: number; lng: number } | null>(null);
   const [gewaehlt, setGewaehlt] = useState<Ort | null>(null);
   const [sendet, setSendet] = useState(false);
@@ -46,6 +49,9 @@ export const StandortWahl = ({ onWahl, onNotice }: Props) => {
   const suchen = async () => {
     const text = suche.trim();
     if (text.length < 2) return;
+    // Geht nicht an den Kartendienst, sondern zeigt die Hilfe (gemeinsam/hilfe.js).
+    if (Hilfe.istKrise(text)) { setTreffer(null); setHilfe(true); return; }
+    setHilfe(false);
     setLaedt(true);
     try {
       const liste = await OrtSuche.suchen(text, fetch as any, SUCH_OPTIONEN);
@@ -91,7 +97,7 @@ export const StandortWahl = ({ onWahl, onNotice }: Props) => {
           <TextInput
             style={styles.suchEingabe}
             value={suche}
-            onChangeText={setSuche}
+            onChangeText={(t) => { setSuche(t); setHilfe(false); }}
             placeholder="Ort oder Adresse suchen"
             placeholderTextColor={colors.text3}
             returnKeyType="search"
@@ -108,6 +114,7 @@ export const StandortWahl = ({ onWahl, onNotice }: Props) => {
         </Druck>
       </View>
 
+      {hilfe && <ScrollView style={styles.hilfe} keyboardShouldPersistTaps="handled"><HilfeKarte art="suche" /></ScrollView>}
       {treffer !== null && (
         <ScrollView style={styles.treffer} keyboardShouldPersistTaps="handled">
           {treffer.length === 0 ? (
@@ -164,6 +171,7 @@ export const StandortWahl = ({ onWahl, onNotice }: Props) => {
 };
 
 const styles = themenStyles((colors) => ({
+  hilfe: { flexShrink: 1 },
   huelle: { flex: 1, paddingHorizontal: spacing.lg, paddingBottom: spacing.md, gap: spacing.sm },
   suchZeile: { flexDirection: 'row', gap: spacing.sm, alignItems: 'center' },
   suchFeld: {

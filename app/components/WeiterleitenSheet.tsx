@@ -11,7 +11,7 @@
  * zwei oder drei Stellen. Einzeln wäre es dreimal derselbe Weg.
  */
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { Text } from './AppText';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -51,7 +51,12 @@ export const WeiterleitenSheet = ({
   const umschalten = (id: string) =>
     setGewaehlt((v) => (v.includes(id) ? v.filter((x) => x !== id) : [...v, id]));
 
+  // Zwei schnelle Tipps sind ein Weiterleiten: gesperrt, bis das Blatt neu aufgeht.
+  const gesendet = useRef(false);
+  useEffect(() => { gesendet.current = false; }, [visible]);
   const senden = () => {
+    if (gesendet.current) return;
+    gesendet.current = true;
     onWeiterleiten(gewaehlt);
     setGewaehlt([]);
   };

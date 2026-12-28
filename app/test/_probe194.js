@@ -150,6 +150,7 @@ insert into public.stories (id,user_id,caption,in_videos,in_messenger,created_at
   + als(a) + `select public.stream_umfrage_starten('${live}','Zweite?',array['A','B']);\n`
   + pruefe('Neue Abstimmung löst die alte ab', `public.stream_umfrage('${live}')->>'frage'='Zweite?'`)
   + `update public.posts set format='standard' where id='${live}';\n` + pruefe('Veröffentlicht: Anzeige beendet, Unbekanntes ohne Stand', `public.stream_zustand('${live}')='beendet' and public.stream_zustand('${id(98)}') is null`) + pruefe('Streamende: nichts mehr da', `public.stream_umfrage('${live}') is null`)
+  + als(b) + scheitert('Veröffentlicht: Ein noch offener Player kommentiert nicht mehr', '55000', `insert into public.stream_comments (post_id,user_id,text) values ('${live}','${b}','Zu spät')`) + pruefe('… vorhandene Kommentare bleiben', `exists (select 1 from public.stream_comments where post_id='${live}' and text='Alte App')`) + als(a)
   + scheitert('Nach Streamende kein Start', '42501', `perform public.stream_umfrage_starten('${live}','F?',array['A','B'])`)
   + chef + pruefe('Streamende räumt Stimmen auf', `not exists (select 1 from public.stream_umfragen where post_id='${live}')`)
 

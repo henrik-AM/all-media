@@ -7,9 +7,11 @@ import { SheetRahmen } from './SheetRahmen';
 import { useSupabase } from '../contexts/SupabaseContext';
 import { useDaten } from '../contexts/DatenContext';
 import { D, instantBild, instantSenden } from '../lib/instants';
+import { HilfeKarte } from './HilfeKarte';
 import * as I from '../../gemeinsam/instants';
 import { Person, Instant } from '../../gemeinsam/instantsdaten';
 import { useFarbthema, colors, themenStyles } from '../constants/design';
+const Hilfe = require('../../gemeinsam/hilfe') as typeof import('../../gemeinsam/hilfe');
 const styles = themenStyles((farben) => ({
   feld: { borderWidth: 1, borderColor: farben.border, borderRadius: 8, padding: 12, marginVertical: 8, color: farben.text },
   knopf: { padding: 12, backgroundColor: farben.surface2, borderRadius: 8, marginVertical: 4 },
@@ -30,9 +32,12 @@ export function EngeFreundeSheet({ visible, onClose }: {
     const [laden, setLaden] = useState(true);
     const [geladen, setGeladen] = useState(false);
     const [version, setVersion] = useState(0);
+    const krise = Hilfe.istKrise(suche);
     useEffect(() => {
         if (!visible || !supabase || !ichId)
             return;
+        // Die Anfrage geht gar nicht erst hinaus (gemeinsam/hilfe.js).
+        if (krise) { setLaden(false); return; }
         let aktiv = true;
         setLaden(true);
         const t = setTimeout(() => { D.freunde(supabase, ichId, suche).then(d => { if (aktiv) {
@@ -60,10 +65,11 @@ export function EngeFreundeSheet({ visible, onClose }: {
    <Text style={{ color: colors.text }}>Deine Liste ist privat · {laden ? 'Wird geladen …' : geladen ? `${daten.freunde.length} Personen` : 'derzeit nicht verfügbar'}</Text>
    <Text style={{ color: colors.text }}>{I.FREUNDE_HINWEIS}</Text>
    <TextInput style={styles.feld} value={suche} onChangeText={setSuche} placeholder="Nach Namen suchen (mindestens 2 Zeichen)" accessibilityLabel="Enge Freunde suchen"/>
+   {krise && <HilfeKarte art="suche" />}
    {!!fehler && <Text accessibilityRole="alert" style={{ color: colors.danger }}>{fehler}</Text>}
    {laden && <Text style={{ color: colors.text }}>Wird geladen …</Text>}
    {daten.freunde.map(p => <Druck key={p.id} disabled={laden} style={styles.knopf} onPress={() => setzen(p.id, false)} accessibilityLabel={`${p.name} entfernen`}><Text style={{ color: colors.text }}>{p.name} · Entfernen</Text></Druck>)}
-   {daten.vorschlaege.filter(p => !ids.has(p.id)).map(p => <Druck key={p.id} disabled={laden} style={styles.knopf} onPress={() => setzen(p.id, true)} accessibilityLabel={`${p.name} hinzufügen`}><Text style={{ color: colors.text }}>{p.name} · Hinzufügen</Text></Druck>)}
+   {!krise && daten.vorschlaege.filter(p => !ids.has(p.id)).map(p => <Druck key={p.id} disabled={laden} style={styles.knopf} onPress={() => setzen(p.id, true)} accessibilityLabel={`${p.name} hinzufügen`}><Text style={{ color: colors.text }}>{p.name} · Hinzufügen</Text></Druck>)}
   </ScrollView>
  </SheetRahmen>;
 }

@@ -53,6 +53,8 @@
     var t = form(text);
     if (t.length < 5) return false;
     ANDERES.forEach(function (a) { t = t.split(a).join(' '); });
+    // „Das Leben nehmen, wie es kommt“. Mit „mir“ oder „sich“ davor bleibt es, was es ist.
+    t = t.replace(/( mir| mich| sich| dir| uns| euch)?( das leben (?:zu )?nehmen)(?= wie (?:es|sie) )/g, function (alles, wem) { return wem ? alles : ' '; });
     return ALLEIN.indexOf(t.trim()) >= 0
       || STAEMME.some(function (s) { return t.indexOf(s) >= 0; })
       || SAETZE.some(function (s) { return t.indexOf(' ' + s + ' ') >= 0; });

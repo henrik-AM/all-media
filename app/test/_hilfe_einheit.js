@@ -8,11 +8,11 @@ const pruefe = (n, ok, extra = '') => { alle++; if (ok) gut++; else { process.ex
 const KRISE = ['Suizid', 'suizidgedanken', 'Selbstmord', 'selbst-mord ist doof Selbstmordgedanken', 'suicide', '#suizid', 'Selbstverletzung', 'selbstverletzendes Verhalten',
   'selbst verletzen', 'Ich verletze mich selbst', 'mich selbst verletzen',
   'Ich will sterben', 'ich möchte sterben', 'ich will nicht mehr leben', 'Ich will mich umbringen', 'sich das Leben nehmen', 'Ich will mir das Leben nehmen', 'er hat sich das Leben genommen', 'sich das Leben zu nehmen', 'ich bring mich um', 'mir etwas antun', 'mich ritzen', 'ritzen', 'SVV',
-  'lebensmüde', 'Freitod', 'kill myself', 'i want to die', 'self-harm', 'self harm', 'selfharm', 'intihar', 'Sui\u200bzid', 'SUIZID!!!',
+  'sich das Leben nehmen, wie es der Bruder tat', 'das Leben nehmen', 'lebensmüde', 'Freitod', 'kill myself', 'i want to die', 'self-harm', 'self harm', 'selfharm', 'intihar', 'Sui\u200bzid', 'SUIZID!!!',
   'lebensmüde'.normalize('NFD'), 'möchte sterben'.normalize('NFD'), 'sui\u200ezid', 'sui\u202ezid', 'sui\u034fzid', 'sui\ufe0fzid'];
 const HARMLOS = ['', '  ', 'Suicide Squad', 'suicide squad trailer', '$uicideboy$', 'Suicideboys', 'Selbstmordattentat 2015', 'Spritzen', 'Ritzel tauschen', 'Fahrrad Ritzen reinigen',
   'Sterbende Schwan Ballett', 'Blumen sterben im Winter', 'umbringen lassen Krimi', 'Leben', 'Lebensmittel', 'Selbstbewusst', 'Suite', 'Musik', 'Suzi Quatro', 'die', 'want to diet',
-  'ich lache mich tot', 'Todesstern', 'Killer Queen', 'Cut', 'Mein Leben', 'nicht mehr Leben in der Stadt?', 'Hilfe', 'Notruf Hafenkante', 'Sterberate', 'Freitag'];
+  'Das Leben nehmen, wie es kommt', 'lernen, das Leben zu nehmen, wie es ist', 'ich lache mich tot', 'Todesstern', 'Killer Queen', 'Cut', 'Mein Leben', 'nicht mehr Leben in der Stadt?', 'Hilfe', 'Notruf Hafenkante', 'Sterberate', 'Freitag'];
 for (const w of KRISE) pruefe(`erkannt: „${w}“`, H.istKrise(w));
 for (const w of HARMLOS) {
   // Steht bewusst drin: lieber einmal zu viel Hilfe zeigen. Beim Suchen geht nur die Trefferliste verloren.

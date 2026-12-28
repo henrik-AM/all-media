@@ -52,6 +52,7 @@ import {
   fuerBearbeitenUmschliessen,
   fuerChatVerschliessen,
   meinSchluessel,
+  neueKennung,
   NICHT_LESBAR,
   offen,
   fotoVerschluss,
@@ -1161,7 +1162,8 @@ export async function profilAendern(
 
   // `.select('id')`: ein von RLS abgelehntes UPDATE meldet keinen Fehler,
   // sondern null Zeilen — ohne Rückgabe hiesse das „gespeichert“.
-  const { data, error } = await client.from('profiles').update(felder).eq('id', ichId).select('id');
+  const mitLinks = 'link' in felder || 'links' in felder;
+  const { data, error } = await client.from('profiles').update(felder).eq('id', ichId).select(mitLinks ? 'id, link, links' : 'id');
   if (error) {
     // Spalte fehlt bzw. ist nicht freigegeben: Schema 88 noch nicht eingespielt.
     if (('pronomen' in felder || 'links' in felder) && ['42703', 'PGRST204', '42501'].includes(error.code)) {
@@ -1170,7 +1172,9 @@ export async function profilAendern(
     throw error;
   }
   if (!data?.length) throw new Error('Das Profil ließ sich nicht speichern');
-  return true;
+  if (!mitLinks) return {};
+  const links = Profilfelder.linksAus(data[0] as any);
+  return { links, link: links[0]?.url ?? '' };
 }
 
 /**
@@ -2181,7 +2185,7 @@ export async function chatfotoSenden(
   ziel: { chatId?: string | null; kanalId?: string | null },
   uri: string,
   text = 'Foto',
-  anhang: Pick<Anhang, 'antwortAuf' | 'zitatVon' | 'weitergeleitetVon'> = {},
+  anhang: Pick<Anhang, 'antwortAuf' | 'zitatVon' | 'weitergeleitetVon' | 'kennung'> = {},
   /** Schon als JPEG vorbereitet (Weiterleiten an mehrere)? */
   vorbereitet = false,
   /** Ein Sticker geht denselben Weg wie ein Foto (Kasten 7). */
@@ -2189,7 +2193,7 @@ export async function chatfotoSenden(
 ): Promise<{ id: string; created_at: string; ohneBezug?: boolean }> {
   if (!ziel.kanalId && !ziel.chatId) throw new Error('Kein Chat für dieses Foto');
   if (ziel.chatId && !ziel.kanalId) await vorAnnahmePruefen(client, ichId, [ziel.chatId], 'datei');
-  const verschluss = ziel.kanalId ? null : await fotoVerschluss(client, ziel.chatId!, ichId);
+  const verschluss = ziel.kanalId ? null : await fotoVerschluss(client, ziel.chatId!, ichId, anhang.kennung);
   const foto = vorbereitet ? uri : await fotoVorbereiten(uri);
   const url = await chatfotoHochladen(client, foto, verschluss);
   try {
@@ -2215,14 +2219,14 @@ export async function dokumentSenden(
   ziel: { chatId?: string | null; kanalId?: string | null },
   datei: { uri: string; name: string; groesse?: number | null },
   text = datei.name,
-  anhang: Pick<Anhang, 'antwortAuf' | 'zitatVon' | 'weitergeleitetVon'> = {},
+  anhang: Pick<Anhang, 'antwortAuf' | 'zitatVon' | 'weitergeleitetVon' | 'kennung'> = {},
   /** 'gif': aus der Galerie, unverändert übertragen. Neu geschrieben stünde es still. */
   typ: 'file' | 'gif' = 'file'
 ): Promise<{ id: string; created_at: string; ohneBezug?: boolean }> {
   if (!ziel.kanalId && !ziel.chatId) throw new Error('Kein Chat für diese Datei');
   if (ziel.chatId && !ziel.kanalId) await vorAnnahmePruefen(client, ichId, [ziel.chatId], 'datei');
   dokumentGroessePruefen(datei.uri, datei.groesse);
-  const verschluss = ziel.kanalId ? null : await fotoVerschluss(client, ziel.chatId!, ichId);
+  const verschluss = ziel.kanalId ? null : await fotoVerschluss(client, ziel.chatId!, ichId, anhang.kennung);
   const url = await dokumentHochladen(client, datei.uri, verschluss);
   const teil = { url, typ, dateiName: datei.name, dateiGroesse: datei.groesse ?? null };
   try {
@@ -2572,6 +2576,12 @@ export async function storyAnlegen(
   return id;
 }
 
+/** Die eigene Markierung aus einer fremden Story nehmen, jederzeit (Schema 194). Das Namensschild geht mit. */
+export async function storyAustragen(client: SupabaseClient, storyId: string): Promise<void> {
+  const { error } = await client.rpc('story_austragen', { p_story: storyId });
+  if (error) throw error;
+}
+
 /**
  * Text, Filter und Markierungen der eigenen Story ändern (Schema 194). Frist,
  * Rechte und Mitteilungen regelt die Datenbank; `stand` ist `bearbeitetAm`,
@@ -2871,9 +2881,11 @@ export async function einladungAnsehen(client: SupabaseClient, code: string): Pr
  */
 export async function einladungAnnehmen(
   client: SupabaseClient,
-  code: string
+  code: string,
+  /** Anmeldung des gefragten Kontos (lib/kontoToken.ts). */
+  token: string
 ): Promise<{ communityId: string; kanalId: string | null }> {
-  const { data, error } = await client.rpc('einladung_annehmen', { p_code: code });
+  const { data, error } = await client.rpc('einladung_annehmen', { p_code: code }).setHeader('Authorization', `Bearer ${token}`);
   if (error) {
     if (Erstellen.fehltSchema(error)) throw new Error(Erstellen.FEHLT_SCHEMA);
     throw error;
@@ -3529,21 +3541,31 @@ export interface Weitergeleitet {
   abgelehnt: { chatId: string; grund: string }[];
 }
 
-/** Ein Ziel nach dem anderen. Lehnt eines ab, geht es beim nächsten weiter; lehnen alle ab, wirft es den ersten Grund. */
-async function jeZiel(chatIds: string[], senden: (chatId: string) => Promise<unknown>): Promise<Weitergeleitet> {
+/**
+ * Weiterleiten, das nicht überall ankam: je Ziel dieselbe Nachrichtenkennung, wenn man es gleich
+ * noch einmal versucht. So steht die Nachricht nirgends doppelt, auch wenn nur die Antwort verloren
+ * ging. Nach zehn Minuten oder sobald alles ankam, ist es wieder ein neues Weiterleiten.
+ */
+interface WeiterZiel { kennung: string; versucht: boolean; da: boolean }
+const weiterVersuche = new Map<string, { zeit: number; ziele: Map<string, WeiterZiel> }>();
+const WEITER_GILT_MS = 10 * 60_000;
+
+/** Ein Ziel nach dem anderen. Lehnt eines ab, geht es beim nächsten weiter; das Ergebnis nennt jedes. */
+async function jeZiel(chatIds: string[], ziele: Map<string, WeiterZiel>, senden: (chatId: string, kennung: string) => Promise<unknown>): Promise<Weitergeleitet> {
   const ergebnis: Weitergeleitet = { gesendet: [], abgelehnt: [] };
-  let erster: unknown = null;
   for (const chatId of chatIds) {
+    const ziel = ziele.get(chatId)!;
     try {
-      await senden(chatId);
+      ziel.versucht = true;
+      // 23505: Genau diese Nachricht steht schon da (doppelt getippt).
+      await senden(chatId, ziel.kennung).catch((e: any) => { if (e?.code !== '23505') throw e; });
+      ziel.da = true;
       ergebnis.gesendet.push(chatId);
     } catch (e: any) {
       console.error('Weiterleiten fehlgeschlagen:', e?.message ?? e);
-      erster = erster ?? e;
       ergebnis.abgelehnt.push({ chatId, grund: e?.message || 'Das Weiterleiten hat nicht geklappt' });
     }
   }
-  if (!ergebnis.gesendet.length) throw erster;
   return ergebnis;
 }
 
@@ -3558,7 +3580,7 @@ async function jeZiel(chatIds: string[], senden: (chatId: string) => Promise<unk
  *
  * Vor dem ersten Schreiben werden alle Ziele geprüft; passt eines nicht, geht nichts
  * hinaus. Lehnt danach ein Ziel ab, bekommen die übrigen die Nachricht trotzdem, und
- * das Ergebnis nennt, wo es nicht ging. Ging sie nirgends hin, wirft es.
+ * das Ergebnis nennt je Ziel, wo und warum es nicht ging.
  */
 export async function nachrichtWeiterleiten(
   client: SupabaseClient,
@@ -3566,6 +3588,33 @@ export async function nachrichtWeiterleiten(
   nachrichtId: string,
   chatIds: string[],
   kanal = false
+): Promise<Weitergeleitet> {
+  const schluessel = `${ichId}|${nachrichtId}`;
+  let versuch = weiterVersuche.get(schluessel);
+  if (!versuch || Date.now() - versuch.zeit > WEITER_GILT_MS) weiterVersuche.set(schluessel, versuch = { zeit: Date.now(), ziele: new Map() });
+  const { ziele } = versuch;
+  for (const c of chatIds) if (!ziele.has(c)) ziele.set(c, { kennung: neueKennung(), versucht: false, da: false });
+  // Beim vorigen Versuch ohne Antwort geblieben: Steht sie schon da?
+  const unklar = chatIds.filter((c) => ziele.get(c)!.versucht && !ziele.get(c)!.da);
+  if (unklar.length) {
+    const { data, error } = await client.from('messages').select('id').in('id', unklar.map((c) => ziele.get(c)!.kennung));
+    if (error) throw error;
+    for (const c of unklar) if (data?.some((m: any) => m.id === ziele.get(c)!.kennung)) ziele.get(c)!.da = true;
+  }
+  const schonDa = chatIds.filter((c) => ziele.get(c)!.da);
+  const offen = chatIds.filter((c) => !ziele.get(c)!.da);
+  const neu = offen.length || !chatIds.length ? await weiterleitenAn(client, ichId, nachrichtId, offen, kanal, ziele) : { gesendet: [], abgelehnt: [] };
+  if (!neu.abgelehnt.length) weiterVersuche.delete(schluessel);
+  return { gesendet: [...schonDa, ...neu.gesendet], abgelehnt: neu.abgelehnt };
+}
+
+async function weiterleitenAn(
+  client: SupabaseClient,
+  ichId: string,
+  nachrichtId: string,
+  chatIds: string[],
+  kanal: boolean,
+  ziele: Map<string, WeiterZiel>
 ): Promise<Weitergeleitet> {
   const runde = dokumentRunde(); // vor dem ersten Warten: Ein Kontowechsel bricht das Weiterleiten eines Dokuments ab.
   if (!chatIds.length) throw new Error('Kein Ziel gewählt');
@@ -3631,8 +3680,8 @@ export async function nachrichtWeiterleiten(
     }
     for (const chatId of chatIds) await fotoVerschluss(client, chatId, ichId);
     const quelle = mediaSitzung ? await chatfotoOeffnen(alt.id, adresse, mediaSitzung) : adresse;
-    return jeZiel(chatIds, (chatId) =>
-      chatfotoSenden(client, ichId, { chatId }, quelle, text, { weitergeleitetVon: alt.sender_id }, true, alt.media_type));
+    return jeZiel(chatIds, ziele, (chatId, kennung) =>
+      chatfotoSenden(client, ichId, { chatId }, quelle, text, { weitergeleitetVon: alt.sender_id, kennung }, true, alt.media_type));
   }
 
   // Dokumente ebenso: eigene Datei je Ziel, dort verschlossen oder offen.
@@ -3643,8 +3692,8 @@ export async function nachrichtWeiterleiten(
     for (const chatId of chatIds) await fotoVerschluss(client, chatId, ichId);
     const offen = await dokumentOeffnen(alt.id, adresse, mediaSitzung, alt.file_name, false, runde);
     const datei = { uri: offen.uri, name: (alt.file_name as string) || offen.name, groesse: Number(alt.file_size) || null };
-    return jeZiel(chatIds, (chatId) =>
-      dokumentSenden(client, ichId, { chatId }, datei, text, { weitergeleitetVon: alt.sender_id }, alt.media_type));
+    return jeZiel(chatIds, ziele, (chatId, kennung) =>
+      dokumentSenden(client, ichId, { chatId }, datei, text, { weitergeleitetVon: alt.sender_id, kennung }, alt.media_type));
   }
 
   /*
@@ -3665,47 +3714,36 @@ export async function nachrichtWeiterleiten(
   // Ältere Karten tragen im Text noch den eigenen Namen für die Person.
   if (alt.contact_user_id) text = await kontaktText(client, alt.contact_user_id);
   const plan = new Map<string, Awaited<ReturnType<typeof fuerChatVerschliessen>>>();
-  for (const chat_id of chatIds) plan.set(chat_id, await fuerChatVerschliessen(client, chat_id, ichId, text));
+  for (const chat_id of chatIds) plan.set(chat_id, await fuerChatVerschliessen(client, chat_id, ichId, text, { kennung: ziele.get(chat_id)!.kennung }));
 
-  const ergebnis = await jeZiel(chatIds, async (chat_id) => {
+  const ergebnis = await jeZiel(chatIds, ziele, async (chat_id, kennung) => {
     const paket = plan.get(chat_id)!;
-    const { data: neue, error: fehler } = await client
-      .from('messages')
-      .insert({
-        chat_id,
-        sender_id: ichId,
-        ...paket.spalten,
-        media_url: alt.media_url,
-        media_type: alt.media_type,
-        file_name: alt.file_name,
-        file_size: alt.file_size,
-        contact_user_id: alt.contact_user_id,
-        place_id: alt.place_id,
-        shared_post_id: alt.shared_post_id,
-        forwarded_from: alt.sender_id,
-      })
-      .select('id')
-      .single();
+    const zeile = {
+      id: kennung,
+      chat_id,
+      sender_id: ichId,
+      ...paket.spalten,
+      media_url: alt.media_url,
+      media_type: alt.media_type,
+      file_name: alt.file_name,
+      file_size: alt.file_size,
+      contact_user_id: alt.contact_user_id,
+      place_id: alt.place_id,
+      shared_post_id: alt.shared_post_id,
+      forwarded_from: alt.sender_id,
+    };
+    // Mit Kuverts in einem Schritt wie nachrichtSenden(): Eine Nachricht ohne Kuverts könnte niemand öffnen.
+    const { error: fehler } = paket.kuverts.length
+      ? await client.rpc('nachricht_mit_kuverts', {
+          p_nachricht: zeile,
+          p_kuverts: paket.kuverts.map((k) => ({ schluessel_id: k.schluesselId, nonce: k.nonce, chiffre: k.chiffre })),
+        })
+      : await client.from('messages').insert(zeile);
     if (fehler) throw fehler;
-
-    if (paket.kuverts.length) {
-      const { error: fehlerK } = await client.from('message_keys').insert(
-        paket.kuverts.map((k) => ({
-          message_id: (neue as any).id,
-          schluessel_id: k.schluesselId,
-          nonce: k.nonce,
-          chiffre: k.chiffre,
-        }))
-      );
-      if (fehlerK) {
-        await client.from('messages').delete().eq('id', (neue as any).id);
-        throw fehlerK;
-      }
-    }
   });
 
   // Damit die Chats in der Liste nach oben rutschen.
-  await client
+  if (ergebnis.gesendet.length) await client
     .from('chats')
     .update({ updated_at: new Date().toISOString() })
     .in('id', ergebnis.gesendet);

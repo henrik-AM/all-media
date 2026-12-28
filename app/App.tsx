@@ -94,6 +94,7 @@ import * as Rueckkehr from './lib/rueckkehr';
 import type { KameraMedium } from './lib/kameraRegeln';
 import { ansichtSchluessel, chatInKette, kette, naechsteAnsicht, ohneChats, zurueckVor, type EinstellungenMerkzettel, type Merkzettel } from './lib/rueckweg';
 import type { FeedMerkzettel } from './lib/rueckweg';
+import { ohneMarkierung } from './lib/storyMarkierung';
 import { ProfilbildKopf, ProfilbildSheet, WeitereEinstellungenHinweis } from './components/ProfilbildWahl';
 import { VideoSearchScreen } from './screens/videos/VideoSearchScreen';
 import { HomeFeedScreen } from './screens/home/HomeFeedScreen';
@@ -1600,7 +1601,11 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
       }]);
       return;
     }
-    storysAendern((prev) => prev.map((s) => (s.id === vorlaeufig ? { ...s, id } : s)));
+    // Gezeigt wird, was gespeichert ist: Eine abgelehnte Markierung (blockiert, lässt sich nicht markieren) verschwindet auch hier.
+    const { data: da } = fertig.markiert.length && sbClient
+      ? await sbClient.from('stories').select('overlays, bearbeitet_am').eq('id', id).maybeSingle() : { data: null };
+    const gespeichert = da ? { overlays: da.overlays ? StoryRegeln.overlaysPruefen(da.overlays) : null, bearbeitetAm: da.bearbeitet_am ?? undefined } : {};
+    storysAendern((prev) => prev.map((s) => (s.id === vorlaeufig ? { ...s, id, ...gespeichert } : s)));
     // Was gerade entschieden wurde, gehört in die Rückmeldung.
     setNotice(
       fertig.ziel.inVideos && fertig.ziel.inMessenger
@@ -1953,12 +1958,9 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
   const einladungAnnehmen = async (code: string, kanalOeffnen: boolean, nummer: number): Promise<string | null> => {
     // Die Rückfrage kann einen Kontowechsel überdauern, auch einen in einem anderen Tab. Den kennt
     // nur die Sitzung selbst: Beitreten darf nur, wer gefragt wurde.
-    const sitzung = (await sbClient?.auth.getSession())?.data.session;
-    if (aktuelleAnmeldung.current !== eigenId || (sitzung && sitzung.user.id !== eigenId)) {
-      setNotice('Du hast das Konto gewechselt. Öffne die Einladung bitte noch einmal.');
-      return null;
-    }
-    const ergebnis = await profil.einladungAnnehmen(code);
+    // Der Aufruf trägt deren Anmeldung selbst mit (kontoToken), auch wenn dazwischen gewechselt wird.
+    const ergebnis = await profil.einladungAnnehmen(code, eigenId ?? '');
+    if (ergebnis.kontoGewechselt) { setNotice('Du hast das Konto gewechselt. Öffne die Einladung bitte noch einmal.'); return null; }
     if (aktuelleAnmeldung.current !== eigenId) return null;
     if (ergebnis.fehler || !ergebnis.communityId) {
       return ergebnis.fehler ?? 'Diese Einladung gibt es nicht mehr';
@@ -2061,6 +2063,7 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
     return gezeigt;
   }, zurueckGemeint, () => {
     // Browser-Zurück geht in der Kamera dieselben Schritte wie die Zurück-Taste.
+    if (overlay?.kind === 'livestream') return true;
     if (aufnahmeFuerChat) { setAufnahmeFuerChat(null); return true; }
     if (formularSendet.current) return true;
     if (medienEditorZurueck.current?.()) return true;
@@ -2111,6 +2114,8 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
 
   useBrowserTasten((taste) => {
     if (taste !== 'Escape' || document.querySelector('[role="dialog"][aria-modal="true"]')) return false;
+    // Wie die Zurück-Taste: Einen Livestream beendet nur sein eigener Knopf.
+    if (overlay?.kind === 'livestream') return true;
     return !!kameraZurueck.current?.() || einSchrittZurueck();
   });
 
@@ -2903,6 +2908,7 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
           setOverlay(overlay.zurueck ?? null);
         }}
         onDelete={storyEntfernen}
+        onAusgetragen={(storyId) => storysAendern((prev) => prev.map((s) => (s.id === storyId ? ohneMarkierung(s, eigenId) : s)))}
         onBearbeiten={(s) => {
           // Danach geht es zu genau dieser Story zurück, nicht zur zuerst geöffneten.
           setOverlay({ ...overlay, story: s });

@@ -432,13 +432,16 @@ async function sendefakten(client: SupabaseClient, chatId: string, ichId: string
  */
 export interface Verschluss { nachrichtId: string; sitzung: string }
 
+/** Kennung einer Nachricht, bevor sie gespeichert ist: Dieselbe noch einmal gesendet, steht sie nur einmal da. */
+export const neueKennung = (): string => ExpoCrypto.randomUUID();
+
 /**
  * Wie geht ein Foto in diesen Chat raus? null = unverschlüsselt (Gruppe oder
  * Gegenüber ohne angemeldetes Gerät, wie beim Text), sonst der Verschluss
  * dafür. Wirft `VerschluesselnFehler`, wo auch der Text nicht rausginge —
  * VOR dem Hochladen, damit nichts auf dem Server liegt.
  */
-export async function fotoVerschluss(client: SupabaseClient, chatId: string, ichId: string): Promise<Verschluss | null> {
+export async function fotoVerschluss(client: SupabaseClient, chatId: string, ichId: string, kennung?: string): Promise<Verschluss | null> {
   let fakten: any;
   try {
     fakten = await sendefakten(client, chatId, ichId);
@@ -449,7 +452,7 @@ export async function fotoVerschluss(client: SupabaseClient, chatId: string, ich
   const weg = Krypto.sendeweg(fakten);
   if (weg.art === 'ablehnen') throw new VerschluesselnFehler(weg.meldung);
   if (weg.art === 'offen') return null;
-  return { nachrichtId: ExpoCrypto.randomUUID(), sitzung: Krypto.sitzungErzeugen() };
+  return { nachrichtId: kennung ?? ExpoCrypto.randomUUID(), sitzung: Krypto.sitzungErzeugen() };
 }
 
 /**

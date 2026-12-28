@@ -92,7 +92,7 @@ insert into public.posts (id, user_id, kind, title, format) values ('${STREAM}',
   + als(a) + `select ${Array.from({ length: 12 }, (_, i) => player(i + 10)).join(', ')};\n` + chef + pruefe('Höchstens zehn Einträge je Konto', `${zeilen} = 10`)
   + `delete from public.stream_zuschauer where post_id = '${STREAM}'; update intern.stream_stand set zahl = 7, gezaehlt_am = clock_timestamp() where post_id = '${STREAM}';\n`
   + als(b) + pruefe('Frisch gezählt: nicht noch einmal zählen', `${zahl} = 7`) + als(a) + pruefe('Wer dazukommt, zählt im Takt nicht neu', `${zahl} = 7`)
-  + chef + `update intern.stream_stand set zahl = 0;\n` + als(a) + pruefe('Wer zusieht, liest nie 0', `${player(3)} = 1`) + chef + pruefe('… ohne den Stand zu ändern', `(select zahl = 0 from intern.stream_stand where post_id = '${STREAM}')`)
+  + chef + `update intern.stream_stand set zahl = 0;\n` + als(a) + pruefe('Wer nach der Zählung dazukommt, liest keine falsche Zahl', `${player(3)} is null`) + chef + pruefe('… ohne den Stand zu ändern', `(select zahl = 0 from intern.stream_stand where post_id = '${STREAM}')`)
   + `delete from public.stream_zuschauer where post_id = '${STREAM}' and player = '${u(103)}';\n` + als(a)
   + `select public.stream_zuschauen('${STREAM}', true);\n`
   + als(a) + `select ${zahl};\n` + chef + `update public.stream_zuschauer set zuletzt = now() - interval '21 seconds'; update intern.stream_stand set gezaehlt_am = null;\n`

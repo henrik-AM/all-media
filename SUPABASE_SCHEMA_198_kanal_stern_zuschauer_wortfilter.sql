@@ -168,7 +168,7 @@ begin
       select * into stand from intern.stream_stand x where x.post_id = p_post for update;
     else
       perform 1 from intern.stream_stand x where x.post_id = p_post for update skip locked;
-      if not found then return case when sender = ich then stand.zahl else greatest(stand.zahl, 1) end; end if;
+      if not found then return case when sender = ich then stand.zahl else nullif(stand.zahl, 0) end; end if;
       select * into stand from intern.stream_stand x where x.post_id = p_post;
     end if;
     -- Unter der Sperre noch einmal: Wer gewartet hat, zählt nicht ein zweites Mal.
@@ -180,7 +180,8 @@ begin
        where x.post_id = p_post returning x.zahl into stand.zahl;
     end if;
   end if;
-  return case when sender = ich then stand.zahl else greatest(stand.zahl, 1) end;
+  -- Seit der letzten Zählung (0) kamen vielleicht mehrere dazu: Bis zur nächsten lieber keine Zahl als eine falsche.
+  return case when sender = ich then stand.zahl else nullif(stand.zahl, 0) end;
 end;
 $$;
 

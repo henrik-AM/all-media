@@ -4,7 +4,7 @@
  * der Annahme, erste Nachricht von zwei Geräten, Ereignis mit veraltetem Stand,
  * @-Markierung bei Blockierung nur in einem Bereich.
  *
- *   npm run test:expo-web-of20    (NUR=weiterleiten|anruf|zwei|ereignis|markierung, GROESSE=handy|desktop)
+ *   npm run test:expo-web-of20    (NUR=weiterleiten|nochmal|anruf|zwei|ereignis|markierung, GROESSE=handy|desktop)
  *
  * NICHT hier: alle Regeln der Datenbank (_probe197.js), echtes Gleichzeitig (erste-nachricht-gleichzeitig.cjs).
  */
@@ -80,6 +80,26 @@ const GRUPPEN = {
     await sql(`update chats set anfrage_zustand='angenommen' where id='${o.ZW}' returning id`);
     await o.chat(s, o.GR); await blatt(foto.id); await id(s, 'weiterleiten-' + o.ZW).click(); await los();
     pruefe('Nach der Annahme geht das Foto', !!(await bis(async () => (await o.meine()).some((m) => m.media_type === 'image'), 20000)));
+  }),
+
+  /** Ein Ziel fällt aus, dann noch einmal an beide: Nirgends steht die Nachricht doppelt. */
+  nochmal: mit(async (o, g) => {
+    const { s, ctx } = o; const wort = 'Weiter ' + randomUUID().slice(0, 6);
+    const [{ id: mid }] = await sql(`insert into messages(chat_id,sender_id,text) values('${o.GR}','${ICH}','${wort}') returning id`);
+    const an = async (ziele, doppelt) => {
+      await o.chat(s, o.GR); const z = id(s, 'nachricht-' + mid); await z.waitFor(); const k = await z.getByText(wort).boundingBox();
+      await s.mouse.move(k.x + k.width / 2, k.y + k.height / 2); await s.mouse.down(); await s.waitForTimeout(900); await s.mouse.up(); await text(s, 'Weiterleiten').click();
+      for (const c of ziele) await id(s, 'weiterleiten-' + c).click(); const knopf = s.getByText(/^An \d+ Chats? weiterleiten$/).filter({ visible: true }).last(); await (doppelt ? knopf.dblclick() : knopf.click()); await ruhe(s, 3500);
+    };
+    const zahl = async () => Object.fromEntries(await Promise.all([o.ZW, o.GR].map(async (c) => [c === o.ZW ? 'zweier' : 'gruppe', Number((await sql(`select count(*) n from messages where chat_id='${c}' and forwarded_from='${ICH}'`))[0].n)])));
+    // Der Zweierchat geht über nachricht_mit_kuverts: gespeichert, aber die Antwort geht verloren.
+    let verloren = 0; await ctx.route('**/rpc/nachricht_mit_kuverts', async (r) => { if (r.request().method() !== 'POST') return r.continue(); verloren++; await r.fetch(); return r.abort(); }, { times: 1 });
+    await an([o.ZW, o.GR]); const eins = await zahl();
+    pruefe('Antwort für ein Ziel verloren: Das andere hat sie, das Blatt nennt den Ausfall', verloren === 1 && eins.gruppe === 1 && !(await da(text(s, 'An 2 Chats weitergeleitet'))), JSON.stringify(eins)); await bild(s, `of20-nochmal-${g}`);
+    await an([o.ZW, o.GR]); const zwei = await zahl(); pruefe('Noch einmal an beide: jede genau einmal', zwei.zweier === 1 && zwei.gruppe === 1, JSON.stringify(zwei));
+    await an([o.GR], true); const drei = await zahl(); pruefe('Danach gewollt noch einmal, doppelt getippt: genau eine mehr', drei.gruppe === 2, JSON.stringify(drei));
+    await ctx.route('**/rest/v1/messages*', (r) => (r.request().method() === 'POST' ? r.abort() : r.continue())); await an([o.GR]);
+    pruefe('Kein Ziel erreicht: kein „An 0 Chats“, sondern der Grund', !/An 0 Chats/.test(await s.evaluate(() => document.body.innerText)) && !(await da(text(s, 'An 1 Chat weitergeleitet'))) && (await zahl()).gruppe === 2); await bild(s, `of20-keins-${g}`); await ctx.unroute('**/rest/v1/messages*');
   }),
 
   anruf: mit(async (o, g) => {
@@ -163,6 +183,13 @@ const GRUPPEN = {
       await sql(`insert into blocks(user_id,blocked_user_id,bereich) values('${DU}','${ICH}','${bereich}') returning user_id`);
       const zu = await messen(auf, tabelle); pruefe(`${ort}: nur in ${bereich} blockiert, Nachricht geht, keine Markierung, keine Mitteilung, kein Vorschlag`, zu.gesendet && !zu.vorgeschlagen && !zu.markiert && !zu.glocke, JSON.stringify(zu)); await bild(s, `of20-markierung-${bereich}-${ort.slice(0, 5)}-${g}`);
       await sql(`delete from blocks where user_id='${DU}' and blocked_user_id='${ICH}' returning user_id`);
+    }
+    // Vorschlag steht da, dann blockiert das Gegenüber und die nächste Anfrage scheitert: Der alte Vorschlag bleibt nicht stehen.
+    const vorschlag = () => da(s.getByLabel(`${o.partner} markieren`, { exact: true }).filter({ visible: true }).last());
+    for (const [was, tun] of [['Anfrage scheitert', (r) => r.abort()], ['Anfrage bleibt ohne Antwort', () => new Promise(() => {})]]) {
+      await o.chat(s, o.GR); await id(s, 'chat-eingabe').pressSequentially(o.handle.slice(0, -2), { delay: 40 }); const vorher = !!(await bis(vorschlag, 5000));
+      await o.ctx.route(/rest\/v1\/rpc\/[a-z_]*markier/, (r) => (r.request().method() === 'POST' ? tun(r) : r.continue())); await id(s, 'chat-eingabe').pressSequentially(o.handle.slice(-2, -1)); await ruhe(s, 4500);
+      pruefe(`${was}: Vorschlag verschwindet`, vorher && !(await vorschlag()), String(vorher)); await o.ctx.unroute(/rest\/v1\/rpc\/[a-z_]*markier/); await id(s, 'chat-eingabe').fill('');
     }
   }),
 };

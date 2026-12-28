@@ -260,7 +260,7 @@ async function teilB() {
   pruefe('@prueflauf legt zwei eigene, sichtbare Beiträge an', (posts || []).length === 2 && posts.every((p) => p.demo === false),
     postFehler?.message || JSON.stringify(posts));
   if ((posts || []).length < 2) return;
-  const [beitrag, anderer] = posts.map((p) => p.id);
+  const [beitrag, anderer] = posts.map((p) => p.id), sendungen = [];
   const { data: siehtTe } = await te.from('posts').select('id').in('id', [beitrag, anderer]);
   pruefe('@test sieht beide Beiträge', (siehtTe || []).length === 2, JSON.stringify(siehtTe));
 
@@ -337,17 +337,21 @@ async function teilB() {
       if (!error) throw new Error('angenommen');
     });
 
-    // Live (4.3c)
+    // Live (4.3c). Seit Schema 194 nur, solange gesendet wird: eigene laufende Sendung statt der beiden Beiträge.
     await pruefeAsync('4.3c Live: Antwort mit Zitat im selben Stream', async () => {
-      const o = await te.from('stream_comments').insert({ post_id: beitrag, user_id: teId, text: 'Live Prüflauf' }).select('id').single();
+      const p = await pr.from('posts').insert([1, 2].map((n) => ({ user_id: prId, kind: 'clip', format: 'live', description: 'Prüflauf k28 Live ' + n }))).select('id');
+      if (p.error) throw p.error;
+      sendungen.push(...p.data.map((x) => x.id));
+      const [sendung, andereSendung] = sendungen;
+      const o = await te.from('stream_comments').insert({ post_id: sendung, user_id: teId, text: 'Live Prüflauf' }).select('id').single();
       if (o.error) throw o.error;
       live.push([te, o.data.id]);
-      const a = await pr.from('stream_comments').insert({ post_id: beitrag, user_id: prId, text: 'Live Antwort', reply_to: o.data.id }).select('id').single();
+      const a = await pr.from('stream_comments').insert({ post_id: sendung, user_id: prId, text: 'Live Antwort', reply_to: o.data.id }).select('id').single();
       if (a.error) throw a.error;
       live.push([pr, a.data.id]);
       const { data } = await te.from('stream_comments').select('id, reply_to').eq('id', a.data.id).maybeSingle();
       if (data?.reply_to !== o.data.id) throw new Error('Bezug nicht lesbar');
-      const x = await pr.from('stream_comments').insert({ post_id: anderer, user_id: prId, text: 'x', reply_to: o.data.id }).select('id');
+      const x = await pr.from('stream_comments').insert({ post_id: andereSendung, user_id: prId, text: 'x', reply_to: o.data.id }).select('id');
       if (!x.error) {
         live.push([pr, x.data?.[0]?.id]);
         throw new Error('über Streams angenommen');
@@ -364,7 +368,7 @@ async function teilB() {
     }
     for (const [c, id] of live) if (id) await c.from('stream_comments').delete().eq('id', id);
 
-    const postIds = [beitrag, anderer];
+    const postIds = [beitrag, anderer, ...sendungen];
     const geloescht = await pr.from('posts').delete().in('id', postIds).select('id');
     if (antwortPr) {
       const { data: n, error } = await te.from('notifications').select('id').eq('user_id', teId).eq('target_id', antwortPr);
@@ -372,7 +376,7 @@ async function teilB() {
     }
     const { data: rest, error: leseFehler } = await pr.from('posts').select('id').in('id', postIds);
     const aufgeraeumt = !geloescht.error && geloescht.data?.length === postIds.length && !leseFehler && rest?.length === 0;
-    pruefe('Aufräumen: beide Prüfbeiträge gelöscht (gegengeprüft)', aufgeraeumt,
+    pruefe('Aufräumen: Prüfbeiträge und Sendungen gelöscht (gegengeprüft)', aufgeraeumt,
       geloescht.error?.message || leseFehler?.message || JSON.stringify(rest));
 
     // Falls der Kaskadentest rot ist, räumen die Autoren die eigenen
