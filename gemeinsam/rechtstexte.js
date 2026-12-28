@@ -151,6 +151,7 @@
         { titel: 'Melden und wie wir entscheiden', text: [
           'Jeden Beitrag, jede Story, jeden Kommentar, jedes Profil, jede Community und jede Nachricht kannst du über „Melden" an uns schicken. Du bekommst eine Eingangsbestätigung und später unsere Entscheidung (Art. 16 DSA).',
           'Meldungen prüft ein Mensch. Wir entscheiden darüber nicht automatisch, und keine Software löscht Inhalte oder sperrt Konten wegen eines Regelverstoßes.',
+          'Wer eine Community angelegt hat, kann in ihren Unterthemen auch Nachrichten anderer für alle löschen. Das ist keine Entscheidung von uns. An der Stelle steht dann, dass der Ersteller der Community die Nachricht gelöscht hat. Hast du die Nachricht vorher gemeldet, behalten wir sie als Beleg und prüfen sie trotzdem.',
           'Texte prüfen wir automatisch nur mit einem Wortfilter: Unser Server vergleicht Kommentare, Beiträge (Titel, Beschreibung, Schlagwörter), Fragen und Antworten von Abstimmungen im Livestream, Namen und Benutzernamen vor dem Speichern mit einer festen Liste von Beleidigungen und Drohungen. Steht etwas davon darin, nehmen wir den Text nicht an und du kannst ihn ändern; bei der Registrierung ersetzen wir den Namen. Eine Meldung, Verwarnung oder Sperre folgt daraus nicht. Chats, Storys sowie Bilder und Videos selbst prüft der Filter nicht. Hältst du eine Ablehnung für falsch, schreib uns über „Problem melden".',
           'Suchst du nach Wörtern zu Suizid oder Selbstverletzung oder schreibst du sie in einen Kommentar oder Beitrag, kann die App Hilfsangebote zeigen. In der Suche stehen sie an Stelle der Treffer. Kommentare und Beiträge erscheinen trotzdem. Das erkennt nur dein Gerät; gemeldet wird nichts.',
           'Meldungen zu Gewalt gegen Kinder und zu Drohungen bearbeiten wir zuerst. Besteht der Verdacht einer Straftat, die Leben oder Sicherheit eines Menschen gefährdet, informieren wir die Polizei (Art. 18 DSA).',
@@ -524,7 +525,7 @@
    */
   var PRUEFSUMMEN = {
     kurz_erklaert: '1abd309245424c41',
-    nutzungsbedingungen: 'd121c68cb41b457d',
+    nutzungsbedingungen: 'da2d4051a5878773',
     community_richtlinien: '78549dde77a7bbe0',
     datenschutz: 'd1b8c2e995a3082b',
     eltern_info: '06452cd90d4973d6',
