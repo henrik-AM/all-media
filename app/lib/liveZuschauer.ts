@@ -4,6 +4,9 @@
  * Die Datenbank zählt Lebenszeichen der letzten 20 Sekunden; wer sendet, zählt
  * nicht mit. Wer zusieht, sagt sie niemandem. `null` heißt „unbekannt“ (lädt,
  * Netz weg, Schema fehlt): Dann steht keine Zahl da, auch keine 0 und keine alte.
+ *
+ * `stufe` ist der Stand der Sendung (Schema 194, dieselbe Regel wie für Stimmen und
+ * Kommentare). Gefragt wird nur, wenn die Zahl ausbleibt. `null` heißt „noch unbekannt“.
  */
 import { useEffect, useState } from 'react';
 import { AppState } from 'react-native';
@@ -12,9 +15,12 @@ import { randomUUID } from 'expo-crypto';
 
 const TAKT_MS = 4000;
 const GILT_MS = 12000;
+const UNBEKANNT = { zahl: null, stufe: null };
 
-export function useLiveZuschauer(client: SupabaseClient | null, postId: string | null): number | null {
-  const [stand, setStand] = useState<{ postId: string; zahl: number } | null>(null);
+export type LiveStufe = 'laeuft' | 'unterbrochen' | 'beendet';
+
+export function useLiveZuschauer(client: SupabaseClient | null, postId: string | null): { zahl: number | null; stufe: LiveStufe | null } {
+  const [stand, setStand] = useState<{ postId: string; zahl: number | null; stufe: LiveStufe | null } | null>(null);
 
   useEffect(() => {
     if (!client || !postId) return;
@@ -34,12 +40,21 @@ export function useLiveZuschauer(client: SupabaseClient | null, postId: string |
         if (weg || !da || !aktiv) return;
         if (!error && typeof data === 'number') {
           frisch = Date.now();
-          setStand({ postId, zahl: data });
-        } else if (!error || Date.now() - frisch > GILT_MS) setStand(null);
+          setStand({ postId, zahl: data, stufe: 'laeuft' });
+        } else if (!error) {
+          const z = await client.rpc('stream_zustand', { p_post: postId });
+          if (!da || !aktiv) return;
+          // Kein Stand ohne Fehler: Der Beitrag ist gelöscht oder nicht mehr sichtbar, also vorbei.
+          setStand({ postId, zahl: null, stufe: z.error ? null : z.data ?? 'beendet' });
+        } else ohneZahl();
       }).catch(() => undefined));
+    // Netz weg: keine alte Zahl. „Beendet“ bleibt stehen, das ändert sich nicht mehr.
+    const ohneZahl = () => {
+      if (Date.now() - frisch > GILT_MS) setStand((v) => (v?.stufe === 'beendet' ? v : null));
+    };
     const melden = () => {
       if (!aktiv) return;
-      if (frisch && Date.now() - frisch > GILT_MS) setStand(null);
+      if (frisch) ohneZahl();
       if (wartet) return;
       wartet = true;
       void rufen(false);
@@ -63,5 +78,5 @@ export function useLiveZuschauer(client: SupabaseClient | null, postId: string |
     };
   }, [client, postId]);
 
-  return stand && stand.postId === postId ? stand.zahl : null;
+  return stand && stand.postId === postId ? stand : UNBEKANNT;
 }

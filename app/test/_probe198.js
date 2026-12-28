@@ -28,6 +28,8 @@ const stern = (id, wer = a) => `insert into public.kanalnachricht_sterne (messag
 const weiter = (adresse, von) => `insert into public.messages (chat_id, sender_id, text, media_url, media_type, forwarded_from) values ('${GRUPPE}','${a}','',${adresse},'video',${von ? `'${von}'` : 'null'})`;
 const zahl = `public.stream_zuschauen('${STREAM}')`;
 const player = (n) => `public.stream_zuschauen('${STREAM}', false, '${u(100 + n)}')`;
+/** Der Takt von drei Sekunden ist um: Die nächste Meldung zählt neu. */
+const takt = `reset role; update intern.stream_stand set gezaehlt_am = clock_timestamp() - interval '4 seconds' where post_id = '${STREAM}';\n`;
 const zeilen = `(select count(*) from public.stream_zuschauer where post_id = '${STREAM}')`;
 const umfrage = (f, antw) => `perform public.stream_umfrage_starten('${STREAM}', $q$${f}$q$, array[${antw.map((x) => `$q$${x}$q$`)}])`;
 const FILTER = '„hurensohn“ geht hier nicht. Formuliere es bitte anders.';
@@ -74,17 +76,19 @@ insert into public.posts (id, user_id, kind, title, format) values ('${STREAM}',
   // ---------------------------------------------------------- Zuschauer
   + als(b) + pruefe('Niemand da: 0, der Gastgeber zählt nicht', `${zahl} = 0`)
   + als(a) + pruefe('Zuschauer meldet sich: 1', `${zahl} = 1`) + pruefe('Zweites Lebenszeichen zählt nicht doppelt', `${zahl} = 1`)
-  + als(b) + pruefe('Gastgeber sieht 1', `${zahl} = 1`)
+  + takt + als(b) + pruefe('Gastgeber sieht 1', `${zahl} = 1`)
   + verboten('Liste ist für den Gastgeber nicht lesbar', `perform 1 from public.stream_zuschauer`, '42501')
   + verboten('Eintrag nicht selbst schreiben', `insert into public.stream_zuschauer (post_id, user_id) values ('${STREAM}','${b}')`, '42501')
   + als(a) + pruefe('Abmelden: keine Zahl', `public.stream_zuschauen('${STREAM}', true) is null`)
-  + als(b) + pruefe('Danach wieder 0', `${zahl} = 0`)
+  + takt + als(b) + pruefe('Danach wieder 0', `${zahl} = 0`)
   // Codex-Runde 1: Anwesenheit je Player, gezählt je Konto, höchstens alle drei Sekunden.
   + als(a) + pruefe('Zwei Player, ein Konto: 1', `${player(1)} = 1 and ${player(2)} = 1`) + `select public.stream_zuschauen('${STREAM}', true, '${u(101)}');\n`
-  + als(b) + pruefe('Einen von zwei Playern geschlossen: weiter 1', `${zahl} = 1`)
+  + takt + als(b) + pruefe('Einen von zwei Playern geschlossen: weiter 1', `${zahl} = 1`)
   + als(a) + `select ${Array.from({ length: 12 }, (_, i) => player(i + 10)).join(', ')};\n` + chef + pruefe('Höchstens zehn Einträge je Konto', `${zeilen} = 10`)
   + `delete from public.stream_zuschauer where post_id = '${STREAM}'; update intern.stream_stand set zahl = 7, gezaehlt_am = clock_timestamp() where post_id = '${STREAM}';\n`
-  + als(b) + pruefe('Frisch gezählt: nicht noch einmal zählen', `${zahl} = 7`) + als(a) + pruefe('Wer dazukommt, löst eine Zählung aus', `${zahl} = 1`)
+  + als(b) + pruefe('Frisch gezählt: nicht noch einmal zählen', `${zahl} = 7`) + als(a) + pruefe('Wer dazukommt, zählt im Takt nicht neu', `${zahl} = 7`)
+  + chef + `update intern.stream_stand set zahl = 0;\n` + als(a) + pruefe('Wer zusieht, liest nie 0', `${player(3)} = 1`) + chef + pruefe('… ohne den Stand zu ändern', `(select zahl = 0 from intern.stream_stand where post_id = '${STREAM}')`)
+  + `delete from public.stream_zuschauer where post_id = '${STREAM}' and player = '${u(103)}';\n` + als(a)
   + `select public.stream_zuschauen('${STREAM}', true);\n`
   + als(a) + `select ${zahl};\n` + chef + `update public.stream_zuschauer set zuletzt = now() - interval '21 seconds'; update intern.stream_stand set gezaehlt_am = null;\n`
   + als(b) + pruefe('Ohne Lebenszeichen nach 20 Sekunden weg', `${zahl} = 0`)
@@ -113,8 +117,17 @@ insert into public.posts (id, user_id, kind, title, format) values ('${STREAM}',
   + chef + pruefe('… und hinterlässt keinen Eintrag', `${zeilen} = 0`) + pruefe('Beendet: Profil nicht mehr live, Beitrag wartet auf die Wahl', `(select live is null from public.profiles where id = '${b}') and (select format = 'live' from public.posts where id = '${STREAM}')`)
   + `rollback to ende;\n` + als(a) + `select ${zahl};\n` + chef
   + `update intern.stream_stand set gesehen_am = clock_timestamp() - interval '61 seconds' where post_id = '${STREAM}'; select intern.stream_zuschauer_aufraeumen();\n`
-  + pruefe('Sendende App seit einer Minute weg: Abstimmung zu', `not exists (select 1 from public.stream_umfragen where post_id = '${STREAM}' and beendet_am is null)`)
+  + pruefe('Sendende App seit einer Minute weg: Abstimmung bleibt offen', `exists (select 1 from public.stream_umfragen where post_id = '${STREAM}' and beendet_am is null)`)
   + als(a) + pruefe('… und keine Zahl', `${zahl} is null`) + als(b) + `select ${zahl};\n` + als(a) + pruefe('Meldet sie sich wieder, geht es weiter', `${zahl} = 1`)
+  + chef + `savepoint lang; update intern.stream_stand set gesehen_am = clock_timestamp() - interval '301 seconds' where post_id = '${STREAM}'; select intern.stream_zuschauer_aufraeumen();\n`
+  + pruefe('Nach fünf Minuten: Sendung und Abstimmung endgültig zu', `(select beendet_am is not null from intern.stream_stand where post_id = '${STREAM}') and not exists (select 1 from public.stream_umfragen where post_id = '${STREAM}' and beendet_am is null)`)
+  + als(b) + pruefe('… ein spätes Lebenszeichen öffnet sie nicht wieder', `${zahl} is null and public.stream_zustand('${STREAM}') = 'beendet'`) + chef + `rollback to lang;\n`
+
+  // ------------------------------------------------------- Profillinks (Schema 88)
+  + als(a) + `update public.profiles set links = '[{"url":"https://eins.de","titel":"E"},{"url":"https://zwei.de","titel":"Z"},{"url":"https://drei.de","titel":""}]' where id = '${a}';\n`
+  + `update public.profiles set link = '' where id = '${a}';\n` + pruefe('Einzellink geleert: nur der erste geht, der nächste rückt nach', `(select link = 'https://zwei.de' and jsonb_array_length(links) = 2 and links->0->>'titel' = 'Z' from public.profiles where id = '${a}')`)
+  + `update public.profiles set link = 'vier.de' where id = '${a}';\n` + pruefe('Einzellink ersetzt: die übrigen bleiben', `(select link = 'https://vier.de' and links->1->>'url' = 'https://drei.de' from public.profiles where id = '${a}')`)
+  + `update public.profiles set link = '' where id = '${a}'; update public.profiles set link = '' where id = '${a}';\n` + pruefe('Bis zum letzten', `(select link = '' and links = '[]'::jsonb from public.profiles where id = '${a}')`)
 
   // ------------------------------------------------------ Ende, Auskunft
   + chef + pruefe('Vor dem Ende steht ein Eintrag', `${zeilen} = 1`) + als(b) + `update public.posts set format = 'standard' where id = '${STREAM}';\n`

@@ -75,6 +75,8 @@ export const LivestreamScreen = ({ onEnd, onStart, onNotice }: Props) => {
    * waere ein Duplikat, und die Kommentare haetten am falschen geklebt.
    */
   const [postId, setPostId] = useState<string | null>(null);
+  /** Das laufende Anlegen: Wer sofort beendet, wartet darauf, sonst bliebe der Beitrag live. */
+  const anlegen = useRef<Promise<string | null>>(Promise.resolve(null));
   const [kommentare, setKommentare] = useState<Kommentar[]>([]);
   const [spenden, setSpenden] = useState(0);
   const [entwurf, setEntwurf] = useState('');
@@ -89,7 +91,7 @@ export const LivestreamScreen = ({ onEnd, onStart, onNotice }: Props) => {
 
     if (!supabase || !ichId) return;
     let abgebrochen = false;
-    Aktion.beitragAnlegen(supabase, ichId, {
+    anlegen.current = Aktion.beitragAnlegen(supabase, ichId, {
       art: 'clip',
       titel: 'Livestream',
       beschreibung: 'Läuft gerade',
@@ -97,6 +99,7 @@ export const LivestreamScreen = ({ onEnd, onStart, onNotice }: Props) => {
     })
       .then((id) => {
         if (!abgebrochen) setPostId(id);
+        return id;
       })
       .catch((e: any) => {
         // Nicht am Senden hindern. Ohne Beitrag gibt es nur keine
@@ -104,6 +107,7 @@ export const LivestreamScreen = ({ onEnd, onStart, onNotice }: Props) => {
         // gar nicht erst anzufangen.
         console.error('Livestream-Beitrag anlegen fehlgeschlagen:', e?.message ?? e);
         onNotice?.('Die Kommentarspalte konnte nicht geöffnet werden');
+        return null;
       });
 
     return () => {
@@ -155,7 +159,7 @@ export const LivestreamScreen = ({ onEnd, onStart, onNotice }: Props) => {
   const [hilfe, setHilfe] = useState(false);
   /** Solange der Wortfilter antwortet: kein zweites Senden. */
   const prueft = useRef(false);
-  const zuschauer = useLiveZuschauer(supabase, vorbei ? null : postId);
+  const { zahl: zuschauer, stufe } = useLiveZuschauer(supabase, vorbei ? null : postId);
 
   // OF Allein 15: Abstimmung während der Sendung.
   const live = useLiveUmfrage(supabase, postId);
@@ -207,8 +211,11 @@ export const LivestreamScreen = ({ onEnd, onStart, onNotice }: Props) => {
     if (schliesst) return;
     setSchliesst(true);
     try {
-      if (supabase && ichId && postId) {
-        await Aktion.liveBeenden(supabase, ichId, postId, {
+      const id = await anlegen.current;
+      if (supabase && ichId && id) {
+        // Erst das Ende bestätigen lassen: Sonst zählten Stimmen weiter, solange das Speichern dauert.
+        if (!(await Aktion.streamBeenden(supabase, id))) throw new Error('Keine Verbindung. Versuch es bitte noch einmal.');
+        await Aktion.liveBeenden(supabase, ichId, id, {
           veroeffentlichen,
           sekunden: stand.current.sekunden,
         });
@@ -216,11 +223,10 @@ export const LivestreamScreen = ({ onEnd, onStart, onNotice }: Props) => {
         // Ohne Beitrag gibt es nichts zu entscheiden, nur das Profil zu leeren.
         await Aktion.livestreamSetzen(supabase, ichId, null);
       }
-      onEnd(veroeffentlichen && !!postId);
+      onEnd(veroeffentlichen && !!id);
     } catch (e: any) {
-      setSchliesst(false);
       // Auch beim automatischen Veröffentlichen: Die Sendung ist zu Ende, jetzt steht die Wahl da.
-      setVorbei(true);
+      setSchliesst(false);
       onNotice?.(e?.message ?? 'Das ging nicht durch');
     }
   };
@@ -229,7 +235,7 @@ export const LivestreamScreen = ({ onEnd, onStart, onNotice }: Props) => {
    * Schon mit dem Ende der Sendung zu, nicht erst nach der Wahl zur Aufzeichnung:
    * Abstimmung beendet, Zuschauer gelöscht, Profil nicht mehr live. Ein Aussetzer im
    * Netz darf sie nicht offen lassen: alle drei Sekunden noch einmal. Bricht die App
-   * vorher ab, beendet die Datenbank die Sendung nach einer Minute ohne Lebenszeichen.
+   * vorher ab, gilt die Sendung nach einer Minute als unterbrochen, nach fünf als beendet.
    */
   useEffect(() => {
     if (!vorbei || !supabase || !postId) return;
@@ -246,9 +252,18 @@ export const LivestreamScreen = ({ onEnd, onStart, onNotice }: Props) => {
     stand.current.vorbei = true;
     stand.current.sekunden = Math.max(1, stand.current.sekunden);
     setUmfrageBlatt(false);
-    if (auto) return void abschliessen(true);
+    // Auch beim automatischen Veröffentlichen sofort: Ab hier kein Lebenszeichen mehr.
     setVorbei(true);
+    if (auto) void abschliessen(true);
   };
+
+  // Zu lange ohne Verbindung: Die Datenbank hat die Sendung beendet, dann nicht weiter „LIVE“ zeigen.
+  useEffect(() => {
+    if (stufe !== 'beendet' || stand.current.vorbei) return;
+    onNotice?.('Die Verbindung war zu lange weg. Der Livestream ist beendet.');
+    beenden();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stufe]);
 
   return (
     <View style={[styles.screen, { paddingTop: insets.top }]}>
@@ -256,8 +271,8 @@ export const LivestreamScreen = ({ onEnd, onStart, onNotice }: Props) => {
         <Ionicons name="videocam-outline" size={84} color="#3A3A44" />
 
         <View style={styles.marke}>
-          <View style={styles.punkt} />
-          <Text style={styles.markeText}>LIVE</Text>
+          {vorbei ? null : <View style={styles.punkt} />}
+          <Text style={styles.markeText}>{vorbei ? 'BEENDET' : 'LIVE'}</Text>
         </View>
 
         <View style={styles.zeitFeld}>

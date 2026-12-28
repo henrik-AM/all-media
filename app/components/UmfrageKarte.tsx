@@ -28,10 +28,13 @@ interface Props {
   onStimme: (optionId: string) => void;
   /** Für die Person, die gefragt hat: Zahlen sofort zeigen, selbst nicht abstimmen. */
   nurStand?: boolean;
+  /** Abstimmen geht gerade nicht, mit diesem Grund (Livestream unterbrochen oder beendet). Zahlen bleiben verdeckt. */
+  gesperrt?: string;
 }
 
-export const UmfrageKarte = ({ umfrage, onStimme, nurStand = false }: Props) => {
+export const UmfrageKarte = ({ umfrage, onStimme, nurStand = false, gesperrt }: Props) => {
   useFarbthema();
+  const zu = umfrage.beendet || nurStand || !!gesperrt;
   const hatGestimmt = umfrage.antworten.some((a) => a.gewaehlt);
   const zeigeZahlen = hatGestimmt || umfrage.beendet || nurStand;
 
@@ -45,9 +48,9 @@ export const UmfrageKarte = ({ umfrage, onStimme, nurStand = false }: Props) => 
           <Druck
             key={a.id}
             style={[styles.antwort, a.gewaehlt && styles.antwortGewaehlt]}
-            disabled={umfrage.beendet || nurStand}
+            disabled={zu}
             accessibilityRole="button"
-            accessibilityState={{ selected: a.gewaehlt, disabled: umfrage.beendet || nurStand }}
+            accessibilityState={{ selected: a.gewaehlt, disabled: zu }}
             testID={`umfrage-antwort-${a.id}`}
             onPress={() => onStimme(a.id)}
           >
@@ -68,7 +71,8 @@ export const UmfrageKarte = ({ umfrage, onStimme, nurStand = false }: Props) => 
       <Text style={styles.fuss}>
         {umfrage.gesamt} {umfrage.gesamt === 1 ? 'Stimme' : 'Stimmen'}
         {umfrage.beendet ? '  ·  beendet' : umfrage.mehrfach ? '  ·  Mehrfachauswahl' : ''}
-        {!hatGestimmt && !umfrage.beendet && !nurStand ? '  ·  tippe zum Abstimmen' : ''}
+        {gesperrt && !umfrage.beendet ? `  ·  ${gesperrt}` : ''}
+        {!hatGestimmt && !zu ? '  ·  tippe zum Abstimmen' : ''}
       </Text>
     </View>
   );

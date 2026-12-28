@@ -361,15 +361,16 @@ const GRUND_RASTER: RasterEintrag[] = [
 
 /**
  * Neue Werte ins Profil übernehmen. Das kleine Blatt kennt nur `link`: es
- * ersetzt den ersten der Links (dieselbe Regel wie der Trigger in Schema 88),
- * die übrigen bleiben.
+ * ersetzt den ersten der Links (dieselbe Regel wie der Trigger in Schema 198),
+ * die übrigen bleiben. Geleert rückt der nächste nach.
  */
 const profilZusammen = (vorher: EigenesProfil, werte: Partial<EigenesProfil>): EigenesProfil => {
   const neu = { ...vorher, ...werte };
   if (werte.link !== undefined && werte.links === undefined) {
     const einzel = werte.link.trim();
     const rest = (vorher.links ?? []).slice(1);
-    neu.links = einzel ? [{ url: einzel, titel: '' }, ...rest] : [];
+    neu.links = einzel ? [{ url: einzel, titel: '' }, ...rest] : rest;
+    neu.link = neu.links[0]?.url ?? '';
   }
   return neu;
 };
@@ -1117,8 +1118,9 @@ export const ProfilProvider = ({ children }: { children: React.ReactNode }) => {
       const setzen = (an: boolean) => setMarkierte((prev) => (an ? [...prev.filter((x) => x !== id), id] : prev.filter((x) => x !== id)));
       setzen(!drin);
       try {
-        await Aktion.nachrichtMarkieren(supabase, daten.ichId, id, kanal);
-        return !drin;
+        const an = await Aktion.nachrichtMarkieren(supabase, daten.ichId, id, kanal, !drin);
+        setzen(an);
+        return an;
       } catch (e: any) {
         console.error('Der Stern fehlgeschlagen:', e?.message ?? e);
         setzen(drin);

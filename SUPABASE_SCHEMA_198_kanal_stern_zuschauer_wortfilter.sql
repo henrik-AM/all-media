@@ -10,6 +10,7 @@
 -- 3. Zuschauerzahl im Livestream: Der Gastgeber sah eine erfundene, laufend
 --    wachsende Zahl. Jetzt zählt ein kurzlebiges Lebenszeichen je Zuschauer.
 -- 4. Wortfilter (Schema 193) auch für Frage und Antworten der Live-Abstimmung (194).
+-- 5. Profillinks: Wer das einzelne Linkfeld leert, verliert nur den ersten Link.
 --
 -- Nach 187, 193 und 194, VOR App und Server. Mehrfach einspielbar.
 -- Probe: app/test/_probe198.js
@@ -119,8 +120,8 @@ revoke all on public.stream_zuschauer from public, anon, authenticated;
  * nicht mit. Ohne Lebenszeichen gilt jemand nach 20 Sekunden als weg. NULL heißt
  * „unbekannt“ (nicht live, beendet, nicht sichtbar): Dann zeigt die App keine Zahl.
  * p_weg = true meldet diesen Player ab; die Antwort ist dann NULL.
- * Gezählt wird je Stream höchstens alle drei Sekunden und wenn jemand kommt oder
- * geht, nicht bei jedem Lebenszeichen. Jedes Konto zählt einmal.
+ * Gezählt wird je Stream höchstens alle drei Sekunden, auch wenn viele zugleich
+ * kommen oder gehen. Jedes Konto zählt einmal. Wer zusieht, sieht mindestens 1.
  */
 drop function if exists public.stream_zuschauen(uuid, boolean);
 create or replace function public.stream_zuschauen(p_post uuid, p_weg boolean default false, p_player uuid default null)
@@ -129,16 +130,11 @@ declare
   ich uuid := auth.uid();
   der_player uuid := coalesce(p_player, '00000000-0000-0000-0000-000000000000');
   sender uuid;
-  neu boolean := false;
   stand intern.stream_stand%rowtype;
 begin
   if ich is null then return null; end if;
   if p_weg then
-    -- Erst der Stand, dann der Eintrag: dieselbe Reihenfolge wie stream_beenden, sonst warteten beide aufeinander.
-    if exists (select 1 from public.stream_zuschauer z where z.post_id = p_post and z.user_id = ich and z.player = der_player) then
-      update intern.stream_stand x set gezaehlt_am = null where x.post_id = p_post;
-      delete from public.stream_zuschauer z where z.post_id = p_post and z.user_id = ich and z.player = der_player;
-    end if;
+    delete from public.stream_zuschauer z where z.post_id = p_post and z.user_id = ich and z.player = der_player;
     return null;
   end if;
   if not public.konto_freigegeben() or not public.beitrag_lesbar(p_post) then return null; end if;
@@ -147,7 +143,7 @@ begin
   if not found then return null; end if;
   if sender = ich then
     insert into intern.stream_stand as x (post_id, gesehen_am) values (p_post, clock_timestamp())
-    on conflict (post_id) do update set gesehen_am = clock_timestamp() where x.beendet_am is null;
+    on conflict (post_id) do update set gesehen_am = clock_timestamp() where intern.stream_stufe(p_post) <> 'beendet';
   else
     insert into intern.stream_stand (post_id) values (p_post) on conflict do nothing;
   end if;
@@ -162,24 +158,29 @@ begin
       select p_post, ich, der_player
        where (select count(*) from public.stream_zuschauer z where z.post_id = p_post and z.user_id = ich) < 10
       on conflict do nothing;
-      neu := found;
     end if;
   end if;
 
-  if neu then
-    select * into stand from intern.stream_stand x where x.post_id = p_post for update;
-  else
-    select * into stand from intern.stream_stand x where x.post_id = p_post;
-    if stand.gezaehlt_am > clock_timestamp() - interval '3 seconds' then return stand.zahl; end if;
-    -- Zählt gerade jemand anderes, reicht dessen letzter Stand.
-    perform 1 from intern.stream_stand x where x.post_id = p_post for update skip locked;
-    if not found and stand.zahl is not null then return stand.zahl; end if;
+  select * into stand from intern.stream_stand x where x.post_id = p_post;
+  if stand.zahl is null or stand.gezaehlt_am is null or stand.gezaehlt_am <= clock_timestamp() - interval '3 seconds' then
+    -- Zählt gerade jemand anderes, reicht dessen letzter Stand. Nur vor der ersten Zahl warten alle.
+    if stand.zahl is null then
+      select * into stand from intern.stream_stand x where x.post_id = p_post for update;
+    else
+      perform 1 from intern.stream_stand x where x.post_id = p_post for update skip locked;
+      if not found then return case when sender = ich then stand.zahl else greatest(stand.zahl, 1) end; end if;
+      select * into stand from intern.stream_stand x where x.post_id = p_post;
+    end if;
+    -- Unter der Sperre noch einmal: Wer gewartet hat, zählt nicht ein zweites Mal.
+    if stand.beendet_am is not null then return null; end if;
+    if stand.zahl is null or stand.gezaehlt_am is null or stand.gezaehlt_am <= clock_timestamp() - interval '3 seconds' then
+      update intern.stream_stand x set gezaehlt_am = clock_timestamp(), zahl = (
+        select count(distinct z.user_id) from public.stream_zuschauer z
+         where z.post_id = p_post and z.user_id <> sender and z.zuletzt > clock_timestamp() - interval '20 seconds')
+       where x.post_id = p_post returning x.zahl into stand.zahl;
+    end if;
   end if;
-  update intern.stream_stand x set gezaehlt_am = clock_timestamp(), zahl = (
-    select count(distinct z.user_id) from public.stream_zuschauer z
-     where z.post_id = p_post and z.user_id <> sender and z.zuletzt > clock_timestamp() - interval '20 seconds')
-   where x.post_id = p_post returning x.zahl into stand.zahl;
-  return stand.zahl;
+  return case when sender = ich then stand.zahl else greatest(stand.zahl, 1) end;
 end;
 $$;
 
@@ -209,13 +210,17 @@ $$;
 
 /**
  * Wer ohne Abmeldung weg ist (Absturz, kein Netz): Eintrag nach höchstens zwei Minuten
- * gelöscht. Ist die sendende Person so weg, endet ihre Abstimmung.
+ * gelöscht. Meldet sich die sendende App fünf Minuten nicht, endet die Sendung samt
+ * Abstimmung; eine kürzere Unterbrechung lässt die Abstimmung offen (Schema 194).
  */
 create or replace function intern.stream_zuschauer_aufraeumen()
 returns void language sql security definer set search_path = '' as $$
   delete from public.stream_zuschauer z where z.zuletzt < clock_timestamp() - interval '30 seconds';
+  update intern.stream_stand x set beendet_am = clock_timestamp(), zahl = 0
+   where x.post_id in (select y.post_id from intern.stream_stand y
+                        where y.beendet_am is null and y.gesehen_am < clock_timestamp() - interval '5 minutes' for update skip locked);
   update public.stream_umfragen u set beendet_am = clock_timestamp()
-   where u.id in (select o.id from public.stream_umfragen o where o.beendet_am is null and not intern.stream_laeuft(o.post_id)
+   where u.id in (select o.id from public.stream_umfragen o where o.beendet_am is null and intern.stream_stufe(o.post_id) = 'beendet'
                      for update skip locked);
 $$;
 create extension if not exists pg_cron with schema pg_catalog;
@@ -261,6 +266,58 @@ $$;
 drop trigger if exists stream_umfrage_wortfilter on public.stream_umfragen;
 create trigger stream_umfrage_wortfilter before insert or update of frage, antworten on public.stream_umfragen
   for each row execute function intern.stream_umfrage_wortfilter();
+
+-- ------------------------------------------- 5. Einzellink leeren (Schema 88) --
+
+/*
+ * Ersetzt die Fassung aus 88. Neu: Wer im kleinen Profilformular das eine Linkfeld
+ * leert, entfernt nur den ersten Link; der nächste rückt als Einzellink nach.
+ */
+create or replace function public.profil_links_abgleichen()
+returns trigger language plpgsql set search_path = public as $$
+declare
+  einzel text;
+  rest   jsonb;
+begin
+  if new.links is null then
+    new.links := '[]'::jsonb;
+  end if;
+  if tg_op = 'INSERT' then
+    if jsonb_array_length(new.links) > 0 then
+      new.link := new.links->0->>'url';
+    end if;
+    return new;
+  end if;
+
+  if new.links is distinct from old.links then
+    -- Die neue Seite hat geschrieben: der erste Link ist der Einzellink.
+    new.link := coalesce(new.links->0->>'url', '');
+  elsif new.link is distinct from old.link then
+    -- Ein Schreiber, der nur `link` kennt. Die übrigen Links bleiben immer stehen.
+    einzel := btrim(coalesce(new.link, ''));
+    rest := case when jsonb_array_length(coalesce(old.links, '[]'::jsonb)) > 1
+                 then old.links - 0 else '[]'::jsonb end;
+    if einzel = '' then
+      new.links := rest;
+      new.link := coalesce(rest->0->>'url', '');
+    else
+      if einzel !~* '^[a-z][a-z0-9+.-]*:' then
+        einzel := 'https://' || einzel;
+      end if;
+      if public.profil_links_gueltig(jsonb_build_array(jsonb_build_object('url', einzel, 'titel', ''))) then
+        new.links := jsonb_build_array(jsonb_build_object('url', einzel, 'titel', '')) || rest;
+        new.link := einzel;
+      else
+        -- Keine gültige Webadresse (z. B. alter Freitext): die Liste nicht
+        -- mit Unsinn füllen; `link` bleibt, wie der Schreiber es wollte.
+        new.links := rest;
+      end if;
+    end if;
+  end if;
+  return new;
+end;
+$$;
+revoke execute on function public.profil_links_abgleichen() from public, anon;
 
 -- ------------------------------------------------------------------ Rechte --
 

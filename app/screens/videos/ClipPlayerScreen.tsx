@@ -217,11 +217,13 @@ export const ClipPlayerScreen = ({ clipId, kommentar, onBack, onOpenProfile, onO
   const livePrueft = useRef(false);
   // OF Allein 15: Abstimmung des Livestreams.
   const live = useLiveUmfrage(supabase, livePostId);
-  const zuschauer = useLiveZuschauer(supabase, livePostId);
+  const { zahl: zuschauer, stufe } = useLiveZuschauer(supabase, livePostId);
+  const liveVorbei = istLive && stufe === 'beendet';
+  const liveWort = liveVorbei ? 'BEENDET' : stufe === 'unterbrochen' ? 'UNTERBROCHEN' : 'LIVE';
 
   const liveSenden = async () => {
     const text = liveEntwurf.trim();
-    if (!text || !clip || livePrueft.current) return;
+    if (!text || !clip || liveVorbei || livePrueft.current) return;
     livePrueft.current = true;
     const treffer = await aktionen.wortfilter(text).finally(() => { livePrueft.current = false; });
     if (treffer) return onNotice?.(Aktion.wortfilterText(treffer.wort));
@@ -229,7 +231,7 @@ export const ClipPlayerScreen = ({ clipId, kommentar, onBack, onOpenProfile, onO
     setLiveEntwurf((d) => (d.trim() === text ? '' : d));
     const bezug = liveAntwortAn?.id ?? null;
     setLiveAntwortAn(null);
-    if (!(await aktionen.streamKommentar(clip.id, text, bezug))) return;
+    if (!(await aktionen.streamKommentar(clip.id, text, bezug))) return setLiveEntwurf((d) => d || text);
     if (Hilfe.istKrise(text)) { Keyboard.dismiss(); setHilfe(true); }
     liveHolen();
   };
@@ -441,7 +443,7 @@ export const ClipPlayerScreen = ({ clipId, kommentar, onBack, onOpenProfile, onO
           {istLive && (
             /* Antippen fuehrt zurueck an die Stelle, die gerade gesendet wird. */
             <Druck style={styles.liveBadge} onPress={() => springen(liveKante.current)} hitSlop={8}>
-              <Text style={styles.liveBadgeText}>LIVE</Text>
+              <Text style={styles.liveBadgeText} testID="live-stufe">{liveWort}</Text>
             </Druck>
           )}
         </Druck>
@@ -464,7 +466,7 @@ export const ClipPlayerScreen = ({ clipId, kommentar, onBack, onOpenProfile, onO
               min: 0,
               max: Math.round(istLive ? liveKante.current : gesamt),
               now: Math.round(bei),
-              text: `${zeitText(bei)} von ${istLive ? 'LIVE' : zeitText(gesamt)}`,
+              text: `${zeitText(bei)} von ${istLive ? liveWort : zeitText(gesamt)}`,
             }}
             accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
             onAccessibilityAction={(e) => springen(bei + (e.nativeEvent.actionName === 'increment' ? 10 : -10))}
@@ -474,7 +476,7 @@ export const ClipPlayerScreen = ({ clipId, kommentar, onBack, onOpenProfile, onO
             </View>
           </View>
           {/* Die Laenge aus der Datei, sobald sie bekannt ist — die Leiste endet dort. */}
-          <Text style={styles.zeit}>{istLive ? 'LIVE' : dateiLaenge ? zeitText(dateiLaenge) : clip.duration}</Text>
+          <Text style={styles.zeit}>{istLive ? (liveVorbei ? '' : 'LIVE') : dateiLaenge ? zeitText(dateiLaenge) : clip.duration}</Text>
           {/* Einstellungen und Vollbild - dort sucht man sie von YouTube her. */}
           <Druck style={styles.leisteKnopf} onPress={() => setOptionen(true)} hitSlop={8} accessibilityLabel="Video-Einstellungen">
             <Ionicons name="settings-outline" size={18} color="#C6CAD2" />
@@ -536,7 +538,9 @@ export const ClipPlayerScreen = ({ clipId, kommentar, onBack, onOpenProfile, onO
           {clip.kiGeneriert && <KiLabel art="zeile" style={{ marginBottom: 4 }} />}
           <Text style={styles.sub}>
             {/* Bei Live zaehlt, wer gerade zusieht — Aufrufe sammelt erst das fertige Video. Unbekannt: keine Zahl. */}
-            {istLive
+            {liveVorbei
+              ? 'Livestream beendet'
+              : istLive
               ? `${zuschauer === null ? '' : `${compact(zuschauer)} ${zuschauer === 1 ? 'sieht' : 'sehen'} zu · `}live seit ${clip.age.replace(/^vor /, '')}`
               : `${compact(clip.views)} Aufrufe · ${clip.age}`}
           </Text>
@@ -691,6 +695,7 @@ export const ClipPlayerScreen = ({ clipId, kommentar, onBack, onOpenProfile, onO
                 <UmfrageKarte
                   umfrage={live.umfrage}
                   nurStand={clip.userId === ICH}
+                  gesperrt={liveVorbei ? 'Livestream beendet' : stufe === 'unterbrochen' ? 'Livestream unterbrochen' : undefined}
                   onStimme={(antwort) => {
                     void live.stimmen(live.umfrage!.id, antwort).then((grund) => { if (grund) onNotice(grund); });
                   }}
@@ -711,7 +716,7 @@ export const ClipPlayerScreen = ({ clipId, kommentar, onBack, onOpenProfile, onO
                   <LiveKommentarZeile
                     key={k.id}
                     k={k}
-                    aktiv={liveOffen}
+                    aktiv={liveOffen && !liveVorbei}
                     einzeilig={!liveOffen}
                     onAntworten={(z) => setLiveAntwortAn(z)}
                     nameStil={[styles.liveName, liveOffen && styles.liveGross]}
@@ -722,7 +727,7 @@ export const ClipPlayerScreen = ({ clipId, kommentar, onBack, onOpenProfile, onO
               )}
             </Druck>
 
-            {liveOffen && liveAntwortAn ? (
+            {liveOffen && liveAntwortAn && !liveVorbei ? (
               <LiveAntwortLeiste
                 an={liveAntwortAn}
                 onAbbrechen={() => setLiveAntwortAn(null)}
@@ -730,7 +735,9 @@ export const ClipPlayerScreen = ({ clipId, kommentar, onBack, onOpenProfile, onO
                 hintergrund={colors.surface3}
               />
             ) : null}
-            {liveOffen ? (
+            {liveVorbei ? (
+              <Text style={styles.liveLeer} testID="live-vorbei">Der Livestream ist beendet. Kommentieren geht nicht mehr.</Text>
+            ) : liveOffen ? (
               <View style={styles.liveEingabe}>
                 <TextInput
                   style={styles.liveFeld}

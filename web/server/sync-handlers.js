@@ -1719,7 +1719,10 @@ const handleCreateStoryBearbeitet = handler('Story anlegen', async (client, nutz
   const markiert = [...new Set((Array.isArray(felder.markiert) ? felder.markiert : [])
     .filter((k) => typeof k === 'string' && k && k !== nutzerId && k !== 'me'))];
   const nichtMarkiert = [];
-  for (const user_id of markiert) {
+  // Schema 194 legt Markierungen mit der Story an; hier nur, was dort noch fehlt.
+  const { data: gesetzt } = markiert.length ? await client.from('story_tags').select('user_id').eq('story_id', data.id) : { data: [] };
+  const da = new Set((gesetzt || []).map((t) => t.user_id));
+  for (const user_id of markiert.filter((k) => !da.has(k))) {
     const { error: fTag } = await client.from('story_tags').insert({ story_id: data.id, user_id });
     if (fTag) nichtMarkiert.push(user_id);
   }

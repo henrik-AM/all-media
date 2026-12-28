@@ -142,7 +142,56 @@ begin
   return new;
 end $$;
 
-/** Verfassende nehmen Markierungen nur in der ersten Stunde heraus, auch am Editor vorbei. Sich selbst austragen geht immer. */
+/**
+ * Beim Posten: Markierungen und Namensschilder entstehen mit der Story in einem Schritt.
+ * Ein Schild bleibt nur für Personen, die sich markieren lassen und sich wieder austragen
+ * können. Gilt für jeden Client, auch für ältere Fassungen der App.
+ */
+create or replace function intern.story_markierungen_anlegen()
+returns trigger language plpgsql security definer set search_path = '' as $$
+declare
+  person uuid;
+begin
+  if auth.uid() is distinct from new.user_id then return null; end if;
+  for person in
+    select pr.id from jsonb_array_elements(new.overlays -> 'markiert') with ordinality as x(e, nr)
+      join public.profiles pr on pr.id::text = x.e ->> 'userId'
+     where pr.id <> new.user_id group by pr.id order by min(x.nr) limit 20
+  loop
+    if intern.darf_story_markieren(new.id, person, new.user_id) then
+      insert into public.story_tags (story_id, user_id) values (new.id, person) on conflict do nothing;
+    end if;
+  end loop;
+  update public.stories s
+     set overlays = intern.story_overlays(new.overlays, array(select t.user_id from public.story_tags t where t.story_id = new.id))
+   where s.id = new.id;
+  return null;
+end;
+$$;
+drop trigger if exists story_markierungen_anlegen on public.stories;
+create trigger story_markierungen_anlegen after insert on public.stories
+  for each row when (jsonb_typeof(new.overlays -> 'markiert') = 'array' and new.overlays -> 'markiert' <> '[]'::jsonb)
+  execute function intern.story_markierungen_anlegen();
+
+/**
+ * Sich selbst austragen, jederzeit. Sperrt zuerst die Story wie story_bearbeiten();
+ * andersherum (erst die Markierung, dann die Story) verklemmten sich beide.
+ * Darum löscht kein Client direkt aus story_tags. Unbekannt und „nicht markiert“ klingen gleich.
+ */
+create or replace function public.story_austragen(p_story uuid)
+returns boolean language plpgsql security definer set search_path = '' as $$
+declare ich uuid := auth.uid();
+begin
+  if ich is null or not public.konto_freigegeben() then raise exception 'Nicht erlaubt' using errcode = '42501'; end if;
+  perform 1 from public.stories s where s.id = p_story and public.ist_story_markiert(s.id, ich) for no key update;
+  if not found then return false; end if;
+  delete from public.story_tags t where t.story_id = p_story and t.user_id = ich;
+  return found;
+end;
+$$;
+revoke delete on public.story_tags from authenticated, anon;
+
+/** Zweite Sicherung, falls das Löschrecht zurückkommt: Verfassende nur in der ersten Stunde, sich selbst immer. */
 create or replace function intern.story_markierung_frist()
 returns trigger language plpgsql security definer set search_path = '' as $$
 begin
@@ -326,10 +375,12 @@ end $$;
 -- ------------------------------------------------------- 2. Live-Abstimmung --
 
 /*
- * Läuft die Sendung noch? Der Beitrag bleibt bis zur Wahl über die Aufzeichnung
- * „live“, deshalb steht das Ende hier. `gesehen_am` ist das letzte Lebenszeichen
- * der Person, die sendet (Schema 198): Stürzt ihre App ab, gilt die Sendung nach
- * einer Minute als vorbei. NULL = sie hat sich nie gemeldet (alte Fassung).
+ * Stand der Sendung, EINE Regel für Anzeige, Stimmen, Kommentare und Aufräumen.
+ * Der Beitrag bleibt bis zur Wahl über die Aufzeichnung „live“, deshalb steht das
+ * Ende hier. `gesehen_am` ist das letzte Lebenszeichen der Person, die sendet
+ * (Schema 198). Nach einer Minute ohne gilt die Sendung als unterbrochen: Stimmen
+ * warten, die Abstimmung bleibt offen, mit dem nächsten Lebenszeichen geht es weiter.
+ * Nach fünf Minuten endet sie endgültig. NULL = nie gemeldet (alte Fassung).
  * `zahl` ist die zuletzt gezählte Zuschauerzahl.
  */
 create table if not exists intern.stream_stand (
@@ -342,13 +393,51 @@ create table if not exists intern.stream_stand (
 alter table intern.stream_stand enable row level security;
 revoke all on intern.stream_stand from public, anon, authenticated;
 
+create or replace function intern.stream_stufe(p_post uuid)
+returns text language plpgsql volatile security definer set search_path = '' as $$
+declare x intern.stream_stand%rowtype;
+begin
+  if not exists (select 1 from public.posts b where b.id = p_post and b.format = 'live') then return 'beendet'; end if;
+  select * into x from intern.stream_stand y where y.post_id = p_post;
+  return case when x.beendet_am is not null or x.gesehen_am < clock_timestamp() - interval '5 minutes' then 'beendet'
+              when x.gesehen_am < clock_timestamp() - interval '60 seconds' then 'unterbrochen'
+              else 'laeuft' end;
+end;
+$$;
+
 create or replace function intern.stream_laeuft(p_post uuid)
 returns boolean language plpgsql volatile security definer set search_path = '' as $$
 begin
-  return not exists (select 1 from intern.stream_stand x where x.post_id = p_post
-                      and (x.beendet_am is not null or x.gesehen_am < clock_timestamp() - interval '60 seconds'));
+  return intern.stream_stufe(p_post) = 'laeuft';
 end;
 $$;
+
+/** Für die Anzeige: laeuft, unterbrochen oder beendet. NULL: gibt es nicht oder darf ich nicht sehen. */
+create or replace function public.stream_zustand(p_post uuid)
+returns text language plpgsql volatile security definer set search_path = '' as $$
+begin
+  if auth.uid() is null or not public.konto_freigegeben() or not public.beitrag_lesbar(p_post) then return null; end if;
+  return intern.stream_stufe(p_post);
+end;
+$$;
+
+/**
+ * Nach dem Ende keine Live-Kommentare mehr, auch solange die Wahl zur Aufzeichnung offen
+ * ist. Beiträge, die nie live waren, nimmt die Regel aus: Dort stehen sie in Altbeständen.
+ */
+create or replace function intern.stream_kommentar_offen()
+returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  if exists (select 1 from public.posts b where b.id = new.post_id and b.format = 'live')
+     and intern.stream_stufe(new.post_id) = 'beendet' then
+    raise exception 'Der Livestream ist beendet.' using errcode = '55000';
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists stream_kommentar_offen on public.stream_comments;
+create trigger stream_kommentar_offen before insert on public.stream_comments
+  for each row when (current_user = 'authenticated') execute function intern.stream_kommentar_offen();
 
 create table if not exists public.stream_umfragen (
   id uuid primary key default gen_random_uuid(),
@@ -423,9 +512,9 @@ begin
   if not found then
     raise exception 'Abstimmungen gehen nur in deinem laufenden Livestream.' using errcode = '42501';
   end if;
-  -- Zählt zugleich als Lebenszeichen der Person, die sendet.
+  -- Zählt zugleich als Lebenszeichen der Person, die sendet. Nach dem endgültigen Ende nicht mehr.
   insert into intern.stream_stand as x (post_id, gesehen_am) values (p_post, clock_timestamp())
-  on conflict (post_id) do update set gesehen_am = clock_timestamp() where x.beendet_am is null;
+  on conflict (post_id) do update set gesehen_am = clock_timestamp() where intern.stream_stufe(p_post) <> 'beendet';
   if not found then
     raise exception 'Abstimmungen gehen nur in deinem laufenden Livestream.' using errcode = '42501';
   end if;
@@ -481,7 +570,8 @@ begin
     raise exception 'Diese Abstimmung gibt es nicht mehr.' using errcode = '42501';
   end if;
   if not intern.stream_laeuft(u.post_id) then
-    raise exception 'Der Livestream sendet nicht mehr.' using errcode = '55000';
+    raise exception '%', case when intern.stream_stufe(u.post_id) = 'beendet' then 'Der Livestream ist beendet.'
+      else 'Der Livestream ist gerade unterbrochen. Stimm ab, sobald es weitergeht.' end using errcode = '55000';
   end if;
   if u.user_id = ich then
     raise exception 'In deiner eigenen Abstimmung kannst du nicht abstimmen.' using errcode = '42501';
@@ -594,15 +684,15 @@ $$;
 
 -- ------------------------------------------------------------------ Rechte --
 
-revoke execute on function public.story_bearbeiten(uuid, jsonb, timestamptz), public.stream_umfrage_starten(uuid, text, text[]),
+revoke execute on function public.story_austragen(uuid), public.stream_zustand(uuid), public.story_bearbeiten(uuid, jsonb, timestamptz), public.stream_umfrage_starten(uuid, text, text[]),
   public.stream_umfrage_beenden(uuid), public.stream_umfrage_stimmen(uuid, integer), public.stream_umfrage(uuid),
   public.gemeinsame_freunde(uuid), public.mitteilung_bei_story_markierung() from public, anon;
-grant execute on function public.story_bearbeiten(uuid, jsonb, timestamptz), public.stream_umfrage_starten(uuid, text, text[]),
+grant execute on function public.story_austragen(uuid), public.stream_zustand(uuid), public.story_bearbeiten(uuid, jsonb, timestamptz), public.stream_umfrage_starten(uuid, text, text[]),
   public.stream_umfrage_beenden(uuid), public.stream_umfrage_stimmen(uuid, integer), public.stream_umfrage(uuid),
   public.gemeinsame_freunde(uuid) to authenticated;
 revoke execute on function intern.story_frist_offen(timestamptz, timestamptz), intern.story_markierung_selbst_weg(),
   intern.story_zahl(jsonb, numeric, numeric, numeric), intern.story_overlays(jsonb, uuid[]), intern.story_bearbeitet_leer(),
-  intern.stream_umfrage_stand(uuid, uuid), intern.stream_umfragen_weg(), intern.stream_laeuft(uuid), intern.story_markierung_frist(), intern.gemeinsam_zeigbar(uuid),
+  intern.stream_umfrage_stand(uuid, uuid), intern.stream_umfragen_weg(), intern.stream_laeuft(uuid), intern.stream_stufe(uuid), intern.stream_kommentar_offen(), intern.story_markierungen_anlegen(), intern.story_markierung_frist(), intern.gemeinsam_zeigbar(uuid),
   intern.irgendwo_blockiert(uuid, uuid) from public, anon, authenticated;
 
 -- ------------------------------------------- Auskunft und Zurücksetzen --
@@ -614,7 +704,11 @@ begin
     d := replace(d, '(''stream_kommentare'',',
       '(''live_abstimmungen'', ''stream_umfragen'', ''user_id'', ''{}''),' || chr(10)
       || '      (''live_abstimmungen_stimmen'', ''stream_umfrage_stimmen'', ''user_id'', ''{}''),' || chr(10) || '      (''stream_kommentare'',');
-    if position('stream_umfrage_stimmen' in d) = 0 then raise exception 'datenauskunft: Anker nicht gefunden'; end if;
+    -- Letztes Lebenszeichen und Ende eigener Sendungen, solange beides gespeichert ist.
+    d := replace(d, '''telefonbuch_abgleich_anzahl'',',
+      '''live_sendungen'', coalesce((select jsonb_agg(jsonb_build_object(''post_id'', x.post_id, ''gesehen_am'', x.gesehen_am, ''beendet_am'', x.beendet_am) order by x.post_id)' || chr(10) ||
+      '        from intern.stream_stand x join public.posts b on b.id = x.post_id where b.user_id = ich), ''[]''::jsonb),' || chr(10) || '      ''telefonbuch_abgleich_anzahl'',');
+    if position('stream_umfrage_stimmen' in d) = 0 or position('live_sendungen' in d) = 0 then raise exception 'datenauskunft: Anker nicht gefunden'; end if;
     execute d;
   end if;
   d := pg_get_functiondef('public.zuruecksetzen(uuid)'::regprocedure);

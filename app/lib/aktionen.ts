@@ -879,9 +879,10 @@ export async function alleMitteilungenGelesen(
 }
 
 /** Eine Nachricht mit einem Stern versehen — oder den Stern wieder wegnehmen. */
-export function nachrichtMarkieren(client: SupabaseClient, ichId: string, nachrichtId: string, kanal = false) {
+/** `an` ist der gewünschte Zustand; zurück kommt der gespeicherte. Umschalten täte nach einer Änderung am zweiten Gerät das Gegenteil. */
+export function nachrichtMarkieren(client: SupabaseClient, ichId: string, nachrichtId: string, kanal: boolean, an: boolean) {
   // Unterthemen haben eigene Nachrichten und darum eine eigene Sternliste (Schema 198).
-  return umschalten(client, kanal ? 'kanalnachricht_sterne' : 'message_stars', { message_id: nachrichtId, user_id: ichId });
+  return umschalten(client, kanal ? 'kanalnachricht_sterne' : 'message_stars', { message_id: nachrichtId, user_id: ichId }, an);
 }
 
 /**
@@ -2557,10 +2558,11 @@ export async function storyAnlegen(
   const id = (data as any).id as string;
 
   const markiert = [...new Set((felder.markiert ?? []).filter((k) => k && k !== ichId))];
-  // Einzeln, nicht als ein Insert: lehnt die Regel eine Person ab, fiele
-  // sonst die ganze Anweisung und damit jede Markierung weg. Nicht werfen —
-  // die Story steht schon; dann fehlt nur diese eine Markierung.
-  for (const user_id of markiert) {
+  // Markierungen legt die Datenbank mit der Story an (Schema 194), samt Namensschild oder ohne beides.
+  // Hier nur, was dort noch fehlt: einzeln und ohne zu werfen, die Story steht schon.
+  const { data: gesetzt } = markiert.length ? await client.from('story_tags').select('user_id').eq('story_id', id) : { data: [] };
+  const da = new Set((gesetzt ?? []).map((t: any) => t.user_id));
+  for (const user_id of markiert.filter((k) => !da.has(k))) {
     const { error: fTag } = await client.from('story_tags').insert({ story_id: id, user_id });
     if (fTag) console.warn('[aktionen] Markierung nicht gesetzt:', fTag.message);
   }
