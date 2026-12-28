@@ -66,7 +66,7 @@ export async function stelleVon(client: SupabaseClient, ort: ChatOrt, id: string
 }
 
 /** Je Nachricht, wann sie bearbeitet und zurückgenommen wurde und wann zuletzt jemand reagiert hat (nur Unterthema). */
-export type Verlaufsstand = Map<string, { bearbeitet: string; zurueck: string; reaktion: string }>;
+export type Verlaufsstand = Map<string, { bearbeitet: string; zurueck: string; vomErsteller: boolean; reaktion: string }>;
 
 /**
  * Was die Datenbank zwischen `von` und `vor` kennt, ohne Inhalte: Bearbeiten und
@@ -77,13 +77,13 @@ export async function altbestandStand(client: SupabaseClient, ort: ChatOrt, von:
   for (let ab = 0; ; ab += 1000) {
     let abfrage = client
       .from(ort.kanal ? 'community_channel_messages' : 'messages')
-      .select(ort.kanal ? 'id, edited_at, deleted_at, reaktion_am' : 'id, edited_at, deleted_at')
+      .select(ort.kanal ? 'id, edited_at, deleted_at, vom_ersteller, reaktion_am' : 'id, edited_at, deleted_at')
       .eq(ort.kanal ? 'channel_id' : 'chat_id', ort.chatId)
       .gte('created_at', von.zeitpunkt);
     if (vor) abfrage = abfrage.lt('created_at', vor.zeitpunkt);
     const { data, error } = await abfrage.order('created_at').order('id').range(ab, ab + 999);
     if (error) throw error;
-    for (const z of (data ?? []) as any[]) stand.set(z.id, { bearbeitet: z.edited_at ?? '', zurueck: z.deleted_at ?? '', reaktion: z.reaktion_am ?? '' });
+    for (const z of (data ?? []) as any[]) stand.set(z.id, { bearbeitet: z.edited_at ?? '', zurueck: z.deleted_at ?? '', vomErsteller: !!z.vom_ersteller, reaktion: z.reaktion_am ?? '' });
     if ((data ?? []).length < 1000) return stand;
   }
 }
@@ -95,7 +95,9 @@ const veraltet = (m: Message, neu: Verlaufsstand, vorher: Verlaufsstand | null) 
   const z = neu.get(m.id);
   if (!z) return false;
   const alt = vorher?.get(m.id);
-  if (alt && alt.bearbeitet === z.bearbeitet && alt.zurueck === z.zurueck && alt.reaktion === z.reaktion) return false;
+  if (alt && alt.bearbeitet === z.bearbeitet && alt.zurueck === z.zurueck && alt.vomErsteller === z.vomErsteller && alt.reaktion === z.reaktion) return false;
+  // Löschen Absender und Gründer zugleich, zählt, wer in der Datenbank gewonnen hat.
+  if (z.zurueck && m.zurueckgenommen) return z.vomErsteller !== !!m.vomErsteller;
   return !!z.zurueck !== !!m.zurueckgenommen || (!z.zurueck && (z.bearbeitet !== (m.bearbeitetAm ?? '') || z.reaktion !== (m.reaktionAm ?? '')));
 };
 

@@ -338,19 +338,25 @@
   /**
    * Unterthema: Der Bezug einer Antwort zeigt, was das Original jetzt sagt. Wird ein altes Original
    * bearbeitet oder zurückgenommen, lädt nur dessen Zeile nach; die Antworten darunter behielten
-   * sonst den alten Wortlaut. Ohne Änderung kommt dieselbe Liste zurück.
+   * sonst den alten Wortlaut. War das Original beim Laden der Antwort noch nicht da (`fehlt`) und ist es
+   * jetzt geladen, kommt auch sein Name dazu: `autorVon(original)`. Ohne Änderung kommt dieselbe Liste zurück.
    */
-  function bezuegeNachziehen(liste) {
+  function bezuegeNachziehen(liste, autorVon) {
     var nach = {};
     (liste || []).forEach(function (m) { nach[m.id] = m; });
     var anders = false;
     var neu = (liste || []).map(function (m) {
-      var o = m.antwortAuf && !m.antwortAuf.fehlt ? nach[m.antwortAuf.id] : null;
+      var o = m.antwortAuf ? nach[m.antwortAuf.id] : null;
       if (!o) return m;
       var text = o.zurueckgenommen ? '' : o.text || (o.media ? 'Anhang' : '');
-      if (text === (m.antwortAuf.text || '') && Boolean(o.vomErsteller) === Boolean(m.antwortAuf.vomErsteller)) return m;
+      if (!m.antwortAuf.fehlt && text === (m.antwortAuf.text || '') && Boolean(o.vomErsteller) === Boolean(m.antwortAuf.vomErsteller)) return m;
       anders = true;
-      return Object.assign({}, m, { antwortAuf: Object.assign({}, m.antwortAuf, { text: text, vomErsteller: o.vomErsteller || undefined }) });
+      return Object.assign({}, m, { antwortAuf: Object.assign({}, m.antwortAuf, {
+        text: text,
+        vomErsteller: o.vomErsteller || undefined,
+        autor: m.antwortAuf.fehlt ? (autorVon ? autorVon(o) : '') : m.antwortAuf.autor,
+        fehlt: undefined,
+      }) });
     });
     return anders ? neu : liste;
   }

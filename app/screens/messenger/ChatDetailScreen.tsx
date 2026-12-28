@@ -949,17 +949,15 @@ export const ChatDetailScreen = ({
     }
 
     const entfernen = async (fremde: boolean) => {
-      const vorher = messagesRef.current;
+      const alt = messagesRef.current.find((x) => x.id === m.id) ?? m;
       // Während der Rückfrage kann der Absender sie selbst zurückgenommen haben.
-      if (fremde && vorher.find((x) => x.id === m.id)?.zurueckgenommen) return;
-      setMessages((prev) =>
-        prev.map((x) => (x.id === m.id ? { ...x, text: '', zurueckgenommen: true, vomErsteller: fremde || undefined, media: undefined, mediaUrl: undefined, bildUri: undefined,
-          // Im Unterthema nimmt Schema 200 auch Karten und Datei mit.
-          ...(istKanal && { geteilt: undefined, standort: undefined, kontakt: undefined, datei: undefined }) } : x))
-      );
-      // Nur diese Nachricht zurückstellen: Während der Anfrage kann anderes dazugekommen sein.
-      const alt = vorher.find((x) => x.id === m.id) ?? m;
-      await aktionen.nachrichtZuruecknehmen(m.id, () => setMessages((prev) => prev.map((x) => (x.id === m.id ? alt : x))), istKanal, fremde);
+      if (fremde && alt.zurueckgenommen) return;
+      const leer: Message = { ...alt, text: '', zurueckgenommen: true, vomErsteller: fremde || undefined, media: undefined, mediaUrl: undefined, bildUri: undefined,
+        // Im Unterthema nimmt Schema 200 auch Karten und Datei mit.
+        ...(istKanal && { geteilt: undefined, standort: undefined, kontakt: undefined, datei: undefined }) };
+      setMessages((prev) => prev.map((x) => (x.id === m.id ? leer : x)));
+      // Nur die eigene Vorwegnahme zurückstellen. Hat der Takt die Zeile inzwischen neu geladen, gilt die Datenbank.
+      await aktionen.nachrichtZuruecknehmen(m.id, () => setMessages((prev) => prev.map((x) => (x === leer ? alt : x))), istKanal, fremde);
     };
     if (was === 'zuruecknehmen') return entfernen(false);
     if (was === 'loeschen') {
@@ -976,14 +974,17 @@ export const ChatDetailScreen = ({
     setGewaehlt(null);
     if (!m) return;
 
-    const vorher = messages;
-    const bisher = (m.reaktionen ?? []).find((r) => r.userId === CURRENT_USER_ID)?.emoji;
-    const ohneMich = (m.reaktionen ?? []).filter((r) => r.userId !== CURRENT_USER_ID);
+    // Das Menü kann länger offen gewesen sein: vom jetzigen Stand ausgehen.
+    const alt = (messagesRef.current.find((x) => x.id === m.id) ?? m).reaktionen;
+    const bisher = (alt ?? []).find((r) => r.userId === CURRENT_USER_ID)?.emoji;
+    const ohneMich = (alt ?? []).filter((r) => r.userId !== CURRENT_USER_ID);
     const neu =
       bisher === emoji ? ohneMich : [...ohneMich, { userId: CURRENT_USER_ID, emoji }];
 
     setMessages((prev) => prev.map((x) => (x.id === m.id ? { ...x, reaktionen: neu } : x)));
-    await aktionen.nachrichtReaktion(m.id, emoji, () => setMessages(vorher), istKanal);
+    // Bei einem Fehler nur die eigene Vorwegnahme zurückstellen, nie die ganze Liste: Der Takt kann
+    // inzwischen Neues geladen haben, auch dass die Nachricht gelöscht ist.
+    await aktionen.nachrichtReaktion(m.id, emoji, () => setMessages((prev) => prev.map((x) => (x.reaktionen === neu ? { ...x, reaktionen: alt } : x))), istKanal);
   };
 
   const tagTrenner = (() => {
@@ -1023,7 +1024,7 @@ export const ChatDetailScreen = ({
   // Kasten 28/11.3: wer welche Blase geschrieben hat — für „Bild nur an der
   // letzten Blase einer Folge" (Chatblase.profilbildAn).
   /** Unterthema: Zitate zeigen, was das Original jetzt sagt, auch wenn nur dessen Zeile nachgeladen wurde. */
-  const gezeigt = useMemo(() => (istKanal ? ChatAbgleich.bezuegeNachziehen(messages) : messages), [istKanal, messages]);
+  const gezeigt = useMemo(() => (istKanal ? ChatAbgleich.bezuegeNachziehen(messages, (o) => (o.senderId === CURRENT_USER_ID ? 'Du' : alleNutzer[o.senderId]?.name ?? '')) : messages), [istKanal, messages, alleNutzer]);
 
   const absender = useMemo(
     () => messages.map((m) => Chatblase.blasenAbsender(m, m.senderId)),

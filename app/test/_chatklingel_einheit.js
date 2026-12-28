@@ -200,6 +200,10 @@ function offenerChat(client, db) {
     const [vorher, nachher] = [{}, { vomErsteller: true }].map((v) => ChatAbgleich.bezuegeNachziehen([
       { id: 'a', text: '', zurueckgenommen: true, ...v }, { id: 'b', text: 'x', antwortAuf: { id: 'a', text: 'alt', autor: 'A' } }])[1].antwortAuf);
     pruefe('Zitat zieht „vom Ersteller gelöscht“ nach', nachher.vomErsteller === true && nachher.text === '' && !vorher.vomErsteller);
+    const liste = [{ id: 'a', text: 'Original', senderId: 'x' }, { id: 'b', text: 'y', antwortAuf: { id: 'a', text: '', autor: '', fehlt: true } }];
+    const da = ChatAbgleich.bezuegeNachziehen(liste, (o) => 'Name ' + o.senderId);
+    pruefe('Nachgeladenes Original füllt den leeren Bezug, mit Namen', da[1].antwortAuf.text === 'Original' && da[1].antwortAuf.autor === 'Name x' && !da[1].antwortAuf.fehlt && ChatAbgleich.bezuegeNachziehen(da, () => 'z') === da);
+    pruefe('… bleibt leer, solange das Original fehlt', ChatAbgleich.bezuegeNachziehen(liste.slice(1))[0].antwortAuf.fehlt === true);
     pruefe('Stand mit Reaktionen: App', /from\('message_reactions'\)[\s\S]{0,450}ChatAbgleich\.stand\(zeilen, /.test(lies('app/lib/daten.ts')));
     pruefe('Stand mit Reaktionen: Website-Server', /from\('message_reactions'\)[\s\S]{0,450}ChatAbgleich\.stand\(zeilen, /.test(lies('web/server/supabase-api.js')));
     pruefe('keine postgres_changes (Schema 95 bleibt)', !/postgres_changes/.test(detail + daten + web));

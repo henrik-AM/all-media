@@ -13,10 +13,13 @@
 --    Eine Änderungsregel auf der Tabelle gibt es weiter nicht.
 -- 4. inhalt_melden(): Zurückgenommenes lässt sich nicht mehr melden (wie im Chat).
 --    meldung_entscheiden(): sichert den Stand unter Sperre, sonst kam Zurückgenommenes wieder.
+-- 5. Eine Sperrreihenfolge für alles, was Nachrichten samt Reaktionen löscht: Chats → Reaktionen →
+--    Nachrichten → Löschauftrag. Betrifft Community und Unterthema löschen, zuruecksetzen(), den
+--    Fristlauf aus 163 und die Kontolöschung (177).
 --
 -- Nach 178, 184, 194, 196, 198 und 199, VOR App und Server. Mehrfach einspielbar. Wird
--- intern.datenauskunft, zuruecksetzen, inhalt_melden oder meldung_entscheiden (102, 178) neu
--- eingespielt → 200 erneut.
+-- intern.datenauskunft, zuruecksetzen, inhalt_melden, meldung_entscheiden (102, 178), der Zeitplan aus 163
+-- oder intern.medien_zum_loeschen_vormerken (177, 191) neu eingespielt → 200 erneut.
 -- Probe: app/test/_probe200.js
 -- ============================================================================
 
@@ -230,6 +233,17 @@ begin
     if position(alt in d) = 0 then raise exception 'inhalt_melden: Anker nicht gefunden'; end if;
     execute replace(d, alt, alt || ' and deleted_at is null');
   end if;
+  -- Der Beleg wird unter Sperre gelesen. Sonst konnte die Nachricht zwischen Lesen und Speichern der
+  -- Meldung gelöscht werden, und der Aufräumer holte die Datei, bevor eine Meldung sie hielt.
+  foreach alt2 in array array[
+    'and not intern.kanal_ausgeblendet(channel_id)',
+    'and (m.selbstloeschung_am is null or m.selbstloeschung_am > now())'] loop
+    d := pg_get_functiondef('public.inhalt_melden(text,uuid,text,text,boolean,jsonb)'::regprocedure);
+    if position(alt2 || ' for share;' in d) = 0 then
+      if position(alt2 || ';' in d) = 0 then raise exception 'inhalt_melden: Anker für die Sperre nicht gefunden'; end if;
+      execute replace(d, alt2 || ';', alt2 || ' for share;');
+    end if;
+  end loop;
   -- Entfernen liest den Stand für das Wiederherstellen unter Sperre. Ohne sie konnte eine Rücknahme
   -- dazwischen liegen, und eine erfolgreiche Beschwerde brachte den alten Inhalt zurück. Dieselbe
   -- Lücke bei Chatnachrichten in derselben Funktion.
@@ -262,6 +276,81 @@ begin
   end if;
 end $$;
 
+-- ------------------------------------------------- 5. Sperrreihenfolge --
+-- Wer eine Reaktion wechselt, hält deren Zeile und stempelt danach die Nachricht. Löscht eine Kaskade
+-- zuerst die Nachricht und dann ihre Reaktionen, warten beide aufeinander (40P01). Ein Auslöser auf der
+-- Nachricht käme zu spät: Postgres sperrt die Zeile, bevor er läuft.
+create or replace function intern.kanalnachrichten_sperren(p_nachrichten uuid[], p_konto uuid default null)
+returns void language plpgsql security definer set search_path = '' as $$
+begin
+  perform 1 from public.kanalnachricht_reaktionen r
+    where r.message_id = any (p_nachrichten) or r.user_id = p_konto
+    order by r.message_id, r.user_id for update;
+  -- for update, nicht schwächer: Sonst hebt das Löschen die Sperre erst später an und wartet dann auf
+  -- eine neue Reaktion, die ihrerseits auf die Nachricht wartet.
+  perform 1 from public.community_channel_messages x where x.id = any (p_nachrichten) order by x.id for update;
+end $$;
+
+create or replace function intern.unterthema_sperren() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform intern.kanalnachrichten_sperren(case when tg_table_name = 'communities'
+    then array(select m.id from public.community_channel_messages m
+                 join public.community_channels c on c.id = m.channel_id where c.community_id = old.id)
+    else array(select m.id from public.community_channel_messages m where m.channel_id = old.id) end);
+  return old;
+end $$;
+drop trigger if exists nachrichten_sperren on public.communities;
+create trigger nachrichten_sperren before delete on public.communities
+  for each row execute function intern.unterthema_sperren();
+drop trigger if exists nachrichten_sperren on public.community_channels;
+create trigger nachrichten_sperren before delete on public.community_channels
+  for each row execute function intern.unterthema_sperren();
+
+-- Gewinner 200, ersetzt den Text des Zeitplans aus 163. Bedingung und Takt bleiben.
+create or replace function intern.nachrichtenfrist_lauf() returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform intern.kanalnachrichten_sperren(array(select x.id from public.community_channel_messages x where x.selbstloeschung_am <= now()));
+  delete from public.messages where selbstloeschung_am <= now();
+  delete from public.community_channel_messages where selbstloeschung_am <= now();
+end $$;
+select cron.schedule('all-media-nachrichtenfrist', '* * * * *', 'select intern.nachrichtenfrist_lauf()');
+
+revoke execute on function intern.kanalnachrichten_sperren(uuid[], uuid), intern.unterthema_sperren(),
+  intern.nachrichtenfrist_lauf() from public, anon, authenticated;
+
+do $$
+declare
+  d text := pg_get_functiondef('public.zuruecksetzen(uuid)'::regprocedure);
+  alt text := 'perform pg_advisory_xact_lock(hashtext(''all-media:zuruecksetzen''));';
+begin
+  if position('kanalnachrichten_sperren' in d) = 0 then
+    if position(alt in d) = 0 then raise exception 'zuruecksetzen: Anker für die Sperre nicht gefunden'; end if;
+    execute replace(d, alt, alt || '
+  -- Schema 200: Reaktionen vor Nachrichten, auch für die eigenen Communitys.
+  perform intern.kanalnachrichten_sperren(array(
+    select m.id from public.community_channel_messages m where m.sender_id = ziel
+    union select m.id from public.community_channel_messages m
+      join public.community_channels c on c.id = m.channel_id join public.communities co on co.id = c.community_id
+     where co.created_by = ziel), ziel);');
+  end if;
+  -- Zurücknehmen und Fristlauf sperren die Nachricht und merken dann die Datei vor. Die Kontolöschung
+  -- merkte zuerst vor und löschte danach die Nachricht: Auch on conflict do nothing wartet darauf.
+  d := pg_get_functiondef('intern.medien_zum_loeschen_vormerken(uuid)'::regprocedure);
+  alt := 'insert into public.medien_loeschauftraege (pfad, bunny, speicher_id)';
+  if position('kanalnachrichten_sperren' in d) = 0 then
+    if position('kontakt_bilder' in d) = 0 or position(alt in d) = 0 then raise exception 'medien_zum_loeschen_vormerken: Anker nicht gefunden (191 fehlt?)'; end if;
+    execute replace(d, alt, '-- Schema 200: Chats, Reaktionen und Nachrichten vor den Löschaufträgen.
+  perform 1 from public.chats c where c.created_by = ich or c.id in (select m.chat_id from public.messages m where m.sender_id = ich)
+    order by c.id for no key update;
+  perform intern.kanalnachrichten_sperren(array(select m.id from public.community_channel_messages m where m.sender_id = ich), ich);
+  perform 1 from public.messages m where m.sender_id = ich order by m.id for update;
+
+  ' || alt);
+  end if;
+end $$;
+
 -- ---------------------------------------------------------------- Nachweis --
 do $$
 begin
@@ -269,7 +358,9 @@ begin
      or has_column_privilege('authenticated', 'public.kanalnachricht_reaktionen', 'message_id', 'update')
      or has_function_privilege('anon', 'public.kanal_nachricht_aendern(uuid,uuid,text)', 'execute')
      or has_function_privilege('anon', 'public.kanal_nachricht_zuruecknehmen(uuid,uuid)', 'execute')
-     or has_function_privilege('authenticated', 'intern.kanalreaktion_vermerken()', 'execute') then
+     or has_function_privilege('authenticated', 'intern.kanalreaktion_vermerken()', 'execute')
+     or has_function_privilege('authenticated', 'intern.kanalnachrichten_sperren(uuid[],uuid)', 'execute')
+     or has_function_privilege('authenticated', 'intern.nachrichtenfrist_lauf()', 'execute') then
     raise exception 'Schema 200: Rechte zu weit';
   end if;
   if exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'community_channel_messages'
