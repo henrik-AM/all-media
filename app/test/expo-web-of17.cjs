@@ -123,7 +123,7 @@ const GRUPPEN = {
       const [ctx, s] = await start(g);
       const messen = async (wo, feld, harmlos) => {
         await feld.fill(wort); if (wo === 'Standort') await feld.press('Enter'); await s.waitForTimeout(1200);
-        pruefe(`${wo}: Hilfe statt Treffer`, await da(id(s, 'hilfe-karte'))); await bild(s, `of17-hilfe-${wo.replace(/\W/g, '')}-${g}`);
+        pruefe(`${wo}: Hilfe statt Treffer`, await da(id(s, 'hilfe-karte'))); if (wo === 'Enge Freunde') pruefe('Enge Freunde: Die eigene Liste ist trotzdem da', /Deine Liste ist privat · \d+ Personen/.test(await inhalt(s))); await bild(s, `of17-hilfe-${wo.replace(/\W/g, '')}-${g}`);
         const sp = await spur(ctx, s, wort); pruefe(`${wo}: Das Wort geht nicht hinaus`, !sp.netz, JSON.stringify(sp));
         await feld.fill(harmlos); if (wo === 'Standort') await feld.press('Enter'); await s.waitForTimeout(1200);
         pruefe(`${wo}: Gegenprobe geht hinaus, Hilfe ist weg`, (await spur(ctx, s, harmlos)).netz > 0 && !(await da(id(s, 'hilfe-karte'))));
@@ -133,6 +133,7 @@ const GRUPPEN = {
       await s.goto(`${BASIS}/?bereich=messenger&ansicht=chats`); await A.angemeldet(s); await id(s, 'chat-' + GR).click(); await id(s, 'chat-anhang').click(); await id(s, 'anhang-standort').click(); await messen('Standort', s.getByLabel('Ort oder Adresse suchen').filter({ visible: true }), 'ofort');
       await s.goto(`${BASIS}/?bereich=videos&ansicht=home`); await A.angemeldet(s); await id(s, 'story-' + sid).click(); await id(s, 'story-betrachter').waitFor(); await s.getByLabel('Mehr', { exact: true }).filter({ visible: true }).last().click(); await id(s, 'story-option-bearbeiten').click(); await id(s, 'story-speichern').waitFor();
       await s.getByLabel('Personen markieren').click(); await messen('Story-Markierung', s.getByLabel('Person suchen'), 'ofstory');
+      await s.getByLabel('Person suchen').fill(wort); await s.waitForTimeout(400); const hoch = (await s.getByLabel('Person suchen').boundingBox()).height; pruefe('Story-Markierung: Suchfeld bleibt neben der Hilfe voll hoch', hoch >= 40, String(hoch));
       return ctx;
     } finally { await sql(`delete from stories where id='${sid}' returning id`); await sql(`delete from chats where id='${GR}' returning id`); }
   },

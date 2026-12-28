@@ -642,6 +642,7 @@ const styles = themenStyles((c) => ({
   farbeAn: { borderColor: '#fff', transform: [{ scale: 1.15 }] },
   suche: {
     height: 40,
+    minHeight: 40, // Im Browser drückt eine lange Liste darunter das Feld sonst flach.
     borderRadius: radius.pill,
     backgroundColor: 'rgba(255,255,255,0.12)',
     paddingHorizontal: spacing.lg,

@@ -36,11 +36,10 @@ export function EngeFreundeSheet({ visible, onClose }: {
     useEffect(() => {
         if (!visible || !supabase || !ichId)
             return;
-        // Die Anfrage geht gar nicht erst hinaus (gemeinsam/hilfe.js).
-        if (krise) { setLaden(false); return; }
         let aktiv = true;
         setLaden(true);
-        const t = setTimeout(() => { D.freunde(supabase, ichId, suche).then(d => { if (aktiv) {
+        // Das Wort geht nicht hinaus (gemeinsam/hilfe.js), die eigene Liste lädt trotzdem.
+        const t = setTimeout(() => { D.freunde(supabase, ichId, krise ? '' : suche).then(d => { if (aktiv) {
             setDaten(d);
             setGeladen(true);
             setFehler('');
