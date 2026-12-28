@@ -74,6 +74,11 @@ insert into public.posts (id, user_id, kind, title, format) values ('${STREAM}',
   + verboten('Unterthema übernimmt keine fremde Datei', `insert into public.community_channel_messages (channel_id, sender_id, text, media_url, media_type) values ('${KANAL}','${a}','',${VIDEO},'video')`, '42501')
 
   // ---------------------------------------------------------- Zuschauer
+  // Gastgeber mit alter App: nie ein Lebenszeichen, auch nicht durch Zuschauer mit neuer App.
+  + chef + `insert into public.posts (id, user_id, kind, title, format, created_at) values ('${u(97)}','${b}','clip','Alte App','live', now() - interval '2 hours');\n`
+  + als(a) + pruefe('Alter Gastgeber: Zuschauer sieht eine Zahl', `public.stream_zuschauen('${u(97)}') = 1`)
+  + chef + `select intern.stream_zuschauer_aufraeumen();\n` + als(a) + pruefe('… auch nach dem Aufräumen läuft die Sendung', `public.stream_zustand('${u(97)}') = 'laeuft'`)
+  + `insert into public.stream_comments (post_id, user_id, text) values ('${u(97)}','${a}','Hallo');\n` + pruefe('… und Kommentare gehen durch', `exists (select 1 from public.stream_comments where post_id = '${u(97)}')`) + chef
   + als(b) + pruefe('Niemand da: 0, der Gastgeber zählt nicht', `${zahl} = 0`)
   + als(a) + pruefe('Zuschauer meldet sich: 1', `${zahl} = 1`) + pruefe('Zweites Lebenszeichen zählt nicht doppelt', `${zahl} = 1`)
   + takt + als(b) + pruefe('Gastgeber sieht 1', `${zahl} = 1`)

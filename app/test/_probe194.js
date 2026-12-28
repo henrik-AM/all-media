@@ -109,6 +109,10 @@ insert into public.stories (id,user_id,caption,in_videos,in_messenger,created_at
 
   // ---------------------------------------------------------------- Live
   + `insert into public.posts (id,user_id,kind,format,description) values ('${live}','${a}','clip','live','Probe 194');\n`
+  // Alte App als Gastgeber: Sie schickt nie ein Lebenszeichen. Die Sendung läuft dann weiter, auch nach Stunden.
+  + `update public.posts set created_at=now()-interval '2 hours' where id='${live}';\n` + als(b)
+  + pruefe('Gastgeber mit alter App: läuft', `public.stream_zustand('${live}')='laeuft'`)
+  + `insert into public.stream_comments (post_id,user_id,text) values ('${live}','${b}','Alte App');\n` + pruefe('… Kommentare gehen durch', `(select count(*)=1 from public.stream_comments where post_id='${live}' and text='Alte App')`)
   + als(b) + scheitert('Fremder startet nicht', '42501', `perform public.stream_umfrage_starten('${live}','F?',array['A','B'])`)
   + als(a) + scheitert('Eine Antwort reicht nicht', '22023', `perform public.stream_umfrage_starten('${live}','F?',array['A',' '])`)
   + scheitert('Gleiche Antworten', '22023', `perform public.stream_umfrage_starten('${live}','F?',array['A',' a '])`)
