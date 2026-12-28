@@ -159,7 +159,7 @@ function teilA() {
   pruefe('Website: eine Erstellen-Seite für beide Wege', /function openErstellenSeite\(art, community\)/.test(web) &&
     /openErstellenSeite\('community'\)/.test(web) && /openErstellenSeite\('unterthema', daten\)/.test(web));
   pruefe('Website: Code aus crypto.getRandomValues, QR vom Server', /crypto\.getRandomValues\(new Uint8Array\(Erstellen\.CODE_LAENGE\)\)/.test(web) && /\/api\/einladung-qr\.svg\?code=/.test(web));
-  pruefe('Website: ?einladung= wird nach dem Start angenommen', /einladungAusLink\(\);/.test(web) && /api\(`\/api\/einladung\/\$\{encodeURIComponent\(code\)\}`\)/.test(web));
+  pruefe('Website: ?einladung= wird nach dem Start angenommen', /einladungAusLink\(\);/.test(web) && /api\(`\/api\/einladung\/\$\{encodeURIComponent\(code\)\}`, \{ konto: e\.konto \}\)/.test(web));
   pruefe('Website: Bild auf Homeseite und in Listen', /id="communityBild"/.test(web) && /const foto = c\.bild/.test(web));
   pruefe('Fund P3: Server prüft Community-Bild mit dem Baustein (Host + Pfad), nicht nur das Pfadende',
     /app\.post\('\/api\/communities'[\s\S]{0,1200}Erstellen\.bildAdresseGueltig\(bildUrl, supabaseUrl\)/.test(server));
