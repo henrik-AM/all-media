@@ -29,6 +29,9 @@ const ids = Array.from({ length: 500 }, (_, i) => `00000000-0000-4000-8000-${Str
   pruefe('500 Kennungen: fünf Teile zu 100, Reihenfolge bleibt', teile.join() === '100,100,100,100,100' && alle.data.join() === ids.join() && !alle.error, teile);
   const halb = await inTeilen(ids, async (t) => (t[0] === ids[100] ? { data: null, error: { message: 'weg' } } : { data: t, error: null }));
   pruefe('Ein Teil scheitert: Fehler kommt an, der Rest bleibt', halb.error?.message === 'weg' && halb.data.length === 400, JSON.stringify(halb.error));
+  const versuche = {};
+  const nochmal = await inTeilen(ids, async (t) => { versuche[t[0]] = (versuche[t[0]] || 0) + 1; return t[0] === ids[100] && versuche[t[0]] === 1 ? { data: null, error: { message: 'kurz weg' } } : { data: t, error: null }; });
+  pruefe('Kurzer Aussetzer: nur dieser Teil wird einmal wiederholt', !nochmal.error && nochmal.data.join() === ids.join() && Object.values(versuche).join() === '1,2,1,1,1', JSON.stringify(versuche));
   pruefe('Leere Liste: keine Abfrage', (await inTeilen([], () => { throw new Error('gefragt'); })).data.length === 0);
 
   const zeilen = ids.map((id, i) => ({ id, chat_id: 'c', sender_id: 'du', text: 't' + i, krypto: 1, chiffre: 'x', krypto_nonce: 'y', absender_schluessel: 'z', created_at: new Date(1e12 - i * 1000).toISOString() }));
