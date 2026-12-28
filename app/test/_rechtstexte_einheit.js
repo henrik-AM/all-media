@@ -41,7 +41,7 @@ const PRUEFSUMMEN = {
   kurz_erklaert: { 1: '8bbbd3a159c055f7', 2: '1abd309245424c41' },
   nutzungsbedingungen: { 1: '093abb7871ad3802', 2: '6f99ea16d649181b', 3: 'da2d4051a5878773' },
   community_richtlinien: { 1: '78549dde77a7bbe0' },
-  datenschutz: { 1: '73aa228acb1edf9d', 2: 'a7db2a57546301dc', 3: '910bec7e0ab55a11', 4: 'dc1031ded3df8ec8', 5: 'ec9038fc7914565d', 6: 'e347fa48d5fc350b', 7: 'c7b925ea90dcdb20', 8: '8afa3ed9b707d6a6', 9: '788cbca0372bd410', 10: '6cbb9d64198c2415', 11: '300f799855567d45', 12: '403a7ffd979da816', 13: 'f16910a8b2bfcfb6', 14: 'e0256a2eda47cc4a', 15: 'd1b8c2e995a3082b' },
+  datenschutz: { 1: '73aa228acb1edf9d', 2: 'a7db2a57546301dc', 3: '910bec7e0ab55a11', 4: 'dc1031ded3df8ec8', 5: 'ec9038fc7914565d', 6: 'e347fa48d5fc350b', 7: 'c7b925ea90dcdb20', 8: '8afa3ed9b707d6a6', 9: '788cbca0372bd410', 10: '6cbb9d64198c2415', 11: '300f799855567d45', 12: '403a7ffd979da816', 13: 'f16910a8b2bfcfb6', 14: 'e0256a2eda47cc4a', 15: 'cb3a5b80f7631ebe' },
   eltern_info: { 1: 'b14f4267ef4df3fe', 2: 'f19ce0f019581fdd', 3: '06452cd90d4973d6' },
   impressum: { 1: 'de376c5e63a63a01' },
   kinderschutz: { 1: '8d5531d4ef88510d', 2: '88809439efc05dff' },
@@ -88,6 +88,8 @@ pruefe('Datenschutz: Dokumente verschlüsselt, Dateiname nicht, Story-Markierung
 pruefe('Datenschutz: Zahlungsdaten genannt', /letzten vier Ziffern/.test(R.alsText('datenschutz')));
 pruefe('Datenschutz: geplante Nachrichten, in Unterthemen unverschlüsselt (OF Allein 14)',
   /Geplante Nachrichten: [^\n]*in Gruppen und in Unterthemen von Communitys nicht\./.test(R.alsText('datenschutz')));
+pruefe('Datenschutz: geplante Nachrichten, beide Fristen: 7 Tage Kennung, 30 Tage fehlende Schlüssel',
+  /Geplante Nachrichten: [^\n]*sieben Tage ihre Kennung[^\n]*Fehlt bei der Zustellung einem Gerät noch der Schlüssel[^\n]*höchstens 30 Tage/.test(R.alsText('datenschutz')));
 pruefe('Impressum: § 5 DDG und Art. 11/12 DSA', /§ 5 DDG/.test(R.alsText('impressum')) && /Art\. 11 und 12 DSA/.test(R.alsText('impressum')));
 /* Google Play, Child Safety Standards: die fünf Bestandteile (Recherche R2, 6.2). */
 const ks = R.alsText('kinderschutz');

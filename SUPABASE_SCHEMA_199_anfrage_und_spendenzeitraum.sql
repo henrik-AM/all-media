@@ -163,6 +163,11 @@ declare
 begin
   if new.hinweis is not null or auth.uid() is distinct from new.sender_id then return null; end if;
   select * into c from public.chats x where x.id = new.chat_id;
+  if c.anfrage_zustand = 'wartet' and c.anfrage_von = new.sender_id then
+    -- Gegenstück: p3-umschalten.sql. Entweder sieht diese Nachricht schon Fassung 15, oder das Umschalten wartet
+    -- auf sie und nimmt sie mit in den Bestand. Ohne das fiele eine gleichzeitige durch beides.
+    perform pg_advisory_xact_lock_shared(hashtextextended('all-media-anfragevermerk', 0));
+  end if;
   if c.anfrage_zustand is distinct from 'wartet' or c.anfrage_von is distinct from new.sender_id then return null; end if;
   select m.user_id into gegenueber from public.chat_members m where m.chat_id = new.chat_id and m.user_id <> new.sender_id limit 1;
   if gegenueber is null then
@@ -240,7 +245,10 @@ begin
      using public.chat_members m
      where m.chat_id = new.id and m.user_id <> new.anfrage_von and v.bereich = coalesce(new.bereich, 'messenger')
        and ((v.von = new.anfrage_von and v.an = m.user_id) or (v.von = m.user_id and v.an = new.anfrage_von));
-  elsif new.anfrage_zustand = 'abgelehnt' and new.anfrage_von is not null and intern.anfragevermerk_gilt() then
+  elsif new.anfrage_zustand = 'abgelehnt' and new.anfrage_von is not null then
+    -- Wie in erste_nachricht_merken(): nicht zwischen Umschalten und Bestand fallen.
+    perform pg_advisory_xact_lock_shared(hashtextextended('all-media-anfragevermerk', 0));
+    if not intern.anfragevermerk_gilt() then return null; end if;
     insert into intern.anfrage_verbraucht as v (von, an, bereich, chat_id)
     select new.anfrage_von, m.user_id, coalesce(new.bereich, 'messenger'), new.id
       from public.chat_members m where m.chat_id = new.id and m.user_id <> new.anfrage_von
@@ -508,7 +516,7 @@ $$;
 -- Fassungen davor (14 aus 198): Ändert sich dort etwas, hier neu berechnen (test:recht nennt sie).
 
 insert into public.rechtstext_fassungen (dokument, version, pruefsumme, art, gilt_ab) values
-  ('datenschutz', 15, 'd1b8c2e995a3082b', 'kenntnis', '2027-01-02 04:00+01')
+  ('datenschutz', 15, 'cb3a5b80f7631ebe', 'kenntnis', '2027-01-02 04:00+01')
 on conflict (dokument, version) do nothing;
 
 -- Nur Prüfkonten; echte Konten bestätigen selbst.

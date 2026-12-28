@@ -75,6 +75,22 @@ const client = (antworten) => {
   c = client({ zustimmen: { data: { ok: false, grund: 'fassung', version: 3 }, error: null } });
   r = await E.zustimmen(c, aktuell);
   pruefe('neue Fassung inzwischen: verständlicher Grund, bricht ab', !r.ok && r.grund === 'fassung' && c.aufrufe.length === 1, r.text);
+  // OF Allein 22: Zwischen zwei Aufrufen wechselt das Konto. Dem neuen wird nichts eingetragen.
+  const mitSitzung = (folge) => {
+    const koepfe = []; let i = 0;
+    return { koepfe, auth: { getSession: async () => ({ data: { session: folge[Math.min(i++, folge.length - 1)] } }) },
+      rpc: () => ({ setHeader: async (n, w) => { koepfe.push(`${n}: ${w}`); return { data: { ok: true }, error: null }; } }) };
+  };
+  const ich = { user: { id: 'ich' }, access_token: 'T-ich' }, andere = { user: { id: 'andere' }, access_token: 'T-andere' };
+  c = mitSitzung([ich]);
+  r = await E.zustimmen(c, aktuell, 'ich');
+  pruefe('Jeder Aufruf trägt die Anmeldung des gefragten Kontos', r.ok && c.koepfe.join() === 'Authorization: Bearer T-ich,Authorization: Bearer T-ich', c.koepfe.join());
+  c = mitSitzung([ich, andere]);
+  r = await E.zustimmen(c, aktuell, 'ich');
+  pruefe('Kontowechsel zwischen zwei Aufrufen: Schluss, nichts für das andere Konto', !r.ok && r.grund === 'konto' && c.koepfe.length === 1 && !c.koepfe.join().includes('andere'), c.koepfe.join());
+  c = mitSitzung([null]);
+  r = await E.zustimmen(c, aktuell, 'ich');
+  pruefe('Abgemeldet: kein Aufruf', !r.ok && c.koepfe.length === 0);
   r = await E.zustimmen(client({}), aktuell);
   pruefe('ohne Schema 106: „noch nicht“, kein Erfolg', !r.ok && r.grund === 'noch_nicht');
 

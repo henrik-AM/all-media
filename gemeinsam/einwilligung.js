@@ -111,8 +111,8 @@
     return { ok: true, liste: Array.isArray(r.data) ? r.data : [] };
   }
 
-  /** Allen offenen Fassungen zustimmen (bzw. sie zur Kenntnis nehmen). */
-  async function zustimmen(client, liste) {
+  /** Allen offenen Fassungen zustimmen (bzw. sie zur Kenntnis nehmen). `konto`: wem das Blatt gezeigt wurde. */
+  async function zustimmen(client, liste, konto) {
     if (!client) return { ok: false, text: grundText('anmeldung') };
     for (var i = 0; i < (liste || []).length; i++) {
       var e = liste[i];
@@ -122,9 +122,18 @@
       if (!eigene || !eigene.pruefsumme || eigene.version !== e.version) {
         return { ok: false, grund: 'veraltet', text: grundText('veraltet') };
       }
-      var r = await client.rpc('zustimmen', {
+      // Vor jedem Aufruf: Wer sich dazwischen abmeldet, landet womöglich im nächsten Konto. Die Anmeldung des
+      // gefragten Kontos geht im Aufruf selbst mit, sonst nähme supabase-js die gerade geltende.
+      var token = null;
+      if (konto) {
+        var sitzung = (await client.auth.getSession()).data.session;
+        if (!sitzung || sitzung.user.id !== konto) return { ok: false, grund: 'konto', text: 'Du hast das Konto gewechselt.' };
+        token = sitzung.access_token;
+      }
+      var aufruf = client.rpc('zustimmen', {
         p_dokument: e.dokument, p_version: eigene.version, p_pruefsumme: eigene.pruefsumme,
       });
+      var r = await (token ? aufruf.setHeader('Authorization', 'Bearer ' + token) : aufruf);
       if (r.error) {
         if (fehltFunktion(r.error, 'zustimmen')) return { ok: false, grund: 'noch_nicht', text: grundText('noch_nicht') };
         return { ok: false, grund: 'netz', text: grundText('netz') };

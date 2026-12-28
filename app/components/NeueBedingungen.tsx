@@ -65,6 +65,8 @@ export const NeueBedingungen = ({ children }: { children: React.ReactNode }) => 
   if (liste && liste.length > 0) {
     return (
       <Zustimmen
+        // Ein anderes Konto ist ein anderes Blatt.
+        key={user?.id}
         liste={liste}
         fertig={() => { lauf.current++; setListe([]); }}
         /*
@@ -109,8 +111,8 @@ const Zustimmen = ({
     laeuft.current = true;
     setArbeitet(true);
     setFehler(null);
-    const r = await Einwilligung.zustimmen(supabase, liste);
-    const anders = !r.ok && r.grund !== 'netz' && (await neuLaden());
+    const r = await Einwilligung.zustimmen(supabase, liste, user?.id);
+    const anders = !r.ok && r.grund !== 'netz' && r.grund !== 'konto' && (await neuLaden());
     laeuft.current = false;
     setArbeitet(false);
     if (r.ok) return fertig();

@@ -28,7 +28,7 @@ export function fehltFunktion(fehler: { code?: string; message?: string } | null
 export function blattText(liste: OffeneFassung[]): string;
 export function zeilen(liste: OffeneFassung[]): { dokument: string; version: number; titel: string; kenntnis: boolean; neu: boolean }[];
 export function offen(client: any): Promise<{ ok: boolean; liste: OffeneFassung[]; fehlt?: boolean; text?: string }>;
-export function zustimmen(client: any, liste: OffeneFassung[]): Promise<{ ok: true } | { ok: false; grund?: string; text: string }>;
+export function zustimmen(client: any, liste: OffeneFassung[], konto?: string): Promise<{ ok: true } | { ok: false; grund?: string; text: string }>;
 export function datum(iso: string | null | undefined): string;
 export function standText(kind: Kind): string;
 export function widerrufHinweis(kind: Kind): string;
