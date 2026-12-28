@@ -4,7 +4,7 @@ const { baumAbflachen } = require('../../app/tools/ui-sichtbar');
 const id = process.env.IOS_ID || '5453D173-7080-4986-8A0D-B0765EDC1841';
 const metro = 'exp://127.0.0.1:' + (process.env.EXPO_PORT || 8171) + '';
 const warte = (ms) => new Promise((ok) => setTimeout(ok, ms));
-const tue = (cmd, args, opt = {}) => execFileSync(cmd, args, { timeout: 20000, encoding: 'utf8', ...opt });
+const tue = (cmd, args, opt = {}) => execFileSync(cmd, args, { timeout: 20000, encoding: 'utf8', maxBuffer: 64e6, ...opt });
 const xcrun = (aktion, ...args) => tue('xcrun', ['simctl', aktion, id, ...args]);
 const axe = (aktion, ...args) => tue('axe', [aktion, ...args, '--udid', id]);
 const elemente = () => baumAbflachen(JSON.parse(axe('describe-ui')));
