@@ -58,7 +58,8 @@ const W = {
   },
   async loeschen() {
     sql(`delete from intern.geplante_nachrichten where chat_id='${CHAT}'`); await chatAuf(); await G.tipp('chat-anhang'); await G.tipp('anhang-planen'); await G.tipp('geplant-text'); await G.schreibe('doch nicht'); await tastaturZu(); await G.tipp('geplant-speichern'); if (await G.finde('geplant-speichern', 1500)) await G.tipp('geplant-speichern', 2000).catch(() => {});
-    await G.tipp('chat-geplant', 15000); await G.tipp('geplant-loeschen'); await G.finde('geplant-loeschen-ja'); await G.warte(500); G.bild('loeschen'); await G.tipp('geplant-loeschen-ja');
+    // Der zweite Tipp trifft auf Android schon die Leiste: Dann ist die Liste offen.
+    if (!(await G.finde('geplant-loeschen', 2500))) await G.tipp('chat-geplant', 15000); await G.tipp('geplant-loeschen'); await G.finde('geplant-loeschen-ja'); await G.warte(500); G.bild('loeschen'); await G.tipp('geplant-loeschen-ja');
     pruefe('Gelöscht, Liste leer', !!(await G.finde('geplant-leer')) && plan() === '', plan()); await G.tipp('blatt-zurueck'); await G.warte(1200); G.bild('leer');
     pruefe('App nimmt danach Tipps an', !!(await G.tipp('chat-anhang')) && !!(await G.finde('anhang-planen')));
   },
