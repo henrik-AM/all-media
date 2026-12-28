@@ -11,8 +11,10 @@
  * zusätzlich im Protokoll.
  *
  * `ordnung`: Kann eine Kennung mehrere Zeilen haben (Reaktionen, Mitglieder, Stimmen), hier die
- * Spalten des Primärschlüssels nennen. Der Server liefert je Antwort höchstens 1000 Zeilen und
- * verschweigt den Rest; so wird jeder Teil seitenweise bis zum Ende gelesen.
+ * Spalten des Primärschlüssels nennen; `abfrage` muss sie mitlesen. Der Server liefert je Antwort
+ * höchstens 1000 Zeilen und verschweigt den Rest; so wird jeder Teil seitenweise bis zum Ende gelesen.
+ * Weiter geht es hinter der letzten Zeile, nicht nach Anzahl: Kommt vorn eine Zeile dazu oder fällt
+ * eine weg, verrutschte sonst die Seite, und eine Zeile kam doppelt oder gar nicht.
  */
 (function (global, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
@@ -24,21 +26,30 @@
   function nochmal(frage) {
     return Promise.resolve(frage()).then(function (a) { return a && a.error ? frage() : a; });
   }
-  function blaettern(teil, abfrage, ordnung, ab, bisher) {
+  /** PostgREST-Filter „kommt nach dieser Zeile“: a > x oder (a = x und b > y) … */
+  function dahinter(ordnung, z) {
+    return ordnung.map(function (spalte, i) {
+      var bed = ordnung.slice(0, i).map(function (s) { return s + '.eq."' + z[s] + '"'; }).concat(spalte + '.gt."' + z[spalte] + '"');
+      return bed.length > 1 ? 'and(' + bed.join(',') + ')' : bed[0];
+    }).join(',');
+  }
+  function blaettern(teil, abfrage, ordnung, letzte, bisher) {
     return nochmal(function () {
-      return ordnung.reduce(function (q, spalte) { return q.order(spalte); }, abfrage(teil)).range(ab, ab + SEITE - 1);
+      var q = abfrage(teil);
+      if (letzte) q = q.or(dahinter(ordnung, letzte));
+      return ordnung.reduce(function (r, spalte) { return r.order(spalte); }, q).limit(SEITE);
     }).then(function (a) {
       if (a && a.error) return { data: bisher, error: a.error };
       var neu = (a && a.data) || [];
       var alle = bisher.concat(neu);
-      return neu.length < SEITE ? { data: alle, error: null } : blaettern(teil, abfrage, ordnung, ab + SEITE, alle);
+      return neu.length < SEITE ? { data: alle, error: null } : blaettern(teil, abfrage, ordnung, neu[neu.length - 1], alle);
     });
   }
   function inTeilen(ids, abfrage, ordnung) {
     var teile = [];
     for (var i = 0; i < ids.length; i += GROESSE) teile.push(ids.slice(i, i + GROESSE));
     return Promise.all(teile.map(function (t) {
-      return ordnung ? blaettern(t, abfrage, ordnung, 0, []) : nochmal(function () { return abfrage(t); });
+      return ordnung ? blaettern(t, abfrage, ordnung, null, []) : nochmal(function () { return abfrage(t); });
     })).then(function (antworten) {
       var data = [], error = null;
       antworten.forEach(function (a) {

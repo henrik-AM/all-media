@@ -68,23 +68,31 @@ export async function stelleVon(client: SupabaseClient, ort: ChatOrt, id: string
 /** Je Nachricht, wann sie bearbeitet und zurückgenommen wurde und wann zuletzt jemand reagiert hat (nur Unterthema). */
 export type Verlaufsstand = Map<string, { bearbeitet: string; zurueck: string; vomErsteller: boolean; reaktion: string }>;
 
+/** Liegt davor (lt), dahinter (gt) oder ab hier (gte)? Bei gleicher Zeit entscheidet die Kennung, wie beim Laden. */
+const grenzeBei = (s: Verlaufsstelle, art: 'lt' | 'gt' | 'gte') =>
+  `created_at.${art === 'lt' ? 'lt' : 'gt'}."${s.zeitpunkt}",and(created_at.eq."${s.zeitpunkt}",id.${art}.${s.id})`;
+
 /**
- * Was die Datenbank zwischen `von` und `vor` kennt, ohne Inhalte: Bearbeiten und
+ * Was die Datenbank ab `von` und vor `vor` kennt, ohne Inhalte: Bearbeiten und
  * Löschen dort sieht der Takt des Chats nicht, er schaut nur auf die jüngsten Zeilen.
  */
 export async function altbestandStand(client: SupabaseClient, ort: ChatOrt, von: Verlaufsstelle, vor?: Verlaufsstelle): Promise<Verlaufsstand> {
   const stand: Verlaufsstand = new Map();
-  for (let ab = 0; ; ab += 1000) {
+  // Weiter hinter der letzten Zeile: Nach Anzahl geblättert, hielte ein Löschen davor eine Nachricht für verschwunden.
+  for (let ab = grenzeBei(von, 'gte'); ; ) {
     let abfrage = client
       .from(ort.kanal ? 'community_channel_messages' : 'messages')
-      .select(ort.kanal ? 'id, edited_at, deleted_at, vom_ersteller, reaktion_am' : 'id, edited_at, deleted_at')
+      .select(ort.kanal ? 'id, created_at, edited_at, deleted_at, vom_ersteller, reaktion_am' : 'id, created_at, edited_at, deleted_at')
       .eq(ort.kanal ? 'channel_id' : 'chat_id', ort.chatId)
-      .gte('created_at', von.zeitpunkt);
-    if (vor) abfrage = abfrage.lt('created_at', vor.zeitpunkt);
-    const { data, error } = await abfrage.order('created_at').order('id').range(ab, ab + 999);
+      .or(ab);
+    if (vor) abfrage = abfrage.or(grenzeBei(vor, 'lt'));
+    const { data, error } = await abfrage.order('created_at').order('id').limit(1000);
     if (error) throw error;
-    for (const z of (data ?? []) as any[]) stand.set(z.id, { bearbeitet: z.edited_at ?? '', zurueck: z.deleted_at ?? '', vomErsteller: !!z.vom_ersteller, reaktion: z.reaktion_am ?? '' });
-    if ((data ?? []).length < 1000) return stand;
+    const zeilen = (data ?? []) as any[];
+    for (const z of zeilen) stand.set(z.id, { bearbeitet: z.edited_at ?? '', zurueck: z.deleted_at ?? '', vomErsteller: !!z.vom_ersteller, reaktion: z.reaktion_am ?? '' });
+    if (zeilen.length < 1000) return stand;
+    const letzte = zeilen[zeilen.length - 1];
+    ab = grenzeBei({ id: letzte.id, zeitpunkt: letzte.created_at }, 'gt');
   }
 }
 
@@ -128,8 +136,7 @@ export async function altesAbgleichen(
   if (grenze <= 0) return { stand: null };
   const stelle = (m: Message): Verlaufsstelle => ({ id: m.id, zeitpunkt: m.zeitpunkt! });
   const stand = await altbestandStand(client, ort, stelle(db[0]), stelle(db[grenze]));
-  // Zeitgleich mit der Grenze: gehört schon zum jüngsten Fenster.
-  const teil = db.slice(0, grenze).filter((m) => m.zeitpunkt !== db[grenze].zeitpunkt);
+  const teil = db.slice(0, grenze);
   const weg = new Set(teil.filter((m) => !stand.has(m.id)).map((m) => m.id));
   const kuvertDa = (m: Message) => ([m, m.antwortAuf, m.zitat] as ({ id: string; kuvertFehlt?: boolean } | undefined)[]).some((z) => z?.kuvertFehlt && kuverte.has(z.id));
   const alt = teil.filter((m) => veraltet(m, stand, vorher) || kuvertDa(m));

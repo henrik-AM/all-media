@@ -249,6 +249,8 @@
       /does not exist|could not find|schema cache/i.test(nachricht);
   }
 
+  var zuletzt = new WeakMap();
+
   /**
    * Was Schema 99 an Communitys und Unterthemen hängt, zu den geladenen
    * nachholen: Bild, und je Unterthema Biografie, Link, privat, Ersteller.
@@ -258,17 +260,20 @@
    */
   function zusatzLaden(client, ids) {
     var leer = { bild: {}, kanal: {} };
+    // Was dieser Client zuletzt wusste. Fällt ein Teil aus, bleibt das Schloss, statt ein privates Unterthema offen zu zeigen.
+    var bekannt = leer;
+    if (client) { bekannt = zuletzt.get(client) || leer; if (bekannt === leer) zuletzt.set(client, bekannt); }
     if (!client || !ids || !ids.length) return Promise.resolve(leer);
     return Promise.all([
       InTeilen.inTeilen(ids, function (teil) { return client.from('communities').select('id, bild_url').in('id', teil); }),
       InTeilen.inTeilen(ids, function (teil) { return client.from('community_channels').select('id, bio, link, privat, erstellt_von').in('community_id', teil); }, ['id']),
     ]).then(function (antworten) {
-      var aus = { bild: {}, kanal: {} };
+      var aus = { bild: antworten[0].error ? Object.assign({}, bekannt.bild) : {}, kanal: antworten[1].error ? Object.assign({}, bekannt.kanal) : {} };
       // Scheitert ein Teil, zählt, was die anderen geliefert haben: Sonst fehlten überall Bild und Schloss.
-      (antworten[0].data || []).forEach(function (z) { aus.bild[z.id] = z.bild_url || null; });
-      (antworten[1].data || []).forEach(function (z) { aus.kanal[z.id] = z; });
+      (antworten[0].data || []).forEach(function (z) { aus.bild[z.id] = bekannt.bild[z.id] = z.bild_url || null; });
+      (antworten[1].data || []).forEach(function (z) { aus.kanal[z.id] = bekannt.kanal[z.id] = z; });
       return aus;
-    }, function () { return leer; });
+    }, function () { return bekannt; });
   }
 
   /** Die Felder eines Unterthemas aus zusatzLaden. */

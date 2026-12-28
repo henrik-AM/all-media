@@ -24,6 +24,8 @@ import { useScrollstelle } from '../../lib/scrollstelle';
 // Kästen 28/9 und 15: Mitgliederliste, Beitritt oder Anfrage — wie die Website.
 const Beitritt = require('../../../gemeinsam/beitritt') as typeof import('../../../gemeinsam/beitritt');
 
+const Erstellen = require('../../../gemeinsam/erstellen') as typeof import('../../../gemeinsam/erstellen');
+
 interface Props {
   community: Community;
   /** Kasten M23-1: Mitgliederliste und Scrollstelle fürs Zurückkommen. */
@@ -63,6 +65,33 @@ interface Props {
   anfrageEntscheiden: (communityId: string, userId: string, annehmen: boolean) => Promise<string | null>;
   onMitgliederGeaendert: () => void;
 }
+
+/**
+ * Die Unterthemen samt Schloss, Biografie und Link. Fiel deren Abfrage beim Laden der Communitys aus,
+ * fehlt `privat`; ein privates Unterthema sähe offen aus. Dann hier für diese Community nachholen.
+ */
+const useUnterthemen = (community: Community): Unterthema[] => {
+  const { supabase: client } = useSupabase();
+  const { ichId } = useDaten();
+  const [nach, setNach] = useState<{ id: string; zusatz: Awaited<ReturnType<typeof Erstellen.zusatzLaden>> } | null>(null);
+  const alle = community.unterthemen ?? [];
+  const fehlt = alle.some((u) => u.privat === undefined);
+  useEffect(() => {
+    if (!client || !fehlt) return;
+    let aus = false, uhr: ReturnType<typeof setTimeout> | undefined;
+    const holen = async (versuch: number) => {
+      const zusatz = await Erstellen.zusatzLaden(client, [community.id]);
+      if (aus) return;
+      if (Object.keys(zusatz.kanal).length) setNach({ id: community.id, zusatz });
+      else if (versuch < 5) uhr = setTimeout(() => void holen(versuch + 1), 4000);
+    };
+    void holen(1);
+    return () => { aus = true; if (uhr) clearTimeout(uhr); };
+  }, [client, community.id, fehlt]);
+  return nach?.id === community.id
+    ? alle.map((u) => (u.privat === undefined ? { ...u, ...Erstellen.kanalFelder(nach.zusatz, u.id, ichId) } : u))
+    : alle;
+};
 
 /**
  * Die Seite einer Community — Prototyp-Frame "CH + Kanal".
@@ -105,7 +134,7 @@ export const CommunityDetailScreen = ({
   useFarbthema();
   const scrollstelle = useScrollstelle(merk);
   const insets = useSafeAreaInsets();
-  const unterthemen = community.unterthemen ?? [];
+  const unterthemen = useUnterthemen(community);
   // OF Allein 14: Eine geplante Nachricht ging nicht hinaus. Das Unterthema zeigt, welche.
   const geplantOffen = useGescheiterteKanaele(useDaten().ichId);
   const { kanalStummSetzen, kanalPttSetzen } = useProfil();

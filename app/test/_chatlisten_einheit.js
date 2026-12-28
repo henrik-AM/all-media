@@ -51,7 +51,7 @@ const reihe = (von, bis) => Array.from({ length: bis - von }, (_, i) => m(von + 
 
   console.log('Änderungen im alten Teil');
   let zeilen = [];
-  const kette = { from: () => kette, select: () => kette, eq: () => kette, gte: () => kette, lt: () => kette, order: () => kette, range: () => Promise.resolve({ data: zeilen, error: null }) };
+  const kette = { from: () => kette, select: () => kette, eq: () => kette, or: () => kette, order: () => kette, limit: () => Promise.resolve({ data: zeilen, error: null }) };
   const dbZeile = (x) => ({ id: x.id, edited_at: x.bearbeitet ? 'x' : null, deleted_at: x.zurueckgenommen ? 'x' : null, vom_ersteller: x.vomErsteller ?? null, reaktion_am: x.reaktionAm ?? null });
   const da = reihe(100, F + 200), ort = { chatId: 'c', kanal: false };
   zeilen = reihe(100, 200).map(dbZeile);

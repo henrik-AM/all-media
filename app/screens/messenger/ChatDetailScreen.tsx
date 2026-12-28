@@ -449,7 +449,7 @@ export const ChatDetailScreen = ({
     client: supabase, ichId, ort: { chatId: chat.id, kanal: istKanal }, geladen,
     messages, messagesRef, setMessages, listRef, springeZu, merk, onNotice,
   });
-  const { hervor, zuNachricht, darfAnsEnde, ansEnde, loslassen, altesNachsehen, fensterGeaendert, nachsehen } = verlauf;
+  const { hervor, zuNachricht, darfAnsEnde, ansEnde, loslassen, altesNachsehen, altesFaellig, fensterGeaendert, nachsehen } = verlauf;
   weich.current = verlauf.nahAmEnde;
   const scrollToEnd = useCallback(() => { requestAnimationFrame(() => ansEnde(weich.current())); }, [ansEnde]);
   // Bis zum nächsten Bild kann jemand hochgerollt haben: dann nicht mehr.
@@ -503,7 +503,7 @@ export const ChatDetailScreen = ({
         if (geklingelt) nochmal = true;
         return;
       }
-      if (ausstehend || (!klingelDa && Date.now() - weitZuletzt >= 30000)) geklingelt = true;
+      if (ausstehend || altesFaellig() || (!klingelDa && Date.now() - weitZuletzt >= 30000)) geklingelt = true;
       if (!geklingelt && !ChatAbgleich.faellig('chat', klingelDa && !ChatAbgleich.offeneKuvertIds(messagesRef.current).length, letzteAbfrage, Date.now())) return;
       laeuft = true;
       kartenNachsehen();
@@ -598,7 +598,7 @@ export const ChatDetailScreen = ({
       horcher.remove();
       klingelAus();
     };
-  }, [supabase, ichId, chat.id, istKanal, nachUnten, altesNachsehen, fensterGeaendert, kartenNachsehen]);
+  }, [supabase, ichId, chat.id, istKanal, nachUnten, altesNachsehen, altesFaellig, fensterGeaendert, kartenNachsehen]);
 
   // Bis die Anfrage angenommen ist, bleibt es bei der einen Nachricht, die
   // schon mit der Anfrage rausging.
@@ -723,14 +723,17 @@ export const ChatDetailScreen = ({
      * naheliegende Erwartung.
      */
     if (bearbeitet) {
-      const alt = bearbeitet;
+      const alt = messagesRef.current.find((m) => m.id === bearbeitet.id) ?? bearbeitet;
       setBearbeitet(null);
       setDraft('');
+      if (alt.zurueckgenommen) return onNotice?.('Die Nachricht wurde inzwischen gelöscht.');
       setMessages((prev) =>
         prev.map((m) => (m.id === alt.id ? { ...m, text, bearbeitet: true } : m))
       );
+      // Nur die eigene Vorwegnahme zurückstellen: Kam inzwischen ein neuer Stand, etwa gelöscht, gilt der.
       await aktionen.nachrichtBearbeiten(alt.id, text, () =>
-        setMessages((prev) => prev.map((m) => (m.id === alt.id ? alt : m))),
+        setMessages((prev) => prev.map((m) => (m.id === alt.id && !m.zurueckgenommen && m.text === text && m.bearbeitetAm === alt.bearbeitetAm
+          ? { ...m, text: alt.text, bearbeitet: alt.bearbeitet } : m))),
         istKanal
       );
       return;
@@ -953,8 +956,8 @@ export const ChatDetailScreen = ({
 
     const entfernen = async (fremde: boolean) => {
       const alt = messagesRef.current.find((x) => x.id === m.id) ?? m;
-      // Während der Rückfrage kann der Absender sie selbst zurückgenommen haben.
-      if (fremde && alt.zurueckgenommen) return;
+      // Solange Menü oder Rückfrage offen waren, kann sie schon weg sein. Dann zählt, wer sie gelöscht hat.
+      if (alt.zurueckgenommen) return;
       const leer: Message = { ...alt, text: '', zurueckgenommen: true, vomErsteller: fremde || undefined, media: undefined, mediaUrl: undefined, bildUri: undefined,
         // Im Unterthema nimmt Schema 200 auch Karten und Datei mit.
         ...(istKanal && { geteilt: undefined, standort: undefined, kontakt: undefined, datei: undefined }) };

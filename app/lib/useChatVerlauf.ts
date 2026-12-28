@@ -73,6 +73,7 @@ export function useChatVerlauf({ client, ichId, ort, geladen, messages, messages
   const springt = useRef(0);
   /** Rollt gerade jemand von Hand? */
   const vonHand = useRef(false);
+  const eingaben = useRef(0);
   /** Aktuelle Rollstelle der Liste. */
   const stand = useRef(0);
   /** Wie weit es noch bis ans Ende der Liste ist. */
@@ -269,6 +270,8 @@ export function useChatVerlauf({ client, ichId, ort, geladen, messages, messages
 
   /* -------------------------------------------------------------- Suche -- */
 
+  /** Eingaben von Hand bisher, und wie viele es beim Suchbeginn waren: Wer danach selbst rollt, wird nicht mehr zum Treffer geholt. */
+  const sucheSeit = useRef(0);
   const gefunden = useMemo(() => (suche ? treffer(messages, suche.text) : []), [messages, suche?.text]);
   const gefundenRef = useRef(gefunden);
   gefundenRef.current = gefunden;
@@ -301,14 +304,14 @@ export function useChatVerlauf({ client, ichId, ort, geladen, messages, messages
     if (!suche || suche.id || !gefunden.length) return;
     const t = setTimeout(() => {
       const erster = gefundenRef.current[0];
-      if (!erster) return;
+      if (!erster || eingaben.current !== sucheSeit.current) return; // die Pfeile führen weiter hin
       setSuche((s) => (s && !s.id ? { ...s, id: erster.id } : s));
       void hinrollen(erster.id);
     }, 250);
     return () => clearTimeout(t);
   }, [suche, gefunden, hinrollen]);
 
-  const suchen = useCallback((text: string) => setSuche({ text, id: null }), []);
+  const suchen = useCallback((text: string) => { sucheSeit.current = eingaben.current; setSuche({ text, id: null }); }, []);
   /** +1 = älter (hoch), −1 = jünger (runter). */
   const weiter = useCallback((schritt: 1 | -1) => {
     const liste = gefundenRef.current;
@@ -351,7 +354,7 @@ export function useChatVerlauf({ client, ichId, ort, geladen, messages, messages
         const da = messagesRef.current.find((m) => m.id === springeZu.nachrichtId);
         if (ok && springeZu.suchtext && da && !treffer([da], springeZu.suchtext).length) ok = false;
         // Kein Ziel mehr: die Suche bleibt offen und nimmt den nächsten Treffer.
-        if (!ok && !weg.current) { halten.current = false; setSuche((s) => (s ? { ...s, id: null } : s)); }
+        if (!ok && !weg.current) { halten.current = false; sucheSeit.current = eingaben.current; setSuche((s) => (s ? { ...s, id: null } : s)); }
       });
     } else if (anfang.current) {
       const s = anfang.current;
@@ -406,10 +409,14 @@ export function useChatVerlauf({ client, ichId, ort, geladen, messages, messages
     const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent;
     const jetzt = Date.now();
     // Die Stelle allein genügt nicht: Beim Nachmessen verschiebt auch die Liste sie. Es zählt nur mit einer Hand dabei.
-    const hoch = contentOffset.y < stand.current - 1 && (zieht.current || jetzt - hand.current < HAND_MS);
+    // iPhone, Tipp auf die Statusleiste: Die Liste rollt ohne Finger hoch und meldet es erst am Ende. Dort verschiebt sie beim
+    // Nachmessen nichts, und eigene Sprünge nach oben halten ohnehin (halten).
+    const rest = contentSize.height - contentOffset.y - layoutMeasurement.height;
+    const ohneFinger = Platform.OS === 'ios' && rest >= 60 && contentSize.height >= laenge.current;
+    const hoch = contentOffset.y < stand.current - 1 && (zieht.current || jetzt - hand.current < HAND_MS || ohneFinger);
     stand.current = contentOffset.y;
     laenge.current = contentSize.height;
-    abstand.current = contentSize.height - contentOffset.y - layoutMeasurement.height;
+    abstand.current = rest;
     // Ausrollen zählt mit: Jede Bewegung nach oben hält die Hand „dran“.
     if (hoch) { oben.current = true; hand.current = hochSeit.current = jetzt; }
     else if (abstand.current < 60 && jetzt - hochSeit.current >= HAND_MS) oben.current = false;
@@ -417,9 +424,11 @@ export function useChatVerlauf({ client, ichId, ort, geladen, messages, messages
     if (vonHand.current && !sucheOffen.current && abstand.current < 60) halten.current = false;
   }, []);
   /** Wer selbst zieht (oder am Rechner das Rad dreht), bricht einen laufenden Sprung ab. */
-  const beiZiehen = useCallback(() => { vonHand.current = true; hand.current = Date.now(); springt.current++; }, []);
+  const beiZiehen = useCallback(() => { vonHand.current = true; eingaben.current++; hand.current = Date.now(); springt.current++; }, []);
   const ziehBeginn = useCallback(() => { zieht.current = true; beiZiehen(); }, [beiZiehen]);
   const ziehEnde = useCallback(() => { zieht.current = false; hand.current = Date.now(); }, []);
+  /** iPhone, Tipp auf die Statusleiste: gemeldet wird erst, wenn die Liste oben steht. Gewollt nach oben, also oben halten. */
+  const nachGanzOben = useCallback(() => { beiZiehen(); oben.current = true; hochSeit.current = Date.now(); }, [beiZiehen]);
   /** Im Browser steht die Richtung in der Eingabe: gleich merken, nicht erst, wenn die Liste sich gemeldet hat. */
   const richtung = useCallback((hoch: boolean, runter: boolean) => {
     beiZiehen();
@@ -457,6 +466,9 @@ export function useChatVerlauf({ client, ichId, ort, geladen, messages, messages
   /** Vom Takt gerufen, wenn sich im Chat etwas geändert haben kann. false: später noch einmal. */
   const altesZuletzt = useRef(0);
   const altesUhr = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** Beim letzten Mal blieb etwas offen, gleich wer nachsah: Der Takt holt es nach. */
+  const altesOffen = useRef(false);
+  const altesFaellig = useCallback(() => altesOffen.current && (messagesRef.current.length <= LANGER_VERLAUF || Date.now() - altesZuletzt.current >= ALTES_PAUSE_MS), []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => { if (altesUhr.current) clearTimeout(altesUhr.current); }, []);
   /** `liste`: der eben geladene Stand, falls er noch nicht gezeichnet ist. `kuverte`: beim Laden fehlend, jetzt da. */
   const altesNachsehen = useCallback(async (liste: Message[] = messagesRef.current, kuverte?: Set<string>): Promise<boolean> => {
@@ -472,8 +484,9 @@ export function useChatVerlauf({ client, ichId, ort, geladen, messages, messages
       if (weg.current) return true;
       altStand.current = r.stand;
       if (r.neu) setMessages(r.neu);
+      altesOffen.current = !!r.offen;
       return !r.offen;
-    } catch (e: any) { console.warn('Alten Verlauf nachsehen:', e?.message ?? e); return false; }
+    } catch (e: any) { console.warn('Alten Verlauf nachsehen:', e?.message ?? e); altesOffen.current = true; return false; }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [client, ichId, ort.chatId, ort.kanal]);
 
@@ -497,8 +510,8 @@ export function useChatVerlauf({ client, ichId, ort, geladen, messages, messages
   altesRef.current = altesNachsehen;
 
   return {
-    hervor, zeileMerken, laedt, zuNachricht, darfAnsEnde, ansEnde, nahAmEnde, loslassen, mehrDavor, davorLaden, altesNachsehen, fensterGeaendert, nachsehen,
-    liste: { onScrollToIndexFailed: annaehern, onScroll: beiScroll, onScrollBeginDrag: ziehBeginn, onScrollEndDrag: ziehEnde, onScrollToTop: beiZiehen, ...(Platform.OS === 'web' ? { onWheel: beiRad, onPointerDown: beiZiehen, onTouchMove: beiZiehen, onKeyDown: beiTaste } : null) },
+    hervor, zeileMerken, laedt, zuNachricht, darfAnsEnde, ansEnde, nahAmEnde, loslassen, mehrDavor, davorLaden, altesNachsehen, altesFaellig, fensterGeaendert, nachsehen,
+    liste: { onScrollToIndexFailed: annaehern, onScroll: beiScroll, onScrollBeginDrag: ziehBeginn, onScrollEndDrag: ziehEnde, onScrollToTop: nachGanzOben, ...(Platform.OS === 'web' ? { onWheel: beiRad, onPointerDown: beiZiehen, onTouchMove: beiZiehen, onKeyDown: beiTaste } : null) },
     suche: suche ? {
       text: suche.text, anzahl: gefunden.length, stelle, laedt, fehler: fehler && !ende,
       suchen, weiter, zu: sucheZu, nochmal: () => { setFehler(false); setVollVersuch((v) => v + 1); },

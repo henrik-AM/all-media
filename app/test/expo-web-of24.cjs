@@ -117,6 +117,55 @@ A.laufen({
       return ctx;
     } finally { await sql(`delete from chats where id in ('${G}','${Z}') returning id`); }
   },
+  /** Codex Runde 2, im Unterthema: Schloss nachgeholt, Treffer erst auf der älteren Seite, offene Reaktionen, Tipp auf die Statusleiste. */
+  async runde2(g) {
+    const { sql, KONTO } = A, ICH = KONTO.pruef.id, DU = KONTO.partner.id, { randomUUID } = require('node:crypto'), COMM = randomUUID(), KANAL = randomUUID();
+    const ctx = await A.fenster(g), s = await ctx.newPage(), stoerung = (r) => r.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"Störung"}' });
+    const imBild = async (l) => { if (!(await l.count())) return false; const k = await l.boundingBox({ timeout: 500 }).catch(() => null); return !!k && k.y > 60 && k.y < A.GROESSEN[g].viewport.height - 80; };
+    const rad = async (dy) => { const v = s.viewportSize(); await s.mouse.move(v.width / 2 + (g === 'desktop' ? 200 : 0), v.height / 2); await s.mouse.wheel(0, dy); await s.waitForTimeout(150); };
+    const seite = async () => { await s.goto(`${BASIS}/?bereich=communities&ansicht=home`); await A.angemeldet(s); await id(s, 'community-' + COMM).click(); await id(s, 'unterthema-' + KANAL).waitFor(); };
+    const auf = async () => { await seite(); await id(s, 'unterthema-' + KANAL).click(); await s.locator('[data-testid^="nachricht-"]').first().waitFor({ timeout: 20000 }); await s.waitForTimeout(800); };
+    try {
+      await sql(`insert into communities(id,name,created_by) values('${COMM}','OF24 ${COMM.slice(0, 5)}','${ICH}') returning id`);
+      await sql(`insert into community_members(community_id,user_id) values('${COMM}','${ICH}'),('${COMM}','${DU}') on conflict do nothing returning user_id`);
+      await sql(`insert into community_channels(id,community_id,name,slug,privat,erstellt_von) values('${KANAL}','${COMM}','runde','runde',true,'${ICH}') returning id`);
+      const m = await sql(`insert into community_channel_messages(channel_id,sender_id,text,created_at) select '${KANAL}','${DU}','Zeile '||i||case when i = 540 then ' Nadel' else '' end, now()-(i||' minutes')::interval from generate_series(1,560) i returning id, text`);
+      const alt = m.find((x) => /Nadel/.test(x.text)).id, nadel = id(s, 'nachricht-' + alt);
+      await sql(`insert into kanalnachricht_reaktionen(message_id,user_id,emoji) values('${alt}','${DU}','🙏') returning emoji`);
+      await A.anmelden(s);
+
+      const felder = (u) => /rest\/v1\/community_channels/.test(u.pathname) && /erstellt_von/.test(u.searchParams.get('select') || ''); let aus = 0;
+      await s.route(felder, (r) => { aus++; return stoerung(r); }); await seite(); await s.waitForTimeout(1500);
+      const schloss = id(s, 'unterthema-' + KANAL).getByLabel('Privat');
+      const ohne = !(await schloss.count()); await s.unroute(felder);
+      pruefe('Zusatzfelder ausgefallen: Das Schloss kommt auf der Seite von selbst nach', aus > 0 && ohne && !!(await warteAuf(() => sichtbar(schloss), 12000)), `${aus} ${ohne}`); await A.bilder(`of24-schloss-${g}`);
+
+      await auf(); let langsam = 0; const altes = (u) => /community_channel_messages/.test(u.pathname) && u.searchParams.has('or') && /text/.test(u.searchParams.get('select') || '');
+      await s.route(altes, async (r) => { langsam++; await new Promise((ok) => setTimeout(ok, 4000)); await r.continue().catch(() => {}); });
+      const zahl = () => id(s, 'chat-suche-stand').textContent().catch(() => '');
+      await id(s, 'chat-suche-auf').click(); await id(s, 'chat-suche-feld').fill('nadel'); await s.waitForTimeout(600); for (let i = 0; i < 4; i++) await rad(-400);
+      pruefe('Suche findet den Treffer erst mit der älteren Seite', !!(await warteAuf(async () => /von 1/.test(await zahl()), 20000)) && langsam > 0, await zahl());
+      let geholt = false; for (let i = 0; i < 25; i++) { geholt ||= await imBild(nadel); await s.waitForTimeout(100); }
+      pruefe('Wer inzwischen selbst gerollt hat, wird nicht hingeholt', !geholt);
+      await id(s, 'chat-suche-hoch').click(); pruefe('… der Pfeil führt hin', !!(await warteAuf(() => imBild(nadel), 15000)));
+      await s.unrouteAll({ behavior: 'ignoreErrors' });
+
+      await auf(); for (let i = 0; i < 120 && !(await sichtbar(id(s, 'chat-aeltere'))); i++) await rad(-4000);
+      let zu = 0; const reakt = (u) => /kanalnachricht_reaktionen/.test(u.pathname) && u.search.includes(alt);
+      await s.route(reakt, (r) => { zu++; return r.request().method() === 'GET' ? stoerung(r) : r.continue(); }); await id(s, 'chat-aeltere').click();
+      await warteAuf(async () => zu >= 4, 15000); await s.waitForTimeout(1500); await s.unroute(reakt);
+      const da = async () => { await rad(-4000); return /🙏/.test((await nadel.innerText({ timeout: 300 }).catch(() => '')) || ''); };
+      pruefe('Reaktionen der älteren Seite zweimal ausgefallen: Der Takt holt sie nach', zu >= 4 && !!(await warteAuf(da, 14000)), zu); await A.bilder(`of24-reaktion-alt-${g}`);
+
+      // iPhone: Die Liste rollt ohne Finger nach oben, onScrollToTop kommt am Ende. Im Browser nachgestellt.
+      await auf(); await s.waitForTimeout(3000);
+      const liste = await s.locator('[data-testid^="nachricht-"]').last().evaluateHandle((z) => { let e = z; while (e && !(e.scrollHeight > e.clientHeight + 50 && /auto|scroll/.test(getComputedStyle(e).overflowY))) e = e.parentElement; return e; });
+      const getippt = await liste.evaluate((e) => { e.scrollTop = 0; return new Promise((ok) => setTimeout(() => { let f = e[Object.keys(e).find((x) => x.startsWith('__reactFiber$'))]; while (f && !f.memoizedProps?.onScrollToTop) f = f.return; f?.memoizedProps.onScrollToTop({ nativeEvent: {} }); ok(!!f); }, 60)); });
+      await s.waitForTimeout(800); await sql(`insert into community_channel_messages(channel_id,sender_id,text) values('${KANAL}','${DU}','Zeile neu') returning id`); await s.waitForTimeout(7000);
+      const steht = await liste.evaluate((e) => Math.round(e.scrollTop)); pruefe('Statusleiste: Eine neue Nachricht zieht nicht wieder ans Ende', getippt && steht < 300, `${getippt} ${steht}`);
+      return ctx;
+    } finally { await sql(`delete from communities where id='${COMM}' returning id`); }
+  },
   async anmeldung(g) {
     const ctx = await A.fenster(g), s = await ctx.newPage(); await s.goto(BASIS);
     await id(s, 'anmelden-weg-email').click(); await id(s, 'recht-alle').click(); await s.getByText('Lizenzhinweise', { exact: true }).filter({ visible: true }).last().click();
