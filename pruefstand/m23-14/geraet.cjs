@@ -46,7 +46,8 @@ async function oeffnen() {
 const CODE = { ...Object.fromEntries([...'abcdefghijklmnopqrstuvwxyz'].map((z, i) => [z, 4 + i])), y: 29, z: 28, ...Object.fromEntries([...'1234567890'].map((z, i) => [z, 30 + i])), ' ': 44, '.': 55, ',': 54, '-': 56, '#': 49, '+': 48 };
 async function tasten(t) { axe('key-sequence', '--keycodes', [...t].map((z) => CODE[z]).join(',')); await warte(400); }
 async function anmelden(mail, pass) {
-  if (await finde('bereich-messenger', 1500)) return;
+  // iPhone: Dort kann noch das Konto eines anderen Prüfplatzes angemeldet sein, darum immer neu.
+  if (ANDROID && await finde('bereich-messenger', 1500)) return;
   if (!ANDROID) { // Tippen verliert dort Zeichen: die Sitzung ablegen, wie tools/app-anmelden.js es tut.
     execFileSync('node', ['tools/app-anmelden.js'], { cwd: path.join(__dirname, '../../app'), env: { ...process.env, AM_TEST_MAIL: mail, AM_TEST_PASS: pass }, stdio: ['ignore', 'ignore', 'inherit'] });
     // Expo Go liest je nach Konto einen anderen Ordner: die Sitzung in jeden legen.
