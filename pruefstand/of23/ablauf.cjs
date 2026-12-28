@@ -60,5 +60,5 @@ const W = {
 (async () => {
   bestand(); await G.oeffnen(); const pw = require('../../app/test/_testpasswoerter'); await G.anmelden(P.pruef, pw.PRUEFKONTO_PASS);
   for (const n of process.env.NUR.split(',')) { console.log('\n' + n); try { await W[n](); } catch (e) { pruefe(n + ' läuft durch', false, String(e.message)); try { console.log('Zeilen:', G.elemente().filter((x) => /^community-|AA Community/.test(x.id + x.text)).map((x) => [x.typ, x.id, x.text.slice(0, 40), Math.round(x.y), Math.round(x.h)].join(' ')).join('\n  ') || 'keine'); } catch { /* egal */ } try { G.bild('abbruch-' + n); } catch { /* egal */ } } }
-  weg(); console.log(`\n${gut} von ${alle} bestanden`); process.exitCode = gut === alle ? 0 : 1;
+  weg(); console.log(`\n${gut} von ${alle} bestanden`); process.exitCode = alle && gut === alle ? 0 : 1;
 })().catch((e) => { console.log('ABBRUCH', String(e.message).slice(0, 2500)); process.exitCode = 2; });

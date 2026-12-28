@@ -78,5 +78,5 @@ const W = {
 (async () => {
   await G.oeffnen(); await G.anmelden(P.pruef, require('../../app/test/_testpasswoerter').PRUEFKONTO_PASS);
   for (const n of (process.env.NUR || 'lesen,zitat').split(',')) { console.log('\n' + n); try { await W[n](); } catch (e) { pruefe(n + ' läuft durch', false, e.message); try { G.bild('abbruch-' + n); } catch { /* egal */ } } }
-  console.log(`\n${gut} von ${alle} bestanden`); process.exitCode = gut === alle ? 0 : 1;
+  console.log(`\n${gut} von ${alle} bestanden`); process.exitCode = alle && gut === alle ? 0 : 1;
 })().catch((e) => { console.log('ABBRUCH', String(e.message).slice(0, 2500)); process.exitCode = 2; });

@@ -80,5 +80,5 @@ const W = {
   bestand(); const kontakt = sql(`insert into contacts(user_id,contact_id) values('${ICH}','${DU}') on conflict do nothing returning id`); process.on('exit', () => { if (kontakt) sql(`delete from contacts where id='${kontakt}'`); });
   await G.oeffnen(); const pw = require('../../app/test/_testpasswoerter'); await G.anmelden(P.pruef, pw.PRUEFKONTO_PASS);
   for (const n of process.env.NUR.split(',')) { console.log('\n' + n); try { await W[n](); } catch (e) { pruefe(n + ' läuft durch', false, String(e.message)); try { G.bild('abbruch-' + n); } catch { /* egal */ } } }
-  weg(); console.log(`\n${gut} von ${alle} bestanden`); process.exitCode = gut === alle ? 0 : 1;
+  weg(); console.log(`\n${gut} von ${alle} bestanden`); process.exitCode = alle && gut === alle ? 0 : 1;
 })().catch((e) => { console.log('ABBRUCH', String(e.message).slice(0, 2500)); process.exitCode = 2; });
