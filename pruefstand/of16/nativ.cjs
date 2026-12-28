@@ -107,7 +107,9 @@ const G = {
   /** Querformat mit einem Video über 50 MB: erst abgelehnt, gekürzt geht es durch. Danach ist das nächste Formular leer. */
   async quer() {
     const wort = 'OF16 Quer ' + process.env.GERAET; await weg(wort); await oeffnen('landscape'); await galerie('schwer'); await tipp('medium-weiter', 60); u.bild('quer-meldung');
-    pruefe('Meldung nennt Größe und Ausweg', await bis(() => da(/zu groß \(63 MB/), 4), text()); await u.warte(1000);
+    let gemeldet = false; // Android liest die Oberfläche bei laufendem Video langsam, der Hinweis steht nur kurz: bis zu dreimal auslösen.
+    for (let i = 0; i < 3 && !gemeldet; i++) { if (i) await tipp('medium-weiter', 20); gemeldet = !!(await bis(() => da(/zu groß \(63 MB[^]*Bearbeiten/), 4)); }
+    pruefe('Meldung nennt Größe und Ausweg', gemeldet, text()); await u.warte(1000);
     pruefe('Über 50 MB: kein Formular', !da('formular-beschreibung') && da('medium-weiter'), text()); u.bild('quer-zu-gross');
     await tipp('medium-bearbeiten'); if (!IOS) { await u.warte(6000); xy(540, 900); await u.warte(800); } await bis(() => da('editor-von'), 40); const zeiten = () => alleE().find(passt('editor-zeiten'))?.text; pruefe('Länge gelesen (40 s)', /0:00,0 – 0:40,0/.test(await bis(zeiten)), zeiten());
     await zieh('editor-bis', -0.85); const z = await bis(zeiten); u.bild('quer-schnitt'); const t = Date.now(); await tipp('editor-fertig'); pruefe('63 MB geschnitten', await bis(() => da('medium-weiter') && !da('editor-von'), 90), text()); console.log('       ', z, Date.now() - t, 'ms');
