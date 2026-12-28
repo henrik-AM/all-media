@@ -15,7 +15,7 @@ const sql = async (s) => { const r = await frage(s); if (!Array.isArray(r)) thro
 const zahl = async (s) => Number((await sql(s))[0].n);
 let gut = 0, alle = 0; const pruefe = (n, w, z = '') => { alle++; if (w) gut++; console.log(`  ${w ? 'OK  ' : 'FEHL'} ${n}${w ? '' : '  — ' + String(z).replace(/\s+/g, ' ').slice(0, 500)}`); };
 const alleE = IOS ? () => {
-  const aus = []; const lauf = (xs) => { for (const k of xs) { const f = k.frame || {}; if (f.width > 0 && f.height > 0) aus.push({ id: k.AXUniqueId || '', text: [k.AXLabel, k.AXValue].filter(Boolean).join(' '), typ: k.type, x: f.x + f.width / 2, y: f.y + f.height / 2 }); lauf(k.children || []); } };
+  const aus = []; const lauf = (xs) => { for (const k of xs) { const f = k.frame || {}; if (f.width > 0 && f.height > 0) aus.push({ id: k.AXUniqueId || '', text: [k.AXLabel, k.AXValue].filter(Boolean).join(' '), typ: k.type, x: f.x + f.width / 2, y: f.y + f.height / 2, b: f.width, h: f.height }); lauf(k.children || []); } };
   lauf(JSON.parse(u.axe('describe-ui'))); return aus.filter((e) => e.y > 0 && e.y < 860 && e.typ !== 'Application');
 } : () => u.elemente().map((e) => ({ ...e, text: `${e.text} ${e.info}`.trim() }));
 const passt = (was) => was instanceof RegExp ? (e) => was.test(e.text) : (e) => e.id === was;
@@ -39,7 +39,13 @@ const los = async () => {
 let jwt; const partner = async (name, werte) => {
   jwt ??= (await (await fetch(`${URL_}/auth/v1/token?grant_type=password`, { method: 'POST', headers: { apikey: ANON, 'Content-Type': 'application/json' }, body: JSON.stringify({ email: K.partner, password: TESTKONTO_PASS, gotrue_meta_security: { captcha_token: 'lokal' } }) })).json()).access_token;
   const r = await fetch(`${URL_}/rest/v1/rpc/${name}`, { method: 'POST', headers: { apikey: ANON, Authorization: 'Bearer ' + jwt, 'Content-Type': 'application/json' }, body: JSON.stringify(werte) });
-  const d = await r.json(); if (!r.ok) throw Error(name + ' ' + JSON.stringify(d)); return d;
+  const roh = await r.text(), d = roh ? JSON.parse(roh) : null; if (!r.ok) throw Error(name + ' ' + JSON.stringify(d)); return d;
+};
+/** Tippt die Profilzeile an: die kleinste passende Fläche, die erste kann die ganze Liste sein. */
+const profilAuf = async (z) => {
+  const H = IOS ? 860 : 2400; await rolle(z); await u.warte(900);
+  const e = alleE().filter((x) => passt(z)(x) && x.y > H * 0.15 && x.y < H * 0.85).sort((a, b) => (a.b || 0) * (a.h || 0) - (b.b || 0) * (b.h || 0))[0]; console.log('  Zeile', JSON.stringify(e));
+  xy(e.x, e.y); if (!(await bis(() => da('profil-folgen')))) throw Error('Profil nicht offen: ' + text());
 };
 const suche = async (wort) => { await tipp('bereich-videos'); await tipp('ansicht-search'); await tipp('suche-feld'); await schreibe(wort); await tastaturZu(); };
 
@@ -174,7 +180,7 @@ const G = {
       await weg(); const ids = (await sql(`with n as (insert into posts(user_id,kind,description,created_at) select '${DU}','post','${wort} '||i||repeat(' und noch ein Satz dazu', (i*7)%12), now()-(i||' minutes')::interval from generate_series(1,18) i returning id, created_at) select id from n order by created_at desc`)).map((x) => x.id);
       const [{ handle }] = await sql(`select handle from profiles where id='${DU}'`); const oben = (id) => alleE().find((e) => e.id === 'beitrag-mehr-' + id), H = IOS ? 860 : 2400;
       for (const n of [17, 9, 2]) {
-        const id = ids[n]; await los(); await suche(handle.slice(1)); const z = new RegExp('(^|\\s)' + handle + '(\\s|$)'); await rolle(z); await tipp(z, 15, 'shift'); await bis(() => da('profil-folgen')); await u.warte(1500);
+        const id = ids[n]; await los(); await suche(handle.slice(1)); const z = new RegExp('(^|\\s)' + handle + '(\\s|$)'); await profilAuf(z); await u.warte(1500);
         await rolle('profil-kachel-' + id); await tipp('profil-kachel-' + id); const da1 = await bis(() => { const e = oben(id); return e && e.y > H * 0.05 && e.y < H * 0.4; }, 12); if (n === 17) u.bild('feed-sprung');
         await u.warte(4000); const e = oben(id); pruefe(`Kachel ${n + 1} von 18: Der Beitrag steht oben im Feed und bleibt dort`, da1 && e && e.y > H * 0.05 && e.y < H * 0.4, `y ${e?.y} · ${text()}`);
       }
@@ -201,7 +207,7 @@ const G = {
     const weg = () => sql(`delete from follows where follower_id in ${drei} and followee_id in ${drei} returning follower_id`); const schalterWeg = () => sql(`delete from user_settings where schluessel='gemeinsameFreunde' and user_id='${ICH}' returning user_id`);
     try {
       await weg(); await schalterWeg(); for (const [x, y] of [[ICH, FREUND], [FREUND, ICH], [DU, FREUND], [FREUND, DU], [ICH, DU]]) await sql(`insert into follows(follower_id,followee_id,angenommen) values('${x}','${y}',true) returning follower_id`);
-      const [{ handle }] = await sql(`select handle from profiles where id='${DU}'`); const profil = async () => { await suche(handle.slice(1)); const z = new RegExp('(^|\\s)' + handle + '(\\s|$)'); await rolle(z); await tipp(z, 15, 'shift'); await bis(() => da('profil-folgen')); await u.warte(1500); };
+      const [{ handle }] = await sql(`select handle from profiles where id='${DU}'`); const profil = async () => { await suche(handle.slice(1)); const z = new RegExp('(^|\\s)' + handle + '(\\s|$)'); await profilAuf(z); await u.warte(1500); };
       await los(); await profil(); pruefe('Gemeinsame Freunde im Profil', await bis(() => da('gemeinsame-freunde')), text()); u.bild('freunde');
       await tipp('gemeinsame-freunde'); pruefe('Liste offen', await bis(() => da('gemeinsamer-freund-' + FREUND)), text()); u.bild('freunde-blatt'); await tipp('gemeinsamer-freund-' + FREUND); pruefe('Profil geöffnet', await fehltNeben('gemeinsamer-freund-' + FREUND, 'profil-folgen'), text());
       await los(); await tipp('bereich-settings'); await rolle('einstellung-videos-gemeinsameFreunde', 40); u.bild('freunde-schalter'); const e = alleE().find((x) => x.id === 'einstellung-videos-gemeinsameFreunde'); const schalter = alleE().filter((x) => (IOS ? /Switch|CheckBox/.test(x.typ) : x.art === 'Switch') && Math.abs(x.y - e.y) < (IOS ? 25 : 70)).pop(); xy(schalter?.x ?? (IOS ? 355 : 960), e.y);
