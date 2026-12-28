@@ -15,7 +15,7 @@ URL.createObjectURL = (b) => { ergebnis = b; return 'blob:ergebnis'; };
 new Function('module', 'exports', 'require', 'fetch', ts.transpileModule(quelle, { compilerOptions: { module: 'commonjs', target: 'es2022', esModuleInterop: true } }).outputText)(
   modul, modul.exports, (n) => n === 'react-native' ? { Platform: { OS: 'web' } } : require(n),
   async (datei) => ({ blob: async () => new Blob([fs.readFileSync(datei)]) }));
-const { videoSchneiden, ZuGross } = modul.exports;
+const { videoSchneiden, videoLesen, ZuGross } = modul.exports;
 let gut = 0, alle = 0;
 const pruefe = (n, w, z = '') => { alle++; if (w) gut++; console.log(`  ${w ? 'OK  ' : 'FEHL'} ${n}${w ? '' : ` — ${z}`}`); };
 const video = (name, ...mehr) => {
@@ -38,6 +38,35 @@ const pruefsummen = (datei) => execFileSync('ffmpeg', ['-v', 'error', '-i', date
       pruefe(`${titel}: Grenze greift vorher, gezählt ${(knapp.bytes / e.bytes * 100).toFixed(0)} % der fertigen Datei`, knapp instanceof ZuGross && knapp.bytes <= e.bytes * 1.02);
     }
   }
+  const schneiden = async (datei, s, endung = 'mp4') => {
+    const e = await videoSchneiden(datei, s, 1e9), aus = path.join(ordner, `aus.${endung}`);
+    fs.writeFileSync(aus, Buffer.from(await ergebnis.arrayBuffer()));
+    return { e, aus };
+  };
+  const spuren = (datei) => execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'stream=codec_type', '-of', 'csv=p=0', datei]).toString().split('\n').filter(Boolean).map((z) => z.replace(',', '')).sort().join();
+  // Codex-Runde 2: schwankende Bildrate, nach 1,5 s springt die Zeit auf 4 s.
+  for (const b of ['2', '8']) {
+    const datei = video(`vfr${b}.mp4`, '-vf', "setpts='if(lt(N,45),N/30,4+(N-45)/30)/TB'", '-fps_mode', 'vfr', '-g', '300', '-bf', b, '-b_strategy', '0');
+    const bilder = pruefsummen(datei), { aus } = await schneiden(datei, { von: 0, bis: 1.67, ohneTon: true });
+    const drin = pruefsummen(aus).map((s) => bilder.indexOf(s));
+    pruefe(`schwankende Bildrate, ${b} B-Bilder: kein Bild von Sekunde 4`, !drin.includes(-1) && Math.max(...drin) < 45 && Math.max(...drin) > 30, `letztes Bild ${Math.max(...drin)}`);
+  }
+  // Zwei Tonspuren: Gezählt und geschrieben wird dieselbe.
+  const doppelt = path.join(ordner, 'doppelt.mp4');
+  execFileSync('ffmpeg', ['-v', 'error', '-i', path.join(ordner, 'b2.mp4'), '-f', 'lavfi', '-i', 'anoisesrc=duration=6', '-map', '0:v', '-map', '0:a', '-map', '1:a', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '256k', '-y', doppelt]);
+  const d = await schneiden(doppelt, { von: 0, bis: 3, ohneTon: false });
+  pruefe('zwei Tonspuren: nur die gezählte ist drin', spuren(d.aus) === 'audio,video', spuren(d.aus));
+  const eng = await videoSchneiden(doppelt, { von: 0, bis: 3, ohneTon: false }, Math.floor(d.e.bytes * 0.8)).catch((f) => f);
+  pruefe('zwei Tonspuren: Grenze greift', eng instanceof ZuGross);
+  // WebM aus der Galerie
+  const webm = path.join(ordner, 'w.webm');
+  execFileSync('ffmpeg', ['-v', 'error', '-i', path.join(ordner, 'ohne-b.mp4'), '-c:v', 'libvpx', '-g', '30', '-b:v', '500k', '-c:a', 'libopus', '-y', webm]);
+  const l = await videoLesen(webm), wb = pruefsummen(webm);
+  pruefe('WebM lesen: Länge, Ton, Schnittstellen', Math.abs(l.sekunden - 6) < 0.2 && l.ton && l.marken.length >= 5, JSON.stringify(l));
+  const w = await schneiden(webm, { von: l.marken[1], bis: 3.5, ohneTon: false }, 'webm'), wd = pruefsummen(w.aus).map((s) => wb.indexOf(s));
+  pruefe('WebM kürzen: richtiger Ausschnitt, richtiger Typ', w.e.mime === 'video/webm' && !wd.includes(-1) && Math.max(...wd) / 30 < 3.5 && Math.min(...wd) / 30 >= l.marken[1] - 0.04, `${w.e.mime} ${Math.min(...wd)}–${Math.max(...wd)}`);
+  const st = await schneiden(webm, { von: l.marken[0], bis: l.sekunden, ohneTon: true }, 'webm');
+  pruefe('WebM stummschalten', spuren(st.aus) === 'video', spuren(st.aus));
   fs.rmSync(ordner, { recursive: true });
   console.log(`\n${gut} von ${alle} Prüfungen bestanden`); process.exit(gut === alle ? 0 : 1);
 })().catch((e) => { console.error(e); process.exit(1); });

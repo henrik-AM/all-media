@@ -2,7 +2,7 @@
  * OF Allein 16: Video kürzen und Ton entfernen, ohne neu zu kodieren.
  *
  * Mediabunny (MPL-2.0, reines JavaScript, läuft in Expo Go) kopiert die fertig
- * kodierten Bilder in eine neue MP4. Weggeschnittenes und die Tonspur stehen
+ * kodierten Bilder in eine neue MP4 (aus einem WebM wieder ein WebM). Weggeschnittenes und die Tonspur stehen
  * danach nicht mehr in der Datei, ebenso wenig der Aufnahmeort. Alles bleibt auf
  * dem Gerät; kein Server rechnet mit.
  */
@@ -17,7 +17,7 @@ const laden = () => import('mediabunny');
 
 async function oeffnen(uri: string): Promise<{ M: typeof import('mediabunny'); input: Input; bytes: number; zu: () => void }> {
   const M = await laden();
-  const formats = [M.MP4, M.QTFF];
+  const formats = [M.MP4, M.QTFF, M.WEBM];
   if (Platform.OS === 'web') {
     const blob = await (await fetch(uri)).blob();
     const input = new M.Input({ formats, source: new M.BlobSource(blob) });
@@ -45,7 +45,7 @@ async function oeffnen(uri: string): Promise<{ M: typeof import('mediabunny'); i
   return { M, input, bytes, zu: () => { input.dispose(); void kette.then(() => griff.close()); } };
 }
 
-/** Länge, Ton und mögliche Anfänge. Wirft bei Dateien, die sich hier nicht schneiden lassen (z. B. WebM). */
+/** Länge, Ton und mögliche Anfänge. Wirft bei Dateien, die sich hier nicht schneiden lassen. */
 export async function videoLesen(uri: string): Promise<VideoAngaben> {
   const { M, input, bytes, zu } = await oeffnen(uri);
   try {
@@ -72,7 +72,8 @@ export class ZuGross extends Error { constructor(public bytes: number) { super('
  *
  * `bis`: B-Bilder stehen hinter dem Bild, auf das sie sich beziehen. Mediabunny nähme
  * deshalb ein Bild von hinter dem gewählten Ende mit. Darum endet der Schnitt vor der
- * ersten Bildgruppe, die über das Ende hinausreicht, höchstens wenige Bilder früher.
+ * ersten Bildgruppe, die über das Ende hinausreicht, höchstens wenige Bilder früher. Gelesen wird bis
+ * zum nächsten Schlüsselbild: Bei schwankender Bildrate sagt der Zeitabstand nichts über die Gruppe.
  */
 async function ausmessen(M: typeof import('mediabunny'), input: Input, s: Schnitt, pruefe: () => void): Promise<{ bis: number; bytes: number }> {
   let bytes = 0, bis = s.bis;
@@ -85,8 +86,6 @@ async function ausmessen(M: typeof import('mediabunny'), input: Input, s: Schnit
     else if (drueber && p.type === 'key') break;
     if (drueber) bis = Math.min(bis, p.timestamp);
     else bytes += p.byteLength;
-    // Hinter einer Bildgruppe kommt nichts Früheres mehr; 32 Bilder sind mehr als jede Gruppe.
-    if (drueber && p.timestamp > s.bis + 32 / 24) break;
     pruefe();
   }
   const ton = s.ohneTon ? null : await input.getPrimaryAudioTrack();
@@ -111,19 +110,25 @@ export function wegwerfen(uri: string | undefined) {
 }
 
 /**
- * Das Ergebnis als neue MP4. `abbruch` beendet die Arbeit und hinterlässt keine Datei.
+ * Das Ergebnis als neue Datei, MP4 oder WebM wie das Original. `abbruch` beendet die Arbeit und hinterlässt keine Datei.
  * Über `hoechstens` Bytes wirft es ZuGross, bevor das Video im Speicher entsteht.
  */
-export async function videoSchneiden(uri: string, s: Schnitt, hoechstens: number, abbruch?: AbortSignal): Promise<{ uri: string; sekunden: number; bytes: number }> {
+export async function videoSchneiden(uri: string, s: Schnitt, hoechstens: number, abbruch?: AbortSignal): Promise<{ uri: string; mime: string; sekunden: number; bytes: number }> {
   const { M, input, zu } = await oeffnen(uri);
   const pruefe = () => { if (abbruch?.aborted) throw new Error('abgebrochen'); };
   try {
     const { bis, bytes } = await ausmessen(M, input, s, pruefe);
     if (bytes > hoechstens) throw new ZuGross(bytes);
+    const webm = (await input.getFormat()) === M.WEBM;
+    const mime = webm ? 'video/webm' : 'video/mp4';
     const ziel = new M.BufferTarget();
     const lauf = await M.Conversion.init({
       input,
-      output: new M.Output({ format: new M.Mp4OutputFormat({ fastStart: 'in-memory' }), target: ziel }),
+      output: new M.Output({ format: webm ? new M.WebMOutputFormat() : new M.Mp4OutputFormat({ fastStart: 'in-memory' }), target: ziel }),
+      // Nur die Spuren, die oben gezählt wurden: Weitere gingen an der Größengrenze vorbei.
+      tracks: 'primary',
+      // WebM kennt keine Zeiten vor null: Der Ton beginnt mit dem ersten Paket im Ausschnitt statt kurz davor.
+      ...(webm ? { copy: { boundaryPolicy: 'shrink' as const } } : {}),
       trim: { start: s.von, end: bis },
       audio: { discard: s.ohneTon },
       // Keine Angaben aus dem Original, vor allem keinen Ort.
@@ -138,16 +143,16 @@ export async function videoSchneiden(uri: string, s: Schnitt, hoechstens: number
     try { await lauf.execute(); } finally { abbruch?.removeEventListener('abort', stopp); }
     pruefe();
     const daten = ziel.buffer!;
-    const probe = new M.Input({ formats: [M.MP4], source: new M.BufferSource(daten) });
+    const probe = new M.Input({ formats: [M.MP4, M.WEBM], source: new M.BufferSource(daten) });
     const sekunden = await probe.computeDuration();
     probe.dispose();
-    if (Platform.OS === 'web') return { uri: URL.createObjectURL(new Blob([daten], { type: 'video/mp4' })), sekunden, bytes: daten.byteLength };
+    if (Platform.OS === 'web') return { uri: URL.createObjectURL(new Blob([daten], { type: mime })), mime, sekunden, bytes: daten.byteLength };
     const { File, Paths } = require('expo-file-system') as typeof import('expo-file-system');
-    const datei = new File(Paths.cache, `schnitt-${Date.now()}.mp4`);
+    const datei = new File(Paths.cache, `schnitt-${Date.now()}.${webm ? 'webm' : 'mp4'}`);
     await datei.write(new Uint8Array(daten));
     // Erst beim Schreiben abgebrochen: Niemand bekommt die Adresse mehr, also weg damit.
     if (abbruch?.aborted) datei.delete();
     pruefe();
-    return { uri: datei.uri, sekunden, bytes: daten.byteLength };
+    return { uri: datei.uri, mime, sekunden, bytes: daten.byteLength };
   } finally { zu(); }
 }

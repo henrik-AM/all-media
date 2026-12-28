@@ -203,7 +203,7 @@ const FotoTeil = ({ medium, oben, unten, onAbbrechen, onFertig }: Props) => {
 const VideoTeil = ({ medium, oben, unten, onAbbrechen, onFertig }: Props) => {
   const quelle = useMemo(() => quelleVon(medium), [medium]);
   const [angaben, setAngaben] = useState<VideoAngaben | null>(null);
-  /** WebM und beschädigte Dateien lassen sich nur ansehen. */
+  /** Unbekannte und beschädigte Dateien lassen sich nur ansehen. */
   const [nurAnsehen, setNurAnsehen] = useState(false);
   const [kaputt, setKaputt] = useState(false);
   const [s, setS] = useState<Schnitt>(medium.schnitt ?? { von: 0, bis: quelle.sekunden ?? 0, ohneTon: false });
@@ -272,7 +272,7 @@ const VideoTeil = ({ medium, oben, unten, onAbbrechen, onFertig }: Props) => {
       if (weg.current) return wegwerfen(f.uri);
       const grund = Reel.pruefen(f.sekunden) || Story.videoPruefen({ bytes: f.bytes });
       if (grund) { wegwerfen(f.uri); setFehler(grund); setArbeitet(false); return; }
-      onFertig({ ...medium, url: f.uri, mime: 'video/mp4', sekunden: f.sekunden, bytes: f.bytes, breite: angaben!.breite, hoehe: angaben!.hoehe, original: quelle, schnitt: s });
+      onFertig({ ...medium, url: f.uri, mime: f.mime, sekunden: f.sekunden, bytes: f.bytes, breite: angaben!.breite, hoehe: angaben!.hoehe, original: quelle, schnitt: s });
     } catch (e: any) {
       if (weg.current) return;
       if (e instanceof ZuGross) { setFehler(Story.videoPruefen({ bytes: e.bytes }) + ' Kürze es weiter.'); setArbeitet(false); return; }

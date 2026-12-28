@@ -4,6 +4,7 @@ import { WebView as WebViewRoh } from 'react-native-webview';
 import type { WebViewProps } from 'react-native-webview';
 import { filterFlaechen, ZEICHNEN } from '../lib/filterZeichnen';
 import { passFaktor } from '../lib/medienBearbeitung';
+import { wegwerfen } from '../lib/videoSchnitt';
 
 const WebView = WebViewRoh as unknown as React.ComponentClass<WebViewProps>;
 
@@ -39,7 +40,9 @@ export const FilterBrenner = forwardRef<Brenner>(function FilterBrenner(_props, 
         bild = await ImageManipulator.manipulate(uri).resize({ width: Math.floor(gross.width * f), height: Math.floor(gross.height * f) }).renderAsync();
         gross.release?.();
       }
-      const { base64 } = await bild.saveAsync({ base64: true, compress: 0.92, format: SaveFormat.JPEG });
+      // saveAsync legt immer auch eine Datei an; gebraucht wird nur ihr Inhalt.
+      const { base64, uri: zwischendatei } = await bild.saveAsync({ base64: true, compress: 0.92, format: SaveFormat.JPEG });
+      wegwerfen(zwischendatei);
       bild.release?.();
       const html = `<html><body><img id="b" src="data:image/jpeg;base64,${base64}"><script>
         var zeichnen = ${ZEICHNEN};

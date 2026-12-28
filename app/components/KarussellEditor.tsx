@@ -1,4 +1,4 @@
-import React,{useState} from 'react';
+import React,{useRef,useState} from 'react';
 import { View, Pressable, FlatList, Image, Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Text } from './AppText';
@@ -10,6 +10,7 @@ import * as Story from '../../gemeinsam/story';
 import { MedienEditor, medienEditorZurueck } from './MedienEditor';
 import { fotoAufbereiten } from '../lib/aufnahmeBild';
 import { aktuelleVorgabe } from '../lib/medienwahl';
+import { wegwerfen } from '../lib/videoSchnitt';
 import { neueId, zeitText, type EntwurfMedium } from '../lib/medienBearbeitung';
 export function KarussellEditor({start,onFertig,onClose}:{start:EntwurfMedium[];onFertig:(m:EntwurfMedium[])=>void;onClose:()=>void}){
  const [medien,setMedien]=useState(start),[fehler,setFehler]=useState(''),[busy,setBusy]=useState(false),[offen,setOffen]=useState<string|null>(null);
@@ -38,8 +39,15 @@ export function KarussellEditor({start,onFertig,onClose}:{start:EntwurfMedium[];
  const weiter=()=>{const i=medien.findIndex(m=>m.typ==='video'&&Story.videoPruefen({bytes:m.bytes??undefined}));
   if(i>=0)return setFehler(`Medium ${i+1}: ${Story.videoPruefen({bytes:medien[i].bytes??undefined})} Kürze es unter „Bearbeiten“.`);
   onFertig(medien);};
- const uebernehmen=(e:EntwurfMedium)=>{setMedien(m=>m.map(x=>x.id===e.id?e:x));setFehler('');setOffen(null);};
- return <Modal visible animationType="slide" onRequestClose={()=>{if(!medienEditorZurueck.current?.()&&!busy)onClose();}}>
+ // Ergebnisse des Editors, die hier entstanden sind. Was von außen kam, gehört dem Entwurf und bleibt.
+ const eigene=useRef(new Set<string>());
+ const freigeben=(behalten:EntwurfMedium[])=>{const da=new Set(behalten.flatMap(m=>[m.url,m.original?.url]));
+  for(const u of [...eigene.current])if(!da.has(u)){eigene.current.delete(u);wegwerfen(u);}};
+ const uebernehmen=(e:EntwurfMedium)=>{const neu=medien.map(x=>x.id===e.id?e:x);if(e.original&&e.url!==e.original.url)eigene.current.add(e.url);
+  setMedien(neu);setFehler('');setOffen(null);freigeben(neu);};
+ const entfernen=(i:number)=>{const neu=K.entfernen(medien,i);setMedien(neu);freigeben(neu);};
+ const abbrechen=()=>{freigeben([]);onClose();};
+ return <Modal visible animationType="slide" onRequestClose={()=>{if(!medienEditorZurueck.current?.()&&!busy)abbrechen();}}>
   <View style={{flex:1,padding:24,paddingTop:60,backgroundColor:'#fff',gap:16}} aria-hidden={!!imEditor} importantForAccessibility={imEditor?'no-hide-descendants':'auto'} accessibilityElementsHidden={!!imEditor}>
    <Text accessibilityRole="header" style={{fontSize:24,color:'#111'}}>Medien auswählen</Text>
    <Text style={{color:'#111'}}>{medien.length} Aufnahmen · Reihenfolge von oben nach unten</Text>
@@ -50,12 +58,12 @@ export function KarussellEditor({start,onFertig,onClose}:{start:EntwurfMedium[];
      <Pressable disabled={busy} accessibilityRole="button" testID={`medium-bearbeiten-${index+1}`} accessibilityLabel={`Medium ${index+1} bearbeiten`} onPress={()=>setOffen(item.id)}><Text style={{color:'#1261d7',paddingVertical:6}}>{item.typ==='video'?'Ansehen und bearbeiten':'Bearbeiten'}</Text></Pressable></View>
     <Pressable disabled={index===0||busy} accessibilityLabel={`Medium ${index+1} nach vorn`} onPress={()=>setMedien(m=>K.verschieben(m,index,index-1))}><Text style={{color:'#1261d7',padding:8}}>↑</Text></Pressable>
     <Pressable disabled={index===medien.length-1||busy} accessibilityLabel={`Medium ${index+1} nach hinten`} onPress={()=>setMedien(m=>K.verschieben(m,index,index+1))}><Text style={{color:'#1261d7',padding:8}}>↓</Text></Pressable>
-    <Pressable disabled={busy} accessibilityLabel={`Medium ${index+1} entfernen`} onPress={()=>setMedien(m=>K.entfernen(m,index))}><Text style={{color:'#1261d7',padding:8}}>×</Text></Pressable>
+    <Pressable disabled={busy} accessibilityLabel={`Medium ${index+1} entfernen`} onPress={()=>entfernen(index)}><Text style={{color:'#1261d7',padding:8}}>×</Text></Pressable>
    </View>}/>
    {!!fehler&&<Text accessibilityRole="alert" style={{color:'#a11'}}>{fehler}</Text>}
    <Pressable accessibilityRole="button" disabled={busy} onPress={hinzufuegen}><Text style={{color:'#1261d7',padding:12}}>Bilder und Videos hinzufügen</Text></Pressable>
    <Pressable accessibilityRole="button" disabled={busy||!medien.length} onPress={weiter}><Text style={{color:'#1261d7',padding:12}}>Weiter zur Beschreibung</Text></Pressable>
-   <Pressable accessibilityRole="button" disabled={busy} onPress={onClose}><Text style={{color:'#1261d7',padding:12}}>Abbrechen</Text></Pressable>
+   <Pressable accessibilityRole="button" disabled={busy} onPress={abbrechen}><Text style={{color:'#1261d7',padding:12}}>Abbrechen</Text></Pressable>
   </View>
   {imEditor&&<MedienEditor key={imEditor.id} medium={imEditor} oben={rand.top} unten={rand.bottom} onAbbrechen={()=>setOffen(null)} onFertig={uebernehmen}/>}
  </Modal>;
