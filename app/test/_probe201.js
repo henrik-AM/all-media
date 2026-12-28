@@ -100,6 +100,17 @@ ${verboten('Eine weitere vor der Annahme', `perform public.nachricht_mit_kuverts
 ${chef}
 ${pruefe('Genau eine Nachricht mit zwei Schlüsseln', `(select count(*) from public.messages where chat_id = '${ZWEI}') = 1 and (select count(*) from public.message_keys where message_id = '${KARTE}') = 2`)}
 
+-- 2b. Fenster vor dem Deploy: Die alte App sendet Nachricht und Schlüssel einzeln und leert ohne Vergleich, wie bisher
+update public.chats set anfrage_zustand = 'angenommen' where id = '${ZWEI}';
+${als(a)}
+do $t$ begin
+  insert into public.messages (id, chat_id, sender_id, text, krypto, chiffre, krypto_nonce, absender_schluessel) values ('${n('18')}','${ZWEI}','${a}','',1,'x','x','x');
+  insert into public.message_keys (message_id, schluessel_id, nonce, chiffre) values ('${n('18')}','${KA}','n','c'), ('${n('18')}','${KB}','n','c');
+  perform public.chat_leeren('${ZWEI}', '2025-01-01'::timestamptz);
+end $t$;
+${pruefe('Alte App: einzeln senden und leeren geht weiter', `${da(n('18'))} = 1 and (select geleert_bis from public.chat_members where chat_id = '${ZWEI}' and user_id = '${a}') = '2025-01-01'::timestamptz`)}
+${chef}
+
 -- 3. Kontaktbild
 insert into public.medien_loeschauftraege (pfad, bunny, hochladen_bis) values ('${PFAD}', true, now() + interval '1 hour');
 ${pruefe('Hochladen abgeschlossen', `public.kontaktbild_upload_abschliessen('${PFAD}', '${a}', 'image/jpeg', 10, repeat('0', 64))`)}

@@ -1,7 +1,7 @@
 /**
  * Schema 194 (OF Allein 15): Story bearbeiten, Live-Abstimmung, gemeinsame Freunde.
  * a, b, c, d sind eigene Testkonten. Alles läuft in einer verworfenen Transaktion;
- * gleichzeitige Aufrufe prüft story-umfrage-gleichzeitig.js über HTTP.
+ * gleichzeitige Aufrufe prüft story-gleichzeitig.cjs.
  */
 const fs = require('node:fs');
 const path = require('node:path');
