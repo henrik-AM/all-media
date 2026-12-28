@@ -10,6 +10,7 @@ import * as Story from '../../gemeinsam/story';
 import { MedienEditor, medienEditorZurueck } from './MedienEditor';
 import { fotoAufbereiten } from '../lib/aufnahmeBild';
 import { aktuelleVorgabe } from '../lib/medienwahl';
+import { istWebm, WEBM_GRUND } from '../lib/videoFormat';
 import { wegwerfen } from '../lib/videoSchnitt';
 import { neueId, zeitText, type EntwurfMedium } from '../lib/medienBearbeitung';
 export function KarussellEditor({start,onFertig,onClose}:{start:EntwurfMedium[];onFertig:(m:EntwurfMedium[])=>void;onClose:()=>void}){
@@ -24,7 +25,7 @@ export function KarussellEditor({start,onFertig,onClose}:{start:EntwurfMedium[];
    if(a.type==='video'){
     // Das Gerät nennt Millisekunden, der Browser Sekunden (wie CameraScreen).
     const sekunden=(a.duration||0)/(Platform.OS==='web'?1:1000);
-    const grund=Reel.pruefen(sekunden);
+    const grund=istWebm(a.mimeType,a.uri)?WEBM_GRUND:Reel.pruefen(sekunden);
     if(grund)gruende.push(grund);
     else neu.push({id:neueId(),url:a.uri,typ:'video',mime:a.mimeType,sekunden,bytes:a.fileSize??null,breite:a.width||undefined,hoehe:a.height||undefined});
    }else{

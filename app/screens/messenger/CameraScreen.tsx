@@ -31,6 +31,7 @@ import { FILTER, filterZu } from '../../constants/filter';
 import { useFarbthema, colors, radius, spacing, themenStyles, typography } from '../../constants/design';
 import { erlaubnisSichern } from '../../lib/kameraErlaubnis';
 import { useAktionen } from '../../lib/useAktionen';
+import { istWebm, WEBM_GRUND } from '../../lib/videoFormat';
 import { useDaten } from '../../contexts/DatenContext';
 
 // Kasten 15: Länge und Größe einer Video-Story — dieselbe Datei wie die Website.
@@ -357,6 +358,7 @@ export const CameraScreen = ({
   /* --------------------------------------------- Aufnahme übernehmen */
   /** Was mit einer fertigen Aufnahme geschieht — einerlei woher sie kommt: erst ansehen. */
   const uebernehmen = (m: Omit<KameraMedium, 'filter'>): boolean => {
+    if (m.typ === 'video' && istWebm(m.mime, m.uri)) { onNotice(WEBM_GRUND); return false; }
     if (zielVideo) {
       const fehler = m.typ !== 'video' ? 'Bitte ein Video aufnehmen oder wählen.' : Reel.pruefen(m.sekunden);
       if (fehler) { onNotice(fehler); return false; }

@@ -122,6 +122,8 @@ const gruppen = {
     await id(s, 'medium-weiter').click({ timeout: 30000 }); await id(s, 'medium-bearbeiten-1').waitFor();
     const dazu = () => text(s, 'Bilder und Videos hinzufügen'); await waehlen(s, dazu(), [M.hoch, M.falsch, M.clip]); await id(s, 'medium-bearbeiten-3').waitFor({ timeout: 20000 });
     pruefe('Ungültige Datei wird genannt, die übrigen kommen an', await sichtbar(s.getByText('Ein Bild ließ sich nicht öffnen.')) && !(await sichtbar(id(s, 'medium-bearbeiten-4'))));
+    const webm = path.join(TMP, 'clip.webm'); if (!fs.existsSync(webm)) require('node:child_process').execFileSync('ffmpeg', ['-v', 'error', '-i', M.clip, '-t', '2', '-c:v', 'libvpx', '-b:v', '300k', '-an', '-y', webm]);
+    await waehlen(s, dazu(), [webm]); pruefe('WebM: schon bei der Auswahl genannt, nicht erst nach dem Bearbeiten', !!(await warteAuf(() => sichtbar(s.getByText(/Format WebM\. Das lässt sich nicht hochladen/)))) && !(await sichtbar(id(s, 'medium-bearbeiten-4')))); await bild(s, 'webm', g);
     pruefe('Videolänge stimmt (Browser nennt Sekunden)', await sichtbar(s.getByText('3. Video · 0:12,0')));
     await editor(s, 'medium-bearbeiten-2'); await id(s, 'editor-format-16:9').click(); await id(s, 'editor-filter-warm').click(); await uebernehmen(s);
     await editor(s, 'medium-bearbeiten-3'); await id(s, 'editor-ton').click(); await bild(s, 'editor-video', g); await uebernehmen(s);
@@ -140,7 +142,9 @@ const gruppen = {
     await weg(wort); return ctx;
   },
   async video(g) {
-    let wort = `OF16 Reel ${g} ${Date.now()}`; const [ctx, s] = await start(g); await erstellen(s, 'reels'); await ausGalerie(s, M.reel); await id(s, 'medium-bearbeiten').waitFor();
+    let wort = `OF16 Reel ${g} ${Date.now()}`; const [ctx, s] = await start(g); await erstellen(s, 'reels');
+    { const webm = path.join(TMP, 'reel.webm'); require('node:child_process').execFileSync('ffmpeg', ['-v', 'error', '-i', M.reel, '-t', '2', '-c:v', 'libvpx', '-b:v', '300k', '-an', '-y', webm]); await ausGalerie(s, webm); pruefe('WebM aus der Galerie: Satz, Kamera bleibt offen', !!(await warteAuf(() => sichtbar(s.getByText(/Format WebM\. Das lässt sich nicht hochladen/)))) && await sichtbar(id(s, 'kamera-galerie'))); }
+    await ausGalerie(s, M.reel); await id(s, 'medium-bearbeiten').waitFor();
     pruefe('Hochkant-Video steht hochkant', nah(await mass(s, 'medium-bild'), 9 / 16));
     await editor(s, 'medium-bearbeiten'); pruefe('Zeiten der ganzen Aufnahme', (await id(s, 'editor-zeiten').innerText()) === '0:00,0 – 0:12,0', await id(s, 'editor-zeiten').innerText());
     const v = await id(s, 'editor-von').boundingBox(), e = await id(s, 'editor-bis').boundingBox(), breit = e.x - v.x - v.width;

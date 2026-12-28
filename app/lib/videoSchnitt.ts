@@ -143,6 +143,8 @@ export async function videoSchneiden(uri: string, s: Schnitt, hoechstens: number
     try { await lauf.execute(); } finally { abbruch?.removeEventListener('abort', stopp); }
     pruefe();
     const daten = ziel.buffer!;
+    // Die Hülle kommt zu den gezählten Paketen dazu: Knapp unter der Grenze gemessen kann knapp darüber sein.
+    if (daten.byteLength > hoechstens) throw new ZuGross(daten.byteLength);
     const probe = new M.Input({ formats: [M.MP4, M.WEBM], source: new M.BufferSource(daten) });
     const sekunden = await probe.computeDuration();
     probe.dispose();
