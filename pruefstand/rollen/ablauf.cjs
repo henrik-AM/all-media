@@ -1,6 +1,6 @@
 /**
  * Rollen im langen Chat am Gerät (OF Allein 24, Fälle 1 bis 7 und 9 bis 11 aus lauf3-Z1.md). Fall 8 prüft of24:fundstelle,
- * das Unterthema of23. PLATTFORM=ios|android NUR=lesen,zitat RUNDEN=3
+ * das Unterthema of23. PLATTFORM=ios|android NUR=lesen,zitat,lang RUNDEN=3
  */
 process.env.BILD_ORDNER = __dirname;
 const { randomUUID } = require('node:crypto'); const { execFileSync } = require('node:child_process');
@@ -30,6 +30,7 @@ const tastaturZu = async () => { if (!tastaturDa()) return; if (G.ANDROID) G.adb
 /** Steht der Text ganz über dem Eingabefeld? */
 const imBild = (t, ms = 15000) => bis(() => { try { const xs = G.elemente(), f = xs.filter((e) => e.id === 'chat-eingabe').pop(), e = xs.filter((x) => x.text.includes(t) && x.id !== 'chat-eingabe').pop(); return !!e && e.y > G.B.h * 0.08 && e.y + e.h <= (f ? f.y : G.B.h * 0.92) + 6; } catch { return false; } }, ms);
 const schreibt = (c, t) => sql(`insert into messages(chat_id,sender_id,text) values('${c}','${DU}','${t}')`);
+const schreibt2 = (k, t) => sql(`insert into community_channel_messages(channel_id,sender_id,text) values('${k}','${DU}','${t}')`);
 async function mitChat(f) {
   const C = randomUUID();
   try {
@@ -107,9 +108,26 @@ const W = {
       }
     });
   },
+  /** Langes Unterthema, dazwischen kommen 520 Nachrichten dazu: Die Liste darf beim Öffnen nie leer bleiben und muss am Ende stehen. Im Browser pendelte sie (28.12.2026). */
+  async lang() {
+    const COMM = randomUUID(), K = randomUUID(), n = Number(process.env.RUNDEN || 5);
+    try {
+      sql(`insert into communities(id,name,created_by) values('${COMM}','AA Rollen','${ICH}'); insert into community_members(community_id,user_id) values('${COMM}','${ICH}'),('${COMM}','${DU}') on conflict do nothing;
+        insert into community_channels(id,community_id,name,slug) values('${K}','${COMM}','lang','lang')`);
+      for (let r = 1; r <= n; r++) {
+        const bunt = r % 2 === 0; sql(`delete from community_channel_messages where channel_id='${K}'; insert into community_channel_messages(channel_id,sender_id,text,created_at) select '${K}','${DU}','Z'||i||${bunt ? "repeat(' Wort', (i*37)%60)" : "''"}, now()-(i||' minutes')::interval from generate_series(1,520) i`);
+        await G.oeffnen(); await G.finde('bereich-communities', 30000); await zahnrad(); await G.tipp('bereich-communities'); await G.warte(1300); await G.rolle('community-' + COMM); await G.tipp('community-' + COMM, 20000); await G.tipp('unterthema-' + K, 20000); await G.finde('chat-eingabe', 15000); const ab = Date.now();
+        const da = await bis(async () => { const s = await sicht(); return s?.jung === 1 ? s : null; }, 20000), zeit = ((Date.now() - ab) / 1000).toFixed(1); if (r < 3) G.bild('12-lang-' + r);
+        pruefe(`Öffnung ${r}${bunt ? ' (verschieden hoch)' : ''}: Z1 am Ende im Bild`, !!da, zeig(await sicht()));
+        const spur = []; for (let i = 0; i < 4; i++) { await G.warte(1200); spur.push(await sicht()); }
+        pruefe(`Öffnung ${r}: bleibt dort, nie leer`, spur.every((s) => s?.jung === 1), spur.map(zeig).join(' ')); console.log(`  nach ${zeit} s, ${spur.map(zeig).join(' ')}`);
+      }
+      schreibt2(K, 'neu im langen unterthema'); pruefe('Neue Nachricht im langen Unterthema ohne Rollen sichtbar', await imBild('neu im langen unterthema'), zeig(await sicht())); G.bild('12-lang-neu');
+    } finally { sql(`delete from communities where id='${COMM}'`); }
+  },
 };
 (async () => {
   await G.oeffnen(); await G.anmelden(P.pruef, require('../../app/test/_testpasswoerter').PRUEFKONTO_PASS);
-  for (const n of (process.env.NUR || 'lesen,zitat,statusleiste,suchleiste').split(',')) { console.log('\n' + n); try { await W[n](); } catch (e) { pruefe(n + ' läuft durch', false, e.message); try { G.bild('abbruch-' + n); } catch { /* egal */ } } }
+  for (const n of (process.env.NUR || 'lesen,zitat,statusleiste,suchleiste,lang').split(',')) { console.log('\n' + n); try { await W[n](); } catch (e) { pruefe(n + ' läuft durch', false, e.message); try { G.bild('abbruch-' + n); } catch { /* egal */ } } }
   console.log(`\n${gut} von ${alle} bestanden`); process.exitCode = alle && gut === alle ? 0 : 1;
 })().catch((e) => { console.log('ABBRUCH', String(e.message).slice(0, 2500)); process.exitCode = 2; });

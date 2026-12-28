@@ -2117,7 +2117,7 @@ export const ChatDetailScreen = ({
             style={styles.flex}
             contentContainerStyle={styles.messagesContent}
             data={gezeigt}
-            renderItem={(z) => <View ref={(v) => verlauf.zeileMerken(z.item.id, v)} collapsable={false}>{renderMessage(z)}</View>}
+            renderItem={(z) => <View ref={(v) => verlauf.zeileMerken(z.item.id, v)} style={styles.zeile} collapsable={false}>{renderMessage(z)}</View>}
             keyExtractor={(item) => item.id}
             onContentSizeChange={() => { nachUnten(); nachsehen(); }}
             // Ältere Seiten kommen vorn dazu; was gerade zu sehen ist, bleibt stehen.
@@ -2812,7 +2812,10 @@ const styles = themenStyles((colors) => ({
   headerAusgleich: { width: Math.max(0, 30 + 11 + sizes.avatarSm - 68) },
 
   messages: { flex: 1, backgroundColor: colors.surface2 },
-  messagesContent: { padding: 14, paddingBottom: spacing.sm, gap: 3 },
+  messagesContent: { padding: 14, paddingBottom: spacing.sm },
+  // Abstand in der Zeile, nicht als gap: Den kennt die Höhenrechnung der Liste nicht. Bei 500 Nachrichten fehlten ihr
+  // bis zu 1500 Punkte, und im Browser pendelte sie dann zwischen Mitte und Ende, ohne eine Zeile im Bild (28.12.2026).
+  zeile: { paddingTop: 3 },
 
   /* Der Anrufeintrag steht mittig zwischen den Blasen — siehe renderMessage. */
   anruf: {
