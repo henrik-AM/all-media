@@ -1,5 +1,5 @@
 /**
- * Rollen im langen Chat am Gerät (OF Allein 24, Fälle 1 bis 7 und 9 aus lauf3-Z1.md). Fall 8 prüft of24:fundstelle,
+ * Rollen im langen Chat am Gerät (OF Allein 24, Fälle 1 bis 7 und 9 bis 11 aus lauf3-Z1.md). Fall 8 prüft of24:fundstelle,
  * das Unterthema of23. PLATTFORM=ios|android NUR=lesen,zitat RUNDEN=3
  */
 process.env.BILD_ORDNER = __dirname;
@@ -46,6 +46,7 @@ const W = {
     for (let r = 1; r <= n; r++) await mitChat(async (C) => {
       const R = `Runde ${r}: `, foto = (b) => { if (r === 1) G.bild(b); }; await auf(C);
       let s = await sicht(); pruefe(R + 'Öffnen steht am Ende', s?.jung === 1 && await imBild('Z1 ', 3000), zeig(s)); foto('1-offen');
+      schreibt(C, 'gleich nach dem oeffnen'); pruefe(R + 'Direkt nach dem Öffnen: neue Nachricht ohne Rollen sichtbar', await imBild('gleich nach dem oeffnen'), zeig(await sicht())); foto('1-folgt'); s = await sicht();
       // Android liefert Zahlen erst in Ruhe: nach jedem Zug nachsehen, ob die Liste zurückgesprungen ist.
       const spur = [zeig(s)]; let sprung = 0;
       for (const ms of [900, 900, 900, 150, 150, 700, 120, 120]) { const vor = s; zug(0.32, 0.74, ms); await G.warte(ms < 300 ? 1500 : 500); s = await sicht(); spur.push(zeig(s)); if (!s || (vor && s.alt < vor.alt)) sprung++; }
@@ -56,8 +57,9 @@ const W = {
       pruefe(R + 'Tastatur ging auf und zu', da && !tastaturDa(), `auf ${da}, danach noch da ${tastaturDa()}`);
       // Mit Tastatur ist weniger zu sehen; danach muss dieselbe Stelle wieder im Bild stehen.
       pruefe(R + 'Tastatur auf und zu: Stelle bleibt', !!s && s.jung <= vor.alt && s.alt >= vor.jung && s.jung > 15, `${zeig(vor)} → ${zeig(mitte)} → ${zeig(s)}`); foto('4-tastatur-zu');
-      await G.tipp('chat-eingabe'); await G.schreibe('von mir'); await G.tipp('chat-senden'); pruefe(R + 'Senden führt ans Ende', await imBild('von mir'), zeig(await sicht())); await G.warte(1500); foto('5-gesendet'); await tastaturZu();
-      pruefe(R + 'Danach steht es ohne Tastatur am Ende', await imBild('von mir', 5000), zeig(await sicht()));
+      await G.tipp('chat-eingabe'); await G.schreibe('von mir'); await G.tipp('chat-senden'); pruefe(R + 'Senden führt ans Ende', await imBild('von mir'), zeig(await sicht())); await G.warte(1500); foto('5-gesendet');
+      const offen = tastaturDa(); schreibt(C, 'bei offener tastatur'); const folgt = await imBild('bei offener tastatur'); pruefe(R + 'Tastatur offen, Partner schreibt: Liste folgt', offen && folgt && tastaturDa(), `Tastatur ${offen}/${tastaturDa()}, sichtbar ${folgt}, ${zeig(await sicht())}`); foto('5-tastatur-folgt'); await tastaturZu();
+      pruefe(R + 'Danach steht es ohne Tastatur am Ende', await imBild('bei offener tastatur', 5000), zeig(await sicht()));
       schreibt(C, 'danach von dir'); pruefe(R + 'Unten: neue Nachricht ohne Rollen sichtbar', await imBild('danach von dir'), zeig(await sicht())); foto('6-folgt');
       zug(0.35, 0.72, 600); await G.warte(900); zug(0.35, 0.72, 600); await G.warte(900); const weg = !(await imBild('danach von dir', 800)); for (let i = 0; i < 6; i++) { zug(0.72, 0.32, 250); await G.warte(700); }
       pruefe(R + 'Kurz hochgezogen und selbst zurück ans Ende', weg && await imBild('danach von dir', 4000), `oben gewesen ${weg}, ${zeig(await sicht())}`);
@@ -87,9 +89,27 @@ const W = {
       schreibt(C, 'nach der statusleiste'); await G.warte(7000); const n = await sicht(); pruefe('Partner schreibt: Liste bleibt', !!n && !!letzte && n.alt >= letzte.alt - 1, `${zeig(letzte)} → ${zeig(n)}`); G.bild('10-danach');
     });
   },
+  /** Schritt 11, iPhone: Suchwort getippt, sofort Tipp auf die Statusleiste. Der Suchsprung (550 ms nach dem Tippen) darf danach nicht mehr kommen. */
+  async suchleiste() {
+    if (G.ANDROID) { console.log('  nur iPhone'); return; }
+    await mitChat(async (C) => {
+      sql(`update messages set text='Nadel '||text where chat_id='${C}' and text like 'Z200%'; update messages set text='Kante '||text where chat_id='${C}' and text like 'Z60%'`);
+      await auf(C); await G.tipp('chat-kopf-name', 15000); await G.rolle(G.enthaelt('Suchen')); await G.tipp(G.enthaelt('Suchen')); await G.tipp('liste-suche'); await G.schreibe('nadel');
+      const treffer = (e) => e.text.includes('Nadel Z200'); await G.rolle(treffer, 0.7, 0.5, 10, 0.8); await G.tipp(treffer); await G.finde('chat-suche-feld', 15000); await G.warte(3500);
+      const K = { a: 4, e: 8, k: 14, n: 17, t: 23, l: 15, d: 7 }, wort = (w) => [...Array(8).fill(42), ...[...w].map((z) => K[z])].join(',');
+      const schreib = (w, ...dann) => G.axe('batch', '--step', `key-sequence --keycodes ${wort(w)} --delay 0.03`, ...dann.flatMap((d) => ['--step', d]));
+      // Gegenprobe: Ohne Tipp auf die Statusleiste springt die Suche zum Treffer.
+      await G.tipp('chat-suche-feld'); schreib('kante'); const hin = await bis(async () => { const s = await sicht(); return !!s && s.jung <= 60 && s.alt >= 60; }, 12000); pruefe('Ohne Statusleiste springt die Suche zum Treffer', hin, zeig(await sicht())); G.bild('11-gegenprobe');
+      for (const d of [0.05, 0.25, 0.45, 1.2]) {
+        await G.tipp('chat-suche-feld'); schreib('nadel'); if (!(await bis(async () => { const s = await sicht(); return !!s && s.jung <= 200 && s.alt >= 200; }, 12000))) { pruefe(`${d} s: Ausgangsstelle Z200`, false, zeig(await sicht())); continue; } await G.warte(1500);
+        schreib('kante', `sleep ${d}`, 'touch -x 60 -y 20 --down --up --delay 0.05'); await G.warte(2500); const a = await sicht(); await G.warte(5000); const b = await sicht(), f = (await G.finde('chat-suche-feld', 2000))?.text;
+        pruefe(`${d} s nach dem Tippen Statusleiste: Liste steht oben, kein Sprung zum Treffer`, !!a && !!b && a.alt > 210 && b.alt >= a.alt - 1 && /kante/i.test(f || ''), `Feld „${f}“, ${zeig(a)} → ${zeig(b)}`); console.log(`  ${d} s: ${zeig(a)} → ${zeig(b)}`); if (d === 0.25) G.bild('11-suche-statusleiste');
+      }
+    });
+  },
 };
 (async () => {
   await G.oeffnen(); await G.anmelden(P.pruef, require('../../app/test/_testpasswoerter').PRUEFKONTO_PASS);
-  for (const n of (process.env.NUR || 'lesen,zitat,statusleiste').split(',')) { console.log('\n' + n); try { await W[n](); } catch (e) { pruefe(n + ' läuft durch', false, e.message); try { G.bild('abbruch-' + n); } catch { /* egal */ } } }
+  for (const n of (process.env.NUR || 'lesen,zitat,statusleiste,suchleiste').split(',')) { console.log('\n' + n); try { await W[n](); } catch (e) { pruefe(n + ' läuft durch', false, e.message); try { G.bild('abbruch-' + n); } catch { /* egal */ } } }
   console.log(`\n${gut} von ${alle} bestanden`); process.exitCode = alle && gut === alle ? 0 : 1;
 })().catch((e) => { console.log('ABBRUCH', String(e.message).slice(0, 2500)); process.exitCode = 2; });
