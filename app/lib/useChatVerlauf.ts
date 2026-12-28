@@ -406,6 +406,8 @@ export function useChatVerlauf({ client, ichId, ort, geladen, messages, messages
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  /** Wer selbst zieht (oder am Rechner das Rad dreht), bricht einen laufenden Sprung ab. */
+  const beiZiehen = useCallback(() => { vonHand.current = true; eingaben.current++; hand.current = Date.now(); springt.current++; }, []);
   const beiScroll = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent;
     const jetzt = Date.now();
@@ -420,13 +422,13 @@ export function useChatVerlauf({ client, ichId, ort, geladen, messages, messages
     laenge.current = contentSize.height;
     abstand.current = rest;
     // Ausrollen zählt mit: Jede Bewegung nach oben hält die Hand „dran“.
+    // Schon jetzt eine Eingabe, nicht erst am Ende der Bewegung: Sonst springt der Suchtimer dazwischen. Eigene Sprünge zählen nicht.
+    if (ohneFinger && !amZiel.current?.laeuft) beiZiehen();
     if (hoch) { oben.current = true; hand.current = hochSeit.current = jetzt; }
     else if (abstand.current < 60 && jetzt - hochSeit.current >= HAND_MS) oben.current = false;
     // Selbst wieder unten angekommen: ab jetzt folgt die Liste neuen Nachrichten.
     if (vonHand.current && !sucheOffen.current && abstand.current < 60) halten.current = false;
-  }, []);
-  /** Wer selbst zieht (oder am Rechner das Rad dreht), bricht einen laufenden Sprung ab. */
-  const beiZiehen = useCallback(() => { vonHand.current = true; eingaben.current++; hand.current = Date.now(); springt.current++; }, []);
+  }, [beiZiehen]);
   const ziehBeginn = useCallback(() => { zieht.current = true; beiZiehen(); }, [beiZiehen]);
   const ziehEnde = useCallback(() => { zieht.current = false; hand.current = Date.now(); }, []);
   /** iPhone, Tipp auf die Statusleiste: gemeldet wird erst, wenn die Liste oben steht. Gewollt nach oben, also oben halten. */

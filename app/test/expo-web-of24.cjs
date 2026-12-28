@@ -164,6 +164,12 @@ A.laufen({
       await warteAuf(async () => zu >= 4, 15000); await s.waitForTimeout(1500); await s.unroute(reakt);
       const da = async () => { await rad(-4000); return /🙏/.test((await nadel.innerText({ timeout: 300 }).catch(() => '')) || ''); };
       pruefe('Reaktionen der älteren Seite zweimal ausgefallen: Der Takt holt sie nach', zu >= 4 && !!(await warteAuf(da, 14000)), zu); await A.bilder(`of24-reaktion-alt-${g}`);
+      // Dieselbe Störung ohne Ende: Der Abstand wächst, sonst käme alle vier Sekunden ein Abruf.
+      await auf(); for (let i = 0; i < 120 && !(await sichtbar(id(s, 'chat-aeltere'))); i++) await rad(-4000);
+      const wann = []; await s.route(reakt, (r) => { if (r.request().method() === 'GET') wann.push(Date.now()); return r.request().method() === 'GET' ? stoerung(r) : r.continue(); }); await id(s, 'chat-aeltere').click();
+      await warteAuf(async () => wann.length >= 4, 15000); await s.waitForTimeout(45000);
+      const versuche = wann.filter((t, i) => !i || t - wann[i - 1] > 2000).length; await s.unroute(reakt);
+      pruefe('Dauernde Störung: In 45 s höchstens sechs Versuche', versuche >= 2 && versuche <= 6, `${versuche} (${wann.length} Abrufe)`);
 
       // iPhone: Die Liste rollt ohne Finger nach oben, onScrollToTop kommt am Ende. Im Browser nachgestellt.
       await auf(); await s.waitForTimeout(3000);

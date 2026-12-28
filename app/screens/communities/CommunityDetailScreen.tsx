@@ -75,10 +75,11 @@ const useUnterthemen = (community: Community): Unterthema[] => {
   const { ichId } = useDaten();
   const [nach, setNach] = useState<{ id: string; zusatz: Awaited<ReturnType<typeof Erstellen.zusatzLaden>> } | null>(null);
   const alle = community.unterthemen ?? [];
-  const offene = alle.filter((u) => u.privat === undefined).map((u) => u.id);
+  // Was schon nachgeholt ist, zählt nicht mehr als offen; kommt ein neues ohne Felder dazu, geht es von vorn los.
+  const offene = alle.filter((u) => u.privat === undefined && !(nach?.id === community.id && nach.zusatz.kanal[u.id])).map((u) => u.id);
   const offeneRef = useRef(offene);
   offeneRef.current = offene;
-  const fehlt = offene.length > 0;
+  const fehlt = offene.join();
   useEffect(() => {
     if (!client || !fehlt) return;
     let aus = false, uhr: ReturnType<typeof setTimeout> | undefined;

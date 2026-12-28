@@ -263,6 +263,8 @@ export const ChatDetailScreen = ({
   const [gewaehlt, setGewaehlt] = useState<Message | null>(null);
   const [bezug, setBezug] = useState<{ art: 'antwort' | 'zitat'; nachricht: Message } | null>(null);
   const [bearbeitet, setBearbeitet] = useState<Message | null>(null);
+  /** Laufende Bearbeitungen je Nachricht, mit dem zuletzt bestätigten Text. */
+  const bearbeitungen = useRef(new Map<string, { am?: string; nr: number; gut: number; laufend: number; text: string; bearbeitet?: boolean }>());
   const [weiterleiten, setWeiterleiten] = useState<Message | null>(null);
 
   /*
@@ -492,6 +494,9 @@ export const ChatDetailScreen = ({
     let letzteAbfrage = 0;
     /** Eine Klingel ist noch nicht verarbeitet (Abruf gescheitert): Der nächste Takt holt sie nach. */
     let ausstehend = false;
+    /** Scheitert das Nachholen immer wieder, wächst der Abstand bis auf eine Minute. Eine neue Klingel wartet nicht. */
+    let wiederAb = 0;
+    let wiederPause = 2000;
     /** Ohne Klingel meldet niemand Änderungen an älteren Zeilen: dann selbst danach sehen. */
     let weitZuletzt = Date.now();
 
@@ -503,13 +508,13 @@ export const ChatDetailScreen = ({
         if (geklingelt) nochmal = true;
         return;
       }
-      if (ausstehend || altesFaellig() || (!klingelDa && Date.now() - weitZuletzt >= 30000)) geklingelt = true;
+      if (((ausstehend || altesFaellig()) && Date.now() >= wiederAb) || (!klingelDa && Date.now() - weitZuletzt >= 30000)) geklingelt = true;
       if (!geklingelt && !ChatAbgleich.faellig('chat', klingelDa && !ChatAbgleich.offeneKuvertIds(messagesRef.current).length, letzteAbfrage, Date.now())) return;
       laeuft = true;
       kartenNachsehen();
       letzteAbfrage = Date.now();
-      ausstehend = geklingelt;
-      if (geklingelt) weitZuletzt = Date.now();
+      let versucht = geklingelt;
+      if (geklingelt) { ausstehend = true; weitZuletzt = Date.now(); }
       try {
         const kuvertIds = istKanal ? [] : ChatAbgleich.offeneKuvertIds(messagesRef.current);
         if (kuvertIds.length && !erfolgreicheSchluesselId && Date.now() >= schluesselVersuchAb) {
@@ -535,8 +540,8 @@ export const ChatDetailScreen = ({
         const merken = geklingelt && vorher === stand ? await fensterGeaendert() : null;
         if (aus) return;
         // Kuverte, die beim Laden fehlten und jetzt da sind, gezielt nachholen, auch bei gleichem Stand.
-        const kuverte = ChatAbgleich.kuverteDa(staende);
-        if (vorher === stand && !merken && !kuverte.size) { ausstehend = geklingelt && !(await altesNachsehen()); return; }
+        const kuverte = !geklingelt && vorher === stand && Date.now() < wiederAb ? new Set<string>() : ChatAbgleich.kuverteDa(staende);
+        if (vorher === stand && !merken && !kuverte.size) { if (geklingelt) ausstehend = !(await altesNachsehen()); return; }
 
         const frisch = istKanal
           ? await ladeKanalNachrichten(supabase, ichId, chat.id)
@@ -565,13 +570,16 @@ export const ChatDetailScreen = ({
           }
         }
         // Mit dem neuen Fenster: Was eben hinausgerutscht ist, gehört ab jetzt zum alten Teil.
-        ausstehend = ((geklingelt && vorher !== null) || kuverte.size > 0) && !(await altesNachsehen(zusammen, kuverte));
+        if ((geklingelt && vorher !== null) || kuverte.size > 0) { versucht = true; ausstehend = !(await altesNachsehen(zusammen, kuverte)); }
+        else if (vorher === null) ausstehend = false;
       } catch (e: any) {
         // Ein Aussetzer ist kein Grund fuer eine Meldung: der naechste Takt
         // fragt wieder.
         console.warn('Chat nachsehen fehlgeschlagen:', e?.message ?? e);
       } finally {
         laeuft = false;
+        if (!ausstehend && !altesFaellig()) { wiederAb = 0; wiederPause = 2000; }
+        else if (versucht) { wiederAb = Date.now() + wiederPause; wiederPause = Math.min(60000, wiederPause * 2); }
         if (nochmal && !aus) {
           nochmal = false;
           nachsehen(true);
@@ -730,12 +738,24 @@ export const ChatDetailScreen = ({
       setMessages((prev) =>
         prev.map((m) => (m.id === alt.id ? { ...m, text, bearbeitet: true } : m))
       );
+      // Überlappen sich zwei Bearbeitungen, zählt als Rückweg der letzte bestätigte Text, nicht der noch offene der ersten.
+      const offen = bearbeitungen.current.get(alt.id);
+      const lauf = offen && offen.am === alt.bearbeitetAm ? offen
+        : { am: alt.bearbeitetAm, nr: 0, gut: 0, laufend: 0, text: alt.text, bearbeitet: alt.bearbeitet };
+      bearbeitungen.current.set(alt.id, lauf);
+      const nr = ++lauf.nr;
+      lauf.laufend++;
+      let ok = true;
       // Nur die eigene Vorwegnahme zurückstellen: Kam inzwischen ein neuer Stand, etwa gelöscht, gilt der.
-      await aktionen.nachrichtBearbeiten(alt.id, text, () =>
+      await aktionen.nachrichtBearbeiten(alt.id, text, () => {
+        ok = false;
+        if (nr !== lauf.nr) return;
+        const fest = { text: lauf.text, bearbeitet: lauf.bearbeitet };
         setMessages((prev) => prev.map((m) => (m.id === alt.id && !m.zurueckgenommen && m.text === text && m.bearbeitetAm === alt.bearbeitetAm
-          ? { ...m, text: alt.text, bearbeitet: alt.bearbeitet } : m))),
-        istKanal
-      );
+          ? { ...m, ...fest } : m)));
+      }, istKanal);
+      if (ok && nr > lauf.gut) { lauf.gut = nr; lauf.text = text; lauf.bearbeitet = true; }
+      if (!--lauf.laufend && bearbeitungen.current.get(alt.id) === lauf) bearbeitungen.current.delete(alt.id);
       return;
     }
 
