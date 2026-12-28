@@ -60,7 +60,12 @@ async function anmelden(mail, pass) {
   await tipp('anmelden-weg-email');
   for (const [feld, wert] of [['anmelden-email', mail], ['anmelden-passwort', pass]]) {
     await tipp(feld); await warte(1200);
-    adb('shell', 'input', 'text', wert.replace(/([&;()<>|*?$!'"\\ ])/g, '\\$1'));
+    // Unter Last verschluckt oder verdoppelt der Emulator Zeichen: nachzählen, sonst leeren und neu.
+    for (let n = 0; n < 4; n++) {
+      if (n) { adb('shell', 'input', 'keyevent', '123'); for (let i = 0; i < 4; i++) adb('shell', 'input', 'keyevent', ...Array(15).fill('67')); await warte(500); }
+      adb('shell', 'input', 'text', wert.replace(/([&;()<>|*?$!'"\\ ])/g, '\\$1')); await warte(700);
+      const t = elemente().find((e) => e.id === feld)?.text.split(' | ').pop() ?? ''; if (feld === 'anmelden-email' ? t === wert : t.length === wert.length) break; console.log(`  ${feld}: ${t.length} statt ${wert.length} Zeichen, noch einmal`);
+    }
     await warte(500);
   }
   if (ANDROID) { adb('shell', 'input', 'keyevent', '4'); await warte(800); }

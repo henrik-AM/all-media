@@ -62,7 +62,7 @@ const G = {
   },
   async einladung(o) {
     const dabei = async () => (await frage(`select 1 from community_members where community_id='${o.cid}' and user_id='${ICH}'`)).length;
-    const scannen = async () => { await tipp('bereich-messenger'); await tipp('ansicht-chats'); await tipp('suche-neu'); await tipp(/Kontakt hinzufügen|Neuer Kontakt/); await tipp(/scannen/i); if (!IOS) { const k = await bis(() => alleE().find((x) => x.id === 'android:id/button1'), 2); if (k) xy(k.x, k.y); } return bis(() => da('formular-absenden') && da(/OF17 Probe/), 20); };
+    const scannen = async () => { await tipp('bereich-messenger'); await tipp('ansicht-chats'); await tipp('suche-neu'); await tipp(/Kontakt hinzufügen|Neuer Kontakt/); await tipp(/scannen/i); if (!IOS) { /* Expo Go fragt je Öffnen nach der Kamera, unter Last erst nach Sekunden. */ const k = await bis(() => alleE().find((x) => x.id === 'android:id/button1') || (da('formular-absenden') && 'schon'), 10); if (k && k !== 'schon') { xy(k.x, k.y); await u.warte(900); } } return bis(() => da('formular-absenden') && da(/OF17 Probe/), 20); };
     pruefe('QR-Code: Rückfrage erscheint', await scannen(), text()); await u.warte(600); u.bild('einladung'); pruefe('… noch kein Mitglied', !(await dabei()));
     await tipp('blatt-zurueck'); await u.warte(900); pruefe('Abgebrochen: kein Mitglied, App reagiert', !(await dabei()) && !da('formular-absenden')); await tipp('bereich-videos'); pruefe('… Bereich wechselt', await bis(() => da('ansicht-landscape')));
     pruefe('Zweiter Scan', await scannen(), text()); await tipp('formular-absenden'); pruefe('Beitreten: Mitglied', await bis(dabei)); await u.warte(2500); u.bild('beigetreten'); pruefe('… Community offen', await bis(() => da(/Verlassen/)), text());
