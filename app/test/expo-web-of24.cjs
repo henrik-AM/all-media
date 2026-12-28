@@ -119,7 +119,7 @@ A.laufen({
   },
   /** Codex Runde 2, im Unterthema: Schloss nachgeholt, Treffer erst auf der älteren Seite, offene Reaktionen, Tipp auf die Statusleiste. */
   async runde2(g) {
-    const { sql, KONTO } = A, ICH = KONTO.pruef.id, DU = KONTO.partner.id, { randomUUID } = require('node:crypto'), COMM = randomUUID(), KANAL = randomUUID();
+    const { sql, KONTO } = A, ICH = KONTO.pruef.id, DU = KONTO.partner.id, { randomUUID } = require('node:crypto'), COMM = randomUUID(), KANAL = randomUUID(), COMM2 = randomUUID();
     const ctx = await A.fenster(g), s = await ctx.newPage(), stoerung = (r) => r.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"Störung"}' });
     const imBild = async (l) => { if (!(await l.count())) return false; const k = await l.boundingBox({ timeout: 500 }).catch(() => null); return !!k && k.y > 60 && k.y < A.GROESSEN[g].viewport.height - 80; };
     const rad = async (dy) => { const v = s.viewportSize(); await s.mouse.move(v.width / 2 + (g === 'desktop' ? 200 : 0), v.height / 2); await s.mouse.wheel(0, dy); await s.waitForTimeout(150); };
@@ -129,6 +129,9 @@ A.laufen({
       await sql(`insert into communities(id,name,created_by) values('${COMM}','OF24 ${COMM.slice(0, 5)}','${ICH}') returning id`);
       await sql(`insert into community_members(community_id,user_id) values('${COMM}','${ICH}'),('${COMM}','${DU}') on conflict do nothing returning user_id`);
       await sql(`insert into community_channels(id,community_id,name,slug,privat,erstellt_von) values('${KANAL}','${COMM}','runde','runde',true,'${ICH}') returning id`);
+      // Eine zweite Community, deren Unterthema geladen ist: Sie darf nicht als Erfolg für die erste zählen.
+      await sql(`insert into communities(id,name,created_by) values('${COMM2}','OF24 zwei','${ICH}') returning id`);
+      await sql(`insert into community_channels(community_id,name,slug,privat,erstellt_von) values('${COMM2}','andere','andere',false,'${ICH}') returning id`);
       const m = await sql(`insert into community_channel_messages(channel_id,sender_id,text,created_at) select '${KANAL}','${DU}','Zeile '||i||case when i = 540 then ' Nadel' else '' end, now()-(i||' minutes')::interval from generate_series(1,560) i returning id, text`);
       const alt = m.find((x) => /Nadel/.test(x.text)).id, nadel = id(s, 'nachricht-' + alt);
       await sql(`insert into kanalnachricht_reaktionen(message_id,user_id,emoji) values('${alt}','${DU}','🙏') returning emoji`);
@@ -139,6 +142,11 @@ A.laufen({
       const schloss = id(s, 'unterthema-' + KANAL).getByLabel('Privat');
       const ohne = !(await schloss.count()); await s.unroute(felder);
       pruefe('Zusatzfelder ausgefallen: Das Schloss kommt auf der Seite von selbst nach', aus > 0 && ohne && !!(await warteAuf(() => sichtbar(schloss), 12000)), `${aus} ${ohne}`); await A.bilder(`of24-schloss-${g}`);
+      // Nur diese Community fiel beim Laden aus, und auch das erste Nachholen (samt Wiederholung) scheitert.
+      let andere = 0, einzeln = 0;
+      await s.route(felder, async (r) => { const u = new URL(r.request().url()), nur = u.searchParams.get('community_id') === `in.(${COMM})`; if (nur) { einzeln++; return einzeln <= 2 ? stoerung(r) : r.continue(); }
+        const a = await r.fetch(), z = await a.json(); if (Array.isArray(z)) andere = Math.max(andere, z.filter((x) => x.id !== KANAL).length); return r.fulfill({ response: a, json: Array.isArray(z) ? z.filter((x) => x.id !== KANAL) : z }); });
+      await seite(); pruefe('Erstes Nachholen scheitert, andere Communitys sind geladen: Das Schloss kommt trotzdem', !!(await warteAuf(() => sichtbar(schloss), 14000)) && andere > 0 && einzeln >= 3, `${andere} ${einzeln}`); await s.unroute(felder);
 
       await auf(); let langsam = 0; const altes = (u) => /community_channel_messages/.test(u.pathname) && u.searchParams.has('or') && /text/.test(u.searchParams.get('select') || '');
       await s.route(altes, async (r) => { langsam++; await new Promise((ok) => setTimeout(ok, 4000)); await r.continue().catch(() => {}); });
@@ -164,7 +172,7 @@ A.laufen({
       await s.waitForTimeout(800); await sql(`insert into community_channel_messages(channel_id,sender_id,text) values('${KANAL}','${DU}','Zeile neu') returning id`); await s.waitForTimeout(7000);
       const steht = await liste.evaluate((e) => Math.round(e.scrollTop)); pruefe('Statusleiste: Eine neue Nachricht zieht nicht wieder ans Ende', getippt && steht < 300, `${getippt} ${steht}`);
       return ctx;
-    } finally { await sql(`delete from communities where id='${COMM}' returning id`); }
+    } finally { await sql(`delete from communities where id in ('${COMM}','${COMM2}') returning id`); }
   },
   async anmeldung(g) {
     const ctx = await A.fenster(g), s = await ctx.newPage(); await s.goto(BASIS);

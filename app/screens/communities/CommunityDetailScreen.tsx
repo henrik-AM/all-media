@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Image, Linking, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '../../components/AppText';
 import { Druck } from '../../components/Druck';
@@ -75,15 +75,20 @@ const useUnterthemen = (community: Community): Unterthema[] => {
   const { ichId } = useDaten();
   const [nach, setNach] = useState<{ id: string; zusatz: Awaited<ReturnType<typeof Erstellen.zusatzLaden>> } | null>(null);
   const alle = community.unterthemen ?? [];
-  const fehlt = alle.some((u) => u.privat === undefined);
+  const offene = alle.filter((u) => u.privat === undefined).map((u) => u.id);
+  const offeneRef = useRef(offene);
+  offeneRef.current = offene;
+  const fehlt = offene.length > 0;
   useEffect(() => {
     if (!client || !fehlt) return;
     let aus = false, uhr: ReturnType<typeof setTimeout> | undefined;
     const holen = async (versuch: number) => {
       const zusatz = await Erstellen.zusatzLaden(client, [community.id]);
       if (aus) return;
-      if (Object.keys(zusatz.kanal).length) setNach({ id: community.id, zusatz });
-      else if (versuch < 5) uhr = setTimeout(() => void holen(versuch + 1), 4000);
+      // `zusatz` kennt nach einem Ausfall auch Unterthemen anderer Communitys: Es zählen nur die von hier.
+      const offen = offeneRef.current.filter((id) => !zusatz.kanal[id]);
+      if (offen.length < offeneRef.current.length) setNach({ id: community.id, zusatz });
+      if (offen.length && versuch < 5) uhr = setTimeout(() => void holen(versuch + 1), 4000);
     };
     void holen(1);
     return () => { aus = true; if (uhr) clearTimeout(uhr); };
