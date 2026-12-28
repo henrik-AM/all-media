@@ -5,7 +5,7 @@
  * offen: Was das eine tut, muss beim anderen ohne Neuladen ankommen. Das zweite Konto hat die
  * Community gegründet.
  *
- *   npm run test:expo-web-of23    (NUR=reaktion|bearbeiten|zuruecknehmen|abbruch|rechte|gruender|alt, GROESSE=handy|desktop)
+ *   npm run test:expo-web-of23    (NUR=reaktion|takt|bearbeiten|zuruecknehmen|abbruch|rechte|gruender|alt, GROESSE=handy|desktop)
  */
 const { randomUUID } = require('node:crypto');
 const A = require('./expo-web-adapter.cjs');
@@ -76,6 +76,25 @@ A.laufen({
     pruefe('Noch einmal antippen nimmt sie weg', !!(await bis(async () => (await reaktion(M.fremd)) === null, 6000)));
     pruefe('… beim anderen Konto bleibt nur die eigene', !!(await bis(async () => /😂(?!\s*2)/.test(await z(p, 'fremd').innerText().catch(() => '')))));
   }),
+  // Codex Runde 2: Was der Takt lädt, darf ein gescheiterter Versuch nicht überschreiben; halb Geladenes kommt nach.
+  takt: (g) => imUnterthema(g, async ({ s, p, M, z, menue }) => {
+    const pfade = '**/rest/v1/kanalnachricht_reaktionen*', emoji = (x, e) => x.getByText(e, { exact: true }).filter({ visible: true }).last();
+    await s.route(pfade, async (r) => { if (r.request().method() !== 'POST') return r.continue(); await new Promise((ok) => setTimeout(ok, 7000)); await r.abort(); });
+    await menue(s, 'eigen'); await emoji(s, '👍').click();
+    await sql(`update community_channel_messages set text='', deleted_at=now(), vom_ersteller=true where id='${M.eigen}' returning id`);
+    pruefe('Der Takt zeigt die Löschung, während die Reaktion noch läuft', !!(await bis(hat(z(s, 'eigen'), VOM_ERSTELLER), 6500)));
+    pruefe('Die Reaktion scheitert mit Meldung', !!(await bis(() => da(text(s, 'Die Reaktion hat nicht geklappt')), 12000)));
+    await s.waitForTimeout(500); pruefe('… und bringt den gelöschten Text nicht zurück', (await hat(z(s, 'eigen'), VOM_ERSTELLER)()) && !(await hat(z(s, 'eigen'), 'OF23 vom Mitglied')()));
+    await s.unroute(pfade); await s.route(pfade, (r) => (r.request().method() === 'POST' ? r.abort() : r.continue()));
+    await menue(s, 'fremd'); await emoji(s, '👍').click();
+    pruefe('Ohne Verbindung verschwindet die eigene Reaktion wieder', !!(await bis(async () => (await da(text(s, 'Die Reaktion hat nicht geklappt'))) && !(await hat(z(s, 'fremd'), '👍')()), 12000)));
+    await s.unroute(pfade);
+    let zu = 0; await p.route(pfade, (r) => { if (r.request().method() !== 'GET') return r.continue(); zu++; return r.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"Störung"}' }); });
+    await sql(`insert into kanalnachricht_reaktionen(message_id,user_id,emoji) values('${M.fremd}','${ICH}','😮') returning emoji`);
+    await bis(async () => zu > 0, 15000); await p.waitForTimeout(1500);
+    pruefe('Reaktionen nicht ladbar: Das Unterthema bleibt lesbar', zu > 0 && (await hat(z(p, 'fremd'), 'OF23 vom Gründer')()) && !(await hat(z(p, 'fremd'), '😮')()));
+    await p.unroute(pfade); pruefe('… danach kommt die Reaktion von selbst', !!(await bis(hat(z(p, 'fremd'), '😮'), 45000)));
+  }),
   bearbeiten: (g) => imUnterthema(g, async ({ s, p, M, z, menue, auf }) => {
     await menue(s, 'eigen'); await text(s, 'Bearbeiten').click();
     pruefe('Der alte Text steht in der Eingabe', (await id(s, 'chat-eingabe').inputValue()) === 'OF23 vom Mitglied');
@@ -111,23 +130,28 @@ A.laufen({
     const ALT = randomUUID(), BEZUG = randomUUID(), MITTE = randomUUID();
     await sql(`insert into community_channel_messages(channel_id,sender_id,text,created_at) select '${KANAL}','${DU}','OF23 Füllung '||i, now()-interval '2 hours'+i*interval '5 seconds' from generate_series(1,520) i returning id`);
     await sql(`insert into community_channel_messages(id,channel_id,sender_id,text,created_at) values ('${ALT}','${KANAL}','${ICH}','OF23 ganz alt',now()-interval '3 hours'),('${MITTE}','${KANAL}','${ICH}','OF23 Mitte',now()-interval '81 minutes') returning id`);
+    const JUNG = randomUUID(); // jüngste Nachricht mit Bezug auf eine, die beim Öffnen nicht geladen ist
+    await sql(`insert into community_channel_messages(id,channel_id,sender_id,text,reply_to,created_at) values ('${JUNG}','${KANAL}','${DU}','OF23 späte Antwort','${ALT}',now()-interval '10 seconds') returning id`);
     await sql(`insert into community_channel_messages(id,channel_id,sender_id,text,reply_to,created_at) values ('${BEZUG}','${KANAL}','${DU}','OF23 alte Antwort','${ALT}',now()-interval '170 minutes') returning id`);
     await p.reload(); await A.angemeldet(p);
     await p.goto(`${BASIS}/?bereich=communities&ansicht=home`); await A.angemeldet(p);
     await p.locator('[data-testid^="community-"]').filter({ hasText: 'OF23' }).first().click(); await id(p, 'unterthema-' + KANAL).click();
     await id(p, 'nachricht-' + M.ort).waitFor({ timeout: 20000 }); await p.waitForTimeout(800);
     // Nach oben rollen, bis das Gesuchte gezeichnet ist; am Anfang ältere Nachrichten laden.
-    let richtung = -1;
+    pruefe('Bezug auf nicht Geladenes: „nicht mehr verfügbar“', !!(await bis(hat(z(p, JUNG), 'Nachricht nicht mehr verfügbar'))));
+    let richtung = -1; const spur = [];
+    const ab = Date.now();
     const hoch = async (n, schritt = 2500) => !!(await bis(async () => {
       if (await da(z(p, n))) return true;
       // Das Rad kann das Gesuchte überspringen: Mit kleinem Schritt an beiden Enden umkehren.
       if (await da(id(p, 'chat-aeltere'))) { if (schritt < 1000) richtung = 1; else await id(p, 'chat-aeltere').click().catch(() => {}); } else if (await da(z(p, M.ort))) richtung = -1;
       const k = await p.locator('[data-testid^="nachricht-"]').filter({ visible: true }).first().boundingBox().catch(() => null);
+      spur.push(`${((Date.now() - ab) / 1000).toFixed(1)}s ${(await p.locator('[data-testid^="nachricht-"]').filter({ visible: true }).first().innerText().catch(() => '?')).slice(0, 18).replace(/\n/g, ' ')} ${richtung}`);
       if (k) { await p.mouse.move(k.x + 20, Math.max(k.y + 10, 200)); await p.mouse.wheel(0, (schritt < 1000 ? richtung : -1) * schritt); await p.waitForTimeout(150); }
       return false;
     }, 90000));
     pruefe('Aufbau: mindestens 40 jüngere Nachrichten als die Mitte', (await sql(`select count(*)::int n from community_channel_messages where channel_id='${KANAL}' and created_at > (select created_at from community_channel_messages where id='${MITTE}')`))[0].n >= 40);
-    pruefe('Mitte erreicht', await hoch(MITTE, 400));
+    pruefe('Mitte erreicht', await hoch(MITTE, 400), `${spur.length} Schritte: ${spur.filter((_, i) => i % Math.ceil(spur.length / 25) === 0).join(' | ')}`);
     await sql(`insert into kanalnachricht_reaktionen(message_id,user_id,emoji) values('${MITTE}','${ICH}','👍') returning emoji`);
     pruefe('Reaktion jenseits der jüngsten 30 kommt an', !!(await bis(hat(z(p, MITTE), '👍'), 20000)));
     pruefe('Anfang erreicht, mit Zitat', (await hoch(ALT)) && !!(await bis(hat(z(p, BEZUG), 'OF23 ganz alt'))));
@@ -140,6 +164,7 @@ A.laufen({
     await sql(`update community_channel_messages set text='', deleted_at=now() where id='${ALT}' returning id`);
     pruefe('Zitat zeigt „Zurückgenommen“', !!(await bis(async () => (await hat(z(p, BEZUG), 'Zurückgenommen')()) && !(await hat(z(p, BEZUG), 'OF23 berichtigt')()), 20000)));
     await bild(p, `of23-alt-${g}`);
+    pruefe('Zurück unten zeigt auch die späte Antwort das Original', !!(await bis(async () => { await p.mouse.wheel(0, 20000); return hat(z(p, JUNG), 'Zurückgenommen')(); }, 40000)));
   }),
   // Die App kommt nach dem Zurücknehmen nicht mehr zum Löschen: Der Server räumt auf.
   abbruch: (g) => imUnterthema(g, async ({ s, p, M, z, menue, pfad }) => {

@@ -2,14 +2,14 @@ const {test}=require('node:test'),assert=require('node:assert/strict'),fs=requir
 const W=path.resolve(__dirname,'../..'),Q=process.env.KUVERT_FIX_QUELLE||W;
 require(path.join(W,'app/test/_offline_sperre.cjs'));
 const ts=require(path.join(W,'app/node_modules/typescript'));
-const H=require(path.join(Q,'gemeinsam/kryptodaten.js'));
+const H=require(path.join(Q,'gemeinsam/kryptodaten.js')),T=require(path.join(Q,'gemeinsam/inteilen')).inTeilen;
 const m={exports:{}};vm.runInNewContext(fs.readFileSync(path.join(Q,'gemeinsam/chatabgleich.js'),'utf8'),{module:m});const C=m.exports;
 const id=n=>'aaaaaaaa-aaaa-4aaa-8aaa-'+String(n).padStart(12,'0');
 function extract(f,name){const a=ts.createSourceFile(f,fs.readFileSync(path.join(Q,f),'utf8'),ts.ScriptTarget.Latest,true);return a.statements.find(n=>ts.isFunctionDeclaration(n)&&n.name?.text===name).getText(a).replace(/^export /,'');}
-function dbClient(db){let calls=0;return {get calls(){return calls;},from:t=>{let key,ids;const q={select:()=>q,eq:(k,v)=>{if(k==='schluessel_id')key=v;return q;},in:(_,v)=>(ids=v,q),order:()=>q,limit:()=>q,then:(r,j)=>Promise.resolve().then(()=>{if(t==='message_reactions')return {data:[],error:null};if(t==='message_keys'){calls++;assert.ok(ids.length<=100);return {data:db.keys.filter(z=>z.schluessel_id===key&&ids.includes(z.message_id)),error:null};}return {data:db.rows.slice(0,30),error:null};}).then(r,j)};return q;}};}
+function dbClient(db){let calls=0;return {get calls(){return calls;},from:t=>{let key,ids;const q={select:()=>q,eq:(k,v)=>{if(k==='schluessel_id')key=v;return q;},in:(_,v)=>(ids=v,q),order:()=>q,limit:()=>q,range:()=>q,then:(r,j)=>Promise.resolve().then(()=>{if(t==='message_reactions')return {data:[],error:null};if(t==='message_keys'){calls++;assert.ok(ids.length<=100);return {data:db.keys.filter(z=>z.schluessel_id===key&&ids.includes(z.message_id)),error:null};}return {data:db.rows.slice(0,30),error:null};}).then(r,j)};return q;}};}
 async function browser({initial=false,outside=false,fail=false}={}){
  const db={rows:initial?[{id:id(1)}]:[],keys:initial?[{message_id:id(1),schluessel_id:'own'}]:[]},client=dbClient(db);
- const api={ChatAbgleich:C,require:()=>H};vm.runInNewContext(extract('web/server/supabase-api.js','ladeChatStand')+';globalThis.laden=ladeChatStand;',api);
+ const api={ChatAbgleich:C,inTeilen:T,require:()=>H};vm.runInNewContext(extract('web/server/supabase-api.js','ladeChatStand')+';globalThis.laden=ladeChatStand;',api);
  let poll,loads=0,bad=fail;
  const state={openChatId:'chat',messages:initial?[{id:id(1),text:'Auf diesem Gerät nicht lesbar',kuvertFehlt:true,from:'me'}]:[]};
  const c={console,state,document:{hidden:false},window:{ChatAbgleich:C},chatUhr:null,chatNachsehenGeneration:0,chatKlingelAus:()=>{},chatNachsehenJetzt:null,clearInterval(){},setInterval:f=>(poll=f,1),$:()=>null,paintMessages(){},
@@ -30,7 +30,7 @@ test('Browser: gescheiterter Vollreload verbraucht Stand nicht',()=>browser({ini
 test('Pending: Klartext-Platzhalter und Absenderwarnung ohne Marker nicht abfragen',()=>{assert.deepEqual(Array.from(C.offeneKuvertIds([{id:id(1),text:'Auf diesem Gerät nicht lesbar'},{id:id(2),nichtPruefbar:true},{id:id(3),kuvertFehlt:true}])),[id(3)]);});
 test('Kuvertabfrage: 500 IDs in5 Blöcken; Grenze/UUID strikt vor Zugriff',async()=>{const db={keys:[],rows:[]},c=dbClient(db);const ids=Array.from({length:500},(_,i)=>id(i));await H.kuvertStandHolen(c,'own',ids);assert.equal(c.calls,5);await assert.rejects(H.kuvertStandHolen(c,'own',ids.concat(id(501))),/500/);await assert.rejects(H.kuvertStandHolen(c,'own',['kaputt']),/UUID/);assert.equal(c.calls,5);});
 test('App-Stand: keine Schlüsselregistrierung innerhalb periodischer Datenfunktion',async()=>{
- const db={rows:[{id:id(1)}],keys:[]},c=dbClient(db),a={ChatAbgleich:C,require:()=>H};
+ const db={rows:[{id:id(1)}],keys:[]},c=dbClient(db),a={ChatAbgleich:C,inTeilen:T,require:()=>H};
  vm.runInNewContext(ts.transpileModule(extract('app/lib/daten.ts','ladeChatStand')+';globalThis.laden=ladeChatStand;', {compilerOptions:{target:ts.ScriptTarget.ES2020}}).outputText,a);
  const vorher=await a.laden(c,'chat',false,'own',[id(90)]);db.keys.push({message_id:id(90),schluessel_id:'own'});assert.notEqual(await a.laden(c,'chat',false,'own',[id(90)]),vorher);
 
@@ -38,7 +38,7 @@ test('App-Stand: keine Schlüsselregistrierung innerhalb periodischer Datenfunkt
 test('App: echter Poll-Effekt registriert Gerät nur einmal und heilt verspätete Kuverts',async()=>{
  const file='app/screens/messenger/ChatDetailScreen.tsx',ast=ts.createSourceFile(file,fs.readFileSync(path.join(Q,file),'utf8'),ts.ScriptTarget.Latest,true);
  let effect;function visit(n){if(ts.isCallExpression(n)&&n.expression.getText(ast)==='useEffect'&&n.arguments[0]?.getText(ast).includes('let letzterStand: string | null'))effect=n.arguments[0].getText(ast);ts.forEachChild(n,visit);}visit(ast);assert.ok(effect);
- const db={rows:[{id:id(1)}],keys:[]},c=dbClient(db);const a={ChatAbgleich:C,require:()=>H};vm.runInNewContext(ts.transpileModule(extract('app/lib/daten.ts','ladeChatStand')+';globalThis.laden=ladeChatStand;', {compilerOptions:{target:ts.ScriptTarget.ES2020}}).outputText,a);
+ const db={rows:[{id:id(1)}],keys:[]},c=dbClient(db);const a={ChatAbgleich:C,inTeilen:T,require:()=>H};vm.runInNewContext(ts.transpileModule(extract('app/lib/daten.ts','ladeChatStand')+';globalThis.laden=ladeChatStand;', {compilerOptions:{target:ts.ScriptTarget.ES2020}}).outputText,a);
  let poll,registered=0;const ref={current:[{id:id(1),text:'Auf diesem Gerät nicht lesbar',kuvertFehlt:true,senderId:'me'}]};
  const ctx={console,supabase:c,ichId:'konto',chat:{id:'chat'},istKanal:false,messagesRef:ref,CURRENT_USER_ID:'me',ChatAbgleich:C,meinSchluessel:async()=>{registered++;return {id:'own'};},
  ladeChatStand:a.laden,ladeNachrichten:async()=>[{id:id(1),text:db.keys.length?'Geheim':'Auf diesem Gerät nicht lesbar',kuvertFehlt:!db.keys.length,senderId:'me'}],setMessages:f=>{ref.current=f(ref.current);},scrollToEnd(){},nachUnten(){},setGeladen(){},kartenNachsehen(){},altesNachsehen:async()=>true,fensterGeaendert:async()=>null,
@@ -70,7 +70,7 @@ test('Geheilter Antwort-/Zitatbezug ersetzt alten Zustand bei gleichem Haupttext
 });
 test('Browser: 500 Hauptnachrichten+500 Zitate werden über2 begrenzte Requests geheilt',async()=>{
  const original=Array.from({length:500},(_,i)=>({id:id(i),text:'unlesbar',kuvertFehlt:true,from:'me',zitat:{id:id(i+500),text:'unlesbar',kuvertFehlt:true}}));
- const db={rows:[{id:id(0)}],keys:[]},client=dbClient(db),api={ChatAbgleich:C,require:()=>H};
+ const db={rows:[{id:id(0)}],keys:[]},client=dbClient(db),api={ChatAbgleich:C,inTeilen:T,require:()=>H};
  vm.runInNewContext(extract('web/server/supabase-api.js','ladeChatStand')+';globalThis.laden=ladeChatStand;',api);
  let poll;const sizes=[],state={openChatId:'chat',messages:original};
  const ctx={console,state,document:{hidden:false},window:{ChatAbgleich:C},chatUhr:null,chatNachsehenGeneration:0,chatKlingelAus:()=>{},chatNachsehenJetzt:null,clearInterval(){},setInterval:f=>(poll=f,1),$:()=>null,paintMessages(){},
@@ -83,7 +83,7 @@ test('Browser: 500 Hauptnachrichten+500 Zitate werden über2 begrenzte Requests 
 test('App: Nullschlüssel wird mit Backoff erneut versucht, erfolgreiche ID danach gecached',async()=>{
  const file='app/screens/messenger/ChatDetailScreen.tsx',ast=ts.createSourceFile(file,fs.readFileSync(path.join(Q,file),'utf8'),ts.ScriptTarget.Latest,true);let effect;
  function visit(n){if(ts.isCallExpression(n)&&n.expression.getText(ast)==='useEffect'&&n.arguments[0]?.getText(ast).includes('let letzterStand: string | null'))effect=n.arguments[0].getText(ast);ts.forEachChild(n,visit);}visit(ast);
- const db={rows:[{id:id(1)}],keys:[]},c=dbClient(db),a={ChatAbgleich:C,require:()=>H};vm.runInNewContext(ts.transpileModule(extract('app/lib/daten.ts','ladeChatStand')+';globalThis.laden=ladeChatStand;',{compilerOptions:{target:ts.ScriptTarget.ES2020}}).outputText,a);
+ const db={rows:[{id:id(1)}],keys:[]},c=dbClient(db),a={ChatAbgleich:C,inTeilen:T,require:()=>H};vm.runInNewContext(ts.transpileModule(extract('app/lib/daten.ts','ladeChatStand')+';globalThis.laden=ladeChatStand;',{compilerOptions:{target:ts.ScriptTarget.ES2020}}).outputText,a);
  let poll,registered=0,now=0;const ref={current:[{id:id(1),text:'unlesbar',kuvertFehlt:true,senderId:'me'}]};
  const ctx={console,Date:{now:()=>now},supabase:c,ichId:'konto',chat:{id:'chat'},istKanal:false,messagesRef:ref,CURRENT_USER_ID:'me',ChatAbgleich:C,meinSchluessel:async()=>++registered===1?null:{id:'own'},ladeChatStand:a.laden,
  ladeNachrichten:async()=>[{id:id(1),text:db.keys.length?'Geheim':'unlesbar',kuvertFehlt:!db.keys.length,senderId:'me'}],setMessages:f=>{ref.current=f(ref.current);},scrollToEnd(){},nachUnten(){},setGeladen(){},kartenNachsehen(){},altesNachsehen:async()=>true,fensterGeaendert:async()=>null,AppState:{currentState:'active',addEventListener:()=>({remove(){}})},setInterval:f=>(poll=f,1),clearInterval(){}};

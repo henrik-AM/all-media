@@ -5,9 +5,9 @@ const code=tree.statements.find(s=>ts.isFunctionDeclaration(s)&&s.name?.text==='
 const werte={beschreibung:'Probe',zeitpunkt:'Sofort'},tick=()=>new Promise(setImmediate);
 function aufbauen(optionen={}){let formular,upload=0,post=0,weg=[],anfragen=[],toasts=[];const dateien=optionen.dateien||[{type:'video/mp4',size:10}];
  const hoch=async()=>{upload++;if(optionen.hoch)return optionen.hoch(upload);return {ok:true,pfad:'posts/u-'+upload+'.mp4',url:'https://lokal/u-'+upload+'.mp4'};};
- const env={URL:{createObjectURL:()=>'',revokeObjectURL(){}},dateiWaehlen:async()=>dateien[0],karussellWaehlen:async()=>dateien,videoLaenge:async()=>10,Reel:{pruefen:()=>null},StoryRegeln:{videoPruefen:()=>null},videoStandbild:async()=>'',bildVerkleinern:async()=>'',state:{sounds:[],sub:{}},window:{SoundStellen:{ausschnitte:()=>[],zeit:()=>''}},
+ const env={URL:{createObjectURL:()=>'',revokeObjectURL(){}},dateiWaehlen:async()=>dateien[0],karussellWaehlen:async()=>dateien,videoLaenge:async()=>10,Reel:{pruefen:()=>null},StoryRegeln:{videoPruefen:()=>null},videoStandbild:async()=>'',bildVerkleinern:async()=>'',state:{sounds:[],sub:{}},window:{Hilfe:require('../../gemeinsam/hilfe'),SoundStellen:{ausschnitte:()=>[],zeit:()=>''}},
  openFormular:(...args)=>{formular={senden:args[2],optionen:args[4]||{}};},geplantAb:wahl=>wahl==='Sofort'?null:new Date(Date.now()+3600000).toISOString(),videoHochladen:hoch,medienDateiHochladen:hoch,
- fetch:async(_url,opts)=>{post++;anfragen.push(JSON.parse(opts.body));return {json:async()=>optionen.post?optionen.post(post):{ok:post>1,error:'DB abgelehnt',video:{id:'v'}}};},api:async(_url,body)=>{weg.push(body.pfad);return {ok:true};},bootstrap:async()=>{},eigenesMediumSichern(){},toast:t=>toasts.push(t),console};
+ fetch:async(_url,opts)=>{post++;anfragen.push(JSON.parse(opts.body));return {json:async()=>optionen.post?optionen.post(post):{ok:post>1,error:'DB abgelehnt',video:{id:'v'}}};},api:async(_url,body)=>{if(body?.pfad)weg.push(body.pfad);return {ok:true};},bootstrap:async()=>{},eigenesMediumSichern(){},toast:t=>toasts.push(t),console};
  vm.createContext(env);vm.runInContext(code,env);return {start:()=>env.erstelle(optionen.art||'reels'),formular:()=>formular,get upload(){return upload;},get post(){return post;},weg,anfragen,toasts};}
 let n=0;async function test(name,f){await f();console.log(`OK ${++n} ${name}`);}
 (async()=>{

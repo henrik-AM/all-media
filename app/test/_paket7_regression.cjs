@@ -13,9 +13,9 @@ test('Abofehler räumt schon angelegten Kanal und Timer auf',async()=>{
  const aus=C.klingelHoeren({channel:()=>k,removeChannel:async()=>n++},'chat:x',()=>assert.fail('kein Nachsehen'),v=>verbunden=v);aus();await tick();assert.equal(n,1);assert.equal(verbunden,false);
 });
 for(const app of [false,true])test((app?'App':'Server')+': fehlgeschlagene Reaktionsabfrage bestätigt keinen leeren Stand',async()=>{
- const ctx={ChatAbgleich:C,require:()=>({kuvertStandHolen:async()=>''})},src=fn(app?'app/lib/daten.ts':'web/server/supabase-api.js','ladeChatStand');
+ const ctx={ChatAbgleich:C,inTeilen:require('../../gemeinsam/inteilen').inTeilen,require:()=>({kuvertStandHolen:async()=>''})},src=fn(app?'app/lib/daten.ts':'web/server/supabase-api.js','ladeChatStand');
  vm.runInNewContext(ts.transpileModule(src+';globalThis.laden=ladeChatStand;',{compilerOptions:{target:ts.ScriptTarget.ES2020}}).outputText,ctx);
- const client={from:t=>{const q={select:()=>q,eq:()=>q,order:()=>q,limit:()=>q,in:()=>q,then:r=>r(t==='message_reactions'?{data:null,error:Error('Ausfall')}:{data:[{id:'m'}],error:null})};return q;}};
+ const client={from:t=>{const q={select:()=>q,eq:()=>q,order:()=>q,limit:()=>q,in:()=>q,range:()=>q,then:r=>r(t==='message_reactions'?{data:null,error:Error('Ausfall')}:{data:[{id:'m'}],error:null})};return q;}};
  if(app)assert.equal(await ctx.laden(client,'chat'),null);else await assert.rejects(ctx.laden(client,'chat'),/Ausfall/);
 });
 function liste(fetch){

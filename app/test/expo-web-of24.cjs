@@ -66,6 +66,57 @@ A.laufen({
       await A.bilder(`of24-verlauf-${g}`); return seiten[0][0];
     } finally { await sql(`delete from chats where id in ('${G}','${Z}') returning id`); }
   },
+  /** Codex Runde 1: gekappte Reaktionen, gescheiterter Kuvertblock im älteren Teil, Rollen während der Suche. */
+  async luecken(g) {
+    const { sql, KONTO } = A, ICH = KONTO.pruef.id, DU = KONTO.partner.id, K = require('../../gemeinsam/krypto'), { randomUUID, randomBytes } = require('node:crypto');
+    K.zufallsquelleSetzen((x, n) => { const b = randomBytes(n); for (let i = 0; i < n; i++) x[i] = b[i]; });
+    const G = randomUUID(), Z = randomUUID(), schluessel = () => sql(`select id, oeffentlich from krypto_schluessel where user_id='${ICH}'`);
+    const ctx = await A.fenster(g), s = await ctx.newPage(), vorher = (await schluessel()).length;
+    const imBild = async (l) => { const k = await l.boundingBox().catch(() => null); return !!k && k.y > 60 && k.y < A.GROESSEN[g].height - 80; };
+    const oeffnen = async (chat) => { await s.goto(`${BASIS}/?bereich=messenger&ansicht=chats`); await A.angemeldet(s); await id(s, 'chat-' + chat).click(); await id(s, 'chat-eingabe').waitFor(); await s.locator('[data-testid^="nachricht-"]').first().waitFor({ timeout: 20000 }); await s.waitForTimeout(800); };
+    const rad = async (dy) => { const v = s.viewportSize(); await s.mouse.move(v.width / 2 + (g === 'desktop' ? 200 : 0), v.height / 2); await s.mouse.wheel(0, dy); await s.waitForTimeout(150); };
+    try {
+      await A.anmelden(s); await warteAuf(async () => (await schluessel()).length > vorher, 15000); const mein = await schluessel();
+      await sql(`insert into chats(id,is_group,name,created_by) values('${G}',true,'Lücken ${G.slice(0, 5)}','${ICH}'),('${Z}',false,null,'${ICH}') returning id`);
+      await sql(`insert into chat_members(chat_id,user_id) values('${G}','${ICH}'),('${G}','${DU}'),('${Z}','${ICH}'),('${Z}','${DU}') on conflict do nothing returning chat_id`);
+      const m = await sql(`insert into messages(chat_id,sender_id,text,created_at) select '${G}','${DU}','Zeile '||i||case when i in (30, 900) then ' Nadel' else '' end, now()-(i||' minutes')::interval from generate_series(1,1100) i returning id, text`);
+      const nr = (t) => m.find((x) => x.text === t).id;
+      // 1200 Reaktionen auf die jüngsten 100; die an „Zeile 1“ zuletzt, sie fielen der Kappung zum Opfer.
+      const viele = await sql(`insert into message_reactions(message_id,user_id,emoji) select n.id, p.id, '🙏' from (select id, text from messages where chat_id='${G}' order by created_at desc limit 100) n cross join (select id from profiles order by id limit 12) p order by n.text = 'Zeile 1' returning emoji`);
+      await oeffnen(G); const eins = id(s, 'nachricht-' + nr('Zeile 1'));
+      pruefe(`${viele.length} Reaktionen: die jüngste Nachricht zeigt alle 12`, viele.length === 1200 && !!(await warteAuf(async () => /🙏\s*12/.test(await eins.innerText().catch(() => '')))), await eins.innerText().catch(() => ''));
+
+      // Suche: Ältere Seiten kommen langsam. Wer inzwischen weiterrollt, bleibt, wo er ist.
+      let langsam = 0; await s.route((u) => /rest\/v1\/messages/.test(u.pathname) && u.searchParams.has('or'), async (r) => { langsam++; await new Promise((ok) => setTimeout(ok, 4000)); await r.continue().catch(() => {}); });
+      await id(s, 'chat-kopf-name').click(); await id(s, 'info-liste').waitFor(); await s.getByText('Suchen', { exact: true }).filter({ visible: true }).last().click(); await id(s, 'liste-suche').fill('nadel');
+      await id(s, 'liste-nachricht').first().click();
+      const nadel = id(s, 'nachricht-' + nr('Zeile 30 Nadel'));
+      pruefe('Suche springt zum Treffer', !!(await warteAuf(() => imBild(nadel), 15000)));
+      await s.waitForTimeout(700); for (let i = 0; i < 5; i++) await rad(-500);
+      pruefe('Selbst weitergerollt, während Älteres noch lädt', langsam > 0 && !(await imBild(nadel)) && !/von 2/.test(await id(s, 'chat-suche-stand').textContent().catch(() => '')), await id(s, 'chat-suche-stand').textContent().catch(() => ''));
+      pruefe('Danach findet die Suche auch den alten Treffer', !!(await warteAuf(async () => /1 von 2/.test(await id(s, 'chat-suche-stand').textContent().catch(() => '')), 30000)));
+      let zurueck = false; for (let i = 0; i < 25; i++) { zurueck ||= await imBild(nadel); await s.waitForTimeout(100); }
+      pruefe('… und reißt niemanden zum ersten zurück', !zurueck); await A.bilder(`of24-suche-${g}`);
+      await s.unrouteAll({ behavior: 'ignoreErrors' });
+
+      // Zweierchat: Beim Nachladen der älteren Seite scheitern die Schlüssel. Sie kommen ohne Zutun nach.
+      const paar = K.schluesselpaarErzeugen(), jung = K.verschluesseln('Junger Satz', paar.geheim, mein.map((k) => ({ id: k.id, oeffentlich: k.oeffentlich }))), alt = K.verschluesseln('Alter Satz', paar.geheim, mein.map((k) => ({ id: k.id, oeffentlich: k.oeffentlich })));
+      for (const [p, von, bis] of [[jung, 1, 500], [alt, 501, 540]]) {
+        await sql(`insert into messages(chat_id,sender_id,text,krypto,chiffre,krypto_nonce,absender_schluessel,created_at) select '${Z}','${DU}','',1,'${p.chiffre}','${p.nonce}','${p.absender}', now()-(i||' minutes')::interval from generate_series(${von},${bis}) i returning id`);
+        for (const [i, k] of p.kuverts.entries()) await sql(`insert into message_keys(message_id,schluessel_id,nonce,chiffre) select id,'${mein[i].id}','${k.nonce}','${k.chiffre}' from messages where chat_id='${Z}' and chiffre='${p.chiffre}' returning message_id`);
+      }
+      await oeffnen(Z); let zu = 0;
+      const sperre = (u) => /rest\/v1\/message_keys/.test(u.pathname) && /nonce/.test(u.searchParams.get('select') || '');
+      for (let i = 0; i < 120 && !(await sichtbar(id(s, 'chat-aeltere'))); i++) await rad(-4000);
+      await s.route(sperre, (r) => { zu++; return r.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"Störung"}' }); });
+      await id(s, 'chat-aeltere').click();
+      const oben = async (wort) => { await rad(-4000); return sichtbar(s.getByText(wort, { exact: true }).first()); };
+      pruefe('Ohne Schlüssel steht „nicht lesbar“ da', !!(await warteAuf(() => oben('Auf diesem Gerät nicht lesbar'), 30000)) && zu > 0, zu);
+      await s.unroute(sperre);
+      pruefe('Danach werden die älteren Nachrichten ohne Neuladen lesbar', !!(await warteAuf(() => oben('Alter Satz'), 45000))); await A.bilder(`of24-kuvert-${g}`);
+      return ctx;
+    } finally { await sql(`delete from chats where id in ('${G}','${Z}') returning id`); }
+  },
   async anmeldung(g) {
     const ctx = await A.fenster(g), s = await ctx.newPage(); await s.goto(BASIS);
     await id(s, 'anmelden-weg-email').click(); await id(s, 'recht-alle').click(); await s.getByText('Lizenzhinweise', { exact: true }).filter({ visible: true }).last().click();
