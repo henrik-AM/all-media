@@ -67,6 +67,16 @@ const planDa = (id) => Number(sql(`select count(*) from intern.geplante_nachrich
     pruefe('Gesperrter Chat: nächster Versuch, kein Fehlschlag', /Z=spaeter/.test(zu5.aus) && planDa(z) === 1, JSON.stringify(zu5));
     sql('call intern.geplante_lauf()'); pruefe('… und kommt dann genau einmal', zahl(z) === 1 && planDa(z) === 0);
 
+    // „Chat leeren“ gegen Zustellung: Was nach dem Strich hinausging, liegt auch dahinter.
+    const k1 = randomUUID(); plan(k1, 'Neben dem Leeren');
+    const leer = nebenbei(`begin; ${als} select public.chat_leeren('${CHAT}'); select pg_sleep(1.2); commit;`); await warte(500);
+    const zuL = await nebenbei(`select 'Z=' || intern.geplante_zustellen_eine('${a}','${k1}')`); await leer;
+    pruefe('Zustellung wartet auf das Leeren und bleibt sichtbar', /Z=zugestellt/.test(zuL.aus) && sql(`select m.created_at > c.geleert_bis from public.messages m join public.chat_members c on c.chat_id = m.chat_id and c.user_id = '${a}' where m.id = '${k1}'`) === 't', JSON.stringify(zuL));
+    const k2 = randomUUID(); plan(k2, 'Vor dem Leeren');
+    const zuV = nebenbei(`begin; select 'Z=' || intern.geplante_zustellen_eine('${a}','${k2}'); select pg_sleep(1.5); commit;`); await warte(600);
+    const lg = await nebenbei(`begin; ${als} select public.chat_leeren_geprueft('${CHAT}', now(), '{}'); commit;`); await zuV;
+    pruefe('Geprüftes Leeren wartet auf die Zustellung und bricht dann ab', !lg.ok && /seitdem etwas geändert/.test(lg.fehler) && zahl(k2) === 1, JSON.stringify(lg));
+
     // Austritt gegen Zustellung, zwölfmal: nie ein Deadlock.
     let verklemmt = 0;
     for (let i = 0; i < 12; i++) {

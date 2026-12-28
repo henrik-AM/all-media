@@ -70,6 +70,17 @@ const planRuf = (id, text) => `public.kanalnachricht_planen('${a}','${KANAL}','$
     pruefe('Gesperrte Community: nächster Versuch, kein Fehlschlag', /Z=spaeter/.test(zu5.aus) && planDa(z) === 1, JSON.stringify(zu5));
     sql(ALLE); pruefe('… und kommt dann genau einmal', zahl(z) === 1 && planDa(z) === 0);
 
+    // Ausblenden gegen Zustellung, in beiden Richtungen.
+    const weg1 = `update public.communities set moderiert_am = now() where id = '${COMM}'`, zurueck = () => sql(`update public.communities set moderiert_am = null where id = '${COMM}'`);
+    const o1 = randomUUID(); plan(o1, 'Ausblenden zuerst');
+    const aus = nebenbei(`begin; ${weg1}; select pg_sleep(1.2); commit;`); await warte(500);
+    const zo = await nebenbei(`select 'Z=' || ${eine(o1)}`); await aus; zurueck();
+    pruefe('Zustellung wartet auf das Ausblenden und geht nicht hinaus', /Z=kanal/.test(zo.aus) && zahl(o1) === 0, JSON.stringify(zo));
+    const o2 = randomUUID(); plan(o2, 'Zustellung zuerst');
+    const zp = nebenbei(`begin; select ${eine(o2)}; select pg_sleep(1.5); commit;`); await warte(600);
+    const ap = await nebenbei(weg1); const schonDa = zahl(o2); await zp; zurueck();
+    pruefe('Ausblenden wartet auf die laufende Zustellung', ap.ok && schonDa === 1, `sichtbar ${schonDa} ${ap.fehler}`);
+
     // Austritt, solange das Planen läuft: Der frische Plan geht mit.
     const f = randomUUID();
     const neu = nebenbei(`begin; ${als} select public.kanalnachricht_planen('${a}','${KANAL}','${f}', now() + interval '1 hour', 'Frisch'); select pg_sleep(1.2); commit;`); await warte(500);

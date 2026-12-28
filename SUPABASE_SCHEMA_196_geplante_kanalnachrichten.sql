@@ -61,8 +61,31 @@ revoke execute on function intern.kanal_schreiben_erlaubt(uuid, uuid) from publi
 -- -------------------------------------------------------------- Zustellung --
 
 /*
- * Ein Plan. Sperrfolge: Profil → Community → Unterthema → Plan, oben nur
- * FOR KEY SHARE: Beitritt und Austritt zählen in communities mit und warten
+ * Ausblenden (102) und Zustellen nacheinander: Nach einer bestätigten Ausblendung kommt nichts mehr an.
+ * Zustellungen teilen sich die Sperre. Eine Zeilensperre überkreuzte sich mit dem Austritt (Plan → Mitgliederzahl).
+ */
+create or replace function intern.ausblendsperre(p_community uuid, p_geteilt boolean)
+returns void language plpgsql volatile security definer set search_path = '' as $$
+begin
+  if p_geteilt then perform pg_advisory_xact_lock_shared(hashtextextended('ausblenden:' || p_community::text, 0));
+  else perform pg_advisory_xact_lock(hashtextextended('ausblenden:' || p_community::text, 0));
+  end if;
+end $$;
+revoke execute on function intern.ausblendsperre(uuid, boolean) from public, anon, authenticated;
+create or replace function intern.ausblenden_abwarten() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform intern.ausblendsperre(new.id, false);
+  return new;
+end $$;
+revoke execute on function intern.ausblenden_abwarten() from public, anon, authenticated;
+drop trigger if exists ausblenden_abwarten on public.communities;
+create trigger ausblenden_abwarten before update of moderiert_am on public.communities
+  for each row when (old.moderiert_am is null and new.moderiert_am is not null) execute function intern.ausblenden_abwarten();
+
+/*
+ * Ein Plan. Sperrfolge: Ausblendsperre → Profil → Community → Unterthema → Plan, die Zeilen
+ * oben nur FOR KEY SHARE: Beitritt und Austritt zählen in communities mit und warten
  * darauf nicht. Löschen von Konto, Community oder Unterthema beginnt oben.
  */
 create or replace function intern.geplante_kanal_zustellen_eine(p_sender uuid, p_id uuid)
@@ -75,6 +98,7 @@ begin
   select * into p from intern.geplante_kanalnachrichten g where g.sender_id = p_sender and g.id = p_id;
   if p.id is null then return 'weg'; end if;
   begin
+    perform intern.ausblendsperre((select k.community_id from public.community_channels k where k.id = p.channel_id), true);
     perform 1 from public.profiles x where x.id = p_sender for key share;
     perform 1 from public.communities c
       where c.id = (select k.community_id from public.community_channels k where k.id = p.channel_id) for key share;
@@ -84,7 +108,7 @@ begin
       where g.sender_id = p_sender and g.id = p_id and g.zustand = 'geplant' and g.faellig <= now() for update;
     if p.id is null then return 'weg'; end if;
 
-    if p.faellig < now() - interval '1 hour' then warum := 'verspaetet';
+    if p.faellig < clock_timestamp() - interval '1 hour' then warum := 'verspaetet';
     elsif not intern.kanal_schreiben_erlaubt(p.channel_id, p_sender) then warum := 'kanal';
     end if;
     if warum is not null then
@@ -100,6 +124,8 @@ begin
     insert into public.community_channel_messages (id, channel_id, sender_id, text, created_at)
     values (p.id, p.channel_id, p_sender, p.text, wann);
     delete from intern.geplante_kanalnachrichten g where g.sender_id = p_sender and g.id = p_id;
+    insert into intern.geplante_abschluesse (sender_id, id, art) values (p_sender, p_id, 'zugestellt')
+    on conflict (sender_id, id) do update set art = excluded.art, am = now();
     return 'zugestellt';
   exception
     -- Gerade gesperrt: nächste Minute noch einmal.
@@ -179,6 +205,8 @@ declare
   alt intern.geplante_kanalnachrichten;
   neu integer;
   comm uuid;
+  wurde text;
+  steht integer;
 begin
   if ich is null or ich is distinct from p_konto or not public.konto_freigegeben() then
     raise exception 'Nicht erlaubt' using errcode = '42501';
@@ -187,6 +215,14 @@ begin
     -- Ging nur die Antwort verloren und ist sie schon da, zählt das.
     if exists (select 1 from public.community_channel_messages m where m.id = p_id and m.sender_id = ich) then
       return jsonb_build_object('zustand', 'zugestellt');
+    end if;
+    if p_version is null then
+      wurde := intern.geplante_abschluss(ich, p_id);
+      if wurde is not null then return jsonb_build_object('zustand', wurde); end if;
+      -- Derselbe Aufruf noch einmal, und sie wartet nur noch auf den nächsten Lauf.
+      select g.version into steht from intern.geplante_kanalnachrichten g
+       where g.sender_id = ich and g.id = p_id and g.channel_id = p_kanal and g.faellig = p_faellig and g.text = p_text and g.zustand = 'geplant';
+      if found then return jsonb_build_object('zustand', 'geplant', 'version', steht); end if;
     end if;
     raise exception 'Der Zeitpunkt liegt in der Vergangenheit.' using errcode = '22023';
   end if;
@@ -215,6 +251,8 @@ begin
       return jsonb_build_object('zustand', 'zugestellt');
     end if;
     if p_version is not null then return jsonb_build_object('zustand', 'weg'); end if;
+    wurde := intern.geplante_abschluss(ich, p_id);
+    if wurde is not null then return jsonb_build_object('zustand', wurde); end if;
     -- Zwei Aufrufe zugleich zählen sonst beide denselben Stand.
     perform pg_advisory_xact_lock(hashtextextended('geplant_kanal:' || ich::text, 0));
     if (select count(*) from intern.geplante_kanalnachrichten g where g.sender_id = ich) >= 100 then
@@ -255,16 +293,27 @@ end $$;
 /* Antwort: 'abgebrochen', 'zugestellt' (zu spät) oder 'weg'. */
 create or replace function public.geplante_kanalnachricht_abbrechen(p_konto uuid, p_id uuid)
 returns text language plpgsql security definer set search_path = '' as $$
-declare ich uuid := auth.uid();
+declare
+  ich uuid := auth.uid();
+  gab_es boolean;
 begin
   if ich is null or ich is distinct from p_konto or not public.konto_freigegeben() then
     raise exception 'Nicht erlaubt' using errcode = '42501';
   end if;
   -- Wartet auf eine laufende Zustellung; danach ist die Zeile weg und zählt nicht mehr.
+  -- Gleiche Folge wie Planen und Zustellen: erst das Profil.
+  perform 1 from public.profiles x where x.id = ich for key share;
   delete from intern.geplante_kanalnachrichten g where g.sender_id = ich and g.id = p_id;
-  if found then return 'abgebrochen'; end if;
-  return case when exists (select 1 from public.community_channel_messages m where m.id = p_id and m.sender_id = ich)
-              then 'zugestellt' else 'weg' end;
+  gab_es := found;
+  if not gab_es and (exists (select 1 from public.community_channel_messages m where m.id = p_id and m.sender_id = ich)
+                     or intern.geplante_abschluss(ich, p_id) = 'zugestellt') then
+    return 'zugestellt';
+  end if;
+  -- Vermerk wie in geplante_abbrechen (192).
+  if (select count(*) from intern.geplante_abschluesse x where x.sender_id = ich) < 2000 then
+    insert into intern.geplante_abschluesse (sender_id, id, art) values (ich, p_id, 'abgebrochen') on conflict do nothing;
+  end if;
+  return case when gab_es then 'abgebrochen' else 'weg' end;
 end $$;
 
 revoke execute on function public.kanalnachricht_planen(uuid, uuid, uuid, timestamptz, text, integer) from public, anon;
@@ -328,6 +377,7 @@ do $$
 begin
   if has_table_privilege('authenticated', 'intern.geplante_kanalnachrichten', 'select, insert, update, delete')
      or has_function_privilege('authenticated', 'intern.kanal_schreiben_erlaubt(uuid,uuid)', 'execute')
+     or has_function_privilege('authenticated', 'intern.ausblendsperre(uuid,boolean)', 'execute')
      or has_function_privilege('authenticated', 'intern.geplante_kanal_lauf(boolean)', 'execute')
      or has_function_privilege('authenticated', 'intern.geplante_kanal_zustellen_eine(uuid,uuid)', 'execute')
      or has_function_privilege('anon', 'public.kanalnachricht_planen(uuid,uuid,uuid,timestamptz,text,integer)', 'execute')

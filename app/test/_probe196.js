@@ -100,6 +100,7 @@ ${verboten(`${wer} fragt für mich`, `perform public.geplante_kanalnachrichten('
 ${verboten(`${wer} bricht für mich ab`, `perform public.geplante_kanalnachricht_abbrechen('${a}', '${u(20)}')`)}
 ${pruefe(`${wer}: fremde und erfundene Kennung antworten gleich`, `public.geplante_kanalnachricht_abbrechen('${x}', '${u(20)}') = 'weg' and public.geplante_kanalnachricht_abbrechen('${x}', '${u(97)}') = 'weg'
   and ${ruf(x, K, 20, 'x', { version: 1 })} = '{"zustand":"weg"}'::jsonb and ${ruf(x, K, 97, 'x', { version: 1 })} = '{"zustand":"weg"}'::jsonb`)}
+${chef} delete from intern.geplante_abschluesse where sender_id = '${x}'; ${als(x)}
 ${pruefe(`${wer}: Planen unter der fremden Kennung verrät und ändert nichts`, `${ruf(x, K, 20, 'fremd')} = '{"zustand":"geplant","version":1}'::jsonb and public.geplante_kanalnachricht_abbrechen('${x}', '${u(20)}') = 'abgebrochen'`)}`).join('\n')}
 ${verboten('Nichtmitglied im privaten Unterthema', `perform ${ruf(d, KG, 21)}`, "'42501'", NEIN)}
 ${verboten('Nichtmitglied in privater Community', `perform ${ruf(d, KP, 21)}`, "'42501'", NEIN)}
@@ -121,6 +122,8 @@ ${pruefe('Wiederholtes Planen legt nichts doppelt an', `${ruf(a, K, 20, `Neu ${p
 ${pruefe('Abbrechen', `public.geplante_kanalnachricht_abbrechen('${a}', '${u(20)}') = 'abgebrochen'`)}
 ${pruefe('Zweimal abbrechen', `public.geplante_kanalnachricht_abbrechen('${a}', '${u(20)}') = 'weg'`)}
 ${pruefe('Ändern nach Abbruch belebt nichts', `${ruf(a, K, 20, 'x', { version: 3 })} ->> 'zustand' = 'weg'`)}
+${pruefe('Wiederholtes Planen nach Abbruch belebt nichts', `${ruf(a, K, 20)} = '{"zustand":"weg"}'::jsonb and public.geplante_kanalnachrichten('${a}') = '[]'::jsonb`)}
+${pruefe('Abbruch kommt vor dem Planen an', `public.geplante_kanalnachricht_abbrechen('${a}', '${u(22)}') = 'weg' and ${ruf(a, K, 22)} ->> 'zustand' = 'weg' and ${ruf(a, K, 22, 'x', { wann: "now() - interval '1 minute'" })} ->> 'zustand' = 'weg'`)}
 ${chef}
 insert into intern.geplante_kanalnachrichten (sender_id, id, channel_id, faellig, text) select '${a}', gen_random_uuid(), '${K}', now() + interval '1 day', 'voll' from generate_series(1, 100);
 ${als(a)} ${verboten('Höchstens 100 Pläne', `perform ${ruf(a, K, 21)}`, "'54000'")} ${chef} delete from intern.geplante_kanalnachrichten where text = 'voll';

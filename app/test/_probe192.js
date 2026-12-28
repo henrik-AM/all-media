@@ -97,6 +97,7 @@ ${pruefe('Der Empfänger erfährt nichts', `public.geplante_nachrichten('${b}', 
 ${verboten('Der Empfänger fragt für mich', `perform public.geplante_nachrichten('${a}')`)}
 ${verboten('Der Empfänger bricht ab', `perform public.geplante_abbrechen('${a}', '${u(20)}')`)}
 ${pruefe('… auch nicht im eigenen Namen', `public.geplante_abbrechen('${b}', '${u(20)}') = 'weg'`)}
+${chef} delete from intern.geplante_abschluesse where sender_id = '${b}'; ${als(b)}
 -- Kennung eines fremden Plans: jede Antwort wie bei einer freien Kennung (58)
 ${pruefe('Fremde Kennung ändern antwortet wie frei', `${ruf(b, VIELE, 20, KLAR(), { version: 1 })} = ${ruf(b, VIELE, 58, KLAR(), { version: 1 })}`)}
 ${pruefe('Fremde Kennung planen antwortet wie frei', `${ruf(b, VIELE, 20, KLAR('von b'))} = ${ruf(b, VIELE, 58, KLAR('von b'))}`)}
@@ -121,6 +122,19 @@ ${pruefe('Zweimal abbrechen', `public.geplante_abbrechen('${a}', '${u(20)}') = '
 ${pruefe('Ändern nach Abbruch belebt nichts', `${ruf(a, ZWEI, 20, ZU(), { version: 3 })} ->> 'zustand' = 'weg'`)}
 ${chef}
 
+-- Antwort verloren, ein anderes Gerät hat gelöscht: Die Wiederholung legt nichts wieder an
+${als(a)} ${pruefe('Wiederholung nach Abbruch', `${ruf(a, ZWEI, 20, ZU())} = '{"zustand":"weg"}'::jsonb and public.geplante_nachrichten('${a}') = '[]'::jsonb`)}
+${pruefe('Abbruch kommt vor dem Planen an', `public.geplante_abbrechen('${a}', '${u(70)}') = 'weg' and ${ruf(a, ZWEI, 70, ZU())} ->> 'zustand' = 'weg' and ${ruf(a, ZWEI, 70, ZU(), { wann: "now() - interval '1 minute'" })} ->> 'zustand' = 'weg'`)}
+${verboten('Vermerke nicht direkt lesbar', `perform 1 from intern.geplante_abschluesse`)}
+${pruefe('Auskunft nennt den Vermerk', `position('${u(20)}' in (public.meine_daten() -> 'abgeschlossene_plaene')::text) > 0`)} ${chef}
+${pruefe('Der Vermerk enthält keinen Text', `(select array_agg(column_name::text order by column_name) from information_schema.columns where table_schema = 'intern' and table_name = 'geplante_abschluesse') = '{am,art,id,sender_id}'`)}
+${planen(71, VIELE, KLAR('Wartet auf den Lauf'))} ${faellig(71)} ${als(a)}
+${pruefe('Termin gerade vorbei, noch nicht zugestellt: steht als geplant', `${ruf(a, VIELE, 71, KLAR('Wartet auf den Lauf'), { wann: "now() - interval '1 second'" })} ->> 'zustand' = 'geplant'`)} ${chef}
+update intern.geplante_abschluesse set am = now() - interval '8 days' where id = '${u(70)}'; ${lauf}
+${pruefe('Vermerk geht nach sieben Tagen, der jüngere bleibt', `not exists (select 1 from intern.geplante_abschluesse where id = '${u(70)}') and exists (select 1 from intern.geplante_abschluesse where id = '${u(20)}' and sender_id = '${a}')`)}
+delete from public.messages where id = '${u(71)}'; ${als(a)}
+${pruefe('Zugestellt und gelöscht: Wiederholung meldet zugestellt', `${ruf(a, VIELE, 71, KLAR('x'))} ->> 'zustand' = 'zugestellt'`)} ${chef}
+
 -- Zustellen
 ${planen(30, ZWEI, ZU())} ${faellig(30)}
 insert into public.user_settings (user_id, schluessel, wert) values ('${a}', 'nachrichtenFrist', 'Nach 24 Stunden') on conflict (user_id, schluessel) do update set wert = excluded.wert;
@@ -135,34 +149,28 @@ ${als(b)} ${pruefe('Empfänger liest Nachricht und Kuvert', `${da(30)} and exist
 ${als(a)} ${pruefe('Abbrechen danach sagt es', `public.geplante_abbrechen('${a}', '${u(30)}') = 'zugestellt'`)}
 ${pruefe('Wiederholtes Planen danach sagt es', `${ruf(a, ZWEI, 30, ZU())} ->> 'zustand' = 'zugestellt'`)} ${chef}
 delete from public.messages where chat_id = '${ZWEI}';
-${planen(31, ZWEI, ZU())} ${faellig(31, '20 minutes')} ${lauf}
-${pruefe('20 Minuten Verspätung geht noch', da(31))}
+${planen(31, ZWEI, ZU())} ${faellig(31, '4 minutes')} ${lauf}
+${pruefe('4 Minuten Verspätung geht verschlüsselt noch, mit wahrer Zustellzeit', `(select created_at >= now() from public.messages where id = '${u(31)}')`)}
+${planen(59, ZWEI, ZU())} ${faellig(59, '6 minutes')} ${lauf}
+${pruefe('Verschlüsselt über 5 Minuten: gescheitert statt rückdatiert', `not ${da(59)} and ${grund(59)} = 'verspaetet'`)}
+${planen(60, VIELE, KLAR('Zwanzig'))} ${faellig(60, '20 minutes')} ${lauf} ${pruefe('Unverschlüsselt gehen 20 Minuten', da(60))}
 ${planen(32, ZWEI, ZU())} ${faellig(32, '61 minutes')} ${lauf}
 ${pruefe('Über eine Stunde nicht mehr', `not ${da(32)} and ${grund(32)} = 'verspaetet'`)}
 ${planen(33, VIELE, KLAR('Hallo Gruppe geplant'))} ${faellig(33)} ${lauf}
 ${pruefe('Gruppe: Klartext, alle ungelesen', `(select text = 'Hallo Gruppe geplant' and krypto = 0 and created_at between now() and now() + interval '1 minute' from public.messages where id = '${u(33)}') and (select count(*) from public.chat_members where chat_id = '${VIELE}' and not is_read) = 2`)}
--- Rückdatiert stünde sie hinter Neuerem oder Geleertem: dann lieber sichtbar scheitern.
-${planen(60, ZWEI, ZU())}
-insert into public.messages (chat_id, sender_id, text) values ('${ZWEI}', '${b}', 'Neuer');
-${faellig(60, '20 minutes')} ${lauf}
-${pruefe('Verspätet und inzwischen Neueres im Chat: gescheitert', `not ${da(60)} and ${grund(60)} = 'verspaetet'`)}
-delete from public.messages where chat_id = '${ZWEI}';
+-- Codex Runde 2: Geleert, gelesen oder Neueres kurz vor der Zustellung. Sie steht trotzdem dahinter.
 ${planen(61, ZWEI, ZU())}
-update public.chat_members set geleert_bis = now() - interval '5 minutes' where chat_id = '${ZWEI}' and user_id = '${b}';
-${faellig(61, '20 minutes')} ${lauf}
-${pruefe('Verspätet und inzwischen geleert: gescheitert', `not ${da(61)} and ${grund(61)} = 'verspaetet'`)}
-update public.chat_members set geleert_bis = null, last_read_at = now() - interval '5 minutes' where chat_id = '${ZWEI}' and user_id = '${b}';
-${planen(62, ZWEI, ZU())} ${faellig(62, '20 minutes')} ${lauf}
-${pruefe('Verspätet, markiert und inzwischen gelesen: gescheitert', `not ${da(62)} and ${grund(62)} = 'verspaetet'`)}
-${planen(63, ZWEI, ZU({ markiert: [] }))} ${faellig(63, '20 minutes')} ${lauf}
-${pruefe('Verspätet und nur gelesen: kommt an', da(63))}
-update public.chat_members set last_read_at = null where chat_id = '${ZWEI}';
+insert into public.messages (id, chat_id, sender_id, text, created_at) values ('${u(62)}', '${ZWEI}', '${b}', 'Neuer', now() - interval '10 seconds');
+update public.chat_members set geleert_bis = now() - interval '1 second', last_read_at = now() - interval '1 second' where chat_id = '${ZWEI}';
+${faellig(61, '4 minutes')} ${lauf}
+${pruefe('Nach Neuerem, Geleertem und Gelesenem', `(select m.created_at > n.created_at and not exists (select 1 from public.chat_members c where c.chat_id = m.chat_id and (c.geleert_bis >= m.created_at or c.last_read_at >= m.created_at and c.user_id = '${b}')) from public.messages m, public.messages n where m.id = '${u(61)}' and n.id = '${u(62)}')`)}
+update public.chat_members set geleert_bis = null, last_read_at = null where chat_id = '${ZWEI}';
 delete from public.messages where chat_id = '${ZWEI}';
 
 -- Zwei Absender zur selben Minute, beide verspätet: Folge des Planens
 ${planen(69, ZWEI, ZU())}
 ${als(b)} ${pruefe('b plant im selben Chat', `${ruf(b, ZWEI, 64, ZU({ absender: K(2) }))} ->> 'zustand' = 'geplant'`)} ${chef}
-${faellig(69, '20 minutes')} ${faellig(64, '20 minutes')}
+${faellig(69, '4 minutes')} ${faellig(64, '4 minutes')}
 update intern.geplante_nachrichten set erstellt = now() - interval '1 hour' where id = '${u(69)}'; ${lauf}
 ${pruefe('Zwei Absender zur selben Minute in Planfolge', `(select created_at from public.messages where id = '${u(69)}') < (select created_at from public.messages where id = '${u(64)}')`)}
 delete from public.messages where chat_id = '${ZWEI}';
@@ -182,14 +190,16 @@ insert into public.krypto_schluessel (id, user_id, geraet, oeffentlich) values (
 ${pruefe('Auffrischen verschließt nicht für das neue Gegenüber', `(select x ->> 'neu_verschliessen' = 'false' from jsonb_array_elements(public.geplante_nachrichten('${a}', '${SA}', '${ZWEI}')) x where x ->> 'id' = '${u(66)}')`)} ${chef}
 delete from public.krypto_schluessel where user_id = '${c}'; ${faellig(66)} ${lauf}
 ${pruefe('Neues Gegenüber bekommt den alten Plan nicht', `not ${da(66)} and ${grund(66)} = 'empfang'`)}
+${als(a)} ${verboten('Gescheiterter Plan bindet sich nicht ans neue Gegenüber', `perform ${ruf(a, ZWEI, 66, KLAR('Nur fuer b'), { version: 1 })}`)}
+${verboten('… auch nicht als Wiederholung', `perform ${ruf(a, ZWEI, 66, KLAR('Nur fuer b'))}`)} ${chef}
 delete from public.chat_members where chat_id = '${ZWEI}' and user_id = '${c}';
 insert into public.chat_members (chat_id, user_id) values ('${ZWEI}','${b}');
 update public.chats set anfrage_zustand = 'angenommen', anfrage_von = null where id = '${ZWEI}';
 insert into public.krypto_schluessel (id, user_id, geraet, oeffentlich) values ('${SB}','${b}','p192b','${K(2)}'), ('${SC}','${c}','p192c','${K(3)}');
 delete from intern.geplante_nachrichten where chat_id = '${ZWEI}';
 
--- Gleiche Minute: Folge des Planens, nicht der Kennung; auch bei 20 Minuten Verspätung
-${[[36, 37, VIELE, KLAR('Folge'), '1 second'], [38, 39, ZWEI, ZU(), '20 minutes']].map(([x, y, chat, paket, vor]) => `${planen(y, chat, paket)} ${planen(x, chat, paket)} ${faellig(x, vor)} ${faellig(y, vor)}
+-- Gleiche Minute: Folge des Planens, nicht der Kennung; auch bei 4 Minuten Verspätung
+${[[36, 37, VIELE, KLAR('Folge'), '1 second'], [38, 39, ZWEI, ZU(), '4 minutes']].map(([x, y, chat, paket, vor]) => `${planen(y, chat, paket)} ${planen(x, chat, paket)} ${faellig(x, vor)} ${faellig(y, vor)}
 update intern.geplante_nachrichten set erstellt = now() - interval '1 hour' where id = '${u(y)}'; ${lauf}
 ${pruefe(`Zwei zur selben Minute in Planfolge (${vor})`, `(select created_at from public.messages where id = '${u(y)}') < (select created_at from public.messages where id = '${u(x)}')`)}`).join('')}
 ${planen(55, VIELE, KLAR(`Hallo ${pruefHandle} geplant`))} ${faellig(55)} ${lauf}
@@ -250,7 +260,7 @@ ${planen(51, VIELE, KLAR('Auskunft 192'))} ${planen(52, ZWEI, ZU())}
 ${als(a)} ${pruefe('Auskunft nennt Pläne ohne Kuverts', `position('Auskunft 192' in (public.meine_daten() -> 'geplante_nachrichten')::text) > 0 and position('kuverts' in (public.meine_daten() -> 'geplante_nachrichten')::text) = 0`)}
 ${als(b)} ${pruefe('Fremde Auskunft schweigt', `position('Auskunft 192' in public.meine_daten()::text) = 0`)} ${chef}
 ${als(a)} do $t$ begin perform public.zuruecksetzen('${a}'); end $t$; ${chef}
-${pruefe('Zurücksetzen räumt Pläne ab', `not exists (select 1 from intern.geplante_nachrichten where sender_id = '${a}')`)}
+${pruefe('Zurücksetzen räumt Pläne ab', `not exists (select 1 from intern.geplante_nachrichten where sender_id = '${a}') and not exists (select 1 from intern.geplante_abschluesse where sender_id = '${a}')`)}
 insert into public.chats (id, is_group, created_by, bereich) values ('${u(4)}', true, '${b}', 'messenger');
 insert into public.chat_members (chat_id, user_id) values ('${u(4)}','${a}'), ('${u(4)}','${b}');
 ${planen(53, u(4), KLAR('Loeschung 192'))}

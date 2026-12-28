@@ -69,6 +69,30 @@ create table if not exists intern.geplante_nachtraege (
 );
 create index if not exists geplante_nachtraege_sender on intern.geplante_nachtraege (sender_id);
 
+/*
+ * Abgebrochen oder zugestellt, ohne Text; Chats und Unterthemen (196). Geht nur die Antwort auf
+ * das Planen verloren, legt „Erneut versuchen“ sonst wieder an, was inzwischen ein anderes
+ * Gerät gelöscht hat. Nach sieben Tagen weg.
+ */
+create table if not exists intern.geplante_abschluesse (
+  sender_id uuid not null references public.profiles(id) on delete cascade,
+  id        uuid not null,
+  art       text not null check (art in ('abgebrochen', 'zugestellt')),
+  am        timestamptz not null default now(),
+  primary key (sender_id, id)
+);
+create index if not exists geplante_abschluesse_am on intern.geplante_abschluesse (am);
+alter table intern.geplante_abschluesse enable row level security;
+revoke all on intern.geplante_abschluesse from public, anon, authenticated;
+
+/* Was aus einem Plan wurde, den es nicht mehr gibt: 'zugestellt', 'weg' (abgebrochen) oder null. */
+create or replace function intern.geplante_abschluss(p_sender uuid, p_id uuid)
+returns text language sql stable security definer set search_path = '' as $$
+  select case x.art when 'zugestellt' then 'zugestellt' else 'weg' end
+    from intern.geplante_abschluesse x where x.sender_id = p_sender and x.id = p_id;
+$$;
+revoke execute on function intern.geplante_abschluss(uuid, uuid) from public, anon, authenticated;
+
 alter table intern.geplante_nachrichten enable row level security;
 alter table intern.geplante_nachtraege  enable row level security;
 revoke all on intern.geplante_nachrichten, intern.geplante_nachtraege from public, anon, authenticated;
@@ -139,8 +163,8 @@ create trigger zustellung_abwarten before insert or update on public.blocks
   for each row execute function intern.zustellung_abwarten();
 
 /*
- * Ein Plan. Sperrfolge: Kontopaar → Profile der Mitglieder → Chat → Plan. Kontolöschung
- * und Chatlöschung beginnen oben in derselben Folge, sonst 40P01.
+ * Ein Plan. Sperrfolge: Kontopaar → Profile der Mitglieder → Chat → Mitglieder → Plan.
+ * Kontolöschung und Chatlöschung beginnen oben in derselben Folge, sonst 40P01.
  */
 create or replace function intern.geplante_zustellen_eine(p_sender uuid, p_id uuid)
 returns text language plpgsql security definer set search_path = '' set lock_timeout = '2s' as $$
@@ -158,12 +182,15 @@ begin
       where x.id = p.sender_id or x.id in (select m.user_id from public.chat_members m where m.chat_id = p.chat_id)
       order by x.id for key share;
     perform 1 from public.chats c where c.id = p.chat_id for no key update;
+    -- „Chat leeren“ zieht den Strich vorher oder wartet: Er liegt nie zwischen Zeitstempel und Zustellung.
+    perform 1 from public.chat_members m where m.chat_id = p.chat_id order by m.user_id for no key update;
     -- Wartet auf ein laufendes Ändern oder einen zweiten Lauf und liest danach neu.
     select * into p from intern.geplante_nachrichten g
       where g.sender_id = p_sender and g.id = p_id and g.zustand = 'geplant' and g.faellig <= now() for update;
     if p.id is null then return 'weg'; end if;
 
-    if p.faellig < now() - interval '1 hour' then warum := 'verspaetet';
+    -- now() steht seit Beginn der Transaktion, also vor dem Warten auf die Sperren.
+    if p.faellig < clock_timestamp() - interval '1 hour' then warum := 'verspaetet';
     elsif not intern.geplante_erlaubt(p.chat_id, p.sender_id) or not intern.geplante_empfaenger_da(p.chat_id, p.empfaenger) then warum := 'empfang';
     elsif p.krypto = 0 and intern.chat_verlangt_krypto(p.chat_id, p.sender_id) then warum := 'schluessel';
     elsif p.krypto = 2 and (
@@ -176,18 +203,13 @@ begin
                       where k.user_id <> p.sender_id)) then warum := 'schluessel';
     end if;
 
-    -- messages_krypto_stimmig und die Geräte erlauben höchstens 5 Minuten Abstand zur Sendezeit.
+    -- Immer die wahre Zeit: Rückdatiert stünde die Nachricht hinter Neuerem, Geleertem oder schon Gesichertem.
     -- clock_timestamp(): now() ist im ganzen Lauf gleich, zwei Pläne stünden sonst in zufälliger Folge.
-    wann := case when p.krypto = 2 then least(clock_timestamp(), p.faellig + interval '4 minutes') else clock_timestamp() end;
+    wann := clock_timestamp();
     select coalesce(max(m.created_at) + interval '1 millisecond', wann) into wann from public.messages m
      where m.chat_id = p.chat_id and m.created_at >= wann and m.created_at < wann + interval '30 seconds';
-    -- Rückdatiert stünde sie hinter Neuerem, Geleertem oder schon Gelesenem und fiele niemandem auf.
-    if warum is null and p.krypto = 2 and wann < clock_timestamp() - interval '30 seconds'
-       and (exists (select 1 from public.messages m where m.chat_id = p.chat_id and m.created_at >= wann)
-         or exists (select 1 from public.chat_members m where m.chat_id = p.chat_id
-                     and (m.geleert_bis >= wann or (m.user_id = any (p.markiert) and m.last_read_at >= wann)))) then
-      warum := 'verspaetet';
-    end if;
+    -- messages_krypto_stimmig und die Geräte erlauben höchstens 5 Minuten Abstand zur Sendezeit.
+    if warum is null and p.krypto = 2 and wann > p.faellig + interval '5 minutes' then warum := 'verspaetet'; end if;
     if warum is not null then
       update intern.geplante_nachrichten g set zustand = 'gescheitert', grund = warum, geaendert = now()
        where g.sender_id = p_sender and g.id = p_id;
@@ -218,6 +240,8 @@ begin
     end if;
     update public.chats c set updated_at = now() where c.id = p.chat_id;
     delete from intern.geplante_nachrichten g where g.sender_id = p_sender and g.id = p_id;
+    insert into intern.geplante_abschluesse (sender_id, id, art) values (p_sender, p_id, 'zugestellt')
+    on conflict (sender_id, id) do update set art = excluded.art, am = now();
     return 'zugestellt';
   exception
     -- Gerade gesperrt: nächste Minute noch einmal.
@@ -258,6 +282,7 @@ begin
   end loop;
   delete from intern.geplante_nachrichten g where g.zustand = 'gescheitert' and g.geaendert < now() - interval '30 days';
   delete from intern.geplante_nachtraege n where n.erstellt < now() - interval '30 days';
+  delete from intern.geplante_abschluesse x where x.am < now() - interval '7 days';
 end $$;
 revoke execute on procedure intern.geplante_lauf(boolean) from public, anon, authenticated;
 
@@ -296,6 +321,8 @@ declare
   k_liste jsonb := '[]'::jsonb;
   k_mark  uuid[] := '{}';
   wem     uuid;
+  wurde   text;
+  steht   integer;
 begin
   if ich is null or ich is distinct from p_konto or not public.konto_freigegeben() then
     raise exception 'Nicht erlaubt' using errcode = '42501';
@@ -304,6 +331,14 @@ begin
     -- Ging nur die Antwort verloren und ist sie schon da, zählt das.
     if exists (select 1 from public.messages m where m.id = p_id and m.sender_id = ich) then
       return jsonb_build_object('zustand', 'zugestellt');
+    end if;
+    if p_version is null then
+      wurde := intern.geplante_abschluss(ich, p_id);
+      if wurde is not null then return jsonb_build_object('zustand', wurde); end if;
+      -- Derselbe Aufruf noch einmal, und sie wartet nur noch auf den nächsten Lauf.
+      select g.version into steht from intern.geplante_nachrichten g
+       where g.sender_id = ich and g.id = p_id and g.chat_id = p_chat and g.faellig = p_faellig and g.zustand = 'geplant';
+      if found then return jsonb_build_object('zustand', 'geplant', 'version', steht); end if;
     end if;
     raise exception 'Der Zeitpunkt liegt in der Vergangenheit.' using errcode = '22023';
   end if;
@@ -326,6 +361,8 @@ begin
       return jsonb_build_object('zustand', 'zugestellt');
     end if;
     if p_version is not null then return jsonb_build_object('zustand', 'weg'); end if;
+    wurde := intern.geplante_abschluss(ich, p_id);
+    if wurde is not null then return jsonb_build_object('zustand', wurde); end if;
     -- Zwei Aufrufe zugleich zählen sonst beide denselben Stand.
     perform pg_advisory_xact_lock(hashtextextended('geplant:' || ich::text, 0));
     if (select count(*) from intern.geplante_nachrichten g where g.sender_id = ich) >= 100 then
@@ -335,8 +372,8 @@ begin
     raise exception 'Nicht erlaubt' using errcode = '42501';
   elsif p_version is not null and p_version <> alt.version then
     return jsonb_build_object('zustand', 'veraltet', 'version', alt.version);
-  -- Auch das Auffrischen der Schlüssel kommt hier vorbei: nie für ein neues Gegenüber verschließen.
-  elsif alt.zustand = 'geplant' and not intern.geplante_empfaenger_da(p_chat, alt.empfaenger) then
+  -- Auch das Auffrischen der Schlüssel kommt hier vorbei: nie für ein neues Gegenüber, auch nicht nach dem Scheitern.
+  elsif not intern.geplante_empfaenger_da(p_chat, alt.empfaenger) then
     raise exception 'In diesem Chat lässt sich keine Nachricht planen.' using errcode = '42501';
   end if;
   if not exists (select 1 from public.chats c where c.id = p_chat and c.is_group) then
@@ -415,15 +452,27 @@ end $$;
 /* Antwort: 'abgebrochen', 'zugestellt' (zu spät) oder 'weg'. */
 create or replace function public.geplante_abbrechen(p_konto uuid, p_id uuid)
 returns text language plpgsql security definer set search_path = '' as $$
-declare ich uuid := auth.uid();
+declare
+  ich uuid := auth.uid();
+  gab_es boolean;
 begin
   if ich is null or ich is distinct from p_konto or not public.konto_freigegeben() then
     raise exception 'Nicht erlaubt' using errcode = '42501';
   end if;
+  -- Gleiche Folge wie Planen und Zustellen: erst das Profil.
+  perform 1 from public.profiles x where x.id = ich for key share;
   -- Wartet auf eine laufende Zustellung; danach ist die Zeile weg und zählt nicht mehr.
   delete from intern.geplante_nachrichten g where g.sender_id = ich and g.id = p_id;
-  if found then return 'abgebrochen'; end if;
-  return case when exists (select 1 from public.messages m where m.id = p_id and m.sender_id = ich) then 'zugestellt' else 'weg' end;
+  gab_es := found;
+  if not gab_es and (exists (select 1 from public.messages m where m.id = p_id and m.sender_id = ich)
+                     or intern.geplante_abschluss(ich, p_id) = 'zugestellt') then
+    return 'zugestellt';
+  end if;
+  -- Auch ohne Fund vermerkt: Ein verspätet eintreffendes Planen legt sie nicht mehr an.
+  if (select count(*) from intern.geplante_abschluesse x where x.sender_id = ich) < 2000 then
+    insert into intern.geplante_abschluesse (sender_id, id, art) values (ich, p_id, 'abgebrochen') on conflict do nothing;
+  end if;
+  return case when gab_es then 'abgebrochen' else 'weg' end;
 end $$;
 
 /* Zugestellte Nachrichten, denen Kuverts fehlen; nur für das Gerät, das sie verschlossen hat. */
@@ -468,7 +517,9 @@ begin
   if position('geplante_nachrichten' in d) = 0 then
     d := replace(d, '''telefonbuch_abgleich_anzahl'',',
       '''geplante_nachrichten'', coalesce((select jsonb_agg(to_jsonb(g) - ''sender_id'' - ''kuverts'' - ''versuche'' - ''empfaenger'' order by g.faellig)' || chr(10) ||
-      '        from intern.geplante_nachrichten g where g.sender_id = ich), ''[]''::jsonb),' || chr(10) || '      ''telefonbuch_abgleich_anzahl'',');
+      '        from intern.geplante_nachrichten g where g.sender_id = ich), ''[]''::jsonb),' || chr(10) ||
+      '      ''abgeschlossene_plaene'', coalesce((select jsonb_agg(to_jsonb(x) - ''sender_id'' order by x.am)' || chr(10) ||
+      '        from intern.geplante_abschluesse x where x.sender_id = ich), ''[]''::jsonb),' || chr(10) || '      ''telefonbuch_abgleich_anzahl'',');
     d := replace(d, 'if p_schaetzung then' || chr(10) || '    return jsonb_build_object(''json_bytes'', bytes);',
       'if p_schaetzung then' || chr(10) ||
       '    bytes := bytes + coalesce((select sum(octet_length(g.text) + octet_length(coalesce(g.chiffre, '''')) + 500)' || chr(10) ||
@@ -482,7 +533,7 @@ begin
 
   d := pg_get_functiondef('public.zuruecksetzen(uuid)'::regprocedure);
   if position('geplante_nachrichten' in d) = 0 then
-    d := regexp_replace(d, '(\n\s*delete from public\.location_requests)', E'\n  delete from intern.geplante_nachrichten where sender_id = ziel;\\1');
+    d := regexp_replace(d, '(\n\s*delete from public\.location_requests)', E'\n  delete from intern.geplante_nachrichten where sender_id = ziel;\n  delete from intern.geplante_abschluesse where sender_id = ziel;\\1');
     if position('geplante_nachrichten' in d) = 0 then raise exception 'zuruecksetzen: Anker nicht gefunden'; end if;
     execute d;
   end if;
@@ -510,6 +561,7 @@ do $$
 begin
   if has_table_privilege('authenticated', 'intern.geplante_nachrichten', 'select, insert, update, delete')
      or has_table_privilege('authenticated', 'intern.geplante_nachtraege', 'select, insert, update, delete')
+     or has_table_privilege('authenticated', 'intern.geplante_abschluesse', 'select, insert, update, delete')
      or has_function_privilege('authenticated', 'intern.geplante_lauf(boolean)', 'execute')
      or has_function_privilege('authenticated', 'intern.zustellsperre(uuid,uuid)', 'execute')
      or has_function_privilege('authenticated', 'intern.geplante_zustellen_eine(uuid,uuid)', 'execute')
