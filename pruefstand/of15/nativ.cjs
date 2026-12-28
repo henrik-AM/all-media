@@ -161,7 +161,7 @@ const G = {
     } finally { await weg(); await sql(`update profiles set live=null where id='${ICH}' returning id`); }
   },
   async zuschauer() {
-    const wort = 'Sendung' + (IOS ? 'i' : 'a') + Date.now() % 10000; let pid;
+    const wort = 'Radio' + (IOS ? 'i' : 'a') + Date.now() % 10000; let pid;
     try {
       pid = (await sql(`insert into posts(user_id,kind,format,title) values('${DU}','clip','live','${wort}') returning id`))[0].id; const um = await partner('stream_umfrage_starten', { p_post: pid, p_frage: 'Tee oder Kaffee?', p_antworten: ['Tee', 'Kaffee'] });
       await los(); await suche(wort); await tipp(new RegExp(wort + '.*'), 15, 'pop'); if (!(await bis(() => da('umfrage-antwort-1'), 10))) await rolle('umfrage-antwort-1');
