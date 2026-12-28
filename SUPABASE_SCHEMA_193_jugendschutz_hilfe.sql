@@ -24,7 +24,9 @@
 --         https://www.cai.gouv.qc.ca/protection-renseignements-personnels/information-entreprises-privees/consentement-personnes-entreprises
 --       - Ortsvorwahlen: https://reports.nanpa.com/public/npa_report.csv
 --         (Stand 25.12.2026; 273 ist zugeteilt, aber noch nicht in Betrieb)
---     Bestehende Konten behalten ihre gespeicherte Grenze (konto_alter).
+--     Bestehende Konten mit Geburtsdatum behalten ihre gespeicherte Grenze (konto_alter).
+--     Wer sein Datum erst jetzt nachträgt oder berichtigt, bekommt die heutige: Vorher
+--     stand kein Alter fest, und eine alte Grenze hieße, ein Kind ohne Eltern freizugeben.
 --     Gleiche Tabelle: gemeinsam/alter.js.
 --
 --  3. EINLADUNG ERST ANSEHEN: einladung_ansehen() zeigt, wohin ein Link führt,

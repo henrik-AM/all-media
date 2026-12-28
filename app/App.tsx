@@ -1939,18 +1939,18 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
     if (aktuelleAnmeldung.current !== eigenId || nummer !== einladungNummer.current) return;
     if ('fehler' in e) return setNotice(e.fehler);
     // Nur öffnen, nicht annehmen: Wer inzwischen ausgetreten ist, träte sonst ungefragt wieder bei.
-    if (e.mitglied) return einladungZiel(e.communityId, e.kanalId, kanalOeffnen);
+    if (e.mitglied) return einladungZiel(e.communityId, e.kanalId, kanalOeffnen, nummer);
     setFormular({
       title: 'Einladung',
       felder: [],
       knopf: 'Beitreten',
       kopf: <EinladungVorschau e={e} />,
-      absenden: () => einladungAnnehmen(code, kanalOeffnen),
+      absenden: () => einladungAnnehmen(code, kanalOeffnen, nummer),
     });
   };
 
   /** Gibt einen Fehlertext zurück, dann bleibt die Rückfrage offen. */
-  const einladungAnnehmen = async (code: string, kanalOeffnen: boolean): Promise<string | null> => {
+  const einladungAnnehmen = async (code: string, kanalOeffnen: boolean, nummer: number): Promise<string | null> => {
     // Die Rückfrage kann einen Kontowechsel überdauern, auch einen in einem anderen Tab. Den kennt
     // nur die Sitzung selbst: Beitreten darf nur, wer gefragt wurde.
     const sitzung = (await sbClient?.auth.getSession())?.data.session;
@@ -1964,23 +1964,26 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
       return ergebnis.fehler ?? 'Diese Einladung gibt es nicht mehr';
     }
     setNotice('Einladung angenommen');
-    await einladungZiel(ergebnis.communityId, ergebnis.kanalId ?? null, kanalOeffnen);
+    await einladungZiel(ergebnis.communityId, ergebnis.kanalId ?? null, kanalOeffnen, nummer);
     return null;
   };
 
-  const einladungZiel = async (communityId: string, kanalId: string | null, kanalOeffnen: boolean) => {
+  const einladungZiel = async (communityId: string, kanalId: string | null, kanalOeffnen: boolean, nummer: number) => {
+    // Inzwischen eine andere Einladung geöffnet: Die zuletzt geöffnete bestimmt, wohin es geht.
+    const gilt = () => aktuelleAnmeldung.current === eigenId && nummer === einladungNummer.current;
+    if (!gilt()) return;
     setArea('communities');
     if (kanalOeffnen && kanalId && sbClient && eigenId) {
       try {
         const community = await ladeCommunityZuUnterthema(sbClient, eigenId, kanalId);
-        if (aktuelleAnmeldung.current !== eigenId) return;
+        if (!gilt()) return;
         const unterthema = community?.unterthemen?.find((kanal) => kanal.id === kanalId);
         if (community && unterthema) {
           communityMerken(community, true);
           return oeffneUnterthema(community, unterthema);
         }
       } catch {
-        if (aktuelleAnmeldung.current !== eigenId) return;
+        if (!gilt()) return;
       }
     }
     setOverlay({ kind: 'community', communityId });

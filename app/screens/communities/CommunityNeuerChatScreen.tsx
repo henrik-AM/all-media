@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Druck } from '../../components/Druck';
 import { Avatar } from '../../components/Avatar';
 import { EmptyState } from '../../components/EmptyState';
+import { HilfeStattTreffer } from '../../components/HilfeKarte';
 import { SearchBar } from '../../components/SearchBar';
 import { useFarbthema, colors, spacing, themenStyles, typography } from '../../constants/design';
 import { useDaten } from '../../contexts/DatenContext';
@@ -14,6 +15,7 @@ import { Community } from '../../types';
 import type { MitgliedZeile } from '../../lib/aktionen';
 
 const Beitritt = require('../../../gemeinsam/beitritt') as typeof import('../../../gemeinsam/beitritt');
+const Hilfe = require('../../../gemeinsam/hilfe') as typeof import('../../../gemeinsam/hilfe');
 
 interface Props {
   onBack: () => void;
@@ -51,8 +53,10 @@ export const CommunityNeuerChatScreen = ({ onBack, onChat, suchen }: Props) => {
    * verspätete Antwort auf ein älteres Suchwort wird verworfen.
    */
   const [db, setDb] = useState<{ wort: string; personen: MitgliedZeile[] }>({ wort: '', personen: [] });
+  // OF Allein 17: bei Suizid und Selbstverletzung Hilfe statt Treffer — und keine Anfrage.
+  const krise = Hilfe.istKrise(query);
   useEffect(() => {
-    if (!Beitritt.suchmuster(query)) return;
+    if (krise || !Beitritt.suchmuster(query)) return;
     let aktuell = true;
     const warten = setTimeout(() => {
       suchen(query).then((r) => {
@@ -63,7 +67,7 @@ export const CommunityNeuerChatScreen = ({ onBack, onChat, suchen }: Props) => {
       aktuell = false;
       clearTimeout(warten);
     };
-  }, [query, suchen]);
+  }, [query, krise, suchen]);
   const dbGilt = Boolean(Beitritt.suchmuster(query)) && db.wort === query;
 
   const treffer = useMemo(() => {
@@ -92,7 +96,7 @@ export const CommunityNeuerChatScreen = ({ onBack, onChat, suchen }: Props) => {
       <View style={styles.head}>
         <SearchBar value={query} onChangeText={setQuery} placeholder="Community-Profil suchen..." />
       </View>
-      <FlatList
+      {krise ? <HilfeStattTreffer /> : <FlatList
         data={treffer}
         keyExtractor={(u) => u.id}
         keyboardShouldPersistTaps="handled"
@@ -121,7 +125,7 @@ export const CommunityNeuerChatScreen = ({ onBack, onChat, suchen }: Props) => {
             text={q ? `Für „${query}" gibt es kein Profil.` : 'Es gibt gerade keine Profile.'}
           />
         }
-      />
+      />}
     </View>
   );
 };

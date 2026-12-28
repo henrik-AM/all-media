@@ -30,7 +30,7 @@
   var STAEMME = ['suizi', 'suicid', 'selbstmord', 'selbstmoerder', 'selbstverletz', 'selbsttoetung', 'freitod', 'lebensmuede',
     'selfharm', 'self harm', 'intihar'];
   /* Ganze Wortfolgen. */
-  var SAETZE = ['mich umbringen', 'bringe mich um', 'bring mich um', 'mich toeten', 'mir das leben nehmen', 'mir was antun', 'mir etwas antun',
+  var SAETZE = ['mich umbringen', 'bringe mich um', 'bring mich um', 'mich toeten', 'das leben nehmen', 'das leben zu nehmen', 'das leben genommen', 'nehme mir das leben', 'nimmt sich das leben', 'nahm sich das leben', 'mir was antun', 'mir etwas antun',
     'will sterben', 'moechte sterben', 'sterben wollen', 'nicht mehr leben', 'nicht mehr weiterleben', 'mein leben beenden', 'leben beenden',
     'mich ritzen', 'ritze mich', 'selbst verletzen', 'selbst verletze', 'verletze mich selbst', 'verletze mich absichtlich', 'mir selbst wehtun', 'mir selbst weh tun', 'kill myself', 'killing myself',
     'end my life', 'want to die', 'hurt myself', 'cut myself'];

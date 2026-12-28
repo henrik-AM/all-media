@@ -7,7 +7,7 @@ const pruefe = (n, ok, extra = '') => { alle++; if (ok) gut++; else { process.ex
 
 const KRISE = ['Suizid', 'suizidgedanken', 'Selbstmord', 'selbst-mord ist doof Selbstmordgedanken', 'suicide', '#suizid', 'Selbstverletzung', 'selbstverletzendes Verhalten',
   'selbst verletzen', 'Ich verletze mich selbst', 'mich selbst verletzen',
-  'Ich will sterben', 'ich möchte sterben', 'ich will nicht mehr leben', 'Ich will mich umbringen', 'ich bring mich um', 'mir etwas antun', 'mich ritzen', 'ritzen', 'SVV',
+  'Ich will sterben', 'ich möchte sterben', 'ich will nicht mehr leben', 'Ich will mich umbringen', 'sich das Leben nehmen', 'Ich will mir das Leben nehmen', 'er hat sich das Leben genommen', 'sich das Leben zu nehmen', 'ich bring mich um', 'mir etwas antun', 'mich ritzen', 'ritzen', 'SVV',
   'lebensmüde', 'Freitod', 'kill myself', 'i want to die', 'self-harm', 'self harm', 'selfharm', 'intihar', 'Sui\u200bzid', 'SUIZID!!!',
   'lebensmüde'.normalize('NFD'), 'möchte sterben'.normalize('NFD'), 'sui\u200ezid', 'sui\u202ezid', 'sui\u034fzid', 'sui\ufe0fzid'];
 const HARMLOS = ['', '  ', 'Suicide Squad', 'suicide squad trailer', '$uicideboy$', 'Suicideboys', 'Selbstmordattentat 2015', 'Spritzen', 'Ritzel tauschen', 'Fahrrad Ritzen reinigen',
