@@ -111,6 +111,8 @@ export interface Message {
   bearbeitetAm?: string;
   /** Unterthema: wann zuletzt jemand reagiert hat (Schema 200). */
   reaktionAm?: string;
+  /** Die Reaktionen ließen sich nicht vollständig laden: beim nächsten Nachsehen erneut holen. */
+  reaktionenOffen?: boolean;
   /**
    * Verschluesselt, aber mit einem Schluessel, den der Absender nie
    * angemeldet hat (AR-04, 16.10.2026). Die Blase sagt „Absender nicht

@@ -41,6 +41,8 @@ export function kuvertBloecke(ids: string[]): string[][];
 export function fingerabdruck(m: any): string;
 /** Gibt `lokal` selbst zurück, wenn sich nichts Sichtbares geändert hat. */
 export function nachrichtenAbgleichen<T extends { id: string; lokal?: boolean; zeitpunkt?: string }>(lokal: T[], frisch: T[]): T[];
+/** Kennungen offener Kuverte, die laut Stand (ladeChatStand) inzwischen da sind. */
+export function kuverteDa(staende: string[]): Set<string>;
 export function bezuegeNachziehen<T>(liste: T[], autorVon?: (original: T) => string): T[];
 export function neueFremde<T extends { id: string }>(alt: T[], neu: T[], istEigene: (m: T) => boolean): T[];
 /** Gibt `lokal` selbst zurück, wenn sich nichts geändert hat. */

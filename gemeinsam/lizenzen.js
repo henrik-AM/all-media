@@ -108,6 +108,7 @@
     ["@ungap/structured-clone","1.4.0","ISC","https://github.com/ungap/structured-clone",36],
     ["whatwg-fetch","3.6.20","MIT","https://github.com/github/fetch",37],
     ["whatwg-url-minimum","0.2.0","MIT","https://github.com/expo/whatwg-url-minimum",38],
+    ["ZXing-C++","a17fd9dc65d6","Apache-2.0","https://github.com/zxing-cpp/zxing-cpp/tree/a17fd9dc65d6aa0dd2f660fdfca7a6a6613d938f",16],
     ["zxing-wasm","3.1.3","MIT","https://github.com/Sec-ant/zxing-wasm",1]
   ];
   var TEXTE = [

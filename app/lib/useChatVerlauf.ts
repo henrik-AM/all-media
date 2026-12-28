@@ -95,7 +95,7 @@ export function useChatVerlauf({ client, ichId, ort, geladen, messages, messages
   const altStand = useRef<Verlaufsstand | null>(null);
   const warVoll = useRef(false);
   if (aelteresFenster(messages) >= FENSTER) warVoll.current = true;
-  const altesRef = useRef<(() => Promise<boolean>) | null>(null);
+  const altesRef = useRef<((liste?: Message[], kuverte?: Set<string>) => Promise<boolean>) | null>(null);
   const lauf = useRef<Promise<void>>(Promise.resolve());
   const nachladen = useCallback((genug: (seite: Message[]) => boolean, schonDa: () => boolean): Promise<void> => {
     const dran = async (nochmal = true): Promise<void> => {
@@ -275,9 +275,9 @@ export function useChatVerlauf({ client, ichId, ort, geladen, messages, messages
     // Schließt jemand die Suche, endet auch das Laden nach der laufenden Seite.
     nachladen(() => ab || !sucheOffen.current, () => false).then(
       () => {
-        // Vorn sind Zeilen dazugekommen: wieder an den Treffer, an dem man steht.
+        // Vorn sind Zeilen dazugekommen: wieder an den Treffer, an dem man steht. Wer inzwischen selbst rollt, bleibt dort.
         const id = sucheRef.current?.id;
-        if (!ab && id && messagesRef.current.length !== vorher) void hinrollen(id);
+        if (!ab && id && !vonHand.current && messagesRef.current.length !== vorher) void hinrollen(id);
       },
       (e: any) => { console.warn('Suche im Verlauf:', e?.message ?? e); if (!ab) setFehler(true); }
     );
@@ -401,10 +401,12 @@ export function useChatVerlauf({ client, ichId, ort, geladen, messages, messages
   const davorLaden = useCallback(async () => {
     const oben = messagesRef.current[0]?.id;
     const zahl = messagesRef.current.length;
+    const nr = springt.current;
     try {
       await nachladen(() => true, () => messagesRef.current.length !== zahl);
       const index = messagesRef.current.findIndex((m) => m.id === oben);
-      if (index > 0) await hinrollen(oben!);
+      // Hat inzwischen jemand gerollt, bleibt die Liste, wo sie ist.
+      if (index > 0 && nr === springt.current) await hinrollen(oben!);
     } catch { onNotice?.('Ältere Nachrichten ließen sich nicht laden. Bitte erneut versuchen.'); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [nachladen, hinrollen]);
@@ -415,21 +417,21 @@ export function useChatVerlauf({ client, ichId, ort, geladen, messages, messages
   const altesZuletzt = useRef(0);
   const altesUhr = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => { if (altesUhr.current) clearTimeout(altesUhr.current); }, []);
-  /** `liste`: der eben geladene Stand, falls er noch nicht gezeichnet ist. */
-  const altesNachsehen = useCallback(async (liste: Message[] = messagesRef.current): Promise<boolean> => {
+  /** `liste`: der eben geladene Stand, falls er noch nicht gezeichnet ist. `kuverte`: beim Laden fehlend, jetzt da. */
+  const altesNachsehen = useCallback(async (liste: Message[] = messagesRef.current, kuverte?: Set<string>): Promise<boolean> => {
     if (!client || !ichId || weg.current) return true;
     const pause = altesZuletzt.current + ALTES_PAUSE_MS - Date.now();
-    if (liste.length > LANGER_VERLAUF && pause > 0) {
+    if (liste.length > LANGER_VERLAUF && pause > 0 && !kuverte?.size) {
       if (!altesUhr.current) altesUhr.current = setTimeout(() => { altesUhr.current = null; void altesRef.current?.(); }, pause);
       return true;
     }
     altesZuletzt.current = Date.now();
     try {
-      const r = await altesAbgleichen(client, ichId, ort, liste, altStand.current, () => weg.current);
+      const r = await altesAbgleichen(client, ichId, ort, liste, altStand.current, () => weg.current, kuverte);
       if (weg.current) return true;
       altStand.current = r.stand;
       if (r.neu) setMessages(r.neu);
-      return true;
+      return !r.offen;
     } catch (e: any) { console.warn('Alten Verlauf nachsehen:', e?.message ?? e); return false; }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [client, ichId, ort.chatId, ort.kanal]);

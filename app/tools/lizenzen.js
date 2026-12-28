@@ -38,10 +38,15 @@ const version = (datei, muster) => {
 const BEIGELEGT = () => {
   const leaflet = version('web/public/lib/leaflet-1.9.4/leaflet.js', /Leaflet (\d+\.\d+\.\d+)/);
   const supabase = fs.readdirSync(path.join(WURZEL, 'web/public/lib')).map((d) => /^supabase-(.+)\.js$/.exec(d)?.[1]).find(Boolean);
+  const zxing = require(path.join(APP, 'node_modules/zxing-wasm/dist/cjs/reader/index.js')).ZXING_CPP_COMMIT;
+  if (!/^[0-9a-f]{40}$/.test(zxing)) throw new Error('Commit von ZXing-C++ nicht gefunden');
   return [
     { name: 'Inter', version: '', lizenz: 'OFL-1.1', url: 'https://github.com/rsms/inter', text: text('web/public/lib/inter/LICENSE') },
     { name: 'Leaflet', version: leaflet, lizenz: 'BSD-2-Clause', url: `https://github.com/Leaflet/Leaflet/tree/v${leaflet}`, text: text('web/public/lib/leaflet-1.9.4/LICENSE') },
     { name: 'jsQR', version: '', lizenz: 'Apache-2.0', url: 'https://github.com/cozmo/jsQR', text: text('web/public/jsQR.LICENSE') },
+    // Steckt als WebAssembly in zxing-wasm und damit in barcode-detector. Lizenztext von genau diesem Commit
+    // verglichen (28.12.2026): der übliche Apache-Text wie bei jsQR, ohne NOTICE-Datei.
+    { name: 'ZXing-C++', version: zxing.slice(0, 12), lizenz: 'Apache-2.0', url: `https://github.com/zxing-cpp/zxing-cpp/tree/${zxing}`, text: text('web/public/jsQR.LICENSE') },
     { name: 'TweetNaCl.js', version: '', lizenz: 'Unlicense', url: 'https://github.com/dchest/tweetnacl-js', text: text('gemeinsam/tweetnacl.LICENSE') },
     { name: '@supabase/supabase-js', version: supabase, lizenz: 'MIT', url: `https://github.com/supabase/supabase-js/tree/v${supabase}`, text: text('app/node_modules/@supabase/supabase-js/LICENSE') },
     // Die Symbolschrift steckt in @expo/vector-icons.

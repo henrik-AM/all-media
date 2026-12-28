@@ -307,7 +307,13 @@
    */
   function nachrichtenAbgleichen(lokal, frisch) {
     var alt = lokal || [];
-    var neu = (frisch || []).slice();
+    var vorher = {};
+    alt.forEach(function (m) { if (m) vorher[m.id] = m; });
+    // Reaktionen nicht vollständig geladen: Was schon dasteht, bleibt bis zum nächsten Versuch stehen.
+    var neu = (frisch || []).map(function (m) {
+      var v = m.reaktionenOffen && vorher[m.id];
+      return v ? Object.assign({}, m, { reaktionen: v.reaktionen }) : m;
+    });
     var bekannt = {};
     for (var i = 0; i < neu.length; i++) bekannt[neu[i].id] = true;
     /*
@@ -481,6 +487,16 @@ function offeneKuvertIds(nachrichten) {
 }
 
 
+  /** Offene Kuverte, die laut Stand inzwischen da sind (kuvertStandHolen): Diese Nachrichten neu laden. */
+  function kuverteDa(staende) {
+    var da = new Set();
+    (staende || []).forEach(function (s) {
+      var teil = String(s).split('|kuverts:')[1] || '';
+      teil.split(',').forEach(function (k) { if (k.slice(-2) === ':1') da.add(k.slice(0, -2)); });
+    });
+    return da;
+  }
+
   /** Pro Anfrage maximal 500 IDs; Bezugszeilen können den Verlauf verdoppeln. */
   function kuvertBloecke(ids) {
     var alle = Array.from(new Set(ids || [])).sort();
@@ -494,6 +510,7 @@ function offeneKuvertIds(nachrichten) {
     INTERVALL_LISTE_MS: INTERVALL_LISTE_MS,
     offeneKuvertIds: offeneKuvertIds,
     kuvertBloecke: kuvertBloecke,
+    kuverteDa: kuverteDa,
     INTERVALL_CHAT_MIT_KLINGEL_MS: INTERVALL_CHAT_MIT_KLINGEL_MS,
     INTERVALL_LISTE_MIT_KLINGEL_MS: INTERVALL_LISTE_MIT_KLINGEL_MS,
     KLINGEL_BUENDELN_MS: KLINGEL_BUENDELN_MS,

@@ -22,6 +22,10 @@ pruefe('Nur Lizenzen, denen ein Hinweis genügt', liste.every((l) => ERLAUBT.inc
 const m = liste.find((l) => l.name === 'mediabunny');
 pruefe('mediabunny: MPL-2.0, Text, Quelltext genau dieser Fassung', !!m && m.lizenz === 'MPL-2.0' && /Mozilla Public License/.test(m.text) && m.url === `https://github.com/Vanilagy/mediabunny/tree/v${m.version}`, m?.url);
 
+const zx = liste.find((l) => l.name === 'ZXing-C++');
+const commit = require('../node_modules/zxing-wasm/dist/cjs/reader/index.js').ZXING_CPP_COMMIT;
+pruefe('ZXing-C++ (in zxing-wasm): Apache-2.0, Text, Quelltext genau des gebundenen Commits', !!zx && zx.lizenz === 'Apache-2.0' && /Apache License/.test(zx.text) && zx.url.endsWith('/tree/' + commit), zx?.url);
+
 // Installierte Fassungen laut package-lock (die Kopien im Repo stehen dort nicht).
 const lock = JSON.parse(fs.readFileSync(path.join(APP, 'package-lock.json'), 'utf8')).packages;
 const fassungen = {};

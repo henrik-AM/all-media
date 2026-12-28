@@ -533,14 +533,16 @@ export const ChatDetailScreen = ({
         // Der Stand kennt nur die jüngsten Zeilen; klingelt es, kann es auch eine ältere sein.
         const merken = geklingelt && vorher === stand ? await fensterGeaendert() : null;
         if (aus) return;
-        if (vorher === stand && !merken) { ausstehend = geklingelt && !(await altesNachsehen()); return; }
+        // Kuverte, die beim Laden fehlten und jetzt da sind, gezielt nachholen, auch bei gleichem Stand.
+        const kuverte = ChatAbgleich.kuverteDa(staende);
+        if (vorher === stand && !merken && !kuverte.size) { ausstehend = geklingelt && !(await altesNachsehen()); return; }
 
         const frisch = istKanal
           ? await ladeKanalNachrichten(supabase, ichId, chat.id)
           : await ladeNachrichten(supabase, chat.id, ichId);
         if (aus) return;
-        letzterStand = stand; // Erst nach erfolgreichem Nachladen bestätigen.
-        merken?.();
+        // Erst nach vollständigem Nachladen bestätigen.
+        if (!frisch.some((m) => m.reaktionenOffen)) { letzterStand = stand; merken?.(); }
         setGeladen(true); // Fiel der erste Abruf aus, wartet der Sprung sonst für immer.
 
         // Ob eine fremde Nachricht dazukam, am letzten gezeichneten Stand
@@ -562,7 +564,7 @@ export const ChatDetailScreen = ({
           }
         }
         // Mit dem neuen Fenster: Was eben hinausgerutscht ist, gehört ab jetzt zum alten Teil.
-        ausstehend = geklingelt && vorher !== null && !(await altesNachsehen(zusammen));
+        ausstehend = ((geklingelt && vorher !== null) || kuverte.size > 0) && !(await altesNachsehen(zusammen, kuverte));
       } catch (e: any) {
         // Ein Aussetzer ist kein Grund fuer eine Meldung: der naechste Takt
         // fragt wieder.

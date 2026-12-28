@@ -94,6 +94,7 @@ const ausDb = (m: Message) => !!m.zeitpunkt && !m.lokal;
 const veraltet = (m: Message, neu: Verlaufsstand, vorher: Verlaufsstand | null) => {
   const z = neu.get(m.id);
   if (!z) return false;
+  if (m.reaktionenOffen && z.reaktion) return true;
   const alt = vorher?.get(m.id);
   if (alt && alt.bearbeitet === z.bearbeitet && alt.zurueck === z.zurueck && alt.vomErsteller === z.vomErsteller && alt.reaktion === z.reaktion) return false;
   // Löschen Absender und Gründer zugleich, zählt, wer in der Datenbank gewonnen hat.
@@ -118,8 +119,10 @@ export const ALTES_PAUSE_MS = 60000;
  * zurückkehren. Geladen wird nur die Strecke, auf der sich etwas geändert hat.
  */
 export async function altesAbgleichen(
-  client: SupabaseClient, ichId: string, ort: ChatOrt, liste: Message[], vorher: Verlaufsstand | null, abbruch: () => boolean
-): Promise<{ stand: Verlaufsstand | null; neu?: (alt: Message[]) => Message[] }> {
+  client: SupabaseClient, ichId: string, ort: ChatOrt, liste: Message[], vorher: Verlaufsstand | null, abbruch: () => boolean,
+  /** Kuverte, die beim Laden fehlten und jetzt da sind. */
+  kuverte: Set<string> = new Set()
+): Promise<{ stand: Verlaufsstand | null; neu?: (alt: Message[]) => Message[]; offen?: boolean }> {
   const db = liste.filter(ausDb);
   const grenze = db.length - ChatAbgleich.VERLAUF_FENSTER;
   if (grenze <= 0) return { stand: null };
@@ -128,7 +131,8 @@ export async function altesAbgleichen(
   // Zeitgleich mit der Grenze: gehört schon zum jüngsten Fenster.
   const teil = db.slice(0, grenze).filter((m) => m.zeitpunkt !== db[grenze].zeitpunkt);
   const weg = new Set(teil.filter((m) => !stand.has(m.id)).map((m) => m.id));
-  const alt = teil.filter((m) => veraltet(m, stand, vorher));
+  const kuvertDa = (m: Message) => ([m, m.antwortAuf, m.zitat] as ({ id: string; kuvertFehlt?: boolean } | undefined)[]).some((z) => z?.kuvertFehlt && kuverte.has(z.id));
+  const alt = teil.filter((m) => veraltet(m, stand, vorher) || kuvertDa(m));
   const frisch = new Map<string, Message>();
   if (alt.length) {
     const danach = db[db.indexOf(alt[alt.length - 1]) + 1];
@@ -137,7 +141,11 @@ export async function altesAbgleichen(
   }
   if (!weg.size && !frisch.size) return { stand };
   const geaendert = new Set(alt.map((m) => m.id));
-  return { stand, neu: (jetzt) => jetzt.filter((m) => !weg.has(m.id)).map((m) => (geaendert.has(m.id) && frisch.get(m.id)) || m)
+  const offen = alt.some((m) => { const f = frisch.get(m.id); return !!f && (!!f.reaktionenOffen || kuvertDa(f)); });
+  return { stand, offen, neu: (jetzt) => jetzt.filter((m) => !weg.has(m.id)).map((m) => {
+      const f = geaendert.has(m.id) ? frisch.get(m.id) : undefined;
+      return f ? (f.reaktionenOffen ? { ...f, reaktionen: m.reaktionen } : f) : m;
+    })
     // Unterthema: Mit dem Original löst die Datenbank den Bezug der Antwort.
     .map((m) => (ort.kanal && m.antwortAuf && weg.has(m.antwortAuf.id) ? { ...m, antwortAuf: undefined } : m)) };
 }

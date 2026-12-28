@@ -660,7 +660,7 @@ export async function ladeChats(
   const [{ data: nachrichten, error: fN }, { data: mitglieder, error: fM }, { data: kontakte, error: fK }] =
     await Promise.all([
       client.rpc('letzte_nachrichten', { chat_ids: ids }),
-      inTeilen(ids, (teil) => client.from('chat_members').select('chat_id, user_id').in('chat_id', teil)),
+      inTeilen(ids, (teil) => client.from('chat_members').select('chat_id, user_id').in('chat_id', teil), ['chat_id', 'user_id']),
       client.from('contacts').select('contact_id, status, spitzname').eq('user_id', ichId),
     ]);
   if (fN) throw fN;
@@ -882,10 +882,10 @@ export async function ladeChatStand(
    * naechste Takt einmal zu viel, nie zu wenig). Im Unterthema traegt die
    * Nachricht selbst den Stempel (reaktion_am, Schema 200).
    */
-  const { data: reaktionen, error: reaktionsFehler } = istKanal || !zeilen.length ? { data: [], error: null } : await client
+  const { data: reaktionen, error: reaktionsFehler } = istKanal || !zeilen.length ? { data: [], error: null } : await inTeilen(zeilen.map((z) => z.id), (teil) => client
     .from('message_reactions')
     .select('message_id, user_id, emoji')
-    .in('message_id', zeilen.map((z) => z.id));
+    .in('message_id', teil), ['message_id', 'user_id']);
   if (reaktionsFehler) return null;
   try {
     const { kuvertStandHolen } = require('../../gemeinsam/kryptodaten');
@@ -1035,7 +1035,7 @@ export async function ladeNachrichten(
     const { data: reakZeilen, error: reakFehler } = await inTeilen(zeilen.map((n) => n.id), (teil) => client
       .from('message_reactions')
       .select('message_id, user_id, emoji')
-      .in('message_id', teil));
+      .in('message_id', teil), ['message_id', 'user_id']);
     if (reakFehler) throw reakFehler;
     for (const r of (reakZeilen ?? []) as any[]) {
       const liste = reaktionen.get(r.message_id) ?? [];
@@ -1786,19 +1786,14 @@ export async function ladeCommunityZuUnterthema(
  */
 async function ladeKanalReaktionen(client: SupabaseClient, ichId: string, ids: string[]) {
   const nach = new Map<string, { userId: string; emoji: string }[]>();
-  for (let i = 0; i < ids.length; i += 100) {
-    for (let ab = 0; ; ab += 1000) {
-      const { data, error } = await client.from('kanalnachricht_reaktionen').select('message_id, user_id, emoji')
-        .in('message_id', ids.slice(i, i + 100)).order('message_id').order('user_id').range(ab, ab + 999);
-      // Ohne Reaktionen bleibt das Unterthema lesbar.
-      if (error) { console.warn('[daten] Reaktionen im Unterthema:', error.message); return nach; }
-      for (const r of (data ?? []) as any[]) {
-        nach.set(r.message_id, [...(nach.get(r.message_id) ?? []), { userId: r.user_id === ichId ? ICH : r.user_id, emoji: r.emoji }]);
-      }
-      if ((data ?? []).length < 1000) break;
-    }
+  const { data, error } = await inTeilen(ids, (teil) => client.from('kanalnachricht_reaktionen')
+    .select('message_id, user_id, emoji').in('message_id', teil), ['message_id', 'user_id']);
+  for (const r of data as any[]) {
+    nach.set(r.message_id, [...(nach.get(r.message_id) ?? []), { userId: r.user_id === ichId ? ICH : r.user_id, emoji: r.emoji }]);
   }
-  return nach;
+  // Ohne Reaktionen bleibt das Unterthema lesbar. Wer hier fragt, darf den Stand aber nicht als geladen
+  // bestätigen: Sonst fehlten sie, bis jemand neu reagiert.
+  return { nach, unvollstaendig: !!error };
 }
 
 export async function ladeKanalNachrichten(
@@ -1875,7 +1870,7 @@ export async function ladeKanalNachrichten(
     : {};
   const geteiltKonten = await Chatblase.geteiltKonten(client, Chatblase.geteiltKontoIds(alleZeilen, geteiltWeg));
 
-  const reaktionen = await ladeKanalReaktionen(client, ichId, alleZeilen.map((z) => z.id));
+  const { nach: reaktionen, unvollstaendig } = await ladeKanalReaktionen(client, ichId, alleZeilen.map((z) => z.id));
 
   // Fund 4: Medienadressen unterschreiben (siehe lib/medien.ts).
   return signiereMedien(client, ChatAbgleich.chronologisch((data ?? []) as any[]).map((m: any) => ({
@@ -1926,6 +1921,7 @@ export async function ladeKanalNachrichten(
     vomErsteller: m.vom_ersteller ? true : undefined,
     reaktionen: reaktionen.get(m.id),
     reaktionAm: m.reaktion_am ?? undefined,
+    reaktionenOffen: (unvollstaendig && !!m.reaktion_am) || undefined,
     bearbeitet: Boolean(m.edited_at),
     bearbeitetAm: m.edited_at ?? undefined,
     zeitpunkt: m.created_at,
@@ -2554,7 +2550,7 @@ export async function ladeUmfragen(
   const { data: stimmen } = await inTeilen(umfragen.map((u) => u.id), (teil) => client
     .from('poll_votes')
     .select('poll_id, option_id, user_id')
-    .in('poll_id', teil));
+    .in('poll_id', teil), ['poll_id', 'option_id', 'user_id']);
 
   const proOption = new Map<string, number>();
   const eigene = new Set<string>();

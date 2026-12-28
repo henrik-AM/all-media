@@ -925,9 +925,12 @@ function vorschauenOeffnen(chats) {
   return chats;
 }
 
+const NACHRICHTEN_FEHLER = 'Die Nachrichten ließen sich nicht laden. Bitte versuche es noch einmal.';
 async function nachrichtenHolen(chatId) {
   const res = await fetch(`/api/messages/${chatId}`);
-  const verlauf = await res.json();
+  const verlauf = await res.json().catch(() => null);
+  // Ein Serverfehler kommt als Objekt: nie als Verlauf weiterreichen.
+  if (!res.ok || !Array.isArray(verlauf)) throw new Error('Die Nachrichten ließen sich nicht laden');
   // Wer den Verlauf holt, hat ihn offen — also gelesen. Ob daraus eine
   // Bestaetigung wird, entscheidet `chat_gelesen` in der Datenbank anhand des
   // Schalters des Lesers; dieselbe Zeile steht im ChatDetailScreen der App.
@@ -5618,7 +5621,8 @@ async function kontaktZeile(label, userId, chat, daten, optionen = {}) {
 
   if (label === 'Chat exportieren') {
     if (!chat) return toast('Noch kein Chat mit dieser Person');
-    const verlauf = await nachrichtenHolen(chat.id);
+    const verlauf = await nachrichtenHolen(chat.id).catch(() => null);
+    if (!verlauf) return toast(NACHRICHTEN_FEHLER);
     const text = verlauf
       .map((m) => `[${m.time}] ${m.from === 'me' ? 'Du' : user(m.from).name}: ${m.text || ''}`)
       .join('\n');
@@ -5703,7 +5707,8 @@ function openChatMedien(chat, liste, titel) {
 /** Nachrichten dieses Chats durchsuchen. */
 async function openChatSuche(chat) {
   if (!chat) return toast('Noch kein Chat mit dieser Person');
-  const verlauf = await nachrichtenHolen(chat.id);
+  const verlauf = await nachrichtenHolen(chat.id).catch(() => null);
+  if (!verlauf) return toast(NACHRICHTEN_FEHLER);
 
   openSheet(
     'Im Chat suchen',
@@ -24063,7 +24068,8 @@ async function openChatSettings(chatId) {
            * steht nur, was gerade offen ist. Vorher exportierte der Knopf
            * bei einem Chat, den man nicht offen hatte, eine leere Datei.
            */
-          const verlauf = await nachrichtenHolen(chatId);
+          const verlauf = await nachrichtenHolen(chatId).catch(() => null);
+          if (!verlauf) return toast(NACHRICHTEN_FEHLER);
           const text = verlauf
             .map((m) => `${m.from === 'me' ? 'Du' : user(m.from).name} (${m.time}): ${m.text || ''}`)
             .join('\n');
@@ -24372,7 +24378,8 @@ async function openChat(chatId) {
    * (24.09.2026). Gleiches in der App (ladeChatZustand).
    */
   const [verlauf, zustand] = await Promise.all([
-    nachrichtenHolen(chatId),
+    // Scheitert der erste Abruf, öffnet der Chat trotzdem; chatNachsehen holt den Verlauf im Takt nach.
+    nachrichtenHolen(chatId).catch(() => null),
     chat.isGroup
       ? null
       : fetch(`/api/chats/${chatId}/zustand`)
@@ -24385,7 +24392,8 @@ async function openChat(chatId) {
    * schnellen Klicks der Verlauf des ersten Chats im zweiten.
    */
   if (!aktuell()) return;
-  state.messages = verlauf;
+  state.messages = verlauf || [];
+  if (!verlauf) toast('Die Nachrichten ließen sich nicht laden. Wir versuchen es gleich noch einmal.');
   if (zustand?.ok) {
     chat.requestState = zustand.requestState;
     chat.messengerAnfrage = zustand.messengerAnfrage;
@@ -25178,7 +25186,7 @@ function chatNachsehenStarten(chat) {
       }
       const stand = JSON.stringify(staende);
       const vorher = letzterStand;
-      if (vorher === stand) return;
+      if (vorher === stand && !window.ChatAbgleich?.kuverteDa(staende).size) return;
 
       const frisch = await nachrichtenHolen(chat.id);
       if (!aktuell() || !Array.isArray(frisch)) return;

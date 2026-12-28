@@ -1318,7 +1318,10 @@ app.post('/api/messages/:chatId/anhang', route(async (req) => {
    * holen. Die Karte muss deshalb schon hier fertig sein — sonst steht bis
    * zum naechsten Laden nur der Satz da.
    */
-  const frisch = await supabaseApi.ladeNachrichten(req.db, req.params.chatId, req.nutzerId, req.schluesselId);
+  // Gespeichert ist sie schon. Scheitert nur das Nachladen, wäre ein Sendefehler falsch: Wer es dann
+  // noch einmal versucht, schickt den Anhang doppelt.
+  const frisch = await supabaseApi.ladeNachrichten(req.db, req.params.chatId, req.nutzerId, req.schluesselId)
+    .catch((e2) => { console.warn('Anhang gespeichert, Nachladen gescheitert:', e2?.message || e2); return null; });
   const angelegt = (frisch || []).find((m) => m.id === e.nachricht.id);
 
   return {

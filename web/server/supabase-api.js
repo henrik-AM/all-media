@@ -549,7 +549,7 @@ async function ladeChats(client, nutzerId, bereich = 'messenger', schluesselId =
   const [{ data: nachrichten, error: fN }, { data: mitglieder, error: fM }, { data: kontakte, error: fK }] =
     await Promise.all([
       client.rpc('letzte_nachrichten', { chat_ids: ids }),
-      inTeilen(ids, (teil) => client.from('chat_members').select('chat_id, user_id').in('chat_id', teil)),
+      inTeilen(ids, (teil) => client.from('chat_members').select('chat_id, user_id').in('chat_id', teil), ['chat_id', 'user_id']),
       client.from('contacts').select('contact_id, status, spitzname').eq('user_id', nutzerId),
     ]);
   if (fN) throw fN;
@@ -628,7 +628,7 @@ async function ladeChats(client, nutzerId, bereich = 'messenger', schluesselId =
         .select('message_id, nonce, chiffre')
         .in('message_id', teil);
       return schluesselId ? abfrage.eq('schluessel_id', schluesselId) : abfrage;
-    });
+    }, ['message_id', 'schluessel_id']); // ohne Gerätekennung je Gerät eins
     for (const k of kZeilen || []) {
       vorschauKuverts.set(k.message_id, { nonce: k.nonce, chiffre: k.chiffre });
     }
@@ -739,10 +739,10 @@ async function ladeChatStand(client, chatId, istKanal = false, schluesselId = nu
   const zeilen = data || [];
 
   // Kasten AF 1: Reaktionen gehören zum Stand — gleiche Abfrage wie in der App.
-  const { data: reaktionen, error: reaktionsFehler } = istKanal || !zeilen.length ? { data: [], error: null } : await client
+  const { data: reaktionen, error: reaktionsFehler } = istKanal || !zeilen.length ? { data: [], error: null } : await inTeilen(zeilen.map((z) => z.id), (teil) => client
     .from('message_reactions')
     .select('message_id, user_id, emoji')
-    .in('message_id', zeilen.map((z) => z.id));
+    .in('message_id', teil), ['message_id', 'user_id']);
   if (reaktionsFehler) throw reaktionsFehler;
   const { kuvertStandHolen } = require('../../gemeinsam/kryptodaten');
   return ChatAbgleich.stand(zeilen, reaktionen || []) +
@@ -846,7 +846,7 @@ async function ladeNachrichten(client, chatId, nutzerId, schluesselId = null, si
     const { data: reakZeilen, error: reakFehler } = await inTeilen(zeilen.map((n) => n.id), (teil) => client
       .from('message_reactions')
       .select('message_id, user_id, emoji')
-      .in('message_id', teil));
+      .in('message_id', teil), ['message_id', 'user_id']);
     if (reakFehler) throw reakFehler;
     for (const r of reakZeilen) {
       const liste = reaktionen.get(r.message_id) || [];
@@ -888,7 +888,7 @@ async function ladeNachrichten(client, chatId, nutzerId, schluesselId = null, si
         .select('message_id, nonce, chiffre')
         .in('message_id', teil);
       return schluesselId ? abfrage.eq('schluessel_id', schluesselId) : abfrage;
-    });
+    }, ['message_id', 'schluessel_id']); // ohne Gerätekennung je Gerät eins
     for (const k of kZeilen || []) {
       kuverts.set(k.message_id, { nonce: k.nonce, chiffre: k.chiffre });
     }
@@ -2026,7 +2026,7 @@ async function ladeUmfragen(client, nutzerId, art, traegerIds) {
   const { data: stimmen } = await inTeilen(umfragen.map((u) => u.id), (teil) => client
     .from('poll_votes')
     .select('poll_id, option_id, user_id')
-    .in('poll_id', teil));
+    .in('poll_id', teil), ['poll_id', 'option_id', 'user_id']);
 
   const proOption = new Map();
   const eigene = new Set();

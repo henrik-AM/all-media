@@ -261,15 +261,12 @@
     if (!client || !ids || !ids.length) return Promise.resolve(leer);
     return Promise.all([
       InTeilen.inTeilen(ids, function (teil) { return client.from('communities').select('id, bild_url').in('id', teil); }),
-      InTeilen.inTeilen(ids, function (teil) { return client.from('community_channels').select('id, bio, link, privat, erstellt_von').in('community_id', teil); }),
+      InTeilen.inTeilen(ids, function (teil) { return client.from('community_channels').select('id, bio, link, privat, erstellt_von').in('community_id', teil); }, ['id']),
     ]).then(function (antworten) {
       var aus = { bild: {}, kanal: {} };
-      if (!antworten[0].error) {
-        (antworten[0].data || []).forEach(function (z) { aus.bild[z.id] = z.bild_url || null; });
-      }
-      if (!antworten[1].error) {
-        (antworten[1].data || []).forEach(function (z) { aus.kanal[z.id] = z; });
-      }
+      // Scheitert ein Teil, zählt, was die anderen geliefert haben: Sonst fehlten überall Bild und Schloss.
+      (antworten[0].data || []).forEach(function (z) { aus.bild[z.id] = z.bild_url || null; });
+      (antworten[1].data || []).forEach(function (z) { aus.kanal[z.id] = z; });
       return aus;
     }, function () { return leer; });
   }
