@@ -176,7 +176,7 @@ insert into public.kanalnachricht_reaktionen (message_id, user_id, emoji) values
     : verboten(`${n}: löscht nicht`, zurueck(u(62), k), '42501', NICHT_ZURUECK) + verboten(`${n}: Kennung des Gründers hilft nicht`, zurueck(u(62), b), '42501', 'Nicht erlaubt')
       + trifft(`${n}: direktes Löschen trifft nichts`, `delete from public.community_channel_messages where id = '${u(62)}'`, 0)
       + trifft(`${n}: direktes Ändern trifft nichts`, `update public.community_channel_messages set text = '' where id = '${u(62)}'`, 0))).join('')
-  + als(mod) + pruefe('Bild lässt sich melden', `(${melden(u(63))} ->> 'ok')::boolean`)
+  + als(b) + pruefe('Gründer meldet das Bild, bevor er es löscht', `(${melden(u(63))} ->> 'ok')::boolean`)
   // Das Recht hängt an zwei Spalten: Niemand darf sie auf sich umhängen.
   + `insert into public.community_channels (id, community_id, slug, name, erstellt_von) values ('${u(68)}','${COMM}','p200m','p200m','${mod}');\n`
   + als(mod) + trifft('Unterthema lässt sich nicht in die eigene Community umhängen', `update public.community_channels set community_id = '${u(60)}' where id in ('${KANAL}','${u(68)}')`, 0)
