@@ -24,7 +24,7 @@ const bis = async (f, sek = 15) => { const ende = Date.now() + sek * 1000; for (
 const xy = (x, y) => IOS ? u.axe('touch', '-x', String(Math.round(x)), '-y', String(Math.round(y)), '--down', '--up', '--delay', '0.12') : u.sh('input', 'tap', String(Math.round(x)), String(Math.round(y)));
 const erlauben = () => { const k = alleE().find((e) => IOS ? e.typ === 'Button' && /^(Erlauben|Vollen Zugriff erlauben|Zugriff auf alle Fotos erlauben|Allow|OK)$/.test(e.text) : /permission_allow|android:id\/button1/.test(e.id)); if (k) xy(k.x, k.y); return !!k; };
 const tipp = async (was, sek = 15, wahl = 'pop') => { const e = await bis(() => { try { const t = alleE().filter(passt(was))[wahl](); if (!t) erlauben(); return t; } catch { return null; } }, sek); if (!e) throw Error(`${was} fehlt: ${alleE().map((x) => x.id || x.text).filter(Boolean).join(' · ')}`); xy(e.x, e.y); await u.warte(800); return e; };
-const rolle = async (was, n = 20) => { const m = IOS ? 860 : 2400; for (let i = 0; i < n; i++) { if (alleE().some((x) => passt(was)(x) && x.y > m * 0.15 && x.y < m * 0.85)) return; if (IOS) u.axe('swipe', '--start-x', '200', '--start-y', '620', '--end-x', '200', '--end-y', '340', '--duration', '0.8'); else u.sh('input', 'swipe', '540', '1700', '540', '1000', '500'); await u.warte(600); } throw Error(`${was} nicht erblättert`); };
+const rolle = async (was, n = 20, bis_ = 0.85) => { const m = IOS ? 860 : 2400; for (let i = 0; i < n; i++) { if (alleE().some((x) => passt(was)(x) && x.y > m * 0.15 && x.y < m * bis_)) return; if (IOS) u.axe('swipe', '--start-x', '200', '--start-y', '620', '--end-x', '200', '--end-y', '340', '--duration', '0.8'); else u.sh('input', 'swipe', '540', '1700', '540', '1000', '500'); await u.warte(600); } throw Error(`${was} nicht erblättert`); };
 const schreibe = async (t) => { await u.warte(900); if (IOS) await require('./ios-tippen.cjs').tippen(t); else await u.text(t); await u.warte(500); };
 const tastaturZu = async () => { if (IOS) { const k = alleE().find((e) => e.typ === 'Button' && /^(Suchen|search|Search)$/.test(e.text) && e.y > 500); if (k) { xy(k.x, k.y); await u.warte(900); } } if (!IOS && /mInputShown=true/.test(u.sh('dumpsys', 'input_method'))) { u.sh('input', 'keyevent', '4'); await u.warte(700); } };
 /** Fehlt etwas wirklich? Nur gültig, wenn der Anker in derselben Ansicht steht. */
@@ -44,7 +44,7 @@ let jwt; const partner = async (name, werte) => {
 /** Tippt die Profilzeile an: die kleinste passende Fläche, die erste kann die ganze Liste sein. */
 const profilAuf = async (z) => {
   const H = IOS ? 860 : 2400; await rolle(z); await u.warte(900);
-  const e = alleE().filter((x) => passt(z)(x) && x.y > H * 0.15 && x.y < H * 0.85).sort((a, b) => (a.b || 0) * (a.h || 0) - (b.b || 0) * (b.h || 0))[0]; console.log('  Zeile', JSON.stringify(e));
+  const e = alleE().filter((x) => passt(z)(x) && x.y > H * 0.15 && x.y < H * 0.85).map((x) => ({ ...x, flaeche: (x.b ?? x.x2 - x.x1) * (x.h ?? x.y2 - x.y1) })).sort((a, b) => a.flaeche - b.flaeche)[0]; console.log('  Zeile', JSON.stringify(e));
   xy(e.x, e.y); if (!(await bis(() => da('profil-folgen')))) throw Error('Profil nicht offen: ' + text());
 };
 const suche = async (wort) => { await tipp('bereich-videos'); await tipp('ansicht-search'); await tipp('suche-feld'); await schreibe(wort); await tastaturZu(); };
@@ -181,7 +181,7 @@ const G = {
       const [{ handle }] = await sql(`select handle from profiles where id='${DU}'`); const oben = (id) => alleE().find((e) => e.id === 'beitrag-mehr-' + id), H = IOS ? 860 : 2400;
       for (const n of [17, 9, 2]) {
         const id = ids[n]; await los(); await suche(handle.slice(1)); const z = new RegExp('(^|\\s)' + handle + '(\\s|$)'); await profilAuf(z); await u.warte(1500);
-        await rolle('profil-kachel-' + id); await tipp('profil-kachel-' + id); const da1 = await bis(() => { const e = oben(id); return e && e.y > H * 0.05 && e.y < H * 0.4; }, 12); if (n === 17) u.bild('feed-sprung');
+        await rolle('profil-kachel-' + id, 20, 0.94); /* Die letzte Reihe kommt nie höher. */ await tipp('profil-kachel-' + id); const da1 = await bis(() => { const e = oben(id); return e && e.y > H * 0.05 && e.y < H * 0.4; }, 12); if (n === 17) u.bild('feed-sprung');
         await u.warte(4000); const e = oben(id); pruefe(`Kachel ${n + 1} von 18: Der Beitrag steht oben im Feed und bleibt dort`, da1 && e && e.y > H * 0.05 && e.y < H * 0.4, `y ${e?.y} · ${text()}`);
       }
       // Wer selbst zieht, wird nicht zurückgeschoben.
