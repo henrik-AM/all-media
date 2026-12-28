@@ -6,14 +6,16 @@
  * Richtungen und Zweierchats. Mit solchen Resten ist der Partner kein Fremder mehr,
  * und `teilen` und `messengeranfrage` prüfen etwas anderes oder brechen ab.
  *
- * Nur die zwei festen Kennungen des Platzes, nie andere Konten.
+ * Nur die zwei festen Kennungen des Platzes, nie andere Konten. `angemeldet` sind die Kennungen,
+ * mit denen der Lauf wirklich arbeitet: Von Hand gesetzte Testadressen passen sonst nicht zum Platz.
  * Braucht SUPABASE_TOKEN; ohne ihn passiert nichts, und der Lauf meldet die Reste selbst.
  */
 const { frage, anfrageVergessen } = require('./_aufraeumen');
 const { konten } = require('./_kontenpool');
 
-async function paarLoesen() {
+async function paarLoesen(angemeldet) {
   const { pruefId: a, partnerId: b } = konten();
+  if ([...angemeldet].sort().join() !== [a, b].sort().join()) throw new Error('Angemeldet sind andere Konten als die des belegten Platzes: nichts gelöscht');
   const paar = (x, y) => `(${x}, ${y}) in (('${a}'::uuid, '${b}'::uuid), ('${b}'::uuid, '${a}'::uuid))`;
   const chats = `select c.id from public.chats c where not c.is_group
     and exists (select 1 from public.chat_members m where m.chat_id = c.id and m.user_id = '${a}')

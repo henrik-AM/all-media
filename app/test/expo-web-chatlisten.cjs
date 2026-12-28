@@ -48,8 +48,15 @@ async function aufbau(g) {
   await sql(`insert into community_channels(id,community_id,slug,name) values('${o.KANAL}','${o.COMM}','rubrik','Rubrik') on conflict do nothing returning id`);
   o.ich = await A.fenster(g); o.s = await o.ich.newPage(); await A.anmelden(o.s);
   o.ab = async () => {
-    await sql(`delete from chats where id in ('${o.ZWEI}','${o.VIELE}') returning id`).catch((e) => console.log('       Aufräumen:', e.message));
-    await sql(`delete from communities where id='${o.COMM}' returning id`).catch((e) => console.log('       Aufräumen:', e.message));
+    // Jeder Schritt für sich, dann nachgezählt: Reste machen den Lauf rot.
+    for (const [was, tabelle, ids] of [['Chats', 'chats', [o.ZWEI, o.VIELE]], ['Community', 'communities', [o.COMM]]]) {
+      const wo = `id in (${ids.map((x) => `'${x}'`).join(',')})`;
+      try {
+        await sql(`delete from ${tabelle} where ${wo} returning id`);
+        const [{ n }] = await sql(`select count(*)::int n from ${tabelle} where ${wo}`);
+        if (n) throw new Error(`${n} Zeilen stehen noch`);
+      } catch (e) { pruefe(`Aufgeräumt: ${was}`, false, e.message); }
+    }
   };
   o.kanalAuf = async (seite) => { await seite.goto(`${BASIS}/?bereich=communities&ansicht=home`); await A.angemeldet(seite); await seite.getByText(o.comm, { exact: true }).filter({ visible: true }).first().click(); await seite.getByText('Rubrik', { exact: false }).filter({ visible: true }).last().click(); await id(seite, 'chat-eingabe').waitFor(); };
   return o;

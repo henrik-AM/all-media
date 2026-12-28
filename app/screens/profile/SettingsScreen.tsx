@@ -1306,7 +1306,8 @@ export const SettingsScreen = ({ onNotice, onLogout, onSwitchAccount, sprung, on
         */}
         {!nur && (
           <View style={styles.karte}>
-            <Druck testID="einstellungen-konto" style={styles.konto} onPress={onSwitchAccount} accessibilityRole="button" accessibilityLabel="Konto wechseln oder hinzufügen">
+            <Druck testID="einstellungen-konto" style={styles.konto} onPress={onSwitchAccount} accessibilityRole="button"
+              accessibilityLabel={`Angemeldet als ${user?.email ?? user?.profile.name ?? '—'}. Konto wechseln oder hinzufügen`}>
               <Avatar id={user?.profile.id ?? 'me'} name={user?.profile.name ?? 'Konto'} size={sizes.avatarLg} />
               <View style={styles.kontoBody}>
                 <Text style={styles.kontoName} numberOfLines={1}>{user?.profile.name ?? 'Nicht angemeldet'}</Text>

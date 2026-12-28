@@ -41,11 +41,17 @@ async function anlegen(sql, name) {
     user_metadata: { name: `Lösch ${name}`, handle: `@l177${name}${nr}`, geburtsdatum: '1990-01-01', land: 'DE', ...Rechtstexte.zustimmungsDaten(new Date()) },
   });
   if (error) throw error;
-  await sql(`update public.konto_alter set status='frei' where user_id='${data.user.id}' returning user_id`);
-  const client = neuerClient(process.env.SUPABASE_ANON_KEY);
-  const an = await client.auth.signInWithPassword({ email, password: passwort });
-  if (an.error) throw an.error;
-  return { id: data.user.id, email, passwort, client };
+  // Ab hier gibt es das Konto. Geht etwas schief, kennt es sonst niemand mehr, der aufräumt.
+  try {
+    await sql(`update public.konto_alter set status='frei' where user_id='${data.user.id}' returning user_id`);
+    const client = neuerClient(process.env.SUPABASE_ANON_KEY);
+    const an = await client.auth.signInWithPassword({ email, password: passwort });
+    if (an.error) throw an.error;
+    return { id: data.user.id, email, passwort, client };
+  } catch (e) {
+    await weg(sql, data.user.id).catch((f) => console.error(`  FEHL  Wegwerfkonto ${data.user.id} blieb stehen: ${f.message}`));
+    throw e;
+  }
 }
 
 /** Authenticator-App einrichten; gibt das Geheimnis zurück. */

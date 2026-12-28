@@ -79,7 +79,7 @@ async function abraeumen(a, b) {
   }
   const pruefer = await direkt(PRUEFER);
   const fremder = await direkt(FREMDER);
-  await paarLoesen();
+  await paarLoesen([pruefer.id, fremder.id]);
   // Der Anzeigename steht in der Datenbank: Auf den Plätzen 2 bis 4 hieß der Partner anders als im Kontenpool.
   // Damit lief die Suche ins Leere, und die beiden Prüfungen „Fremder steht nicht da“ waren blind.
   const { data: fremdesProfil } = await fremder.client.from('profiles').select('name').eq('id', fremder.id).single();
@@ -499,7 +499,7 @@ async function abraeumen(a, b) {
 
   await zuruecksetzen(page);
   const rest = await abraeumen(pruefer, fremder);
-  await paarLoesen();
+  await paarLoesen([pruefer.id, fremder.id]);
   if (rest) console.log(`  WARNUNG ${rest} Chat(s) zwischen @prueflauf und @test blieben stehen`);
 
   const fehler = ergebnisse.filter((ok) => !ok).length;

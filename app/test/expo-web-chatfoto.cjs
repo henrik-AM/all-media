@@ -67,7 +67,7 @@ const GRUPPEN = {
     // Unbeteiligter Moderator: eigenes Wegwerfkonto. Das feste Konto von Platz 3 war dort das Prüfkonto selbst.
     const MOD = await W.anlegen(sql, 'chatfoto');
     // Ab hier im try: Auch ein Abbruch beim Aufbau lässt weder Konto noch Moderationsrolle zurück.
-    let ich, kontakt = [];
+    let ich, kontakt = [], gemeldet = null;
     try {
     // Das Teilen-Blatt der Kamera zeigt nur Kontakte.
     kontakt = await sql(`insert into contacts(user_id,contact_id,status) select '${ICH}','${DU}','friend' where not exists (select 1 from contacts where user_id='${ICH}' and contact_id='${DU}') returning id`);
@@ -136,6 +136,7 @@ const GRUPPEN = {
 
       // 5. Melden: ein unbeteiligter Moderator öffnet genau dieses Foto
       await chatAuf(p, meinName); await warteAuf(() => farbe(p, z.id)); await lang(p, id(p, 'nachricht-' + z.id).locator('img').last()); await text(p, 'Melden').click();
+      gemeldet = z.id;
       await id(p, 'melden-kategorie-sexuell').click(); await id(p, 'melden-text').fill('Prüfmeldung Chat-Foto ' + z.id.slice(0, 8) + ': bitte ansehen.'); await id(p, 'melden-senden').click();
       await id(p, 'melden-bestaetigung').waitFor();
       const [m] = await sql(`select id, beleg->>'medien' medien, (beleg->>'sitzung') is not null schluessel from reports where target_id='${z.id}'`);
@@ -173,8 +174,9 @@ const GRUPPEN = {
 
       await chatAuf(s, partnerName); await warteAuf(() => farbe(s, z.id)); await lang(s, id(s, 'nachricht-' + z.id).locator('img').last()); await text(s, 'Zurücknehmen').click();
       await s.waitForTimeout(300); const ja2 = s.getByText('Zurücknehmen', { exact: true }).filter({ visible: true }); if (await ja2.count()) await ja2.last().click().catch(() => {});
-      await warteAuf(async () => !(await sql(`select media_url from messages where id='${z.id}'`))[0].media_url, 15000); await s.waitForTimeout(1500);
-      pruefe('Gemeldetes Foto: Zurücknehmen vernichtet den Beleg nicht', !!(await datei(z.media_url)));
+      const verweisWeg = await warteAuf(async () => !(await sql(`select media_url from messages where id='${z.id}'`))[0].media_url, 15000); await s.waitForTimeout(1500);
+      const [beleg] = await sql(`select beleg->>'medien' medien from reports where target_id='${z.id}' and reported_by='${DU}'`);
+      pruefe('Gemeldetes Foto zurückgenommen: Verweis weg, Meldung und Datei bleiben', !!verweisWeg && !!beleg?.medien && !!(await datei(z.media_url)), JSON.stringify({ verweisWeg: !!verweisWeg, beleg }));
 
       // 10. Gegenüber ohne Schlüssel in einem verschlüsselten Chat: ablehnen, ohne Upload
       await ich.route('**/rest/v1/krypto_schluessel*', async (route) => { if (route.request().method() !== 'GET') return route.continue(); const r = await route.fetch(); const j = (await r.json()).filter((x) => x.user_id !== DU); return route.fulfill({ response: r, json: j }); });
@@ -183,12 +185,12 @@ const GRUPPEN = {
       pruefe('Verschlüsseln unmöglich: nichts hochgeladen, nichts gesendet', ich.protokoll.anfragen.filter((r) => r.url.includes('/api/hochladen/datei')).length === vorher && (await sql(`select count(*)::int n from messages where chat_id='${ZWEI}'`))[0].n === anzahl);
     } finally {
       // Jeder Schritt für sich: Scheitert einer, laufen die übrigen trotzdem. Reste machen den Lauf rot.
-      const meine = `select id from reports where reported_by='${DU}' and reason like 'Prüfmeldung Chat-Foto %'`;
+      const meine = `select id from reports where reported_by='${DU}' and target_id='${gemeldet}'`;
       const weg = async (was, tun) => { try { await tun(); } catch (e) { pruefe(`Aufgeräumt: ${was}`, false, e.message); } };
       await weg('Moderationsrolle', () => sql(`delete from moderatoren where user_id='${MOD.id}' returning user_id`));
       await weg('Wegwerfkonto', async () => { await W.weg(sql, MOD.id); if ((await sql(`select count(*)::int n from auth.users where id='${MOD.id}'`))[0].n) throw new Error('Konto steht noch'); });
       if (kontakt[0]) await weg('Kontakt', () => sql(`delete from contacts where id='${kontakt[0].id}' returning id`));
-      await weg('Meldung', () => sql(`delete from moderation_protokoll where meldung_id in (${meine}); delete from reports where id in (${meine}) returning id`));
+      if (gemeldet) await weg('Meldung', () => sql(`delete from moderation_protokoll where meldung_id in (${meine}); delete from reports where id in (${meine}) returning id`));
       await weg('Chats', () => sql(`delete from chats where id in ('${ZWEI}','${VIELE}') returning id`));
       await weg('Community', () => sql(`delete from communities where id='${COMM}' returning id`));
     }

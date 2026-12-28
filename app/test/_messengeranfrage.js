@@ -69,7 +69,7 @@ async function anmelden(zugang) {
   const eigner = await anmelden(EIGNER);
   const fremder = await anmelden(FREMDER);
   const wegRaeumen = [];
-  await paarLoesen();
+  await paarLoesen([eigner.id, fremder.id]);
 
   // Kontakte zwischen den beiden, in beide Richtungen.
   const kontakte = async () => {

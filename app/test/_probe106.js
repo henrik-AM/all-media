@@ -144,6 +144,7 @@ ${als(B, `
   ${merke('b_ohne_summe', `public.zustimmen('nutzungsbedingungen', ${NB}, null) ->> 'grund'`)}
   ${merke('b_richtig', `public.zustimmen('nutzungsbedingungen', ${NB}, '${NB_SUMME}') ->> 'ok'`)}
   ${merke('b_zweimal', `public.zustimmen('nutzungsbedingungen', ${NB}, '${NB_SUMME}') ->> 'schon'`)}
+  ${merke('b_beleg', `(select count(*) from public.einwilligungen where user_id = '${B}' and dokument = 'nutzungsbedingungen' and version = ${NB} and pruefsumme = '${NB_SUMME}') || '/' || (select count(*) from public.einwilligungen where user_id = '${B}')`)}
   ${merke('b_offen_danach', "jsonb_array_length(public.zustimmung_offen())")}
   ${merke('b_liest_eigene', "(select count(*) from public.einwilligungen)")}
   ${merke('b_liest_fremde', `(select count(*) from public.einwilligungen where user_id = '${A}')`)}
@@ -285,6 +286,7 @@ do $p$ begin raise exception 'ERG:%', current_setting('probe.erg', true); end $p
   pruefe('falsche Fassung abgelehnt', e.b_falsch === 'fassung', e.b_falsch);
   pruefe('unbekanntes Dokument abgelehnt', e.b_unbekannt === 'dokument', e.b_unbekannt);
   pruefe('geltende Fassung gespeichert', e.b_richtig === 'true', e.b_richtig);
+  pruefe('gespeichert sind genau dieses Dokument, diese Fassung und Prüfsumme', e.b_beleg === '1/1', e.b_beleg);
   pruefe('zweimal = schon', e.b_zweimal === 'true', e.b_zweimal);
   pruefe('danach zwei offen', e.b_offen_danach === '2', e.b_offen_danach);
 

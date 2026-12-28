@@ -37,8 +37,16 @@ const los = async () => {
   if (IOS) { const z = alleE().find((e) => e.text === 'gearshape.fill' && e.y < 200); if (z) { u.axe('swipe', '--start-x', String(z.x), '--start-y', String(z.y), '--end-x', '40', '--end-y', '600', '--duration', '1.2'); await u.warte(600); } }
 };
 const auszeit = async () => (await sql(`select regeln->'auszeit' a from bildschirmzeit_regeln where user_id='${ICH}'`))[0]?.a;
+/** Vor dem ersten Schreiben: Ist auf dem Gerät noch ein anderes Konto angemeldet, änderte der Lauf dessen Auszeit. */
+const richtigesKonto = async () => {
+  await los();
+  for (let i = 0; i < 5 && !da('einstellungen-konto'); i++) { await tipp('bereich-settings'); await bis(() => da('einstellungen-konto'), 5); }
+  const e = alleE().find((x) => x.id === 'einstellungen-konto');
+  if (!e?.text.includes(K.pruef)) throw Error(`Auf dem Gerät ist nicht ${K.pruef} angemeldet: ${e?.text}. Nichts geändert.`);
+};
 const G = {
   async auszeit() {
+    await richtigesKonto();
     const [alt] = await sql(`select regeln from bildschirmzeit_regeln where user_id='${ICH}'`);
     const h = new Date().getHours(), b = h >= 3 && h < 16 ? 20 : 9; const zwei = (n) => String(n).padStart(2, '0'); const von = `${zwei(IOS ? b - 1 : b)}:00`, bisUhr = `${zwei(b + 1)}:00`;
     try {
