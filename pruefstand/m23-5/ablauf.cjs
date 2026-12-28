@@ -88,12 +88,12 @@ const W = {
   },
 };
 function zipOrt() {
-  if (G.ANDROID) return G.adb('shell', 'find /data/data/host.exp.exponent/cache -name "*.zip" -path "*export*"').trim().split('\n')[0];
+  if (G.ANDROID) return G.adb('shell', 'su 0 find /data/data/host.exp.exponent/cache -name "*.zip" -path "*export*"').trim().split('\n')[0];
   const c = G.tue('xcrun', ['simctl', 'get_app_container', G.SIM, 'host.exp.Exponent', 'data']).trim(); return execFileSync('find', [c, '-name', '*.zip', '-path', '*export*'], { encoding: 'utf8' }).trim().split('\n')[0];
 }
 async function zipPruefen() {
   const fs = require('node:fs'), path = require('node:path'), ziel = path.join(require('node:os').tmpdir(), `k5-${process.pid}.zip`); let quelle;
-  if (G.ANDROID) { quelle = G.adb('shell', 'find /data/data/host.exp.exponent/cache -name "*.zip" -path "*export*"').trim().split('\n')[0]; if (!quelle) return pruefe('ZIP auf dem Gerät gefunden', false); fs.writeFileSync(ziel, execFileSync('/opt/homebrew/share/android-commandlinetools/platform-tools/adb', ['-s', process.env.ANDROID_SERIE || 'emulator-5554', 'exec-out', `cat "${quelle}"`], { maxBuffer: 5e7 })); }
+  if (G.ANDROID) { quelle = G.adb('shell', 'su 0 find /data/data/host.exp.exponent/cache -name "*.zip" -path "*export*"').trim().split('\n')[0]; if (!quelle) return pruefe('ZIP auf dem Gerät gefunden', false); fs.writeFileSync(ziel, execFileSync('/opt/homebrew/share/android-commandlinetools/platform-tools/adb', ['-s', process.env.ANDROID_SERIE || 'emulator-5554', 'exec-out', `su 0 cat "${quelle}"`], { maxBuffer: 5e7 })); }
   else { const c = G.tue('xcrun', ['simctl', 'get_app_container', G.SIM, 'host.exp.Exponent', 'data']).trim(); quelle = execFileSync('find', [c, '-name', '*.zip', '-path', '*export*'], { encoding: 'utf8' }).trim().split('\n')[0]; if (!quelle) return pruefe('ZIP auf dem Gerät gefunden', false); fs.copyFileSync(quelle, ziel); }
   const t = execFileSync('unzip', ['-t', ziel], { encoding: 'utf8' }), chat = execFileSync('unzip', ['-p', ziel, 'Chat.txt'], { encoding: 'utf8' });
   pruefe('ZIP vom Gerät fehlerfrei, Umlaut und Emoji stimmen', /No errors/.test(t) && chat.includes('Grüße aus Köln 😀') && chat.includes('Altes Wort'), chat);
