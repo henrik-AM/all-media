@@ -1556,6 +1556,8 @@ export interface Kartenversuche {
   merken: (chatId: string, id: string) => Promise<void>;
   fertig: (chatId: string) => Promise<void>;
   neu: () => string;
+  /** Karten, die beim erneuten Teilen schon angekommen waren. Es ging nichts Neues hinaus, das muss die Meldung sagen. */
+  schonDa: number;
 }
 
 /**
@@ -1564,12 +1566,14 @@ export interface Kartenversuche {
  */
 async function karteSenden(client: SupabaseClient, ichId: string, chatId: string, personId: string, versuche: Kartenversuche) {
   const alt = await versuche.offen(chatId);
-  const kennung = alt ?? versuche.neu();
+  let kennung = alt ?? versuche.neu();
   if (alt) {
-    const { data, error } = await client.from('messages').select('id').eq('id', kennung).eq('sender_id', ichId).maybeSingle();
+    const { data, error } = await client.from('messages').select('id, deleted_at').eq('id', kennung).eq('sender_id', ichId).maybeSingle();
     if (error) throw error;
     // Samt Schlüsseln, wenn sie da ist: nachricht_mit_kuverts legt beides zusammen an (Schema 201).
-    if (data) return versuche.fertig(chatId);
+    if (data && !data.deleted_at) { versuche.schonDa++; return versuche.fertig(chatId); }
+    // Angekommen und inzwischen zurückgenommen: jetzt eine neue.
+    if (data) kennung = versuche.neu();
   }
   await versuche.merken(chatId, kennung);
   await nachrichtSenden(client, ichId, chatId, '', { kontaktId: personId, kennung });

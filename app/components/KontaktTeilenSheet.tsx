@@ -30,9 +30,10 @@ export const KontaktTeilenSheet = ({ userId, bereichFuer, onClose, onNotice }: {
 
   const senden = async (arbeit: () => Promise<TeilenErgebnis>, anzahl: number): Promise<TeilenErgebnis> => {
     try {
+      const vorher = versuche.schonDa;
       const e = await arbeit();
       if (e.gesendet.length) void chatsNeuLaden();
-      if (e.gesendet.length === anzahl) onNotice('Kontakt gesendet');
+      if (e.gesendet.length === anzahl) onNotice(versuche.schonDa - vorher === anzahl ? 'Der Kontakt war schon angekommen' : 'Kontakt gesendet');
       return e;
     } catch (e: any) {
       console.error('Kontakt teilen:', e?.message ?? e);
