@@ -74,9 +74,22 @@ const W = {
       const vor = await sicht(); schreibt(C, 'dazwischen'); await G.warte(7000); const s = await sicht(); pruefe('Partner schreibt: Z250 bleibt im Bild', !!s && s.jung <= 250 && s.alt >= 250, `${zeig(vor)} → ${zeig(s)}`); G.bild('9-danach');
     });
   },
+  /** iPhone: Tipp auf die Statusleiste rollt die Liste; danach darf sie nicht von selbst zurückspringen. */
+  async statusleiste() {
+    if (G.ANDROID) { console.log('  nur iPhone'); return; }
+    await mitChat(async (C) => {
+      await auf(C); for (const ms of [900, 900, 900]) { zug(0.32, 0.74, ms); await G.warte(500); }
+      const vor = await sicht(); G.punkt(60, 20); await G.warte(2500); const s = await sicht(); G.bild('10-statusleiste');
+      pruefe('Tipp auf die Statusleiste rollt die Liste', !!vor && !!s && s.alt !== vor.alt, `${zeig(vor)} → ${zeig(s)}`);
+      // Nachladen älterer Zeilen darf das Bild noch weiter nach oben bringen, aber nie nach unten.
+      const spur = [zeig(vor), zeig(s)]; let sprung = 0, letzte = s; for (let i = 0; i < 6; i++) { await G.warte(1500); const n = await sicht(); spur.push(zeig(n)); if (!n || !letzte || n.alt < letzte.alt - 1) sprung++; letzte = n; }
+      pruefe('Danach kein Rücksprung nach unten', !sprung, spur.join(' ')); console.log('  ' + spur.join(' '));
+      schreibt(C, 'nach der statusleiste'); await G.warte(7000); const n = await sicht(); pruefe('Partner schreibt: Liste bleibt', !!n && !!letzte && n.alt >= letzte.alt - 1, `${zeig(letzte)} → ${zeig(n)}`); G.bild('10-danach');
+    });
+  },
 };
 (async () => {
   await G.oeffnen(); await G.anmelden(P.pruef, require('../../app/test/_testpasswoerter').PRUEFKONTO_PASS);
-  for (const n of (process.env.NUR || 'lesen,zitat').split(',')) { console.log('\n' + n); try { await W[n](); } catch (e) { pruefe(n + ' läuft durch', false, e.message); try { G.bild('abbruch-' + n); } catch { /* egal */ } } }
+  for (const n of (process.env.NUR || 'lesen,zitat,statusleiste').split(',')) { console.log('\n' + n); try { await W[n](); } catch (e) { pruefe(n + ' läuft durch', false, e.message); try { G.bild('abbruch-' + n); } catch { /* egal */ } } }
   console.log(`\n${gut} von ${alle} bestanden`); process.exitCode = alle && gut === alle ? 0 : 1;
 })().catch((e) => { console.log('ABBRUCH', String(e.message).slice(0, 2500)); process.exitCode = 2; });
