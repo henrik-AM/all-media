@@ -128,7 +128,7 @@ const GRUPPEN = {
         await feld.fill(harmlos); if (wo === 'Standort') await feld.press('Enter'); await s.waitForTimeout(1200);
         pruefe(`${wo}: Gegenprobe geht hinaus, Hilfe ist weg`, (await spur(ctx, s, harmlos)).netz > 0 && !(await da(id(s, 'hilfe-karte'))));
       };
-      await s.goto(`${BASIS}/?bereich=settings`); await id(s, 'einstellung-konto-Enge Freunde').click(); await messen('Enge Freunde', s.getByLabel('Enge Freunde suchen').filter({ visible: true }), 'ofeng');
+      await s.goto(`${BASIS}/?bereich=settings`); await id(s, 'einstellung-videos-Enge Freunde').click(); await messen('Enge Freunde', s.getByLabel('Enge Freunde suchen').filter({ visible: true }), 'ofeng');
       await ctx.route(/nominatim|\/api\/ort/i, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '[]' }));
       await s.goto(`${BASIS}/?bereich=messenger&ansicht=chats`); await A.angemeldet(s); await id(s, 'chat-' + GR).click(); await id(s, 'chat-anhang').click(); await id(s, 'anhang-standort').click(); await messen('Standort', s.getByLabel('Ort oder Adresse suchen').filter({ visible: true }), 'ofort');
       await s.goto(`${BASIS}/?bereich=videos&ansicht=home`); await A.angemeldet(s); await id(s, 'story-' + sid).click(); await id(s, 'story-betrachter').waitFor(); await s.getByLabel('Mehr', { exact: true }).filter({ visible: true }).last().click(); await id(s, 'story-option-bearbeiten').click(); await id(s, 'story-speichern').waitFor();

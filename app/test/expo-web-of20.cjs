@@ -85,9 +85,12 @@ const GRUPPEN = {
   /** Ein Ziel fällt aus, dann noch einmal an beide: Nirgends steht die Nachricht doppelt. */
   nochmal: mit(async (o, g) => {
     const { s, ctx } = o; const wort = 'Weiter ' + randomUUID().slice(0, 6);
-    const [{ id: mid }] = await sql(`insert into messages(chat_id,sender_id,text) values('${o.GR}','${ICH}','${wort}') returning id`);
+    // Der offene Chat steht nicht in der Liste der Ziele: Ausgang ist deshalb eine eigene Gruppe.
+    const QUELLE = randomUUID(); await sql(`insert into chats(id,is_group,name,bereich,created_by) values('${QUELLE}',true,'Quelle 20','messenger','${ICH}') returning id`); await sql(`insert into chat_members(chat_id,user_id) values('${QUELLE}','${ICH}'),('${QUELLE}','${DU}') returning user_id`);
+    try {
+    const [{ id: mid }] = await sql(`insert into messages(chat_id,sender_id,text) values('${QUELLE}','${ICH}','${wort}') returning id`);
     const an = async (ziele, doppelt) => {
-      await o.chat(s, o.GR); const z = id(s, 'nachricht-' + mid); await z.waitFor(); const k = await z.getByText(wort).boundingBox();
+      await o.chat(s, QUELLE); const z = id(s, 'nachricht-' + mid); await z.waitFor(); const k = await z.getByText(wort).boundingBox();
       await s.mouse.move(k.x + k.width / 2, k.y + k.height / 2); await s.mouse.down(); await s.waitForTimeout(900); await s.mouse.up(); await text(s, 'Weiterleiten').click();
       for (const c of ziele) await id(s, 'weiterleiten-' + c).click(); const knopf = s.getByText(/^An \d+ Chats? weiterleiten$/).filter({ visible: true }).last(); await (doppelt ? knopf.dblclick() : knopf.click()); await ruhe(s, 3500);
     };
@@ -100,6 +103,7 @@ const GRUPPEN = {
     await an([o.GR], true); const drei = await zahl(); pruefe('Danach gewollt noch einmal, doppelt getippt: genau eine mehr', drei.gruppe === 2, JSON.stringify(drei));
     await ctx.route('**/rest/v1/messages*', (r) => (r.request().method() === 'POST' ? r.abort() : r.continue())); await an([o.GR]);
     pruefe('Kein Ziel erreicht: kein „An 0 Chats“, sondern der Grund', !/An 0 Chats/.test(await s.evaluate(() => document.body.innerText)) && !(await da(text(s, 'An 1 Chat weitergeleitet'))) && (await zahl()).gruppe === 2); await bild(s, `of20-keins-${g}`); await ctx.unroute('**/rest/v1/messages*');
+    } finally { await sql(`delete from chats where id='${QUELLE}' returning id`); }
   }),
 
   anruf: mit(async (o, g) => {
