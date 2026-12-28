@@ -2,8 +2,9 @@
 --  All Media — Schema 201: Codex-Befunde zum Messenger-Feedback (Dezember 2026) Kasten 5
 --  Stand 27.12.2026
 --
---  1. chat_leeren_geprueft(): „Vorjahre leeren“ nach dem Export. Wurde seitdem eine
---     Nachricht bearbeitet, bricht es ab; Prüfen und Leeren sind eine Transaktion.
+--  1. chat_leeren_geprueft(): „Vorjahre leeren“ nach dem Export. Kam seitdem eine
+--     Nachricht dazu oder wurde eine bearbeitet, bricht es ab; Prüfen und Leeren sind
+--     eine Transaktion.
 --  2. nachricht_mit_kuverts(): verschlüsselte Nachricht und Schlüssel zusammen oder
 --     gar nicht. Ein zweiter Versuch mit derselben Kennung legt nichts Zweites an.
 --  3. kontaktbild_upload_abschliessen(): Ein hochgeladenes Kontaktbild ist sofort
@@ -16,11 +17,15 @@
 
 -- ------------------------------------------------ 1. Leeren nach dem Export --
 
-/** p_stand: { Nachrichten-ID: Zeitpunkt der letzten Bearbeitung oder null }, so wie es in der Datei steht. */
+/**
+ * p_stand: { Nachrichten-ID: Zeitpunkt der letzten Bearbeitung oder null }, alles, was der Export
+ * geladen hat, auch was er auslässt (selbstlöschend, zurückgenommen).
+ */
 create or replace function public.chat_leeren_geprueft(p_chat uuid, p_bis timestamptz, p_stand jsonb)
 returns timestamptz language plpgsql security definer set search_path = '' as $$
 declare
   ich uuid := auth.uid();
+  strich timestamptz;
 begin
   if ich is null or not public.konto_freigegeben()
      or not exists (select 1 from public.chat_members m where m.chat_id = p_chat and m.user_id = ich) then
@@ -29,12 +34,24 @@ begin
   if p_bis is null or p_stand is null or jsonb_typeof(p_stand) <> 'object' then
     raise exception 'Der Stand des Exports fehlt.' using errcode = '22023';
   end if;
-  -- Bis zum Ende dieser Transaktion ändert niemand etwas daran.
+  -- Wartet auf jede laufende Zustellung (FOR KEY SHARE des Fremdschlüssels); bis zum Ende dieser
+  -- Transaktion kommt nichts dazu, und niemand ändert etwas.
+  perform 1 from public.chats c where c.id = p_chat for update;
   perform 1 from public.messages m where m.chat_id = p_chat and m.created_at <= p_bis order by m.id for share;
   if exists (
     select 1 from jsonb_each_text(p_stand) as s(id, bearbeitet)
       join public.messages m on m.id = s.id::uuid and m.chat_id = p_chat
      where m.deleted_at is null and m.edited_at is distinct from nullif(s.bearbeitet, '')::timestamptz) then
+    raise exception 'Im Chat hat sich seitdem etwas geändert.' using errcode = 'PT409';
+  end if;
+  -- Was dieses Konto sieht (wie chat_speicher, 187), aber nicht geladen hat.
+  select m.geleert_bis into strich from public.chat_members m where m.chat_id = p_chat and m.user_id = ich;
+  if exists (
+    select 1 from public.messages m
+     where m.chat_id = p_chat and m.created_at <= p_bis and (strich is null or m.created_at > strich)
+       and m.deleted_at is null and (m.selbstloeschung_am is null or m.selbstloeschung_am > now())
+       and not exists (select 1 from public.nachrichten_verborgen v where v.message_id = m.id and v.user_id = ich)
+       and not p_stand ? m.id::text) then
     raise exception 'Im Chat hat sich seitdem etwas geändert.' using errcode = 'PT409';
   end if;
   return public.chat_leeren(p_chat, p_bis);

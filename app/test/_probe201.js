@@ -58,8 +58,17 @@ ${pruefe('… nichts geleert', `(select geleert_bis from public.chat_members whe
 ${verboten('Ohne Stand', leeren('null'), "'22023'")}
 ${chef}
 delete from public.messages where id = '${ALT1}';
+-- Was der Export auslässt oder dieses Konto nicht sieht, hält das Leeren nicht auf
+insert into public.messages (id, chat_id, sender_id, text, created_at, deleted_at, selbstloeschung_am) values
+  ('${n('14')}','${GRUPPE}','${b}','','2025-07-01', now(), null), ('${n('15')}','${GRUPPE}','${b}','Abgelaufen','2025-07-02', null, now() - interval '1 minute'), ('${n('16')}','${GRUPPE}','${b}','Verborgen','2025-07-03', null, null);
+insert into public.nachrichten_verborgen (user_id, message_id) values ('${a}','${n('16')}');
+truncate stand; insert into stand select jsonb_build_object('${ALT2}', edited_at) from public.messages where id = '${ALT2}';
+-- Codex Runde 3: nach dem Sichern kommt eine Nachricht aus demselben Zeitraum an
+insert into public.messages (id, chat_id, sender_id, text, created_at) values ('${n('17')}','${GRUPPE}','${b}','Spät zugestellt','2025-12-31 22:59+00');
+${als(a)} ${verboten('Nach dem Sichern kam eine dazu', leeren('(select s from stand)'), "'PT409'")} ${chef}
+delete from public.messages where id = '${n('17')}';
 ${als(a)}
-do $t$ begin ${leeren(STAND)}; end $t$;
+do $t$ begin ${leeren('(select s from stand)')}; end $t$;
 ${pruefe('Neuer Stand: Vorjahre geleert, dieses Jahr nicht', `(select geleert_bis from public.chat_members where chat_id = '${GRUPPE}' and user_id = '${a}') = ${ENDE}`)}
 ${chef}
 ${pruefe('Beim Gegenüber bleibt alles', `(select geleert_bis from public.chat_members where chat_id = '${GRUPPE}' and user_id = '${b}') is null`)}

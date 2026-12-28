@@ -39,12 +39,13 @@ export const ChatexportSheet = ({ chat, vorjahre, onClose }: {
   /** Ein Tipp neben das Teilen-Blatt des iPhones trifft auch dieses Blatt und schlösse es, bevor das Ergebnis dasteht. */
   const haelt = useRef(false);
   const uebergeben = useRef(false);
+  const liegt = useRef<string | null>(null);
   useEffect(() => {
     zu.current = false;
     return () => {
       zu.current = true;
       // Android: Nach der Übergabe läuft die Frist schon (exportWeitergeben).
-      if (!(Platform.OS === 'android' && uebergeben.current)) exportVergessen();
+      if (liegt.current && !(Platform.OS === 'android' && uebergeben.current)) exportVergessen(liegt.current);
     };
   }, []);
   // Nach dem Umschalten mitten im offenen Blatt gilt die Sperre sofort.
@@ -71,12 +72,16 @@ export const ChatexportSheet = ({ chat, vorjahre, onClose }: {
       client: supabase, ichId, chat, medien, bis: vorjahre?.bis, abbruch: () => zu.current,
       onStand: (t) => { if (!zu.current) setLauf(t); },
     });
-    if (!zu.current) setDatei(d);
+    if (zu.current) return exportVergessen(d.kennung);
+    liegt.current = d.kennung;
+    uebergeben.current = false;
+    setDatei(d);
   });
   /** Die Datei passt nicht mehr zum Chat: weg damit, der Fehler bleibt stehen. */
   const verwerfen = (e: any): never => {
     if (e?.veraltet) {
-      exportVergessen();
+      if (liegt.current) exportVergessen(liegt.current);
+      liegt.current = null;
       if (!zu.current) { setDatei(null); setWeitergegeben(false); setSicher(false); }
     }
     throw e;

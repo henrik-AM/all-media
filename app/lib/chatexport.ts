@@ -23,6 +23,8 @@ const Krypto = require('../../gemeinsam/krypto') as typeof import('../../gemeins
 
 export interface Chatexport {
   name: string;
+  /** Ordner dieser Datei auf dem Gerät. */
+  kennung: string;
   /** App: file://, Browser: der Blob selbst. */
   uri?: string;
   blob?: Blob;
@@ -34,7 +36,7 @@ export interface Chatexport {
   vollstaendig: boolean;
   /** Steht noch alles so im Chat, wie es in der Datei steht? */
   aktuell: () => Promise<boolean>;
-  /** Welche Fassung jeder Nachricht in der Datei steht; das Leeren prüft sie in der Datenbank noch einmal. */
+  /** Fassung jeder geladenen Nachricht, auch der ausgelassenen; das Leeren vergleicht sie in der Datenbank mit dem Chat. */
   stand: Record<string, string | null>;
 }
 
@@ -54,33 +56,35 @@ export const ABGEBROCHEN = 'abgebrochen';
 /** Ein Satz für den Nutzer; Technik bleibt im Protokoll. */
 export const exportFehler = (e: any): string => (e?.eigener ? e.message : 'Der Export hat nicht geklappt. Prüfe deine Verbindung und versuch es noch einmal.');
 
-function exportOrdner() {
+/** Je Export ein eigener Ordner: Aufräumen und Frist gelten nur für die eine Datei. */
+function exportOrdner(kennung: string) {
   const { Directory, Paths } = require('expo-file-system') as typeof import('expo-file-system');
   // Unter „dokumente“: dokumenteVergessen() leert ihn beim Start und beim Kontowechsel mit.
-  return new Directory(Paths.cache, 'dokumente', 'export');
+  return new Directory(Paths.cache, 'dokumente', 'export', kennung);
 }
 
-let spaeter: ReturnType<typeof setTimeout> | undefined;
-let ablauf = 0;
+let exportNr = 0;
+const fristen = new Map<string, { uhr: ReturnType<typeof setTimeout>; ablauf: number }>();
 
-export function exportVergessen() {
-  clearTimeout(spaeter);
-  ablauf = 0;
+export function exportVergessen(kennung: string) {
+  clearTimeout(fristen.get(kennung)?.uhr);
+  fristen.delete(kennung);
   if (Platform.OS === 'web') return;
-  try { const o = exportOrdner(); if (o.exists) o.delete(); } catch (e: any) { console.warn('Export nicht gelöscht:', e?.message ?? e); }
+  try { const o = exportOrdner(kennung); if (o.exists) o.delete(); } catch (e: any) { console.warn('Export nicht gelöscht:', e?.message ?? e); }
 }
 
 /**
  * Android: Die gewählte App liest die Datei erst nach dem Teilen. Zehn Minuten ab
  * der Übergabe reichen dafür, danach geht der Klartext weg, auch bei offenem Blatt.
  */
-function exportSpaeterVergessen() {
-  clearTimeout(spaeter);
-  ablauf = Date.now() + 10 * 60_000;
-  spaeter = setTimeout(exportVergessen, 10 * 60_000);
+function exportSpaeterVergessen(kennung: string) {
+  clearTimeout(fristen.get(kennung)?.uhr);
+  fristen.set(kennung, { ablauf: Date.now() + 10 * 60_000, uhr: setTimeout(() => exportVergessen(kennung), 10 * 60_000) });
 }
 // Im Hintergrund stehen Zeitgeber still: bei der Rückkehr nachsehen.
-if (Platform.OS === 'android') AppState.addEventListener('change', (s) => { if (s === 'active' && ablauf && Date.now() >= ablauf) exportVergessen(); });
+if (Platform.OS === 'android') AppState.addEventListener('change', (s) => {
+  if (s === 'active') for (const [kennung, f] of [...fristen]) if (Date.now() >= f.ablauf) exportVergessen(kennung);
+});
 
 /** Darf dieser Chat jetzt exportiert werden? Frisch gefragt; ohne Antwort nicht. Gibt den Leer-Strich zurück. */
 export async function exportErlaubt(client: SupabaseClient, ichId: string, chatId: string): Promise<string | null> {
@@ -146,7 +150,7 @@ async function gifHolen(url: string): Promise<Uint8Array | null> {
 }
 
 /** Wohin das ZIP geht: in der App Stück für Stück auf die Platte, im Browser in einen Blob. */
-function ziel(name: string) {
+function ziel(name: string, kennung: string) {
   if (Platform.OS === 'web') {
     const teile: Uint8Array[] = [];
     return {
@@ -156,8 +160,7 @@ function ziel(name: string) {
     };
   }
   const { File, FileMode } = require('expo-file-system') as typeof import('expo-file-system');
-  exportVergessen();
-  const ordner = exportOrdner();
+  const ordner = exportOrdner(kennung);
   ordner.create({ intermediates: true, idempotent: true });
   const datei = new File(ordner, name);
   datei.create();
@@ -167,7 +170,7 @@ function ziel(name: string) {
   return {
     schreiben: async (b: Uint8Array) => { if (b.length) await griff.writeBytes(b); },
     fertig: () => { schliessen(); return { uri: datei.uri }; },
-    weg: () => { try { schliessen(); } catch { /* gleich gelöscht */ } exportVergessen(); },
+    weg: () => { try { schliessen(); } catch { /* gleich gelöscht */ } exportVergessen(kennung); },
   };
 }
 
@@ -205,7 +208,8 @@ async function einmal({ client, ichId, chat, medien, bis, onStand, abbruch }: Ex
   const chatname = chat.isGroup ? chat.name : name(chat.userId ?? '') === 'Mitglied' ? chat.name : name(chat.userId!);
 
   const zipname = Regeln.dateiname(chatname, sichererName);
-  const raus = ziel(zipname);
+  const kennung = `${Date.now()}-${++exportNr}`;
+  const raus = ziel(zipname, kennung);
   try {
     const zip = Regeln.zip(raus.schreiben);
     const mitDatei = liste.filter((m) => !Regeln.unlesbar(m) && (m.mediaUrl || Regeln.suchGif(m)));
@@ -251,8 +255,8 @@ async function einmal({ client, ichId, chat, medien, bis, onStand, abbruch }: Ex
     await zip.datei('Chat.txt', Regeln.utf8(Regeln.text(liste, { chatname, gruppe: chat.isGroup, gegenueber: chatname, name, stand, dateien, hinweise })), Date.now());
     await zip.ende();
     weiter();
-    return { name: zipname, ...raus.fertig(), bytes: zip.groesse(), nachrichten: liste.length, medien: anzahl, hinweise, vollstaendig: !fehlend && !unlesbar, aktuell,
-      stand: Object.fromEntries(liste.map((m) => [m.id, m.bearbeitetAm ?? null])) };
+    return { name: zipname, kennung, ...raus.fertig(), bytes: zip.groesse(), nachrichten: liste.length, medien: anzahl, hinweise, vollstaendig: !fehlend && !unlesbar, aktuell,
+      stand: Object.fromEntries(verlauf.nachrichten.filter((m) => m.zeitpunkt && !m.lokal).map((m) => [m.id, m.bearbeitetAm ?? null])) };
   } catch (e) {
     raus.weg();
     throw e;
@@ -268,7 +272,7 @@ export async function exportWeitergeben(client: SupabaseClient, ichId: string, c
   // Zwischen Erstellen und Sichern kann jemand den Datenschutz eingeschaltet oder eine Nachricht zurückgenommen haben.
   await exportErlaubt(client, ichId, chatId);
   if (!(await d.aktuell())) {
-    exportVergessen();
+    exportVergessen(d.kennung);
     throw Object.assign(eigener('Im Chat hat sich seitdem etwas geändert. Erstelle die Datei noch einmal.'), { veraltet: true });
   }
   if (Platform.OS === 'web') {
@@ -286,7 +290,7 @@ export async function exportWeitergeben(client: SupabaseClient, ichId: string, c
   const { File } = require('expo-file-system') as typeof import('expo-file-system');
   if (!new File(d.uri!).exists) throw Object.assign(eigener('Die Datei ist abgelaufen. Erstelle sie noch einmal.'), { veraltet: true });
   vorDemTeilen();
-  exportSpaeterVergessen();
+  exportSpaeterVergessen(d.kennung);
   await Sharing.shareAsync(d.uri!, { mimeType: 'application/zip', dialogTitle: d.name });
   return 'weitergegeben';
 }
