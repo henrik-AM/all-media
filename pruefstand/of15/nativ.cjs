@@ -1,5 +1,5 @@
 /**
- * OF Allein 15 auf dem Gerät (lokale Supabase): GERAET=ios|android, NUR=story,video,live,zuschauer,freunde.
+ * OF Allein 15 auf dem Gerät (lokale Supabase): GERAET=ios|android, NUR=story,austragen,video,live,sofort,zuschauer,freunde.
  * Echter Upload: Metro mit EXPO_PUBLIC_WEB_URL auf den Prüfserver ohne Bunny (Dateien im lokalen Speicher).
  * iPhone-Simulator hat keine Kamera (Galerie), der Emulator nimmt mit der nachgebildeten Kamera auf.
  */
@@ -87,6 +87,29 @@ const G = {
       await los();
     } finally { if (sid) await sql(`delete from stories where id='${sid}' returning id`); for (const x of andere) await sql(`update stories set expires_at='${x.bis}' where id='${x.id}' returning id`); }
   },
+  /** Fremde Story mit eigenem Schild: „Meine Markierung entfernen“ (Android: Punkt „Mehr“ nach Bild, wie in story). */
+  async austragen() {
+    const sid = require('node:crypto').randomUUID(), pfad = `stories/${DU}-of15-${sid}.png`, D = process.env.SUPABASE_SERVICE_ROLE_KEY, kopf = { apikey: D, Authorization: 'Bearer ' + D };
+    const andere = await sql(`select id, expires_at::text bis from stories where user_id='${DU}' and expires_at > now()`), folge = await sql(`select angenommen from follows where follower_id='${ICH}' and followee_id='${DU}'`);
+    try {
+      if (andere.length) await sql(`update stories set expires_at=now()-interval '1 second' where id in (${andere.map((x) => `'${x.id}'`)}) returning id`);
+      await sql(`insert into follows(follower_id,followee_id,angenommen) values('${ICH}','${DU}',true) on conflict (follower_id,followee_id) do update set angenommen=true returning follower_id`);
+      const r = await fetch(`${URL_}/storage/v1/object/media/${pfad}`, { method: 'POST', headers: { ...kopf, 'Content-Type': 'image/png' }, body: fs.readFileSync(path.join(__dirname, '../../app/assets/icon.png')) }); if (!r.ok) throw Error(await r.text());
+      await sql(`insert into stories(id,user_id,media_url,media_type,caption,in_videos,in_messenger,created_at,expires_at) values('${sid}','${DU}','${URL_}/storage/v1/object/public/media/${pfad}','image','',true,false,now(),now()+interval '20 hours') returning id`);
+      await partner('story_bearbeiten', { p_story: sid, p_overlays: { filter: 'keiner', texte: [{ text: 'Mit dir', x: 0.5, y: 0.3, farbe: '#FFFFFF', schrift: 'klassisch', groesse: 28, hintergrund: false }], markiert: [{ userId: ICH, name: 'x', x: 0.5, y: 0.6 }] }, p_stand: null });
+      const stand = async () => (await sql(`select (select count(*)::int from story_tags where story_id='${sid}' and user_id='${ICH}') tags, jsonb_array_length(coalesce(overlays->'markiert','[]')) schilder, overlays->'texte'->0->>'text' satz from stories where id='${sid}'`))[0];
+      const vorher = await stand(); pruefe('Vorher markiert', vorher.tags === 1 && vorher.schilder === 1, JSON.stringify(vorher));
+      await los(); await tipp('bereich-videos'); await tipp('ansicht-home'); await tipp('story-' + sid, 25); await u.warte(1500); u.bild('austragen-vorher');
+      if (IOS) await tipp(/^Mehr$/); else { xy(1016, 251); await u.warte(900); }
+      pruefe('Punkt „Meine Markierung entfernen“', await bis(() => da('story-option-austragen')), text()); u.bild('austragen-menue'); await tipp('story-option-austragen');
+      const n = await bis(async () => { const x = await stand(); return !x.tags && !x.schilder && x; }, 15); pruefe('Schild und Markierung weg, der Text bleibt', n && n.satz === 'Mit dir', JSON.stringify(await stand()));
+      u.bild('austragen-danach'); await los();
+    } finally {
+      await sql(`delete from notifications where target_id='${sid}' returning id`); await sql(`delete from stories where id='${sid}' returning id`); await fetch(`${URL_}/storage/v1/object/media/${pfad}`, { method: 'DELETE', headers: kopf });
+      if (!folge.length) await sql(`delete from follows where follower_id='${ICH}' and followee_id='${DU}' returning follower_id`); else await sql(`update follows set angenommen=${folge[0].angenommen} where follower_id='${ICH}' and followee_id='${DU}' returning follower_id`);
+      for (const x of andere) await sql(`update stories set expires_at='${x.bis}' where id='${x.id}' returning id`);
+    }
+  },
   /** Video-Story mit vorhandenem Text: Editor zeigt Video und Text, Speichern lässt Medium und Ablauf gleich. */
   async video() {
     const andere = await sql(`select id, expires_at::text bis from stories where user_id='${ICH}' and expires_at > now()`); const sid = require('node:crypto').randomUUID(), pfad = `stories/${ICH}-of15-${sid}.mp4`; const D = process.env.SUPABASE_SERVICE_ROLE_KEY, kopf = { apikey: D, Authorization: 'Bearer ' + D };
@@ -115,6 +138,19 @@ const G = {
       await partner('stream_umfrage_stimmen', { p_umfrage: uid, p_antwort: 1 }); pruefe('Stimme erscheint ohne Neuladen', await bis(() => da(/1 Stimme/)), text()); u.bild('live-stand');
       await tipp(/^Livestream beenden$/); pruefe('Mit der Sendung geschlossen', await bis(async () => (await zahl(`select count(*)::int n from stream_umfragen where id='${uid}' and beendet_am is not null`)) === 1)); u.bild('live-ende');
       await tipp(/^Als Video veröffentlichen/); pruefe('Danach gelöscht, App reagiert', await bis(async () => (await zahl(`select count(*)::int n from stream_umfragen where id='${uid}'`)) === 0) && await bis(() => da('bereich-videos')), text());
+    } finally { await weg(); await sql(`update profiles set live=null where id='${ICH}' returning id`); }
+  },
+  /** Livestream gestartet und die App gleich beendet bzw. sofort „Beenden“: Es bleibt keine Sendung stehen. */
+  async sofort() {
+    const weg = () => sql(`delete from posts where user_id='${ICH}' and title='Livestream' returning id`), offen = () => zahl(`select count(*)::int n from posts where user_id='${ICH}' and format='live' and title='Livestream'`);
+    try {
+      await weg(); await los(); await tipp('bereich-videos'); await tipp('ansicht-profile'); await tipp('profil-erstellen');
+      const e = await bis(() => alleE().find(passt('erstellen-punkt-livestream'))); xy(e.x, e.y);
+      // Ohne Wartezeit: iPhone nach Kennung, Android nach Bild (Sendeuhr, siehe liveNachBild).
+      if (IOS) { const k = await bis(() => alleE().find(passt(/^Livestream beenden$/)), 15); xy(k.x, k.y); } else { await u.warte(900); xy(540, 2236); }
+      await u.warte(1200); u.bild('sofort-ende'); await tipp(/^Aufzeichnung löschen/, 20);
+      pruefe('Sofort beendet: keine Sendung bleibt', await bis(async () => (await offen()) === 0, 15) && (await zahl(`select count(*)::int n from profiles where id='${ICH}' and live is not null`)) === 0, `${await offen()} offen`);
+      pruefe('Danach nimmt die App Tipps an', await bis(() => da('bereich-videos')), text()); u.bild('sofort-danach');
     } finally { await weg(); await sql(`update profiles set live=null where id='${ICH}' returning id`); }
   },
   async zuschauer() {
