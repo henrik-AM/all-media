@@ -164,7 +164,7 @@ const G = {
       await partner('stream_umfrage_beenden', { p_umfrage: um.id }); pruefe('„beendet“ ohne Neuladen', await bis(() => da(/beendet/)), text()); u.bild('zuschauer-ende');
       pruefe('Vor dem Ende steht LIVE', await bis(() => da(/^LIVE$/)), text()); await partner('stream_beenden', { p_post: pid });
       pruefe('Sendung zu Ende: BEENDET statt LIVE, ohne Neuladen', await bis(() => da(/^BEENDET$/) && !da(/^LIVE$/), 25), text()); u.bild('zuschauer-beendet');
-      await rolle(/Kommentieren geht nicht mehr/); pruefe('Danach kein Kommentar mehr möglich', da(/Kommentieren geht nicht mehr/) && !da(/^Kommentieren …?/), text()); u.bild('zuschauer-beendet-unten');
+      await rolle(/Kommentieren geht nicht mehr/); pruefe('Danach kein Kommentar mehr möglich', da(/Kommentieren geht nicht mehr/) && !da(/^Kommentieren (…|\.\.\.)/), text()); u.bild('zuschauer-beendet-unten');
     } finally { if (pid) await sql(`delete from posts where id='${pid}' returning id`); }
   },
   /** Sprung im Feed (OF Allein 22): Kachel eines weit unten liegenden Beitrags, unterschiedlich hohe Zeilen. */
