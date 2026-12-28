@@ -89,8 +89,10 @@ const GRUPPEN = {
     const QUELLE = randomUUID(); await sql(`insert into chats(id,is_group,name,bereich,created_by) values('${QUELLE}',true,'Quelle 20','messenger','${ICH}') returning id`); await sql(`insert into chat_members(chat_id,user_id) values('${QUELLE}','${ICH}'),('${QUELLE}','${DU}') returning user_id`);
     try {
     const [{ id: mid }] = await sql(`insert into messages(chat_id,sender_id,text) values('${QUELLE}','${ICH}','${wort}') returning id`);
+    // Der Chat bleibt offen: Der erste Versuch steht nur im Arbeitsspeicher, ein neues Laden wäre ein neues Weiterleiten.
+    await o.chat(s, QUELLE);
     const an = async (ziele, doppelt) => {
-      await o.chat(s, QUELLE); const z = id(s, 'nachricht-' + mid); await z.waitFor(); const k = await z.getByText(wort).boundingBox();
+      const z = id(s, 'nachricht-' + mid); await z.waitFor(); const k = await z.getByText(wort).boundingBox();
       await s.mouse.move(k.x + k.width / 2, k.y + k.height / 2); await s.mouse.down(); await s.waitForTimeout(900); await s.mouse.up(); await text(s, 'Weiterleiten').click();
       for (const c of ziele) await id(s, 'weiterleiten-' + c).click(); const knopf = s.getByText(/^An \d+ Chats? weiterleiten$/).filter({ visible: true }).last(); await (doppelt ? knopf.dblclick() : knopf.click()); await ruhe(s, 3500);
     };
