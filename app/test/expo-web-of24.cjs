@@ -72,7 +72,7 @@ A.laufen({
     K.zufallsquelleSetzen((x, n) => { const b = randomBytes(n); for (let i = 0; i < n; i++) x[i] = b[i]; });
     const G = randomUUID(), Z = randomUUID(), schluessel = () => sql(`select id, oeffentlich from krypto_schluessel where user_id='${ICH}'`);
     const ctx = await A.fenster(g), s = await ctx.newPage(), vorher = (await schluessel()).length;
-    const imBild = async (l) => { const k = await l.boundingBox().catch(() => null); return !!k && k.y > 60 && k.y < A.GROESSEN[g].height - 80; };
+    const imBild = async (l) => { if (!(await l.count())) return false; const k = await l.boundingBox({ timeout: 500 }).catch(() => null); return !!k && k.y > 60 && k.y < A.GROESSEN[g].viewport.height - 80; };
     const oeffnen = async (chat) => { await s.goto(`${BASIS}/?bereich=messenger&ansicht=chats`); await A.angemeldet(s); await id(s, 'chat-' + chat).click(); await id(s, 'chat-eingabe').waitFor(); await s.locator('[data-testid^="nachricht-"]').first().waitFor({ timeout: 20000 }); await s.waitForTimeout(800); };
     const rad = async (dy) => { const v = s.viewportSize(); await s.mouse.move(v.width / 2 + (g === 'desktop' ? 200 : 0), v.height / 2); await s.mouse.wheel(0, dy); await s.waitForTimeout(150); };
     try {

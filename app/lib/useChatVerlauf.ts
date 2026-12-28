@@ -74,6 +74,9 @@ export function useChatVerlauf({ client, ichId, ort, geladen, messages, messages
   const stand = useRef(0);
   /** Wie weit es noch bis ans Ende der Liste ist. */
   const abstand = useRef(0);
+  /** Von Hand hochgerollt: Bis man selbst wieder unten ankommt, zieht nichts ans Ende. */
+  const oben = useRef(false);
+  const hoehe = useRef(0);
   const laenge = useRef(0);
   const offenSeit = useRef(Date.now());
   const zeilen = useRef<Map<string, Messbar>>(new Map());
@@ -357,12 +360,13 @@ export function useChatVerlauf({ client, ichId, ort, geladen, messages, messages
 
   const nahAmEnde = useCallback(() => laenge.current > 0 && abstand.current < 600 && Date.now() - offenSeit.current > 3000, []);
   /** Rollt nur ans Ende, wenn niemand an einer alten Stelle liest. */
-  const darfAnsEnde = useCallback(() => !halten.current, []);
+  const darfAnsEnde = useCallback(() => !halten.current && !oben.current, []);
   /** Vor dem eigenen Senden: Die neue Nachricht soll zu sehen sein. */
   const loslassen = useCallback(() => {
     const nr = ++springt.current;
-    const fern = halten.current;
+    const fern = halten.current || oben.current;
     halten.current = false;
+    oben.current = false;
     amZiel.current = null;
     setSuche(null);
     if (!fern) return;
@@ -381,9 +385,14 @@ export function useChatVerlauf({ client, ichId, ort, geladen, messages, messages
 
   const beiScroll = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent;
+    const hoch = contentOffset.y < stand.current - 1 && layoutMeasurement.height === hoehe.current;
     stand.current = contentOffset.y;
+    hoehe.current = layoutMeasurement.height;
     laenge.current = contentSize.height;
     abstand.current = contentSize.height - contentOffset.y - layoutMeasurement.height;
+    // Nur eine Bewegung nach oben zählt: Tastatur und das Rollen ans Ende vergrößern den Abstand auch.
+    if (abstand.current < 60) oben.current = false;
+    else if (vonHand.current && hoch) oben.current = true;
     // Selbst wieder unten angekommen: ab jetzt folgt die Liste neuen Nachrichten.
     if (vonHand.current && !sucheOffen.current && abstand.current < 60) halten.current = false;
   }, []);

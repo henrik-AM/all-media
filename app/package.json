@@ -251,6 +251,7 @@
     "test:expo-web-of23": "ALL_MEDIA_EXPO_WEB=1 bash ../scripts/lokale-supabase/pruefen-lokal.sh -- test/expo-web-of23.sh",
     "test:galerie-rueckwaerts": "node test/_galerie_rueckwaerts.js",
     "test:erste-nachricht-gleichzeitig": "node test/erste-nachricht-gleichzeitig.cjs",
+    "test:expo-web-rollen": "ALL_MEDIA_EXPO_WEB=1 bash ../scripts/lokale-supabase/pruefen-lokal.sh -- node test/expo-web-rollen.cjs",
     "test:expo-web-of24": "ALL_MEDIA_EXPO_WEB=1 bash ../scripts/lokale-supabase/pruefen-lokal.sh -- node test/expo-web-of24.cjs",
     "test:expo-web-of22": "ALL_MEDIA_EXPO_WEB=1 bash ../scripts/lokale-supabase/pruefen-lokal.sh -- test/expo-web-of22.sh",
     "test:expo-web-of20": "ALL_MEDIA_EXPO_WEB=1 bash ../scripts/lokale-supabase/pruefen-lokal.sh -- test/expo-web-of20.sh",
