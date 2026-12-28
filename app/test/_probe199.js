@@ -55,7 +55,7 @@ const seit = `(select (spende::jsonb ->> 'seit')::timestamptz from public.profil
 /** Vor Fassung 15 vermerkt niemand etwas, danach kommt der Bestand genau einmal. */
 const FASSUNG = (wann) => `update public.rechtstext_fassungen set gilt_ab = ${wann} where dokument = 'datenschutz' and version >= 15;\n`;
 const RUHT = `delete from intern.anfrage_verbraucht; delete from intern.anfrage_bestand;\n` + FASSUNG(`now() + interval '1 day'`)
-  + neu + geht('Vor Fassung 15: Nachricht 100', schreib(100)) + pruefe('… nichts vermerkt', merker('count(*) = 0')) + pruefe('… Schreibfeld wie bisher zu', `not ${frei}`)
+  + neu + geht('Vor Fassung 15: Nachricht 100', schreib(100)) + chef + pruefe('… nichts vermerkt', merker('count(*) = 0')) + als(a) + pruefe('… Schreibfeld wie bisher zu', `not ${frei}`)
   + als(b) + geht('… ablehnen', `update public.chats set anfrage_zustand = 'abgelehnt' where id = ${C}`) + chef + pruefe('… auch das nicht vermerkt', merker('count(*) = 0'))
   + `select intern.anfrage_bestand_uebernehmen();\n` + pruefe('… Übernahme von Hand tut nichts', `${merker('count(*) = 0')} and not exists (select 1 from intern.anfrage_bestand)`)
   + FASSUNG('now()') + `delete from intern.anfrage_bestand;\n`
@@ -216,7 +216,7 @@ update public.profiles set privat = false where id in ('${a}','${b}');
     + als(b) + pruefe('Auskunft des Gegenübers nennt sie nicht', `not (public.datenauskunft_probe(false) -> 'gesendete_chat_anfragen')::text ~ '${a}'`)
     + chef + `insert into public.stories (id, user_id, caption) values ('${u(90)}','${b}','P199');\ninsert into public.story_tags (story_id, user_id) values ('${u(90)}','${a}');\n`
     + als(a) + pruefe('Auskunft nennt die Story-Markierung', `public.datenauskunft_probe(false) -> 'story_markierungen_gemerkt' @> '[{"story_id":"${u(90)}","selbst_entfernt":false}]'`)
-    + geht('Eigene Markierung entfernen', `delete from public.story_tags where story_id = '${u(90)}' and user_id = '${a}'`)
+    + geht('Eigene Markierung entfernen', `perform public.story_austragen('${u(90)}')`)
     + pruefe('… Auskunft nennt den Vermerk weiter, ohne die fremde Kennung', `public.datenauskunft_probe(false) -> 'story_markierungen_gemerkt' @> '[{"story_id":null,"selbst_entfernt":true}]' and not (public.datenauskunft_probe(false) -> 'story_markierungen_gemerkt')::text ~ '${u(90)}'`)
     + pruefe('Schätzung der Auskunft läuft', `(public.datenauskunft_probe(true) ->> 'json_bytes')::bigint > 4096`)
     + als(b) + pruefe('Auskunft der Story-Eigentümerin nennt sie nicht', `not (public.datenauskunft_probe(false) -> 'story_markierungen_gemerkt')::text ~ '${u(90)}'`)

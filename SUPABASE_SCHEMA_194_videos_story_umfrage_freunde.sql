@@ -704,11 +704,15 @@ begin
     d := replace(d, '(''stream_kommentare'',',
       '(''live_abstimmungen'', ''stream_umfragen'', ''user_id'', ''{}''),' || chr(10)
       || '      (''live_abstimmungen_stimmen'', ''stream_umfrage_stimmen'', ''user_id'', ''{}''),' || chr(10) || '      (''stream_kommentare'',');
-    -- Letztes Lebenszeichen und Ende eigener Sendungen, solange beides gespeichert ist.
+    if position('stream_umfrage_stimmen' in d) = 0 then raise exception 'datenauskunft: Anker nicht gefunden'; end if;
+    execute d;
+  end if;
+  -- Letztes Lebenszeichen und Ende eigener Sendungen, solange beides gespeichert ist.
+  if position('live_sendungen' in d) = 0 then
     d := replace(d, '''telefonbuch_abgleich_anzahl'',',
       '''live_sendungen'', coalesce((select jsonb_agg(jsonb_build_object(''post_id'', x.post_id, ''gesehen_am'', x.gesehen_am, ''beendet_am'', x.beendet_am) order by x.post_id)' || chr(10) ||
       '        from intern.stream_stand x join public.posts b on b.id = x.post_id where b.user_id = ich), ''[]''::jsonb),' || chr(10) || '      ''telefonbuch_abgleich_anzahl'',');
-    if position('stream_umfrage_stimmen' in d) = 0 or position('live_sendungen' in d) = 0 then raise exception 'datenauskunft: Anker nicht gefunden'; end if;
+    if position('live_sendungen' in d) = 0 then raise exception 'datenauskunft: Anker nicht gefunden'; end if;
     execute d;
   end if;
   d := pg_get_functiondef('public.zuruecksetzen(uuid)'::regprocedure);

@@ -529,12 +529,23 @@ begin
       raise exception 'datenauskunft: Anker nicht gefunden';
     end if;
     execute d;
+  elsif position('abgeschlossene_plaene' in d) = 0 then
+    -- Ein früherer Stand dieser Datei kannte die Vermerke noch nicht.
+    d := replace(d, '''telefonbuch_abgleich_anzahl'',',
+      '''abgeschlossene_plaene'', coalesce((select jsonb_agg(to_jsonb(x) - ''sender_id'' order by x.am)' || chr(10) ||
+      '        from intern.geplante_abschluesse x where x.sender_id = ich), ''[]''::jsonb),' || chr(10) || '      ''telefonbuch_abgleich_anzahl'',');
+    if position('abgeschlossene_plaene' in d) = 0 then raise exception 'datenauskunft: Anker für Vermerke nicht gefunden'; end if;
+    execute d;
   end if;
 
   d := pg_get_functiondef('public.zuruecksetzen(uuid)'::regprocedure);
   if position('geplante_nachrichten' in d) = 0 then
     d := regexp_replace(d, '(\n\s*delete from public\.location_requests)', E'\n  delete from intern.geplante_nachrichten where sender_id = ziel;\n  delete from intern.geplante_abschluesse where sender_id = ziel;\\1');
     if position('geplante_nachrichten' in d) = 0 then raise exception 'zuruecksetzen: Anker nicht gefunden'; end if;
+    execute d;
+  elsif position('geplante_abschluesse' in d) = 0 then
+    d := regexp_replace(d, '(\n\s*delete from intern\.geplante_nachrichten)', E'\n  delete from intern.geplante_abschluesse where sender_id = ziel;\\1');
+    if position('geplante_abschluesse' in d) = 0 then raise exception 'zuruecksetzen: Anker für Vermerke nicht gefunden'; end if;
     execute d;
   end if;
 end $$;
