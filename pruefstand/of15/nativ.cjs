@@ -173,14 +173,14 @@ const G = {
       await rolle(/Kommentieren geht nicht mehr/, 20, 0.98); pruefe('Danach kein Kommentar mehr möglich', da(/Kommentieren geht nicht mehr/) && !da(/^Kommentieren (…|\.\.\.)/), text()); u.bild('zuschauer-beendet-unten');
     } finally { if (pid) await sql(`delete from posts where id='${pid}' returning id`); }
   },
-  /** Derselbe Sprung RUNDEN-mal, mit der Stelle über die Zeit. PLATZ = Nummer der Kachel ab 0. */
+  /** Derselbe Sprung RUNDEN-mal, mit der Stelle über die Zeit. KACHEL = Nummer ab 0 (PLATZ belegt das Geräteskript). */
   async sprung() {
     const wort = 'OF22 Sprung ' + process.env.GERAET; const weg = () => sql(`delete from posts where user_id='${DU}' and description like '${wort}%' returning id`);
     try {
       await weg(); const ids = (await sql(`with n as (insert into posts(user_id,kind,description,created_at) select '${DU}','post','${wort} '||i||repeat(' und noch ein Satz dazu', (i*7)%12), now()-(i||' minutes')::interval from generate_series(1,18) i returning id, created_at) select id from n order by created_at desc`)).map((x) => x.id);
       const [{ handle }] = await sql(`select handle from profiles where id='${DU}'`), H = IOS ? 860 : 2400;
       for (let r = 1; r <= Number(process.env.RUNDEN || 6); r++) {
-        const n = Number(process.env.PLATZ ?? 2), id = ids[n]; await los(); await suche(handle.slice(1)); await profilAuf(new RegExp('(^|\\s)' + handle + '(\\s|$)')); await u.warte(1500);
+        const n = Number(process.env.KACHEL ?? 2), id = ids[n]; await los(); await suche(handle.slice(1)); await profilAuf(new RegExp('(^|\\s)' + handle + '(\\s|$)')); await u.warte(1500);
         await rolle('profil-kachel-' + id, 20, 0.94); await tipp('profil-kachel-' + id); const ab = Date.now(), spur = []; let e;
         while (Date.now() - ab < 14000) { const a = alleE(); e = a.find((x) => x.id === 'beitrag-mehr-' + id); spur.push(`${((Date.now() - ab) / 1000).toFixed(1)}s:${e ? Math.round(e.y) : a.length ? 'weg' : '?'}`); await u.warte(300); }
         const gut = e && e.y > H * 0.05 && e.y < H * 0.4; pruefe(`Runde ${r}, Kachel ${n + 1}: steht oben`, gut, spur.join(' ')); console.log('    ' + spur.join(' ')); u.bild('sprung-' + r);
