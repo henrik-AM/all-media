@@ -88,7 +88,7 @@ insert into public.posts (id, user_id, kind, title, format) values ('${STREAM}',
   + als(a) + pruefe('Abmelden: keine Zahl', `public.stream_zuschauen('${STREAM}', true) is null`)
   + takt + als(b) + pruefe('Danach wieder 0', `${zahl} = 0`)
   // Codex-Runde 1: Anwesenheit je Player, gezählt je Konto, höchstens alle drei Sekunden.
-  + als(a) + pruefe('Zwei Player, ein Konto: 1', `${player(1)} = 1 and ${player(2)} = 1`) + `select public.stream_zuschauen('${STREAM}', true, '${u(101)}');\n`
+  + takt + als(a) + pruefe('Zwei Player, ein Konto: 1', `${player(1)} = 1 and ${player(2)} = 1`) + `select public.stream_zuschauen('${STREAM}', true, '${u(101)}');\n`
   + takt + als(b) + pruefe('Einen von zwei Playern geschlossen: weiter 1', `${zahl} = 1`)
   + als(a) + `select ${Array.from({ length: 12 }, (_, i) => player(i + 10)).join(', ')};\n` + chef + pruefe('Höchstens zehn Einträge je Konto', `${zeilen} = 10`)
   + `delete from public.stream_zuschauer where post_id = '${STREAM}'; update intern.stream_stand set zahl = 7, gezaehlt_am = clock_timestamp() where post_id = '${STREAM}';\n`
@@ -124,7 +124,7 @@ insert into public.posts (id, user_id, kind, title, format) values ('${STREAM}',
   + `rollback to ende;\n` + als(a) + `select ${zahl};\n` + chef
   + `update intern.stream_stand set gesehen_am = clock_timestamp() - interval '61 seconds' where post_id = '${STREAM}'; select intern.stream_zuschauer_aufraeumen();\n`
   + pruefe('Sendende App seit einer Minute weg: Abstimmung bleibt offen', `exists (select 1 from public.stream_umfragen where post_id = '${STREAM}' and beendet_am is null)`)
-  + als(a) + pruefe('… und keine Zahl', `${zahl} is null`) + als(b) + `select ${zahl};\n` + als(a) + pruefe('Meldet sie sich wieder, geht es weiter', `${zahl} = 1`)
+  + als(a) + pruefe('… und keine Zahl', `${zahl} is null`) + als(b) + `select ${zahl};\n` + takt + als(a) + pruefe('Meldet sie sich wieder, geht es weiter', `${zahl} = 1`)
   + chef + `savepoint lang; update intern.stream_stand set gesehen_am = clock_timestamp() - interval '301 seconds' where post_id = '${STREAM}'; select intern.stream_zuschauer_aufraeumen();\n`
   + pruefe('Nach fünf Minuten: Sendung und Abstimmung endgültig zu', `(select beendet_am is not null from intern.stream_stand where post_id = '${STREAM}') and not exists (select 1 from public.stream_umfragen where post_id = '${STREAM}' and beendet_am is null)`)
   + als(b) + pruefe('… ein spätes Lebenszeichen öffnet sie nicht wieder', `${zahl} is null and public.stream_zustand('${STREAM}') = 'beendet'`) + chef + `rollback to lang;\n`
