@@ -41,6 +41,11 @@ const G = {
     await tipp('bereich-communities'); await tipp('ansicht-search'); await tipp('suche-feld'); await schreibe('suizid'); await tastaturZu();
     pruefe('Community-Suche: Hilfe statt Treffer', await bis(() => da('hilfe-seelsorge')), text()); u.bild('suche-community');
   },
+  /** Communitys → Chats → Neuer Chat: auch hier Hilfe statt Personen. */
+  async neuerchat() {
+    await tipp('bereich-communities'); await tipp('ansicht-chats'); await tipp('suche-neu'); await tipp('suche-feld'); await schreibe('suizid'); await tastaturZu();
+    pruefe('Neuer Community-Chat: Hilfe statt Treffer', await bis(() => da('hilfe-seelsorge')) && da(/Neuer Chat/), text()); u.bild('neuer-chat');
+  },
   async kommentar(o) {
     const post = IOS ? '22222222-a11e-4d1a-8000-000000000001' : o.meiner;
     await tipp('bereich-videos'); await tipp('ansicht-home'); await rolle('beitrag-kommentar-' + post); await tipp('beitrag-kommentar-' + post);

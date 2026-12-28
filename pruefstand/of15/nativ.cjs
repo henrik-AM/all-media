@@ -1,5 +1,5 @@
 /**
- * OF Allein 15 auf dem Gerät (lokale Supabase): GERAET=ios|android, NUR=story,austragen,video,live,sofort,zuschauer,freunde.
+ * OF Allein 15 auf dem Gerät (lokale Supabase): GERAET=ios|android, NUR=story,austragen,video,live,sofort,zuschauer,feed,storysuche,freunde.
  * Echter Upload: Metro mit EXPO_PUBLIC_WEB_URL auf den Prüfserver ohne Bunny (Dateien im lokalen Speicher).
  * iPhone-Simulator hat keine Kamera (Galerie), der Emulator nimmt mit der nachgebildeten Kamera auf.
  */
@@ -162,7 +162,39 @@ const G = {
       pruefe('Zuschauer: Frage ohne Prozente', await fehltNeben(/\d %/, /Tee oder Kaffee/), text()); await tipp('umfrage-antwort-1');
       pruefe('Stimme gezählt, Ergebnis da', await bis(async () => (await zahl(`select count(*)::int n from stream_umfrage_stimmen where umfrage_id='${um.id}' and user_id='${ICH}' and antwort=1`)) === 1) && await bis(() => da(/100 %/)), text()); u.bild('zuschauer');
       await partner('stream_umfrage_beenden', { p_umfrage: um.id }); pruefe('„beendet“ ohne Neuladen', await bis(() => da(/beendet/)), text()); u.bild('zuschauer-ende');
+      pruefe('Vor dem Ende steht LIVE', await bis(() => da(/^LIVE$/)), text()); await partner('stream_beenden', { p_post: pid });
+      pruefe('Sendung zu Ende: BEENDET statt LIVE, ohne Neuladen', await bis(() => da(/^BEENDET$/) && !da(/^LIVE$/), 25), text()); u.bild('zuschauer-beendet');
+      await rolle(/Kommentieren geht nicht mehr/); pruefe('Danach kein Kommentar mehr möglich', da(/Kommentieren geht nicht mehr/) && !da(/^Kommentieren …?/), text()); u.bild('zuschauer-beendet-unten');
     } finally { if (pid) await sql(`delete from posts where id='${pid}' returning id`); }
+  },
+  /** Sprung im Feed (OF Allein 22): Kachel eines weit unten liegenden Beitrags, unterschiedlich hohe Zeilen. */
+  async feed() {
+    const wort = 'OF22 Sprung ' + process.env.GERAET; const weg = () => sql(`delete from posts where user_id='${DU}' and description like '${wort}%' returning id`);
+    try {
+      await weg(); const ids = (await sql(`with n as (insert into posts(user_id,kind,description,created_at) select '${DU}','post','${wort} '||i||repeat(' und noch ein Satz dazu', (i*7)%12), now()-(i||' minutes')::interval from generate_series(1,18) i returning id, created_at) select id from n order by created_at desc`)).map((x) => x.id);
+      const [{ handle }] = await sql(`select handle from profiles where id='${DU}'`); const oben = (id) => alleE().find((e) => e.id === 'beitrag-mehr-' + id), H = IOS ? 860 : 2400;
+      for (const n of [17, 9, 2]) {
+        const id = ids[n]; await los(); await suche(handle.slice(1)); const z = new RegExp('(^|\\s)' + handle + '(\\s|$)'); await rolle(z); await tipp(z, 15, 'shift'); await bis(() => da('profil-folgen')); await u.warte(1500);
+        await rolle('profil-kachel-' + id); await tipp('profil-kachel-' + id); const da1 = await bis(() => { const e = oben(id); return e && e.y > H * 0.05 && e.y < H * 0.4; }, 12); if (n === 17) u.bild('feed-sprung');
+        await u.warte(4000); const e = oben(id); pruefe(`Kachel ${n + 1} von 18: Der Beitrag steht oben im Feed und bleibt dort`, da1 && e && e.y > H * 0.05 && e.y < H * 0.4, `y ${e?.y} · ${text()}`);
+      }
+      // Wer selbst zieht, wird nicht zurückgeschoben.
+      if (IOS) u.axe('swipe', '--start-x', '200', '--start-y', '350', '--end-x', '200', '--end-y', '700', '--duration', '0.6'); else u.sh('input', 'swipe', '540', '900', '540', '1900', '500'); await u.warte(1200); const v = oben(ids[2])?.y ?? null; await u.warte(3000); const nach = oben(ids[2])?.y ?? null;
+      pruefe('Selbst gezogen: kein Zurückspringen', (v === null) === (nach === null) && Math.abs((v ?? 0) - (nach ?? 0)) < H * 0.02 && (v === null || v > H * 0.2), `${v} → ${nach}`); u.bild('feed-gezogen');
+    } finally { await weg(); }
+  },
+  /** Personensuche im Story-Editor (OF Allein 17): Hilfe statt Treffer, das Suchfeld bleibt voll hoch (Bild). */
+  async storysuche() {
+    const sid = require('node:crypto').randomUUID(), pfad = `stories/${ICH}-of17-${sid}.png`, D = process.env.SUPABASE_SERVICE_ROLE_KEY, kopf = { apikey: D, Authorization: 'Bearer ' + D };
+    const andere = await sql(`select id, expires_at::text bis from stories where user_id='${ICH}' and expires_at > now()`);
+    try {
+      if (andere.length) await sql(`update stories set expires_at=now()-interval '1 second' where id in (${andere.map((x) => `'${x.id}'`)}) returning id`);
+      const r = await fetch(`${URL_}/storage/v1/object/media/${pfad}`, { method: 'POST', headers: { ...kopf, 'Content-Type': 'image/png' }, body: fs.readFileSync(path.join(__dirname, '../../app/assets/icon.png')) }); if (!r.ok) throw Error(await r.text());
+      await sql(`insert into stories(id,user_id,media_url,media_type,caption,in_videos,in_messenger,created_at,expires_at) values('${sid}','${ICH}','${URL_}/storage/v1/object/public/media/${pfad}','image','',true,false,now(),now()+interval '20 hours') returning id`);
+      await los(); await tipp('bereich-videos'); await tipp('ansicht-home'); await tipp('story-' + sid, 25); await u.warte(1500); if (IOS) await tipp(/^Mehr$/); else { xy(1016, 251); await u.warte(900); }
+      await tipp('story-option-bearbeiten'); await bis(() => da('story-speichern')); await tipp(/^Personen markieren/); await tipp(/Person suchen/); await schreibe('suizid');
+      pruefe('Story-Editor: Hilfe statt Personen', await bis(() => da('hilfe-seelsorge')), text()); await u.warte(800); u.bild('story-suche-hilfe'); await los();
+    } finally { await sql(`delete from stories where id='${sid}' returning id`); await fetch(`${URL_}/storage/v1/object/media/${pfad}`, { method: 'DELETE', headers: kopf }); for (const x of andere) await sql(`update stories set expires_at='${x.bis}' where id='${x.id}' returning id`); }
   },
   async freunde() {
     const drei = `('${ICH}','${DU}','${FREUND}')`; const alt = await sql(`select follower_id,followee_id,angenommen from follows where follower_id in ${drei} and followee_id in ${drei}`);
