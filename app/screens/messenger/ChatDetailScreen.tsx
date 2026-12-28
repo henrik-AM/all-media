@@ -439,9 +439,6 @@ export const ChatDetailScreen = ({
   // Weich nur nahe am Ende: Ein langes Rollen beim Öffnen lief auf iOS noch weiter, wenn man
   // gleich in die Info tippte, und verrollte dort die wiederverwendete Ansicht (leere Seite).
   const weich = useRef<() => boolean>(() => false);
-  const scrollToEnd = useCallback(() => {
-    requestAnimationFrame(() => listRef.current?.scrollToEnd({ animated: weich.current() }));
-  }, []);
 
   /*
    * Kasten 4: Zitat antippen → zur Originalnachricht. Seit Kasten 3 (Dezember
@@ -452,9 +449,13 @@ export const ChatDetailScreen = ({
     client: supabase, ichId, ort: { chatId: chat.id, kanal: istKanal }, geladen,
     messages, messagesRef, setMessages, listRef, springeZu, merk, onNotice,
   });
-  const { hervor, zuNachricht, darfAnsEnde, loslassen, altesNachsehen, fensterGeaendert, nachsehen } = verlauf;
+  const { hervor, zuNachricht, darfAnsEnde, ansEnde, loslassen, altesNachsehen, fensterGeaendert, nachsehen } = verlauf;
   weich.current = verlauf.nahAmEnde;
-  const nachUnten = useCallback(() => { if (darfAnsEnde()) scrollToEnd(); }, [darfAnsEnde, scrollToEnd]);
+  const scrollToEnd = useCallback(() => { requestAnimationFrame(() => ansEnde(weich.current())); }, [ansEnde]);
+  // Bis zum nächsten Bild kann jemand hochgerollt haben: dann nicht mehr.
+  const nachUnten = useCallback(() => {
+    if (darfAnsEnde()) requestAnimationFrame(() => { if (darfAnsEnde()) ansEnde(weich.current()); });
+  }, [darfAnsEnde, ansEnde]);
 
   /*
    * Den offenen Chat im Takt nachsehen (Kasten 27, 06.10.2026).

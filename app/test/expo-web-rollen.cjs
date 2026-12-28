@@ -28,7 +28,8 @@ A.laufen({
       await id(s, 'chat-eingabe').fill('Von mir'); await id(s, 'chat-senden').click();
       pruefe('Eigenes Senden führt ans Ende', !!(await warteAuf(async () => (await ort()) < 60, 15000)), await ort());
       await neu('Danach von dir'); await s.getByText('Danach von dir', { exact: true }).last().waitFor({ timeout: 15000 }); 
-      pruefe('Wer am Ende steht, folgt neuen Nachrichten', !!(await warteAuf(async () => (await ort()) < 60, 5000)), await ort());
+      const folgt = []; for (let i = 0; i < 25; i++) { folgt.push(await ort()); await s.waitForTimeout(200); }
+      pruefe('Wer am Ende steht, folgt neuen Nachrichten', folgt.at(-1) < 60, folgt.join(' '));
       await rad(-300); for (let i = 0; i < 6; i++) await rad(3000);
       await neu('Wieder unten'); await s.getByText('Wieder unten', { exact: true }).last().waitFor({ timeout: 15000 });
       pruefe('Zurück ans Ende gerollt: folgt wieder', !!(await warteAuf(async () => (await ort()) < 60, 5000)), await ort());

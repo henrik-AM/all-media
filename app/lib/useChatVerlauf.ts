@@ -47,6 +47,9 @@ export function useMitNachrichtZu(id: string | undefined, nachrichten: Message[]
   }, [id, nachrichten]);
 }
 
+/** So lange nach einer Eingabe gilt eine Bewegung der Liste als von Hand. */
+const HAND_MS = 400;
+
 export function useChatVerlauf({ client, ichId, ort, geladen, messages, messagesRef, setMessages, listRef, springeZu, merk, onNotice }: {
   client: SupabaseClient | null;
   ichId: string | null | undefined;
@@ -76,7 +79,10 @@ export function useChatVerlauf({ client, ichId, ort, geladen, messages, messages
   const abstand = useRef(0);
   /** Von Hand hochgerollt: Bis man selbst wieder unten ankommt, zieht nichts ans Ende. */
   const oben = useRef(false);
-  const hoehe = useRef(0);
+  /** Letzte Eingabe von Hand, letzte davon nach oben, Finger gerade auf der Liste. */
+  const hand = useRef(0);
+  const hochSeit = useRef(0);
+  const zieht = useRef(false);
   const laenge = useRef(0);
   const offenSeit = useRef(Date.now());
   const zeilen = useRef<Map<string, Messbar>>(new Map());
@@ -360,8 +366,21 @@ export function useChatVerlauf({ client, ichId, ort, geladen, messages, messages
 
   const nahAmEnde = useCallback(() => laenge.current > 0 && abstand.current < 600 && Date.now() - offenSeit.current > 3000, []);
   /** Rollt nur ans Ende, wenn niemand an einer alten Stelle liest. */
-  const darfAnsEnde = useCallback(() => !halten.current && !oben.current, []);
+  // Wer nur ein paar Punkte über dem Ende steht, folgt weiter, sobald die Hand ruht.
+  const darfAnsEnde = useCallback(
+    () => !halten.current && !(oben.current && (abstand.current >= 60 || Date.now() - hochSeit.current < HAND_MS)), []);
   /** Vor dem eigenen Senden: Die neue Nachricht soll zu sehen sein. */
+  /**
+   * Ans wirkliche Ende. FlatList.scrollToEnd rechnet mit geschätzten Höhen und landet nach einem
+   * weiten Sprung zu kurz; der Rollbehälter darunter kennt das Ende.
+   */
+  const ansEnde = useCallback((animated: boolean) => {
+    const rollt = listRef.current?.getScrollResponder() as { scrollToEnd?: (o: { animated: boolean }) => void } | null | undefined;
+    if (rollt?.scrollToEnd) rollt.scrollToEnd({ animated });
+    else listRef.current?.scrollToEnd({ animated });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const loslassen = useCallback(() => {
     const nr = ++springt.current;
     const fern = halten.current || oben.current;
@@ -375,7 +394,7 @@ export function useChatVerlauf({ client, ichId, ort, geladen, messages, messages
     void (async () => {
       let ruhig = 0;
       for (let i = 0; i < 50 && ruhig < 6 && nr === springt.current && !weg.current; i++) {
-        listRef.current?.scrollToEnd({ animated: false });
+        ansEnde(false);
         await warte(100);
         ruhig = abstand.current < 4 ? ruhig + 1 : 0;
       }
@@ -385,19 +404,32 @@ export function useChatVerlauf({ client, ichId, ort, geladen, messages, messages
 
   const beiScroll = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent;
-    const hoch = contentOffset.y < stand.current - 1 && layoutMeasurement.height === hoehe.current;
+    const jetzt = Date.now();
+    // Die Stelle allein genügt nicht: Beim Nachmessen verschiebt auch die Liste sie. Es zählt nur mit einer Hand dabei.
+    const hoch = contentOffset.y < stand.current - 1 && (zieht.current || jetzt - hand.current < HAND_MS);
     stand.current = contentOffset.y;
-    hoehe.current = layoutMeasurement.height;
     laenge.current = contentSize.height;
     abstand.current = contentSize.height - contentOffset.y - layoutMeasurement.height;
-    // Nur eine Bewegung nach oben zählt: Tastatur und das Rollen ans Ende vergrößern den Abstand auch.
-    if (abstand.current < 60) oben.current = false;
-    else if (vonHand.current && hoch) oben.current = true;
+    // Ausrollen zählt mit: Jede Bewegung nach oben hält die Hand „dran“.
+    if (hoch) { oben.current = true; hand.current = hochSeit.current = jetzt; }
+    else if (abstand.current < 60 && jetzt - hochSeit.current >= HAND_MS) oben.current = false;
     // Selbst wieder unten angekommen: ab jetzt folgt die Liste neuen Nachrichten.
     if (vonHand.current && !sucheOffen.current && abstand.current < 60) halten.current = false;
   }, []);
   /** Wer selbst zieht (oder am Rechner das Rad dreht), bricht einen laufenden Sprung ab. */
-  const beiZiehen = useCallback(() => { vonHand.current = true; springt.current++; }, []);
+  const beiZiehen = useCallback(() => { vonHand.current = true; hand.current = Date.now(); springt.current++; }, []);
+  const ziehBeginn = useCallback(() => { zieht.current = true; beiZiehen(); }, [beiZiehen]);
+  const ziehEnde = useCallback(() => { zieht.current = false; hand.current = Date.now(); }, []);
+  /** Im Browser steht die Richtung in der Eingabe: gleich merken, nicht erst, wenn die Liste sich gemeldet hat. */
+  const richtung = useCallback((hoch: boolean, runter: boolean) => {
+    beiZiehen();
+    if (hoch) { oben.current = true; hochSeit.current = Date.now(); } else if (runter) hochSeit.current = 0;
+  }, [beiZiehen]);
+  const beiRad = useCallback((e: { deltaY: number }) => richtung(e.deltaY < 0, e.deltaY > 0), [richtung]);
+  const beiTaste = useCallback((e: object) => {
+    const taste = (e as { key?: string }).key ?? '';
+    richtung(['ArrowUp', 'PageUp', 'Home'].includes(taste), ['ArrowDown', 'PageDown', 'End'].includes(taste));
+  }, [richtung]);
 
   /** ref jeder Zeile, damit der Sprung sie messen kann. */
   const zeileMerken = useCallback((id: string, v: unknown) => {
@@ -465,8 +497,8 @@ export function useChatVerlauf({ client, ichId, ort, geladen, messages, messages
   altesRef.current = altesNachsehen;
 
   return {
-    hervor, zeileMerken, laedt, zuNachricht, darfAnsEnde, nahAmEnde, loslassen, mehrDavor, davorLaden, altesNachsehen, fensterGeaendert, nachsehen,
-    liste: { onScrollToIndexFailed: annaehern, onScroll: beiScroll, onScrollBeginDrag: beiZiehen, onScrollToTop: beiZiehen, ...(Platform.OS === 'web' ? { onWheel: beiZiehen, onPointerDown: beiZiehen, onKeyDown: beiZiehen } : null) },
+    hervor, zeileMerken, laedt, zuNachricht, darfAnsEnde, ansEnde, nahAmEnde, loslassen, mehrDavor, davorLaden, altesNachsehen, fensterGeaendert, nachsehen,
+    liste: { onScrollToIndexFailed: annaehern, onScroll: beiScroll, onScrollBeginDrag: ziehBeginn, onScrollEndDrag: ziehEnde, onScrollToTop: beiZiehen, ...(Platform.OS === 'web' ? { onWheel: beiRad, onPointerDown: beiZiehen, onTouchMove: beiZiehen, onKeyDown: beiTaste } : null) },
     suche: suche ? {
       text: suche.text, anzahl: gefunden.length, stelle, laedt, fehler: fehler && !ende,
       suchen, weiter, zu: sucheZu, nochmal: () => { setFehler(false); setVollVersuch((v) => v + 1); },
