@@ -11,7 +11,8 @@ const sieht = async (t, ms = 12000) => !!(await G.finde(G.enthaelt(t), ms));
 const zahnrad = async () => { const z = !G.ANDROID && (await G.finde('gearshape.fill', 1500)); if (z && z.y > 130) { G.axe('swipe', '--start-x', String(z.x + z.b / 2), '--start-y', String(z.y + z.h / 2), '--end-x', '200', '--end-y', '50', '--duration', '1.2'); await G.warte(700); } };
 const W = {
   async lizenzen() {
-    await zahnrad(); await G.tipp('bereich-settings'); await G.warte(1200);
+    // Neu öffnen: Nach „fundstelle“ steht sonst noch der Chat offen.
+    await G.oeffnen(); await G.finde('bereich-settings', 30000); await zahnrad(); await G.tipp('bereich-settings'); await G.warte(1200);
     await G.rolle('einstellung-hilfe-Lizenzhinweise', 0.8, 0.3, 30, 0.85); await G.tipp('einstellung-hilfe-Lizenzhinweise');
     pruefe('Blatt offen mit Einleitung', await sieht('All Media nutzt offene Software')); G.bild('lizenzen');
     await G.rolle('lizenz-' + m.id, 0.8, 0.45, 30, 0.8); await G.tipp('lizenz-' + m.id);
