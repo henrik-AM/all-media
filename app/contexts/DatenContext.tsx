@@ -168,6 +168,9 @@ export const useDaten = () => {
   return wert;
 };
 
+type Nachgeladen = { users: Record<string, User>; profile: Record<string, Profile> };
+const OHNE_PERSONEN: Nachgeladen = { users: {}, profile: {} };
+
 export const DatenProvider = ({ children }: { children: React.ReactNode }) => {
   const { supabase } = useSupabase();
   const { user } = useContext(AuthContext);
@@ -183,16 +186,23 @@ export const DatenProvider = ({ children }: { children: React.ReactNode }) => {
    * Nachgeladene Personen (außerhalb der ersten 500 aus ladeNutzer). Eigener
    * Zustand statt in `daten`: neuLaden ersetzt `daten` ganz und hätte sie
    * sonst wieder vergessen — das offene Profil stünde plötzlich ohne Person
-   * da. Beim Abmelden bzw. Kontowechsel geleert.
+   * da. Gilt nur für das Konto, das sie geladen hat (Telefonnummern seiner
+   * Kontakte): geprüft beim Lesen, denn ein Effekt leert erst nach dem ersten Bild.
    */
-  const [extra, setExtra] = useState<{ users: Record<string, User>; profile: Record<string, Profile> }>({
-    users: {},
-    profile: {},
-  });
+  const [extraStand, setExtraStand] = useState<{ konto: string | null } & Nachgeladen>({ konto: null, ...OHNE_PERSONEN });
+  const extra: Nachgeladen = extraStand.konto === ichId ? extraStand : OHNE_PERSONEN;
+  const extraErgaenzen = useCallback((konto: string, neu: (x: Nachgeladen) => Nachgeladen) => {
+    if (kontoRef.current !== konto) return;
+    setExtraStand((x) => {
+      const alt = x.konto === konto ? x : OHNE_PERSONEN;
+      const danach = neu(alt);
+      return danach === x ? x : { konto, ...danach };
+    });
+  }, []);
   const versucht = useRef<Set<string>>(new Set());
   useEffect(() => {
-    setExtra({ users: {}, profile: {} });
     versucht.current = new Set();
+    return () => setExtraStand({ konto: null, ...OHNE_PERSONEN });
   }, [ichId]);
 
   /*
@@ -446,7 +456,7 @@ export const DatenProvider = ({ children }: { children: React.ReactNode }) => {
     if (kontoRef.current !== konto) return;
     const id = eintrag.user.id;
     versucht.current.add(id);
-    setExtra((x) =>
+    extraErgaenzen(konto, (x) =>
       x.users[id] && x.profile[id]
         ? x
         : { users: { ...x.users, [id]: eintrag.user }, profile: { ...x.profile, [id]: eintrag.profile } }
@@ -475,7 +485,7 @@ export const DatenProvider = ({ children }: { children: React.ReactNode }) => {
          */
         const { data: nach } = await supabase.auth.getSession();
         if (kontoRef.current !== ichId || vor.session?.user.id !== ichId || nach.session?.user.id !== ichId) return 'fertig';
-        setExtra((x) => ({ users: { ...neu.users, ...x.users }, profile: { ...neu.profile, ...x.profile } }));
+        extraErgaenzen(ichId, (x) => ({ users: { ...neu.users, ...x.users }, profile: { ...neu.profile, ...x.profile } }));
         return 'fertig';
       } catch (e: any) {
         console.error('Personen nachladen fehlgeschlagen:', e?.message ?? e);
