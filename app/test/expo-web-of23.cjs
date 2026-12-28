@@ -86,6 +86,8 @@ A.laufen({
     pruefe('Die Reaktion scheitert mit Meldung', !!(await bis(() => da(text(s, 'Die Reaktion hat nicht geklappt')), 12000)));
     await s.waitForTimeout(500); pruefe('… und bringt den gelöschten Text nicht zurück', (await hat(z(s, 'eigen'), VOM_ERSTELLER)()) && !(await hat(z(s, 'eigen'), 'OF23 vom Mitglied')()));
     await s.unroute(pfade); await s.route(pfade, (r) => (r.request().method() === 'POST' ? r.abort() : r.continue()));
+    // Steht dieselbe Meldung noch, bekommt sie keine neue Zeit und verschwindet mit der ersten.
+    await bis(async () => !(await da(text(s, 'Die Reaktion hat nicht geklappt'))), 6000);
     await menue(s, 'fremd'); await emoji(s, '👍').click();
     pruefe('Ohne Verbindung verschwindet die eigene Reaktion wieder', !!(await bis(async () => (await da(text(s, 'Die Reaktion hat nicht geklappt'))) && !(await hat(z(s, 'fremd'), '👍')()), 12000)), `Meldung ${await da(text(s, 'Die Reaktion hat nicht geklappt'))}, Blase ${await z(s, 'fremd').innerText()}`);
     await s.unroute(pfade);

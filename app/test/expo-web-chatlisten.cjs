@@ -37,7 +37,7 @@ const senden = async (s, name, mimeType, buffer) => {
 const letzte = async (tabelle, spalte, ort, name) => warteAuf(async () => (await sql(`select * from ${tabelle} where ${spalte}='${ort}' and file_name='${name}' order by created_at desc limit 1`))[0], 20000);
 
 async function aufbau(g) {
-  const o = { ZWEI: randomUUID(), VIELE: randomUUID(), COMM: randomUUID(), KANAL: randomUUID() };
+  const o = { ZWEI: randomUUID(), VIELE: randomUUID(), COMM: randomUUID(), KANAL: randomUUID(), CLIP: randomUUID() };
   o.name = 'Listengruppe ' + o.VIELE.slice(0, 6); o.comm = 'Listencomm ' + o.COMM.slice(0, 6);
   o.partner = (await sql(`select name from profiles where id='${DU}'`))[0].name; o.mein = (await sql(`select name from profiles where id='${ICH}'`))[0].name;
   await sql(`delete from chats c where not c.is_group and exists(select 1 from chat_members where chat_id=c.id and user_id='${ICH}') and exists(select 1 from chat_members where chat_id=c.id and user_id='${DU}') returning id`);
@@ -49,7 +49,7 @@ async function aufbau(g) {
   o.ich = await A.fenster(g); o.s = await o.ich.newPage(); await A.anmelden(o.s);
   o.ab = async () => {
     // Jeder Schritt für sich, dann nachgezählt: Reste machen den Lauf rot.
-    for (const [was, tabelle, ids] of [['Chats', 'chats', [o.ZWEI, o.VIELE]], ['Community', 'communities', [o.COMM]]]) {
+    for (const [was, tabelle, ids] of [['Chats', 'chats', [o.ZWEI, o.VIELE]], ['Community', 'communities', [o.COMM]], ['Clip', 'posts', [o.CLIP]]]) {
       const wo = `id in (${ids.map((x) => `'${x}'`).join(',')})`;
       try {
         await sql(`delete from ${tabelle} where ${wo} returning id`);
@@ -176,14 +176,16 @@ const GRUPPEN = {
       const leg = async (name, typ, body) => { const r = await fetch(`${SUPABASE}/storage/v1/object/media/messages/${DU}-listen-${name}`, { method: 'POST', headers: { ...kopf, 'Content-Type': typ, 'x-upsert': 'true' }, body }); if (!r.ok) throw new Error(await r.text()); return `${SUPABASE}/storage/v1/object/public/media/messages/${DU}-listen-${name}`; };
       const bild = await leg('b.jpg', 'image/png', A.BILD);
       const video = await leg('v.mp4', 'video/mp4', require('node:fs').readFileSync(process.env.VIDEO || require('node:path').join(__dirname, '_testvideo.mp4')));
-      const [clip] = await sql(`select id, title from posts where kind='clip' and user_id<>'${ICH}' and deleted_at is null order by created_at desc limit 1`).catch(async () => sql(`select id, title from posts where kind='clip' and user_id<>'${ICH}' order by created_at desc limit 1`));
+      // Eigener Clip des Partners: Der Testbestand zeigt seine Clips nur dem Besitzer (demo). Damit stand hier „Für dich nicht sichtbar“.
+      await sql(`insert into posts(id,user_id,kind,title,media_url,duration) select '${o.CLIP}','${DU}','clip','Listenclip ${o.CLIP.slice(0, 5)}',media_url,'0:55' from posts where kind='clip' and media_url is not null limit 1 returning id`);
+      const clip = (await sql(`select id, title, demo from posts where id='${o.CLIP}'`))[0]; pruefe('Clip zum Teilen angelegt, für andere sichtbar', !!clip && !clip.demo);
       for (const [wo, tab, sp] of [['Gruppe', 'messages', 'chat_id'], ['Unterthema', 'community_channel_messages', 'channel_id']]) {
         const ort = wo === 'Gruppe' ? o.VIELE : o.KANAL;
         await sql(`insert into ${tab}(${sp},sender_id,text,media_type,media_url,file_name,file_size,created_at) values
           ('${ort}','${DU}','Foto','image','${bild}',null,null,'2025-03-05T10:00:00Z'),('${ort}','${ICH}','Foto','image','${bild}',null,null,now()-interval '3 hours'),
           ('${ort}','${DU}','Video','video','${video}',null,null,now()-interval '2 hours'),('${ort}','${DU}','März.pdf','file',null,'März.pdf',99,'2025-03-06T10:00:00Z'),
           ('${ort}','${ICH}','Rechnung.pdf','file',null,'Rechnung.pdf',99,now()-interval '1 hour'),('${ort}','${DU}','Rezept: https://example.org/kuchen. Mail an a@b.de',null,null,null,null,now()-interval '50 minutes') returning id`);
-        if (clip) await sql(`insert into ${tab}(${sp},sender_id,text,shared_post_id,created_at) values('${ort}','${DU}','Schau mal','${clip.id}',now()-interval '40 minutes') returning id`);
+        await sql(`insert into ${tab}(${sp},sender_id,text,shared_post_id,created_at) values('${ort}','${DU}','Schau mal','${clip.id}',now()-interval '40 minutes') returning id`);
         const [alt] = await sql(`select id from ${tab} where ${sp}='${ort}' and file_name='März.pdf'`);
         await fuellen(tab, sp, ort, 620);
         if (wo === 'Gruppe') { await infoAuf(s, o.name); await zeile(s, 'Medien, Links, Doks').click(); } else { await o.kanalAuf(s); await id(s, 'chat-suche-auf').click(); await id(s, 'chat-suche-medien').click(); }
@@ -208,8 +210,8 @@ const GRUPPEN = {
         await id(s, 'liste-dokument').click(); pruefe(`${wo}: Dokument öffnet die Ansicht`, !!(await warteAuf(() => sichtbar(id(s, 'datei-ansicht'))))); await id(s, 'datei-zu').click(); await s.waitForTimeout(400);
         await id(s, 'liste-im-chat').click(); pruefe(`${wo}: „Im Chat zeigen“ springt zur Nachricht vor den 500`, !!(await warteAuf(() => imBild(s, alt.id), 25000)));
         await id(s, 'chat-zurueck').click(); pruefe(`${wo}: Zurück landet im Reiter Doks mit Suche`, !!(await warteAuf(async () => (await id(s, 'liste-suche').inputValue().catch(() => '')) === 'märz.pdf')));
-        if (clip) { await id(s, 'liste-suche').fill(''); await id(s, 'reiter-medien').click(); await id(s, 'liste-beitrag').click(); pruefe(`${wo}: geteiltes Video öffnet im Bereich Videos`, !!(await warteAuf(async () => !(await sichtbar(id(s, 'chat-liste-medien'))) && (await s.locator('video').filter({ visible: true }).count()) + (await s.getByText(clip.title || '§', { exact: false }).filter({ visible: true }).count()) > 0))); await A.bilder(`listen-clip-${wo}-${g}`); }
-        else console.log('       kein öffentlicher Clip im Bestand: geteiltes Video nicht geprüft');
+        await id(s, 'liste-suche').fill(''); await id(s, 'reiter-medien').click(); await id(s, 'liste-beitrag').click();
+        pruefe(`${wo}: geteiltes Video öffnet im Bereich Videos`, !!(await warteAuf(async () => !(await sichtbar(id(s, 'chat-liste-medien'))) && !(await sichtbar(id(s, 'chat-eingabe'))) && await sichtbar(s.getByText(clip.title, { exact: false }).filter({ visible: true }).first())))); await A.bilder(`listen-clip-${wo}-${g}`);
       }
 
       // Sterne: Treffer weit vor dem geladenen Fenster

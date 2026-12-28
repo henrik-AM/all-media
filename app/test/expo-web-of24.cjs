@@ -160,7 +160,7 @@ A.laufen({
       // iPhone: Die Liste rollt ohne Finger nach oben, onScrollToTop kommt am Ende. Im Browser nachgestellt.
       await auf(); await s.waitForTimeout(3000);
       const liste = await s.locator('[data-testid^="nachricht-"]').last().evaluateHandle((z) => { let e = z; while (e && !(e.scrollHeight > e.clientHeight + 50 && /auto|scroll/.test(getComputedStyle(e).overflowY))) e = e.parentElement; return e; });
-      const getippt = await liste.evaluate((e) => { e.scrollTop = 0; return new Promise((ok) => setTimeout(() => { let f = e[Object.keys(e).find((x) => x.startsWith('__reactFiber$'))]; while (f && !f.memoizedProps?.onScrollToTop) f = f.return; f?.memoizedProps.onScrollToTop({ nativeEvent: {} }); ok(!!f); }, 60)); });
+      const getippt = await liste.evaluate((e) => { let f = e[Object.keys(e).find((x) => x.startsWith('__reactFiber$'))]; while (f && !f.memoizedProps?.onScrollToTop) f = f.return; e.scrollTop = 0; f?.memoizedProps.onScrollToTop({ nativeEvent: {} }); return !!f; });
       await s.waitForTimeout(800); await sql(`insert into community_channel_messages(channel_id,sender_id,text) values('${KANAL}','${DU}','Zeile neu') returning id`); await s.waitForTimeout(7000);
       const steht = await liste.evaluate((e) => Math.round(e.scrollTop)); pruefe('Statusleiste: Eine neue Nachricht zieht nicht wieder ans Ende', getippt && steht < 300, `${getippt} ${steht}`);
       return ctx;
