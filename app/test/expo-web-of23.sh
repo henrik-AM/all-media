@@ -7,7 +7,7 @@ if [ -n "${LAEUFE:-}" ]; then runde $LAEUFE; else
   runde reaktion,bearbeiten:handy zuruecknehmen,rechte:handy reaktion,bearbeiten:desktop zuruecknehmen,rechte:desktop
   # „abbruch“ räumt auf dem Server auf und nähme einem gleichzeitigen Lauf die Datei weg.
   runde abbruch:handy; runde abbruch:desktop
-  runde alt:handy alt:desktop
+  runde alt:handy alt:desktop takt:handy takt:desktop
   runde gruender:handy gruender:desktop # nimmt zwei Konten von Platz 2 dazu, darum allein
 fi
 cat "$AUS"/*.log; exit $CODE
