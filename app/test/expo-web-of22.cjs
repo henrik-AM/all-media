@@ -67,7 +67,9 @@ const GRUPPEN = {
     // Angenommener Chat: alles wie gewohnt.
     await sql(`insert into chat_members(chat_id,user_id) values('${c}','${ICH}') returning user_id`); await o.chat(o.p, c); await schicken(o.p, 'Hallo zurück');
     pruefe('Antwort nimmt an', !!(await bis(async () => (await o.chats())[0]?.z === 'angenommen')));
-    await o.chat(s, c); await bis(() => id(s, 'chat-eingabe').isEditable()); await schicken(s, 'Eins'); await bis(async () => (await o.meine(c)).length === 1); const [{ id: m }] = await o.meine(c);
+    await o.chat(s, c); await bis(() => id(s, 'chat-eingabe').isEditable());
+    // Erst wenn der Verlauf da ist: Kommt „Hallo zurück“ nach „Eins“, rückt „Eins“ zwischen Messen und Drücken 52 Punkte tiefer, und der Druck geht daneben.
+    await text(s, 'Hallo zurück').waitFor(); await schicken(s, 'Eins'); await bis(async () => (await o.meine(c)).length === 1); const [{ id: m }] = await o.meine(c);
     // Der Verlauf rückt nach dem Senden noch nach: erst drücken, wenn die Zeile steht.
     let k = null; await bis(async () => { const n = await id(s, 'nachricht-' + m).getByText('Eins').boundingBox().catch(() => null); const steht = !!n && !!k && n.y === k.y; k = n; await s.waitForTimeout(400); return steht; });
     await s.mouse.move(k.x + k.width / 2, k.y + k.height / 2); await s.mouse.down(); await s.waitForTimeout(900); await s.mouse.up(); await text(s, 'Zurücknehmen').click();
