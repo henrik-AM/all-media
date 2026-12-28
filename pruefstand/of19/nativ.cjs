@@ -39,7 +39,9 @@ const los = async () => {
 const auszeit = async () => (await sql(`select regeln->'auszeit' a from bildschirmzeit_regeln where user_id='${ICH}'`))[0]?.a;
 /** Vor dem ersten Schreiben: Ist auf dem Gerät noch ein anderes Konto angemeldet, änderte der Lauf dessen Auszeit. */
 const richtigesKonto = async () => {
-  await los();
+  await los(); await kontoPruefen();
+};
+const kontoPruefen = async () => {
   for (let i = 0; i < 5 && !da('einstellungen-konto'); i++) { await tipp('bereich-settings'); await bis(() => da('einstellungen-konto'), 5); }
   const e = alleE().find((x) => x.id === 'einstellungen-konto');
   if (!e?.text.includes(K.pruef)) throw Error(`Auf dem Gerät ist nicht ${K.pruef} angemeldet: ${e?.text}. Nichts geändert.`);
@@ -52,7 +54,8 @@ const G = {
     try {
       const regeln = JSON.stringify({ auszeit: { an: true, von, bis: bisUhr } });
       await sql(`insert into bildschirmzeit_regeln(user_id,regeln) values('${ICH}','${regeln}') on conflict(user_id) do update set regeln=excluded.regeln returning user_id`);
-      await los();
+      // Nach jedem Neustart noch einmal: Die App könnte ein anderes gemerktes Konto geöffnet haben.
+      await los(); await kontoPruefen();
       // Der erste Tipp nach dem Start geht manchmal verloren.
       for (let i = 0; i < 5 && !da(/^Vibration/); i++) { await tipp('bereich-settings'); await bis(() => da(/^Vibration/), 5); }
       for (let i = 0; i < 4 && !da('bz-feld-av'); i++) { await rolle(/^Auszeit/, 40); await u.warte(1200); await tipp(/^Auszeit/); await bis(() => da('bz-feld-av'), 5); }

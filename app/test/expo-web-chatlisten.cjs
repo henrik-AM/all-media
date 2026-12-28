@@ -39,14 +39,6 @@ const letzte = async (tabelle, spalte, ort, name) => warteAuf(async () => (await
 async function aufbau(g) {
   const o = { ZWEI: randomUUID(), VIELE: randomUUID(), COMM: randomUUID(), KANAL: randomUUID(), CLIP: randomUUID() };
   o.name = 'Listengruppe ' + o.VIELE.slice(0, 6); o.comm = 'Listencomm ' + o.COMM.slice(0, 6);
-  o.partner = (await sql(`select name from profiles where id='${DU}'`))[0].name; o.mein = (await sql(`select name from profiles where id='${ICH}'`))[0].name;
-  await sql(`delete from chats c where not c.is_group and exists(select 1 from chat_members where chat_id=c.id and user_id='${ICH}') and exists(select 1 from chat_members where chat_id=c.id and user_id='${DU}') returning id`);
-  await sql(`insert into chats(id,is_group,name,created_by) values('${o.ZWEI}',false,null,'${ICH}'),('${o.VIELE}',true,'${o.name}','${ICH}') returning id`);
-  await sql(`insert into chat_members(chat_id,user_id) values('${o.ZWEI}','${ICH}'),('${o.ZWEI}','${DU}'),('${o.VIELE}','${ICH}'),('${o.VIELE}','${DU}') on conflict do nothing returning chat_id`);
-  await sql(`insert into communities(id,name,topic,visibility,created_by) values('${o.COMM}','${o.comm}','x','private','${ICH}') returning id`);
-  await sql(`insert into community_members(community_id,user_id) values('${o.COMM}','${ICH}'),('${o.COMM}','${DU}') on conflict do nothing returning user_id`);
-  await sql(`insert into community_channels(id,community_id,slug,name) values('${o.KANAL}','${o.COMM}','rubrik','Rubrik') on conflict do nothing returning id`);
-  o.ich = await A.fenster(g); o.s = await o.ich.newPage(); await A.anmelden(o.s);
   o.ab = async () => {
     // Jeder Schritt für sich, dann nachgezählt: Reste machen den Lauf rot.
     for (const [was, tabelle, ids] of [['Chats', 'chats', [o.ZWEI, o.VIELE]], ['Community', 'communities', [o.COMM]], ['Clip', 'posts', [o.CLIP]]]) {
@@ -58,6 +50,18 @@ async function aufbau(g) {
       } catch (e) { pruefe(`Aufgeräumt: ${was}`, false, e.message); }
     }
   };
+  try { await bestand(o, g); } catch (e) { await o.ab(); throw e; } // auch ein halber Aufbau bleibt nicht stehen
+  return o;
+}
+async function bestand(o, g) {
+  o.partner = (await sql(`select name from profiles where id='${DU}'`))[0].name; o.mein = (await sql(`select name from profiles where id='${ICH}'`))[0].name;
+  await sql(`delete from chats c where not c.is_group and exists(select 1 from chat_members where chat_id=c.id and user_id='${ICH}') and exists(select 1 from chat_members where chat_id=c.id and user_id='${DU}') returning id`);
+  await sql(`insert into chats(id,is_group,name,created_by) values('${o.ZWEI}',false,null,'${ICH}'),('${o.VIELE}',true,'${o.name}','${ICH}') returning id`);
+  await sql(`insert into chat_members(chat_id,user_id) values('${o.ZWEI}','${ICH}'),('${o.ZWEI}','${DU}'),('${o.VIELE}','${ICH}'),('${o.VIELE}','${DU}') on conflict do nothing returning chat_id`);
+  await sql(`insert into communities(id,name,topic,visibility,created_by) values('${o.COMM}','${o.comm}','x','private','${ICH}') returning id`);
+  await sql(`insert into community_members(community_id,user_id) values('${o.COMM}','${ICH}'),('${o.COMM}','${DU}') on conflict do nothing returning user_id`);
+  await sql(`insert into community_channels(id,community_id,slug,name) values('${o.KANAL}','${o.COMM}','rubrik','Rubrik') on conflict do nothing returning id`);
+  o.ich = await A.fenster(g); o.s = await o.ich.newPage(); await A.anmelden(o.s);
   o.kanalAuf = async (seite) => { await seite.goto(`${BASIS}/?bereich=communities&ansicht=home`); await A.angemeldet(seite); await seite.getByText(o.comm, { exact: true }).filter({ visible: true }).first().click(); await seite.getByText('Rubrik', { exact: false }).filter({ visible: true }).last().click(); await id(seite, 'chat-eingabe').waitFor(); };
   return o;
 }
