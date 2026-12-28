@@ -68,7 +68,9 @@ const GRUPPEN = {
     await sql(`insert into chat_members(chat_id,user_id) values('${c}','${ICH}') returning user_id`); await o.chat(o.p, c); await schicken(o.p, 'Hallo zurück');
     pruefe('Antwort nimmt an', !!(await bis(async () => (await o.chats())[0]?.z === 'angenommen')));
     await o.chat(s, c); await bis(() => id(s, 'chat-eingabe').isEditable()); await schicken(s, 'Eins'); await bis(async () => (await o.meine(c)).length === 1); const [{ id: m }] = await o.meine(c);
-    const k = await id(s, 'nachricht-' + m).getByText('Eins').boundingBox(); await s.mouse.move(k.x + k.width / 2, k.y + k.height / 2); await s.mouse.down(); await s.waitForTimeout(900); await s.mouse.up(); await text(s, 'Zurücknehmen').click();
+    // Der Verlauf rückt nach dem Senden noch nach: erst drücken, wenn die Zeile steht.
+    let k = null; await bis(async () => { const n = await id(s, 'nachricht-' + m).getByText('Eins').boundingBox().catch(() => null); const steht = !!n && !!k && n.y === k.y; k = n; await s.waitForTimeout(400); return steht; });
+    await s.mouse.move(k.x + k.width / 2, k.y + k.height / 2); await s.mouse.down(); await s.waitForTimeout(900); await s.mouse.up(); await text(s, 'Zurücknehmen').click();
     const ja = text(s, 'Zurücknehmen'); await s.waitForTimeout(600); if (await da(ja)) await ja.click().catch(() => {});
     pruefe('Für alle löschen geht im angenommenen Chat', !!(await bis(async () => (await o.meine(c))[0]?.deleted_at)));
     await schicken(s, 'Zwei'); await bis(async () => (await o.meine(c)).length === 2); await schicken(s, 'Drei'); pruefe('Und weiter schreiben', !!(await bis(async () => (await o.meine(c)).length === 3))); await bild(s, `of22-erste-angenommen-${g}`);
