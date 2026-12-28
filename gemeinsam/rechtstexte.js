@@ -51,7 +51,7 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (Alter) {
   'use strict';
 
-  var STAND = '27.12.2026';
+  var STAND = '29.12.2026';
 
   /** Platzhalter für das, was nur Henrik bzw. seine Eltern eintragen können. */
   function P(was) { return '⟦' + was + '⟧'; }
