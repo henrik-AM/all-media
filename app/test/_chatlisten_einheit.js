@@ -52,7 +52,7 @@ const reihe = (von, bis) => Array.from({ length: bis - von }, (_, i) => m(von + 
   console.log('Änderungen im alten Teil');
   let zeilen = [];
   const kette = { from: () => kette, select: () => kette, eq: () => kette, gte: () => kette, lt: () => kette, order: () => kette, range: () => Promise.resolve({ data: zeilen, error: null }) };
-  const dbZeile = (x) => ({ id: x.id, edited_at: x.bearbeitet ? 'x' : null, deleted_at: x.zurueckgenommen ? 'x' : null });
+  const dbZeile = (x) => ({ id: x.id, edited_at: x.bearbeitet ? 'x' : null, deleted_at: x.zurueckgenommen ? 'x' : null, reaktion_am: x.reaktionAm ?? null });
   const da = reihe(100, F + 200), ort = { chatId: 'c', kanal: false };
   zeilen = reihe(100, 200).map(dbZeile);
   let a = await V.altesAbgleichen(kette, 'ich', ort, da, null, () => false);
@@ -70,8 +70,9 @@ const reihe = (von, bis) => Array.from({ length: bis - von }, (_, i) => m(von + 
   }
   gleich('Inzwischen geleert: Altes kommt nicht zurück', ids(a.neu(reihe(F + 190, F + 200))), ids(reihe(F + 190, F + 200)));
   gleich('Kurzer Verlauf: nichts zu tun', (await V.altesAbgleichen(kette, 'ich', ort, reihe(0, 10), null, () => false)).stand, null);
-  const drei = [m(1), m(2, { bearbeitet: true, bearbeitetAm: 'x' }), m(3, { zurueckgenommen: true })], alsStand = (l) => new Map(l.map((x) => { const z = dbZeile(x); return [z.id, { bearbeitet: z.edited_at ?? '', zurueck: z.deleted_at ?? '' }]; }));
+  const drei = [m(1), m(2, { bearbeitet: true, bearbeitetAm: 'x' }), m(3, { zurueckgenommen: true })], alsStand = (l) => new Map(l.map((x) => { const z = dbZeile(x); return [z.id, { bearbeitet: z.edited_at ?? '', zurueck: z.deleted_at ?? '', reaktion: z.reaktion_am ?? '' }]; }));
   gleich('Stand passt, Rücknahme und Löschen fallen auf', [V.standPasst(alsStand(drei), [...drei, senden]), V.standPasst(alsStand([{ ...m(1), zurueckgenommen: true }, ...drei.slice(1)]), drei), V.standPasst(alsStand(drei.slice(1)), drei)], [true, false, false]);
+  gleich('Neue Reaktion fällt auf, eine schon gezeigte nicht', [V.standPasst(alsStand([{ ...m(1), reaktionAm: 'r' }, ...drei.slice(1)]), drei), V.standPasst(alsStand([{ ...m(1), reaktionAm: 'r' }, ...drei.slice(1)]), [{ ...m(1), reaktionAm: 'r' }, ...drei.slice(1)])], [false, true]);
   gleich('Zweite Bearbeitung fällt schon beim ersten Blick auf', V.standPasst(alsStand(drei), [m(1), m(2, { bearbeitet: true, bearbeitetAm: 'w' }), drei[2]]), false);
   gleich('Nach dem Leeren zählt nur Neues', [ids(V.nachLeeren(drei, Date.parse(zeit(2)))), V.nachLeeren(drei, undefined).length], [[m(3).id], 3]);
 
