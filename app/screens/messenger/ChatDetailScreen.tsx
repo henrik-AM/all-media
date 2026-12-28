@@ -39,7 +39,8 @@ import { AnhangSheet } from '../../components/AnhangSheet';
 import { AbstimmungKarte, EreignisKarte, StandortanfrageKarte, StelleSheet, WerSheet } from '../../components/ChatKarten';
 import { KarteErstellenSheet } from '../../components/KarteErstellenSheet';
 import { GeplantSheet } from '../../components/GeplantSheet';
-import { nachrichtPlanen, planAbbrechen, useGeplante } from '../../lib/geplant';
+import { nachrichtPlanen, PLAN_GRUND, planAbbrechen, useGeplante } from '../../lib/geplant';
+import { gleich, planversuche } from '../../lib/planversuche';
 import { planzeitText } from '../../lib/planzeit';
 import { randomUUID } from 'expo-crypto';
 import { EinstellungSheet } from '../../components/EinstellungSheet';
@@ -315,16 +316,8 @@ export const ChatDetailScreen = ({
   const geplant = useGeplante(supabase, ichId, mitPlaenen ? chat.id : null, istKanal, messages);
   /** Offenes Blatt; `entwurf` null zeigt die Liste. `id` bleibt bei einem zweiten Versuch gleich. */
   const [planBlatt, setPlanBlatt] = useState<{ entwurf: string | null; id: string } | null>(null);
-  /**
-   * Plan, dessen Antwort ausblieb. Gilt nur für seinen Entwurf (`entwurf`: im Eingabefeld, `text`: im
-   * Blatt zuletzt gesendet): Ein anderer Text ist eine andere Nachricht mit eigener Kennung.
-   */
-  const planUngewiss = useRef<{ id: string; entwurf: string; text: string } | null>(null);
-  const ungewissFuer = (text: string) => {
-    const u = planUngewiss.current;
-    return u && (text === u.entwurf || text === u.text) ? u : null;
-  };
-  useEffect(() => { planUngewiss.current = null; }, [chat.id]);
+  /** Pläne, deren Antwort ausblieb (lib/planversuche.ts). */
+  const ungewiss = planversuche(ichId ?? '', chat.id);
   const [absagen, setAbsagen] = useState<Message | null>(null);
   const [absageFehler, setAbsageFehler] = useState<string | null>(null);
   const [wer, setWer] = useState<string | null>(null);
@@ -760,13 +753,22 @@ export const ChatDetailScreen = ({
     }
 
     // Der Entwurf sollte erst geplant werden, die Antwort darauf fehlt: sonst ginge er zweimal hinaus.
-    const offenerPlan = ungewissFuer(text);
+    const offenerPlan = ungewiss.fuerText(text);
     if (offenerPlan) {
       try {
-        const a = await planAbbrechen(supabase, ichId, offenerPlan.id, istKanal);
-        planUngewiss.current = null;
+        // Unter der Kennung kann inzwischen ein anderer Text stehen: Der ist eine andere Nachricht und bleibt.
+        const steht = (await geplant.laden()).find((p) => p.id === offenerPlan.id);
+        if (!steht || steht.text === null || steht.text === text) {
+          const a = await planAbbrechen(supabase, ichId, offenerPlan.id, istKanal);
+          if (a === 'zugestellt') {
+            ungewiss.klar(offenerPlan.id);
+            if (offenerPlan.fassungen.some((f) => f.text !== text)) return onNotice?.('Eine frühere Fassung wurde schon gesendet. Tippe noch einmal, um diese zu senden.');
+            setDraft('');
+            return onNotice?.('Diese Nachricht wurde gerade gesendet.');
+          }
+        }
+        ungewiss.klar(offenerPlan.id);
         void geplant.laden().catch(() => {});
-        if (a === 'zugestellt') { setDraft(''); return onNotice?.('Diese Nachricht wurde gerade gesendet.'); }
       } catch (e: any) {
         return onNotice?.('Die Nachricht ging nicht raus');
       }
@@ -852,47 +854,53 @@ export const ChatDetailScreen = ({
   };
 
   const planbar = mitPlaenen && !gesperrt && !wartet && !bearbeitet;
-  const planenOeffnen = () => { if (planbar) setPlanBlatt({ entwurf: draft.trim(), id: ungewissFuer(draft.trim())?.id ?? randomUUID() }); };
+  const planenOeffnen = () => { if (planbar) setPlanBlatt({ entwurf: draft.trim(), id: ungewiss.fuerText(draft.trim())?.id ?? randomUUID() }); };
   const planSpeichern: React.ComponentProps<typeof GeplantSheet>['onSpeichern'] = async (plan, text, wann) => {
     if (!supabase || !ichId || !planBlatt) return 'Dafür musst du angemeldet sein';
-    const id = plan?.id ?? planBlatt.id;
-    const vorher = planUngewiss.current?.id === id ? planUngewiss.current : null;
+    const id = plan?.id ?? (ungewiss.fuerId(planBlatt.id) ?? ungewiss.fuerText(text))?.id ?? planBlatt.id;
+    const diese = { text, wann: wann.getTime() };
+    const vorher = plan ? null : ungewiss.fuerId(id);
     const entwurf = planBlatt.entwurf ?? '';
     // Der Entwurf bleibt stehen, wenn inzwischen etwas anderes im Feld steht.
     const entwurfLeeren = () => setDraft((d) => (d.trim() === entwurf ? '' : d));
+    /** Feststeht, was aus der Kennung wurde; der nächste Tipp plant eine neue Nachricht. */
+    const neuePlanung = (satz: string) => { ungewiss.klar(id); setPlanBlatt({ ...planBlatt, id: randomUUID() }); return satz; };
     try {
-      if (!plan) planUngewiss.current = { id, entwurf, text };
+      if (!plan) ungewiss.merken(id, diese);
       let a = await nachrichtPlanen(supabase, ichId, planOrt, id, text, wann, plan?.version);
-      if (!plan) planUngewiss.current = null;
-      if (plan && a.zustand === 'veraltet') {
-        // Hat nur das Auffrischen der Schlüssel die Fassung erhöht, gilt die Änderung trotzdem.
+      if (a.zustand === 'veraltet') {
         const neu = (await geplant.laden()).find((p) => p.id === id);
-        if (neu && neu.text === plan.text && neu.faellig.getTime() === plan.faellig.getTime()) {
+        const da = neu && !neu.grund && neu.text !== null ? { text: neu.text, wann: neu.faellig.getTime() } : null;
+        // Der eigene Versuch kam an, nur die Antwort nicht. Ein eigener früherer Stand darf ersetzt
+        // werden, ebenso eine Fassung, die nur das Auffrischen der Schlüssel erhöht hat.
+        if (da && gleich(da, diese)) a = { zustand: 'geplant' };
+        else if (neu && da && (plan ? gleich(da, { text: plan.text ?? '', wann: plan.faellig.getTime() }) : vorher?.fassungen.some((f) => gleich(f, da)))) {
           a = await nachrichtPlanen(supabase, ichId, planOrt, id, text, wann, neu.version);
         }
       }
       void geplant.laden().catch(() => {});
       if (a.zustand === 'zugestellt') {
         // Auch beim ersten Planen möglich: Die Antwort ging verloren, inzwischen war es so weit.
-        if (!plan && vorher && vorher.text !== text) {
-          setPlanBlatt({ ...planBlatt, id: randomUUID() });
-          return 'Die vorige Fassung wurde schon gesendet. Tippe noch einmal, um diese zu planen.';
-        }
-        if (!plan) entwurfLeeren();
+        if (!plan && vorher?.fassungen.some((f) => !gleich(f, diese))) return neuePlanung('Die vorige Fassung wurde schon gesendet. Tippe noch einmal, um diese zu planen.');
+        if (!plan) { ungewiss.klar(id); entwurfLeeren(); }
         return 'Diese Nachricht wurde gerade gesendet.';
       }
-      if (a.zustand === 'veraltet') return 'Auf einem anderen Gerät geändert. Bitte öffne sie noch einmal.';
-      if (a.zustand === 'weg') {
-        if (plan) return 'Diese Nachricht wurde schon gelöscht.';
-        setPlanBlatt({ ...planBlatt, id: randomUUID() });
-        return 'Auf einem anderen Gerät gelöscht. Tippe noch einmal, um sie neu zu planen.';
+      if (a.zustand === 'gescheitert') {
+        const satz = PLAN_GRUND[a.grund ?? ''] ?? PLAN_GRUND.fehler;
+        return plan ? satz : neuePlanung(satz);
       }
-      if (!plan) entwurfLeeren();
+      if (a.zustand === 'veraltet') {
+        return plan ? 'Auf einem anderen Gerät geändert. Bitte öffne sie noch einmal.' : neuePlanung('Auf einem anderen Gerät geändert. Tippe noch einmal, um diese zusätzlich zu planen.');
+      }
+      if (a.zustand === 'weg') {
+        return plan ? 'Diese Nachricht wurde schon gelöscht.' : neuePlanung('Auf einem anderen Gerät gelöscht. Tippe noch einmal, um sie neu zu planen.');
+      }
+      if (!plan) { ungewiss.klar(id); entwurfLeeren(); }
       onNotice?.(`Geplant: ${planzeitText(wann)}`);
       return null;
     } catch (e: any) {
       // Ein Satz der Datenbank heißt: nichts gespeichert. Ohne Kennung blieb die Antwort aus.
-      if (!plan && e?.code) planUngewiss.current = vorher;
+      if (!plan && e?.code) ungewiss.ohne(id, vorher);
       void geplant.laden().catch(() => {});
       return satzVon(e, 'Das hat nicht geklappt. Bitte versuche es noch einmal.');
     }
@@ -2482,7 +2490,7 @@ export const ChatDetailScreen = ({
           if (!e) return;
           const name = (id: string) => [...alleChats, ...communityChats].find((c) => c.id === id)?.name ?? 'Ein Chat';
           onNotice?.([
-            `An ${e.gesendet.length} ${e.gesendet.length === 1 ? 'Chat' : 'Chats'} weitergeleitet`,
+            ...(e.gesendet.length ? [`An ${e.gesendet.length} ${e.gesendet.length === 1 ? 'Chat' : 'Chats'} weitergeleitet`] : []),
             ...e.abgelehnt.map((a) => `Nicht an ${name(a.chatId)}: ${a.grund}`),
           ].join('. '));
         }}

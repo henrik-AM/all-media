@@ -32,7 +32,7 @@ export interface GeplanteNachricht {
 }
 /** `kanal`: Unterthema einer Community statt Chat im Messenger. */
 export type PlanOrt = { id: string; kanal: boolean };
-type Antwort = { zustand: 'geplant' | 'zugestellt' | 'weg' | 'veraltet'; version?: number };
+type Antwort = { zustand: 'geplant' | 'zugestellt' | 'weg' | 'veraltet' | 'gescheitert'; version?: number; grund?: string };
 
 /** Ein Satz je Grund. „empfang“ verrät nicht, ob jemand blockiert oder gegangen ist. */
 export const PLAN_GRUND: Record<string, string> = {
@@ -72,7 +72,7 @@ export const useGescheiterteKanaele = (ichId: string | null) => useGescheitert('
 
 // ----------------------------------------------------------- Schreiben und Lesen --
 
-/** `version` fehlt beim ersten Planen. Dieselbe `id` legt auch bei Wiederholung nichts doppelt an. */
+/** `version` fehlt beim ersten Planen. Dieselbe `id` legt auch bei Wiederholung nichts doppelt an und überschreibt nichts („veraltet“). */
 export async function nachrichtPlanen(
   client: SupabaseClient, ichId: string, ort: PlanOrt, id: string, text: string, faellig: Date, version?: number
 ): Promise<Antwort> {

@@ -48,6 +48,15 @@ const planDa = (id) => Number(sql(`select count(*) from intern.geplante_nachrich
     const zu2 = await nebenbei(`select 'Z=' || intern.geplante_zustellen_eine('${a}','${y}')`); await ab2;
     pruefe('Zustellung während des Abbrechens: nichts geht hinaus', /Z=weg/.test(zu2.aus) && zahl(y) === 0 && planDa(y) === 0, JSON.stringify(zu2));
 
+    // Das Planen läuft noch und hat die Vermerke schon gelesen: Das Abbrechen wartet, statt nichts zu finden.
+    const p = randomUUID();
+    sql(`create or replace function public.p192_langsam() returns trigger language plpgsql as $f$ begin if new.text = 'Unterwegs' then perform pg_sleep(1.5); end if; return new; end $f$; create trigger p192_langsam before insert on intern.geplante_nachrichten for each row execute function public.p192_langsam()`);
+    try {
+      const pl = nebenbei(`begin; ${als} select 'P=' || public.nachricht_planen('${a}','${CHAT}','${p}', now() + interval '1 hour', '{"krypto":0,"text":"Unterwegs"}')::text; commit;`); await warte(700);
+      const ab3 = await nebenbei(`begin; ${als} select 'E=' || public.geplante_abbrechen('${a}','${p}'); commit;`); const plE = await pl;
+      pruefe('Abbrechen während des Planens: kein Plan bleibt', plE.ok && ab3.ok && planDa(p) === 0, JSON.stringify([plE, ab3]));
+    } finally { sql('drop trigger if exists p192_langsam on intern.geplante_nachrichten; drop function if exists public.p192_langsam()'); }
+
     // Ändern hält die Zeile, verschiebt den Zeitpunkt: die Zustellung liest danach neu.
     const v = randomUUID(); plan(v, 'Alt');
     const aendern = nebenbei(`begin; ${als} select public.nachricht_planen('${a}','${CHAT}','${v}', now() + interval '1 hour', '{"krypto":0,"text":"Neu"}', 1); select pg_sleep(1.2); commit;`); await warte(500);

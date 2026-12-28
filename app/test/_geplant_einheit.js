@@ -62,5 +62,17 @@ const satzVon = new Function(ts.transpileModule(quelle.replace('export ', '') + 
 pruefe('Grenze von 100 Plänen: der Satz der Datenbank kommt an', satzVon({ code: '54000', message: 'Du hast schon 100 Nachrichten geplant.' }, 'sonst') === 'Du hast schon 100 Nachrichten geplant.');
 pruefe('Technische Fehler bleiben verborgen', satzVon({ code: '42501', message: 'permission denied for table x' }, 'sonst') === 'sonst' && satzVon({ code: '23514', message: 'violates check x' }, 'sonst') === 'sonst');
 
+// Verlorene Antworten (lib/planversuche.ts): je Kennung alle Fassungen, bis feststeht, was daraus wurde.
+{
+  const { planversuche, gleich } = laden('lib/planversuche.ts'); const v = planversuche('ich', 'chat'), A = { text: 'A', wann: 1 }, B = { text: 'B', wann: 2 };
+  v.merken('a', A); v.merken('b', B);
+  pruefe('Danach B geplant: A bleibt offen', v.fuerText('A')?.id === 'a' && v.fuerText('B')?.id === 'b');
+  v.klar('b'); pruefe('B geklärt: A bleibt offen, auch nach dem Verlassen des Chats', !v.fuerText('B') && planversuche('ich', 'chat').fuerText('A')?.id === 'a');
+  pruefe('Anderer Chat und anderes Konto kennen sie nicht', !planversuche('ich', 'x').fuerText('A') && !planversuche('du', 'chat').fuerText('A'));
+  v.merken('c', { text: 'im Blatt geändert', wann: 3 }); pruefe('Gebunden an den gesendeten Text, nicht an den Entwurf', !v.fuerText('Entwurf'));
+  const vorher = v.fuerId('a'); v.merken('a', { text: 'A2', wann: 1 }); pruefe('Beide Fassungen einer Kennung', v.fuerId('a').fassungen.length === 2 && v.fuerText('A2').id === 'a' && vorher.fassungen.length === 1);
+  v.ohne('a', vorher); pruefe('Abgelehnte Fassung zählt nicht', !v.fuerText('A2') && v.fuerText('A').id === 'a');
+  v.merken('a', A); pruefe('Derselbe Versuch steht einmal da', v.fuerId('a').fassungen.length === 1 && gleich(v.fuerId('a').fassungen[0], A)); v.klar('a'); v.klar('c');
+}
 console.log(`\n  ${gut} von ${alle} Prüfungen bestanden`);
 process.exitCode = gut === alle ? 0 : 1;

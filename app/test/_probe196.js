@@ -118,13 +118,20 @@ ${als(a)}
 ${pruefe('Ändern mit richtiger Fassung', `${ruf(a, K, 20, `Neu ${pruefHandle}`, { version: 1, wann: "now() + interval '2 hours'" })} = '{"zustand":"geplant","version":2}'::jsonb`)}
 ${pruefe('Veraltete Fassung ändert nichts', `${ruf(a, K, 20, 'Alt', { version: 1 })} ->> 'zustand' = 'veraltet'`)}
 ${verboten('Plan wandert nicht in ein anderes Unterthema', `perform ${ruf(a, KG, 20, 'x', { version: 2 })}`)}
-${pruefe('Wiederholtes Planen legt nichts doppelt an', `${ruf(a, K, 20, `Neu ${pruefHandle}`)} ->> 'zustand' = 'geplant' and jsonb_array_length(public.geplante_kanalnachrichten('${a}')) = 1`)}
+${pruefe('Derselbe Aufruf noch einmal: geplant, Fassung bleibt', `${ruf(a, K, 20, `Neu ${pruefHandle}`, { wann: "now() + interval '2 hours'" })} = '{"zustand":"geplant","version":2}'::jsonb and ${ruf(a, K, 20, `Neu ${pruefHandle}`, { version: 1, wann: "now() + interval '2 hours'" })} ->> 'zustand' = 'geplant'`)}
+${pruefe('Wiederholtes Planen ohne Fassung überschreibt nichts und legt nichts doppelt an', `${ruf(a, K, 20, 'Alt')} = '{"zustand":"veraltet","version":2}'::jsonb and ${ruf(a, K, 20, 'Alt', { wann: "now() - interval '1 second'" })} ->> 'zustand' = 'veraltet' and jsonb_array_length(public.geplante_kanalnachrichten('${a}')) = 1`)}
 ${pruefe('Abbrechen', `public.geplante_kanalnachricht_abbrechen('${a}', '${u(20)}') = 'abgebrochen'`)}
 ${pruefe('Zweimal abbrechen', `public.geplante_kanalnachricht_abbrechen('${a}', '${u(20)}') = 'weg'`)}
 ${pruefe('Ändern nach Abbruch belebt nichts', `${ruf(a, K, 20, 'x', { version: 3 })} ->> 'zustand' = 'weg'`)}
 ${pruefe('Wiederholtes Planen nach Abbruch belebt nichts', `${ruf(a, K, 20)} = '{"zustand":"weg"}'::jsonb and public.geplante_kanalnachrichten('${a}') = '[]'::jsonb`)}
 ${pruefe('Abbruch kommt vor dem Planen an', `public.geplante_kanalnachricht_abbrechen('${a}', '${u(22)}') = 'weg' and ${ruf(a, K, 22)} ->> 'zustand' = 'weg' and ${ruf(a, K, 22, 'x', { wann: "now() - interval '1 minute'" })} ->> 'zustand' = 'weg'`)}
 ${chef}
+${planen(23, K, 'Meine Fassung')} update intern.geplante_kanalnachrichten set zustand = 'gescheitert', grund = 'verspaetet' where id = '${u(23)}'; ${als(a)}
+${pruefe('Gescheitert: Die Wiederholung sagt es und belebt nichts', `${ruf(a, K, 23, 'Meine Fassung')} = '{"zustand":"gescheitert","version":1,"grund":"verspaetet"}'::jsonb and ${ruf(a, K, 23, 'Meine Fassung', { wann: "now() - interval '1 second'" })} ->> 'zustand' = 'gescheitert'`)} ${chef} delete from intern.geplante_kanalnachrichten where id = '${u(23)}';
+${planen(24, K, 'Knapp an der Stunde')} update intern.geplante_kanalnachrichten set faellig = clock_timestamp() - interval '1 hour' + interval '1 second' where id = '${u(24)}';
+create temp table regel on commit drop as select pg_get_functiondef('intern.kanal_schreiben_erlaubt(uuid,uuid)'::regprocedure) d;
+create or replace function intern.kanal_schreiben_erlaubt(p_kanal uuid, p_sender uuid) returns boolean language sql volatile security definer set search_path = '' as $f$ select pg_sleep(1.3)::text = '' $f$;
+${lauf} ${pruefe('Stundengrenze während der Prüfung überschritten: geht nicht hinaus', `not ${da(24)} and ${grund(24)} = 'verspaetet'`)} do $$ begin execute (select d from regel); end $$; delete from intern.geplante_kanalnachrichten where id = '${u(24)}';
 insert into intern.geplante_kanalnachrichten (sender_id, id, channel_id, faellig, text) select '${a}', gen_random_uuid(), '${K}', now() + interval '1 day', 'voll' from generate_series(1, 100);
 ${als(a)} ${verboten('Höchstens 100 Pläne', `perform ${ruf(a, K, 21)}`, "'54000'")} ${chef} delete from intern.geplante_kanalnachrichten where text = 'voll';
 

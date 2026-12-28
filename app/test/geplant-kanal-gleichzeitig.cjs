@@ -81,6 +81,22 @@ const planRuf = (id, text) => `public.kanalnachricht_planen('${a}','${KANAL}','$
     const ap = await nebenbei(weg1); const schonDa = zahl(o2); await zp; zurueck();
     pruefe('Ausblenden wartet auf die laufende Zustellung', ap.ok && schonDa === 1, `sichtbar ${schonDa} ${ap.fehler}`);
 
+    // Austritt (hat den Plan, will die Community), Zustellung (will den Plan) und Ausblenden zugleich: kein Kreis.
+    const o3 = randomUUID(); plan(o3, 'Dreierkreis');
+    const austritt = nebenbei(`begin; delete from intern.geplante_kanalnachrichten where id = '${o3}'; select pg_sleep(1.4); update public.communities set name = name where id = '${COMM}'; commit;`); await warte(400);
+    const zd = nebenbei(`select 'Z=' || ${eine(o3)}`); await warte(300);
+    const [ausblenden, ae, ze] = await Promise.all([nebenbei(weg1), austritt, zd]); zurueck();
+    pruefe('Austritt, Zustellung und Ausblenden zugleich: niemand bricht ab', ausblenden.ok && ae.ok && /Z=weg/.test(ze.aus), JSON.stringify([ausblenden, ae, ze]));
+
+    // Das Planen läuft noch und hat die Vermerke schon gelesen: Das Abbrechen wartet, statt nichts zu finden.
+    const p = randomUUID();
+    sql(`create or replace function public.p196_langsam() returns trigger language plpgsql as $f$ begin if new.text = 'Unterwegs' then perform pg_sleep(1.5); end if; return new; end $f$; create trigger p196_langsam before insert on intern.geplante_kanalnachrichten for each row execute function public.p196_langsam()`);
+    try {
+      const pl = nebenbei(`begin; ${als} select 'P=' || public.kanalnachricht_planen('${a}','${KANAL}','${p}', now() + interval '1 hour', 'Unterwegs')::text; commit;`); await warte(700);
+      const ab3 = await nebenbei(`begin; ${als} select 'E=' || public.geplante_kanalnachricht_abbrechen('${a}','${p}'); commit;`); const plE = await pl;
+      pruefe('Abbrechen während des Planens: kein Plan bleibt', plE.ok && ab3.ok && planDa(p) === 0, JSON.stringify([plE, ab3]));
+    } finally { sql('drop trigger if exists p196_langsam on intern.geplante_kanalnachrichten; drop function if exists public.p196_langsam()'); }
+
     // Austritt, solange das Planen läuft: Der frische Plan geht mit.
     const f = randomUUID();
     const neu = nebenbei(`begin; ${als} select public.kanalnachricht_planen('${a}','${KANAL}','${f}', now() + interval '1 hour', 'Frisch'); select pg_sleep(1.2); commit;`); await warte(500);

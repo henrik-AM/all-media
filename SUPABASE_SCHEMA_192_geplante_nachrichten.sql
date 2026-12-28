@@ -93,6 +93,28 @@ returns text language sql stable security definer set search_path = '' as $$
 $$;
 revoke execute on function intern.geplante_abschluss(uuid, uuid) from public, anon, authenticated;
 
+/*
+ * Planen und Abbrechen derselben Kennung nacheinander: Sonst sucht das Abbrechen, bevor der Plan
+ * steht, und beide gehen hinaus. Immer die erste Sperre; die Zustellung braucht sie nicht.
+ */
+create or replace function intern.plansperre(p_sender uuid, p_id uuid)
+returns void language sql volatile security definer set search_path = '' as $$
+  select pg_advisory_xact_lock(hashtextextended('plan:' || p_sender::text || ':' || p_id::text, 0));
+$$;
+revoke execute on function intern.plansperre(uuid, uuid) from public, anon, authenticated;
+
+/* Jeder Abbruch wird vermerkt. Mehr als 2000 je Konto bleiben nicht liegen: Der älteste Abbruch weicht. */
+create or replace function intern.geplante_abbruch_vermerken(p_sender uuid, p_id uuid)
+returns void language plpgsql volatile security definer set search_path = '' as $$
+begin
+  if (select count(*) from intern.geplante_abschluesse x where x.sender_id = p_sender) >= 2000 then
+    delete from intern.geplante_abschluesse x where x.sender_id = p_sender
+      and x.id = (select y.id from intern.geplante_abschluesse y where y.sender_id = p_sender and y.art = 'abgebrochen' order by y.am, y.id limit 1);
+  end if;
+  insert into intern.geplante_abschluesse (sender_id, id, art) values (p_sender, p_id, 'abgebrochen') on conflict do nothing;
+end $$;
+revoke execute on function intern.geplante_abbruch_vermerken(uuid, uuid) from public, anon, authenticated;
+
 alter table intern.geplante_nachrichten enable row level security;
 alter table intern.geplante_nachtraege  enable row level security;
 revoke all on intern.geplante_nachrichten, intern.geplante_nachtraege from public, anon, authenticated;
@@ -208,6 +230,8 @@ begin
     wann := clock_timestamp();
     select coalesce(max(m.created_at) + interval '1 millisecond', wann) into wann from public.messages m
      where m.chat_id = p.chat_id and m.created_at >= wann and m.created_at < wann + interval '30 seconds';
+    -- Noch einmal am Ende: Prüfungen und Zeitsuche können die Stundengrenze überschritten haben.
+    if warum is null and greatest(wann, clock_timestamp()) > p.faellig + interval '1 hour' then warum := 'verspaetet'; end if;
     -- messages_krypto_stimmig und die Geräte erlauben höchstens 5 Minuten Abstand zur Sendezeit.
     if warum is null and p.krypto = 2 and wann > p.faellig + interval '5 minutes' then warum := 'verspaetet'; end if;
     if warum is not null then
@@ -307,8 +331,9 @@ create trigger geplante_beim_verlassen after delete on public.chat_members
  * Planen (p_version null) oder ändern (p_version = gesehene Fassung).
  * p_konto: Nach einem Kontowechsel darf ein laufender Aufruf nicht beim
  * anderen Konto landen. Ein wiederholter Aufruf mit derselben Kennung legt
- * nichts doppelt an.
- * Antwort: { zustand: 'geplant' | 'zugestellt' | 'weg' | 'veraltet', version }
+ * nichts doppelt an und überschreibt nichts: Steht etwas anderes da, heißt es
+ * „veraltet“, und die App entscheidet anhand der gesehenen Fassung.
+ * Antwort: { zustand: 'geplant' | 'zugestellt' | 'weg' | 'veraltet' | 'gescheitert', version, grund }
  */
 create or replace function public.nachricht_planen(
   p_konto uuid, p_chat uuid, p_id uuid, p_faellig timestamptz, p_paket jsonb, p_version integer default null)
@@ -322,23 +347,23 @@ declare
   k_mark  uuid[] := '{}';
   wem     uuid;
   wurde   text;
-  steht   integer;
 begin
   if ich is null or ich is distinct from p_konto or not public.konto_freigegeben() then
     raise exception 'Nicht erlaubt' using errcode = '42501';
   end if;
-  if p_id is null or p_faellig is null or p_faellig <= now() then
-    -- Ging nur die Antwort verloren und ist sie schon da, zählt das.
+  if p_id is not null then perform intern.plansperre(ich, p_id); end if;
+  if p_id is null or p_faellig is null or p_faellig <= clock_timestamp() then
+    -- Ging nur die Antwort verloren und ist sie schon da, zählt das. Gilt auch für eine Änderung.
     if exists (select 1 from public.messages m where m.id = p_id and m.sender_id = ich) then
       return jsonb_build_object('zustand', 'zugestellt');
     end if;
-    if p_version is null then
-      wurde := intern.geplante_abschluss(ich, p_id);
-      if wurde is not null then return jsonb_build_object('zustand', wurde); end if;
-      -- Derselbe Aufruf noch einmal, und sie wartet nur noch auf den nächsten Lauf.
-      select g.version into steht from intern.geplante_nachrichten g
-       where g.sender_id = ich and g.id = p_id and g.chat_id = p_chat and g.faellig = p_faellig and g.zustand = 'geplant';
-      if found then return jsonb_build_object('zustand', 'geplant', 'version', steht); end if;
+    wurde := intern.geplante_abschluss(ich, p_id);
+    if wurde is not null then return jsonb_build_object('zustand', wurde); end if;
+    select * into alt from intern.geplante_nachrichten g where g.sender_id = ich and g.id = p_id and g.chat_id = p_chat;
+    if alt.id is not null and p_version is distinct from alt.version then
+      if alt.zustand = 'gescheitert' then return jsonb_build_object('zustand', 'gescheitert', 'version', alt.version, 'grund', alt.grund); end if;
+      -- Verschlüsseltes vergleicht nur die App. Steht der eigene Versuch da, wartet er nur noch auf den nächsten Lauf.
+      return jsonb_build_object('zustand', case when alt.krypto = 0 and alt.faellig = p_faellig and alt.text = coalesce(p_paket ->> 'text', '') then 'geplant' else 'veraltet' end, 'version', alt.version);
     end if;
     raise exception 'Der Zeitpunkt liegt in der Vergangenheit.' using errcode = '22023';
   end if;
@@ -370,7 +395,12 @@ begin
     end if;
   elsif alt.chat_id <> p_chat then
     raise exception 'Nicht erlaubt' using errcode = '42501';
-  elsif p_version is not null and p_version <> alt.version then
+  elsif p_version is null and alt.zustand = 'gescheitert' then
+    return jsonb_build_object('zustand', 'gescheitert', 'version', alt.version, 'grund', alt.grund);
+  -- Derselbe Aufruf noch einmal ändert nichts; alles andere nur mit der gesehenen Fassung.
+  elsif p_version is distinct from alt.version and art = 0 and alt.krypto = 0 and alt.zustand = 'geplant' and alt.faellig = p_faellig and alt.text = coalesce(p_paket ->> 'text', '') then
+    return jsonb_build_object('zustand', 'geplant', 'version', alt.version);
+  elsif p_version is distinct from alt.version then
     return jsonb_build_object('zustand', 'veraltet', 'version', alt.version);
   -- Auch das Auffrischen der Schlüssel kommt hier vorbei: nie für ein neues Gegenüber, auch nicht nach dem Scheitern.
   elsif not intern.geplante_empfaenger_da(p_chat, alt.empfaenger) then
@@ -459,6 +489,7 @@ begin
   if ich is null or ich is distinct from p_konto or not public.konto_freigegeben() then
     raise exception 'Nicht erlaubt' using errcode = '42501';
   end if;
+  perform intern.plansperre(ich, p_id);
   -- Gleiche Folge wie Planen und Zustellen: erst das Profil.
   perform 1 from public.profiles x where x.id = ich for key share;
   -- Wartet auf eine laufende Zustellung; danach ist die Zeile weg und zählt nicht mehr.
@@ -469,9 +500,7 @@ begin
     return 'zugestellt';
   end if;
   -- Auch ohne Fund vermerkt: Ein verspätet eintreffendes Planen legt sie nicht mehr an.
-  if (select count(*) from intern.geplante_abschluesse x where x.sender_id = ich) < 2000 then
-    insert into intern.geplante_abschluesse (sender_id, id, art) values (ich, p_id, 'abgebrochen') on conflict do nothing;
-  end if;
+  perform intern.geplante_abbruch_vermerken(ich, p_id);
   return case when gab_es then 'abgebrochen' else 'weg' end;
 end $$;
 

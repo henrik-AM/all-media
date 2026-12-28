@@ -116,7 +116,7 @@ ${lauf} ${pruefe('Nicht zu früh', `not ${da(20)}`)}
 ${als(a)}
 ${pruefe('Ändern mit richtiger Fassung', `${ruf(a, ZWEI, 20, ZU({ chiffre: 'TkVV' }), { version: 1, wann: "now() + interval '2 hours'" })} = '{"zustand":"geplant","version":2}'::jsonb`)}
 ${pruefe('Veraltete Fassung ändert nichts', `${ruf(a, ZWEI, 20, ZU({ chiffre: 'QUxU' }), { version: 1 })} ->> 'zustand' = 'veraltet'`)}
-${pruefe('Wiederholtes Planen legt nichts doppelt an', `${ruf(a, ZWEI, 20, ZU({ chiffre: 'TkVV' }))} ->> 'zustand' = 'geplant' and jsonb_array_length(public.geplante_nachrichten('${a}')) = 1`)}
+${pruefe('Wiederholtes Planen ohne Fassung überschreibt nichts und legt nichts doppelt an', `${ruf(a, ZWEI, 20, ZU({ chiffre: 'QUxU' }))} = '{"zustand":"veraltet","version":2}'::jsonb and jsonb_array_length(public.geplante_nachrichten('${a}')) = 1`)}
 ${pruefe('Abbrechen', `public.geplante_abbrechen('${a}', '${u(20)}') = 'abgebrochen'`)}
 ${pruefe('Zweimal abbrechen', `public.geplante_abbrechen('${a}', '${u(20)}') = 'weg'`)}
 ${pruefe('Ändern nach Abbruch belebt nichts', `${ruf(a, ZWEI, 20, ZU(), { version: 3 })} ->> 'zustand' = 'weg'`)}
@@ -130,6 +130,23 @@ ${pruefe('Auskunft nennt den Vermerk', `position('${u(20)}' in (public.meine_dat
 ${pruefe('Der Vermerk enthält keinen Text', `(select array_agg(column_name::text order by column_name) from information_schema.columns where table_schema = 'intern' and table_name = 'geplante_abschluesse') = '{am,art,id,sender_id}'`)}
 ${planen(71, VIELE, KLAR('Wartet auf den Lauf'))} ${faellig(71)} ${als(a)}
 ${pruefe('Termin gerade vorbei, noch nicht zugestellt: steht als geplant', `${ruf(a, VIELE, 71, KLAR('Wartet auf den Lauf'), { wann: "now() - interval '1 second'" })} ->> 'zustand' = 'geplant'`)} ${chef}
+${planen(72, VIELE, KLAR('Meine Fassung'))} ${als(a)}
+${pruefe('Derselbe Aufruf noch einmal: geplant, Fassung bleibt', `${ruf(a, VIELE, 72, KLAR('Meine Fassung'))} = '{"zustand":"geplant","version":1}'::jsonb`)}
+${pruefe('Zweites Gerät ändert', `${ruf(a, VIELE, 72, KLAR('Vom zweiten Gerät'), { version: 1 })} ->> 'version' = '2'`)}
+${pruefe('Verspätete Wiederholung überschreibt die Änderung nicht', `${ruf(a, VIELE, 72, KLAR('Meine Fassung'))} = '{"zustand":"veraltet","version":2}'::jsonb and ${ruf(a, VIELE, 72, KLAR('Meine Fassung'), { wann: "now() - interval '1 second'" })} ->> 'zustand' = 'veraltet'`)}
+${pruefe('Antwort auf das Ändern verloren: noch einmal gilt als geplant', `${ruf(a, VIELE, 72, KLAR('Vom zweiten Gerät'), { version: 1 })} = '{"zustand":"geplant","version":2}'::jsonb`)} ${chef} ${faellig(72)} ${als(a)}
+${pruefe('… auch wenn der Termin inzwischen vorbei ist', `${ruf(a, VIELE, 72, KLAR('Vom zweiten Gerät'), { version: 1, wann: "now() - interval '1 second'" })} ->> 'zustand' = 'geplant'`)}
+${verboten('Nie gespeicherte Änderung mit altem Termin bleibt abgelehnt', `perform ${ruf(a, VIELE, 72, KLAR('Neu'), { version: 2, wann: "now() - interval '2 seconds'" })}`, "'22023'")} ${chef}
+update intern.geplante_nachrichten set zustand = 'gescheitert', grund = 'verspaetet' where id = '${u(72)}'; ${als(a)}
+${pruefe('Gescheitert: Die Wiederholung sagt es und belebt nichts', `${ruf(a, VIELE, 72, KLAR('Meine Fassung'))} = '{"zustand":"gescheitert","version":2,"grund":"verspaetet"}'::jsonb and ${ruf(a, VIELE, 72, KLAR('Meine Fassung'), { wann: "now() - interval '1 second'" })} ->> 'zustand' = 'gescheitert'`)} ${chef}
+delete from intern.geplante_nachrichten where id = '${u(72)}';
+insert into intern.geplante_abschluesse (sender_id, id, art, am) select '${a}', gen_random_uuid(), 'abgebrochen', now() - interval '1 day' from generate_series(1, 2000); ${als(a)}
+${pruefe('Auch nach 2000 Vermerken zählt ein Abbruch', `public.geplante_abbrechen('${a}', '${u(73)}') = 'weg' and ${ruf(a, VIELE, 73, KLAR('Kommt zu spät an'))} ->> 'zustand' = 'weg'`)} ${chef}
+delete from intern.geplante_abschluesse where sender_id = '${a}' and am = now() - interval '1 day';
+${planen(74, VIELE, KLAR('Knapp an der Stunde'))} update intern.geplante_nachrichten set faellig = clock_timestamp() - interval '1 hour' + interval '1 second' where id = '${u(74)}';
+create temp table regel on commit drop as select pg_get_functiondef('intern.geplante_erlaubt(uuid,uuid)'::regprocedure) d;
+create or replace function intern.geplante_erlaubt(p_chat uuid, p_sender uuid) returns boolean language sql volatile security definer set search_path = '' as $f$ select pg_sleep(1.3)::text = '' $f$;
+${lauf} ${pruefe('Stundengrenze während der Prüfung überschritten: geht nicht hinaus', `not ${da(74)} and ${grund(74)} = 'verspaetet'`)} do $$ begin execute (select d from regel); end $$; delete from intern.geplante_nachrichten where id = '${u(74)}';
 update intern.geplante_abschluesse set am = now() - interval '8 days' where id = '${u(70)}'; ${lauf}
 ${pruefe('Vermerk geht nach sieben Tagen, der jüngere bleibt', `not exists (select 1 from intern.geplante_abschluesse where id = '${u(70)}') and exists (select 1 from intern.geplante_abschluesse where id = '${u(20)}' and sender_id = '${a}')`)}
 delete from public.messages where id = '${u(71)}'; ${als(a)}

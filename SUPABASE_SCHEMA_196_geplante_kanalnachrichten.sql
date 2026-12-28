@@ -63,25 +63,27 @@ revoke execute on function intern.kanal_schreiben_erlaubt(uuid, uuid) from publi
 /*
  * Ausblenden (102) und Zustellen nacheinander: Nach einer bestätigten Ausblendung kommt nichts mehr an.
  * Zustellungen teilen sich die Sperre. Eine Zeilensperre überkreuzte sich mit dem Austritt (Plan → Mitgliederzahl).
+ * Eine Sperre für alle Communitys und je Anweisung, nicht je Zeile: Ein Zeilenauslöser hält die Community
+ * schon, während er wartet. Dann wartet der Austritt auf sie und die Zustellung auf den Austritt.
  */
-create or replace function intern.ausblendsperre(p_community uuid, p_geteilt boolean)
+create or replace function intern.ausblendsperre(p_geteilt boolean)
 returns void language plpgsql volatile security definer set search_path = '' as $$
 begin
-  if p_geteilt then perform pg_advisory_xact_lock_shared(hashtextextended('ausblenden:' || p_community::text, 0));
-  else perform pg_advisory_xact_lock(hashtextextended('ausblenden:' || p_community::text, 0));
+  if p_geteilt then perform pg_advisory_xact_lock_shared(hashtextextended('ausblenden', 0));
+  else perform pg_advisory_xact_lock(hashtextextended('ausblenden', 0));
   end if;
 end $$;
-revoke execute on function intern.ausblendsperre(uuid, boolean) from public, anon, authenticated;
+revoke execute on function intern.ausblendsperre(boolean) from public, anon, authenticated;
 create or replace function intern.ausblenden_abwarten() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
-  perform intern.ausblendsperre(new.id, false);
-  return new;
+  perform intern.ausblendsperre(false);
+  return null;
 end $$;
 revoke execute on function intern.ausblenden_abwarten() from public, anon, authenticated;
 drop trigger if exists ausblenden_abwarten on public.communities;
 create trigger ausblenden_abwarten before update of moderiert_am on public.communities
-  for each row when (old.moderiert_am is null and new.moderiert_am is not null) execute function intern.ausblenden_abwarten();
+  for each statement execute function intern.ausblenden_abwarten();
 
 /*
  * Ein Plan. Sperrfolge: Ausblendsperre → Profil → Community → Unterthema → Plan, die Zeilen
@@ -98,7 +100,7 @@ begin
   select * into p from intern.geplante_kanalnachrichten g where g.sender_id = p_sender and g.id = p_id;
   if p.id is null then return 'weg'; end if;
   begin
-    perform intern.ausblendsperre((select k.community_id from public.community_channels k where k.id = p.channel_id), true);
+    perform intern.ausblendsperre(true);
     perform 1 from public.profiles x where x.id = p_sender for key share;
     perform 1 from public.communities c
       where c.id = (select k.community_id from public.community_channels k where k.id = p.channel_id) for key share;
@@ -121,6 +123,12 @@ begin
     wann := clock_timestamp();
     select coalesce(max(m.created_at) + interval '1 millisecond', wann) into wann from public.community_channel_messages m
      where m.channel_id = p.channel_id and m.sender_id = p_sender and m.created_at >= wann and m.created_at < wann + interval '30 seconds';
+    -- Noch einmal am Ende: Rechteprüfung und Zeitsuche können die Stundengrenze überschritten haben.
+    if greatest(wann, clock_timestamp()) > p.faellig + interval '1 hour' then
+      update intern.geplante_kanalnachrichten g set zustand = 'gescheitert', grund = 'verspaetet', geaendert = now()
+       where g.sender_id = p_sender and g.id = p_id;
+      return 'verspaetet';
+    end if;
     insert into public.community_channel_messages (id, channel_id, sender_id, text, created_at)
     values (p.id, p.channel_id, p_sender, p.text, wann);
     delete from intern.geplante_kanalnachrichten g where g.sender_id = p_sender and g.id = p_id;
@@ -206,23 +214,23 @@ declare
   neu integer;
   comm uuid;
   wurde text;
-  steht integer;
 begin
   if ich is null or ich is distinct from p_konto or not public.konto_freigegeben() then
     raise exception 'Nicht erlaubt' using errcode = '42501';
   end if;
-  if p_id is null or p_faellig is null or p_faellig <= now() then
-    -- Ging nur die Antwort verloren und ist sie schon da, zählt das.
+  if p_id is not null then perform intern.plansperre(ich, p_id); end if;
+  if p_id is null or p_faellig is null or p_faellig <= clock_timestamp() then
+    -- Ging nur die Antwort verloren und ist sie schon da, zählt das. Gilt auch für eine Änderung.
     if exists (select 1 from public.community_channel_messages m where m.id = p_id and m.sender_id = ich) then
       return jsonb_build_object('zustand', 'zugestellt');
     end if;
-    if p_version is null then
-      wurde := intern.geplante_abschluss(ich, p_id);
-      if wurde is not null then return jsonb_build_object('zustand', wurde); end if;
-      -- Derselbe Aufruf noch einmal, und sie wartet nur noch auf den nächsten Lauf.
-      select g.version into steht from intern.geplante_kanalnachrichten g
-       where g.sender_id = ich and g.id = p_id and g.channel_id = p_kanal and g.faellig = p_faellig and g.text = p_text and g.zustand = 'geplant';
-      if found then return jsonb_build_object('zustand', 'geplant', 'version', steht); end if;
+    wurde := intern.geplante_abschluss(ich, p_id);
+    if wurde is not null then return jsonb_build_object('zustand', wurde); end if;
+    select * into alt from intern.geplante_kanalnachrichten g where g.sender_id = ich and g.id = p_id and g.channel_id = p_kanal;
+    if alt.id is not null and p_version is distinct from alt.version then
+      if alt.zustand = 'gescheitert' then return jsonb_build_object('zustand', 'gescheitert', 'version', alt.version, 'grund', alt.grund); end if;
+      -- Steht der eigene Versuch da, wartet er nur noch auf den nächsten Lauf.
+      return jsonb_build_object('zustand', case when alt.faellig = p_faellig and alt.text = p_text then 'geplant' else 'veraltet' end, 'version', alt.version);
     end if;
     raise exception 'Der Zeitpunkt liegt in der Vergangenheit.' using errcode = '22023';
   end if;
@@ -260,7 +268,12 @@ begin
     end if;
   elsif alt.channel_id <> p_kanal then
     raise exception 'Nicht erlaubt' using errcode = '42501';
-  elsif p_version is not null and p_version <> alt.version then
+  elsif p_version is null and alt.zustand = 'gescheitert' then
+    return jsonb_build_object('zustand', 'gescheitert', 'version', alt.version, 'grund', alt.grund);
+  -- Derselbe Aufruf noch einmal ändert nichts; alles andere nur mit der gesehenen Fassung.
+  elsif p_version is distinct from alt.version and alt.zustand = 'geplant' and alt.faellig = p_faellig and alt.text = p_text then
+    return jsonb_build_object('zustand', 'geplant', 'version', alt.version);
+  elsif p_version is distinct from alt.version then
     return jsonb_build_object('zustand', 'veraltet', 'version', alt.version);
   end if;
 
@@ -300,6 +313,7 @@ begin
   if ich is null or ich is distinct from p_konto or not public.konto_freigegeben() then
     raise exception 'Nicht erlaubt' using errcode = '42501';
   end if;
+  perform intern.plansperre(ich, p_id);
   -- Wartet auf eine laufende Zustellung; danach ist die Zeile weg und zählt nicht mehr.
   -- Gleiche Folge wie Planen und Zustellen: erst das Profil.
   perform 1 from public.profiles x where x.id = ich for key share;
@@ -310,9 +324,7 @@ begin
     return 'zugestellt';
   end if;
   -- Vermerk wie in geplante_abbrechen (192).
-  if (select count(*) from intern.geplante_abschluesse x where x.sender_id = ich) < 2000 then
-    insert into intern.geplante_abschluesse (sender_id, id, art) values (ich, p_id, 'abgebrochen') on conflict do nothing;
-  end if;
+  perform intern.geplante_abbruch_vermerken(ich, p_id);
   return case when gab_es then 'abgebrochen' else 'weg' end;
 end $$;
 
@@ -377,7 +389,7 @@ do $$
 begin
   if has_table_privilege('authenticated', 'intern.geplante_kanalnachrichten', 'select, insert, update, delete')
      or has_function_privilege('authenticated', 'intern.kanal_schreiben_erlaubt(uuid,uuid)', 'execute')
-     or has_function_privilege('authenticated', 'intern.ausblendsperre(uuid,boolean)', 'execute')
+     or has_function_privilege('authenticated', 'intern.ausblendsperre(boolean)', 'execute')
      or has_function_privilege('authenticated', 'intern.geplante_kanal_lauf(boolean)', 'execute')
      or has_function_privilege('authenticated', 'intern.geplante_kanal_zustellen_eine(uuid,uuid)', 'execute')
      or has_function_privilege('anon', 'public.kanalnachricht_planen(uuid,uuid,uuid,timestamptz,text,integer)', 'execute')

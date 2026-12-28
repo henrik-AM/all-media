@@ -40,8 +40,8 @@ export const GeplantSheet = ({ entwurf, plaene, hinweis, onSpeichern, onLoeschen
   const [laeuft, setLaeuft] = useState(false);
   /** Gilt sofort: Ein Doppeltipp plant einmal. */
   const arbeitet = useRef(false);
-  /** Was zuletzt neu geplant werden sollte. */
-  const versuch = useRef<{ text: string; wann: number } | null>(null);
+  /** Was zuletzt gespeichert werden sollte; `id` null: neu. */
+  const versuch = useRef<{ id: string | null; text: string; wann: number } | null>(null);
 
   const zurListe = () => { setSeite({ art: 'liste' }); setFehler(''); setOffen(null); };
   const zurueck = () => {
@@ -69,12 +69,12 @@ export const GeplantSheet = ({ entwurf, plaene, hinweis, onSpeichern, onLoeschen
   };
   const speichern = () => {
     if (!text.trim()) return setFehler('Bitte gib eine Nachricht ein.');
-    const neu = seite.art !== 'liste' && !seite.plan;
+    const id = seite.art === 'liste' ? null : seite.plan?.id ?? null;
     // Derselbe Versuch noch einmal: Auch nach dem Termin weiß nur die Datenbank, ob sie hinausging.
-    const noch = neu && versuch.current?.text === text.trim() && versuch.current.wann === wann.getTime();
-    const grund = noch ? null : planzeitFehler(wann);
+    const v = versuch.current;
+    const grund = v && v.id === id && v.text === text.trim() && v.wann === wann.getTime() ? null : planzeitFehler(wann);
     if (grund) return setFehler(grund);
-    if (neu) versuch.current = { text: text.trim(), wann: wann.getTime() };
+    versuch.current = { id, text: text.trim(), wann: wann.getTime() };
     void ausfuehren(() => onSpeichern(seite.art === 'liste' ? null : seite.plan, text.trim(), wann));
   };
 

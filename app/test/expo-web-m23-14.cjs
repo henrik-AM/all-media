@@ -174,14 +174,20 @@ const GRUPPEN = {
 
   /** Antwort verloren, inzwischen zugestellt, noch einmal getippt: kein „Geplant“ für etwas, das schon draußen ist. */
   spaet: mit(async ({ VIELE, s, ctx }, g) => {
+    // Beide Fälle: Die gewählte Zeit liegt noch vorn, oder sie ist inzwischen auch auf dem Gerät vorbei.
+    for (const vorbei of [false, true]) {
+    if (vorbei) await sql(`delete from messages where chat_id='${VIELE}' returning id`);
     await chatAuf(s, VIELE); await ctx.route('**/rpc/nachricht_planen', async (r) => { if (r.request().method() !== 'POST') return r.continue(); await r.fetch(); return r.abort(); });
     await id(s, 'chat-anhang').click(); await id(s, 'anhang-planen').click(); await id(s, 'geplant-text').fill('Schon draussen'); await id(s, 'geplant-speichern').click(); await bis(() => da(id(s, 'geplant-fehler')));
     await sql(`update intern.geplante_nachrichten set faellig = now() - interval '1 second' where chat_id='${VIELE}' returning id`); await sql(`call intern.geplante_lauf()`);
-    pruefe('Zugestellt, während die Antwort fehlte', (await nachrichten(VIELE)).length === 1); await ctx.unroute('**/rpc/nachricht_planen'); await id(s, 'geplant-speichern').click();
-    pruefe('Zweiter Versuch sagt „gerade gesendet“ statt „Geplant“', !!(await bis(async () => /gerade gesendet/.test(await id(s, 'geplant-fehler').innerText().catch(() => '')), 8000)));
+    pruefe('Zugestellt, während die Antwort fehlte', (await nachrichten(VIELE)).length === 1); await ctx.unroute('**/rpc/nachricht_planen');
+    if (vorbei) await s.evaluate(() => { const D = Date, um = 25 * 3600e3; window.Date = class extends D { constructor(...a) { if (a.length) super(...a); else super(D.now() + um); } static now() { return D.now() + um; } }; });
+    await id(s, 'geplant-speichern').click();
+    pruefe((vorbei ? 'Zeit auch auf dem Gerät vorbei: ' : '') + 'Zweiter Versuch sagt „gerade gesendet“ statt „Geplant“', !!(await bis(async () => /gerade gesendet/.test(await id(s, 'geplant-fehler').innerText().catch(() => '')), 8000)));
     // Die Leiste im Chat hinter dem Blatt nennt den Plan noch, bis die Liste neu geladen ist.
     pruefe('… und nirgends bleibt „Geplant“ stehen', !!(await bis(async () => !/Geplant: /.test(await ganz(s)), 5000))); await bild(s, `m23-14-spaet-${g}`);
     await id(s, 'blatt-zurueck').click(); await s.waitForTimeout(500); pruefe('… und nichts doppelt', (await nachrichten(VIELE)).length === 1 && !(await plaene(VIELE)).length && (await id(s, 'chat-eingabe').inputValue()) === '');
+    }
   }),
 
   /** Gerät in New York: 01:30 gibt es am 07.11.2027 zweimal. */
