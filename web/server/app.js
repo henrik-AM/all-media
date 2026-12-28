@@ -199,8 +199,8 @@ const expoCsp = helmet.contentSecurityPolicy({ directives: {
   // blob: für PDFs aus dem Chat (app/lib/dokument.ts setzt den Typ nach dem Inhalt, nie HTML).
   frameSrc: ["'self'", 'https://challenges.cloudflare.com', 'blob:'],
   connectSrc: [...direktiven.connectSrc, 'https://medien.all-media.app', 'blob:', 'data:', ...klipy('https://api.klipy.com'),
-    // Der Chat-Export holt die Datei selbst; img-src allein zeigt sie nur an.
-    ...klipy('https://static.klipy.com')],
+    // Der Chat-Export holt gesendete GIFs selbst. Auch bei ausgeschalteter Suche: Sonst bliebe er unvollständig.
+    'https://static.klipy.com'],
   imgSrc: [...direktiven.imgSrc, 'https://medien.all-media.app', ...klipy('https://static.klipy.com')],
   mediaSrc: [...direktiven.mediaSrc, 'https://medien.all-media.app'],
 } });

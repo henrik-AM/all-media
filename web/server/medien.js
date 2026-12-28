@@ -371,6 +371,15 @@ async function ablegen(client, nutzerId, ordner, typ, inhalt, {signal,kontaktbil
     return {ok:false,error:'Hochladen abgebrochen.'};
   }
   const { data } = client.storage.from('media').getPublicUrl(pfad);
+  // Wie kontaktbild_upload_abschliessen bei Bunny: vorgemerkt, bevor die App von der Datei weiß.
+  if (kontaktbild) {
+    const { error: vormerkung } = await client.rpc('kontaktbild_vormerken', { p_konto: nutzerId, p_url: data.publicUrl });
+    if (vormerkung) {
+      const {error:wegFehler}=await client.storage.from('media').remove([pfad]);
+      if(wegFehler)console.error('Nicht vorgemerktes Kontaktbild blieb liegen:', ordner);
+      return { ok: false, error: 'Die Aufnahme ließ sich nicht speichern' };
+    }
+  }
   let anzeige = null;
   if (ordner === 'instants') return {ok:true,url:data.publicUrl,anzeige:null,pfad};
   try {
