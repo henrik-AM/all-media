@@ -14,7 +14,21 @@ const ts = require('typescript');
 const A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', B = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 function client(db, fehler = () => null) {
   let zaehler = 0;
-  return { rpc: async () => ({ data: true, error: null }), from(tabelle) {
+  /** Wie Schema 201: Nachricht und Schlüssel zusammen oder gar nicht, zweiter Versuch legt nichts an. */
+  const mitKuverts = ({ p_nachricht: n, p_kuverts: k }) => {
+    if (!n?.sender_id || !n.chat_id) return { data: null, error: { code: '42501', message: 'Nicht erlaubt' } };
+    if (!(Number(n.krypto) > 0) || !Array.isArray(k) || !k.length) return { data: null, error: { code: '22023', message: 'Schlüssel fehlen' } };
+    const error = fehler('messages', 'insert') || fehler('message_keys', 'insert');
+    if (error) return { data: null, error };
+    const t = db.messages ||= [], id = n.id || 'n' + ++zaehler;
+    let z = t.find((m) => m.id === id && m.sender_id === n.sender_id && m.chat_id === n.chat_id);
+    if (!z) {
+      z = { created_at: new Date().toISOString(), ...n, id }; t.push(z);
+      (db.message_keys ||= []).push(...k.map((x) => ({ message_id: id, ...x })));
+    }
+    return { data: { id, created_at: z.created_at }, error: null };
+  };
+  return { rpc: async (name, werte) => (name === 'nachricht_mit_kuverts' ? mitKuverts(werte) : { data: true, error: null }), from(tabelle) {
     const filter = []; let art = 'select', wert, einzeln = false, bereich, lim, spalten = '', ordnung;
     const q = {
       select(s) { spalten = s || ''; return q; },
