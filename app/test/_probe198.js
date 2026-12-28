@@ -80,7 +80,8 @@ insert into public.posts (id, user_id, kind, title, format) values ('${STREAM}',
   + chef + `select intern.stream_zuschauer_aufraeumen();\n` + als(a) + pruefe('… auch nach dem Aufräumen läuft die Sendung', `public.stream_zustand('${u(97)}') = 'laeuft'`)
   + `insert into public.stream_comments (post_id, user_id, text) values ('${u(97)}','${a}','Hallo');\n` + pruefe('… und Kommentare gehen durch', `exists (select 1 from public.stream_comments where post_id = '${u(97)}')`) + chef
   + als(b) + pruefe('Niemand da: 0, der Gastgeber zählt nicht', `${zahl} = 0`)
-  + als(a) + pruefe('Zuschauer meldet sich: 1', `${zahl} = 1`) + pruefe('Zweites Lebenszeichen zählt nicht doppelt', `${zahl} = 1`)
+  // Gerade eben 0 gezählt: Bis zur nächsten Zählung keine Zahl statt einer falschen.
+  + als(a) + pruefe('Zuschauer kommt direkt nach der Zählung: noch keine Zahl', `${zahl} is null`) + takt + als(a) + pruefe('Zuschauer meldet sich: 1', `${zahl} = 1`) + pruefe('Zweites Lebenszeichen zählt nicht doppelt', `${zahl} = 1`)
   + takt + als(b) + pruefe('Gastgeber sieht 1', `${zahl} = 1`)
   + verboten('Liste ist für den Gastgeber nicht lesbar', `perform 1 from public.stream_zuschauer`, '42501')
   + verboten('Eintrag nicht selbst schreiben', `insert into public.stream_zuschauer (post_id, user_id) values ('${STREAM}','${b}')`, '42501')

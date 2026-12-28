@@ -208,7 +208,7 @@ ${pruefe('Auffrischen verschließt nicht für das neue Gegenüber', `(select x -
 delete from public.krypto_schluessel where user_id = '${c}'; ${faellig(66)} ${lauf}
 ${pruefe('Neues Gegenüber bekommt den alten Plan nicht', `not ${da(66)} and ${grund(66)} = 'empfang'`)}
 ${als(a)} ${verboten('Gescheiterter Plan bindet sich nicht ans neue Gegenüber', `perform ${ruf(a, ZWEI, 66, KLAR('Nur fuer b'), { version: 1 })}`)}
-${verboten('… auch nicht als Wiederholung', `perform ${ruf(a, ZWEI, 66, KLAR('Nur fuer b'))}`)} ${chef}
+${pruefe('… die Wiederholung ohne Fassung meldet nur, dass er gescheitert ist', `${ruf(a, ZWEI, 66, KLAR('Nur fuer b'))} ->> 'zustand' = 'gescheitert'`)} ${chef}
 delete from public.chat_members where chat_id = '${ZWEI}' and user_id = '${c}';
 insert into public.chat_members (chat_id, user_id) values ('${ZWEI}','${b}');
 update public.chats set anfrage_zustand = 'angenommen', anfrage_von = null where id = '${ZWEI}';

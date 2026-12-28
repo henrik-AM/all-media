@@ -176,8 +176,9 @@ export function useFotosSichern(client: SupabaseClient | null, ichId: string | n
           if (geprueft === jetzt) return;
           // Der neue Beginn soll keinen weiteren Durchgang auslösen, ein fehlgeschlagenes Foto schon.
           const marke2 = `${chat.letzteNachricht?.id}|${geprueft.seit}`;
-          // Der letzte von mehreren Abschnitten las nur Älteres: Einmal noch ab der neuesten Nachricht, sonst fehlt, was dazwischen kam.
-          if (vorher.lauf) gesehen.current.delete(chat.id);
+          // Der letzte von mehreren Abschnitten las nur Älteres. Kam seit dem ersten etwas dazu, noch einmal ab der neuesten Nachricht;
+          // sonst nicht, ein Foto, das nie gelingt, läse den ganzen Verlauf immer wieder.
+          if (vorher.lauf && Date.parse(chat.letzteNachricht?.zeit || '') > Date.parse(vorher.lauf.oben)) gesehen.current.delete(chat.id);
           else if (gesehen.current.get(chat.id) === marke) gesehen.current.set(chat.id, marke2);
           await speichern(ichId, { ...staende, [chat.id]: geprueft });
         }).catch((e: any) => { gesehen.current.delete(chat.id); console.warn('Fotos sichern:', e?.message ?? e); });
