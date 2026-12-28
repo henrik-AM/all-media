@@ -1,9 +1,9 @@
 /** Kasten 5 am Gerät, lokale Supabase, Prüfplatz 1: Details, Bearbeiten, Teilen, Export, Vorjahre. PLATTFORM=ios|android NUR=… */
 const { execFileSync } = require('node:child_process');
 const G = require('./geraet.cjs');
-const { PLAETZE } = require('../../app/test/_kontenpool'); // Der Emulator ist als @test angemeldet: dort sind die Rollen getauscht.
-const P = PLAETZE[1], ICH = G.ANDROID ? P.partnerId : P.pruefId, DU = G.ANDROID ? P.pruefId : P.partnerId, ER = PLAETZE[3].pruefId;
-const CHAT = '05000000-0000-4000-8000-000000000001', GRUPPE = '05000000-0000-4000-8000-000000000002';
+const { konten, PLAETZE } = require('../../app/test/_kontenpool'); // Jedes Gerät hat seinen Prüfplatz (AM_PLATZ) und dessen Prüfkonto.
+const P = konten(), ICH = P.pruefId, DU = P.partnerId, ER = PLAETZE[P.platz === 1 ? 3 : 4].pruefId;
+const CHAT = `05000000-0000-4000-8000-0000000${P.platz}0001`, GRUPPE = `05000000-0000-4000-8000-0000000${P.platz}0002`;
 const sql = (s) => execFileSync('docker', ['exec', '-i', 'supabase_db_lokale-supabase', 'psql', '-U', 'postgres', '-Atqc', s], { encoding: 'utf8' }).trim();
 let gut = 0, alle = 0; const pruefe = (n, w, z = '') => { alle++; if (w) gut++; console.log(`${w ? 'OK  ' : 'FEHL'} ${n}${w ? '' : ' — ' + z}`); };
 const bis = async (f, ms = 15000) => { const e = Date.now() + ms; for (;;) { const w = await f(); if (w || Date.now() > e) return w; await G.warte(400); } };
@@ -103,7 +103,7 @@ async function zipPruefen() {
   // Auch bei Abbruch: Kontakte und Chats dieses Laufs wieder weg, sonst stören sie fremde Läufe.
   process.on('exit', () => sql(`delete from chats where id in ('${CHAT}','${GRUPPE}'); delete from kontakt_bilder where owner_id='${ICH}'; delete from contacts where user_id='${ICH}' and contact_id in ('${DU}','${ER}')`));
   for (const s of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(s, () => process.exit(143));
-  bestand(); await G.oeffnen(); const pw = require('../../app/test/_testpasswoerter'); await G.anmelden(G.ANDROID ? P.partner : P.pruef, G.ANDROID ? pw.TESTKONTO_PASS : pw.PRUEFKONTO_PASS);
+  bestand(); await G.oeffnen(); const pw = require('../../app/test/_testpasswoerter'); await G.anmelden(P.pruef, pw.PRUEFKONTO_PASS);
   for (const n of (process.env.NUR || 'kontakt,teilen,export,vorjahre').split(',')) { console.log('\n' + n); try { await W[n](); } catch (e) { pruefe(n + ' läuft durch', false, String(e.message).slice(0, 2500)); G.bild('abbruch-' + n); } }
   console.log(`\n${gut} von ${alle} bestanden`); process.exitCode = gut === alle ? 0 : 1;
 })().catch((e) => { console.log('ABBRUCH', String(e.message).slice(0, 2500)); G.bild('abbruch'); process.exitCode = 2; });

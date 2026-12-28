@@ -1,9 +1,9 @@
 /** Kasten 14 am Gerät, lokale Supabase, Prüfplatz 1: planen, ansehen, ändern, zustellen bei beendeter App, löschen. PLATTFORM=ios|android NUR=… */
 const { execFileSync } = require('node:child_process');
 const G = require('./geraet.cjs');
-const { PLAETZE } = require('../../app/test/_kontenpool'); // Der Emulator ist als @test angemeldet: dort sind die Rollen getauscht.
-const P = PLAETZE[1], ICH = G.ANDROID ? P.partnerId : P.pruefId, DU = G.ANDROID ? P.pruefId : P.partnerId;
-const CHAT = G.ANDROID ? '14000000-0000-4000-8000-000000000002' : '14000000-0000-4000-8000-000000000001';
+const { konten } = require('../../app/test/_kontenpool'); // Jedes Gerät hat seinen Prüfplatz (AM_PLATZ) und dessen Prüfkonto.
+const P = konten(), ICH = P.pruefId, DU = P.partnerId;
+const CHAT = `14000000-0000-4000-8000-0000000${P.platz}0001`;
 const sql = (s) => execFileSync('docker', ['exec', '-i', 'supabase_db_lokale-supabase', 'psql', '-U', 'postgres', '-Atqc', s], { encoding: 'utf8' }).trim();
 let gut = 0, alle = 0; const pruefe = (n, w, z = '') => { alle++; if (w) gut++; console.log(`${w ? 'OK  ' : 'FEHL'} ${n}${w ? '' : ' — ' + z}`); };
 const bis = async (f, ms = 15000) => { const e = Date.now() + ms; for (;;) { const w = await f(); if (w || Date.now() > e) return w; await G.warte(400); } };
@@ -67,7 +67,7 @@ const W = {
   // Auch bei Abbruch: Kontakt, Chat und Pläne dieses Laufs wieder weg.
   process.on('exit', () => sql(`delete from intern.geplante_nachrichten where chat_id='${CHAT}'; delete from chats where id='${CHAT}'; delete from contacts where user_id='${ICH}' and contact_id='${DU}'; delete from krypto_schluessel where user_id='${DU}' and geraet='geraetelauf'`));
   for (const s of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(s, () => process.exit(143));
-  bestand(); await G.oeffnen(); const pw = require('../../app/test/_testpasswoerter'); await G.anmelden(G.ANDROID ? P.partner : P.pruef, G.ANDROID ? pw.TESTKONTO_PASS : pw.PRUEFKONTO_PASS);
+  bestand(); await G.oeffnen(); const pw = require('../../app/test/_testpasswoerter'); await G.anmelden(P.pruef, pw.PRUEFKONTO_PASS);
   for (const n of (process.env.NUR || 'planen,aendern,zustellung,loeschen').split(',')) { console.log('\n' + n); try { await W[n](); } catch (e) { pruefe(n + ' läuft durch', false, String(e.message).slice(0, 2000)); G.bild('abbruch-' + n); } }
   console.log(`\n${gut} von ${alle} bestanden`); process.exitCode = gut === alle ? 0 : 1;
 })().catch((e) => { console.log('ABBRUCH', String(e.message).slice(0, 2000)); G.bild('abbruch'); process.exitCode = 2; });
