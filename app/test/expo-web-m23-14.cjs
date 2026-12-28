@@ -178,7 +178,9 @@ const GRUPPEN = {
     await id(s, 'chat-anhang').click(); await id(s, 'anhang-planen').click(); await id(s, 'geplant-text').fill('Schon draussen'); await id(s, 'geplant-speichern').click(); await bis(() => da(id(s, 'geplant-fehler')));
     await sql(`update intern.geplante_nachrichten set faellig = now() - interval '1 second' where chat_id='${VIELE}' returning id`); await sql(`call intern.geplante_lauf()`);
     pruefe('Zugestellt, während die Antwort fehlte', (await nachrichten(VIELE)).length === 1); await ctx.unroute('**/rpc/nachricht_planen'); await id(s, 'geplant-speichern').click();
-    pruefe('Zweiter Versuch sagt „gerade gesendet“ statt „Geplant“', !!(await bis(async () => /gerade gesendet/.test(await id(s, 'geplant-fehler').innerText().catch(() => '')), 8000)) && !/Geplant: /.test(await ganz(s))); await bild(s, `m23-14-spaet-${g}`);
+    pruefe('Zweiter Versuch sagt „gerade gesendet“ statt „Geplant“', !!(await bis(async () => /gerade gesendet/.test(await id(s, 'geplant-fehler').innerText().catch(() => '')), 8000)));
+    // Die Leiste im Chat hinter dem Blatt nennt den Plan noch, bis die Liste neu geladen ist.
+    pruefe('… und nirgends bleibt „Geplant“ stehen', !!(await bis(async () => !/Geplant: /.test(await ganz(s)), 5000))); await bild(s, `m23-14-spaet-${g}`);
     await id(s, 'blatt-zurueck').click(); await s.waitForTimeout(500); pruefe('… und nichts doppelt', (await nachrichten(VIELE)).length === 1 && !(await plaene(VIELE)).length && (await id(s, 'chat-eingabe').inputValue()) === '');
   }),
 
