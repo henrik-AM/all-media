@@ -178,7 +178,8 @@ A.laufen({
 
       await menue(d, 'eigen'); pruefe('Mitglied: kein „Für alle löschen“', !(await da(text(d, loeschen))) && (await da(text(d, 'Melden'))));
       await text(d, 'Mit Stern markieren').click();
-      await lang(d, 'foto'); await text(d, 'Melden').click(); await id(d, 'melden-kategorie-mobbing').click(); await id(d, 'melden-senden').click(); await id(d, 'melden-bestaetigung').waitFor();
+      await text(d, 'Weiterleiten').waitFor({ state: 'hidden' }); await d.waitForTimeout(800); // Das Menü fährt erst aus.
+      await lang(d, 'foto'); await text(d, 'Melden').click(); await id(d, 'melden-kategorie-mobbing').click(); await id(d, 'melden-text').fill('OF23 Prüfmeldung zum Foto'); await id(d, 'melden-senden').click(); await id(d, 'melden-bestaetigung').waitFor();
       for (const [x, konto, wer] of [[d, von.M, 'Mitglied'], [f, von.F, 'Fremder mit eigener Community'], [d, DU, 'Mitglied mit der Kennung des Gründers']]) {
         const r = await rpc(x, konto, M.eigen); pruefe(`Schnittstelle: ${wer} wird abgewiesen`, r.status === 403 && /42501/.test(r.text), JSON.stringify(r));
       }
