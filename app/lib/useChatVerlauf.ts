@@ -83,6 +83,7 @@ export function useChatVerlauf({ client, ichId, ort, geladen, messages, messages
   /** Letzte Eingabe von Hand, letzte davon nach oben, Finger gerade auf der Liste. */
   const hand = useRef(0);
   const hochSeit = useRef(0);
+  const schritteHoch = useRef(0);
   const zieht = useRef(false);
   const laenge = useRef(0);
   const offenSeit = useRef(Date.now());
@@ -409,10 +410,11 @@ export function useChatVerlauf({ client, ichId, ort, geladen, messages, messages
     const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent;
     const jetzt = Date.now();
     // Die Stelle allein genügt nicht: Beim Nachmessen verschiebt auch die Liste sie. Es zählt nur mit einer Hand dabei.
-    // iPhone, Tipp auf die Statusleiste: Die Liste rollt ohne Finger hoch und meldet es erst am Ende. Dort verschiebt sie beim
-    // Nachmessen nichts, und eigene Sprünge nach oben halten ohnehin (halten).
+    // iPhone, Tipp auf die Statusleiste: Die Liste rollt ohne Finger hoch und meldet es erst am Ende. Nachmessen verschiebt sie
+    // in einem Satz, das hier sind viele Schritte hintereinander. Eigene Sprünge nach oben halten ohnehin (halten).
     const rest = contentSize.height - contentOffset.y - layoutMeasurement.height;
-    const ohneFinger = Platform.OS === 'ios' && rest >= 60 && contentSize.height >= laenge.current;
+    schritteHoch.current = contentOffset.y < stand.current - 1 && contentSize.height >= laenge.current ? schritteHoch.current + 1 : 0;
+    const ohneFinger = Platform.OS === 'ios' && rest >= 60 && schritteHoch.current >= 3;
     const hoch = contentOffset.y < stand.current - 1 && (zieht.current || jetzt - hand.current < HAND_MS || ohneFinger);
     stand.current = contentOffset.y;
     laenge.current = contentSize.height;
