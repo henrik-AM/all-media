@@ -18,7 +18,7 @@ const W = {
     await G.rolle('lizenz-' + m.id, 0.8, 0.45, 30, 0.8); await G.tipp('lizenz-' + m.id);
     await G.warte(1500);
     // Der Lizenztext ist höher als der Bildschirm, seine Mitte liegt darunter: hier zählt, dass sein Anfang zu sehen ist.
-    const t = G.elemente().find((e) => e.text.includes('Mozilla Public License') && e.y > 0 && e.y < G.B.h * 0.8);
+    const t = G.elemente().find((e) => (e.text.includes('Mozilla Public License') || (G.ANDROID && e.id === 'lizenz-text' /* uiautomator liefert den langen Text leer: Bild ansehen. */)) && e.y > 0 && e.y < G.B.h * 0.8);
     pruefe('mediabunny: Lizenztext', !!t, G.liste());
     // iPhone meldet beim Link die Beschriftung statt der Adresse; die Adresse zeigt das Bild.
     pruefe('mediabunny: Link zur Fassung', await sieht(G.ANDROID ? m.url : 'Quelltext von mediabunny'), G.liste()); G.bild('mediabunny');

@@ -64,13 +64,13 @@ const W = {
     if (!G.ANDROID) pruefe('Abbruch steht im Blatt', !!(await G.finde('chatexport-fehler')), G.liste()); else pruefe('Blatt steht nach dem Teilen noch', !!(await G.finde('chatexport-sichern')), G.liste());
   },
   async vorjahre() {
+    // Liegt die Datei eines früheren Laufs noch da, fragt iOS „Ersetzen?“. Den Dialog liest axe nicht, also vorher weg damit.
+    if (!G.ANDROID) execFileSync('find', [require('node:path').join(require('node:os').homedir(), 'Library/Developer/CoreSimulator/Devices', G.SIM, 'data/Containers/Shared/AppGroup'), '-path', '*File Provider Storage*', '-name', 'All Media Chat Kastengruppe Geraet *.zip', '-delete']);
     await info(GRUPPE); await zeile('Speicher verwalten'); await G.tipp('chatspeicher-export', 20000); await G.tipp('chatexport-ohne'); await G.finde('chatexport-fertig', 30000);
     pruefe('Vor dem Sichern kein Leeren', !(await G.finde('chatexport-weiter', 800))); await G.tipp('chatexport-sichern'); await G.warte(3500);
     if (!G.ANDROID) {
       await teilblattZu(); pruefe('Abgebrochen: nichts geleert, kein Knopf', !!(await G.finde('chatexport-fehler')) && !(await G.finde('chatexport-weiter', 800)) && !strich()); G.bild('vorjahre-abbruch');
-      await G.tipp('chatexport-sichern'); await G.warte(3000); G.punkt(157, 778); await G.warte(4500); G.bild('vorjahre-dateien'); G.punkt(355, 100); await G.warte(3000);
-      // Zweiter Lauf am selben Tag: Die Datei liegt schon da.
-      const ersetzen = await G.finde((e) => /^(Ersetzen|Replace)$/.test(e.text), 1500); if (ersetzen) { G.punkt(ersetzen.x + ersetzen.b / 2, ersetzen.y + ersetzen.h / 2); await G.warte(3000); } G.bild('vorjahre-gesichert');
+      await G.tipp('chatexport-sichern'); await G.warte(3000); G.punkt(157, 778); await G.warte(4500); G.bild('vorjahre-dateien'); G.punkt(355, 100); await G.warte(3000); G.bild('vorjahre-gesichert');
     } else await teilblattZu();
     pruefe('Nach dem Sichern noch nichts geleert', !strich()); await G.tipp('chatexport-weiter'); await G.warte(500); G.bild('vorjahre-bestaetigen'); await G.tipp('chatexport-leeren');
     pruefe('Nach eigener Bestätigung geleert', !!(await bis(() => strich())) && !!(await G.finde('chatexport-geleert'))); G.bild('vorjahre-geleert');
