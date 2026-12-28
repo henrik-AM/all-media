@@ -46,6 +46,17 @@ const W = {
     await G.tipp((e) => e.id === 'teilen-person-' + ER); await G.warte(800); G.bild('teilen-person'); console.log('    Knopf:', (await G.finde('teilen-senden'))?.text); await G.rolle('teilen-gruppe-' + GRUPPE, 0.7, 0.5, 10, 0.84); await G.tipp('teilen-gruppe-' + GRUPPE); G.bild('teilen-wahl'); console.log('    Knopf:', (await G.finde('teilen-senden'))?.text); await G.tipp('teilen-senden');
     pruefe('Karte an Person und Gruppe', !!(await bis(() => sql(`select count(*) from messages where contact_user_id='${DU}' and sender_id='${ICH}' and created_at > now() - interval '3 minutes'`) === '2', 20000))); await G.warte(1500); G.bild('teilen-danach');
   },
+  /** Antwort verloren und App neu gestartet: noch einmal teilen schickt dieselbe Karte. Ein Auslöser hält das Speichern 5 s auf, in dieser Zeit endet die App. */
+  async neustart() {
+    const karten = () => sql(`select count(*) from messages where contact_user_id='${DU}' and sender_id='${ICH}' and chat_id='${GRUPPE}'`), beenden = () => (G.ANDROID ? G.adb('shell', 'am', 'force-stop', 'host.exp.exponent') : G.tue('xcrun', ['simctl', 'terminate', G.SIM, 'host.exp.Exponent']));
+    const waehlen = async () => { await info(CHAT); await zeile('Kontakt teilen'); await G.finde('teilen-senden'); await G.warte(1200); await G.rolle('teilen-gruppe-' + GRUPPE, 0.7, 0.5, 10, 0.84); await G.tipp('teilen-gruppe-' + GRUPPE); };
+    sql(`delete from messages where contact_user_id='${DU}' and sender_id='${ICH}'`); await waehlen();
+    sql(`create or replace function public.k5_langsam() returns trigger language plpgsql as $f$ begin if new.contact_user_id is not null then perform pg_sleep(5); end if; return new; end $f$; create trigger k5_langsam before insert on public.messages for each row execute function public.k5_langsam()`);
+    try { await G.tipp('teilen-senden'); await G.warte(1200); beenden(); const vor = karten(); pruefe('App endet, bevor die Antwort da ist', vor === '0', vor); await bis(() => karten() === '1', 15000); }
+    finally { sql('drop trigger if exists k5_langsam on public.messages; drop function if exists public.k5_langsam()'); }
+    pruefe('Server hat die Karte trotzdem', karten() === '1', karten());
+    await waehlen(); await G.tipp('teilen-senden'); await G.warte(6000); G.bild('neustart-danach'); pruefe('Nach dem Neustart noch einmal geteilt: weiter eine Karte', karten() === '1', karten());
+  },
   async export() {
     await fotoLegen(); await info(GRUPPE); await zeile('Chat exportieren'); await G.finde('chatexport-mit'); G.bild('export'); await G.tipp('chatexport-mit');
     pruefe('ZIP fertig', !!(await G.finde('chatexport-fertig', 30000)), G.liste()); G.bild('export-fertig'); await zipPruefen();
