@@ -147,7 +147,8 @@ const G = {
       await weg(); await los(); await tipp('bereich-videos'); await tipp('ansicht-profile'); await tipp('profil-erstellen');
       const e = await bis(() => alleE().find(passt('erstellen-punkt-livestream'))); xy(e.x, e.y);
       // Ohne Wartezeit: iPhone nach Kennung, Android nach Bild (Sendeuhr, siehe liveNachBild).
-      if (IOS) { const k = await bis(() => alleE().find(passt(/^Livestream beenden$/)), 15); xy(k.x, k.y); } else { await u.warte(900); xy(540, 2236); }
+      // Der Bildschirm schiebt sich erst herein: tippen, bis er reagiert.
+      if (IOS) { for (let i = 0; i < 6 && !da(/^Aufzeichnung löschen/); i++) { const k = await bis(() => alleE().find(passt(/^Livestream beenden$/)), 15); if (k) xy(k.x, k.y); await u.warte(400); } } else { await u.warte(900); xy(540, 2236); }
       await u.warte(1200); u.bild('sofort-ende'); await tipp(/^Aufzeichnung löschen/, 20);
       pruefe('Sofort beendet: keine Sendung bleibt', await bis(async () => (await offen()) === 0, 15) && (await zahl(`select count(*)::int n from profiles where id='${ICH}' and live is not null`)) === 0, `${await offen()} offen`);
       pruefe('Danach nimmt die App Tipps an', await bis(() => da('bereich-videos')), text()); u.bild('sofort-danach');
