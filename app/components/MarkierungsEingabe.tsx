@@ -83,7 +83,12 @@ export const MarkierungsEingabe = forwardRef<TextInputInstance, Props>(
           .map((u) => ({ id: u.id, name: u.name, handle: u.handle, avatar_url: u.avatar ?? null, color: u.color ?? null, rang: 'nah' as const })),
         suche
       ).slice(0, 8);
-      setListe(ersatz);
+      /*
+       * In Chat und Unterthema stehen in `users` auch Personen, die dort blockiert sind.
+       * Dort nur, was die Datenbank schon freigegeben hat, auf das neue Wort eingegrenzt.
+       */
+      const imChat = Boolean(chatId || kanalId);
+      setListe((bisher) => (imChat ? MarkierungRegel.vorschlaegeOrdnen(bisher, suche) : ersatz));
       if (!supabase) return;
       const client = supabase;
       const t = setTimeout(async () => {
@@ -92,7 +97,7 @@ export const MarkierungsEingabe = forwardRef<TextInputInstance, Props>(
           if (nr !== anfrage.current) return;
           setListe(MarkierungRegel.vorschlaegeOrdnen(aus, suche).slice(0, 8));
         } catch (e: any) {
-          console.warn('[markierung] Vorschläge aus den geladenen Personen:', e?.message ?? e);
+          console.warn('[markierung] Vorschläge nicht geladen:', e?.message ?? e);
         }
       }, 180);
       return () => clearTimeout(t);

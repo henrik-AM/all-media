@@ -1342,15 +1342,21 @@ async function inTeilen(ids: string[], frage: (teil: string[]) => PromiseLike<{ 
 }
 
 /** So viele Beiträge je Art holt die Ortsseite auf einmal. */
-export const ORT_SEITE = 100;
+const ORT_SEITE = 100;
 
 export async function ladeBeitraege(
   client: SupabaseClient,
   ichId: string,
   nurId?:string,
   /** Ortsseite: nur Beiträge dieser Art mit einer dieser Ortsangaben, seitenweise ab der neuesten. */
-  ort?: { orte: string[]; art: 'post' | 'reel' | 'clip'; ab: number }
-): Promise<{ posts: Post[]; videos: Video[]; clips: Clip[] }> {
+  ort?: { orte: string[]; art: 'post' | 'reel' | 'clip'; vor?: Verlaufsstelle }
+): Promise<{
+  posts: Post[]; videos: Video[]; clips: Clip[];
+  /** Ortsseite: Dahinter geht es weiter. Fehlt sie, war das die letzte Seite. */
+  weiter?: Verlaufsstelle;
+  /** Eigene Likes, Merkungen und Reposts ließen sich nicht lesen: „aus“ heißt hier „unbekannt“. */
+  zustandFehlt: boolean;
+}> {
   const {data,error}=await Beitragschema.lesen((mitMedien:boolean)=>{
     let abfrage = client
     .from('posts')
@@ -1367,8 +1373,9 @@ export async function ladeBeitraege(
   if(ort){
     // Ein freier Ort ist beliebiger Text: eq braucht keine Anführungszeichen, in schon.
     abfrage=ort.orte.length===1?abfrage.eq('location',ort.orte[0]):abfrage.in('location',ort.orte);
-    // Die Kennung als zweite Ordnung: Gleichzeitig Angelegtes stünde sonst auf zwei Seiten oder keiner.
-    abfrage=abfrage.eq('kind',ort.art).order('id').range(ort.ab,ort.ab+ORT_SEITE-1);
+    // Ab der letzten Zeile statt nach Anzahl: Kommt oder geht dazwischen ein Beitrag, verschöbe sich sonst die nächste Seite.
+    abfrage=abfrage.eq('kind',ort.art).order('id',{ascending:false}).limit(ORT_SEITE);
+    if(ort.vor)abfrage=abfrage.or(vorStelle(ort.vor));
   }
     return abfrage;
   });
@@ -1395,10 +1402,12 @@ export async function ladeBeitraege(
         ]);
   /*
    * Fehlt ein Teil auch beim zweiten Mal, ist unbekannt, was geliked oder gemerkt ist.
-   * Dann bleibt der bisherige Bestand stehen, statt alles als „aus“ zu zeigen.
+   * Beim Laden des ganzen Bestands ist das kein Grund, auch Chats und Kontakte zu verwerfen:
+   * DatenContext behält die bekannten Zustände und fragt noch einmal.
    */
   const eigenesFehlt = negativFehler ?? f1 ?? f2 ?? f3;
-  if (eigenesFehlt) throw eigenesFehlt;
+  if (eigenesFehlt && (nurId || ort)) throw eigenesFehlt;
+  if (eigenesFehlt) console.warn('Eigene Likes und Merkungen nicht geladen:', eigenesFehlt.message ?? eigenesFehlt);
 
   /*
    * Der Name unter dem Beitrag — "Gefaellt Anna und 14 weiteren Personen".
@@ -1522,8 +1531,12 @@ export async function ladeBeitraege(
     }
   }
 
+  const letzte = ort && zeilen.length >= ORT_SEITE ? zeilen[zeilen.length - 1] : null;
+
   // Fund 4: Medienadressen unterschreiben (siehe lib/medien.ts).
   return signiereMedien(client, {
+    zustandFehlt: !!eigenesFehlt,
+    weiter: letzte ? { id: letzte.id, zeitpunkt: letzte.created_at } : undefined,
     posts: geordnet
       .filter((b) => b.kind === 'post')
       .map((b) => ({
@@ -2090,6 +2103,8 @@ export interface AlleDaten {
   sichtbarkeit: Record<string, Sichtbarkeit>;
   /** Die Stufen ließen sich nicht lesen: `sichtbarkeit` ist dann kein Stand, der etwas ablösen darf. */
   sichtbarkeitFehlt?: boolean;
+  /** Eigene Likes, Merkungen und Reposts der Beiträge fehlen in diesem Stand. */
+  zustandFehlt?: boolean;
   /** Beitraege mit "Kein Interesse" — fallen aus beiden Feeds (Schema 55). */
   keinInteresse: string[];
   /**
@@ -2308,6 +2323,7 @@ export async function ladeAlles(client: SupabaseClient, ichId: string): Promise<
     insightZiele,
     sichtbarkeit: sichtbarkeit ?? {},
     sichtbarkeitFehlt: !sichtbarkeit,
+    zustandFehlt: beitraege.zustandFehlt,
     keinInteresse,
     kontaktBilder,
     ichId,

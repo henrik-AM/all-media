@@ -109,7 +109,7 @@ test('App: echte Format2-Quelle wird mit vollem Kontext geöffnet und neu weiter
     return res(r);
   },rej);return q;
  }};
- assert.equal(await Ak.nachrichtWeiterleiten(c,A,quelle.id,['zwei']),1);
+ assert.deepEqual((await Ak.nachrichtWeiterleiten(c,A,quelle.id,['zwei'])).gesendet,['zwei']);
  const row=db.messages.at(-1);assert.notEqual(row.id,quelle.id);
  const [n]=await h.K.aufschliessen(base,[{...row}],await h.K.meinSchluessel(base,A));assert.equal(n.text,'Geheime Quelle');
 });

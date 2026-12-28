@@ -53,7 +53,7 @@ export const SpendeKarte = ({ spende, empfaengerId, name, onNotice }: Props) => 
   const aktionen = useAktionen(onNotice);
   const eigen = Boolean(user?.id) && user?.id === empfaengerId;
 
-  const [standAntwort, setStandAntwort] = useState<{ ziel: string; buchung: import('../../gemeinsam/spende').SpendeBuchung | null } | null>(null);
+  const [standAntwort, setStandAntwort] = useState<{ ziel: string; buchung: import('../../gemeinsam/spende').SpendeBuchung | 'fehlt' | null } | null>(null);
   const letzteAbfrage = useRef(0);
   const [offen, setOffen] = useState(false);
   const [stufen, setStufen] = useState(false);
@@ -67,7 +67,10 @@ export const SpendeKarte = ({ spende, empfaengerId, name, onNotice }: Props) => 
   const laden = useCallback(async () => {
     if (!supabase || !user?.id || !empfaengerId || !titel) return;
     const nummer = ++letzteAbfrage.current;
-    const buchung = await Aktion.spendenstand(supabase, user.id, empfaengerId, seit).catch(() => null);
+    const buchung = await Aktion.spendenstand(supabase, empfaengerId, seit).catch((e: any) => {
+      console.warn('Spendenstand:', e?.message ?? e);
+      return 'fehlt' as const;
+    });
     if (nummer === letzteAbfrage.current) setStandAntwort({ ziel, buchung });
   }, [supabase, user?.id, empfaengerId, seit, titel, ziel]);
 

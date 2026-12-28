@@ -10,7 +10,7 @@ import { AppState, Platform } from 'react-native';
 import type { Chat, Message } from '../types';
 import type { FotoStand } from '../../gemeinsam/chateinstellungen';
 import { chatfotoOeffnen } from './chatfoto';
-import { aeltereLaden } from './chatverlauf';
+import { aeltereLaden, aeltesteStelle } from './chatverlauf';
 import { frischeAdresse } from './medien';
 
 const Regeln = require('../../gemeinsam/chateinstellungen') as typeof import('../../gemeinsam/chateinstellungen');
@@ -143,7 +143,7 @@ export function useFotosSichern(client: SupabaseClient | null, ichId: string | n
           // OF Allein 22: rückwärts bis zum Beginn, nicht nur die jüngsten 500. Nach dem Entsperren kann viel dazwischenliegen.
           const seit = Date.parse(vorher.seit);
           let bisSeit = false;
-          const { nachrichten: alle, ende } = await aeltereLaden(client, ichId, { chatId: chat.id, kanal: false }, undefined,
+          const { nachrichten: alle, ende } = await aeltereLaden(client, ichId, { chatId: chat.id, kanal: false }, vorher.lauf?.vor,
             (seite) => (bisSeit = seite.some((m) => Date.parse(m.zeitpunkt || '') <= seit)), () => konto !== ichId || !staende[chat.id]);
           const stand = staende[chat.id];
           if (konto !== ichId || !stand) return;
@@ -165,7 +165,13 @@ export function useFotosSichern(client: SupabaseClient | null, ichId: string | n
           }
           const jetzt = staende[chat.id];
           if (konto !== ichId || jetzt?.seit !== stand.seit) { gesehen.current.delete(chat.id); return; }
-          if (!(ende || bisSeit)) return;
+          if (!(ende || bisSeit)) {
+            // 100.000 Nachrichten gelesen und noch nicht am Beginn: Stelle merken, der nächste Takt macht dort weiter.
+            const vor = aeltesteStelle(alle);
+            gesehen.current.delete(chat.id);
+            if (vor) await speichern(ichId, { ...staende, [chat.id]: Regeln.fotosAbschnitt(alle, jetzt, 'me', vor) });
+            return;
+          }
           const geprueft = Regeln.fotosGeprueft(alle, jetzt, 'me');
           if (geprueft === jetzt) return;
           // Der neue Beginn soll keinen weiteren Durchgang auslösen, ein fehlgeschlagenes Foto schon.

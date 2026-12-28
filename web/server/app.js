@@ -2499,9 +2499,8 @@ app.delete('/api/eigene/sammlung/:art/:name', route(async (req) => {
  *
  * Über die Funktion spendenstand() (SUPABASE_SCHEMA_71_spendenziel.sql):
  * `donations` darf jeder nur für die eigenen Buchungen lesen, der Stand
- * eines fremden Ziels ginge sonst nicht. Fehlt die Funktion noch, rechnet
- * der Rückfall — nur fürs eigene Konto — direkt aus `donations`; fremd
- * bleibt der Stand dann offen (stand: null). Gleiche Regel wie
+ * eines fremden Ziels ginge sonst nicht. Scheitert sie, heißt es „nicht
+ * verfügbar“, auch fürs eigene Konto. Gleiche Regel wie
  * spendenstand() in app/lib/aktionen.ts.
  */
 app.get('/api/spendenstand/:userId', route(async (req) => {
@@ -2510,24 +2509,14 @@ app.get('/api/spendenstand/:userId', route(async (req) => {
   if (seit && Number.isNaN(Date.parse(seit))) return { ok: false, error: 'Ungültiger Zeitpunkt' };
 
   const { data, error } = await req.db.rpc('spendenstand', { p_empfaenger: empfaenger, p_seit: seit });
-  if (!error) {
-    const z = Array.isArray(data) ? data[0] : data;
-    if (!z) return { ok: true, stand: null }; // Ziel für dieses Konto nicht sichtbar (Schema 184)
-    return { ok: true, stand: { summe_cent: Number(z?.summe_cent || 0), spender: Number(z?.spender || 0) } };
+  // Kein eigenes Nachrechnen: Den Zeitraum kennt nur die Datenbank (Schema 199).
+  if (error) {
+    console.error('[spendenstand]', error.message);
+    return { ok: false, error: 'Stand nicht verfügbar' };
   }
-  if (empfaenger !== req.nutzerId) return { ok: true, stand: null };
-
-  let frage = req.db.from('donations').select('betrag_cent, sender_id').eq('empfaenger_id', req.nutzerId);
-  if (seit) frage = frage.gte('created_at', seit);
-  const { data: zeilen, error: fehler } = await frage;
-  if (fehler) return { ok: true, stand: null };
-  return {
-    ok: true,
-    stand: {
-      summe_cent: (zeilen || []).reduce((n, z) => n + Number(z.betrag_cent || 0), 0),
-      spender: new Set((zeilen || []).map((z) => z.sender_id)).size,
-    },
-  };
+  const z = Array.isArray(data) ? data[0] : data;
+  if (!z) return { ok: true, stand: null }; // Ziel für dieses Konto nicht sichtbar (Schema 184)
+  return { ok: true, stand: { summe_cent: Number(z.summe_cent || 0), spender: Number(z.spender || 0) } };
 }));
 
 app.post('/api/eigene/spende', route(async (req) => {

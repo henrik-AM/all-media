@@ -93,19 +93,21 @@ export const CallScreen = ({ userId, gruppenName, teilnehmer = [], chatId, kanal
       // Danach neu laden, sonst steht der Eintrag zwar in der Datenbank,
       // aber nicht im Chat, in den man gleich zurueckkehrt.
       .then((id) => {
-        if (id) {
+        if (typeof id === 'string') {
           setZustand((z) => (z === 'startet' ? 'gestartet' : z));
           return neuLaden();
         }
-        // false: nicht erlaubt, der Grund ist gemeldet. null: Netz weg, nichts steht im Chat.
         if (!offen.current) return;
-        if (id === null) onNotice('Der Anruf ließ sich nicht starten. Prüfe deine Verbindung.');
+        // null: Netz weg, nichts steht im Chat.
+        onNotice(id ? id.grund : 'Der Anruf ließ sich nicht starten. Prüfe deine Verbindung.');
         onClose();
       });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const auflegen = () => {
+    // Zweimal getippt: Die zweite Uhr schlösse sonst eine Ansicht, die danach aufging.
+    if (!offen.current) return;
     offen.current = false;
     setZustand('beendet');
     // Der Eintrag steht seit dem Start im Chat; beim Auflegen kommt nichts

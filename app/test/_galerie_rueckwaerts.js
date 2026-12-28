@@ -48,4 +48,29 @@ pruefe('Der Beginn geht nie zurück, ohne Nachrichten bleibt alles', () => {
 pruefe('Eigene und selbstlöschende Fotos bleiben draußen', () => {
   assert.equal(R.fotosZuSichern([m(1, { senderId: 'me' }), m(2, { selbstloeschungAm: zeit(9) })], start, 'me').length, 0);
 });
-console.log(`${n} von 7 bestanden`);
+// Codex-Runde 2: Mehr, als ein Durchgang liest. Drei Abschnitte von oben nach unten, dazwischen je ein Neustart der App.
+const abschnitte = (kaputt = []) => {
+  let s = start; const gesichert = [];
+  const teile = [alle.slice(900), alle.slice(400, 900), alle.slice(0, 400)];
+  teile.forEach((teil, i) => {
+    const e = sichern(s, teil, kaputt); gesichert.push(...e.gesichert);
+    s = i < 2 ? R.fotosAbschnitt(teil, e.s, 'me', { id: teil[0].id, zeitpunkt: teil[0].zeitpunkt }) : R.fotosGeprueft(teil, e.s, 'me');
+    s = JSON.parse(JSON.stringify(s));
+    if (i < 2) assert.equal(s.lauf.vor.id, teil[0].id);
+  });
+  return { s, gesichert };
+};
+pruefe('Drei Abschnitte: jedes Foto genau einmal, danach neuer Beginn und kein offener Durchgang', () => {
+  const { s, gesichert } = abschnitte();
+  assert.equal(gesichert.length, 1400); assert.equal(new Set(gesichert).size, 1400);
+  assert.equal(s.seit, zeit(1390)); assert.equal(s.lauf, undefined);
+  assert.equal(R.fotosZuSichern(alle, s, 'me').length, 0);
+  assert.equal(R.fotosGeprueft(alle, s, 'me').seit, s.seit);
+});
+pruefe('Fehlt eines im obersten Abschnitt, bleibt der Beginn davor', () => {
+  const { s } = abschnitte(['n1200']);
+  assert.equal(Date.parse(s.seit), Date.parse(zeit(1200)) - 1);
+  assert.deepEqual(R.fotosZuSichern(alle, s, 'me').map((f) => f.id), ['n1200']);
+});
+
+console.log(`${n} von 9 bestanden`);

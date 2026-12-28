@@ -34,7 +34,7 @@ export function ausFormular(
 ): { ok: true; spende: SpendeGespeichert } | { ok: false; fehler: string };
 export function lesen(roh: unknown): SpendeGespeichert | null;
 export function euro(betrag: number): string;
-export function stand(spende: unknown, buchung: SpendeBuchung | null, jetzt?: number): SpendeStand | null;
+export function stand(spende: unknown, buchung: SpendeBuchung | 'fehlt' | null, jetzt?: number): SpendeStand | null;
 export function bestaetigung(cent: number, name: string): string;
 export function liveText(cent: number): string;
 export function centAus(text: unknown): number | null;

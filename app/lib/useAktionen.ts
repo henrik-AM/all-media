@@ -158,8 +158,8 @@ export interface Aktionen {
   anrufStarten: (
     ziel: { chatId?: string | null; kanalId?: string | null; zielId?: string | null },
     art: 'audio' | 'video'
-    /** false: Der Anruf ist hier nicht erlaubt, der Grund wurde gemeldet. */
-  ) => Promise<string | null | false>;
+    /** `grund`: Der Anruf ist hier nicht erlaubt. Zeigen soll ihn nur, wer noch offen ist. */
+  ) => Promise<string | null | { grund: string }>;
   /** Über eine Chat-Anfrage entscheiden. Nur die angeschriebene Person darf das. */
   anfrageEntscheiden: (chatId: string, annehmen: boolean, zurueck: Rueckweg) => Promise<void>;
   chatEinstellung: (
@@ -253,7 +253,7 @@ export interface Aktionen {
 
   nachrichtBearbeiten: (nachrichtId: string, text: string, zurueck: Rueckweg) => Promise<void>;
   nachrichtZuruecknehmen: (nachrichtId: string, zurueck: Rueckweg) => Promise<void>;
-  nachrichtWeiterleiten: (nachrichtId: string, chatIds: string[], kanal?: boolean) => Promise<number | null>;
+  nachrichtWeiterleiten: (nachrichtId: string, chatIds: string[], kanal?: boolean) => Promise<A.Weitergeleitet | null>;
   nachrichtReaktion: (nachrichtId: string, emoji: string, zurueck: Rueckweg) => Promise<void>;
 
   /**
@@ -465,8 +465,7 @@ export function useAktionen(melden?: (text: string) => void): Aktionen {
         } catch (e: any) {
           // Darf hier nicht stehen (Anfrage offen, blockiert): Dann gibt es auch keinen Anruf.
           if (e?.name === 'VorAnnahmeFehler' || e?.code === '42501') {
-            melden?.(e.name === 'VorAnnahmeFehler' ? e.message : 'In diesem Chat kannst du gerade nicht anrufen');
-            return false;
+            return { grund: e.name === 'VorAnnahmeFehler' ? e.message : 'In diesem Chat kannst du gerade nicht anrufen' };
           }
           console.error('Anruf konnte nicht im Chat vermerkt werden:', e?.message ?? e);
           return null;

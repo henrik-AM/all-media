@@ -52,6 +52,22 @@ const spende = (o) => `update public.profiles set spende = '${typeof o === 'stri
 const stand = (seit) => `(select summe_cent || '/' || spender from public.spendenstand('${a}'${seit ? `, ${seit}` : ''}))`;
 const seit = `(select (spende::jsonb ->> 'seit')::timestamptz from public.profiles where id = '${a}')`;
 
+/** Vor Fassung 15 vermerkt niemand etwas, danach kommt der Bestand genau einmal. */
+const FASSUNG = (wann) => `update public.rechtstext_fassungen set gilt_ab = ${wann} where dokument = 'datenschutz' and version >= 15;\n`;
+const RUHT = `delete from intern.anfrage_verbraucht; delete from intern.anfrage_bestand;\n` + FASSUNG(`now() + interval '1 day'`)
+  + neu + geht('Vor Fassung 15: Nachricht 100', schreib(100)) + pruefe('… nichts vermerkt', merker('count(*) = 0')) + pruefe('… Schreibfeld wie bisher zu', `not ${frei}`)
+  + als(b) + geht('… ablehnen', `update public.chats set anfrage_zustand = 'abgelehnt' where id = ${C}`) + chef + pruefe('… auch das nicht vermerkt', merker('count(*) = 0'))
+  + `select intern.anfrage_bestand_uebernehmen();\n` + pruefe('… Übernahme von Hand tut nichts', `${merker('count(*) = 0')} and not exists (select 1 from intern.anfrage_bestand)`)
+  + FASSUNG('now()') + `delete from intern.anfrage_bestand;\n`
+  // Niemand hat übernommen: Der erste Versuch eines Umwegs holt den Bestand nach.
+  + als(a) + geht('Ab Fassung 15: zweiter Chat anlegen', `insert into public.chats (id, name, is_group, bereich, created_by) values ('${u(930)}', 'P199', false, 'community', '${a}')`)
+  + verboten('… der erste Auslöser übernimmt den Bestand und sperrt', `insert into public.chat_members (chat_id, user_id) values ('${u(930)}','${a}'), ('${u(930)}','${b}')`, '42501', WARTE)
+  + chef + `select intern.anfrage_bestand_uebernehmen();\n` + pruefe('Umschalten: Abgelehntes ist eingetragen', merker('count(*) = 1'))
+  + `delete from intern.anfrage_verbraucht where von = '${a}' and an = '${b}'; select intern.anfrage_bestand_uebernehmen();\n` + pruefe('Zweites Umschalten trägt nichts nach', merker('count(*) = 0'))
+  // Die auslösende Nachricht selbst darf sich nicht im Weg stehen.
+  + leer + `delete from intern.anfrage_bestand;\n` + als(a) + geht('Übernahme durch die erste Nachricht: anschreiben', `insert into public.chats (id, name, is_group, bereich, created_by) values ('${u(931)}', 'P199', false, 'community', '${a}'); insert into public.chat_members (chat_id, user_id) values ('${u(931)}','${a}'), ('${u(931)}','${b}')`)
+  + chef + `delete from intern.anfrage_bestand;\n` + als(a) + geht('… Nachricht geht', schreib(101, 'Probe', a, `'${u(931)}'`)) + chef + pruefe('… und ist vermerkt', merker(`count(*) = 1`)) + leer;
+
 async function main() {
   const marker = 'Probe 199 vollständig';
   const sql = `begin;
@@ -71,6 +87,7 @@ delete from public.visibility_settings where user_id in ('${a}','${b}');
 delete from public.visibility_exceptions where user_id in ('${a}','${b}');
 update public.profiles set privat = false where id in ('${a}','${b}');
 ` // ------------------------------------------------------- 1. Löschen und Verlassen
+  + (ALT ? '' : RUHT)
   + neu + pruefe('Neue Anfrage: eine Nachricht frei', frei) + geht('Erste Nachricht', schreib(1)) + pruefe('Danach nichts mehr frei', `not ${frei}`)
   + geht('Löschen geht', `delete from public.messages where id = '${u(1)}'`) + pruefe('Gelöscht ist sie wirklich', `not exists (select 1 from public.messages where id = '${u(1)}')`)
   + pruefe('Gelöscht: Schreibfeld bleibt zu', `not ${frei}`) + verboten('Gelöscht: keine zweite', schreib(2), '42501')
@@ -160,8 +177,8 @@ update public.profiles set privat = false where id in ('${a}','${b}');
   + (ALT ? '' : neu + als(b) + geht('Ablehnen, dann', `update public.chats set anfrage_zustand = 'abgelehnt' where id = ${C}`) + geht('… selbst anschreiben', `perform public.zweierchat_anlegen('${a}', 'community', 'P199b')`)
     + chef + `insert into public.chats (id, name, is_group, bereich, created_by) values ('${u(922)}', 'P199', false, 'community', '${b}'); insert into public.chat_members (chat_id, user_id) values ('${u(922)}','${a}'), ('${u(922)}','${b}'); update public.chats set anfrage_zustand = 'wartet', anfrage_von = '${b}' where id = '${u(922)}'; update public.chats set anfrage_zustand = 'angenommen' where id = '${u(922)}';\n`
     + pruefe('Annahme im zweiten Chat löscht den Vermerk', merker('count(*) = 0')) + S199 + pruefe('V4-4 199 erneut: kein Vermerk', merker('count(*) = 0'))
-    + `drop table intern.anfrage_verbraucht cascade;\n` + S199 + pruefe('V4-4 Erstes Einspielen lässt angenommene Paare aus', merker('count(*) = 0'))
-    + `delete from public.chats where id = '${u(922)}'; drop table intern.anfrage_verbraucht cascade;\n` + S199 + pruefe('… und trägt abgelehnte ein', merker('count(*) = 1'))
+    + `drop table intern.anfrage_verbraucht, intern.anfrage_bestand cascade;\n` + S199 + pruefe('V4-4 Erstes Einspielen lässt angenommene Paare aus', merker('count(*) = 0'))
+    + `delete from public.chats where id = '${u(922)}'; drop table intern.anfrage_verbraucht, intern.anfrage_bestand cascade;\n` + S199 + pruefe('… und trägt abgelehnte ein', merker('count(*) = 1'))
     + `drop view if exists merkerzahl; create temp view merkerzahl as select 1 from intern.anfrage_verbraucht where von = '${a}' and an = '${b}';\n`)
 
   // Die Datenbank selbst

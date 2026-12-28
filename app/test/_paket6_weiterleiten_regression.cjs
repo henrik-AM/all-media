@@ -25,7 +25,7 @@ test('Späterer Zweierchat mit drittem Mitglied: kein Teilversand',async()=>{
 });
 test('Zwei gültige Ziele: getrennte Chiffren, jedes Ziel mit passendem lesbarem Kuvert',async()=>{
  const db=bestand();
- assert.equal(await app().aktionen().nachrichtWeiterleiten(client(db),A,'quelle',['zwei','zweites']),2);
+ assert.deepEqual(await app().aktionen().nachrichtWeiterleiten(client(db),A,'quelle',['zwei','zweites']),{gesendet:['zwei','zweites'],abgelehnt:[]});
  const neu=db.messages.filter(m=>m.id!=='quelle');
  assert.equal(neu.length,2);assert.notEqual(neu[0].chiffre,neu[1].chiffre);
  for(const n of neu){
@@ -34,4 +34,32 @@ test('Zwei gültige Ziele: getrennte Chiffren, jedes Ziel mit passendem lesbarem
   assert.ok(kuvert);
   assert.equal(Krypto.entschluesseln({version:n.krypto,kontext:Krypto.kontextAusZeile(n),chiffre:n.chiffre,nonce:n.krypto_nonce,absender:n.absender_schluessel},kuvert,db.pb.geheim),'Weiterleitung');
  }
+});
+
+// OF Allein 20, Codex-Runde 2: Die Anfrage wird erst nach der Prüfung abgelehnt.
+const ablehnend=(db,ziele)=>{
+ const c=client(db);
+ return new Proxy(c,{get(o,k){
+  if(k!=='from')return typeof o[k]==='function'?o[k].bind(o):o[k];
+  return (tabelle)=>{
+   const t=o.from(tabelle);
+   if(tabelle!=='messages')return t;
+   return new Proxy(t,{get(q,n){
+    if(n==='insert')return (z)=>ziele.includes(z.chat_id)
+      ?{select:()=>({single:async()=>({data:null,error:Object.assign(new Error('Deine Anfrage wurde abgelehnt'),{code:'42501'})})})}:q.insert(z);
+    return typeof q[n]==='function'?q[n].bind(q):q[n];
+   }});
+  };
+ }});
+};
+test('Ein Ziel lehnt nach der Prüfung ab: Die übrigen bekommen die Nachricht, das Ergebnis nennt es',async()=>{
+ const db=bestand();
+ const e=await app().aktionen().nachrichtWeiterleiten(ablehnend(db,['zwei']),A,'quelle',['zwei','zweites']);
+ assert.deepEqual(e,{gesendet:['zweites'],abgelehnt:[{chatId:'zwei',grund:'Deine Anfrage wurde abgelehnt'}]});
+ assert.deepEqual(db.messages.filter(m=>m.id!=='quelle').map(m=>m.chat_id),['zweites']);
+});
+test('Alle Ziele lehnen ab: kein vorgetäuschter Erfolg',async()=>{
+ const db=bestand();
+ await assert.rejects(app().aktionen().nachrichtWeiterleiten(ablehnend(db,['zwei','zweites']),A,'quelle',['zwei','zweites']),/abgelehnt/);
+ assert.equal(db.messages.length,1);
 });

@@ -156,11 +156,13 @@
    * Der Stand, den Karte und Detailblatt zeigen.
    *
    * `buchung` kommt aus `spendenstand()`: `{ summe_cent, spender }` — oder
-   * null, solange der Stand unbekannt ist.
+   * null, solange der Stand unbekannt ist, 'fehlt', wenn die Abfrage scheiterte.
    */
   function stand(spendeRoh, buchung, jetzt) {
     const s = lesen(spendeRoh);
     if (!s) return null;
+    const fehlt = buchung === 'fehlt';
+    if (fehlt) buchung = null;
     const erreicht = buchung ? Number(buchung.summe_cent) / 100 : null;
     const prozent = erreicht !== null && s.ziel > 0 ? Math.min(100, Math.round((erreicht / s.ziel) * 100)) : null;
 
@@ -187,14 +189,14 @@
       fristText,
       abgelaufen,
       zahlenText: erreicht === null
-        ? (s.ziel > 0 ? `Ziel: ${euro(s.ziel)}` : 'Stand nicht verfügbar')
+        ? (s.ziel > 0 ? `Ziel: ${euro(s.ziel)}${fehlt ? ' · Stand nicht verfügbar' : ''}` : 'Stand nicht verfügbar')
         : (s.ziel > 0 ? `${euro(erreicht)} von ${euro(s.ziel)} vorgemerkt` : `${euro(erreicht)} vorgemerkt`) +
           ' · nicht bezahlt',
       spenderText: buchung
         ? Number(buchung.spender || 0) === 1
           ? '1 Person hat vorgemerkt'
           : `${Number(buchung.spender || 0)} Personen haben vorgemerkt`
-        : 'Spender werden gezählt …',
+        : fehlt ? 'Stand nicht verfügbar' : 'Spender werden gezählt …',
     };
   }
 

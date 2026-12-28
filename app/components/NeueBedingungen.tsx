@@ -1,5 +1,5 @@
 import React, { useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { AppState, ScrollView, View } from 'react-native';
 import { Text } from './AppText';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -12,6 +12,8 @@ import { useFarbthema, colors, radius, spacing, themenStyles, typography } from 
 
 const Einwilligung = require('../../gemeinsam/einwilligung') as typeof import('../../gemeinsam/einwilligung');
 
+const NACHSEHEN_MS = 5 * 60_000;
+
 /**
  * Die zweite Tür hinter der Anmeldung: Zustimmung zur geltenden Fassung.
  *
@@ -23,7 +25,8 @@ const Einwilligung = require('../../gemeinsam/einwilligung') as typeof import('.
  *
  * Fehlt Schema 106 oder ist das Netz weg, sperrt er niemanden aus
  * (Einwilligung.offen liefert dann eine leere Liste); es wird beim nächsten
- * Start wieder gefragt. Gleiche Tür auf der Website in web/public/app.js
+ * Start wieder gefragt. Eine Fassung kann auch gelten, während die App offen ist:
+ * Bei der Rückkehr und alle fünf Minuten wird nachgesehen. Gleiche Tür auf der Website in web/public/app.js
  * (bedingungenPruefen).
  */
 export const NeueBedingungen = ({ children }: { children: React.ReactNode }) => {
@@ -32,16 +35,30 @@ export const NeueBedingungen = ({ children }: { children: React.ReactNode }) => 
   const { user } = useContext(AuthContext);
   const [liste, setListe] = useState<import('../../gemeinsam/einwilligung').OffeneFassung[] | null>(null);
 
-  const pruefen = useCallback(async () => {
+  /** Zählt Anfragen, Zustimmen und Kontowechsel: Nur die Antwort auf die jüngste Frage gilt. */
+  const lauf = useRef(0);
+  const zuletzt = useRef(0);
+
+  const pruefen = useCallback(async (nochmal = false) => {
+    const nr = ++lauf.current;
     if (!supabase || !user) return setListe([]);
+    zuletzt.current = Date.now();
     const r = await Einwilligung.offen(supabase);
-    // Netzfehler sperrt niemanden aus — beim nächsten Start wird wieder gefragt.
-    setListe(r.ok ? r.liste : []);
+    if (nr !== lauf.current) return;
+    // Netzfehler sperrt niemanden aus — später wird wieder gefragt. Was schon offen war, bleibt offen.
+    if (!r.ok) return setListe((l) => (nochmal ? l : []));
+    setListe((l) => (JSON.stringify(l) === JSON.stringify(r.liste) ? l : r.liste));
   }, [supabase, user?.id]);
 
   useEffect(() => {
     setListe(null);
     void pruefen();
+    const nachsehen = (pause: number) => {
+      if (AppState.currentState === 'active' && Date.now() - zuletzt.current >= pause) void pruefen(true);
+    };
+    const uhr = setInterval(() => nachsehen(0), NACHSEHEN_MS);
+    const rueckkehr = AppState.addEventListener('change', (s) => { if (s === 'active') nachsehen(60_000); });
+    return () => { lauf.current++; clearInterval(uhr); rueckkehr.remove(); };
   }, [pruefen]);
 
   if (supabase && liste === null) return <View style={{ flex: 1, backgroundColor: colors.surface }} />;
@@ -49,13 +66,14 @@ export const NeueBedingungen = ({ children }: { children: React.ReactNode }) => 
     return (
       <Zustimmen
         liste={liste}
-        fertig={() => setListe([])}
+        fertig={() => { lauf.current++; setListe([]); }}
         /*
          * Die Fassung hat sich geändert, während das Blatt offen stand: Ohne neue Liste
          * scheiterte jedes weitere Zustimmen bis zum Neustart. true: Es steht etwas anderes da.
          */
         neuLaden={async () => {
           if (!supabase) return false;
+          lauf.current++;
           const r = await Einwilligung.offen(supabase);
           if (!r.ok || JSON.stringify(r.liste) === JSON.stringify(liste)) return false;
           setListe(r.liste);

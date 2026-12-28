@@ -86,16 +86,43 @@
 
   /** Nach dem Sichern: Kennung merken. Kurz wird die Liste erst durch fotosGeprueft. */
   function fotoGesichert(stand, id) {
-    return { seit: stand.seit, fertig: (stand.fertig || []).concat(id) };
+    return Object.assign({}, stand, { fertig: (stand.fertig || []).concat(id) });
   }
 
   var FOTOS_PUFFER_MS = 10 * 60 * 1000;
+  function juengste(nachrichten) {
+    return (nachrichten || []).reduce(function (n, m) { return Math.max(n, Date.parse(m.zeitpunkt || '') || 0); }, 0);
+  }
+  function frueher(a, b) { return !a ? b : !b ? a : Date.parse(b) < Date.parse(a) ? b : a; }
+
+  /**
+   * Der Verlauf ist länger, als ein Durchgang liest: merken, vor welcher Nachricht es
+   * weitergeht (`vor`), wie weit oben der erste Abschnitt begann und das älteste Foto,
+   * das bisher fehlt. So kommt der nächste Durchgang weiter, statt von vorn anzufangen.
+   */
+  function fotosAbschnitt(nachrichten, stand, ich, vor) {
+    var alt = stand.lauf;
+    var offen = fotosZuSichern(nachrichten, stand, ich)[0];
+    return Object.assign({}, stand, { lauf: {
+      vor: vor,
+      oben: alt ? alt.oben : new Date(juengste(nachrichten)).toISOString(),
+      offenAb: frueher(alt && alt.offenAb, offen && offen.zeitpunkt) || null,
+    } });
+  }
+
   /**
    * Nach einem vollständigen Durchgang: Alles vor dem neuen Beginn ist erledigt und
    * wird nicht mehr geladen. Er bleibt vor dem ältesten Foto, das noch fehlt, und
    * zehn Minuten vor der jüngsten Nachricht, falls eine verspätet dazwischenrutscht.
    */
   function fotosGeprueft(nachrichten, stand, ich) {
+    if (stand.lauf) {
+      // Letzter von mehreren Abschnitten. `fertig` bleibt ganz: Was davon neuer ist als der Beginn, weiß erst der nächste Durchgang.
+      var rest = fotosZuSichern(nachrichten, stand, ich)[0];
+      var fehlt = frueher(stand.lauf.offenAb, rest && rest.zeitpunkt);
+      var bis = Math.min(Date.parse(stand.lauf.oben) - FOTOS_PUFFER_MS, fehlt ? Date.parse(fehlt) - 1 : Infinity);
+      return { seit: bis > Date.parse(stand.seit) ? new Date(bis).toISOString() : stand.seit, fertig: stand.fertig || [] };
+    }
     var zeiten = (nachrichten || []).map(function (m) { return Date.parse(m.zeitpunkt || ''); }).filter(isFinite);
     if (!zeiten.length) return stand;
     var ende = Math.max.apply(null, [0].concat(zeiten.slice(-1000))) - FOTOS_PUFFER_MS;
@@ -128,6 +155,7 @@
     fotosZuSichern: fotosZuSichern,
     fotoGesichert: fotoGesichert,
     fotosGeprueft: fotosGeprueft,
+    fotosAbschnitt: fotosAbschnitt,
     vorjahresende: vorjahresende,
   };
 });

@@ -3033,18 +3033,15 @@ export async function spendeSetzen(
 
 /**
  * Der Stand eines Spendenziels: Summe und Zahl der Spender seit `seit`
- * (Kasten 12.3). Null heisst „nicht ermittelbar", nicht „nichts gespendet".
+ * (Kasten 12.3). Null heisst „für dich nicht sichtbar“; geht die Abfrage schief, wirft es.
  *
  * Erst ueber `spendenstand()` aus SUPABASE_SCHEMA_71_spendenziel.sql — die
  * einzige Stelle, an der ein Besucher eine Summe erfahren darf, denn
- * `donations` ist nur fuer Sender und Empfaenger lesbar. Solange der Entwurf
- * nicht eingespielt ist, rechnet das eigene Profil selbst (der Empfaenger
- * darf seine Zeilen lesen); fremde Profile bekommen dann null.
+ * `donations` ist nur fuer Sender und Empfaenger lesbar.
  * Gegenstueck: GET /api/spendenstand/:userId in web/server/app.js.
  */
 export async function spendenstand(
   client: SupabaseClient,
-  ichId: string,
   empfaengerId: string,
   seit: string | null
 ): Promise<{ summe_cent: number; spender: number } | null> {
@@ -3052,22 +3049,11 @@ export async function spendenstand(
     p_empfaenger: empfaengerId,
     p_seit: seit,
   });
-  if (!error) {
-    const z = (Array.isArray(data) ? data[0] : data) as any;
-    if (!z) return null; // Ziel für dieses Konto nicht sichtbar (Schema 184)
-    return { summe_cent: Number(z?.summe_cent ?? 0), spender: Number(z?.spender ?? 0) };
-  }
-  if (empfaengerId !== ichId) return null;
-
-  let frage = client.from('donations').select('betrag_cent, sender_id').eq('empfaenger_id', ichId);
-  if (seit) frage = frage.gte('created_at', seit);
-  const { data: zeilen, error: fehler } = await frage;
-  if (fehler) return null;
-  const liste = (zeilen ?? []) as any[];
-  return {
-    summe_cent: liste.reduce((n, z) => n + Number(z.betrag_cent || 0), 0),
-    spender: new Set(liste.map((z) => z.sender_id)).size,
-  };
+  // Kein eigenes Nachrechnen: Den Zeitraum kennt nur die Datenbank (Schema 199).
+  if (error) throw error;
+  const z = (Array.isArray(data) ? data[0] : data) as any;
+  if (!z) return null; // Ziel für dieses Konto nicht sichtbar (Schema 184)
+  return { summe_cent: Number(z.summe_cent ?? 0), spender: Number(z.spender ?? 0) };
 }
 
 /**
@@ -3535,6 +3521,29 @@ export async function nachrichtZuruecknehmen(
   return true;
 }
 
+export interface Weitergeleitet {
+  gesendet: string[];
+  abgelehnt: { chatId: string; grund: string }[];
+}
+
+/** Ein Ziel nach dem anderen. Lehnt eines ab, geht es beim nächsten weiter; lehnen alle ab, wirft es den ersten Grund. */
+async function jeZiel(chatIds: string[], senden: (chatId: string) => Promise<unknown>): Promise<Weitergeleitet> {
+  const ergebnis: Weitergeleitet = { gesendet: [], abgelehnt: [] };
+  let erster: unknown = null;
+  for (const chatId of chatIds) {
+    try {
+      await senden(chatId);
+      ergebnis.gesendet.push(chatId);
+    } catch (e: any) {
+      console.error('Weiterleiten fehlgeschlagen:', e?.message ?? e);
+      erster = erster ?? e;
+      ergebnis.abgelehnt.push({ chatId, grund: e?.message || 'Das Weiterleiten hat nicht geklappt' });
+    }
+  }
+  if (!ergebnis.gesendet.length) throw erster;
+  return ergebnis;
+}
+
 /**
  * Eine Nachricht in andere Chats weiterleiten.
  *
@@ -3543,6 +3552,10 @@ export async function nachrichtZuruecknehmen(
  *
  * `kanal`: Die Vorlage steht in einem Community-Unterthema. Dort gibt es weder
  * Verschlüsselung noch Datenschutzmodus (OF Allein 21).
+ *
+ * Vor dem ersten Schreiben werden alle Ziele geprüft; passt eines nicht, geht nichts
+ * hinaus. Lehnt danach ein Ziel ab, bekommen die übrigen die Nachricht trotzdem, und
+ * das Ergebnis nennt, wo es nicht ging. Ging sie nirgends hin, wirft es.
  */
 export async function nachrichtWeiterleiten(
   client: SupabaseClient,
@@ -3550,7 +3563,7 @@ export async function nachrichtWeiterleiten(
   nachrichtId: string,
   chatIds: string[],
   kanal = false
-) {
+): Promise<Weitergeleitet> {
   const runde = dokumentRunde(); // vor dem ersten Warten: Ein Kontowechsel bricht das Weiterleiten eines Dokuments ab.
   if (!chatIds.length) throw new Error('Kein Ziel gewählt');
 
@@ -3615,10 +3628,8 @@ export async function nachrichtWeiterleiten(
     }
     for (const chatId of chatIds) await fotoVerschluss(client, chatId, ichId);
     const quelle = mediaSitzung ? await chatfotoOeffnen(alt.id, adresse, mediaSitzung) : adresse;
-    for (const chatId of chatIds) {
-      await chatfotoSenden(client, ichId, { chatId }, quelle, text, { weitergeleitetVon: alt.sender_id }, true, alt.media_type);
-    }
-    return chatIds.length;
+    return jeZiel(chatIds, (chatId) =>
+      chatfotoSenden(client, ichId, { chatId }, quelle, text, { weitergeleitetVon: alt.sender_id }, true, alt.media_type));
   }
 
   // Dokumente ebenso: eigene Datei je Ziel, dort verschlossen oder offen.
@@ -3629,10 +3640,8 @@ export async function nachrichtWeiterleiten(
     for (const chatId of chatIds) await fotoVerschluss(client, chatId, ichId);
     const offen = await dokumentOeffnen(alt.id, adresse, mediaSitzung, alt.file_name, false, runde);
     const datei = { uri: offen.uri, name: (alt.file_name as string) || offen.name, groesse: Number(alt.file_size) || null };
-    for (const chatId of chatIds) {
-      await dokumentSenden(client, ichId, { chatId }, datei, text, { weitergeleitetVon: alt.sender_id }, alt.media_type);
-    }
-    return chatIds.length;
+    return jeZiel(chatIds, (chatId) =>
+      dokumentSenden(client, ichId, { chatId }, datei, text, { weitergeleitetVon: alt.sender_id }, alt.media_type));
   }
 
   /*
@@ -3642,8 +3651,7 @@ export async function nachrichtWeiterleiten(
    *
    * Alle Ziele vor dem ersten Schreiben prüfen und verschließen. Scheitert
    * ein Ziel an fehlenden Schlüsseln oder Mitgliedern, bleibt auch bei den
-   * vorherigen Zielen alles aus. Ein späterer Schreibfehler kann weiterhin
-   * einen Teilabschluss erzeugen; mehrere Requests sind keine Transaktion.
+   * vorherigen Zielen alles aus.
    */
   // Ein Beitrag, den ich nicht mehr sehen darf, geht nicht als Karte mit; der Text bleibt wie bisher.
   if (alt.shared_post_id) {
@@ -3653,13 +3661,11 @@ export async function nachrichtWeiterleiten(
   }
   // Ältere Karten tragen im Text noch den eigenen Namen für die Person.
   if (alt.contact_user_id) text = await kontaktText(client, alt.contact_user_id);
-  const plan = [];
-  for (const chat_id of chatIds) {
-    const paket = await fuerChatVerschliessen(client, chat_id, ichId, text);
-    plan.push({ chat_id, paket });
-  }
+  const plan = new Map<string, Awaited<ReturnType<typeof fuerChatVerschliessen>>>();
+  for (const chat_id of chatIds) plan.set(chat_id, await fuerChatVerschliessen(client, chat_id, ichId, text));
 
-  for (const { chat_id, paket } of plan) {
+  const ergebnis = await jeZiel(chatIds, async (chat_id) => {
+    const paket = plan.get(chat_id)!;
     const { data: neue, error: fehler } = await client
       .from('messages')
       .insert({
@@ -3693,15 +3699,15 @@ export async function nachrichtWeiterleiten(
         throw fehlerK;
       }
     }
-  }
+  });
 
   // Damit die Chats in der Liste nach oben rutschen.
   await client
     .from('chats')
     .update({ updated_at: new Date().toISOString() })
-    .in('id', chatIds);
+    .in('id', ergebnis.gesendet);
 
-  return chatIds.length;
+  return ergebnis;
 }
 
 /**

@@ -2429,10 +2429,13 @@ export const ChatDetailScreen = ({
           const m = weiterleiten;
           setWeiterleiten(null);
           if (!m) return;
-          const anzahl = await aktionen.nachrichtWeiterleiten(m.id, chatIds, istKanal);
-          if (anzahl) {
-            onNotice?.(`An ${anzahl} ${anzahl === 1 ? 'Chat' : 'Chats'} weitergeleitet`);
-          }
+          const e = await aktionen.nachrichtWeiterleiten(m.id, chatIds, istKanal);
+          if (!e) return;
+          const name = (id: string) => [...alleChats, ...communityChats].find((c) => c.id === id)?.name ?? 'Ein Chat';
+          onNotice?.([
+            `An ${e.gesendet.length} ${e.gesendet.length === 1 ? 'Chat' : 'Chats'} weitergeleitet`,
+            ...e.abgelehnt.map((a) => `Nicht an ${name(a.chatId)}: ${a.grund}`),
+          ].join('. '));
         }}
       />
 

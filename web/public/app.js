@@ -6250,6 +6250,8 @@ async function openComments(targetId, onCountChange, springeZu) {
       const text = input.value.trim();
       if (!text || sendet) return;
       sendet = true;
+      // Zusammen mit dem Text: Während der Prüfung lässt sich ein anderer Faden wählen.
+      const bezug = antwortAn;
       try {
 
       /*
@@ -6268,7 +6270,6 @@ async function openComments(targetId, onCountChange, springeZu) {
       }
 
       // Nachtrag 4.3b: als Antwort — Wurzel und angesprochener Kommentar.
-      const bezug = antwortAn;
       const ziel = bezug ? K.antwortZiel(bezug) : null;
       const r = await fetch(`/api/comments/${targetId}`, {
         method: 'POST',
@@ -19260,9 +19261,9 @@ async function spendenstandLaden(spende, userId) {
     const gespeichert = Spende.lesen(spende);
     const frage = gespeichert?.seit ? `?seit=${encodeURIComponent(gespeichert.seit)}` : '';
     const antwort = await fetch(`/api/spendenstand/${encodeURIComponent(userId)}${frage}`).then((r) => r.json());
-    return antwort?.ok ? antwort.stand : null;
+    return antwort?.ok ? antwort.stand : 'fehlt';
   } catch {
-    return null;
+    return 'fehlt';
   }
 }
 
@@ -21630,6 +21631,7 @@ async function erstelle(was) {
       if (spaeter && (!Number.isFinite(Date.parse(spaeter)) || Date.parse(spaeter) <= Date.now())) return 'Der Veröffentlichungszeitpunkt muss in der Zukunft liegen.';
       // Vor dem Hochladen: Lehnt der Filter ab, war sonst schon alles übertragen.
       const pruefung = await api('/api/wortfilter', { text: werte.beschreibung, wo: 'beitrag' });
+      if (pruefung?.ok === false) return pruefung.error || 'Der Text ließ sich nicht prüfen. Versuch es noch einmal.';
       if (pruefung?.treffer) return `„${pruefung.treffer.wort}“ geht hier nicht. Formuliere es bitte anders.`;
       if (!aktiv) return 'Das Formular wurde geschlossen.';
       const ziel = istBild ? '/api/eigene/beitrag' : '/api/eigene/video';
@@ -25619,7 +25621,8 @@ function openWeiterleiten(m, chat) {
         });
         close();
         if (!antwort?.ok) return toast(antwort?.error || 'Das Weiterleiten hat nicht geklappt');
-        toast(`An ${antwort.anzahl} ${antwort.anzahl === 1 ? 'Chat' : 'Chats'} weitergeleitet`);
+        const nicht = (antwort.abgelehnt || []).length;
+      toast(`An ${antwort.anzahl} ${antwort.anzahl === 1 ? 'Chat' : 'Chats'} weitergeleitet${nicht ? `, an ${nicht} nicht` : ''}`);
       });
     },
     { hoch: true, schliessen: true }

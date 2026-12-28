@@ -18,7 +18,7 @@ import { useFarbthema, colors, radius, sizes, spacing, themenStyles, typography 
 import { useDaten } from '../../contexts/DatenContext';
 import { useProfil } from '../../contexts/ProfilContext';
 import { useSupabase } from '../../contexts/SupabaseContext';
-import { ladeBeitraege, ladeSoundStellen, ORT_SEITE } from '../../lib/daten';
+import { ladeBeitraege, ladeSoundStellen } from '../../lib/daten';
 import { CameraScreen, kameraZurueck } from '../messenger/CameraScreen';
 import type { KameraMedium } from '../../lib/kameraRegeln';
 import { Clip, Hashtag, Place, Post, Sound, User, Video } from '../../types';
@@ -72,10 +72,11 @@ interface Props {
 const ABSCHNITT_VORSCHAU = { reels: VORSCHAU, clips: 3, beitraege: 6 };
 
 type OrtArt = 'post' | 'reel' | 'clip';
-type OrtBestand = Awaited<ReturnType<typeof ladeBeitraege>>;
+type OrtAntwort = Awaited<ReturnType<typeof ladeBeitraege>>;
+type OrtBestand = Pick<OrtAntwort, 'posts' | 'videos' | 'clips'>;
 const ORT_ARTEN: OrtArt[] = ['post', 'reel', 'clip'];
 const ORT_FELD = { post: 'posts', reel: 'videos', clip: 'clips' } as const;
-const KEINE_MEHR: Record<OrtArt, boolean> = { post: false, reel: false, clip: false };
+const KEINE_MEHR: Partial<Record<OrtArt, OrtAntwort['weiter']>> = {};
 
 const istUebersicht = (z: ExplorerZiel) =>
   ['reels', 'querformat', 'beitraege', 'profile'].includes(z.art) ||
@@ -149,8 +150,8 @@ const ExplorerSeite = ({
    * steht sofort da, der Rest kommt dazu und bleibt hier, der Feed ändert sich nicht.
    */
   const [amOrtGeladen, setAmOrtGeladen] = useState<OrtBestand | null>(null);
-  /** Welche Art noch ältere Beiträge hat, und welche gerade lädt. */
-  const [mehrDa, setMehrDa] = useState<Record<OrtArt, boolean>>(KEINE_MEHR);
+  /** Hinter welchem Beitrag es je Art weitergeht (fehlt: nichts Älteres), und welche gerade lädt. */
+  const [mehrDa, setMehrDa] = useState(KEINE_MEHR);
   const [mehrLaedt, setMehrLaedt] = useState<OrtArt | null>(null);
   const ortLauf = useRef(0);
   const [ortStand, setOrtStand] = useState<'laedt' | 'fertig' | 'fehler'>('laedt');
@@ -165,13 +166,13 @@ const ExplorerSeite = ({
     setMehrLaedt(null);
     setOrtStand('laedt');
     // Je Art für sich: Sonst verdrängen viele neue Reels ältere Fotos aus „Alle Fotos“.
-    Promise.all(ORT_ARTEN.map((art) => ladeBeitraege(supabase, ichId, undefined, { orte: JSON.parse(ortFelder), art, ab: 0 })))
+    Promise.all(ORT_ARTEN.map((art) => ladeBeitraege(supabase, ichId, undefined, { orte: JSON.parse(ortFelder), art })))
       .then(([b, r, c]) => {
         if (!gilt) return;
         const neu = { posts: b.posts, videos: r.videos, clips: c.clips };
         void personenNachladen([...neu.posts, ...neu.videos, ...neu.clips].map((e) => e.userId).filter((id) => id !== 'me'));
         setAmOrtGeladen(neu);
-        setMehrDa({ post: neu.posts.length >= ORT_SEITE, reel: neu.videos.length >= ORT_SEITE, clip: neu.clips.length >= ORT_SEITE });
+        setMehrDa({ post: b.weiter, reel: r.weiter, clip: c.weiter });
         setOrtStand('fertig');
       })
       .catch((e: any) => {
@@ -183,17 +184,18 @@ const ExplorerSeite = ({
   }, [ortFelder, supabase, ichId, versuch, personenNachladen]);
 
   const mehrLaden = async (art: OrtArt) => {
-    if (!supabase || !ichId || !amOrtGeladen || mehrLaedt) return;
+    const vor = mehrDa[art];
+    if (!supabase || !ichId || !amOrtGeladen || !vor || mehrLaedt) return;
     const lauf = ortLauf.current;
     const feld = ORT_FELD[art];
     setMehrLaedt(art);
     try {
-      const ab = amOrtGeladen[feld].length;
-      const neu = (await ladeBeitraege(supabase, ichId, undefined, { orte: JSON.parse(ortFelder), art, ab }))[feld];
+      const seite = await ladeBeitraege(supabase, ichId, undefined, { orte: JSON.parse(ortFelder), art, vor });
+      const neu = seite[feld];
       if (lauf !== ortLauf.current) return;
       void personenNachladen(neu.map((e) => e.userId).filter((id) => id !== 'me'));
       setAmOrtGeladen((v) => v && ({ ...v, [feld]: [...v[feld], ...neu] }));
-      setMehrDa((v) => ({ ...v, [art]: neu.length >= ORT_SEITE }));
+      setMehrDa((v) => ({ ...v, [art]: seite.weiter }));
     } catch (e: any) {
       console.warn('Ältere Beiträge am Ort laden:', e?.message ?? e);
       if (lauf === ortLauf.current) onNotice('Ältere Beiträge ließen sich nicht laden. Versuch es noch einmal.');

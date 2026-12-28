@@ -14,6 +14,9 @@
 --  4. Datenschutz Fassung 15 und Datenauskunft nennen den Vermerk aus 1 und den Verlauf der
 --     Story-Markierungen aus 194.
 --
+--  1 schläft bis Datenschutz Fassung 15 gilt (intern.anfragevermerk_gilt()), dann übernimmt
+--  intern.anfrage_bestand_uebernehmen() den Bestand, einmal.
+--
 --  Nach 198, VOR dem Code. Idempotent, ohne begin/commit.
 --  21 neu eingespielt → Abschnitt 1 (chat_anfrage_setzen); 125 neu eingespielt → Abschnitt 1 (anfrage_erlaubt); 71/184 → Abschnitt 3 nachziehen;
 --  zuruecksetzen oder intern.datenauskunft neu eingespielt → 199 erneut.
@@ -22,36 +25,58 @@
 -- ------------------------------------------- 1. Die eine Nachricht vor Annahme --
 
 /** Wer wem schon eine erste Nachricht geschickt hat (oder abgelehnt wurde). Weg bei Annahme. */
-do $$
+create table if not exists intern.anfrage_verbraucht (
+  von uuid not null references public.profiles(id) on delete cascade,
+  an uuid not null references public.profiles(id) on delete cascade,
+  bereich text not null,
+  chat_id uuid not null,
+  nachricht_id uuid,
+  -- Verschlüsselt gesendet, ohne lesbaren Bezug und seitdem unverändert.
+  verschlossen boolean not null default false,
+  -- Unlesbar gebliebene Nachricht (Schlüssel kamen nicht an): noch einmal frei, höchstens fünfmal.
+  frei boolean not null default false,
+  freigaben smallint not null default 0,
+  primary key (von, an, bereich)
+);
+create index if not exists anfrage_verbraucht_an_idx on intern.anfrage_verbraucht (an);
+create index if not exists anfrage_verbraucht_chat_idx on intern.anfrage_verbraucht (chat_id);
+create index if not exists anfrage_verbraucht_nachricht_idx on intern.anfrage_verbraucht (nachricht_id);
+alter table intern.anfrage_verbraucht enable row level security;
+revoke all on intern.anfrage_verbraucht from public, anon, authenticated;
+
+/**
+ * Vermerkt wird erst, wenn die Datenschutzerklärung das sagt (Fassung 15). Bis dahin gilt
+ * die Regel wie vor diesem Schema: eine Nachricht je Chat.
+ */
+create or replace function intern.anfragevermerk_gilt()
+returns boolean language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.rechtstext_fassungen f
+                  where f.dokument = 'datenschutz' and f.version >= 15 and f.gilt_ab <= now());
+$$;
+
+/** Eine Zeile, sobald der Bestand übernommen ist. Zweimal ginge nicht: Gelöschte Vermerke kämen zurück. */
+create table if not exists intern.anfrage_bestand (eins boolean primary key default true check (eins), am timestamptz not null default now());
+alter table intern.anfrage_bestand enable row level security;
+revoke all on intern.anfrage_bestand from public, anon, authenticated;
+
+/**
+ * Laufende Anfragen mit Nachricht und abgelehnte eintragen, einmal, ab Fassung 15. Paare mit
+ * angenommenem Chat bleiben draußen. Ruft das Umschalten auf, sonst der erste Auslöser unten,
+ * der einen Vermerk braucht; ein zweiter wartet auf den ersten. `p_ohne`: die Nachricht, die ihn
+ * gerade ausgelöst hat; über sie entscheidet der Auslöser selbst.
+ */
+create or replace function intern.anfrage_bestand_uebernehmen(p_ohne uuid default null)
+returns void language plpgsql security definer set search_path = '' as $$
 begin
-  if to_regclass('intern.anfrage_verbraucht') is not null then
-    -- Angelegt, aber ohne den Vermerk unten: Niemand weiß, ob der Bestand übernommen ist.
-    if obj_description('intern.anfrage_verbraucht'::regclass, 'pg_class') is distinct from 'Bestand übernommen' then
-      raise exception 'intern.anfrage_verbraucht gibt es schon, die Übernahme des Bestands ist nicht vermerkt. Erst prüfen, dann Tabelle löschen oder Vermerk setzen.';
-    end if;
-    return;
-  end if;
-  create table intern.anfrage_verbraucht (
-    von uuid not null references public.profiles(id) on delete cascade,
-    an uuid not null references public.profiles(id) on delete cascade,
-    bereich text not null,
-    chat_id uuid not null,
-    nachricht_id uuid,
-    -- Verschlüsselt gesendet, ohne lesbaren Bezug und seitdem unverändert.
-    verschlossen boolean not null default false,
-    -- Unlesbar gebliebene Nachricht (Schlüssel kamen nicht an): noch einmal frei, höchstens fünfmal.
-    frei boolean not null default false,
-    freigaben smallint not null default 0,
-    primary key (von, an, bereich)
-  );
-  -- Bestand: laufende Anfragen mit Nachricht und abgelehnte. Nur beim Anlegen, sonst kämen beim
-  -- erneuten Einspielen gelöschte Vermerke zurück. Paare mit angenommenem Chat bleiben draußen.
+  if exists (select 1 from intern.anfrage_bestand) or not intern.anfragevermerk_gilt() then return; end if;
+  insert into intern.anfrage_bestand (eins) values (true) on conflict do nothing;
+  if not found then return; end if;
   insert into intern.anfrage_verbraucht (von, an, bereich, chat_id, nachricht_id)
   select distinct on (c.anfrage_von, m.user_id, coalesce(c.bereich, 'messenger'))
          c.anfrage_von, m.user_id, coalesce(c.bereich, 'messenger'), c.id, n.id
     from public.chats c
     join public.chat_members m on m.chat_id = c.id and m.user_id <> c.anfrage_von
-    left join lateral (select x.id from public.messages x where x.chat_id = c.id and x.sender_id = c.anfrage_von and x.hinweis is null
+    left join lateral (select x.id from public.messages x where x.chat_id = c.id and x.sender_id = c.anfrage_von and x.hinweis is null and x.id is distinct from p_ohne
                         order by x.created_at limit 1) n on true
    where not c.is_group and (c.anfrage_zustand = 'abgelehnt' or (c.anfrage_zustand = 'wartet' and n.id is not null))
      and not exists (select 1 from public.chats o join public.chat_members x on x.chat_id = o.id and x.user_id = c.anfrage_von
@@ -59,13 +84,8 @@ begin
                       where not o.is_group and o.anfrage_zustand = 'angenommen' and coalesce(o.bereich, 'messenger') = coalesce(c.bereich, 'messenger'))
    order by c.anfrage_von, m.user_id, coalesce(c.bereich, 'messenger'), c.created_at
   on conflict do nothing;
-  comment on table intern.anfrage_verbraucht is 'Bestand übernommen';
-end $$;
-create index if not exists anfrage_verbraucht_an_idx on intern.anfrage_verbraucht (an);
-create index if not exists anfrage_verbraucht_chat_idx on intern.anfrage_verbraucht (chat_id);
-create index if not exists anfrage_verbraucht_nachricht_idx on intern.anfrage_verbraucht (nachricht_id);
-alter table intern.anfrage_verbraucht enable row level security;
-revoke all on intern.anfrage_verbraucht from public, anon, authenticated;
+end;
+$$;
 
 /** Nur für das eigene Konto; sonst verriete die Antwort fremde Anfragen. */
 create or replace function intern.anfrage_ist_verbraucht(p_von uuid, p_an uuid, p_bereich text)
@@ -148,6 +168,8 @@ begin
   if gegenueber is null then
     raise exception 'Warte, bis die Anfrage angenommen wurde.' using errcode = '42501';
   end if;
+  if not intern.anfragevermerk_gilt() then return null; end if;
+  perform intern.anfrage_bestand_uebernehmen(new.id);
   insert into intern.anfrage_verbraucht as v (von, an, bereich, chat_id, nachricht_id, verschlossen)
   values (new.sender_id, gegenueber, coalesce(c.bereich, 'messenger'), new.chat_id, new.id, zu)
   on conflict (von, an, bereich) do update
@@ -218,7 +240,7 @@ begin
      using public.chat_members m
      where m.chat_id = new.id and m.user_id <> new.anfrage_von and v.bereich = coalesce(new.bereich, 'messenger')
        and ((v.von = new.anfrage_von and v.an = m.user_id) or (v.von = m.user_id and v.an = new.anfrage_von));
-  elsif new.anfrage_zustand = 'abgelehnt' and new.anfrage_von is not null then
+  elsif new.anfrage_zustand = 'abgelehnt' and new.anfrage_von is not null and intern.anfragevermerk_gilt() then
     insert into intern.anfrage_verbraucht as v (von, an, bereich, chat_id)
     select new.anfrage_von, m.user_id, coalesce(new.bereich, 'messenger'), new.id
       from public.chat_members m where m.chat_id = new.id and m.user_id <> new.anfrage_von
@@ -241,6 +263,7 @@ create trigger anfrage_entschieden after update of anfrage_zustand on public.cha
 create or replace function intern.anfrage_nicht_doppelt()
 returns trigger language plpgsql set search_path = '' as $$
 begin
+  perform intern.anfrage_bestand_uebernehmen();
   if exists (
        select 1 from public.chat_members m
         where m.chat_id = new.id and m.user_id <> new.anfrage_von
@@ -485,7 +508,7 @@ $$;
 -- Fassungen davor (14 aus 198): Ändert sich dort etwas, hier neu berechnen (test:recht nennt sie).
 
 insert into public.rechtstext_fassungen (dokument, version, pruefsumme, art, gilt_ab) values
-  ('datenschutz', 15, '7eecd1f21be39860', 'kenntnis', '2027-01-02 04:00+01')
+  ('datenschutz', 15, 'd1b8c2e995a3082b', 'kenntnis', '2027-01-02 04:00+01')
 on conflict (dokument, version) do nothing;
 
 -- Nur Prüfkonten; echte Konten bestätigen selbst.
@@ -500,12 +523,17 @@ select distinct e.user_id, f.dokument, f.version, f.pruefsumme, f.art, e.user_id
 
 -- ----------------------------------------------------------------- Rechte --
 
-revoke execute on function intern.einzelchat_frisch(), intern.anfrage_verlassen(), intern.erste_nachricht_merken(), intern.erste_nachricht_unlesbar(), intern.anfrage_entschieden(),
+revoke execute on function intern.anfragevermerk_gilt(), intern.einzelchat_frisch(), intern.anfrage_verlassen(), intern.erste_nachricht_merken(), intern.erste_nachricht_unlesbar(), intern.anfrage_entschieden(),
   intern.anfrage_nicht_doppelt(), intern.anfrage_merker_aufraeumen(), intern.spende_beginn_setzen(), intern.spende_seit(text)
   from public, anon, authenticated;
-revoke execute on function intern.anfrage_ist_verbraucht(uuid, uuid, text) from public, anon;
+revoke execute on function intern.anfrage_ist_verbraucht(uuid, uuid, text), intern.anfrage_bestand_uebernehmen(uuid) from public, anon;
+-- Der Auslöser anfrage_nicht_doppelt läuft mit den Rechten des Aufrufers.
+grant execute on function intern.anfrage_bestand_uebernehmen(uuid) to authenticated;
 grant execute on function intern.anfrage_ist_verbraucht(uuid, uuid, text) to authenticated;
 revoke execute on function public.anfrage_erlaubt(uuid, uuid), public.zweierchat_fuer_anruf(uuid, text, text),
   public.spendenstand(uuid, timestamptz) from public, anon;
 grant execute on function public.anfrage_erlaubt(uuid, uuid), public.zweierchat_fuer_anruf(uuid, text, text),
   public.spendenstand(uuid, timestamptz) to authenticated;
+
+-- Gilt Fassung 15 schon (erneutes Einspielen, lokale Kopie), gleich übernehmen; sonst macht das hier nichts.
+do $$ begin perform intern.anfrage_bestand_uebernehmen(); end $$;

@@ -2797,7 +2797,10 @@ const handleNachrichtWeiterleiten = handler(
       plan.push({ chatId, krypto: 0, text });
     }
 
-    for (const schritt of plan) {
+    // Lehnt nach der Prüfung ein Ziel ab, bekommen die übrigen die Nachricht trotzdem (wie in der App).
+    const gesendet = [], abgelehnt = [];
+    let erster = null;
+    const senden = async (schritt) => {
       const { data: neu, error: fehler } = await client
         .from('messages')
         .insert({
@@ -2818,7 +2821,7 @@ const handleNachrichtWeiterleiten = handler(
         .select('id')
         .single();
       if (fehler) {
-        if (schritt.krypto === 2 && Krypto.sendezeitFehler(fehler)) return { ok: false, fehler: Krypto.MELDUNG_SENDEZEIT };
+        if (schritt.krypto === 2 && Krypto.sendezeitFehler(fehler)) throw new Error(Krypto.MELDUNG_SENDEZEIT);
         throw fehler;
       }
 
@@ -2838,14 +2841,28 @@ const handleNachrichtWeiterleiten = handler(
           throw fehlerK;
         }
       }
+    };
+    for (const schritt of plan) {
+      try {
+        await senden(schritt);
+        gesendet.push(schritt.chatId);
+      } catch (e) {
+        console.error('[weiterleiten]', e.message);
+        erster = erster || e;
+        abgelehnt.push(schritt.chatId);
+      }
+    }
+    if (!gesendet.length) {
+      if (erster.message === Krypto.MELDUNG_SENDEZEIT) return { ok: false, fehler: erster.message };
+      throw erster;
     }
 
     await client
       .from('chats')
       .update({ updated_at: new Date().toISOString() })
-      .in('id', chatIds);
+      .in('id', gesendet);
 
-    return { ok: true, anzahl: chatIds.length };
+    return { ok: true, anzahl: gesendet.length, abgelehnt };
   }
 );
 

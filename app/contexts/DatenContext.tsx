@@ -53,6 +53,19 @@ function sichtMit(alle: Record<string, Sichtbarkeit>, bereich: string, was: Sich
   return { ...alle, [bereich]: neu };
 }
 
+/** Fehlen die eigenen Likes und Merkungen, gelten für bekannte Beiträge die bisherigen weiter. */
+function zustandBehalten(neu: AlleDaten, alt: AlleDaten): AlleDaten {
+  if (!neu.zustandFehlt || neu.ichId !== alt.ichId) return neu;
+  const wie = <E extends { id: string; liked?: boolean; saved?: boolean; disliked?: boolean; reposted?: boolean }>(liste: E[], bisher: E[]) => {
+    const da = new Map(bisher.map((e) => [e.id, e]));
+    return liste.map((e) => {
+      const b = da.get(e.id);
+      return b ? { ...e, liked: b.liked, saved: b.saved, disliked: b.disliked, reposted: b.reposted } : e;
+    });
+  };
+  return { ...neu, posts: wie(neu.posts, alt.posts), videos: wie(neu.videos, alt.videos), clips: wie(neu.clips, alt.clips) };
+}
+
 const LEER: AlleDaten = {
   users: {},
   profile: {},
@@ -273,10 +286,10 @@ export const DatenProvider = ({ children }: { children: React.ReactNode }) => {
       const inhalt = await vorgang.antwort;
       if (ladeVorgang.current === vorgang && kontoRef.current === ichId) {
         if (inhalt.sichtbarkeitFehlt) {
-          setDaten((d) => (d.ichId === ichId ? { ...inhalt, sichtbarkeit: d.sichtbarkeit, sichtbarkeitFehlt: d.sichtbarkeitFehlt } : inhalt));
+          setDaten((d) => (d.ichId === ichId ? { ...zustandBehalten(inhalt, d), sichtbarkeit: d.sichtbarkeit, sichtbarkeitFehlt: d.sichtbarkeitFehlt } : inhalt));
           return; // die bestätigten Änderungen bleiben in der Schicht
         }
-        setDaten(inhalt);
+        setDaten((d) => zustandBehalten(inhalt, d));
         setOffeneSicht((o) => o.filter((x) => !sichtBekannt.has(x.nr)));
         sichtBekannt.forEach((nr) => sichtBestaetigt.current.delete(nr));
       }
@@ -292,6 +305,13 @@ export const DatenProvider = ({ children }: { children: React.ReactNode }) => {
       }
     }
   }, [supabase, ichId]);
+
+  // Likes und Merkungen fehlten: nach einer halben Minute noch einmal, bis sie da sind.
+  useEffect(() => {
+    if (!daten.zustandFehlt) return;
+    const t = setTimeout(() => void laden(), 30_000);
+    return () => clearTimeout(t);
+  }, [daten.zustandFehlt, daten.geladen, laden]);
 
   // Beim Anmelden laden, beim Abmelden leeren.
   useEffect(() => {
