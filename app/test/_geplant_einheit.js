@@ -32,6 +32,8 @@ pruefe('28.03.2027 02:30 gibt es nicht: gezeigt und gesendet wird 03:30', luecke
 const doppelt = zone(B, 2027, 10, 31, 2, 30);
 pruefe('31.10.2027 02:30 gibt es zweimal: Anzeige unterscheidet sie', /02:30 Uhr \(Sommerzeit\)$/.test(doppelt.text) && /02:30 Uhr \(Winterzeit\)$/.test(doppelt.spaeter), JSON.stringify(doppelt));
 pruefe('… und beide sind wählbar, von jeder aus', [doppelt.beide, doppelt.von].every((b) => JSON.stringify(b) === '["2027-10-31T00:30:00.000Z","2027-10-31T01:30:00.000Z"]') && zone(B, 2027, 10, 31, 18, 30).beide === null, JSON.stringify(doppelt));
+const insel = ['2027-04-03T14:45:00.000Z', '2027-04-03T15:15:00.000Z'];
+pruefe('Lord-Howe-Insel, 30 Minuten: 01:45 gibt es zweimal', JSON.stringify(zone('Australia/Lord_Howe', 2027, 4, 4, 1, 45).beide) === JSON.stringify(insel), JSON.stringify(zone('Australia/Lord_Howe', 2027, 4, 4, 1, 45)));
 pruefe('Sonst steht kein Zusatz da', /18:30 Uhr$/.test(zone(B, 2027, 10, 31, 18, 30).text) && /01:30 Uhr$/.test(zone(B, 2027, 10, 31, 1, 30).text));
 pruefe('New York und Kolkata', zone('America/New_York', 2027, 7, 15, 18, 30).iso === '2027-07-15T22:30:00.000Z' && zone('Asia/Kolkata', 2027, 7, 15, 18, 30).iso === '2027-07-15T13:00:00.000Z');
 const jetzt = new Date(2026, 11, 31, 22, 0);

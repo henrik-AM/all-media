@@ -16,9 +16,11 @@ export function planzeitFehler(d: Date, jetzt = new Date()): string | null {
   return null;
 }
 
-/** Beginn der Winterzeit: beide Zeitpunkte mit dieser Uhrzeit, die Sommerzeit zuerst. Sonst null. */
+/** Beginn der Winterzeit: beide Zeitpunkte mit dieser Uhrzeit, die Sommerzeit zuerst. Sonst null. Meist eine Stunde, auf der Lord-Howe-Insel 30 Minuten. */
 export function doppelteUhrzeit(d: Date): [Date, Date] | null {
-  for (const ms of [3600000, -3600000]) {
+  for (const richtung of [1, -1]) {
+    const ms = (new Date(d.getTime() + richtung * 3 * 3600000).getTimezoneOffset() - d.getTimezoneOffset()) * 60000;
+    if (ms * richtung <= 0) continue;
     const andere = new Date(d.getTime() + ms);
     if (ChatKarten.uhr(andere) === ChatKarten.uhr(d)) return ms > 0 ? [d, andere] : [andere, d];
   }
