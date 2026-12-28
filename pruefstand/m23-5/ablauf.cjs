@@ -100,6 +100,9 @@ async function zipPruefen() {
   const bildName = (t.match(/Medien\/\d+\.png/) || [])[0]; pruefe('Foto liegt Byte für Byte in der Datei', !!bildName && execFileSync('unzip', ['-p', ziel, bildName], { maxBuffer: 5e7 }).equals(FOTO), t); console.log('    ' + path.basename(quelle) + '\n' + t.split('\n').slice(1, -2).join('\n')); fs.rmSync(ziel);
 }
 (async () => {
+  // Auch bei Abbruch: Kontakte und Chats dieses Laufs wieder weg, sonst stören sie fremde Läufe.
+  process.on('exit', () => sql(`delete from chats where id in ('${CHAT}','${GRUPPE}'); delete from kontakt_bilder where owner_id='${ICH}'; delete from contacts where user_id='${ICH}' and contact_id in ('${DU}','${ER}')`));
+  for (const s of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(s, () => process.exit(143));
   bestand(); await G.oeffnen(); const pw = require('../../app/test/_testpasswoerter'); await G.anmelden(G.ANDROID ? P.partner : P.pruef, G.ANDROID ? pw.TESTKONTO_PASS : pw.PRUEFKONTO_PASS);
   for (const n of (process.env.NUR || 'kontakt,teilen,export,vorjahre').split(',')) { console.log('\n' + n); try { await W[n](); } catch (e) { pruefe(n + ' läuft durch', false, String(e.message).slice(0, 2500)); G.bild('abbruch-' + n); } }
   console.log(`\n${gut} von ${alle} bestanden`); process.exitCode = gut === alle ? 0 : 1;

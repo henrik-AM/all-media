@@ -128,7 +128,7 @@ const G = {
     } finally { await sql(`delete from stories where id='${sid}' returning id`); await fetch(`${URL_}/storage/v1/object/media/${pfad}`, { method: 'DELETE', headers: kopf }); for (const x of andere) await sql(`update stories set expires_at='${x.bis}' where id='${x.id}' returning id`); }
   },
   async live() {
-    const weg = () => sql(`delete from posts where user_id='${ICH}' and title='Livestream' returning id`);
+    const weg = () => sql(`delete from posts where user_id='${ICH}' and title in ('Livestream','Livestream-Aufzeichnung') returning id`);
     try {
       await weg(); await tipp('bereich-videos'); await tipp('ansicht-profile'); await tipp('profil-erstellen'); await tipp('erstellen-punkt-livestream');
       const pid = await bis(async () => (await sql(`select id from posts where user_id='${ICH}' and title='Livestream' and format='live'`))[0]?.id, 25); await u.warte(1200);
@@ -142,7 +142,7 @@ const G = {
   },
   /** Livestream gestartet und die App gleich beendet bzw. sofort „Beenden“: Es bleibt keine Sendung stehen. */
   async sofort() {
-    const weg = () => sql(`delete from posts where user_id='${ICH}' and title='Livestream' returning id`), offen = () => zahl(`select count(*)::int n from posts where user_id='${ICH}' and format='live' and title='Livestream'`);
+    const weg = () => sql(`delete from posts where user_id='${ICH}' and title in ('Livestream','Livestream-Aufzeichnung') returning id`), offen = () => zahl(`select count(*)::int n from posts where user_id='${ICH}' and format='live' and title='Livestream'`);
     try {
       await weg(); await los(); await tipp('bereich-videos'); await tipp('ansicht-profile'); await tipp('profil-erstellen');
       const e = await bis(() => alleE().find(passt('erstellen-punkt-livestream'))); xy(e.x, e.y);
