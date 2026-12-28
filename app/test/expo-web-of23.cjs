@@ -5,7 +5,7 @@
  * offen: Was das eine tut, muss beim anderen ohne Neuladen ankommen. Das zweite Konto hat die
  * Community gegründet.
  *
- *   npm run test:expo-web-of23    (NUR=reaktion|takt|bearbeiten|zuruecknehmen|abbruch|rechte|gruender|alt, GROESSE=handy|desktop)
+ *   npm run test:expo-web-of23    (NUR=reaktion|takt|runde3|bearbeiten|zuruecknehmen|abbruch|rechte|gruender|alt, GROESSE=handy|desktop)
  */
 const { randomUUID } = require('node:crypto');
 const A = require('./expo-web-adapter.cjs');
@@ -87,13 +87,26 @@ A.laufen({
     await s.waitForTimeout(500); pruefe('… und bringt den gelöschten Text nicht zurück', (await hat(z(s, 'eigen'), VOM_ERSTELLER)()) && !(await hat(z(s, 'eigen'), 'OF23 vom Mitglied')()));
     await s.unroute(pfade); await s.route(pfade, (r) => (r.request().method() === 'POST' ? r.abort() : r.continue()));
     await menue(s, 'fremd'); await emoji(s, '👍').click();
-    pruefe('Ohne Verbindung verschwindet die eigene Reaktion wieder', !!(await bis(async () => (await da(text(s, 'Die Reaktion hat nicht geklappt'))) && !(await hat(z(s, 'fremd'), '👍')()), 12000)));
+    pruefe('Ohne Verbindung verschwindet die eigene Reaktion wieder', !!(await bis(async () => (await da(text(s, 'Die Reaktion hat nicht geklappt'))) && !(await hat(z(s, 'fremd'), '👍')()), 12000)), `Meldung ${await da(text(s, 'Die Reaktion hat nicht geklappt'))}, Blase ${await z(s, 'fremd').innerText()}`);
     await s.unroute(pfade);
     let zu = 0; await p.route(pfade, (r) => { if (r.request().method() !== 'GET') return r.continue(); zu++; return r.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"Störung"}' }); });
     await sql(`insert into kanalnachricht_reaktionen(message_id,user_id,emoji) values('${M.fremd}','${ICH}','😮') returning emoji`);
     await bis(async () => zu > 0, 15000); await p.waitForTimeout(1500);
     pruefe('Reaktionen nicht ladbar: Das Unterthema bleibt lesbar', zu > 0 && (await hat(z(p, 'fremd'), 'OF23 vom Gründer')()) && !(await hat(z(p, 'fremd'), '😮')()));
     await p.unroute(pfade); pruefe('… danach kommt die Reaktion von selbst', !!(await bis(hat(z(p, 'fremd'), '😮'), 45000)));
+  }),
+  /** Codex Runde 3: Der Gründer löscht, während das Bearbeiten noch läuft und während das Menü offen steht. */
+  runde3: (g) => imUnterthema(g, async ({ s, M, z, menue }) => {
+    const aendern = '**/rpc/kanal_nachricht_aendern', weg = (n) => sql(`update community_channel_messages set text='', place_id=null, deleted_at=now(), vom_ersteller=true where id='${M[n]}' returning id`);
+    let gescheitert = false; await s.route(aendern, async (r) => { await new Promise((ok) => setTimeout(ok, 7000)); await r.abort(); gescheitert = true; });
+    await menue(s, 'eigen'); await text(s, 'Bearbeiten').click(); await id(s, 'chat-eingabe').fill('OF23 zu spät'); await id(s, 'chat-senden').click(); await weg('eigen');
+    pruefe('Die Löschung kommt an, während das Bearbeiten noch läuft', !!(await bis(hat(z(s, 'eigen'), VOM_ERSTELLER), 6500)) && !gescheitert);
+    await bis(async () => gescheitert, 12000); await s.waitForTimeout(700);
+    pruefe('Bearbeiten gescheitert: Der gelöschte Text kommt nicht zurück', gescheitert && (await hat(z(s, 'eigen'), VOM_ERSTELLER)()) && !(await hat(z(s, 'eigen'), 'OF23')()), await z(s, 'eigen').innerText()); await bild(s, `of23-runde3-${g}`);
+    await s.unroute(aendern); let gerufen = 0; await s.route('**/rpc/kanal_nachricht_zuruecknehmen', (r) => { gerufen++; return r.abort(); });
+    await menue(s, 'ort'); await weg('ort'); await bis(hat(z(s, 'ort'), VOM_ERSTELLER)); await text(s, 'Zurücknehmen').click(); await s.waitForTimeout(100);
+    const gleich = await z(s, 'ort').innerText(); await s.waitForTimeout(900);
+    pruefe('Menü noch offen, Nachricht schon gelöscht: „Zurücknehmen“ überschreibt den Hinweis nicht', gleich.includes(VOM_ERSTELLER) && !gerufen, `${gleich} ${gerufen}`);
   }),
   bearbeiten: (g) => imUnterthema(g, async ({ s, p, M, z, menue, auf }) => {
     await menue(s, 'eigen'); await text(s, 'Bearbeiten').click();

@@ -14,12 +14,12 @@
 -- 4. inhalt_melden(): Zurückgenommenes lässt sich nicht mehr melden (wie im Chat).
 --    meldung_entscheiden(): sichert den Stand unter Sperre, sonst kam Zurückgenommenes wieder.
 -- 5. Eine Sperrreihenfolge für alles, was Nachrichten samt Reaktionen löscht: Chats → Reaktionen →
---    Nachrichten → Löschauftrag. Betrifft Community und Unterthema löschen, zuruecksetzen(), den
+--    Nachrichten → Löschauftrag. Davor Meldungen und eigene Communitys. Betrifft Community und Unterthema löschen, zuruecksetzen(), den
 --    Fristlauf aus 163 und die Kontolöschung (177).
 --
 -- Nach 178, 184, 194, 196, 198 und 199, VOR App und Server. Mehrfach einspielbar. Wird
 -- intern.datenauskunft, zuruecksetzen, inhalt_melden, meldung_entscheiden (102, 178), der Zeitplan aus 163
--- oder intern.medien_zum_loeschen_vormerken (177, 191) neu eingespielt → 200 erneut.
+-- konto_loeschen_ausfuehren (177) oder intern.medien_zum_loeschen_vormerken (177, 191) neu eingespielt → 200 erneut.
 -- Probe: app/test/_probe200.js
 -- ============================================================================
 
@@ -347,6 +347,23 @@ begin
   perform intern.kanalnachrichten_sperren(array(select m.id from public.community_channel_messages m where m.sender_id = ich), ich);
   perform 1 from public.messages m where m.sender_id = ich order by m.id for update;
 
+  ' || alt);
+  end if;
+  -- Community löschen sperrt erst sie, dann ihre Nachrichten. Das Konto braucht sie für created_by → null.
+  d := pg_get_functiondef('intern.medien_zum_loeschen_vormerken(uuid)'::regprocedure);
+  alt := 'perform intern.kanalnachrichten_sperren(array(select m.id from public.community_channel_messages m where m.sender_id = ich), ich);';
+  if position('public.communities c where c.created_by = ich' in d) = 0 then
+    if position(alt in d) = 0 then raise exception 'medien_zum_loeschen_vormerken: Anker für die Communitys nicht gefunden'; end if;
+    execute replace(d, alt, 'perform 1 from public.communities c where c.created_by = ich order by c.id for no key update;
+  ' || alt);
+  end if;
+  -- Entscheiden sperrt erst die Meldung, dann den Inhalt. Darum hier die Meldungen zuerst, und zwar bevor die
+  -- laufende Sperre gelesen wird: Eine gerade verhängte zählt so noch für die Rufnummer.
+  d := pg_get_functiondef('public.konto_loeschen_ausfuehren(uuid)'::regprocedure);
+  alt := 'select phone into nummer from public.profiles where id = ich;';
+  if position('public.reports r' in d) = 0 then
+    if position(alt in d) = 0 then raise exception 'konto_loeschen_ausfuehren: Anker nicht gefunden'; end if;
+    execute replace(d, alt, 'perform 1 from public.reports r where ich in (r.ziel_profil, r.reported_by, r.entschieden_von) order by r.id for no key update;
   ' || alt);
   end if;
 end $$;

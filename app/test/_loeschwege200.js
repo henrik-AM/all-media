@@ -1,6 +1,6 @@
 /**
  * Schema 200, Sperrreihenfolge (OF Allein 23, Codex Runde 2): Community, Unterthema und Konto löschen,
- * Zurücksetzen und Fristlauf gegen Reaktion, Rücknahme und Meldung, mit zwei echten Verbindungen.
+ * Zurücksetzen und Fristlauf gegen Reaktion, Rücknahme, Meldung und Entscheidung, mit zwei echten Verbindungen.
  * Nur lokale Supabase (Docker). Räumt seine Zeilen weg; zuruecksetzen() leert das erste Prüfkonto wie sonst auch.
  */
 const { spawn } = require('node:child_process');
@@ -21,7 +21,7 @@ const als = (k, s) => sql(`begin; select set_config('request.jwt.claims','{"sub"
 const pause = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const roh = (s) => `begin; set local session_replication_role = replica; ${s}; commit;`;
 const PFAD = (n) => `messages/loeschwege200-${n}.jpg`;
-const AUTOR = u(900), MELDER = u(901), CHAT = u(800), DM = u(801);
+const AUTOR = u(900), MELDER = u(901), MOD = u(902), NUMMER = '+4915900200200', CHAT = u(800), DM = u(801);
 const COMM = u(1), K1 = u(2), K2 = u(3), COMM2 = u(4), K3 = u(5);
 const N = (i) => u(100 + i);
 const NACHRICHTEN = 'public.community_channel_messages', AUFTRAEGE = 'public.medien_loeschauftraege';
@@ -47,8 +47,8 @@ const abholbar = async (pfad) => (await muss(`begin; update ${AUFTRAEGE} set ver
     await muss(`drop function if exists intern.l200_bremse(); delete from public.reports where target_id::text like '20000000-0000-4000-8200-%';
       delete from public.communities where id in ('${COMM}','${COMM2}'); delete from public.chats where id='${CHAT}';
       delete from public.medien_objekte where pfad like 'messages/loeschwege200-%' and owner_id is null; `);
-    await sql(`do $$ declare k uuid; begin foreach k in array array['${AUTOR}','${MELDER}']::uuid[] loop if exists (select 1 from auth.users where id=k) then perform public.konto_loeschen_ausfuehren(k); end if; end loop; end $$;`);
-    await muss(`delete from ${AUFTRAEGE} where pfad like 'messages/loeschwege200-%'; delete from public.medien_objekte where pfad like 'messages/loeschwege200-%' and owner_id is null;`);
+    await sql(`do $$ declare k uuid; begin foreach k in array array['${AUTOR}','${MELDER}','${MOD}']::uuid[] loop if exists (select 1 from auth.users where id=k) then perform public.konto_loeschen_ausfuehren(k); end if; end loop; end $$;`);
+    await muss(`delete from public.gesperrte_nummern where hash=public.nummer_hash('${NUMMER}'); delete from ${AUFTRAEGE} where pfad like 'messages/loeschwege200-%'; delete from public.medien_objekte where pfad like 'messages/loeschwege200-%' and owner_id is null;`);
   };
   const konto = (id, n) => muss(`do $$ begin if exists (select 1 from auth.users where id='${id}') then perform public.konto_loeschen_ausfuehren('${id}'); end if; end $$;
     insert into auth.users(id,email,raw_user_meta_data) values('${id}','l200-${n}@example.invalid','{"name":"L200 ${n}","handle":"@l200${n}","geburtsdatum":"1990-01-01","land":"DE"}');
@@ -126,6 +126,40 @@ const abholbar = async (pfad) => (await muss(`begin; update ${AUFTRAEGE} set ver
     const [m3, k3] = await Promise.all([melden('kanal_nachricht', N(22), MELDER), gebremst().then(() => loeschen(AUTOR))]);
     pruefe('Meldung läuft, Autor löscht sein Konto: beide laufen durch', /"ok": true/.test(m3.aus) && !k3.code, m3.fehler + m3.aus + k3.fehler);
     await los('public.reports');
+
+    // ------------------------------------------- Codex Runde 3: Entscheidung, eigene Community, neue Reaktion
+    await konto(MOD, 'mod'); await muss(`insert into public.moderatoren(user_id) values('${MOD}') on conflict do nothing`);
+    const meldung = async (i) => { await melden('kanal_nachricht', N(i), MELDER); return muss(`select id from public.reports where target_id='${N(i)}'`); };
+    const entscheiden = (id) => als(MOD, `select 'E:' || public.meldung_entscheiden('${id}','entfernen_sperren','Löschwege 200: Begründung, lang genug','regeln',7)::text`);
+    await konto(AUTOR, 'autor'); await nachricht(30, AUTOR, { bild: true }); const r30 = await meldung(30);
+    await bremse(AUFTRAEGE, 'after insert');
+    const [k4, e4] = await Promise.all([loeschen(AUTOR), gebremst().then(() => entscheiden(r30))]);
+    pruefe('Konto löschen, Moderator entscheidet gleichzeitig: beide laufen durch', !k4.code && !e4.code && /"ok": false/.test(e4.aus), k4.fehler + e4.fehler + e4.aus);
+    await los(AUFTRAEGE);
+    await konto(AUTOR, 'autor'); await muss(`update public.profiles set phone='${NUMMER}' where id='${AUTOR}'`); await nachricht(31, AUTOR); const r31 = await meldung(31);
+    await bremse(NACHRICHTEN, 'before delete');
+    const [e5, k5] = await Promise.all([entscheiden(r31), gebremst().then(() => loeschen(AUTOR))]);
+    pruefe('Moderator sperrt, Konto löschen gleichzeitig: beide laufen durch', !k5.code && /"ok": true/.test(e5.aus), e5.fehler + e5.aus + k5.fehler);
+    pruefe('… und die Sperre gilt weiter für die Rufnummer', await muss(`select count(*) from public.gesperrte_nummern where hash=public.nummer_hash('${NUMMER}')`) === '1');
+    await los(NACHRICHTEN);
+    await konto(AUTOR, 'autor'); await muss(`delete from public.communities where id='${COMM2}'`); await communityAnlegen(COMM2, [K3], AUTOR); await nachricht(32, AUTOR, { kanal: K3, bild: true });
+    await bremse(AUFTRAEGE, 'after insert');
+    const [k6, c6] = await Promise.all([loeschen(AUTOR), gebremst().then(() => als(AUTOR, `delete from public.communities where id='${COMM2}'`))]);
+    pruefe('Gründer löscht Konto und Community gleichzeitig: beide laufen durch', !k6.code && !c6.code, k6.fehler + c6.fehler);
+    pruefe('… Konto weg, Datei vorgemerkt', await muss(`select not exists (select 1 from public.profiles where id='${AUTOR}') and exists (select 1 from ${AUFTRAEGE} where pfad='${PFAD(32)}')`) === 't');
+    // Bekannte Grenze: Kommt eine Reaktion genau zwischen die beiden Sperrschritte und wird gleich gewechselt, bricht eines von
+    // beiden ab. Dann muss der Abbruch ganz sein, einen Fehler melden und die Wiederholung gelingen.
+    await konto(AUTOR, 'autor'); await nachricht(40, AUTOR); await nachricht(41, AUTOR, { bild: true });
+    const neu = (s) => sql(`${s}`), tausch = () => neu(`update public.kanalnachricht_reaktionen set emoji='😂' where message_id='${N(41)}' and user_id='${a}'`);
+    const [, k7, n7, t7] = await Promise.all([
+      sql(`begin; select 1 from public.kanalnachricht_reaktionen where message_id='${N(40)}' for update; select pg_sleep(1.5); commit;`),
+      pause(300).then(() => loeschen(AUTOR)), pause(800).then(() => neu(`insert into public.kanalnachricht_reaktionen(message_id,user_id,emoji) values('${N(41)}','${a}','👍')`)), pause(2400).then(tausch)]);
+    const ab = [k7, t7].filter((x) => x.code);
+    console.log(`       Reaktion zwischen den Sperren: ${ab.length ? (k7.code ? 'Kontolöschung' : 'Emoji-Wechsel') + ' abgebrochen, ' + (/deadlock/.test(ab[0].fehler) ? 'Verklemmung' : ab[0].fehler) : 'beide durch'}${n7.code ? ', Reaktion: ' + n7.fehler : ''}`);
+    if (k7.code) pruefe('Abgebrochene Kontolöschung: nichts halb gelöscht', await muss(`select exists (select 1 from auth.users where id='${AUTOR}') and exists (select 1 from ${NACHRICHTEN} where id='${N(41)}') and not exists (select 1 from ${AUFTRAEGE} where pfad='${PFAD(41)}')`) === 't');
+    const nochmal = k7.code ? await loeschen(AUTOR) : k7;
+    pruefe('Höchstens eines bricht ab, spätestens die Wiederholung gelingt', ab.length < 2 && !nochmal.code && await muss(`select not exists (select 1 from public.profiles where id='${AUTOR}') and exists (select 1 from ${AUFTRAEGE} where pfad='${PFAD(41)}')`) === 't', ab.map((x) => x.fehler).join() + nochmal.fehler);
+    await los(AUFTRAEGE);
   } finally { await weg(); }
   console.log(`${gut} von ${alle} Prüfungen bestanden (Löschwege, Schema 200)`); process.exitCode = gut === alle ? 0 : 1;
 })().catch((e) => { console.error('ABBRUCH', e.message.slice(0, 900)); process.exitCode = 2; });
