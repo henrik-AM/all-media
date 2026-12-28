@@ -14,7 +14,7 @@ function instants(D={},ich='a'){const h=hooks(),supabase={},konto={ichId:ich};co
  if(name==='expo-camera')return {useCameraPermissions:()=>[null,()=>{}]};if(name.endsWith('SupabaseContext'))return {useSupabase:()=>({supabase})};if(name.endsWith('DatenContext'))return {useDaten:()=>konto};
  if(name.endsWith('/lib/instants'))return {D:{postfach:async()=>[],eigene:async()=>[],empfaengerzahl:async()=>2,stand:async()=>0,...D}};
  if(name.includes('gemeinsam/instants'))return require('../../gemeinsam/instants');if(name==='./AppText')return {Text:'Text',TextInput:'TextInput'};
-      if(name.endsWith('/design'))return {colors:{},useFarbthema(){},themenStyles:bauen=>bauen({})};if(name==='./Druck')return {Druck:'Druck'};if(name==='./SheetRahmen')return {SheetRahmen:'Sheet'};throw Error(name);
+      if(name.endsWith('/design'))return {colors:{},useFarbthema(){},themenStyles:bauen=>bauen({})};if(name==='./Druck')return {Druck:'Druck'};if(name==='./SheetRahmen')return {SheetRahmen:'Sheet'};if(name==='./HilfeKarte')return {HilfeKarte:'HilfeKarte'};if(name.endsWith('gemeinsam/hilfe'))return require('../../gemeinsam/hilfe');throw Error(name);
  });
  const render=(props={})=>h.render(()=>{
    // Der historische Rotnachweis lädt die Komponente vor dem separaten Postfach-Hook.
