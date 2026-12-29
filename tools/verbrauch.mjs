@@ -19,8 +19,8 @@
  * Aufruf:  RENDER_API_KEY=… BUNNY_API_KEY=… SUPABASE_TOKEN=… \
  *            node tools/verbrauch.mjs [--verlauf <datei.jsonl>]
  * Exit 0 = ruhig, 1 = neue Warnung, 2 = ein Abruf ist gescheitert, 3 = beides.
- * Mit --verlauf wird je Lauf eine Zeile angehängt und dieselbe Warnung nicht jeden Tag
- * wiederholt. Schlüssel kommen nur aus der Umgebung (Vault), nie aus dem Repo.
+ * Mit --verlauf wird je Lauf eine Zeile angehängt. Hat der Aufrufer die Warnung zugestellt,
+ * ruft er --quittieren --verlauf <datei> auf; erst dann schweigt dieselbe Warnung. Schlüssel kommen nur aus der Umgebung (Vault), nie aus dem Repo.
  */
 import { appendFileSync, readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
@@ -84,34 +84,36 @@ export function bewerten(m) {
   }
   if (m.bunny) {
     const { guthaben, kosten, tagImMonat } = m.bunny;
-    const reichweite = kosten > 0 ? guthaben / (kosten / tagImMonat) : Infinity;
+    const reichweite = kosten > 0 ? guthaben / (kosten / tagImMonat) : null;
     if (guthaben <= 0) neu('bunny', 'rot', 'Bunny: Guthaben leer, Medien können ausfallen');
-    else if (guthaben < GRENZEN.bunnyGuthabenDollar || reichweite < GRENZEN.bunnyReichweiteTage) {
-      neu('bunny', 'orange', `Bunny: Guthaben ${guthaben.toFixed(2)} $, reicht rechnerisch ${Math.round(reichweite)} Tage`);
+    else if (guthaben < GRENZEN.bunnyGuthabenDollar || (reichweite != null && reichweite < GRENZEN.bunnyReichweiteTage)) {
+      neu('bunny', 'orange', `Bunny: Guthaben ${guthaben.toFixed(2)} $, ${reichweite == null ? 'Reichweite unbekannt' : `reicht rechnerisch ${Math.round(reichweite)} Tage`}`);
     }
   }
   if (m.datenbankMB != null) {
     const a = m.datenbankMB / GRENZEN.datenbankMB;
     neu('datenbank', stufe(a), `Supabase: Datenbank ${Math.round(a * 100)} % von 500 MB`);
   }
-  if (m.jobAusfaelle > 0) neu('last', 'orange', `Supabase: ${m.jobAusfaelle} Minutenjobs ausgefallen, Datenbank überlastet`);
-  if (m.anfragen?.storage > 0) neu('storage', 'gelb', `Supabase: ${m.anfragen.storage} Datei-Abrufe, Medien sollten über Bunny laufen`);
+  if (m.jobAusfaelle > 0) neu('last', 'orange', `Supabase: ${m.jobAusfaelle} Minutenjobs nicht rechtzeitig gestartet, Hinweis auf Überlastung`);
+  if (m.anfragen?.storage > 0) neu('storage', 'gelb', `Supabase: ${m.anfragen.storage} Storage-Anfragen, Medien sollten über Bunny laufen`);
   if (m.ausreisser) neu('anfragen', 'orange', `Supabase: ${m.ausreisser.jetzt} Anfragen in 23 h, üblich ${m.ausreisser.median}`);
   return w;
 }
 
 /**
- * Nur melden, was neu ist oder schlimmer als alles, was in diesem Monat schon gemeldet wurde.
- * Ausnahme „last“ und „anfragen“: Das sind Ereignisse eines Tages, sie zählen höchstens 7 Tage.
+ * Nur melden, was neu ist oder schlimmer als alles, was in diesem Monat schon zugestellt wurde.
+ * „last“ und „anfragen“ sind Ereignisse eines Tages: Sie melden 7 Tage nach der letzten
+ * zugestellten Meldung wieder. Zugestellt ist eine Meldung erst mit einer Quittung.
  */
 export function neueWarnungen(warnungen, zeilen, jetzt) {
-  const name = monat(jetzt).name;
+  const quittiert = new Set(zeilen.map((z) => z.quittiert).filter(Boolean));
+  const gemeldet = zeilen.filter((z) => quittiert.has(z.zeit));
   return warnungen.filter((w) => {
-    const ab = w.id === 'last' || w.id === 'anfragen' ? jetzt - 7 * TAG : -Infinity;
-    const vorher = zeilen
-      .filter((z) => z.zeit.startsWith(name) && Date.parse(z.zeit) >= ab)
+    const ab = w.id === 'last' || w.id === 'anfragen' ? jetzt - 7 * TAG : monat(jetzt).start;
+    const vorher = gemeldet
+      .filter((z) => Date.parse(z.zeit) > ab)
       .flatMap((z) => z.warnungen || [])
-      .filter((v) => v.id === w.id)
+      .filter((v) => v.id === w.id && v.neu)
       .map((v) => RANG[v.stufe]);
     return RANG[w.stufe] > Math.max(0, ...vorher);
   });
@@ -152,8 +154,10 @@ async function renderMessen(key, jetzt) {
 
 async function bunnyMessen(key, jetzt) {
   const b = await holen(`${process.env.VERBRAUCH_BUNNY_URL || 'https://api.bunny.net'}/billing`, { AccessKey: key });
-  if (!Number.isFinite(b.Balance)) throw new Error('Guthaben fehlt in der Antwort');
-  return { guthaben: b.Balance, kosten: b.ThisMonthCharges || 0, mb: (b.MonthlyBandwidthUsed || 0) / MB, tagImMonat: new Date(jetzt).getUTCDate() };
+  for (const feld of ['Balance', 'ThisMonthCharges', 'MonthlyBandwidthUsed']) {
+    if (!Number.isFinite(b[feld])) throw new Error(`${feld} fehlt in der Antwort`);
+  }
+  return { guthaben: b.Balance, kosten: b.ThisMonthCharges, mb: b.MonthlyBandwidthUsed / MB, tagImMonat: new Date(jetzt).getUTCDate() };
 }
 
 async function supabaseMessen(token, jetzt) {
@@ -194,6 +198,12 @@ async function main() {
   const i = process.argv.indexOf('--verlauf');
   const datei = i > 0 ? process.argv[i + 1] : null;
   if (i > 0 && !datei) { console.error('--verlauf braucht einen Dateinamen'); return 2; }
+  if (process.argv.includes('--quittieren')) {
+    const letzte = datei && verlaufLesen(datei).filter((z) => z.zeit).at(-1);
+    if (!letzte) { console.error('nichts zu quittieren'); return 2; }
+    appendFileSync(datei, `${JSON.stringify({ quittiert: letzte.zeit })}\n`);
+    return 0;
+  }
   const jetzt = Date.now();
   const zeilen = datei ? verlaufLesen(datei) : [];
   const fehler = [];
@@ -220,14 +230,14 @@ async function main() {
   if (render) console.log(`Render    ${Math.round(render.summe)} von ${GRENZEN.renderMB} MB im Monat, Hochrechnung ${Math.round(render.monatsende)} MB`);
   if (bunny) console.log(`Bunny     ${Math.round(bunny.mb)} MB im Monat, Kosten ${bunny.kosten.toFixed(2)} $, Guthaben ${bunny.guthaben.toFixed(2)} $`);
   if (supabase) {
-    console.log(`Supabase  Datenbank ${Math.round(supabase.datenbankMB)} von ${GRENZEN.datenbankMB} MB, Jobausfälle ${supabase.jobAusfaelle}`);
+    console.log(`Supabase  Datenbank ${Math.round(supabase.datenbankMB)} von ${GRENZEN.datenbankMB} MB, nicht gestartete Minutenjobs ${supabase.jobAusfaelle}`);
     console.log(`          Anfragen in 23 h: ${Object.entries(supabase.anfragen).map(([d, n]) => `${d} ${n}`).join(', ') || 'keine'}`);
     console.log('          Egress (5 GB) nur im Dashboard messbar');
   }
   for (const w of warnungen) console.log(`${neu.includes(w) ? 'WARNUNG' : 'bekannt'} [${w.stufe}] ${w.text}`);
   for (const f of fehler) console.log(`FEHLER ${f}`);
   if (!warnungen.length && !fehler.length) console.log('ruhig');
-  if (datei) appendFileSync(datei, `${JSON.stringify({ ...zeile, warnungen: warnungen.map(({ id, stufe: s }) => ({ id, stufe: s })) })}\n`);
+  if (datei) appendFileSync(datei, `${JSON.stringify({ ...zeile, warnungen: warnungen.map((w) => ({ id: w.id, stufe: w.stufe, neu: neu.includes(w) })) })}\n`);
   return (neu.length ? 1 : 0) + (fehler.length ? 2 : 0);
 }
 

@@ -27,7 +27,7 @@ const server = createServer((req, res) => {
   if (u.pathname === '/r/metrics/bandwidth') {
     return json([{ unit: lage.einheit, values: [{ timestamp: new Date(Date.now() - 1000).toISOString(), value: lage.renderMB }] }]);
   }
-  if (u.pathname === '/b/billing') return json({ Balance: lage.guthaben, ThisMonthCharges: lage.kosten, MonthlyBandwidthUsed: 5e6 });
+  if (u.pathname === '/b/billing') return json({ Balance: lage.guthaben, ThisMonthCharges: lage.kosten === null ? undefined : lage.kosten, MonthlyBandwidthUsed: 5e6 });
   if (u.pathname.endsWith('/analytics/metrics')) return res.end(`pg_database_size_mb{server="x"} ${lage.dbMB}\n`);
   if (u.pathname.endsWith('/endpoints/logs')) {
     if (lage.sqlFehler) return json({ error: 'kaputt' });
@@ -40,8 +40,8 @@ const server = createServer((req, res) => {
 });
 await new Promise((r) => { server.listen(0, '127.0.0.1', r); });
 const basis = `http://127.0.0.1:${server.address().port}`;
-const lauf = (datei, env = {}) => new Promise((r) => {
-  execFile(process.execPath, [WERKZEUG, ...(datei ? ['--verlauf', datei] : [])], {
+const lauf = (datei, env = {}, ...mehr) => new Promise((r) => {
+  execFile(process.execPath, [WERKZEUG, ...mehr, ...(datei ? ['--verlauf', datei] : [])], {
     env: { PATH: process.env.PATH, RENDER_API_KEY: 'geheim-r', BUNNY_API_KEY: 'geheim-b', SUPABASE_TOKEN: 'geheim-s',
       VERBRAUCH_RENDER_URL: `${basis}/r`, VERBRAUCH_BUNNY_URL: `${basis}/b`, VERBRAUCH_SUPABASE_URL: basis, ...env },
   }, (e, aus, err) => r({ code: e ? e.code : 0, aus: aus + err }));
@@ -55,10 +55,12 @@ const fall = async (name, aenderung, code, text, env) => {
 await fall('ruhig', {}, 0, 'ruhig');
 await fall('Render 86 % ist rot', { renderMB: 4300 }, 1, 'WARNUNG [rot] Render: 86 %');
 await fall('Bunny fast leer', { guthaben: 1.5 }, 1, '[orange] Bunny: Guthaben 1.50 $');
+await fall('Bunny ohne Kostenangabe ist ein Fehler, keine 0', { kosten: null }, 2, 'ThisMonthCharges fehlt');
+await fall('Bunny knapp ohne Kosten: Reichweite unbekannt', { kosten: 0, guthaben: 1 }, 1, 'Reichweite unbekannt');
 await fall('Bunny leer', { guthaben: 0 }, 1, '[rot] Bunny');
 await fall('Datenbank 72 %', { dbMB: 360 }, 1, '[orange] Supabase: Datenbank 72 %');
 await fall('Jobausfälle', { jobs: 8 }, 1, '8 Minutenjobs');
-await fall('Dateien wieder bei Supabase', { storage: 3 }, 1, '3 Datei-Abrufe');
+await fall('Dateien wieder bei Supabase', { storage: 3 }, 1, '3 Storage-Anfragen');
 await fall('SQL-Fehler mit HTTP 200 ist kein „ruhig“', { sqlFehler: true }, 2, 'FEHLER Supabase');
 await fall('fremde Einheit wird nicht gerechnet', { einheit: 'gb' }, 2, 'FEHLER Render');
 await fall('alle Dienste HTTP 500', { status: 500 }, 2, 'FEHLER Bunny: HTTP 500');
@@ -69,11 +71,13 @@ await fall('Warnung und Fehler zugleich', { jobs: 1, einheit: 'gb' }, 3, 'WARNUN
 const datei = join(ordner, 'verlauf.jsonl');
 zuruecksetzen(); lage.dbMB = 260;
 pruefe('Verlauf: erste Warnung', (await lauf(datei)).code === 1);
+pruefe('Verlauf: ohne Quittung wird erneut gewarnt', (await lauf(datei)).code === 1);
+await lauf(datei, {}, '--quittieren');
 const zweiter = await lauf(datei);
 pruefe('Verlauf: dieselbe Warnung schweigt', zweiter.code === 0 && zweiter.aus.includes('bekannt [gelb]'), zweiter.aus);
 lage.dbMB = 440;
 pruefe('Verlauf: höhere Stufe meldet wieder', (await lauf(datei)).code === 1);
-pruefe('Verlauf: drei Zeilen, keine Schlüssel', readFileSync(datei, 'utf8').trim().split('\n').length === 3 && !readFileSync(datei, 'utf8').includes('geheim-'));
+pruefe('Verlauf: vier Messungen, eine Quittung, keine Schlüssel', readFileSync(datei, 'utf8').trim().split('\n').length === 5 && !readFileSync(datei, 'utf8').includes('geheim-'));
 writeFileSync(datei, 'kaputt{\n');
 pruefe('Verlauf: kaputte Zeile stört nicht', (await lauf(datei)).code === 1);
 
@@ -88,8 +92,17 @@ pruefe('Jahreswechsel', neujahr.summe === 0 && neujahr.monatsende === 310, JSON.
 pruefe('Stufen 50/70/85', [0.49, 0.5, 0.7, 0.85].map(stufe).join() === 'ruhig,gelb,orange,rot');
 pruefe('Render 49 % ohne Warnung', bewerten({ render: { summe: 2450, monatsende: 4900 } }).length === 0);
 pruefe('Render: Hochrechnung über 5 GB warnt früh', bewerten({ render: { summe: 1000, monatsende: 5100 } }).map((w) => w.id).join() === 'render-hochrechnung');
-pruefe('neuer Monat meldet erneut', neueWarnungen([{ id: 'render', stufe: 'gelb' }], [{ zeit: '2026-11-30T00:00:00Z', warnungen: [{ id: 'render', stufe: 'rot' }] }], am).length === 1);
-pruefe('Überlastung meldet nach 7 Tagen wieder', neueWarnungen([{ id: 'last', stufe: 'orange' }], [{ zeit: '2026-12-20T00:00:00Z', warnungen: [{ id: 'last', stufe: 'orange' }] }], am).length === 1);
+const zugestellt = (zeit, id, st) => [{ zeit, warnungen: [{ id, stufe: st, neu: true }] }, { quittiert: zeit }];
+pruefe('neuer Monat meldet erneut', neueWarnungen([{ id: 'render', stufe: 'gelb' }], zugestellt('2026-11-30T00:00:00Z', 'render', 'rot'), am).length === 1);
+const verlauf = []; const meldetage = [];
+for (let tag = 1; tag <= 15; tag += 1) {
+  const zeit = new Date(Date.UTC(2026, 11, 20 + tag)).toISOString();
+  const w = { id: 'last', stufe: 'orange' };
+  const neu = neueWarnungen([w], verlauf, Date.parse(zeit)).length === 1;
+  verlauf.push({ zeit, warnungen: [{ ...w, neu }] });
+  if (neu) { meldetage.push(tag); verlauf.push({ quittiert: zeit }); }
+}
+pruefe('tägliche Überlastung meldet alle 7 Tage, auch über den Jahreswechsel', meldetage.join() === '1,8,15', meldetage.join());
 const tage = [9000, 10000, 11000].map((n) => ({ anfragen: { rest: n } }));
 pruefe('Anfragen: Ausreißer', anfragenAusreisser({ rest: 40000 }, tage)?.median === 10000);
 pruefe('Anfragen: normaler Tag', anfragenAusreisser({ rest: 20000 }, tage) === null);
