@@ -72,12 +72,17 @@ const datei = join(ordner, 'verlauf.jsonl');
 zuruecksetzen(); lage.dbMB = 260;
 pruefe('Verlauf: erste Warnung', (await lauf(datei)).code === 1);
 pruefe('Verlauf: ohne Quittung wird erneut gewarnt', (await lauf(datei)).code === 1);
-await lauf(datei, {}, '--quittieren');
+const offen = await lauf(datei);
+pruefe('Meldung nennt den Grund', offen.aus.includes('Gründe: datenbank gelb'), offen.aus);
+await lauf(datei); // eine fremde Messung dazwischen darf nicht mitquittiert werden
+await lauf(datei, {}, '--quittieren', offen.aus.match(/^Messung (\S+)/)[1]);
+pruefe('Quittung gilt genau der zugestellten Messung', JSON.parse(readFileSync(datei, 'utf8').trim().split('\n').at(-1)).quittiert === offen.aus.match(/^Messung (\S+)/)[1]);
+pruefe('unbekannte Messung wird nicht quittiert', (await lauf(datei, {}, '--quittieren', '2020-01-01')).code === 2);
 const zweiter = await lauf(datei);
 pruefe('Verlauf: dieselbe Warnung schweigt', zweiter.code === 0 && zweiter.aus.includes('bekannt [gelb]'), zweiter.aus);
 lage.dbMB = 440;
 pruefe('Verlauf: höhere Stufe meldet wieder', (await lauf(datei)).code === 1);
-pruefe('Verlauf: vier Messungen, eine Quittung, keine Schlüssel', readFileSync(datei, 'utf8').trim().split('\n').length === 5 && !readFileSync(datei, 'utf8').includes('geheim-'));
+pruefe('Verlauf: sechs Messungen, eine Quittung, keine Schlüssel', readFileSync(datei, 'utf8').trim().split('\n').length === 7 && !readFileSync(datei, 'utf8').includes('geheim-'));
 writeFileSync(datei, 'kaputt{\n');
 pruefe('Verlauf: kaputte Zeile stört nicht', (await lauf(datei)).code === 1);
 

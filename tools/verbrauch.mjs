@@ -20,7 +20,7 @@
  *            node tools/verbrauch.mjs [--verlauf <datei.jsonl>]
  * Exit 0 = ruhig, 1 = neue Warnung, 2 = ein Abruf ist gescheitert, 3 = beides.
  * Mit --verlauf wird je Lauf eine Zeile angehängt. Hat der Aufrufer die Warnung zugestellt,
- * ruft er --quittieren --verlauf <datei> auf; erst dann schweigt dieselbe Warnung. Schlüssel kommen nur aus der Umgebung (Vault), nie aus dem Repo.
+ * ruft er --quittieren <Messung> --verlauf <datei> auf; erst dann schweigt dieselbe Warnung. Schlüssel kommen nur aus der Umgebung (Vault), nie aus dem Repo.
  */
 import { appendFileSync, readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
@@ -198,10 +198,11 @@ async function main() {
   const i = process.argv.indexOf('--verlauf');
   const datei = i > 0 ? process.argv[i + 1] : null;
   if (i > 0 && !datei) { console.error('--verlauf braucht einen Dateinamen'); return 2; }
-  if (process.argv.includes('--quittieren')) {
-    const letzte = datei && verlaufLesen(datei).filter((z) => z.zeit).at(-1);
-    if (!letzte) { console.error('nichts zu quittieren'); return 2; }
-    appendFileSync(datei, `${JSON.stringify({ quittiert: letzte.zeit })}\n`);
+  const q = process.argv.indexOf('--quittieren');
+  if (q > 0) {
+    const zeit = process.argv[q + 1];
+    if (!datei || !verlaufLesen(datei).some((z) => z.zeit === zeit)) { console.error('Messung nicht im Verlauf'); return 2; }
+    appendFileSync(datei, `${JSON.stringify({ quittiert: zeit })}\n`);
     return 0;
   }
   const jetzt = Date.now();
@@ -227,6 +228,7 @@ async function main() {
   const warnungen = bewerten({ render, bunny, ...supabase, ausreisser });
   const neu = neueWarnungen(warnungen, zeilen, jetzt);
 
+  console.log(`Messung ${zeile.zeit}`);
   if (render) console.log(`Render    ${Math.round(render.summe)} von ${GRENZEN.renderMB} MB im Monat, Hochrechnung ${Math.round(render.monatsende)} MB`);
   if (bunny) console.log(`Bunny     ${Math.round(bunny.mb)} MB im Monat, Kosten ${bunny.kosten.toFixed(2)} $, Guthaben ${bunny.guthaben.toFixed(2)} $`);
   if (supabase) {
@@ -235,6 +237,7 @@ async function main() {
     console.log('          Egress (5 GB) nur im Dashboard messbar');
   }
   for (const w of warnungen) console.log(`${neu.includes(w) ? 'WARNUNG' : 'bekannt'} [${w.stufe}] ${w.text}`);
+  if (neu.length) console.log(`Gründe: ${neu.map((w) => `${w.id} ${w.stufe}`).join(', ')}`);
   for (const f of fehler) console.log(`FEHLER ${f}`);
   if (!warnungen.length && !fehler.length) console.log('ruhig');
   if (datei) appendFileSync(datei, `${JSON.stringify({ ...zeile, warnungen: warnungen.map((w) => ({ id: w.id, stufe: w.stufe, neu: neu.includes(w) })) })}\n`);
