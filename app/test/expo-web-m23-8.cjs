@@ -119,6 +119,8 @@ async function chatliste(groesse) {
     pruefe('8.3 Ohne Filter lädt der Zähler kein Postfach', !ctx.protokoll.anfragen.some(r => r.url.includes('/rpc/instant_postfach')));
     const postfachRoute = '**/rest/v1/rpc/instant_postfach';
     await ctx.route(postfachRoute, route => route.fulfill({ status: 503, json: { message: 'Test: Postfach derzeit nicht erreichbar' } }));
+    // Seit OF Allein 21 steht der Filter schon vor Chats und Storys da und rutscht mit ihnen nach unten: erst laden lassen.
+    await insight.waitFor();
     await filter.click();
     await text(seite, 'Instants konnten nicht geladen werden').waitFor();
     pruefe('8.4 Abruffehler bleibt sichtbar und zeigt keinen leeren Bestand', /3 ungeöffnete Instants/.test(await filter.innerText()));

@@ -441,8 +441,19 @@ const pruefe = (name, wahr, zusatz = '') => {
   }
 
   if (beitrag) {
-    const kommentar = await app('streamKommentar', beitrag.id, 'Prüflauf ' + Date.now());
+    // Seit Schema 194 (OF Allein 15) nur an einer laufenden Sendung.
+    const sendung = await db(async (client, ich) => {
+      const { data, error } = await client.from('posts').insert({ user_id: ich, kind: 'clip', format: 'live', description: 'Prüfsendung Handbuch' }).select('id').single();
+      return error ? { fehler: error.message } : data;
+    });
+    const kommentar = sendung.id ? await app('streamKommentar', sendung.id, 'Prüflauf ' + Date.now()) : { ok: false, fehler: sendung.fehler };
     pruefe('Ein Kommentar am Livestream', kommentar.ok, kommentar.ok ? '' : kommentar.fehler);
+    const daneben = await app('streamKommentar', beitrag.id, 'Prüflauf ' + Date.now());
+    pruefe('An einem Beitrag ohne Sendung wird er abgelehnt', !daneben.ok && /Livestream ist beendet/.test(daneben.fehler), daneben.ok ? 'wurde angelegt' : daneben.fehler);
+    if (sendung.id) {
+      const uebrig = await db(async (client, ich, nr) => { await client.from('posts').delete().eq('id', nr); return (await client.from('posts').select('id').eq('id', nr)).data?.length; }, sendung.id);
+      pruefe('Die Prüfsendung ist wieder weg', uebrig === 0, String(uebrig));
+    }
 
     /*
      * Seit Kasten 13 (29.09.2026) geht eine Spende nur mit Zahlungsmethode

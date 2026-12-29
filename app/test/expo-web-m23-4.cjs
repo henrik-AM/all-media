@@ -20,6 +20,16 @@ const chatsAuf = async (s) => { await s.goto(`${BASIS}/?bereich=messenger&ansich
 const reihe = (s, cid) => id(s, 'chat-' + cid);
 const chatAuf = async (s, cid) => { await chatsAuf(s); await reihe(s, cid).click(); };
 const infoAuf = async (s, cid) => { await chatAuf(s, cid); await id(s, 'chat-kopf-name').click(); await id(s, 'info-liste').waitFor(); };
+/** Tastet im Browser alle 20 ms ab: zuletzt sichtbar, zuletzt im DOM, zuletzt über die Schnittstelle gelesen (Beginn der Anfrage). */
+const messen = (s, ids) => s.evaluate(([url, key, n]) => {
+  const m = window.__frist = { sichtbar: 0, dom: 0, lesbar: 0, anfragen: 0, fehler: 0, aus: false }; const k = JSON.parse(localStorage.getItem('all-media-sitzung')).access_token;
+  const sehen = () => { if (m.aus) return; for (const i of n) for (const e of document.querySelectorAll(`[data-testid="nachricht-${i}"]`)) { m.dom = Date.now(); if (e.getBoundingClientRect().width > 0 && getComputedStyle(e).visibility !== 'hidden') m.sichtbar = m.dom; } setTimeout(sehen, 20); };
+  const lesen = async () => { while (!m.aus) { const t = Date.now(); try { const r = await fetch(`${url}/rest/v1/messages?id=in.(${n})&select=id`, { headers: { apikey: key, Authorization: 'Bearer ' + k }, cache: 'no-store' }); const j = await r.json(); if (r.ok) { m.anfragen++; if (j.length) m.lesbar = t; } else m.fehler++; } catch { m.fehler++; } await new Promise((w) => setTimeout(w, 20)); } };
+  sehen(); void lesen();
+}, [SUPABASE, process.env.SUPABASE_ANON_KEY, ids]);
+const gemessen = (s) => s.evaluate(() => { window.__frist.aus = true; return window.__frist; });
+/** Browseruhr minus Datenbankuhr in ms, aus der schnellsten von fünf Fragen. */
+const uhr = async () => { let b = null; for (let i = 0; i < 5; i++) { const v = Date.now(); const d = Number((await sql('select extract(epoch from clock_timestamp())::float8 * 1000 as t'))[0].t); const n = Date.now(); if (!b || n - v < b.dauer) b = { dauer: n - v, vor: (v + n) / 2 - d }; } return b; };
 const zeile = (s, name) => id(s, 'info-liste').getByText(name, { exact: true }).last();
 const bild = async (s, n) => { await s.waitForTimeout(700); await A.bilder(n); };
 const lang = async (s, ziel) => { await s.waitForTimeout(700); const b = await ziel.boundingBox(); await s.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await s.mouse.down(); await s.waitForTimeout(800); await s.mouse.up(); };
@@ -278,8 +288,19 @@ const GRUPPEN = {
     const foto = await schreibe(ZWEI, 'Foto', DU, { art: 'image', url }); await sql(`insert into message_stars(message_id,user_id) values('${n.id}','${ICH}') returning user_id`);
     const p = await partnerAuf(); await chatAuf(p, ZWEI); await p.getByTestId('nachricht-' + n.id).last().waitFor(); await s.getByTestId('nachricht-' + foto).last().waitFor();
     // Die Frist ist nach dem Senden fest (Auslöser nachrichtenfrist); zum Vorspulen kurz ohne ihn.
-    await sql(`alter table messages disable trigger nachrichtenfrist; update messages set ${spalte} = now() + interval '12 seconds' where id in ('${n.id}','${foto}'); alter table messages enable trigger nachrichtenfrist; select 1 as ok`);
+    await sql(`alter table messages disable trigger nachrichtenfrist; update messages set ${spalte} = now() + interval '25 seconds' where id in ('${n.id}','${foto}'); alter table messages enable trigger nachrichtenfrist; select 1 as ok`);
+    const ende = Number((await sql(`select extract(epoch from max(${spalte}))::float8 * 1000 t from messages where id in ('${n.id}','${foto}')`))[0].t);
+    // Im Betrieb steht die Frist (ab 24 Stunden) fest, bevor der Chat aufgeht. Darum hier beide Chats neu öffnen, dann messen.
+    for (const seite of [s, p]) { await chatAuf(seite, ZWEI); for (const x of [n.id, foto]) await seite.getByTestId('nachricht-' + x).last().waitFor(); await messen(seite, [n.id, foto]); }
     for (const [wer, seite] of [['bei mir', s], ['beim Zweitkonto', p]]) pruefe(`4.6 Nach Ablauf ${wer} aus dem Chat`, !!(await bis(async () => (await seite.getByTestId('nachricht-' + n.id).count()) === 0 && (await seite.getByTestId('nachricht-' + foto).count()) === 0, 60000)));
+    const u = await uhr();
+    await s.waitForTimeout(Math.max(0, ende + u.vor - Date.now()) + 5000); // fünf Sekunden über das Ende hinaus weiter messen
+    for (const [wer, seite] of [['ich', s], ['Zweitkonto', p]]) {
+      const m = await gemessen(seite), nach = (t) => Math.round(t - u.vor - ende); const w = { sichtbar: nach(m.sichtbar), dom: nach(m.dom), lesbar: nach(m.lesbar), anfragen: m.anfragen, fehler: m.fehler, uhr: Math.round(u.vor), genau: u.dauer };
+      console.log(`       MESSUNG ${g} ${wer}, ms nach Fristende: ${JSON.stringify(w)}`);
+      pruefe(`4.6 Bis zum Fristende da, danach höchstens 1 s sichtbar und im DOM (${wer})`, w.dom > -1500 && w.dom < 1000 && w.sichtbar < 1000, JSON.stringify(w));
+      pruefe(`4.6 Schnittstelle gibt sie nach Fristende nicht mehr her (${wer})`, m.anfragen > 50 && !m.fehler && m.lesbar > 0 && w.lesbar < 100 + u.dauer, JSON.stringify(w));
+    }
     for (const [wer, seite] of [['ich', s], ['Zweitkonto', p]]) { const r = await rpc(seite, `messages?id=in.(${n.id},${foto})&select=id`); pruefe(`4.6 Datenbank gibt sie nicht mehr her (${wer})`, JSON.parse(r.text).length === 0, r.text); }
     await chatsAuf(s); pruefe('4.6 Vorschau weg', !!(await bis(async () => { const t = await reihe(s, ZWEI).innerText(); return !/Verschwindet|Foto/.test(t); }))); await infoAuf(s, ZWEI); await zeile(s, 'Mit Stern markiert').click(); await id(s, 'liste-leer').waitFor();
     pruefe('4.6 Stern weg', !(await da(text(s, 'Verschwindet bald')))); await bild(s, `m23-4-frist-${g}`);

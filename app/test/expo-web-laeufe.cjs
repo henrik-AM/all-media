@@ -163,10 +163,16 @@ const GRUPPEN = {
     return ctx;
   },
   async kanalbilder(g) {
+    // Im Unterthema steht nur zur Wahl, wen die Datenbank freigibt. Ein Testkonto darf nur Testkonten markieren (darf_markieren_person).
     const [ctx, s] = await start(g, 'communities', 'home'); await text(s, 'Design Systeme').click(); await idBeginn(s, 'unterthema-').filter({ hasText: '# Allgemein' }).first().click();
     const bild = s.getByLabel('Community-Profil von David König').filter({ visible: true }).first(); await bild.waitFor(); pruefe('Absenderbild steht an der Kanalnachricht', true);
-    await id(s, 'chat-eingabe').pressSequentially('@Dav'); pruefe('Beim Tippen von @ steht die Person zur Wahl', await warteAuf(() => sichtbar(s.getByLabel('David König markieren').filter({ visible: true }).first())));
-    await s.getByLabel('David König markieren').filter({ visible: true }).first().click(); pruefe('Auswahl setzt den Namen ein', await warteAuf(async () => /@david\S* $/i.test(await id(s, 'chat-eingabe').inputValue()))); await id(s, 'chat-eingabe').fill('');
+    const [p] = await sql(`select name, handle from profiles where id='${PARTNER}'`); const wahl = (name) => s.getByLabel(`${name} markieren`, { exact: true }).filter({ visible: true }).first();
+    // Von Anfang an hinsehen: Früher blitzte die Person auf, bis die Datenbank antwortete.
+    await s.evaluate(() => { window.__auf = 0; const t = () => { if (document.querySelector('[aria-label="David König markieren"]')) window.__auf++; window.__lauf = requestAnimationFrame(t); }; t(); });
+    await id(s, 'chat-eingabe').pressSequentially('@Dav'); await s.waitForTimeout(3500); const auf = await s.evaluate(() => { cancelAnimationFrame(window.__lauf); return window.__auf; });
+    pruefe('Wen die Datenbank nicht freigibt, der steht nie zur Wahl', auf === 0, `${auf} Bilder lang sichtbar`); await id(s, 'chat-eingabe').fill('');
+    await id(s, 'chat-eingabe').pressSequentially(p.handle); pruefe('Beim Tippen von @ steht die Person zur Wahl', await warteAuf(() => sichtbar(wahl(p.name))));
+    await wahl(p.name).click(); pruefe('Auswahl setzt den Namen ein', await warteAuf(async () => (await id(s, 'chat-eingabe').inputValue()) === p.handle + ' ')); await id(s, 'chat-eingabe').fill('');
     await bild.click(); pruefe('Antippen des Bildes öffnet das Profil', await warteAuf(async () => await sichtbar(id(s, 'profil-name')) && (await id(s, 'profil-name').innerText()) === 'David König'));
     return ctx;
   },
@@ -187,18 +193,18 @@ const GRUPPEN = {
     const [ctx, s] = await start(g, 'messenger', 'chats'); const zeile = () => idBeginn(s, 'chat-').filter({ hasText: 'Clara Weber' }).first();
     const chat = (await zeile().getAttribute('data-testid')).slice(5); const stand = async (f) => (await sql(`select ${f} w from chat_members where chat_id='${chat}' and user_id='${ICH}'`))[0].w;
     try {
-      await lang(s, zeile()); await id(s, 'aktion-stumm').click(); pruefe('Stummschalten steht in der Datenbank', await warteAuf(async () => (await stand('is_muted')) === true));
+      await lang(s, zeile()); await id(s, 'aktion-stumm').click(); /* seit 24.12. mit Dauer */ await id(s, 'aktion-immer').click(); pruefe('Stummschalten steht in der Datenbank', await warteAuf(async () => (await stand('is_muted')) === true));
       await lang(s, zeile()); await id(s, 'aktion-stumm').click(); pruefe('Und lässt sich zurücknehmen', await warteAuf(async () => (await stand('is_muted')) === false));
       await lang(s, zeile()); await id(s, 'aktion-archiv').click(); pruefe('Archivieren steht in der Datenbank', await warteAuf(async () => (await stand('is_archived')) === true));
       pruefe('Archivierter Chat verschwindet aus der Liste', await warteAuf(async () => !(await sichtbar(zeile()))));
       await A.bereich(s, 'settings'); await id(s, 'einstellung-messenger-Archivierte Chats').click(); await text(s, 'Zurückholen').click();
       pruefe('Zurückholen aus dem Archiv', await warteAuf(async () => (await stand('is_archived')) === false));
-    } finally { await sql(`update chat_members set is_muted=false,is_archived=false where chat_id='${chat}' and user_id='${ICH}' returning chat_id`); }
+    } finally { await sql(`update chat_members set is_muted=false,stumm_bis=null,is_archived=false where chat_id='${chat}' and user_id='${ICH}' returning chat_id`); }
     return ctx;
   },
   async anhang(g) {
     const [ctx, s] = await start(g, 'messenger', 'chats'); await A.chatOeffnen(s, ANNA); await id(s, 'chat-anhang').click(); await idBeginn(s, 'anhang-').first().waitFor();
-    pruefe('Anhang-Blatt zeigt sechs Arten', await idBeginn(s, 'anhang-').count() === 6, String(await idBeginn(s, 'anhang-').count()));
+    pruefe('Anhang-Blatt zeigt neun Arten', await idBeginn(s, 'anhang-').count() === 9, String(await idBeginn(s, 'anhang-').count()));
     try {
       const [wahl] = await Promise.all([s.waitForEvent('filechooser'), id(s, 'anhang-galerie').click()]); await wahl.setFiles({ name: 'paket-e.png', mimeType: 'image/png', buffer: A.BILD });
       const [m] = await warteAuf(async () => { const r = await sql(`select media_type,media_url from messages where sender_id='${ICH}' and created_at>now()-interval '1 minute'`); return r.length ? r : null; }) || [{}];

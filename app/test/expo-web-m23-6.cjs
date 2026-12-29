@@ -91,11 +91,11 @@ A.laufen({
     await ks.getByTestId('antwort-0').click();
     pruefe('6.2 Noch einmal tippen nimmt zurück', !!(await bis(async () => (await etikett(kp.getByTestId('antwort-0'))) === `${a}, 0 Stimmen`, 15000)));
     // Die Antwort auf das Senden hängt, das Nachsehen bringt die Karte zuerst: Sie steht trotzdem nur einmal da.
-    const e = wort(); await s.route(/rest\/v1\/messages/, async (r) => { if (r.request().method() !== 'POST') return r.continue(); const a = await r.fetch(); await new Promise((w) => setTimeout(w, 9000)); await r.fulfill({ response: a }).catch(() => {}); });
+    const e = wort(); await s.route(/rest\/v1\/(messages|rpc\/nachricht_mit_kuverts)/, async (r) => { if (r.request().method() !== 'POST') return r.continue(); const a = await r.fetch(); await new Promise((w) => setTimeout(w, 9000)); await r.fulfill({ response: a }).catch(() => {}); });
     await plus(s, 'abstimmung'); await id(s, 'abstimmung-frage').fill(e); await id(s, 'abstimmung-antwort-0').fill('ja'); await id(s, 'abstimmung-antwort-1').fill('nein'); await id(s, 'karte-senden').click();
     const wieoft = () => s.getByTestId('karte-abstimmung').filter({ hasText: e }).count(); const blasen = () => s.locator('[data-testid^="nachricht-"]').count(); const vorher = await bis(async () => (await blasen()) === 2 && (await id(s, 'karte-senden').count()) > 0, 8500);
     await bis(async () => !(await da(id(s, 'karte-senden'))), 15000); await s.waitForTimeout(500);
-    pruefe('6.1 Nachsehen schneller als das Senden: Karte steht einmal da', !!vorher && (await wieoft()) === 1 && (await blasen()) === 2, `vorher ${vorher}, Karten ${await wieoft()}, Blasen ${await blasen()}`); await s.unroute(/rest\/v1\/messages/);
+    pruefe('6.1 Nachsehen schneller als das Senden: Karte steht einmal da', !!vorher && (await wieoft()) === 1 && (await blasen()) === 2, `vorher ${vorher}, Karten ${await wieoft()}, Blasen ${await blasen()}`); await s.unroute(/rest\/v1\/(messages|rpc\/nachricht_mit_kuverts)/);
     const m = wort(); await umfrage(s, m, ['eins', 'zwei', 'drei', 'vier', 'fünf', 'sechs', 'sieben', 'acht', 'neun', 'zehn', 'elf', 'zwölf'], true);
     const mp = karte(p, 'abstimmung', m); await bis(() => da(mp), 15000);
     for (const i of [11, 0, 5]) await mp.getByTestId(`antwort-${i}`).click();

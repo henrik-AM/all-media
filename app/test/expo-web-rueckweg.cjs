@@ -34,6 +34,15 @@ const gleicheStelle = async (s, soll) => { await warteAuf(async () => Math.abs((
 const anrufeWeg = () => sql(`delete from messages where sender_id='${ICH}' and anruf_art is not null and created_at>now()-interval '10 minutes' returning id`);
 const zurInfo = async (s) => { await oeffne(s, 'messenger', 'chats'); await A.chatOeffnen(s, ANNA); await text(s, ANNA).click(); if (!(await beiInfo(s))) throw new Error('Kontaktinfo geht nicht auf'); };
 
+/** „Chat sperren“ fragt seit 24.12. nach dem Entsperrcode. Der Lauf legt einen eigenen an und nimmt ihn wieder weg. */
+const CODE = 'Rueckweg-4711';
+const codeDa = async () => (await sql(`insert into entsperrcodes(user_id,code_hash) values('${ICH}', extensions.crypt('${CODE}', extensions.gen_salt('bf',8))) on conflict do nothing returning user_id`)).length > 0;
+const codeWeg = () => sql(`delete from entsperrcodes where user_id='${ICH}' returning user_id`);
+const sperrSchalter = (s) => s.getByRole('switch', { name: 'Chat sperren' }).filter({ visible: true }).last();
+const sperrFarbe = (s) => sperrSchalter(s).evaluate((e) => getComputedStyle(e.firstElementChild).backgroundColor);
+const sperren = async (s) => { await sperrSchalter(s).click(); await id(s, 'chat-entsperren-code').fill(CODE); await id(s, 'chat-entsperren-pruefen').click(); };
+const blattZu = (s) => warteAuf(async () => !(await da(id(s, 'chat-entsperren'))));
+
 /** Läuft im Browser: Mitte des Namens gegen Mitte des Kopfes. */
 const MASS = () => {
       const sicht = (e) => e.getBoundingClientRect().width > 0;
@@ -301,9 +310,9 @@ const GRUPPEN = {
         pruefe(`Gruppe → Info → Mitglied → dieselbe Gruppe, ${wie}: einzeln zurück`, ist.every(Boolean), ist.join());
       }
       // 4: Sperre schalten → Mitglied → zurück.
-      await infoAuf(GRUPPE); const schalter = () => s.getByLabel('Chat sperren').filter({ visible: true }).last(); const stand = () => schalter().evaluate((e) => getComputedStyle(e.firstElementChild).backgroundColor);
+      await infoAuf(GRUPPE); const stand = () => sperrFarbe(s);
       const gid = (await sql(`select c.id from chats c join chat_members m on m.chat_id=c.id where c.name='${GRUPPE}' and m.user_id='${ICH}'`))[0].id;
-      const altDb = (await sql(`select is_locked from chat_members where chat_id='${gid}' and user_id='${ICH}'`))[0].is_locked; await s.waitForTimeout(500); const alt = await stand(); await schalter().click(); await s.waitForTimeout(700); const neu = await stand(); await mitglied(); await beiInfo(s); await pfeil(s); await bald(text(s, 'Gruppeninfo'));
+      const altDb = (await sql(`select is_locked from chat_members where chat_id='${gid}' and user_id='${ICH}'`))[0].is_locked; await s.waitForTimeout(500); const alt = await stand(); const eigen = await codeDa(); try { await sperren(s); await blattZu(s); } finally { if (eigen) await codeWeg(); } await s.waitForTimeout(700); const neu = await stand(); await mitglied(); await beiInfo(s); await pfeil(s); await bald(text(s, 'Gruppeninfo'));
       pruefe('Gruppeninfo: „Chat sperren“ bleibt nach Mitglied → Zurück', alt !== neu && await warteAuf(async () => (await stand()) === neu, 3000), `${alt} → ${neu} → ${await stand()}`);
       await sql(`update chat_members set is_locked=${altDb} where chat_id='${gid}' and user_id='${ICH}' returning chat_id`);
       // 3: Gruppe verlassen → Browser-Zurück und Vorwärts zeigen sie nicht mehr.
@@ -385,8 +394,8 @@ const GRUPPEN = {
     // 5: Sperre sofort umlegen, während der Stand noch lädt.
     const gid = (await sql(`select c.id from chats c join chat_members m on m.chat_id=c.id where c.name='${GRUPPE}' and m.user_id='${ICH}'`))[0].id; const alt = (await sql(`select is_locked from chat_members where chat_id='${gid}' and user_id='${ICH}'`))[0].is_locked;
     await s.route('**/rest/v1/chat_members?select=is_locked*', async (x) => { const a = await x.fetch(); await new Promise((w) => setTimeout(w, 1500)); await x.fulfill({ response: a }); });
-    await oeffne(s, 'messenger', 'chats'); await A.chatOeffnen(s, GRUPPE); await text(s, GRUPPE).click(); await bald(text(s, 'Gruppeninfo')); const farbe = () => s.getByLabel('Chat sperren').filter({ visible: true }).last().evaluate((e) => getComputedStyle(e.firstElementChild).backgroundColor);
-    const f1 = await farbe(); await s.getByLabel('Chat sperren').filter({ visible: true }).last().click(); await s.waitForTimeout(600); const f2 = await farbe(); await s.waitForTimeout(2000); const f3 = await farbe();
+    await oeffne(s, 'messenger', 'chats'); await A.chatOeffnen(s, GRUPPE); await text(s, GRUPPE).click(); await bald(text(s, 'Gruppeninfo')); const farbe = () => sperrFarbe(s);
+    const f1 = await farbe(); const eigen = await codeDa(); try { await sperren(s); await blattZu(s); } finally { if (eigen) await codeWeg(); } await s.waitForTimeout(600); const f2 = await farbe(); await s.waitForTimeout(2000); const f3 = await farbe();
     pruefe('Sofort umgelegte Sperre bleibt, wenn der alte Stand verspätet lädt', f1 !== f2 && f2 === f3, `${f1} → ${f2} → ${f3}`); await sql(`update chat_members set is_locked=${alt} where chat_id='${gid}' and user_id='${ICH}' returning chat_id`);
     return ctx;
   },
@@ -408,15 +417,19 @@ const GRUPPEN = {
     const soll = await rolleAuf(s, h); await s.waitForTimeout(900); await id(s, 'ansicht-search').click(); const suche = await bald(id(s, 'suche-feld')); await s.waitForTimeout(300); await s.goBack(); const [gleich, wo] = await gleicheStelle(s, soll); pruefe('Reel → weitergewischt → Suche → Browser: dasselbe Reel wie vorher', suche && soll > 0 && gleich, wo);
     // 3: Sperre langsam speichern, Mitglied öffnen, zurück: der neue Stand; ein Fehler beim Speichern dreht ihn zurück.
     const gid = (await sql(`select c.id from chats c join chat_members m on m.chat_id=c.id where c.name='${GRUPPE}' and m.user_id='${ICH}'`))[0].id; const db = async () => (await sql(`select is_locked from chat_members where chat_id='${gid}' and user_id='${ICH}'`))[0].is_locked; const alt = await db();
-    const schalter = () => s.getByLabel('Chat sperren').filter({ visible: true }).last(); const farbe = () => schalter().evaluate((e) => getComputedStyle(e.firstElementChild).backgroundColor); const mitglied = async () => { const m = s.getByLabel(/^Anna Schmidt/).filter({ visible: true }).last(); await (await da(m) ? m : text(s, ANNA)).click(); await beiInfo(s); };
+    const farbe = () => sperrFarbe(s); const eigen = await codeDa(); const mitglied = async () => { const m = s.getByLabel(/^Anna Schmidt/).filter({ visible: true }).last(); await (await da(m) ? m : text(s, ANNA)).click(); await beiInfo(s); };
     try {
       let fehler = false; await s.route('**/rest/v1/chat_members*', async (x) => { if (x.request().method() !== 'PATCH' || !/is_locked/.test(x.request().postData() || '')) return x.fallback(); await new Promise((w) => setTimeout(w, 2500)); return fehler ? x.fulfill({ status: 500, json: { message: 'Prüffehler' }, headers: { 'access-control-allow-origin': '*' } }) : x.continue(); });
       for (const art of ['gespeichert', 'abgelehnt']) {
         fehler = art === 'abgelehnt'; await oeffne(s, 'messenger', 'chats'); await A.chatOeffnen(s, GRUPPE); await text(s, GRUPPE).click(); await bald(text(s, 'Gruppeninfo')); await s.waitForTimeout(700);
-        const f1 = await farbe(), d1 = await db(); await schalter().click(); await s.waitForTimeout(400); const f2 = await farbe(); await mitglied(); await pfeil(s); await bald(text(s, 'Gruppeninfo')); await s.waitForTimeout(600); const f3 = await farbe(); await s.waitForTimeout(3200); const f4 = await farbe(), d2 = await db();
-        pruefe(`Sperre langsam ${art}: Zurück zeigt sofort und am Ende den richtigen Stand`, f1 !== f2 && f3 === f2 && (fehler ? f4 === f1 && d1 === d2 : f4 === f2 && d1 !== d2), JSON.stringify({ f1, f2, f3, f4, d1, d2 }));
+        const f1 = await farbe(), d1 = await db(); await sperren(s);
+        // Schlägt das Speichern fehl, bleibt das Code-Blatt mit einer Meldung offen; erst nach dem Schließen geht es weiter.
+        if (fehler) { pruefe('Sperre abgelehnt: Das Blatt sagt es', await warteAuf(async () => await da(id(s, 'geheim-fehler')) && /\S/.test(await id(s, 'geheim-fehler').innerText()), 8000)); await s.keyboard.press('Escape'); }
+        if (!(await blattZu(s))) throw new Error('Das Code-Blatt geht nicht zu'); await mitglied(); await pfeil(s); await bald(text(s, 'Gruppeninfo')); await s.waitForTimeout(3800); const f2 = await farbe(), d2 = await db();
+        pruefe(`Sperre langsam ${art}: nach Mitglied → Zurück steht der richtige Stand`, fehler ? f2 === f1 && d1 === d2 : f2 !== f1 && d1 !== d2, JSON.stringify({ f1, f2, d1, d2 }));
+        await sql(`update chat_members set is_locked=${alt} where chat_id='${gid}' and user_id='${ICH}' returning chat_id`); // sonst steht beim nächsten Öffnen das Sperrtor
       }
-    } finally { await sql(`update chat_members set is_locked=${alt} where chat_id='${gid}' and user_id='${ICH}' returning chat_id`); }
+    } finally { await sql(`update chat_members set is_locked=${alt} where chat_id='${gid}' and user_id='${ICH}' returning chat_id`); if (eigen) await codeWeg(); }
     ctx.protokoll.fehler = ctx.protokoll.fehler.filter((f) => !/Prüffehler|500/.test(f));
     return ctx;
   },

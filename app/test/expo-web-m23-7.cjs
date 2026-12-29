@@ -143,11 +143,11 @@ A.laufen({
     const riese = path.join(require('node:os').tmpdir(), `m237-${process.pid}.gif`); fs.writeFileSync(riese, Buffer.concat([GIFBYTES, Buffer.alloc(11 * 1024 * 1024)]));
     await waehlen(s, 'gif-galerie', riese); pruefe('GIF über 10 MB: Satz im Blatt, nichts gesendet', !!(await bis(async () => /zu groß/.test(await id(s, 'blatt-meldung').innerText().catch(() => '')))) && (await zahl(`select count(*)::int n from messages where chat_id='${o.ZWEI}'`)) === 0); fs.unlinkSync(riese);
     // Langsames Netz: Das Blatt bleibt bis zur Antwort, ein zweiter Tipp sendet nichts.
-    await s.route(/rest\/v1\/messages/, async (r) => { if (r.request().method() === 'POST') await new Promise((w) => setTimeout(w, 4000)); await r.continue().catch(() => {}); });
+    await s.route(/rest\/v1\/(messages|rpc\/nachricht_mit_kuverts)/, async (r) => { if (r.request().method() === 'POST') await new Promise((w) => setTimeout(w, 4000)); await r.continue().catch(() => {}); });
     await waehlen(s, 'gif-galerie', GIF); await s.waitForTimeout(1500);
     pruefe('Langsames Senden: Blatt wartet, Knopf gesperrt', await da(id(s, 'gif-galerie')) && (await id(s, 'gif-galerie').getAttribute('aria-disabled')) === 'true');
     await id(s, 'blatt-zurueck').click(); await s.waitForTimeout(300); pruefe('… Schließen während des Sendens wirkt nicht', await da(id(s, 'gif-galerie')));
-    await blattZu(s); await s.unroute(/rest\/v1\/messages/);
+    await blattZu(s); await s.unroute(/rest\/v1\/(messages|rpc\/nachricht_mit_kuverts)/);
     const gp = id(p, 'chat-gif-bild'); await bis(() => da(gp), 20000);
     pruefe('7.7 GIF kommt Byte für Byte an, also läuft es', (await bytes(gp)).equals(GIFBYTES));
     const [n] = await sql(`select krypto, coalesce(text,'') text, media_type, media_url from messages where chat_id='${o.ZWEI}'`);
@@ -159,9 +159,9 @@ A.laufen({
     pruefe('7.7 Weitergeleitet in die Gruppe, unverändert', !!(await bis(() => da(id(s, 'chat-gif-bild')), 15000)) && (await bytes(id(s, 'chat-gif-bild'))).equals(GIFBYTES));
     // Kein Netz: Meldung im Blatt, Datei wieder weg.
     const vorher = await zahl(`select count(*)::int n from storage.objects where name like 'messages/${ICH}%'`);
-    await s.route(/rest\/v1\/messages/, (r) => (r.request().method() === 'POST' ? r.abort() : r.continue())); await blatt(s, 'gif'); await waehlen(s, 'gif-galerie', GIF);
+    await s.route(/rest\/v1\/(messages|rpc\/nachricht_mit_kuverts)/, (r) => (r.request().method() === 'POST' ? r.abort() : r.continue())); await blatt(s, 'gif'); await waehlen(s, 'gif-galerie', GIF);
     pruefe('Senden scheitert: Satz im Blatt, keine Datei bleibt liegen', !!(await bis(() => da(id(s, 'blatt-meldung')), 15000)) && !!(await bis(async () => (await zahl(`select count(*)::int n from storage.objects where name like 'messages/${ICH}%'`)) === vorher)));
-    await s.unroute(/rest\/v1\/messages/);
+    await s.unroute(/rest\/v1\/(messages|rpc\/nachricht_mit_kuverts)/);
     pruefe('Galerie-GIF ruft KLIPY nie auf', !o.ctx.klipy.api.length && !o.ctx.klipy.bild.length && !o.pctx.klipy.bild.length);
   }),
 

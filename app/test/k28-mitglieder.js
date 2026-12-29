@@ -175,7 +175,7 @@ function teilA() {
       /i \+= 100/.test(ladePersonenQuelle) && /personAusZeile\(/.test(ladePersonenQuelle) &&
       /signiereMedien\(client, \{ users, profile \}\)/.test(ladePersonenQuelle) && !/select\('\*'\)/.test(ladePersonenQuelle));
   pruefe('R2 App: DatenContext führt Nachgeladene getrennt (überlebt neuLaden), Geladenes geht vor',
-    /const \[extra, setExtra\] = useState/.test(datenCtx) &&
+    /const extra: Nachgeladen = extraStand\.konto === ichId \? extraStand : OHNE_PERSONEN;/.test(datenCtx) &&
       /\(\{ \.\.\.extra\.users, \.\.\.\(daten\.ichId === ichId \? daten\.users : \{\}\) \}\)/.test(datenCtx) &&
       /\(\{ \.\.\.extra\.profile, \.\.\.\(daten\.ichId === ichId \? daten\.profile : \{\}\) \}\)/.test(datenCtx) &&
       /const bestand = daten\.ichId === ichId \? daten : LEER;/.test(datenCtx) && /\.\.\.bestand,\s*ichId,\s*nochNichtDa,\s*users,\s*profile,/.test(datenCtx));
@@ -184,9 +184,9 @@ function teilA() {
       /!bekannt\.current\[id\] && !versucht\.current\.has\(id\)/.test(datenCtx) &&
       /fehlend\.forEach\(\(id\) => versucht\.current\.add\(id\)\)/.test(datenCtx));
   pruefe('R2 App: Nachgeladenes wird beim Kontowechsel geleert',
-    /setExtra\(\{ users: \{\}, profile: \{\} \}\);\s*versucht\.current = new Set\(\);\s*\}, \[ichId\]\)/.test(datenCtx));
+    /versucht\.current = new Set\(\);\s*return \(\) => setExtraStand\(\{ konto: null, \.\.\.OHNE_PERSONEN \}\);\s*\}, \[ichId\]\)/.test(datenCtx) && /if \(kontoRef\.current !== konto\) return;/.test(datenCtx));
   pruefe('R2 App: Profil übernimmt die nachgeladene Person in den Bestand',
-    /if \(eintrag\) personMerken\(eintrag\);/.test(nutzerProfil));
+    /if \(eintrag\) personMerken\(eintrag, ichId\);/.test(nutzerProfil));
   pruefe('R2 App: Sammlungseffekt hängt an person?.id',
     /Aktion\.sammlungenVon\(supabase, userId, 'highlight'\)[\s\S]{0,600}\}, \[supabase, userId, person\?\.id(, inhaltSichtbar)?\]\);/.test(nutzerProfil)); // E16-6 (6.7): privat → erst nach Annahme
   pruefe('R2 App: „Profil nicht verfügbar" mit Zurück-Knopf',

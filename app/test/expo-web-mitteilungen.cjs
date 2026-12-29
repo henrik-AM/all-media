@@ -181,7 +181,11 @@ const GRUPPEN = {
       await fall('Markierung im Beitrag', 'videos', 'mention', /in einem Beitrag markiert/, () => db(B.c.from('post_tags').insert({ post_id: fremd, user_id: ICH })), /G15 Fremdziel/);
       await fall('@ im Kommentar', 'videos', 'mention', /in einem Kommentar erwähnt/, () => db(B.c.from('comments').insert({ user_id: PARTNER, post_id: fremd, text: `Hallo ${pruefHandle} G15 Erwähnungsziel` })), /G15 Erwähnungsziel/);
       const meine = await story(ICH, 'G15 Storyziel A'), seine = await story(PARTNER, 'G15 Storyziel B');
-      await fall('Like auf Story', 'videos', 'like', /gefällt deine? /, () => db(B.c.from('story_likes').insert({ story_id: meine, user_id: PARTNER })), /G15 Storyziel A/);
+      await sql(`delete from notifications where user_id='${ICH}' and actor_id='${PARTNER}' returning id`);
+      await db(B.c.from('story_likes').insert({ story_id: meine, user_id: PARTNER }));
+      const h = await sql(`select chat_id from messages where reply_to_story='${meine}' and sender_id='${PARTNER}' and hinweis='story_like'`), gl = (await sql(`select count(*)::int n from notifications where user_id='${ICH}' and actor_id='${PARTNER}' and art='like'`))[0].n;
+      pruefe('Like auf Story: genau ein Hinweis im Chat, keine zweite Mitteilung in der Glocke', h.length === 1 && gl === 0, `Chat ${h.length}, Glocke ${gl}`);
+      if (h.length) { await s.goto(`${BASIS}/?bereich=messenger&ansicht=chats`); await A.angemeldet(s); await id(s, 'chat-' + h[0].chat_id).click(); pruefe('Der Hinweis ist im Chat zu lesen', await warteAuf(() => sichtbar(s.getByText(/gefällt deine Story/).filter({ visible: true }).last()))); }
       await fall('Markierung in Story', 'videos', 'mention', /in einer Story markiert/, () => db(B.c.from('story_tags').insert({ story_id: seine, user_id: ICH })), /G15 Storyziel B/);
       await sql(folgen); await sql(`update profiles set privat=true where id in ('${ICH}','${PARTNER}') returning id`);
       await fall('Folgeanfrage', 'videos', 'folge_anfrage', new RegExp('^' + p + ' .*folgen'), () => db(B.c.from('follows').insert({ follower_id: PARTNER, followee_id: ICH })), new RegExp(KONTO.partner.handle));
