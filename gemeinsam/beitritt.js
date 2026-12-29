@@ -181,7 +181,8 @@
     if (code === '42703' || code === 'PGRST204') {
       return text.indexOf('mitglieder_anzahl') !== -1 || text.indexOf('beitrittsanfrage') !== -1;
     }
-    return /community_beitrittsanfragen|beitrittsanfrage_annehmen/.test(text);
+    // Der Tabellenname steht auch in jeder Ablehnung durch eine Regel (42501). Das ist kein fehlendes Schema.
+    return /community_beitrittsanfragen|beitrittsanfrage_annehmen/.test(text) && /does not exist|not find|schema cache/i.test(text);
   }
 
   return {

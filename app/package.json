@@ -239,6 +239,7 @@
     "test:probe190": "node test/_probe190.js",
     "test:probe191": "node test/_probe191.js",
     "test:probe202": "node test/_probe202.js",
+    "test:expo-web-ofg6": "ALL_MEDIA_EXPO_WEB=1 ../scripts/lokale-supabase/pruefen-lokal.sh -- node test/expo-web-ofg6.cjs",
     "test:probe201": "node test/_probe201.js",
     "test:kontoloeschen-gleichzeitig": "node test/kontoloeschen-gleichzeitig.cjs",
     "test:videoschnitt": "node test/_videoschnitt_einheit.cjs",
