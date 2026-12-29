@@ -35,6 +35,10 @@ export const GRENZEN = {
 };
 // Stufen aus dem Byte-Budget-Plan vom 26.10.2026
 const STUFEN = [[0.85, 'rot'], [0.7, 'orange'], [0.5, 'gelb']];
+const NAMEN = {
+  render: 'Render-Bandbreite', 'render-hochrechnung': 'Render-Hochrechnung', bunny: 'Bunny-Guthaben', datenbank: 'Datenbankgröße',
+  last: 'Datenbank überlastet', storage: 'Medien laufen über Supabase', anfragen: 'ungewöhnlich viele Anfragen',
+};
 const RANG = { ruhig: 0, gelb: 1, orange: 2, rot: 3 };
 
 export function stufe(anteil) {
@@ -237,7 +241,7 @@ async function main() {
     console.log('          Egress (5 GB) nur im Dashboard messbar');
   }
   for (const w of warnungen) console.log(`${neu.includes(w) ? 'WARNUNG' : 'bekannt'} [${w.stufe}] ${w.text}`);
-  if (neu.length) console.log(`Gründe: ${neu.map((w) => `${w.id} ${w.stufe}`).join(', ')}`);
+  if (neu.length) console.log(`Gründe: ${neu.map((w) => `${NAMEN[w.id]} (${w.stufe})`).join(', ')}`);
   for (const f of fehler) console.log(`FEHLER ${f}`);
   if (!warnungen.length && !fehler.length) console.log('ruhig');
   if (datei) appendFileSync(datei, `${JSON.stringify({ ...zeile, warnungen: warnungen.map((w) => ({ id: w.id, stufe: w.stufe, neu: neu.includes(w) })) })}\n`);

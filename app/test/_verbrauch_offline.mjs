@@ -49,7 +49,7 @@ const lauf = (datei, env = {}, ...mehr) => new Promise((r) => {
 const fall = async (name, aenderung, code, text, env) => {
   zuruecksetzen(); Object.assign(lage, aenderung);
   const l = await lauf(null, env);
-  pruefe(name, l.code === code && l.aus.includes(text) && !l.aus.includes('geheim-'), `Exit ${l.code}: ${l.aus}`);
+  pruefe(name, l.code === code && l.aus.includes(text) && !l.aus.includes('geheim-') && !l.aus.includes('undefined'), `Exit ${l.code}: ${l.aus}`);
 };
 
 await fall('ruhig', {}, 0, 'ruhig');
@@ -61,6 +61,7 @@ await fall('Bunny leer', { guthaben: 0 }, 1, '[rot] Bunny');
 await fall('Datenbank 72 %', { dbMB: 360 }, 1, '[orange] Supabase: Datenbank 72 %');
 await fall('Jobausfälle', { jobs: 8 }, 1, '8 Minutenjobs');
 await fall('Dateien wieder bei Supabase', { storage: 3 }, 1, '3 Storage-Anfragen');
+await fall('jede Warnung hat einen Klartextnamen', { renderMB: 4900, guthaben: 1, dbMB: 480, storage: 1, jobs: 1 }, 1, 'Gründe: Render-Bandbreite (rot)');
 await fall('SQL-Fehler mit HTTP 200 ist kein „ruhig“', { sqlFehler: true }, 2, 'FEHLER Supabase');
 await fall('fremde Einheit wird nicht gerechnet', { einheit: 'gb' }, 2, 'FEHLER Render');
 await fall('alle Dienste HTTP 500', { status: 500 }, 2, 'FEHLER Bunny: HTTP 500');
@@ -73,7 +74,7 @@ zuruecksetzen(); lage.dbMB = 260;
 pruefe('Verlauf: erste Warnung', (await lauf(datei)).code === 1);
 pruefe('Verlauf: ohne Quittung wird erneut gewarnt', (await lauf(datei)).code === 1);
 const offen = await lauf(datei);
-pruefe('Meldung nennt den Grund', offen.aus.includes('Gründe: datenbank gelb'), offen.aus);
+pruefe('Meldung nennt den Grund', offen.aus.includes('Gründe: Datenbankgröße (gelb)'), offen.aus);
 await lauf(datei); // eine fremde Messung dazwischen darf nicht mitquittiert werden
 await lauf(datei, {}, '--quittieren', offen.aus.match(/^Messung (\S+)/)[1]);
 pruefe('Quittung gilt genau der zugestellten Messung', JSON.parse(readFileSync(datei, 'utf8').trim().split('\n').at(-1)).quittiert === offen.aus.match(/^Messung (\S+)/)[1]);
