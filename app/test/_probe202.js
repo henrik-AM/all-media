@@ -75,7 +75,11 @@ ${leer}`
   const text = String(e?.message ?? JSON.stringify(e));
   assert.ok(text.includes(marker), text);
   const rot = text.split(marker)[1].split('\n').filter((z) => z.startsWith('- '));
-  if (OHNE) { console.log(`${rot.length} von 3 erwarteten Prüfungen rot:\n${rot.join('\n')}`); process.exitCode = 1; if (rot.length !== 3) console.error('FALSCH: Rot-Beleg unvollständig'); return; }
+  if (OHNE) { console.log(`${rot.length} von 3 erwarteten Prüfungen rot:\n${rot.join('\n')}`); process.exitCode = 1; 
+    const soll = ['Gesperrt: keine Beitrittsanfrage', 'Gesperrt: keine Freundschaftsanfrage an privates Profil', 'Gesperrt: kein sofortiges Befreunden bei öffentlichem Profil'];
+    if (soll.join('|') !== rot.map((z) => z.slice(2)).join('|')) { console.error('FALSCH: Es sind nicht genau die drei erwarteten Fälle'); process.exitCode = 3; }
+    return;
+  }
   const rest = await frage(`select count(*)::int as n from public.communities where id in ('${PRIVAT}','${EIGENE}')`);
   assert.equal(rest[0].n, 0, 'Reste der Probe gefunden');
   console.log(`${anzahl} von ${anzahl} Prüfungen bestanden (Schema 202, verworfen, Rest 0)`);
