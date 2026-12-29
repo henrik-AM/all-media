@@ -22,8 +22,9 @@ const suche = async (wort) => {
 };
 const satz = async (bild) => { const e = await G.finde(G.enthaelt(SATZ), 6000); G.bild(bild); return !!e; };
 (async () => {
+  // Vor dem try: Das finally löscht nur, was dieser Ablauf selbst anlegt.
+  if (sql(`select count(*) from freundschaften where ${paar}`) !== '0') throw new Error('Prüfkonten sind befreundet, Ablauf würde Bestand löschen');
   try {
-    if (sql(`select count(*) from freundschaften where ${paar}`) !== '0') throw new Error('Prüfkonten sind befreundet, Ablauf würde Bestand löschen');
     weg(); sql(`update profiles set privat=true where id='${DU}'; insert into communities(id,name,topic,visibility,created_by) values('${C}','${NAME}','Prüfung','private','${DU}'); insert into profile_bans(user_id,bereich,grund) values('${ICH}','alles','OFG6 Prüflauf')`);
     await G.anmelden(P.pruef, T.PRUEFKONTO_PASS);
     const z = await G.finde('gearshape.fill', 1500); if (z && z.y > 100) { G.axe('swipe', '--start-x', String(z.x + z.b / 2), '--start-y', String(z.y + z.h / 2), '--end-x', '200', '--end-y', '50', '--duration', '1.2'); await G.warte(800); }

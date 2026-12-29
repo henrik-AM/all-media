@@ -123,7 +123,9 @@ function teilA() {
     pruefe('15.5 Suchfilter in Anführungszeichen, Trenner entfernt',
       B.suchFilter(['name', 'handle'], ' @h.dikta,(x) ') === 'name.ilike."*h.dikta x*",handle.ilike."*h.dikta x*"', B.suchFilter(['name', 'handle'], ' @h.dikta,(x) '));
     pruefe('15.5 unter zwei Zeichen keine Datenbanksuche', B.suchFilter(['name'], 'a') === '');
-    pruefe('Schema fehlt → nachsichtig', B.fehltSchema({ code: '42P01' }) && B.fehltSchema({ code: '42703', message: 'column communities.mitglieder_anzahl does not exist' }) && !B.fehltSchema({ code: '42501' }));
+    pruefe('Schema fehlt → nachsichtig', B.fehltSchema({ code: '42P01' }) && B.fehltSchema({ code: '42703', message: 'column communities.mitglieder_anzahl does not exist' }) && !B.fehltSchema({ code: '42501' })
+      && !B.fehltSchema({ code: '42501', message: 'new row violates row-level security policy "nicht_gesperrt" for table "community_beitrittsanfragen"' })
+      && B.fehltSchema({ message: 'relation "public.community_beitrittsanfragen" does not exist' }));
   }
   pruefe('UMD: beitritt in UMD_BAUSTEINE', /\['beitritt', 'Beitritt'\]/.test(lies('app/test/_modulquelle.js')));
   pruefe('UMD: Website lädt /gemeinsam/beitritt.js', /<script src="\/gemeinsam\/beitritt\.js"><\/script>/.test(lies('web/public/index.html')));

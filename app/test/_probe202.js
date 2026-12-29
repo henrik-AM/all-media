@@ -1,7 +1,7 @@
 /**
  * Schema 202 (OF Gemeinsam 6): Ein gesperrtes Konto stellt keine Beitrittsanfrage
  * und befreundet niemanden. Eigene Testkonten, alles in einer verworfenen Transaktion.
- * OHNE202=1 lässt das Schema weg: Dann muss die Probe an der Sperre rot werden.
+ * OHNE202=1 entfernt die Regeln in der Transaktion (auch wenn 202 schon eingespielt ist): Dann muss die Probe an der Sperre rot werden.
  */
 const fs = require('node:fs');
 const path = require('node:path');
@@ -10,14 +10,17 @@ const { konten } = require('./_kontenpool');
 const { frage } = require('./_aufraeumen');
 
 const { partnerId: a, pruefId: b } = konten();
-const schema = process.env.OHNE202 === '1' ? '' : fs.readFileSync(path.join(__dirname, '../../SUPABASE_SCHEMA_202_sperre_anfragen.sql'), 'utf8');
+const schema = process.env.OHNE202 === '1'
+  ? 'drop policy if exists nicht_gesperrt on public.community_beitrittsanfragen; drop policy if exists nicht_gesperrt on public.freundschaften;'
+  : fs.readFileSync(path.join(__dirname, '../../SUPABASE_SCHEMA_202_sperre_anfragen.sql'), 'utf8');
 const u = (n) => `20200000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const [PRIVAT, EIGENE] = [u(1), u(2)];
 let anzahl = 0;
 const pruefe = (name, ausdruck) => { anzahl++; return `do $p$ begin if not coalesce((${ausdruck}), false) then raise exception 'FEHLT: %', $n$${name}$n$; end if; end $p$;\n`; };
+const OHNE = process.env.OHNE202 === '1';
 const verboten = (name, befehl) => { anzahl++; return `do $p$ declare c text := 'kein Fehler'; begin
   begin ${befehl}; raise exception 'ging durch' using errcode = 'PX202'; exception when others then c := sqlstate; end;
-  if c <> '42501' then raise exception 'FEHLT: % (%)', $n$${name}$n$, c; end if; end $p$;\n`; };
+  if c <> '42501' then ${OHNE ? "perform set_config('p202.rot', concat(current_setting('p202.rot', true), E'\\n- ', $n$" + name + "$n$), true)" : `raise exception 'FEHLT: % (%)', $n$${name}$n$, c`}; end if; end $p$;\n`; };
 const trifft = (name, befehl) => { anzahl++; return `do $p$ declare n int; begin ${befehl}; get diagnostics n = row_count; if n <> 1 then raise exception 'FEHLT: % (% Zeilen)', $n$${name}$n$, n; end if; end $p$;\n`; };
 const als = (konto) => `reset role; select set_config('request.jwt.claim.sub', '${konto}', true);
   select set_config('request.jwt.claims', json_build_object('sub', '${konto}', 'role', 'authenticated')::text, true); set local role authenticated;\n`;
@@ -57,14 +60,22 @@ ${leer}`
   + trifft('Das andere Konto fragt bei dessen Community an', `insert into public.community_beitrittsanfragen (community_id, user_id) values ('${EIGENE}','${b}')`)
   + als(a) + pruefe('Gesperrt: eingegangene Freundschaftsanfrage annehmen geht', `public.freundschaft_annehmen('${b}')`)
   + pruefe('Gesperrt: eingegangene Beitrittsanfrage annehmen geht', `public.beitrittsanfrage_annehmen('${EIGENE}','${b}')`)
+  // Ablehnen: dieselben Anfragen noch einmal, diesmal weist der Gesperrte sie ab.
+  + chef + `delete from public.freundschaften where '${a}' in (von, an) and '${b}' in (von, an);\ndelete from public.community_members where community_id = '${EIGENE}' and user_id = '${b}';\n`
+  + als(b) + trifft('Zweite Freundschaftsanfrage an den Gesperrten', `insert into public.freundschaften (von, an) values ('${b}','${a}')`)
+  + trifft('Zweite Beitrittsanfrage an dessen Community', `insert into public.community_beitrittsanfragen (community_id, user_id) values ('${EIGENE}','${b}')`)
+  + als(a) + trifft('Gesperrt: Freundschaftsanfrage ablehnen geht', `delete from public.freundschaften where von = '${b}' and an = '${a}'`)
+  + trifft('Gesperrt: Beitrittsanfrage ablehnen geht', `delete from public.community_beitrittsanfragen where community_id = '${EIGENE}' and user_id = '${b}'`)
   // Welche Sperre zählt
   + chef + leer + sperre('videos') + beidesGeht('Nur Videos gesperrt')
   + sperre('alles', "now() - interval '2 days'", "now() - interval '1 day'") + beidesGeht('Sperre abgelaufen')
   + sperre('alles', 'now()', 'null', true) + beidesGeht('Sperre aufgehoben')
-  + `do $$ begin raise exception '${marker}'; end $$;`;
+  + `do $$ begin raise exception '${marker}%', current_setting('p202.rot', true); end $$;`;
   const e = await frage(sql, { erwarteterFehler: /./ });
   const text = String(e?.message ?? JSON.stringify(e));
   assert.ok(text.includes(marker), text);
+  const rot = text.split(marker)[1].split('\n').filter((z) => z.startsWith('- '));
+  if (rot.length) { console.log(`${rot.length} Prüfungen rot:\n${rot.join('\n')}`); process.exitCode = 1; return; }
   const rest = await frage(`select count(*)::int as n from public.communities where id in ('${PRIVAT}','${EIGENE}')`);
   assert.equal(rest[0].n, 0, 'Reste der Probe gefunden');
   console.log(`${anzahl} von ${anzahl} Prüfungen bestanden (Schema 202, verworfen, Rest 0)`);

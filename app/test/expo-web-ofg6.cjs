@@ -19,7 +19,9 @@ const knopf = (s, label) => s.getByLabel(label, { exact: true }).filter({ visibl
 A.laufen({
   async sperre(g) {
     const [vorher] = await sql(`select name, privat from profiles where id='${DU}'`);
-    const alteFreunde = await sql(`delete from freundschaften where ${paar} returning von, an, angenommen`);
+    // Vor dem Aufräumbereich: Das finally löscht nur, was dieser Lauf selbst anlegt.
+    const [frei] = await sql(`select (select count(*) from freundschaften where ${paar})::int f, (select count(*) from blocks where user_id='${DU}' and blocked_user_id='${ICH}')::int b, (select count(*) from profile_bans where user_id='${ICH}')::int s`);
+    if (frei.f || frei.b || frei.s) throw new Error(`Bestand nicht frei: ${JSON.stringify(frei)}`);
     try {
       await sql(`delete from communities where id='${C}' returning id`);
       await sql(`update profiles set privat=true where id='${DU}' returning id`);
@@ -62,7 +64,6 @@ A.laufen({
       await sql(`delete from profile_bans where user_id='${ICH}' and grund='OFG6 Prüflauf' returning id`);
       await sql(`delete from communities where id='${C}' returning id`);
       await sql(`delete from freundschaften where ${paar} returning von`);
-      for (const f of alteFreunde) await sql(`insert into freundschaften(von,an) values('${f.von}','${f.an}') returning von`).then(() => f.angenommen && sql(`update freundschaften set angenommen=true where von='${f.von}' and an='${f.an}' returning von`));
       await sql(`update profiles set privat=${vorher.privat} where id='${DU}' returning id`);
     }
   },
