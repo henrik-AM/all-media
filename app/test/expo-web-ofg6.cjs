@@ -2,14 +2,14 @@
 /**
  * OF Gemeinsam 6 (Schema 202): Ein gesperrtes Konto stellt keine Beitritts- und keine
  * Freundschaftsanfrage und liest, dass es an der eigenen Sperre liegt.
- * Legt eigene Zeilen an (cf202202-…) und räumt sie wieder weg.
+ * Legt eigene Zeilen an (Kennung je Lauf) und räumt sie wieder weg.
  *
  *   npm run test:expo-web-ofg6
  */
 const A = require('./expo-web-adapter.cjs');
 const { KONTO, sql, pruefe, warteAuf } = A;
 const ICH = KONTO.pruef.id, DU = KONTO.partner.id;
-const C = 'cf202202-0000-4000-8000-000000000001', NAME = 'OFG6 Privat';
+const C = require('node:crypto').randomUUID(), GRUND = `OFG6 ${C}`, NAME = 'OFG6 Privat';
 const SATZ = 'Dein Konto ist gesperrt. Anfragen kannst du erst wieder senden, wenn die Sperre vorbei ist.';
 const paar = `'${ICH}' in (von, an) and '${DU}' in (von, an)`;
 const anfragen = async () => (await sql(`select count(*)::int n from community_beitrittsanfragen where community_id='${C}'`))[0].n;
@@ -26,7 +26,7 @@ A.laufen({
       await sql(`delete from communities where id='${C}' returning id`);
       await sql(`update profiles set privat=true where id='${DU}' returning id`);
       await sql(`insert into communities(id,name,topic,visibility,created_by) values('${C}','${NAME}','Prüfung','private','${DU}') returning id`);
-      await sql(`insert into profile_bans(user_id,bereich,grund) values('${ICH}','alles','OFG6 Prüflauf') returning id`);
+      await sql(`insert into profile_bans(user_id,bereich,grund) values('${ICH}','alles','${GRUND}') returning id`);
       const ctx = await A.fenster(g), s = await ctx.newPage();
       const satzDa = () => s.getByText(SATZ).filter({ visible: true }).last().isVisible().catch(() => false);
       await A.anmelden(s); await A.bereich(s, 'communities', 'search');
@@ -45,7 +45,7 @@ A.laufen({
       pruefe('Knopf bleibt „Freundschaftsanfrage senden"', await warteAuf(() => knopf(s, `Freundschaftsanfrage senden: ${vorher.name}`).isVisible()));
       pruefe('Keine Freundschaft in der Datenbank', (await freunde()) === 0);
 
-      await sql(`update profile_bans set aufgehoben=true where user_id='${ICH}' and grund='OFG6 Prüflauf' returning id`);
+      await sql(`update profile_bans set aufgehoben=true where user_id='${ICH}' and grund='${GRUND}' returning id`);
       await knopf(s, `Freundschaftsanfrage senden: ${vorher.name}`).click();
       pruefe('Sperre aufgehoben: Freundschaftsanfrage geht', await warteAuf(async () => (await freunde()) === 1));
       await knopf(s, `Angefragt: ${vorher.name}`).click();
@@ -61,7 +61,7 @@ A.laufen({
       return ctx;
     } finally {
       await sql(`delete from blocks where user_id='${DU}' and blocked_user_id='${ICH}' and bereich='communitys' returning user_id`);
-      await sql(`delete from profile_bans where user_id='${ICH}' and grund='OFG6 Prüflauf' returning id`);
+      await sql(`delete from profile_bans where user_id='${ICH}' and grund='${GRUND}' returning id`);
       await sql(`delete from communities where id='${C}' returning id`);
       await sql(`delete from freundschaften where ${paar} returning von`);
       await sql(`update profiles set privat=${vorher.privat} where id='${DU}' returning id`);

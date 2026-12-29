@@ -36,4 +36,5 @@ export function ordnen<T extends { id: string; name?: string }>(
 ): T[];
 export function suchmuster(eingabe: string | null | undefined): string;
 export function suchFilter(spalten: readonly string[], eingabe: string | null | undefined): string;
+export function ablehnung(fehler: { message?: string } | null | undefined, sonst: string): string;
 export function fehltSchema(fehler: { code?: string; message?: string } | null | undefined): boolean;

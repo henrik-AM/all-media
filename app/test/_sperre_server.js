@@ -14,7 +14,7 @@ const S = require('../../web/server/sync-handlers.js');
 const B = require('../../gemeinsam/beitritt.js');
 const env = fs.readFileSync(path.join(__dirname, '../.env.local'), 'utf8');
 const wert = (n) => (env.match(new RegExp(`^${n}=(.*)$`, 'm')) || [])[1] || '';
-const P = konten(), ICH = P.pruefId, DU = P.partnerId, C = 'cf202202-0000-4000-8000-000000000003', G = 'OFG6 Server';
+const P = konten(), ICH = P.pruefId, DU = P.partnerId, C = require('node:crypto').randomUUID(), G = `OFG6 ${C}`;
 const paar = `'${ICH}' in (von, an) and '${DU}' in (von, an)`;
 let gut = 0, alle = 0;
 const pruefe = (n, w, z) => { alle++; if (w) gut++; console.log(`${w ? 'OK  ' : 'FEHL'} ${n}${w ? '' : ` — ${JSON.stringify(z)}`}`); };
@@ -28,7 +28,7 @@ const zahl = async () => (await frage(`select (select count(*) from freundschaft
   const { error } = await pruefAnmelden(client, { email: P.pruef, password: PRUEFKONTO_PASS });
   if (error) throw error;
   try {
-    await frage(`update profiles set privat=true where id='${DU}'; delete from communities where id='${C}'; insert into communities(id,name,visibility,created_by) values('${C}','${G}','private','${DU}'); insert into profile_bans(user_id,bereich,grund) values('${ICH}','alles','${G}')`);
+    await frage(`update profiles set privat=true where id='${DU}'; insert into communities(id,name,visibility,created_by) values('${C}','${G}','private','${DU}'); insert into profile_bans(user_id,bereich,grund) values('${ICH}','alles','${G}')`);
     const roh = await client.from('community_beitrittsanfragen').insert({ community_id: C, user_id: ICH });
     pruefe('Echte Ablehnung nennt die Tabelle und gilt nicht als fehlendes Schema', roh.error?.code === '42501' && /community_beitrittsanfragen/.test(roh.error.message) && !B.fehltSchema(roh.error), roh.error);
     let r = await S.handleBeitrittAnfrage(client, ICH, C, true);

@@ -173,6 +173,14 @@
   }
 
   /** Fehlt Tabelle, Spalte oder Funktion aus Schema 97? Dann nachsichtig weiter. */
+  /**
+   * Was eine Ablehnung (42501) bedeutet. Verletzt sie die Regel „nicht_gesperrt" (Schema 202),
+   * steht deren Name in der Meldung: Dann liegt es am eigenen Konto, sonst gilt der andere Satz.
+   */
+  function ablehnung(fehler, sonst) {
+    return /"nicht_gesperrt"/.test(String((fehler && fehler.message) || '')) ? GESPERRT : sonst;
+  }
+
   function fehltSchema(fehler) {
     if (!fehler) return false;
     var code = String(fehler.code || '');
@@ -208,6 +216,7 @@
     ordnen: ordnen,
     suchmuster: suchmuster,
     suchFilter: suchFilter,
+    ablehnung: ablehnung,
     fehltSchema: fehltSchema,
   };
 });

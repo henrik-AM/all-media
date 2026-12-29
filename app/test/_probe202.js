@@ -20,7 +20,7 @@ const pruefe = (name, ausdruck) => { anzahl++; return `do $p$ begin if not coale
 const OHNE = process.env.OHNE202 === '1';
 const verboten = (name, befehl) => { anzahl++; return `do $p$ declare c text := 'kein Fehler'; begin
   begin ${befehl}; raise exception 'ging durch' using errcode = 'PX202'; exception when others then c := sqlstate; end;
-  if c <> '42501' then ${OHNE ? "perform set_config('p202.rot', concat(current_setting('p202.rot', true), E'\\n- ', $n$" + name + "$n$), true)" : `raise exception 'FEHLT: % (%)', $n$${name}$n$, c`}; end if; end $p$;\n`; };
+  if c <> '42501' then ${OHNE ? "if c <> 'PX202' then raise exception 'UNERWARTET: % (%)', $n$" + name + "$n$, c; end if; " + "perform set_config('p202.rot', concat(current_setting('p202.rot', true), E'\\n- ', $n$" + name + "$n$), true)" : `raise exception 'FEHLT: % (%)', $n$${name}$n$, c`}; end if; end $p$;\n`; };
 const trifft = (name, befehl) => { anzahl++; return `do $p$ declare n int; begin ${befehl}; get diagnostics n = row_count; if n <> 1 then raise exception 'FEHLT: % (% Zeilen)', $n$${name}$n$, n; end if; end $p$;\n`; };
 const als = (konto) => `reset role; select set_config('request.jwt.claim.sub', '${konto}', true);
   select set_config('request.jwt.claims', json_build_object('sub', '${konto}', 'role', 'authenticated')::text, true); set local role authenticated;\n`;
@@ -75,7 +75,7 @@ ${leer}`
   const text = String(e?.message ?? JSON.stringify(e));
   assert.ok(text.includes(marker), text);
   const rot = text.split(marker)[1].split('\n').filter((z) => z.startsWith('- '));
-  if (rot.length) { console.log(`${rot.length} Prüfungen rot:\n${rot.join('\n')}`); process.exitCode = 1; return; }
+  if (OHNE) { console.log(`${rot.length} von 3 erwarteten Prüfungen rot:\n${rot.join('\n')}`); process.exitCode = 1; if (rot.length !== 3) console.error('FALSCH: Rot-Beleg unvollständig'); return; }
   const rest = await frage(`select count(*)::int as n from public.communities where id in ('${PRIVAT}','${EIGENE}')`);
   assert.equal(rest[0].n, 0, 'Reste der Probe gefunden');
   console.log(`${anzahl} von ${anzahl} Prüfungen bestanden (Schema 202, verworfen, Rest 0)`);

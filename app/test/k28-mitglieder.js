@@ -127,6 +127,9 @@ function teilA() {
       && !B.fehltSchema({ code: '42501', message: 'new row violates row-level security policy "nicht_gesperrt" for table "community_beitrittsanfragen"' })
       && B.fehltSchema({ message: 'relation "public.community_beitrittsanfragen" does not exist' }));
   }
+  if (B) pruefe('Schema 202: Ablehnung nennt die eigene Sperre, sonst den anderen Satz',
+    B.ablehnung({ message: 'new row violates row-level security policy "nicht_gesperrt" for table "freundschaften"' }, 'x') === B.GESPERRT
+      && B.ablehnung({ message: 'new row violates row-level security policy for table "freundschaften"' }, 'x') === 'x' && B.ablehnung(null, 'x') === 'x');
   pruefe('UMD: beitritt in UMD_BAUSTEINE', /\['beitritt', 'Beitritt'\]/.test(lies('app/test/_modulquelle.js')));
   pruefe('UMD: Website lädt /gemeinsam/beitritt.js', /<script src="\/gemeinsam\/beitritt\.js"><\/script>/.test(lies('web/public/index.html')));
 

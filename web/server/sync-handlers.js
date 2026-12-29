@@ -1832,15 +1832,6 @@ const handleJoinCommunity = handler('Community beitreten', async (client, nutzer
  * stellen" — nicht dieser Code. Gegenstücke in app/lib/aktionen.ts
  * (beitrittAnfragen, beitrittsanfrageZurueckziehen, beitrittsanfrageEntscheiden).
  */
-/**
- * Die Datenbank weist eine Anfrage mit 42501 ab. Liegt es an der eigenen
- * Sperre (Schema 202), das sagen — sonst klänge es, als läge es am Gegenüber.
- */
-async function anfrageAbgelehnt(client, sonst) {
-  const { data } = await client.rpc('nicht_gesperrt');
-  return { ok: false, fehler: data === false ? Beitritt.GESPERRT : sonst };
-}
-
 const handleBeitrittAnfrage = handler('Beitrittsanfrage', async (client, nutzerId, communityId, stellen) => {
   if (stellen) {
     const { error } = await client
@@ -1849,7 +1840,7 @@ const handleBeitrittAnfrage = handler('Beitrittsanfrage', async (client, nutzerI
     if (error && error.code === '23505') return { ok: true, angefragt: true };
     if (error && Beitritt.fehltSchema(error)) return { ok: false, fehler: Beitritt.FEHLT_SCHEMA };
     if (error && error.code === '42501') {
-      return anfrageAbgelehnt(client, 'Diese Community nimmt gerade keine Anfrage von dir an');
+      return { ok: false, fehler: Beitritt.ablehnung(error, 'Diese Community nimmt gerade keine Anfrage von dir an') };
     }
     if (error) throw error;
     return { ok: true, angefragt: true };
@@ -1976,7 +1967,7 @@ const handleFreundschaftSchritt = handler('Befreunden', async (client, nutzerId,
       return { ok: true, zustand: Freundschaft.zustand(await freundschaftenLaden(client, nutzerId), userId) };
     }
     if (error && error.code === '42501') {
-      return anfrageAbgelehnt(client, 'Diese Person nimmt gerade keine Anfrage von dir an');
+      return { ok: false, fehler: Beitritt.ablehnung(error, 'Diese Person nimmt gerade keine Anfrage von dir an') };
     }
     if (error) throw error;
     return { ok: true, zustand: data && data.angenommen ? 'befreundet' : 'angefragt' };
