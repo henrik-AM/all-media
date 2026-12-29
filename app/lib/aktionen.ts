@@ -261,6 +261,15 @@ export function communityBeitritt(client: SupabaseClient, ichId: string, communi
  * stellen" — nicht dieser Code. Gleiche Wege in web/server/sync-handlers.js.
  */
 
+/**
+ * Die Datenbank weist eine Anfrage mit 42501 ab. Liegt es an der eigenen
+ * Sperre (Schema 202), das sagen — sonst klänge es, als läge es am Gegenüber.
+ */
+async function anfrageAbgelehnt(client: SupabaseClient, sonst: string): Promise<Error> {
+  const { data } = await client.rpc('nicht_gesperrt');
+  return new Error(data === false ? Beitritt.GESPERRT : sonst);
+}
+
 /** Beitritt zu einer privaten Community anfragen. */
 export async function beitrittAnfragen(client: SupabaseClient, ichId: string, communityId: string) {
   const { error } = await client
@@ -268,7 +277,7 @@ export async function beitrittAnfragen(client: SupabaseClient, ichId: string, co
     .insert({ community_id: communityId, user_id: ichId });
   if (error && error.code === '23505') return; // schon angefragt
   if (error && Beitritt.fehltSchema(error)) throw new Error(Beitritt.FEHLT_SCHEMA);
-  if (error && error.code === '42501') throw new Error('Diese Community nimmt gerade keine Anfrage von dir an');
+  if (error && error.code === '42501') throw await anfrageAbgelehnt(client, 'Diese Community nimmt gerade keine Anfrage von dir an');
   if (error) throw error;
 }
 
@@ -432,7 +441,7 @@ export async function freundschaftSchritt(
     if (error && Freundschaft.fehltSchema(error)) throw new Error(Freundschaft.FEHLT_SCHEMA);
     // Das Paar gibt es schon (z. B. hat die andere Person gerade gefragt): neu lesen.
     if (error && error.code === '23505') return Freundschaft.zustand(await freundschaftenLaden(client, ichId), userId);
-    if (error && error.code === '42501') throw new Error('Diese Person nimmt gerade keine Anfrage von dir an');
+    if (error && error.code === '42501') throw await anfrageAbgelehnt(client, 'Diese Person nimmt gerade keine Anfrage von dir an');
     if (error) throw error;
     return (data as any)?.angenommen ? 'befreundet' : 'angefragt';
   }

@@ -19,6 +19,7 @@ export const PRIVAT_HINWEIS: string;
 export const PRIVAT_INHALT: string;
 export const LEER: string;
 export const FEHLT_SCHEMA: string;
+export const GESPERRT: string;
 export const KNOPF: Record<BeitrittZustand, string>;
 
 export function anzahlText(n: number | null | undefined): string;

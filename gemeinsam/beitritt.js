@@ -41,6 +41,9 @@
   var LEER = 'Noch keine Mitglieder.';
   var FEHLT_SCHEMA = 'Beitrittsanfragen gehen erst, wenn das Datenbank-Update eingespielt ist.';
 
+  /** Gesperrtes Konto (Schema 202): gilt für Beitritts- und Freundschaftsanfragen. */
+  var GESPERRT = 'Dein Konto ist gesperrt. Anfragen kannst du erst wieder senden, wenn die Sperre vorbei ist.';
+
   /** „1 Mitglied", „1.204 Mitglieder" */
   function anzahlText(n) {
     var zahl = Math.max(0, Math.round(Number(n) || 0));
@@ -192,6 +195,7 @@
     PRIVAT_INHALT: PRIVAT_INHALT,
     LEER: LEER,
     FEHLT_SCHEMA: FEHLT_SCHEMA,
+    GESPERRT: GESPERRT,
     KNOPF: KNOPF,
     anzahlText: anzahlText,
     listeSichtbar: listeSichtbar,
