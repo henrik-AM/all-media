@@ -37,7 +37,7 @@ export const GRENZEN = {
 const STUFEN = [[0.85, 'rot'], [0.7, 'orange'], [0.5, 'gelb']];
 const NAMEN = {
   render: 'Render-Bandbreite', 'render-hochrechnung': 'Render-Hochrechnung', bunny: 'Bunny-Guthaben', datenbank: 'Datenbankgröße',
-  last: 'Datenbank überlastet', storage: 'Medien laufen über Supabase', anfragen: 'ungewöhnlich viele Anfragen',
+  last: 'Datenbank überlastet', storage: 'Storage-Anfragen bei Supabase', anfragen: 'ungewöhnlich viele Anfragen',
 };
 const RANG = { ruhig: 0, gelb: 1, orange: 2, rot: 3 };
 
