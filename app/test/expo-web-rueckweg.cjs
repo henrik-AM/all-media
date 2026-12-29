@@ -425,8 +425,8 @@ const GRUPPEN = {
         const f1 = await farbe(), d1 = await db(); await sperren(s);
         // Schlägt das Speichern fehl, bleibt das Code-Blatt mit einer Meldung offen; erst nach dem Schließen geht es weiter.
         if (fehler) { pruefe('Sperre abgelehnt: Das Blatt sagt es', await warteAuf(async () => await da(id(s, 'geheim-fehler')) && /\S/.test(await id(s, 'geheim-fehler').innerText()), 8000)); await s.keyboard.press('Escape'); }
-        if (!(await blattZu(s))) throw new Error('Das Code-Blatt geht nicht zu'); await mitglied(); await pfeil(s); await bald(text(s, 'Gruppeninfo')); await s.waitForTimeout(3800); const f2 = await farbe(), d2 = await db();
-        pruefe(`Sperre langsam ${art}: nach Mitglied → Zurück steht der richtige Stand`, fehler ? f2 === f1 && d1 === d2 : f2 !== f1 && d1 !== d2, JSON.stringify({ f1, f2, d1, d2 }));
+        if (!(await blattZu(s))) throw new Error('Das Code-Blatt geht nicht zu'); await mitglied(); await pfeil(s); await bald(text(s, 'Gruppeninfo')); await s.waitForTimeout(600); const f2 = await farbe(); await s.waitForTimeout(3200); const f3 = await farbe(), d2 = await db();
+        pruefe(`Sperre langsam ${art}: Zurück zeigt sofort und am Ende den richtigen Stand`, f3 === f2 && (fehler ? f2 === f1 && d1 === d2 : f2 !== f1 && d1 !== d2), JSON.stringify({ f1, f2, f3, d1, d2 }));
         await sql(`update chat_members set is_locked=${alt} where chat_id='${gid}' and user_id='${ICH}' returning chat_id`); // sonst steht beim nächsten Öffnen das Sperrtor
       }
     } finally { await sql(`update chat_members set is_locked=${alt} where chat_id='${gid}' and user_id='${ICH}' returning chat_id`); if (eigen) await codeWeg(); }
