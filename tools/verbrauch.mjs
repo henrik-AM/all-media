@@ -22,7 +22,7 @@
  * Mit --verlauf wird je Lauf eine Zeile angehängt. Hat der Aufrufer die Warnung zugestellt,
  * ruft er --quittieren <Messung> --verlauf <datei> auf; erst dann schweigt dieselbe Warnung. Schlüssel kommen nur aus der Umgebung (Vault), nie aus dem Repo.
  */
-import { appendFileSync, readFileSync } from 'node:fs';
+import { appendFileSync, readFileSync, realpathSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
 const MB = 1e6;
@@ -37,7 +37,7 @@ export const GRENZEN = {
 const STUFEN = [[0.85, 'rot'], [0.7, 'orange'], [0.5, 'gelb']];
 const NAMEN = {
   render: 'Render-Bandbreite', 'render-hochrechnung': 'Render-Hochrechnung', bunny: 'Bunny-Guthaben', datenbank: 'Datenbankgröße',
-  last: 'Datenbank überlastet', storage: 'Storage-Anfragen bei Supabase', anfragen: 'ungewöhnlich viele Anfragen',
+  last: 'Minutenjobs nicht rechtzeitig gestartet', storage: 'Storage-Anfragen bei Supabase', anfragen: 'ungewöhnlich viele Anfragen',
 };
 const RANG = { ruhig: 0, gelb: 1, orange: 2, rot: 3 };
 
@@ -248,6 +248,6 @@ async function main() {
   return (neu.length ? 1 : 0) + (fehler.length ? 2 : 0);
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   main().then((c) => { process.exitCode = c; }, (e) => { console.error('Abbruch:', e.message); process.exitCode = 2; });
 }

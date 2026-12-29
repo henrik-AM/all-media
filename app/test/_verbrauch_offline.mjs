@@ -4,7 +4,7 @@
  */
 import { createServer } from 'node:http';
 import { execFile } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -67,6 +67,10 @@ await fall('fremde Einheit wird nicht gerechnet', { einheit: 'gb' }, 2, 'FEHLER 
 await fall('alle Dienste HTTP 500', { status: 500 }, 2, 'FEHLER Bunny: HTTP 500');
 await fall('fehlender Schlüssel', {}, 2, 'BUNNY_API_KEY fehlt', { BUNNY_API_KEY: '' });
 await fall('Warnung und Fehler zugleich', { jobs: 1, einheit: 'gb' }, 3, 'WARNUNG');
+
+zuruecksetzen();
+const verweis = join(ordner, 'verweis.mjs'); symlinkSync(WERKZEUG, verweis);
+pruefe('misst auch, wenn der Pfad über einen Link führt', await new Promise((ok) => { execFile(process.execPath, [verweis], { env: { PATH: process.env.PATH } }, (e, aus) => ok(e?.code === 2 && aus.includes('Messung '))); }));
 
 // Verlauf: nur Neues oder Schlimmeres meldet
 const datei = join(ordner, 'verlauf.jsonl');
