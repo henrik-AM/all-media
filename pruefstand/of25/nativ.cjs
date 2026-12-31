@@ -50,7 +50,7 @@ const FARBE = path.join(__dirname, 'medien/farbe');
 const messe = (datei, ...teil) => JSON.parse(execFileSync('python3', [path.join(__dirname, 'farbe.py'), datei, ...teil.map(String)], { encoding: 'utf8' }));
 const aufBild = (name, ...teil) => { u.bild(name); return messe(path.join(__dirname, IOS ? 'ios' : 'android', name + '.png'), ...teil); };
 const lade = async (art, wer) => { const D = process.env.SUPABASE_SERVICE_ROLE_KEY, pfad = `stories/${wer}-of25-${randomUUID()}.${art === 'video' ? 'mp4' : 'png'}`, kopf = { apikey: D, Authorization: 'Bearer ' + D }, url = `${URL_}/storage/v1/object/media/${pfad}`;
-  const r = await fetch(url, { method: 'POST', headers: { ...kopf, 'Content-Type': art === 'video' ? 'video/mp4' : 'image/png' }, body: fs.readFileSync(`${FARBE}.${art === 'video' ? 'mp4' : 'png'}`) }); if (!r.ok) throw Error(await r.text());
+  const r = await fetch(url, { method: 'POST', headers: { ...kopf, 'Content-Type': art === 'video' ? 'video/mp4' : 'image/png' }, body: fs.readFileSync(art === 'quer' ? path.join(__dirname, 'medien/quer.png') : `${FARBE}.${art === 'video' ? 'mp4' : 'png'}`) }); if (!r.ok) throw Error(await r.text());
   return { url: `${URL_}/storage/v1/object/public/media/${pfad}`, weg: () => fetch(url, { method: 'DELETE', headers: kopf }) }; };
 /** Grau heißt: kein Kanal weicht nennenswert ab, und die drei Farbstreifen bleiben als Helligkeiten zu unterscheiden. */
 const grau = (m) => m.abstand <= 12 && m.toene.length >= 2;
@@ -94,13 +94,13 @@ const G = {
   },
   /** Story mit S/W: Foto und Video im Betrachter ohne Farbe, ohne Filter bunt (Gegenprobe). */
   async filter() {
-    for (const [art, filter] of [['image', 'sw'], ['video', 'sw'], ['image', 'keiner']]) {
+    for (const [art, filter] of (process.env.QUER ? [['quer', 'sw']] : [['image', 'sw'], ['video', 'sw'], ['image', 'keiner'], ['quer', 'sw']])) {
       const sid = randomUUID(), m = await lade(art, ICH), andere = await sql(`select id, expires_at::text bis from stories where user_id='${ICH}' and expires_at > now()`);
       try {
         if (andere.length) await sql(`update stories set expires_at=now()-interval '1 second' where id in (${andere.map((x) => `'${x.id}'`)}) returning id`);
-        await sql(`insert into stories(id,user_id,media_url,media_type,caption,in_videos,in_messenger,overlays,created_at,expires_at) values('${sid}','${ICH}','${m.url}','${art}','',true,false,'${JSON.stringify({ filter, texte: [], markiert: [] })}',now(),now()+interval '20 hours') returning id`);
+        await sql(`insert into stories(id,user_id,media_url,media_type,caption,in_videos,in_messenger,overlays,created_at,expires_at) values('${sid}','${ICH}','${m.url}','${art === 'quer' ? 'image' : art}','',true,false,'${JSON.stringify({ filter, texte: [], markiert: [] })}',now(),now()+interval '20 hours') returning id`);
         await los(); await tipp('bereich-videos'); await tipp('ansicht-home'); await tipp('story-' + sid, 25); await u.warte(1500);
-        const f = aufBild(`story-${art}-${filter}`), n = `Story ${art} ${filter}: ${filter === 'sw' ? 'keine Farbe, Helligkeiten bleiben' : 'bunt'}`; pruefe(n, filter === 'sw' ? grau(f) : f.abstand > 100, JSON.stringify(f)); console.log('     ' + JSON.stringify(f));
+        const f = aufBild(`story-${art}-${filter}`); if (art === 'quer') { const rand = messe(path.join(__dirname, IOS ? 'ios' : 'android', 'story-quer-sw.png'), 0.3, 0.24, 0.7, 0.3); pruefe('Querformat mit S/W: Der freie Rand bleibt schwarz', rand.toene.every((t) => t < 20), JSON.stringify(rand)); } const n = `Story ${art} ${filter}: ${filter === 'sw' ? 'keine Farbe, Helligkeiten bleiben' : 'bunt'}`; pruefe(n, filter === 'sw' ? grau(f) : f.abstand > 100, JSON.stringify(f)); console.log('     ' + JSON.stringify(f));
       } finally { await sql(`delete from stories where id='${sid}' returning id`); await m.weg(); for (const x of andere) await sql(`update stories set expires_at='${x.bis}' where id='${x.id}' returning id`); }
     }
   },

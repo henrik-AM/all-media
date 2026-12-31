@@ -249,6 +249,9 @@ export const ChatDetailScreen = ({
   const listRef = useRef<FlatList<Message>>(null);
   /** Der erste Abruf des Verlaufs ist da. */
   const [geladen, setGeladen] = useState(false);
+  /** Der erste Abruf ist gescheitert; der Takt oder „Erneut versuchen“ holt ihn nach. */
+  const [ladefehler, setLadefehler] = useState(false);
+  const [ladeversuch, setLadeversuch] = useState(0);
   const aktionen = useAktionen(onNotice);
 
   /*
@@ -385,7 +388,10 @@ export const ChatDetailScreen = ({
         setMessages((prev) => ChatAbgleich.nachrichtenAbgleichen(prev, daten));
         setGeladen(true);
       })
-      .catch((e) => console.error('Verlauf laden fehlgeschlagen:', e?.message ?? e));
+      .catch((e) => {
+        console.error('Verlauf laden fehlgeschlagen:', e?.message ?? e);
+        if (!abgebrochen) setLadefehler(true);
+      });
 
     // Der Zustand aus der Chatliste kann alt sein — siehe ladeChatZustand.
     if (!istKanal && !chat.isGroup) {
@@ -404,7 +410,7 @@ export const ChatDetailScreen = ({
     // extraMessages absichtlich nicht in der Liste: es ist bei jedem Aufbau
     // ein neues Feld und würde eine Endlosschleife auslösen.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [supabase, ichId, chat.id, istKanal]);
+  }, [supabase, ichId, chat.id, istKanal, ladeversuch]);
 
   /*
    * Gelesen ist, was offen auf dem Bildschirm steht. Der Aufruf geht an
@@ -2113,8 +2119,12 @@ export const ChatDetailScreen = ({
         <View style={styles.messages}>
           <ChatHintergrundBild wert={hintergrund} />
           {!geladen && !messages.length && (
-            <View pointerEvents="none" style={[StyleSheet.absoluteFill as any, { alignItems: 'center', justifyContent: 'center' }]} testID="verlauf-laedt">
-              <ActivityIndicator color={colors.brand} accessibilityLabel="Nachrichten werden geladen" />
+            <View style={[StyleSheet.absoluteFill as any, { zIndex: 1, alignItems: 'center', justifyContent: 'center' }]} pointerEvents="box-none" testID={ladefehler ? 'verlauf-fehler' : 'verlauf-laedt'}>
+              {ladefehler ? (
+                <Druck style={styles.davor} onPress={() => { setLadefehler(false); setLadeversuch((n) => n + 1); }} accessibilityRole="button" testID="verlauf-nochmal">
+                  <Text style={styles.davorText}>Nachrichten konnten nicht geladen werden. Erneut versuchen</Text>
+                </Druck>
+              ) : <ActivityIndicator color={colors.brand} accessibilityLabel="Nachrichten werden geladen" />}
             </View>
           )}
           <FlatList

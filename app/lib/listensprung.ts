@@ -13,8 +13,8 @@ const PAUSE_MS = 120;
 const NACHFASSEN = Platform.OS === 'android' ? 8 : 1;
 /** So lange hält der Beitrag seinen Platz, während darüber noch etwas nachlädt. */
 const HALTEN_MS = 15000;
-/** Tasten, mit denen der Browser rollt; Tab holt das nächste Element ins Bild. */
-const ROLLTASTEN = ['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' ', 'Tab'];
+/** Tasten, mit denen der Browser rollt. */
+const ROLLTASTEN = ['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '];
 
 interface Liste {
   scrollToIndex: (z: { index: number; animated?: boolean; viewPosition?: number }) => void;
@@ -105,7 +105,13 @@ export function useListensprung(liste: RefObject<Liste | null>, eintraege: { id:
       onWheel: abbrechen, onTouchMove: abbrechen,
       // Ein Klick auf „Gefällt mir“ ist kein Rollen. Nur wer die Fläche selbst greift, fasst die Rollleiste an; die mittlere Taste rollt überall.
       onPointerDown: (e: any) => { if (e.target === e.currentTarget || e.nativeEvent?.button === 1) abbrechen(); },
-      onKeyDown: (e: any) => { if (ROLLTASTEN.includes(e.nativeEvent?.key ?? e.key)) abbrechen(); },
+      onKeyDown: (e: any) => {
+        const taste = e.nativeEvent?.key ?? e.key;
+        if (ROLLTASTEN.includes(taste)) { abbrechen(); return; }
+        // Tab rollt nur, wenn das nächste Element nicht zu sehen ist.
+        const flaeche = e.currentTarget, vorher = flaeche?.scrollTop;
+        if (taste === 'Tab') setTimeout(() => { if (flaeche?.scrollTop !== vorher) abbrechen(); }, 0);
+      },
     } : null),
   }), [abbrechen]);
   return { springen, onScrollToIndexFailed, abbrechen, nachmessen, griffe };

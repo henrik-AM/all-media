@@ -595,7 +595,8 @@ const styles = themenStyles((c) => ({
   },
   werkzeugAn: { backgroundColor: c.brand },
   werkzeugText: { color: '#fff', fontSize: 17, fontWeight: '700' },
-  buehne: { flex: 1, overflow: 'hidden', borderRadius: radius.lg, marginHorizontal: spacing.sm },
+  // Der Grund gehört auf die Fläche selbst: Über durchsichtigen Rändern stünde der S/W-Ton sonst als Grau.
+  buehne: { flex: 1, backgroundColor: '#000', overflow: 'hidden', borderRadius: radius.lg, marginHorizontal: spacing.sm },
   bild: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, width: '100%', height: '100%' },
   anker: { position: 'absolute', width: 0, height: 0, alignItems: 'center', justifyContent: 'center', overflow: 'visible' },
   ziehbar: { position: 'absolute', alignItems: 'center' },

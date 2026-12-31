@@ -740,7 +740,8 @@ const styles = themenStyles((colors) => ({
   name: { color: colors.white, ...typography.name },
   time: { color: 'rgba(255,255,255,0.75)', fontSize: 11.5 },
 
-  stage: { flex: 1, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  // Der Grund gehört auf die Fläche selbst: Über durchsichtigen Rändern stünde der S/W-Ton sonst als Grau.
+  stage: { flex: 1, backgroundColor: '#000', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   schleierOben: { position: 'absolute', top: 0, left: 0, right: 0, height: 120 },
   schleierUnten: { position: 'absolute', bottom: 0, left: 0, right: 0, height: 160 },
   caption: {
