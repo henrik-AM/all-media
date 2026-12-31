@@ -178,46 +178,77 @@
         if (!aus) beiKlingel(art);
       }, KLINGEL_BUENDELN_MS);
     };
-    var kanal;
-    try {
-      kanal = client.channel(thema, { config: { private: true } });
-      kanal.on('broadcast', { event: 'klingel' }, klingeln);
-      var abonnieren = function () {
+    var kanal = null;
+    var wiederholung = null;
+    var wartezeit = 1000;
+
+    function wiederVerbinden() {
+      if (aus || wiederholung !== null) return;
+      wiederholung = setTimeout(function () {
+        wiederholung = null;
+        verbinden();
+      }, wartezeit);
+      wartezeit = Math.min(60000, wartezeit * 2);
+    }
+
+    function entfernen() {
+      var alt = kanal;
+      kanal = null;
+      if (!alt) return;
+      try { Promise.resolve(client.removeChannel(alt)).catch(function () {}); } catch (_) {}
+    }
+
+    function abonnieren() {
+      if (aus) return;
+      var aktuell = client.channel(thema, { config: { private: true } });
+      kanal = aktuell;
+      aktuell.on('broadcast', { event: 'klingel' }, function (ereignis) {
+        if (kanal === aktuell) klingeln(ereignis);
+      });
+      aktuell.subscribe(function (status) {
+        if (aus || kanal !== aktuell) return;
+        var verbunden = status === 'SUBSCRIBED';
+        zustand(verbunden);
+        if (verbunden) {
+          wartezeit = 1000;
+          klingeln();
+        } else if (status === 'CLOSED') {
+          // Ein endgültig geschlossener Kanal wurde vom SDK entfernt.
+          // CHANNEL_ERROR und TIMED_OUT versucht das SDK selbst erneut.
+          kanal = null;
+          wiederVerbinden();
+        }
+      });
+    }
+
+    function verbinden() {
+      if (aus) return;
+      Promise.resolve().then(function () {
         if (aus) return;
-        kanal.subscribe(function (status) {
-          if (aus) return;
-          var verbunden = status === 'SUBSCRIBED';
-          zustand(verbunden);
-          if (verbunden) klingeln();
-        });
-      };
-      // Ältere Browser-SDKs übernehmen das Anmeldungstoken nicht sicher in
-      // private Broadcast-Abos. Vor dem Join ausdrücklich setzen (kein RPC).
-      if (client.auth && client.realtime && typeof client.auth.getSession === 'function' &&
-          typeof client.realtime.setAuth === 'function') {
-        Promise.resolve().then(function () { return client.auth.getSession(); })
-          .then(function (r) {
+        // Ältere Browser-SDKs brauchen das Sitzungstoken vor dem privaten Join.
+        if (client.auth && client.realtime && typeof client.auth.getSession === 'function' &&
+            typeof client.realtime.setAuth === 'function') {
+          return client.auth.getSession().then(function (r) {
             if (aus) return;
             if (r.error || !r.data || !r.data.session || !r.data.session.access_token) throw Error('Keine Klingelsitzung');
             return client.realtime.setAuth(r.data.session.access_token);
-          }).then(abonnieren).catch(function () { if (!aus) zustand(false); });
-      } else abonnieren();
-    } catch (e) {
-      aus = true;
-      clearTimeout(uhr);
-      if (kanal) { try { Promise.resolve(client.removeChannel(kanal)).catch(function () {}); } catch (_) {} }
-      zustand(false);
-      return function () {};
+          });
+        }
+      }).then(abonnieren).catch(function () {
+        if (aus) return;
+        entfernen();
+        zustand(false);
+        wiederVerbinden();
+      });
     }
+
+    verbinden();
     return function () {
       aus = true;
       clearTimeout(uhr);
+      clearTimeout(wiederholung);
+      entfernen();
       zustand(false);
-      try {
-        Promise.resolve(client.removeChannel(kanal)).catch(function () {});
-      } catch (e) {
-        /* Schon weg. */
-      }
     };
   }
 

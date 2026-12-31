@@ -167,6 +167,38 @@ function offenerChat(client, db) {
     }
   }
 
+  {
+    const client = attrappenClient();
+    const zustaende = [];
+    let n = 0;
+    const aus = ChatAbgleich.klingelHoeren(client, 'chat:ruhe', () => n++, (v) => zustaende.push(v));
+    await warte(400);
+    const alt = client.kanaele[0];
+    alt.status('CLOSED');
+    await warte(1000 + ChatAbgleich.KLINGEL_BUENDELN_MS + 150);
+    pruefe('Nach endgültigem Schließen wird ein neuer privater Kanal abonniert',
+      client.kanaele.length === 2 && client.kanaele[1].privat && zustaende.join() === 'true,false,true');
+    pruefe('Der erste Join und der erneute Join holen jeweils den Stand nach', n === 2);
+    client.kanaele[1]?.status('CLOSED');
+    aus();
+    await warte(1150);
+    pruefe('Abmelden unterbricht einen vorgemerkten Wiederanlauf', client.kanaele.length === 2);
+  }
+
+  {
+    const client = attrappenClient();
+    let abrufe = 0;
+    let token;
+    client.auth = { getSession: async () => ++abrufe === 1
+      ? { error: new Error('vorübergehend') } : { data: { session: { access_token: 'abonnement' } } } };
+    client.realtime = { setAuth: async (wert) => { token = wert; } };
+    const aus = ChatAbgleich.klingelHoeren(client, 'chat:anmeldung', () => {});
+    await warte(1200);
+    pruefe('Nach einem vorübergehenden Sitzungsfehler folgt ein privater Join mit Sitzungstoken',
+      abrufe === 2 && token === 'abonnement' && client.kanaele.length === 1 && client.kanaele[0].privat);
+    aus();
+  }
+
   console.log('\n4. Ohne Klingel bleibt der Takt');
   {
     const f = ChatAbgleich.faellig;

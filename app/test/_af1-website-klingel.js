@@ -39,6 +39,7 @@ const pruefe = (name, wahr, zusatz = '') => {
   const verlauf = () => [
     { id: 'm1', from: 'u-anna', text: 'Hallo', time: '12:00' },
     ...(version >= 2 ? [{ id: 'm2', from: 'u-anna', text: 'Neue Nachricht nach der Klingel', time: '12:01' }] : []),
+    ...(version >= 3 ? [{ id: 'm3', from: 'u-anna', text: 'Nachricht während der Trennung', time: '12:02' }] : []),
   ];
   const standAbrufe = [];
 
@@ -65,7 +66,7 @@ const pruefe = (name, wahr, zusatz = '') => {
           const k = {
             thema, privat: !!opt?.config?.private, fns: [], weg: false,
             on(_a, f, fn) { this.fns.push({ e: f.event, fn }); return this; },
-            subscribe(fn) { setTimeout(() => fn('SUBSCRIBED'), 10); return this; },
+            subscribe(fn) { this.status = fn; setTimeout(() => fn('SUBSCRIBED'), 10); return this; },
           };
           window.__kanaele.push(k);
           return k;
@@ -113,6 +114,23 @@ const pruefe = (name, wahr, zusatz = '') => {
     await seite.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
     await seite.waitForTimeout(400);
     pruefe('Zurück in den Tab → sofort nachgesehen', standAbrufe.length > vorTab);
+
+    // Beim endgültigen CLOSED legt das SDK den alten Kanal ab. Eine
+    // Nachricht vor dem erneuten Join kommt ohne Broadcast in den Verlauf.
+    const chatKanaeleVorher = await seite.evaluate(() => window.__kanaele.filter((k) => k.thema.startsWith('chat:')).length);
+    await seite.evaluate(() => {
+      const kanal = window.__kanaele.find((k) => !k.weg && k.thema.startsWith('chat:'));
+      kanal.weg = true;
+      kanal.status('CLOSED');
+    });
+    version = 3;
+    const danach = await seite.waitForFunction(
+      (vorher) => window.__kanaele.filter((k) => k.thema.startsWith('chat:')).length === vorher + 1 &&
+        document.querySelector('#messages')?.textContent.includes('Nachricht während der Trennung'),
+      chatKanaeleVorher, { timeout: 3000 },
+    ).catch(() => null);
+    pruefe('Nach endgültigem CLOSED: neuer Kanal lädt die Nachricht ohne Broadcast nach', !!danach);
+    await seite.screenshot({ path: path.join(BILDER, 'af1-3-wiederverbunden.png') });
 
     // Chat schließen → Klingel aus.
     await seite.click('#chatBack');
