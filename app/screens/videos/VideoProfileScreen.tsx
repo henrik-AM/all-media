@@ -10,6 +10,7 @@ import { KiLabel } from '../../components/KiLabel';
 import { Profilbanner } from '../../components/Profilbanner';
 import { useEinstellungen } from '../../contexts/EinstellungenContext';
 import { OwnProfileHead } from '../../components/OwnProfileHead';
+import { ProfilLaden } from '../../components/ProfilLaden';
 import { SwitchBar } from '../../components/SwitchBar';
 import { useFarbthema, colors, radius, spacing, themenStyles, typography } from '../../constants/design';
 import { AreaKey } from '../../constants/navigation';
@@ -399,7 +400,7 @@ export const VideoProfileScreen = ({ onSwitchArea, tab: tabVonAussen, onTab, onS
    */
   const ich = alleNutzer.me;
   if (!ich || !me) {
-    return <View style={styles.screen}><SwitchBar onPress={() => (onSwitchAccount ? onSwitchAccount() : onSwitchArea('messenger'))} /></View>;
+    return <View style={styles.screen}><SwitchBar onPress={() => (onSwitchAccount ? onSwitchAccount() : onSwitchArea('messenger'))} /><ProfilLaden /></View>;
   }
 
   return (

@@ -6,6 +6,7 @@ import { EmptyState } from '../../components/EmptyState';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Avatar } from '../../components/Avatar';
 import { OwnProfileHead } from '../../components/OwnProfileHead';
+import { ProfilLaden } from '../../components/ProfilLaden';
 import { SwitchBar } from '../../components/SwitchBar';
 import { useFarbthema, colors, radius, spacing, themenStyles, typography } from '../../constants/design';
 import { AreaKey } from '../../constants/navigation';
@@ -81,7 +82,7 @@ export const CommunityProfileScreen = ({ onSwitchArea, onSwitchAccount, onProfil
   // Gleicher Fall wie in VideoProfileScreen.
   const ich = alleNutzer.me;
   if (!ich) {
-    return <View style={styles.screen}><SwitchBar onPress={wechseln} /></View>;
+    return <View style={styles.screen}><SwitchBar onPress={wechseln} /><ProfilLaden /></View>;
   }
 
   if (ansicht) {
