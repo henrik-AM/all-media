@@ -147,18 +147,27 @@ const abholbar = async (pfad) => (await muss(`begin; update ${AUFTRAEGE} set ver
     const [k6, c6] = await Promise.all([loeschen(AUTOR), gebremst().then(() => als(AUTOR, `delete from public.communities where id='${COMM2}'`))]);
     pruefe('Gründer löscht Konto und Community gleichzeitig: beide laufen durch', !k6.code && !c6.code, k6.fehler + c6.fehler);
     pruefe('… Konto weg, Datei vorgemerkt', await muss(`select not exists (select 1 from public.profiles where id='${AUTOR}') and exists (select 1 from ${AUFTRAEGE} where pfad='${PFAD(32)}')`) === 't');
-    // Bekannte Grenze: Kommt eine Reaktion genau zwischen die beiden Sperrschritte und wird gleich gewechselt, bricht eines von
-    // beiden ab. Dann muss der Abbruch ganz sein, einen Fehler melden und die Wiederholung gelingen.
+    // Die Löschung wartet auf eine ältere Reaktion. Eine neue Reaktion an
+    // der zweiten Nachricht darf in dieser Zeit nicht mehr gespeichert werden.
     await konto(AUTOR, 'autor'); await nachricht(40, AUTOR); await nachricht(41, AUTOR, { bild: true });
-    const neu = (s) => sql(`${s}`), tausch = () => neu(`update public.kanalnachricht_reaktionen set emoji='😂' where message_id='${N(41)}' and user_id='${a}'`);
-    const [, k7, n7, t7] = await Promise.all([
-      sql(`begin; select 1 from public.kanalnachricht_reaktionen where message_id='${N(40)}' for update; select pg_sleep(1.5); commit;`),
-      pause(300).then(() => loeschen(AUTOR)), pause(800).then(() => neu(`insert into public.kanalnachricht_reaktionen(message_id,user_id,emoji) values('${N(41)}','${a}','👍')`)), pause(2400).then(tausch)]);
-    const ab = [k7, t7].filter((x) => x.code);
-    console.log(`       Reaktion zwischen den Sperren: ${ab.length ? (k7.code ? 'Kontolöschung' : 'Emoji-Wechsel') + ' abgebrochen, ' + (/deadlock/.test(ab[0].fehler) ? 'Verklemmung' : ab[0].fehler) : 'beide durch'}${n7.code ? ', Reaktion: ' + n7.fehler : ''}`);
-    if (k7.code) pruefe('Abgebrochene Kontolöschung: nichts halb gelöscht', await muss(`select exists (select 1 from auth.users where id='${AUTOR}') and exists (select 1 from ${NACHRICHTEN} where id='${N(41)}') and not exists (select 1 from ${AUFTRAEGE} where pfad='${PFAD(41)}')`) === 't');
-    const nochmal = k7.code ? await loeschen(AUTOR) : k7;
-    pruefe('Höchstens eines bricht ab, spätestens die Wiederholung gelingt', ab.length < 2 && !nochmal.code && await muss(`select not exists (select 1 from public.profiles where id='${AUTOR}') and exists (select 1 from ${AUFTRAEGE} where pfad='${PFAD(41)}')`) === 't', ab.map((x) => x.fehler).join() + nochmal.fehler);
+    await muss(`delete from public.kanalnachricht_reaktionen where message_id='${N(41)}'`);
+    const hinzufuegen = () => als(b, `insert into public.kanalnachricht_reaktionen(message_id,user_id,emoji)
+      values('${N(41)}','${b}','👍')`);
+    const [block, k7, n7] = await Promise.all([
+      sql(`begin; select 1 from public.kanalnachricht_reaktionen where message_id='${N(40)}' for update; select pg_sleep(2.5); commit;`),
+      gebremst().then(() => loeschen(AUTOR)),
+      gebremst().then(() => pause(450)).then(hinzufuegen),
+    ]);
+    pruefe('Reaktion zwischen den Sperren: die Kontolöschung läuft beim ersten Versuch durch', !block.code && !k7.code, block.fehler + k7.fehler);
+    pruefe('Reaktion nach Beginn der Löschung wird abgewiesen', !!n7.code &&
+      /violates foreign key constraint|row-level security policy/.test(n7.fehler), n7.fehler);
+    const wechsel = await als(b, `update public.kanalnachricht_reaktionen set emoji='😂'
+      where message_id='${N(41)}' and user_id='${b}' returning 'gewechselt'`);
+    pruefe('Verspäteter Emoji-Wechsel ändert keine Zeile', !wechsel.code && !wechsel.aus.includes('gewechselt'), wechsel.fehler);
+    pruefe('Konto und Nachricht sind weg, Datei ist vorgemerkt', await muss(`select
+      not exists (select 1 from public.profiles where id='${AUTOR}')
+      and not exists (select 1 from ${NACHRICHTEN} where id='${N(41)}')
+      and exists (select 1 from ${AUFTRAEGE} where pfad='${PFAD(41)}')`) === 't');
     await los(AUFTRAEGE);
   } finally { await weg(); }
   console.log(`${gut} von ${alle} Prüfungen bestanden (Löschwege, Schema 200)`); process.exitCode = gut === alle ? 0 : 1;
