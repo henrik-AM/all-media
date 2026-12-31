@@ -17,6 +17,20 @@ const HALTEN_MS = 5000;
 interface Liste {
   scrollToIndex: (z: { index: number; animated?: boolean; viewPosition?: number }) => void;
   scrollToOffset: (z: { offset: number; animated?: boolean }) => void;
+  getScrollableNode?: () => unknown;
+}
+
+/**
+ * Browser: Wird eine Zeile nur verschoben und nicht größer, erfährt die Liste es nicht und springt an den alten
+ * Platz. Darum gilt dort die Zeile selbst. Gibt false zurück, solange sie nicht gezeichnet ist.
+ */
+function anDieZeile(liste: Liste | null, kennung: string): boolean {
+  const rahmen = liste?.getScrollableNode?.() as HTMLElement | null | undefined;
+  const zeile = rahmen?.querySelector?.(`[data-testid="${kennung}"]`);
+  if (!rahmen || !zeile) return false;
+  const weg = zeile.getBoundingClientRect().top - rahmen.getBoundingClientRect().top;
+  if (Math.abs(weg) >= 1) rahmen.scrollTop += weg;
+  return true;
 }
 
 /**
@@ -28,8 +42,9 @@ interface Liste {
  * Nach der Landung ist es nicht vorbei (OF Allein 25): Storys und „Personen, die du
  * kennen könntest“ laden nach und schoben den Beitrag aus dem Bild. Ändert sich in den
  * ersten Sekunden die Höhe oder die Liste, geht es wieder hin, bis jemand selbst rollt.
+ * `kennung`: Anfang der testID einer Zeile, vor der Kennung des Beitrags.
  */
-export function useListensprung(liste: RefObject<Liste | null>, eintraege: { id: string }[], viewPosition?: number) {
+export function useListensprung(liste: RefObject<Liste | null>, eintraege: { id: string }[], viewPosition?: number, kennung?: string) {
   const stand = useRef(eintraege);
   stand.current = eintraege;
   const ziel = useRef<{ id: string; versuche: number; gemessen: number; nachfassen: number; bis: number } | null>(null);
@@ -44,12 +59,12 @@ export function useListensprung(liste: RefObject<Liste | null>, eintraege: { id:
     const index = stand.current.findIndex((e) => e.id === z.id);
     if (index < 0) { ziel.current = null; return; }
     verfehlt.current = false;
-    liste.current?.scrollToIndex({ index, viewPosition, animated: false });
+    if (!(Platform.OS === 'web' && kennung && z.bis && anDieZeile(liste.current, kennung + z.id))) liste.current?.scrollToIndex({ index, viewPosition, animated: false });
     // Verfehlt: onScrollToIndexFailed hat den nächsten Versuch schon gestellt.
     if (verfehlt.current || ziel.current !== z) return;
     if (!z.bis) z.bis = Date.now() + HALTEN_MS;
     if (z.nachfassen-- > 0) uhr.current = setTimeout(los, PAUSE_MS);
-  }, [liste, viewPosition]);
+  }, [liste, viewPosition, kennung]);
 
   const springen = useCallback((id: string) => {
     ziel.current = { id, versuche: 0, gemessen: -1, nachfassen: NACHFASSEN, bis: 0 };

@@ -150,7 +150,7 @@ export const HomeFeedScreen = ({
     [posts, keinInteresse, startBei, einzelZiel]
   );
 
-  const { springen, onScrollToIndexFailed, abbrechen, nachmessen, griffe } = useListensprung(liste, sichtbarePosts, 0);
+  const { springen, onScrollToIndexFailed, abbrechen, nachmessen, griffe } = useListensprung(liste, sichtbarePosts, 0, 'beitrag-');
   useEffect(() => {
     if (!startBei) return;
     if (!sichtbarePosts.some((p) => p.id === startBei)) return;
