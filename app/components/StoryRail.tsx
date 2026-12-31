@@ -76,6 +76,14 @@ export const StoryRail = ({ stories, onPress }: Props) => {
   return (
   <View style={styles.railWrap}>
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.rail}>
+      {/* Nach dem Laden steht hier immer die eigene Kachel. Bis dahin hält eine unsichtbare den Platz,
+          sonst rutscht alles darunter weg, während man es antippt. */}
+      {!gruppen.length && (
+        <View style={[styles.item, styles.platz]} aria-hidden importantForAccessibility="no-hide-descendants">
+          <View style={styles.ring} />
+          <Text style={styles.name} numberOfLines={1}>{'\u00A0'}</Text>
+        </View>
+      )}
       {gruppen.map(({ story, alleGesehen, bild, stumm }) => {
         const inner = RING - 7;
         // Der dritte Zustand: keine Story, kein Ring. Es gibt ihn nur bei der
@@ -198,6 +206,7 @@ const styles = themenStyles((colors) => ({
     width: RING,
     alignItems: 'center',
   },
+  platz: { opacity: 0 },
   itemPressed: { opacity: 0.62 },
   itemStumm: { opacity: 0.4 },
   ring: {
