@@ -121,7 +121,7 @@ export const MediumBild = ({ medium }: { medium: KameraMedium }) => {
   const h = r ? w / r : flaeche.h;
   return (
     <View style={teile.mitte} onLayout={(e) => setFlaeche({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
-      <View style={{ width: w, height: h }} testID="medium-bild">
+      <View style={{ width: w, height: h }} testID="medium-bild" collapsable={false}>
         {medium.typ === 'video'
           ? <Videoflaeche id="kamera-aufnahme" quelle={spielbareAdresse(medium.uri)} laeuft schleife stumm={false} fuellen="contain" style={StyleSheet.absoluteFill as any} />
           : <Image source={{ uri: medium.uri }} style={StyleSheet.absoluteFill as any} resizeMode="contain" accessibilityLabel="Deine Aufnahme" />}

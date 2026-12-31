@@ -325,6 +325,7 @@ export const StoryEditorScreen = ({
 
       <View
         style={styles.buehne}
+        collapsable={false}
         onLayout={(e: LayoutChangeEvent) =>
           setFlaeche({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })
         }

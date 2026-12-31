@@ -169,7 +169,7 @@ const FotoTeil = ({ medium, oben, unten, onAbbrechen, onFertig }: Props) => {
       buehne={
         <View style={stile.buehne} onLayout={(e) => setFlaeche({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
           {schau && a ? (
-            <View testID="editor-bild" accessibilityLabel="Ausschnitt, zum Verschieben ziehen"
+            <View testID="editor-bild" collapsable={false} accessibilityLabel="Ausschnitt, zum Verschieben ziehen"
               style={[{ width: rw, height: rh, overflow: 'hidden' }, Platform.OS === 'web' && ({ touchAction: 'none', cursor: 'move' } as any)]} {...zug.panHandlers}>
               <View pointerEvents="none" style={{ position: 'absolute', left: -a.originX * s, top: -a.originY * s, width: g.w * s, height: g.h * s }}>
                 <Image source={{ uri: schau.uri }} accessibilityLabel="Vorschau" style={{

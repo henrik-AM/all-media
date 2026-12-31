@@ -775,7 +775,7 @@ export const CameraScreen = ({
         )}
         {/* Der Filter liegt schon ueber dem Sucher, nicht erst ueber der
             fertigen Aufnahme — sonst waehlt man blind. */}
-        {kameraAn && <FilterUeberlagerung filter={filterJetzt} />}
+        {kameraAn && <FilterUeberlagerung filter={filterJetzt} sucher />}
       </View>
 
       {/* Fläche für zwei Finger; ein Tippen daneben schließt offene Felder. */}

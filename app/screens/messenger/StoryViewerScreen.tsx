@@ -475,7 +475,7 @@ export const StoryViewerScreen = ({
         </Druck>
       </View>
 
-      <View style={styles.stage}>
+      <View style={styles.stage} collapsable={false}>
         {current.mediaUri && istVideoMedium ? (
           <Videoflaeche
             key={current.id}

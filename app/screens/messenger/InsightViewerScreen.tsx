@@ -154,7 +154,7 @@ export const InsightViewerScreen = ({ insights, onClose, onNotice }: Props) => {
 
       <Druck testID="insight-weiter" accessibilityLabel="Weiter" style={styles.buehne} onPress={weiter}>
         {insight.mediaTyp === 'video' ? (
-          <View style={styles.bild} testID="insight-video">
+          <View style={styles.bild} testID="insight-video" collapsable={false}>
             <Videoflaeche key={insight.id} id={insight.id} quelle={insight.mediaUrl}
               style={styles.bild} fuellen="contain" laeuft stumm={false} schleife />
             <FilterUeberlagerung filter={insight.filter} />
