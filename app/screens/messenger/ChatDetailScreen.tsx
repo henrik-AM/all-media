@@ -2120,6 +2120,8 @@ export const ChatDetailScreen = ({
             renderItem={(z) => <View ref={(v) => verlauf.zeileMerken(z.item.id, v)} style={styles.zeile} collapsable={false}>{renderMessage(z)}</View>}
             keyExtractor={(item) => item.id}
             onContentSizeChange={() => { nachUnten(); nachsehen(); }}
+            // Browser: Mit den üblichen 10 Zeilen je Schritt stand ein Verlauf mit 500 Nachrichten erst nach 2,6 s am Ende, so nach 1 s (OF Allein 25).
+            maxToRenderPerBatch={Platform.OS === 'web' ? 30 : undefined}
             // Ältere Seiten kommen vorn dazu; was gerade zu sehen ist, bleibt stehen.
             maintainVisibleContentPosition={HALTEN}
             {...verlauf.liste}
