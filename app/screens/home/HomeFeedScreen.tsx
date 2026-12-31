@@ -150,7 +150,7 @@ export const HomeFeedScreen = ({
     [posts, keinInteresse, startBei, einzelZiel]
   );
 
-  const { springen, onScrollToIndexFailed, abbrechen } = useListensprung(liste, sichtbarePosts, 0);
+  const { springen, onScrollToIndexFailed, abbrechen, nachmessen, griffe } = useListensprung(liste, sichtbarePosts, 0);
   useEffect(() => {
     if (!startBei) return;
     if (!sichtbarePosts.some((p) => p.id === startBei)) return;
@@ -467,6 +467,8 @@ export const HomeFeedScreen = ({
         ref={liste}
         {...stelle}
         onScrollBeginDrag={() => { stelle.onScrollBeginDrag(); abbrechen(); }}
+        onContentSizeChange={(b, h) => { stelle.onContentSizeChange(b, h); nachmessen(); }}
+        {...griffe}
         initialNumToRender={zuerst}
         data={sichtbarePosts}
         /*
