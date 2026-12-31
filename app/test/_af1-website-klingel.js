@@ -40,6 +40,7 @@ const pruefe = (name, wahr, zusatz = '') => {
     { id: 'm1', from: 'u-anna', text: 'Hallo', time: '12:00' },
     ...(version >= 2 ? [{ id: 'm2', from: 'u-anna', text: 'Neue Nachricht nach der Klingel', time: '12:01' }] : []),
     ...(version >= 3 ? [{ id: 'm3', from: 'u-anna', text: 'Nachricht während der Trennung', time: '12:02' }] : []),
+    ...(version >= 4 ? [{ id: 'm4', from: 'u-anna', text: 'Nachricht nach abgelehntem Join', time: '12:03' }] : []),
   ];
   const standAbrufe = [];
 
@@ -131,6 +132,19 @@ const pruefe = (name, wahr, zusatz = '') => {
     ).catch(() => null);
     pruefe('Nach endgültigem CLOSED: neuer Kanal lädt die Nachricht ohne Broadcast nach', !!danach);
     await seite.screenshot({ path: path.join(BILDER, 'af1-3-wiederverbunden.png') });
+
+    await seite.evaluate(() => {
+      const kanal = window.__kanaele.find((k) => !k.weg && k.thema.startsWith('chat:'));
+      kanal.status('CHANNEL_ERROR');
+    });
+    version = 4;
+    const nachFehler = await seite.waitForFunction(
+      () => window.__kanaele.filter((k) => k.thema.startsWith('chat:') && !k.weg).length === 1 &&
+        document.querySelector('#messages')?.textContent.includes('Nachricht nach abgelehntem Join'),
+      null, { timeout: 3000 },
+    ).catch(() => null);
+    pruefe('Ein abgelehnter Join wird wiederholt, und der Verlauf wird nachgeladen', !!nachFehler);
+    await seite.screenshot({ path: path.join(BILDER, 'af1-4-nach-joinfehler.png') });
 
     // Chat schließen → Klingel aus.
     await seite.click('#chatBack');

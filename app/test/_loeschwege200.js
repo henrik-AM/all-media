@@ -168,6 +168,13 @@ const abholbar = async (pfad) => (await muss(`begin; update ${AUFTRAEGE} set ver
       not exists (select 1 from public.profiles where id='${AUTOR}')
       and not exists (select 1 from ${NACHRICHTEN} where id='${N(41)}')
       and exists (select 1 from ${AUFTRAEGE} where pfad='${PFAD(41)}')`) === 't');
+    // Mehr Nachrichten als Sperrfächer, auch wenn zu den IDs gerade keine
+    // Zeilen existieren. 160 IDs reichen für die Regression ohne Speicherlast.
+    const faecher = Number(await muss(`begin;
+      select intern.kanalnachrichten_sperren(array(select gen_random_uuid() from generate_series(1, 160)));
+      select count(*) from pg_locks where pid=pg_backend_pid() and locktype='advisory';
+      rollback;`));
+    pruefe('Für 160 Nachrichten sind höchstens 64 Sperrfächer belegt', faecher > 0 && faecher <= 64, faecher);
     await los(AUFTRAEGE);
   } finally { await weg(); }
   console.log(`${gut} von ${alle} Prüfungen bestanden (Löschwege, Schema 200)`); process.exitCode = gut === alle ? 0 : 1;

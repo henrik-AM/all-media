@@ -194,8 +194,12 @@
     function entfernen() {
       var alt = kanal;
       kanal = null;
-      if (!alt) return;
-      try { Promise.resolve(client.removeChannel(alt)).catch(function () {}); } catch (_) {}
+      if (!alt) return Promise.resolve();
+      try {
+        return Promise.resolve(client.removeChannel(alt)).catch(function () {});
+      } catch (_) {
+        return Promise.resolve();
+      }
     }
 
     function abonnieren() {
@@ -213,10 +217,12 @@
           wartezeit = 1000;
           klingeln();
         } else if (status === 'CLOSED') {
-          // Ein endgültig geschlossener Kanal wurde vom SDK entfernt.
-          // CHANNEL_ERROR und TIMED_OUT versucht das SDK selbst erneut.
+          // Einen endgültig geschlossenen Kanal hat das SDK entfernt.
           kanal = null;
           wiederVerbinden();
+        } else if (status === 'CHANNEL_ERROR') {
+          // Ältere SDKs wiederholen einen vom Server abgelehnten Join nicht.
+          entfernen().then(wiederVerbinden);
         }
       });
     }
@@ -236,9 +242,8 @@
         }
       }).then(abonnieren).catch(function () {
         if (aus) return;
-        entfernen();
         zustand(false);
-        wiederVerbinden();
+        entfernen().then(wiederVerbinden);
       });
     }
 

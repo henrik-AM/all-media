@@ -156,8 +156,8 @@ function offenerChat(client, db) {
       await warte(ChatAbgleich.KLINGEL_BUENDELN_MS + 150);
       pruefe('nach dem Verbinden einmal nachgesehen', nachVerbinden === 1, String(nachVerbinden));
       pruefe('fünf Klingeln → ein Nachsehen', n - nachVerbinden === 1, String(n - nachVerbinden));
-      k.status('CHANNEL_ERROR'); // Funkloch
-      k.status('SUBSCRIBED'); // wieder da
+      k.status('TIMED_OUT'); // Das SDK wiederholt diesen Join selbst.
+      k.status('SUBSCRIBED');
       await warte(ChatAbgleich.KLINGEL_BUENDELN_MS + 150);
       pruefe('nach Wiederverbinden nachgeholt', n - nachVerbinden === 2, String(n - nachVerbinden));
       aus();
@@ -196,6 +196,20 @@ function offenerChat(client, db) {
     await warte(1200);
     pruefe('Nach einem vorübergehenden Sitzungsfehler folgt ein privater Join mit Sitzungstoken',
       abrufe === 2 && token === 'abonnement' && client.kanaele.length === 1 && client.kanaele[0].privat);
+    aus();
+  }
+
+  {
+    const client = attrappenClient();
+    const zustaende = [];
+    let n = 0;
+    const aus = ChatAbgleich.klingelHoeren(client, 'chat:abgelehnt', () => n++, (v) => zustaende.push(v));
+    await warte(400);
+    const alt = client.kanaele[0];
+    alt.status('CHANNEL_ERROR');
+    await warte(1000 + ChatAbgleich.KLINGEL_BUENDELN_MS + 150);
+    pruefe('Nach abgelehntem Join ersetzt die Klingel den alten Kanal und holt nach',
+      alt.weg && client.kanaele.length === 2 && n === 2 && zustaende.join() === 'true,false,true');
     aus();
   }
 
