@@ -915,6 +915,7 @@ export const CameraScreen = ({
       <InsightSheet
         visible={insightOffen && !!medium}
         uri={medium?.uri ?? null}
+        video={medium?.typ === 'video'}
         filter={medium?.filter ?? 'keiner'}
         onClose={() => setInsightOffen(false)}
         onSenden={insightSenden}

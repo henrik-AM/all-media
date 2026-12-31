@@ -12,7 +12,7 @@ const PAUSE_MS = 120;
  */
 const NACHFASSEN = Platform.OS === 'android' ? 8 : 1;
 /** So lange hält der Beitrag seinen Platz, während darüber noch etwas nachlädt. */
-const HALTEN_MS = 5000;
+const HALTEN_MS = 15000;
 
 interface Liste {
   scrollToIndex: (z: { index: number; animated?: boolean; viewPosition?: number }) => void;

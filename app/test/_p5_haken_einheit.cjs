@@ -42,7 +42,7 @@ const warte = (ms) => new Promise((r) => setTimeout(r, ms));
     ziele = []; sprung.nachmessen(); sprung.abbrechen(); sprung.nachmessen(); await warte(300); pruefe(`${os}: Wer selbst zieht, wird danach nicht zurückgeholt`, !ziele.length, ziele.join());
     ziele = []; sprung.springen('b40'); eintraege = eintraege.filter((e) => e.id !== 'b40'); auf(); await warte(50); ziele = []; sprung.nachmessen(); await warte(300); pruefe(`${os}: Beitrag verschwindet nach der Landung, kein Sprung auf den Nachbarn`, !ziele.length, ziele.join());
     pruefe(`${os}: Rad, Finger und Tasten brechen nur im Browser ab`, ['onWheel', 'onPointerDown', 'onTouchMove', 'onKeyDown'].every((k) => (k in sprung.griffe) === (os === 'web')));
-    const jetzt = Date.now; ziele = []; eintraege = [...Array(50)].map((_, i) => ({ id: 'b' + i })); auf(); sprung.springen('b40'); await warte(1300); ziele = []; Date.now = () => jetzt() + 6000; sprung.nachmessen(); await warte(200); Date.now = jetzt; pruefe(`${os}: nach 5 s wird nichts mehr verschoben`, !ziele.length, ziele.join());
+    const jetzt = Date.now; ziele = []; eintraege = [...Array(50)].map((_, i) => ({ id: 'b' + i })); auf(); sprung.springen('b40'); await warte(1300); ziele = []; Date.now = () => jetzt() + 16000; sprung.nachmessen(); await warte(200); Date.now = jetzt; pruefe(`${os}: nach 5 s wird nichts mehr verschoben`, !ziele.length, ziele.join());
   }
 
   React.zellen = [];

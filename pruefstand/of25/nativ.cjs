@@ -164,6 +164,15 @@ const G = {
       const f = aufBild('galerie-' + stil, 0.35, 0.3, 0.65, 0.6); pruefe(`Vorschau ${stil}: ${stil === 'sw' ? 'keine Farbe, Helligkeiten bleiben' : 'bunt'}`, stil === 'sw' ? grau(f) : f.abstand > 100, JSON.stringify(f)); console.log('     ' + JSON.stringify(f)); await tipp('medium-verwerfen');
     }
   },
+  /** S/W-Video aus der Galerie als Insight: Der Sendedialog zeigt es, ohne Farbe. farbe.mp4 ist das neueste Medium. */
+  async dialog() {
+    if (!IOS) { u.sh('am', 'force-stop', 'com.google.android.photopicker'); u.sh('input', 'keyevent', '3'); }
+    await los(); await tipp('bereich-messenger'); await tipp('ansicht-camera'); await u.warte(2500); if (erlauben()) await u.warte(1500);
+    await tipp('kamera-modus'); await tipp('kamera-modus-video'); await u.warte(500); await tipp('kamera-einstellungen'); await tipp('kamera-stil-sw'); await tipp('kamera-feld-zu'); await u.warte(500); await tipp('kamera-galerie', 25); await u.warte(3000); if (erlauben()) await u.warte(2500); u.bild('dialog-auswahl');
+    if (IOS) xy(66, 360); else { const e = alleE().filter((x) => /^Video taken/.test(x.info)).sort((a, b) => a.y - b.y || a.x - b.x)[Number(process.env.PLATZ_IM_RASTER || 0)]; if (!e) throw Error('Auswahl: ' + u.liste()); xy(e.x, e.y); }
+    await u.warte(2000); if (!IOS) { const k = alleE().find((e) => /^(Done|Fertig|Add|Hinzufügen)/.test(e.text)); if (k) { xy(k.x, k.y); await u.warte(1500); } }
+    if (!(await bis(() => da('medium-weiter'), 40))) throw Error('keine Vorschau: ' + text()); await tipp('medium-weiter'); await tipp('ziel-insight'); await u.warte(3000); u.bild('dialog'); console.log('     ' + text().slice(0, 300));
+  },
 };
 (async () => {
   try {
