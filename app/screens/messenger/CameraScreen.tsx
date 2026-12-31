@@ -904,7 +904,7 @@ export const CameraScreen = ({
         <MediumEbene medium={medium} unten={unten} wartet={wartet} onVerwerfen={verwerfen} onBearbeiten={bearbeitbar ? () => setBearbeitet(true) : undefined} onWeiter={() => void weiter()} />
       )}
       {medium && zielFrage && (
-        <ZielEbene medium={medium} ziele={ziele} oben={insets.top} unten={unten} wartet={wartet} onZurueck={() => setZielFrage(false)} onZiel={(k) => void zielGewaehlt(k)} />
+        <ZielEbene medium={medium} ziele={ziele} oben={insets.top} unten={unten} wartet={wartet} ruht={insightOffen} onZurueck={() => setZielFrage(false)} onZiel={(k) => void zielGewaehlt(k)} />
       )}
       {medium && bearbeitet && (
         <MedienEditor medium={alsEntwurf(medium)} oben={platzOben} unten={unten} onAbbrechen={() => setBearbeitet(false)} onFertig={bearbeitungUebernehmen} />

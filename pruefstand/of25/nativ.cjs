@@ -173,6 +173,16 @@ const G = {
     await u.warte(2000); if (!IOS) { const k = alleE().find((e) => /^(Done|Fertig|Add|Hinzufügen)/.test(e.text)); if (k) { xy(k.x, k.y); await u.warte(1500); } }
     if (!(await bis(() => da('medium-weiter'), 40))) throw Error('keine Vorschau: ' + text()); await tipp('medium-weiter'); await tipp('ziel-insight'); await u.warte(3000); u.bild('dialog'); console.log('     ' + text().slice(0, 300));
   },
+  /** Unterthema öffnen: keine leere Fläche, danach der Verlauf am Ende. Ein Bild kurz nach dem Tipp, eins danach. */
+  async verlauf() {
+    const C = randomUUID(), K = randomUUID();
+    try {
+      await sql(`insert into communities(id,name,created_by) values('${C}','OF25 Lang','${DU}') returning id`); await sql(`insert into community_members(community_id,user_id) values('${C}','${ICH}'),('${C}','${DU}') on conflict do nothing returning user_id`); await sql(`insert into community_channels(id,community_id,name,slug) values('${K}','${C}','runde','runde') returning id`);
+      const [z] = await sql(`with n as (insert into community_channel_messages(channel_id,sender_id,text,created_at) select '${K}','${DU}','Z'||i||repeat(' Wort', (i*37)%60), now()-(i||' minutes')::interval from generate_series(1,300) i returning id, created_at) select id from n order by created_at desc limit 1`);
+      await los(); await tipp('bereich-communities'); await tipp('suche-feld'); await u.warte(900); if (IOS) require('./ios-tippen.cjs').tippen('OF25'); else u.text('OF25'); await u.warte(1500); if (!IOS && /mInputShown=true/.test(u.sh('dumpsys', 'input_method'))) u.sh('input', 'keyevent', '4'); await u.warte(700); u.bild('verlauf-suche'); await tipp('community-' + C); await u.warte(800); if (!da('unterthema-' + K) && da('community-' + C)) await tipp('community-' + C); await bis(() => da('unterthema-' + K), 20); await tipp('unterthema-' + K); u.bild('verlauf-frueh'); await u.warte(5000); u.bild('verlauf');
+      const e = alleE().find((x) => x.id === 'nachricht-' + z.id); pruefe('Verlauf steht am Ende', !!e || /Z1( |$)/.test(text()), text().slice(-300)); pruefe('Ladeanzeige ist weg', !da('verlauf-laedt'));
+    } finally { await sql(`delete from communities where id='${C}' returning id`); }
+  },
 };
 (async () => {
   try {

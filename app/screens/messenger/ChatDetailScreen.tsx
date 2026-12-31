@@ -2112,6 +2112,11 @@ export const ChatDetailScreen = ({
       >
         <View style={styles.messages}>
           <ChatHintergrundBild wert={hintergrund} />
+          {!geladen && !messages.length && (
+            <View pointerEvents="none" style={[StyleSheet.absoluteFill as any, { alignItems: 'center', justifyContent: 'center' }]} testID="verlauf-laedt">
+              <ActivityIndicator color={colors.brand} accessibilityLabel="Nachrichten werden geladen" />
+            </View>
+          )}
           <FlatList
             ref={listRef}
             style={styles.flex}

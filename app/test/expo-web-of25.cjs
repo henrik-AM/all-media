@@ -31,6 +31,9 @@ A.laufen({
         if (n === 5) await s.screenshot({ path: `${process.env.BILDER || A.WURZEL + '/pruefstand/expo-web'}/of25-kachel-${g}.png` });
         await id(s, 'feed-zurueck').click(); await id(s, 'profil-kachel-' + ids[0]).waitFor();
       }
+      // „Gefällt mir“ vor den Vorschlägen ist kein Rollen: Der Beitrag bleibt oben.
+      { const d = p.zahl(), k = 'beitrag-mehr-' + ids[9]; await id(s, 'profil-kachel-' + ids[9]).click(); await warteAuf(async () => (await oben(s, k)) !== null && (await oben(s, k)) < H * 0.35, 5000); await id(s, 'beitrag-like-' + ids[9]).click(); const vorher = p.zahl() === d; await warteAuf(async () => p.zahl() > d, 6000); await s.waitForTimeout(1500); const y = await oben(s, k);
+        pruefe('Gefällt mir vor den Vorschlägen: Der Beitrag bleibt oben', vorher && y !== null && y >= 0 && y < H * 0.35, `y ${y}, vorher ${vorher}`); await id(s, 'feed-zurueck').click(); await id(s, 'profil-kachel-' + ids[0]).waitFor(); }
       // Rad vor den Vorschlägen: Danach springt nichts zurück.
       const da = p.zahl(); await id(s, 'profil-kachel-' + ids[9]).click(); const k = 'beitrag-mehr-' + ids[9]; await warteAuf(async () => (await oben(s, k)) !== null && (await oben(s, k)) < H * 0.35, 5000); await s.waitForTimeout(500);
       const v = s.viewportSize(); await s.mouse.move(v.width / 2, v.height / 2); await s.mouse.wheel(0, -350); await s.waitForTimeout(300); const vor = await oben(s, k);
@@ -63,6 +66,9 @@ A.laufen({
         const da = async () => { const b = await s.getByTestId('nachricht-' + zeilen[0].id).last().boundingBox({ timeout: 50 }).catch(() => null), f = await id(s, 'chat-eingabe').boundingBox(); return !!b && b.y + b.height <= f.y + 5; };
         zeiten.push((await warteAuf(da, 12000)) ? Date.now() - ab : 99999); await s.waitForTimeout(700); if (!(await da())) zeiten[i] = 99999;
       }
+      let langsam = true; await ctx.route('**/rest/v1/community_channel_messages?**', async (r) => { if (langsam) await new Promise((ok) => setTimeout(ok, 2000)); return r.continue().catch(() => {}); });
+      await s.goto(`${BASIS}/?bereich=communities&ansicht=home`); await A.angemeldet(s); await id(s, 'community-' + COMM).click(); await id(s, 'unterthema-' + K).click(); await id(s, 'chat-eingabe').waitFor(); await s.waitForTimeout(400);
+      const zeigt = await id(s, 'verlauf-laedt').isVisible().catch(() => false); await s.getByTestId('nachricht-' + zeilen[0].id).last().waitFor({ timeout: 12000 }); langsam = false; pruefe('Langsamer Server: Ladeanzeige statt leerer Fläche, danach weg', zeigt && !(await id(s, 'verlauf-laedt').isVisible().catch(() => false)), `zeigt ${zeigt}`);
       zeiten.sort((a, b) => a - b); pruefe('Langes Unterthema: fünfmal am Ende, Median unter 2 s', zeiten[2] < 2000 && zeiten[4] < 99999, zeiten.join(' ')); console.log('  ' + zeiten.join(' '));
       return ctx;
     } finally { await sql(`delete from communities where id='${COMM}' returning id`); }

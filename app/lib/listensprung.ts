@@ -13,6 +13,8 @@ const PAUSE_MS = 120;
 const NACHFASSEN = Platform.OS === 'android' ? 8 : 1;
 /** So lange hält der Beitrag seinen Platz, während darüber noch etwas nachlädt. */
 const HALTEN_MS = 15000;
+/** Tasten, mit denen der Browser rollt; Tab holt das nächste Element ins Bild. */
+const ROLLTASTEN = ['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' ', 'Tab'];
 
 interface Liste {
   scrollToIndex: (z: { index: number; animated?: boolean; viewPosition?: number }) => void;
@@ -56,6 +58,7 @@ export function useListensprung(liste: RefObject<Liste | null>, eintraege: { id:
     clearTimeout(uhr.current);
     const z = ziel.current;
     if (!z) return;
+    if (z.bis && Date.now() > z.bis) { ziel.current = null; return; }
     const index = stand.current.findIndex((e) => e.id === z.id);
     if (index < 0) { ziel.current = null; return; }
     verfehlt.current = false;
@@ -98,7 +101,12 @@ export function useListensprung(liste: RefObject<Liste | null>, eintraege: { id:
   /** Für die Liste. Rad, Finger und Tasten meldet der Browser nicht als Ziehen; beim iPhone rollt ein Tipp auf die Statusleiste. */
   const griffe = useMemo(() => ({
     onScrollToTop: abbrechen,
-    ...(Platform.OS === 'web' ? { onWheel: abbrechen, onPointerDown: abbrechen, onTouchMove: abbrechen, onKeyDown: abbrechen } : null),
+    ...(Platform.OS === 'web' ? {
+      onWheel: abbrechen, onTouchMove: abbrechen,
+      // Ein Klick auf „Gefällt mir“ ist kein Rollen. Nur wer die Fläche selbst greift, fasst die Rollleiste an; die mittlere Taste rollt überall.
+      onPointerDown: (e: any) => { if (e.target === e.currentTarget || e.nativeEvent?.button === 1) abbrechen(); },
+      onKeyDown: (e: any) => { if (ROLLTASTEN.includes(e.nativeEvent?.key ?? e.key)) abbrechen(); },
+    } : null),
   }), [abbrechen]);
   return { springen, onScrollToIndexFailed, abbrechen, nachmessen, griffe };
 }
