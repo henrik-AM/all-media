@@ -2122,7 +2122,7 @@ export const ChatDetailScreen = ({
             <View style={[StyleSheet.absoluteFill as any, { zIndex: 1, alignItems: 'center', justifyContent: 'center' }]} pointerEvents="box-none" testID={ladefehler ? 'verlauf-fehler' : 'verlauf-laedt'}>
               {ladefehler ? (
                 <Druck style={styles.davor} onPress={() => { setLadefehler(false); setLadeversuch((n) => n + 1); }} accessibilityRole="button" testID="verlauf-nochmal">
-                  <Text style={styles.davorText}>Nachrichten konnten nicht geladen werden. Erneut versuchen</Text>
+                  <Text style={[styles.davorText, { textAlign: 'center' }]}>{'Nachrichten konnten nicht geladen werden.\nErneut versuchen'}</Text>
                 </Druck>
               ) : <ActivityIndicator color={colors.brand} accessibilityLabel="Nachrichten werden geladen" />}
             </View>
