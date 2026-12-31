@@ -1,10 +1,20 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Animated, StyleSheet, } from 'react-native';
 import { Text } from './AppText';
 import { useFarbthema, colors, radius, spacing, themenStyles, typography } from '../constants/design';
 
+/** Ein eigenes Objekt je Meldung: Derselbe Text noch einmal ist eine neue Meldung und startet die Uhr neu. */
+type Meldung = { text: string };
+
+export const useMeldung = () => {
+  const [meldung, setMeldung] = useState<Meldung | null>(null);
+  const melden = useCallback((text: string | null) => setMeldung(text ? { text } : null), []);
+  const meldungWeg = useCallback(() => setMeldung(null), []);
+  return { meldung, melden, meldungWeg };
+};
+
 interface Props {
-  message: string | null;
+  message: Meldung | null;
   onHide: () => void;
 }
 
@@ -17,7 +27,9 @@ export const Toast = ({ message, onHide }: Props) => {
 
     Animated.timing(opacity, { toValue: 1, duration: 140, useNativeDriver: true }).start();
     const timer = setTimeout(() => {
-      Animated.timing(opacity, { toValue: 0, duration: 180, useNativeDriver: true }).start(onHide);
+      Animated.timing(opacity, { toValue: 0, duration: 180, useNativeDriver: true })
+        // Bricht eine neue Meldung das Ausblenden ab, darf sie nicht mit verschwinden.
+        .start(({ finished }) => { if (finished) onHide(); });
     }, 2000);
 
     return () => clearTimeout(timer);
@@ -27,7 +39,7 @@ export const Toast = ({ message, onHide }: Props) => {
 
   return (
     <Animated.View testID="meldung" style={[styles.toast, { opacity }]} pointerEvents="none">
-      <Text style={styles.text}>{message}</Text>
+      <Text style={styles.text}>{message.text}</Text>
     </Animated.View>
   );
 };
