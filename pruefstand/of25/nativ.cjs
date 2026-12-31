@@ -44,6 +44,33 @@ const profilAuf = async (z) => {
 const suche = async (wort) => { await tipp('bereich-videos'); await tipp('ansicht-search'); await tipp('suche-feld'); await schreibe(wort); await tastaturZu(); };
 
 
+
+const { randomUUID } = require('node:crypto'), { execFileSync } = require('node:child_process');
+const FARBE = path.join(__dirname, 'medien/farbe');
+const messe = (datei, ...teil) => JSON.parse(execFileSync('python3', [path.join(__dirname, 'farbe.py'), datei, ...teil.map(String)], { encoding: 'utf8' }));
+const aufBild = (name, ...teil) => { u.bild(name); return messe(path.join(__dirname, IOS ? 'ios' : 'android', name + '.png'), ...teil); };
+const lade = async (art, wer) => { const D = process.env.SUPABASE_SERVICE_ROLE_KEY, pfad = `stories/${wer}-of25-${randomUUID()}.${art === 'video' ? 'mp4' : 'png'}`, kopf = { apikey: D, Authorization: 'Bearer ' + D }, url = `${URL_}/storage/v1/object/media/${pfad}`;
+  const r = await fetch(url, { method: 'POST', headers: { ...kopf, 'Content-Type': art === 'video' ? 'video/mp4' : 'image/png' }, body: fs.readFileSync(`${FARBE}.${art === 'video' ? 'mp4' : 'png'}`) }); if (!r.ok) throw Error(await r.text());
+  return { url: `${URL_}/storage/v1/object/public/media/${pfad}`, weg: () => fetch(url, { method: 'DELETE', headers: kopf }) }; };
+/** Grau heißt: kein Kanal weicht nennenswert ab, und die drei Farbstreifen bleiben als Helligkeiten zu unterscheiden. */
+const grau = (m) => m.abstand <= 12 && m.toene.length >= 2;
+const oeffnen = async (punkt) => { await tipp('bereich-videos'); await tipp('ansicht-profile'); await tipp('profil-erstellen'); await tipp('erstellen-punkt-' + punkt); await bis(() => da('kamera-galerie'), 25); };
+const frei = async (was) => { const e = await bis(() => alleE().find(passt(was)), 15); if (!e) throw Error(was + ' fehlt: ' + text()); return e; };
+const NEIN = /^(radio button, )?Nein( |$)/;
+const formular = async (wort) => {
+  await tipp('formular-beschreibung', 20); await schreibe(wort); if (!IOS) await tastaturZu();
+  // Die KI-Frage steht am Ende des Blatts, knapp über Tastatur und Knopf.
+  for (let i = 0; i < 12 && !alleE().some((e) => NEIN.test(e.text) && e.y > (IOS ? 150 : 400) && e.y < (IOS ? 440 : 1950)); i++) {
+    if (IOS) u.axe('swipe', '--start-x', '200', '--start-y', '380', '--end-x', '200', '--end-y', '160', '--duration', '0.4'); else u.sh('input', 'swipe', '540', '1600', '540', '900', '400'); await u.warte(500);
+  }
+  await tipp(NEIN); u.bild('formular');
+};
+const fertigStellen = async (wort) => {
+  await tipp('formular-absenden'); const b = await bis(async () => (await sql(`select id, media_url, medien, duration, ki_generiert from posts where user_id='${ICH}' and description='${wort}'`))[0], 60);
+  if (!b) throw Error('nicht gespeichert: ' + text());
+  const D = process.env.SUPABASE_SERVICE_ROLE_KEY, r = await fetch(`${URL_}/storage/v1/object/media/${b.media_url.split('/media/')[1]}`, { headers: { apikey: D, Authorization: 'Bearer ' + D } });
+  const f = path.join(require('node:os').tmpdir(), `of16-${process.env.GERAET}-` + b.media_url.split('/').pop()); fs.writeFileSync(f, Buffer.from(await r.arrayBuffer())); return [b, f, null];
+};
 const WEG_ZURUECK = async () => { if (!IOS) u.sh('input', 'keyevent', '4'); else await tipp('feed-zurueck'); };
 const G = {
   async sprung() {
@@ -64,6 +91,31 @@ const G = {
         await WEG_ZURUECK(); if (!(await bis(() => da('profil-folgen') || alleE().some((x) => /^profil-kachel-/.test(x.id)), 10))) throw Error('nicht zurück im Profil: ' + text());
       }
     } finally { await weg(); await sql(alt.length ? `update user_settings set wert='${alt[0].wert}' where user_id='${ICH}' and schluessel='kontakteAbgleich' returning wert` : `delete from user_settings where user_id='${ICH}' and schluessel='kontakteAbgleich' returning wert`); }
+  },
+  /** Story mit S/W: Foto und Video im Betrachter ohne Farbe, ohne Filter bunt (Gegenprobe). */
+  async filter() {
+    for (const [art, filter] of [['image', 'sw'], ['video', 'sw'], ['image', 'keiner']]) {
+      const sid = randomUUID(), m = await lade(art, ICH), andere = await sql(`select id, expires_at::text bis from stories where user_id='${ICH}' and expires_at > now()`);
+      try {
+        if (andere.length) await sql(`update stories set expires_at=now()-interval '1 second' where id in (${andere.map((x) => `'${x.id}'`)}) returning id`);
+        await sql(`insert into stories(id,user_id,media_url,media_type,caption,in_videos,in_messenger,overlays,created_at,expires_at) values('${sid}','${ICH}','${m.url}','${art}','',true,false,'${JSON.stringify({ filter, texte: [], markiert: [] })}',now(),now()+interval '20 hours') returning id`);
+        await los(); await tipp('bereich-videos'); await tipp('ansicht-home'); await tipp('story-' + sid, 25); await u.warte(1500);
+        const f = aufBild(`story-${art}-${filter}`), n = `Story ${art} ${filter}: ${filter === 'sw' ? 'keine Farbe, Helligkeiten bleiben' : 'bunt'}`; pruefe(n, filter === 'sw' ? grau(f) : f.abstand > 100, JSON.stringify(f)); console.log('     ' + JSON.stringify(f));
+      } finally { await sql(`delete from stories where id='${sid}' returning id`); await m.weg(); for (const x of andere) await sql(`update stories set expires_at='${x.bis}' where id='${x.id}' returning id`); }
+    }
+  },
+  /** Editor und gespeichertes Bild: Vorschau und hochgeladene Datei ohne Farbe. farbe.png ist das neueste Bild der Galerie. */
+  async brennen() {
+    const wort = 'OF25 Foto ' + (IOS ? 'Eins' : 'Zwei'), weg = () => sql(`delete from posts where user_id='${ICH}' and description='${wort}' returning id`); await weg();
+    try {
+      if (!IOS) { u.sh('am', 'force-stop', 'com.google.android.photopicker'); u.sh('input', 'keyevent', '3'); } await los(); await oeffnen('post'); await tipp('kamera-galerie', 25); await u.warte(3000); if (erlauben()) await u.warte(2500); u.bild('auswahl');
+      if (IOS) xy(66, 360); else { const e = alleE().filter((x) => /^(Photo taken|Foto)/.test(x.info)).sort((a, b) => a.y - b.y || a.x - b.x)[0]; if (!e) throw Error('Auswahl: ' + u.liste()); xy(e.x, e.y); }
+      await u.warte(2000); if (!IOS) { const k = alleE().find((e) => /^(Done|Fertig|Add|Hinzufügen)/.test(e.text)); if (k) { xy(k.x, k.y); await u.warte(1500); } }
+      await tipp('medium-bearbeiten', 25); await bis(() => da('editor-bild'), 20); await u.warte(1200); const e0 = aufBild('editor-vorher', 0.35, 0.25, 0.65, 0.6); pruefe('Editor vorher bunt', e0.abstand > 100, JSON.stringify(e0));
+      await tipp('editor-filter-sw'); await u.warte(500); const e1 = aufBild('editor-sw', 0.35, 0.25, 0.65, 0.6); pruefe('Editor S/W: Vorschau ohne Farbe', grau(e1), JSON.stringify(e1));
+      await tipp('editor-fertig'); pruefe('Übernommen', await bis(() => da('medium-weiter') && !da('editor-bild'), 40), text()); await u.warte(800); const e2 = aufBild('ergebnis', 0.35, 0.25, 0.65, 0.6); pruefe('Ergebnis ohne Farbe', grau(e2), JSON.stringify(e2));
+      await tipp('medium-weiter'); await tipp(/Weiter zur Beschreibung/, 20); await formular(wort); const [, f] = await fertigStellen(wort), g = messe(f, 0.3, 0.05, 0.7, 0.95); pruefe('Gespeicherte Datei ohne Farbe, Helligkeiten bleiben', grau(g), JSON.stringify(g)); console.log('     ' + JSON.stringify([e1, e2, g]));
+    } finally { await weg(); }
   },
 };
 (async () => {
