@@ -23,7 +23,7 @@ const bis = async (f, sek = 15) => { const ende = Date.now() + sek * 1000; for (
 const xy = (x, y) => IOS ? u.axe('touch', '-x', String(Math.round(x)), '-y', String(Math.round(y)), '--down', '--up', '--delay', '0.12') : u.sh('input', 'tap', String(Math.round(x)), String(Math.round(y)));
 const erlauben = () => { const k = alleE().find((e) => IOS ? e.typ === 'Button' && /^(Erlauben|Vollen Zugriff erlauben|Zugriff auf alle Fotos erlauben|Allow|OK)$/.test(e.text) : /permission_allow|android:id\/button1/.test(e.id)); if (k) xy(k.x, k.y); return !!k; };
 const tipp = async (was, sek = 15, wahl = 'pop') => { const e = await bis(() => { try { const t = alleE().filter(passt(was))[wahl](); if (!t) erlauben(); return t; } catch { return null; } }, sek); if (!e) throw Error(`${was} fehlt: ${alleE().map((x) => x.id || x.text).filter(Boolean).join(' · ')}`); xy(e.x, e.y); await u.warte(800); return e; };
-const rolle = async (was, n = 20, bis_ = 0.85) => { const m = IOS ? 860 : 2400; for (let i = 0; i < n; i++) { if (alleE().some((x) => passt(was)(x) && x.y > m * 0.15 && x.y < m * bis_)) return; if (IOS) u.axe('swipe', '--start-x', '200', '--start-y', '620', '--end-x', '200', '--end-y', '340', '--duration', '0.8'); else u.sh('input', 'swipe', '540', '1700', '540', '1000', '500'); await u.warte(600); } throw Error(`${was} nicht erblättert: ${alleE().filter((x) => x.id || x.text).map((x) => `${x.id || x.text}@${Math.round(x.y)}`).join(' · ')}`); };
+const rolle = async (was, n = 20, bis_ = 0.85) => { const m = IOS ? 860 : 2400; for (let i = 0; i < n; i++) { if (alleE().some((x) => passt(was)(x) && x.y > m * 0.15 && x.y < m * bis_)) return; /* zweite Hälfte wieder hinauf: das Ziel kann oberhalb liegen */ const [y1, y2] = i < n / 2 ? [0.71, 0.42] : [0.42, 0.71]; if (IOS) u.axe('swipe', '--start-x', '200', '--start-y', String(Math.round(y1 * m)), '--end-x', '200', '--end-y', String(Math.round(y2 * m)), '--duration', '0.8'); else u.sh('input', 'swipe', '540', String(Math.round(y1 * m)), '540', String(Math.round(y2 * m)), '500'); await u.warte(600); } throw Error(`${was} nicht erblättert: ${alleE().filter((x) => x.id || x.text).map((x) => `${x.id || x.text}@${Math.round(x.y)}`).join(' · ')}`); };
 const schreibe = async (t) => { await u.warte(900); if (IOS) await require('./ios-tippen.cjs').tippen(t); else await u.text(t); await u.warte(500); };
 const tastaturZu = async () => { if (IOS) { const k = alleE().find((e) => e.typ === 'Button' && /^(Suchen|search|Search)$/.test(e.text) && e.y > 500); if (k) { xy(k.x, k.y); await u.warte(900); } } if (!IOS && /mInputShown=true/.test(u.sh('dumpsys', 'input_method'))) { u.sh('input', 'keyevent', '4'); await u.warte(700); } };
 /** Fehlt etwas wirklich? Nur gültig, wenn der Anker in derselben Ansicht steht. */
@@ -85,7 +85,7 @@ const G = {
       await los(); await suche(handle.slice(1)); await profilAuf(new RegExp('(^|\\s)' + handle + '(\\s|$)')); await u.warte(1200);
       for (let r = 1; r <= Number(process.env.RUNDEN || 8); r++) {
         const n = kacheln[(r - 1) % kacheln.length], id = ids[n];
-        for (let v = 0; v < 3; v++) { await rolle('profil-kachel-' + id, 20, 0.94); await u.warte(700); await tipp('profil-kachel-' + id); if (!da('profil-kachel-' + id)) break; console.log('     Tipp ging daneben, noch einmal'); }
+        for (let v = 0; v < 3; v++) { await rolle('profil-kachel-' + id, 14, 0.94); await u.warte(700); await tipp('profil-kachel-' + id); if (!da('profil-kachel-' + id)) break; console.log('     Tipp ging daneben, noch einmal'); }
         await u.warte(3200); const a = alleE(), oben = a.filter((x) => /^beitrag-mehr-/.test(x.id)).map((x) => `${ids.indexOf(x.id.slice(13)) + 1}@${Math.round(x.y)}`).join(' '), e = a.find((x) => x.id === 'beitrag-mehr-' + id);
         const gut2 = e && e.y > H * 0.05 && e.y < H * 0.4; pruefe(`Runde ${r}, Kachel ${n + 1}`, gut2, oben || text().slice(0, 300)); if (gut2) console.log('     ' + oben); else { u.bild('sprung-rot-' + r); console.log('ZEIT', Date.now() % 1e6); }
         await WEG_ZURUECK(); if (!(await bis(() => da('profil-folgen') || alleE().some((x) => /^profil-kachel-/.test(x.id)), 10))) throw Error('nicht zurück im Profil: ' + text());
@@ -116,6 +116,53 @@ const G = {
       await tipp('editor-fertig'); pruefe('Übernommen', await bis(() => da('medium-weiter') && !da('editor-bild'), 40), text()); await u.warte(800); const e2 = aufBild('ergebnis', 0.35, 0.25, 0.65, 0.6); pruefe('Ergebnis ohne Farbe', grau(e2), JSON.stringify(e2));
       await tipp('medium-weiter'); await tipp(/Weiter zur Beschreibung/, 20); await formular(wort); const [, f] = await fertigStellen(wort), g = messe(f, 0.3, 0.05, 0.7, 0.95); pruefe('Gespeicherte Datei ohne Farbe, Helligkeiten bleiben', grau(g), JSON.stringify(g)); console.log('     ' + JSON.stringify([e1, e2, g]));
     } finally { await weg(); }
+  },
+  /** Reels teilen den Sprung mit dem Feed: jede Zeile füllt das Bild. */
+  async reel() {
+    const wort = 'OF25 Reel ' + (IOS ? 'Eins' : 'Zwei'), weg = () => sql(`delete from posts where user_id='${DU}' and description like '${wort}%' returning id`), H = IOS ? 860 : 2400; await weg();
+    try {
+      const ids = (await sql(`with n as (insert into posts(user_id,kind,description,created_at) select '${DU}','reel','${wort} '||i, now()-(i||' minutes')::interval from generate_series(1,18) i returning id, created_at) select id from n order by created_at desc`)).map((x) => x.id), [{ handle }] = await sql(`select handle from profiles where id='${DU}'`);
+      await los(); await suche(handle.slice(1)); await profilAuf(new RegExp('(^|\\s)' + handle + '(\\s|$)')); await u.warte(1200);
+      for (const n of [2, 9, 16]) {
+        const id = ids[n]; for (let v = 0; v < 3; v++) { await rolle('profil-kachel-' + id, 14, 0.94); await u.warte(700); await tipp('profil-kachel-' + id); if (!da('profil-kachel-' + id)) break; }
+        await u.warte(2500); const e = alleE().find((x) => x.id === 'video-mehr-' + id); pruefe(`Reel ${n + 1} steht im Bild`, e && e.y > H * 0.3 && e.y < H, text().slice(0, 300)); if (n === 9) u.bild('reel'); await WEG_ZURUECK(); await bis(() => da('profil-folgen') || alleE().some((x) => /^profil-kachel-/.test(x.id)), 10);
+      }
+    } finally { await weg(); }
+  },
+  /** Insight mit S/W beim Empfänger, Foto und Video. */
+  async insight() {
+    const alt = (await sql(`select public.zweierchat('${ICH}','${DU}','messenger') c`))[0].c, chat = alt ?? randomUUID();
+    try {
+      if (!alt) { await sql(`insert into chats(id,name,created_by,bereich) values('${chat}','OF25','${DU}','messenger') returning id`); await sql(`insert into chat_members(chat_id,user_id) values('${chat}','${ICH}'),('${chat}','${DU}') returning chat_id`); await sql(`insert into messages(chat_id,sender_id,text) values('${chat}','${DU}','Hallo') returning id`); }
+      for (const art of ['image', 'video']) {
+        const iid = randomUUID(), m = await lade(art, DU);
+        try {
+          await sql(`insert into insights(id,sender_id,media_url,media_type,filter,einmal,created_at,ablauf_at) values('${iid}','${DU}','${m.url}','${art}','sw',false,now(),now()+interval '1 hour') returning id`); await sql(`insert into insight_recipients(insight_id,user_id) values('${iid}','${ICH}') returning insight_id`);
+          await los(); await tipp('bereich-messenger'); await rolle('insight-' + chat); await tipp('insight-' + chat); await u.warte(2500);
+          const f = aufBild('insight-' + art); pruefe(`Insight ${art} S/W: keine Farbe, Helligkeiten bleiben`, grau(f), JSON.stringify(f)); console.log('     ' + JSON.stringify(f));
+        } finally { await sql(`delete from insights where id='${iid}' returning id`); await m.weg(); }
+      }
+    } finally { if (!alt) await sql(`delete from chats where id='${chat}' returning id`); }
+  },
+  /** Laufender Sucher: Dort bleibt die Tönung, das Bild darf nicht hinter einer deckenden Fläche verschwinden. */
+  async sucher() {
+    if (IOS) { console.log('  der Simulator hat keine Kamera'); return; }
+    await los(); await tipp('bereich-messenger'); await tipp('ansicht-camera'); await bis(() => da('kamera-ausloeser'), 25); await u.warte(2500); const vor = aufBild('sucher-ohne', 0.1, 0.25, 0.9, 0.6);
+    await tipp('kamera-einstellungen'); await tipp('kamera-stil-sw'); await tipp('kamera-feld-zu'); await u.warte(800); const mit = aufBild('sucher-sw', 0.1, 0.25, 0.9, 0.6); pruefe('Sucher mit S/W: Bild bleibt zu sehen', mit.toene.length >= 2, JSON.stringify([vor, mit]));
+    // Fotos der Emulatorkamera sind auch am Basisstand und ohne Filter schwarz; die Vorschau danach prüft „galerie“.
+  },
+  /** Kamera im Messenger mit S/W, Bild aus der Galerie: dieselbe Vorschau wie nach einer Aufnahme, hier liegt der Filter noch lebend darüber. */
+  async galerie() {
+    if (!IOS) { u.sh('am', 'force-stop', 'com.google.android.photopicker'); u.sh('input', 'keyevent', '3'); }
+    for (const stil of ['keiner', 'sw']) {
+      await los(); await tipp('bereich-messenger'); await tipp('ansicht-camera'); await u.warte(2500); if (erlauben()) await u.warte(1500);
+      await tipp('kamera-einstellungen'); await tipp('kamera-stil-' + stil); await tipp('kamera-feld-zu'); await u.warte(500);
+      await tipp('kamera-galerie', 25); await u.warte(3000); if (erlauben()) await u.warte(2500);
+      if (IOS) xy(66, 360); else { const e = alleE().filter((x) => /^(Photo taken|Foto)/.test(x.info)).sort((a, b) => a.y - b.y || a.x - b.x)[0]; if (!e) throw Error('Auswahl: ' + u.liste()); xy(e.x, e.y); }
+      await u.warte(2000); if (!IOS) { const k = alleE().find((e) => /^(Done|Fertig|Add|Hinzufügen)/.test(e.text)); if (k) { xy(k.x, k.y); await u.warte(1500); } }
+      if (!(await bis(() => da('medium-weiter'), 25))) throw Error('keine Vorschau: ' + text()); await u.warte(2000);
+      const f = aufBild('galerie-' + stil, 0.35, 0.3, 0.65, 0.6); pruefe(`Vorschau ${stil}: ${stil === 'sw' ? 'keine Farbe, Helligkeiten bleiben' : 'bunt'}`, stil === 'sw' ? grau(f) : f.abstand > 100, JSON.stringify(f)); console.log('     ' + JSON.stringify(f)); await tipp('medium-verwerfen');
+    }
   },
 };
 (async () => {
