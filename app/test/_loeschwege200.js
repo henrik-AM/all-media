@@ -168,13 +168,24 @@ const abholbar = async (pfad) => (await muss(`begin; update ${AUFTRAEGE} set ver
       not exists (select 1 from public.profiles where id='${AUTOR}')
       and not exists (select 1 from ${NACHRICHTEN} where id='${N(41)}')
       and exists (select 1 from ${AUFTRAEGE} where pfad='${PFAD(41)}')`) === 't');
-    // Mehr Nachrichten als Sperrfächer, auch wenn zu den IDs gerade keine
-    // Zeilen existieren. 160 IDs reichen für die Regression ohne Speicherlast.
-    const faecher = Number(await muss(`begin;
-      select intern.kanalnachrichten_sperren(array(select gen_random_uuid() from generate_series(1, 160)));
-      select count(*) from pg_locks where pid=pg_backend_pid() and locktype='advisory';
-      rollback;`));
-    pruefe('Für 160 Nachrichten sind höchstens 64 Sperrfächer belegt', faecher > 0 && faecher <= 64, faecher);
+    // Löscht ein Mitglied sein Konto, aktualisiert seine Kaskade die
+    // Community. Die gleichzeitige Löschung des Gründers darf die Community
+    // daher nicht vor der gemeinsamen Sperre halten.
+    await konto(AUTOR, 'autor'); await konto(MELDER, 'melder');
+    await muss(`delete from public.communities where id='${COMM2}'`);
+    await communityAnlegen(COMM2, [K3], MELDER);
+    await muss(`insert into public.community_members(community_id,user_id) values('${COMM2}','${AUTOR}')`);
+    await nachricht(42, AUTOR, { kanal: K3, bild: true });
+    await nachricht(43, MELDER, { kanal: K3 });
+    const [mitglied, gruender] = await Promise.all([
+      loeschen(AUTOR),
+      gebremst().then(() => loeschen(MELDER)),
+    ]);
+    pruefe('Mitglied und Gründer können gleichzeitig ihre Konten löschen', !mitglied.code && !gruender.code,
+      mitglied.fehler + gruender.fehler);
+    pruefe('Beide Konten und ihre Nachrichten sind weg', await muss(`select
+      not exists (select 1 from public.profiles where id in ('${AUTOR}','${MELDER}'))
+      and not exists (select 1 from ${NACHRICHTEN} where id in ('${N(42)}','${N(43)}'))`) === 't');
     await los(AUFTRAEGE);
   } finally { await weg(); }
   console.log(`${gut} von ${alle} Prüfungen bestanden (Löschwege, Schema 200)`); process.exitCode = gut === alle ? 0 : 1;
