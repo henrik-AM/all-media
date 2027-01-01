@@ -106,6 +106,26 @@ const gruppen = {
     G.punkt(x(0.3), y); await G.warte(600); await G.tipp('kamera-einstellungen'); await G.tipp('kamera-stil-sw'); await G.tipp('kamera-feld-zu'); const t = await kamera(); pruefe('S/W im Sucher: Mischmodus statt Tönung', /saturation/.test(t.ton ?? '') && !/0\.55/.test(t.ton), t.ton);
     await G.tipp('kamera-einstellungen'); await G.tipp('kamera-stil-keiner'); await G.tipp('kamera-feld-zu'); await G.tipp('kamera-drehen'); await G.warte(900); const v = await kamera(['WideAngleCamera', 'TrueDepthCamera']); await G.warte(600); pruefe('Frontkamera: kein weites Objektiv, kein 0,5', v.linse === null && !(await G.finde('kamera-zoom-stufe-0,5', 800)), JSON.stringify(v)); await G.tipp('kamera-drehen');
   },
+  /** Gegenprüfung 1: Die neu aufgebaute Kamera kennt die Querlage nicht mehr. Flach abgelegt steht darum auch die Bedienung wieder hoch. */
+  async neuaufbau() {
+    for (const danach of ['flach', 'links']) {
+      await lage('links'); await G.tipp('kamera-ausloeser'); await e('medium-weiter', 25000); await lage(danach); pruefe(`${danach}: Aufnahme bleibt quer stehen`, ((w) => w.h > w.b)(await e('medium-weiter')));
+      await G.tipp('medium-verwerfen'); await e('kamera-ausloeser'); await G.warte(1500); const m = await e('kamera-modus'); G.bild(`neuaufbau-${danach}`); pruefe(`${danach}: neuer Sucher steht ${danach === 'flach' ? 'hoch' : 'quer'}`, (m.b > m.h) === (danach === 'flach'), JSON.stringify(m));
+    }
+    await lage('hoch');
+  },
+  /** Gegenprüfung 1: Gerät mitten im Ziehen gedreht, das Lineal springt nicht. Nur Android kann den Finger einzeln steuern. */
+  async zugdrehen() {
+    if (!ANDROID) return; await lage('hoch'); const l = await e('kamera-zoom'), y = l.y + l.h / 2, finger = (art, x) => G.adb('shell', 'input', 'motionevent', art, String(Math.round(x)), String(Math.round(y)));
+    const proz = async () => Number((await zoomText()).match(/(\d+) Prozent/)?.[1] ?? 0);
+    finger('DOWN', l.x + l.b * 0.2); finger('MOVE', l.x + l.b * 0.4); finger('MOVE', l.x + l.b * 0.6); await G.warte(500); const vor = await proz(); await lage('links'); finger('MOVE', l.x + l.b * 0.61); await G.warte(500); const nach = await proz(); finger('UP', l.x + l.b * 0.61); await lage('hoch');
+    pruefe('Drehen im Zug: Zoom bleibt', vor > 50 && Math.abs(nach - vor) <= 4, `${vor} → ${nach}`);
+  },
+  /** Gegenprüfung 1: Auslösen direkt nach dem Objektivwechsel klappt; der Auslöser wartet ihn ab. */
+  async wechsel() {
+    if (ANDROID) return; await lage('hoch'); await kamera(['WideAngleCamera', 'UltraWideCamera', 'DualWideCamera']); await G.warte(700);
+    const l = await e('kamera-zoom'), a = mitte(await e('kamera-ausloeser')); G.punkt(l.x + l.b * 0.1, l.y + l.h / 2); G.punkt(...a); const m = await G.finde('medium-weiter', 15000); pruefe('Foto direkt nach dem Wechsel auf 0,6', !!m, G.liste()); if (m) await G.tipp('medium-verwerfen');
+  },
   /** Kamera ohne Leisten: aus dem Erstellen-Menü und im Fenster über dem Chat. Schließen muss in jeder Lage gehen. */
   async fenster() {
     for (const [ort, auf] of [['erstellen', async () => { await G.tipp('bereich-videos'); await G.tipp('ansicht-profile'); await G.tipp('profil-erstellen'); await G.tipp('erstellen-punkt-post'); }],

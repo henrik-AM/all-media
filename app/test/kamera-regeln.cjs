@@ -81,9 +81,10 @@ gleich('Zweifachkamera vor Ultraweit', K.weitLinse([TYP + 'UltraWideCamera', TYP
 gleich('Sonst Ultraweit selbst', K.weitLinse([TYP + 'UltraWideCamera', TYP + 'WideAngleCamera']), TYP + 'UltraWideCamera');
 
 // OF Allein 29: Lage des Geräts. iPhone: links gekippt (Ladebuchse rechts) heißt x = -1; Android misst umgekehrt.
-gleich('iPhone: hoch, links, rechts, kopf', [[0, -1], [-1, 0], [1, 0], [0, 1]].map(([x, y]) => K.lageGrad(x, y, 'ios', 5)), [0, 90, -90, 180]);
-gleich('Android: dieselben Lagen', [[0, 1], [1, 0], [-1, 0], [0, -1]].map(([x, y]) => K.lageGrad(x, y, 'android', 5)), [0, 90, -90, 180]);
-gleich('Flach oder schräg: bisherige Lage', [[0, 0], [0.6, -0.6], [-0.7, -0.7]].map(([x, y]) => K.lageGrad(x, y, 'ios', 90)), [90, 90, 90]);
+gleich('iPhone: hoch, links, rechts, kopf', [[0, -1], [-1, 0], [1, 0], [0, 1]].map(([x, y]) => K.lageGrad(x, y, 0, 'ios', 5)), [0, 90, -90, 180]);
+gleich('Android: dieselben Lagen', [[0, 1], [1, 0], [-1, 0], [0, -1]].map(([x, y]) => K.lageGrad(x, y, 0, 'android', 5)), [0, 90, -90, 180]);
+gleich('Flach oder schräg: bisherige Lage', [[0, 0], [0.6, -0.6], [-0.7, -0.7]].map(([x, y]) => K.lageGrad(x, y, 0, 'ios', 90)), [90, 90, 90]);
+gleich('Android: weit nach hinten gelehnt kippt wie das Foto, flach und diagonal nicht', [[0.5, 0.1, 0.85], [0.1, 0.1, 0.98], [0.7, 0.7, 0]].map(([x, y, z]) => K.lageGrad(x, y, z, 'android', 0)), [90, 0, 0]);
 for (const grad of [0, 90, -90]) {
   const f = K.ebene(390, 844, grad), m = [f.left + f.width / 2, f.top + f.height / 2];
   pruefe(`Ebene ${grad}°: deckt gedreht genau die Bühne`, nah(m[0], 195) && nah(m[1], 422) && (grad ? f.width === 844 && f.height === 390 : f.width === 390 && f.height === 844), JSON.stringify(f));

@@ -38,6 +38,9 @@ import { useDaten } from '../../contexts/DatenContext';
 // Kasten 15: Länge und Größe einer Video-Story — dieselbe Datei wie die Website.
 const StoryRegeln = require('../../../gemeinsam/story') as typeof import('../../../gemeinsam/story');
 
+/** So lange nach einem Objektivwechsel wartet der Auslöser (iPhone). */
+const OBJEKTIVWECHSEL_MS = 700;
+
 type Mode = 'photo' | 'video';
 type Stufe = ReturnType<typeof videoQualitaet>;
 
@@ -196,7 +199,6 @@ export const CameraScreen = ({
   const [sekunden, setSekunden] = useState(0);
   const [zaehler, setZaehler] = useState<number | null>(null);
   const zaehlung = useRef(0);
-  const grad = useGeraeteLage(laeuft);
   /** Der laufende Auslöseversuch; 0 = keiner. Ein Ref, damit auch zwei schnelle Drücke nur einen starten. */
   const versuch = useRef(0);
   const [startet, setStartet] = useState(false);
@@ -243,6 +245,7 @@ export const CameraScreen = ({
   const sitz = Platform.OS === 'android' ? mode + richtung : '';
   const [gebaut, setGebaut] = useState(sitz);
   const umbau = gebaut !== sitz;
+  const grad = useGeraeteLage(laeuft, kameraAn && !umbau);
   useEffect(() => {
     if (!umbau) return;
     setKameraBereit(false);
@@ -271,6 +274,7 @@ export const CameraScreen = ({
   const zoomSchluessel = zoomArt ? JSON.stringify(zoomArt) : '';
   /** Ist das weite Objektiv an? Ein Ref genügt: Er ändert sich nur zusammen mit der Stellung. */
   const warWeit = useRef(false);
+  const linseSeit = useRef(0);
   useEffect(() => { if (zoomArt) { warWeit.current = false; setStellung(zoomStart(zoomArt)); } }, [zoomSchluessel]); // eslint-disable-line react-hooks/exhaustive-deps
   const zoom = zoomArt ? zoomWert(zoomArt, stellung, warWeit.current) : null;
 
@@ -330,8 +334,10 @@ export const CameraScreen = ({
     const art = zoomStand.current.zoomArt;
     if (!art) return;
     // Das Objektiv wechselt während einer Aufnahme nicht: der Schnitt bräche sie ab.
-    const neu = Math.min(1, Math.max(0, laeuft ? zoomHalten(art, p, warWeit.current) : p));
-    warWeit.current = zoomWert(art, neu, warWeit.current).weit;
+    const neu = Math.min(1, Math.max(0, laeuft || startet ? zoomHalten(art, p, warWeit.current) : p));
+    const weit = zoomWert(art, neu, warWeit.current).weit;
+    if (weit !== warWeit.current) linseSeit.current = Date.now();
+    warWeit.current = weit;
     setStellung(neu);
   };
   const stellenRef = useRef(stellen);
@@ -463,6 +469,9 @@ export const CameraScreen = ({
       setZaehler(null);
     }
     setStartet(true);
+    // Der Objektivwechsel läuft im Gerät nebenher und nimmt den Kameraeingang kurz heraus: Eine Aufnahme mittendrin bräche ab.
+    const umstellung = OBJEKTIVWECHSEL_MS - (Date.now() - linseSeit.current);
+    if (umstellung > 0) await new Promise((r) => setTimeout(r, umstellung));
     if (!(await aufBereitWarten()) || !kamera.current) {
       if (weg.current) return;
       return onNotice('Die Kamera startet nicht. Schließe andere Apps, die sie nutzen, und versuche es noch einmal.');

@@ -149,16 +149,21 @@ export function blitzWahl(os: string, video: boolean, vorne: boolean, webLicht: 
 
 /**
  * Wie das Gerät gehalten wird, aus der Schwerkraft in g: Grad, um die sich die
- * Bedienung dreht. Flach oder schräg gilt die bisherige Lage. Android misst mit
- * umgekehrtem Vorzeichen. Die Schwelle ist die von expo-camera auf iOS, damit
- * Bedienung und Foto zusammen kippen.
+ * Bedienung dreht. Flach oder schräg gilt die bisherige Lage. Bedienung und Foto
+ * müssen zusammen kippen, darum je System die Schwelle der Aufnahme: iOS 0,75 g
+ * (ExpoCameraUtils.deviceOrientation), Android Viertelkreise, solange das Gerät
+ * nicht flach liegt (OrientationEventListener). Android misst mit umgekehrtem Vorzeichen.
  */
-export function lageGrad(x: number, y: number, os: string, bisher: number) {
-  const s = os === 'android' ? -1 : 1;
-  if (x * s >= 0.75) return -90;
-  if (x * s <= -0.75) return 90;
-  if (y * s <= -0.75) return 0;
-  return y * s >= 0.75 ? 180 : bisher;
+export function lageGrad(x: number, y: number, z: number, os: string, bisher: number) {
+  if (os === 'android') {
+    if (4 * (x * x + y * y) < z * z) return bisher;
+    if (Math.abs(x) > Math.abs(y) * 1.1) return x > 0 ? 90 : -90;
+    return Math.abs(y) > Math.abs(x) * 1.1 ? (y > 0 ? 0 : 180) : bisher;
+  }
+  if (x >= 0.75) return -90;
+  if (x <= -0.75) return 90;
+  if (y <= -0.75) return 0;
+  return y >= 0.75 ? 180 : bisher;
 }
 
 export interface Raender { oben: number; rechts: number; unten: number; links: number }

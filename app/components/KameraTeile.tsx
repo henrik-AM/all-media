@@ -31,7 +31,7 @@ export const Zoomlineal = ({ marken, stellung, text, offenesEnde, gesperrt, grad
   grad?: number;
   onStellung: (p: number) => void; onLos: () => void;
 }) => {
-  const stand = useRef({ onStellung, onLos, gesperrt, grad, x0: 0 });
+  const stand = useRef({ onStellung, onLos, gesperrt, grad, x0: 0, grad0: 0 });
   Object.assign(stand.current, { onStellung, onLos, gesperrt, grad });
   const zug = useRef(PanResponder.create({
     onStartShouldSetPanResponder: () => !stand.current.gesperrt,
@@ -39,9 +39,11 @@ export const Zoomlineal = ({ marken, stellung, text, offenesEnde, gesperrt, grad
     onPanResponderTerminationRequest: () => false,
     onPanResponderGrant: (e) => {
       stand.current.x0 = e.nativeEvent.locationX;
+      // Dreht sich das Gerät mitten im Zug, gilt weiter die Richtung vom Aufsetzen.
+      stand.current.grad0 = stand.current.grad;
       stand.current.onStellung(e.nativeEvent.locationX / LINEAL_BREITE);
     },
-    onPanResponderMove: (_e, g) => stand.current.onStellung((stand.current.x0 + wegEntlang(g.dx, g.dy, stand.current.grad)) / LINEAL_BREITE),
+    onPanResponderMove: (_e, g) => stand.current.onStellung((stand.current.x0 + wegEntlang(g.dx, g.dy, stand.current.grad0)) / LINEAL_BREITE),
     onPanResponderRelease: () => stand.current.onLos(),
     onPanResponderTerminate: () => stand.current.onLos(),
   })).current;
