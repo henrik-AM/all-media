@@ -39,6 +39,12 @@ const ansehen = async (name, art) => {
   if (name === 'links') { await lage('hoch'); const k = await e('ziel-insight'); pruefe(`${art}: offen, Gerät wieder hoch: Ansicht dreht zurück`, k.b > k.h); G.bild(`${art}-zurueckgedreht`); await lage('links'); }
   await G.tipp('ziel-zurueck'); await G.tipp('medium-verwerfen'); pruefe(`${art} ${name}: Verwerfen führt zum Sucher`, !!(await G.finde('kamera-ausloeser', 8000))); await G.warte(1500);
 };
+/** Eigenschaften der echten CameraView aus dem React-Baum; `linsen` meldet ihr Objektive, wie expo-camera es täte. */
+const kamera = (linsen) => auswerten(`(() => { const h = globalThis.__REACT_DEVTOOLS_GLOBAL_HOOK__; let p, ton = null;
+  const geh = (f) => { for (; f; f = f.sibling) { const q = f.memoizedProps; if (q && q.onAvailableLensesChanged && q.facing && 'selectedLens' in q && !p) p = q; if (q && q.testID === 'filter-ton') ton = JSON.stringify(q.style); geh(f.child); } };
+  for (const id of h.renderers.keys()) for (const r of h.getFiberRoots(id)) geh(r.current); if (!p) return null;
+  const l = ${JSON.stringify(linsen ?? null)}; if (l) p.onAvailableLensesChanged({ lenses: l.map((t) => ({ deviceType: 'AVCaptureDeviceTypeBuiltIn' + t, localizedName: t })) });
+  return JSON.stringify({ zoom: p.zoom, linse: p.selectedLens ?? null, ton }); })()`).then((t) => JSON.parse(t));
 const gruppen = {
   async lagen() {
     for (const name of ['hoch', 'links', 'rechts', 'flach', 'hoch']) {
@@ -86,6 +92,19 @@ const gruppen = {
       const m = await e('medium-bild', 25000); await G.warte(600);
       pruefe(`${name}: Querbild liegt der Länge nach`, m.h > m.b * 1.2 && (m.h > B.h * 0.95 || m.b > B.b * 0.95), JSON.stringify(m)); await ansehen(name, 'galerie');
     }
+  },
+  /** Nur iPhone: unter 1 stufenlos mit dem weiten Objektiv, ab 1 das Hauptobjektiv; S/W mischt im Sucher. */
+  async weit() {
+    if (ANDROID) return; await lage('hoch'); const TRIPEL = 'AVCaptureDeviceTypeBuiltInTripleCamera';
+    await kamera(['WideAngleCamera', 'UltraWideCamera', 'TripleCamera', 'TelephotoCamera']); await G.warte(700); const z0 = await kamera();
+    pruefe('Start: Hauptobjektiv, Zoom 0', z0.zoom === 0 && z0.linse === null, JSON.stringify(z0)); pruefe('Lineal nennt 0,5 und 1', !!(await G.finde('kamera-zoom-stufe-0,5', 2000)) || /0,5/.test(G.liste())); G.bild('weit-start');
+    const l = await e('kamera-zoom'), y = l.y + l.h / 2, x = (p) => l.x + l.b * p; const werte = [];
+    for (const p of [0.01, 0.08, 0.15, 0.22, 0.3, 0.6]) { G.punkt(x(p), y); await G.warte(700); werte.push({ p, ...(await kamera()), text: await zoomText() }); if (p === 0.08) G.bild('weit-0,6'); } console.log('     ' + JSON.stringify(werte));
+    pruefe('Ganz links: genau 0,5', werte[0].zoom === 0 && werte[0].linse === TRIPEL && /0,5×/.test(werte[0].text), JSON.stringify(werte[0]));
+    pruefe('0,08 · 0,15 · 0,22: drei Zwischenstufen mit steigendem Zoom im weiten Objektiv', werte.slice(1, 4).every((w, i) => w.linse === TRIPEL && w.zoom > werte[i].zoom && /etwa 0,[6-9]/.test(w.text)), JSON.stringify(werte));
+    pruefe('Ab 1 Hauptobjektiv: genau 1, danach hinein', werte[4].linse === null && werte[4].zoom === 0 && /1×/.test(werte[4].text) && werte[5].linse === null && werte[5].zoom > 0, JSON.stringify(werte.slice(4)));
+    G.punkt(x(0.3), y); await G.warte(600); await G.tipp('kamera-einstellungen'); await G.tipp('kamera-stil-sw'); await G.tipp('kamera-feld-zu'); const t = await kamera(); pruefe('S/W im Sucher: Mischmodus statt Tönung', /saturation/.test(t.ton ?? '') && !/0\.55/.test(t.ton), t.ton);
+    await G.tipp('kamera-einstellungen'); await G.tipp('kamera-stil-keiner'); await G.tipp('kamera-feld-zu'); await G.tipp('kamera-drehen'); await G.warte(900); const v = await kamera(['WideAngleCamera', 'TrueDepthCamera']); await G.warte(600); pruefe('Frontkamera: kein weites Objektiv, kein 0,5', v.linse === null && !(await G.finde('kamera-zoom-stufe-0,5', 800)), JSON.stringify(v)); await G.tipp('kamera-drehen');
   },
   /** Kamera ohne Leisten: aus dem Erstellen-Menü und im Fenster über dem Chat. Schließen muss in jeder Lage gehen. */
   async fenster() {
