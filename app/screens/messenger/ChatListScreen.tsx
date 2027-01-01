@@ -9,6 +9,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Avatar } from '../../components/Avatar';
 import { StoryAvatar } from '../../components/StoryAvatar';
 import { EmptyState } from '../../components/EmptyState';
+import { BestandLaden } from '../../components/ProfilLaden';
 import { SearchBar } from '../../components/SearchBar';
 import { StoryRail } from '../../components/StoryRail';
 import { useFarbthema, brandGradient, colors, radius, sizes, spacing, themenStyles, typography } from '../../constants/design';
@@ -30,6 +31,13 @@ const FILTERS: { key: Filter; label: string }[] = [
   { key: 'contacts', label: 'Kontakte' },
   { key: 'groups', label: 'Gruppen' },
 ];
+
+/** Nichts gesucht und trotzdem nichts da. Gleiche Texte in web/public/app.js. */
+const LEER: Record<Filter, { title: string; text: string }> = {
+  all: { title: 'Noch keine Chats', text: 'Such dir jemanden über das Plus oben rechts — dann steht hier euer Verlauf.' },
+  contacts: { title: 'Noch keine Kontakte', text: 'Such dir jemanden über das Plus oben rechts — dann steht hier euer Verlauf.' },
+  groups: { title: 'Noch keine Gruppen', text: 'Lege eine Gruppe an und hole die Leute dazu, mit denen du gemeinsam schreiben willst.' },
+};
 
 const ChatRegeln = require('../../../gemeinsam/chateinstellungen') as typeof import('../../../gemeinsam/chateinstellungen');
 
@@ -73,7 +81,7 @@ export const ChatListScreen = ({
    * hinter dem eingespeicherten Namen. Bis zum 01.09.2026 gab es sie
    * nirgends.
    */
-  const { ichId, insightStreaks, insightStatus, neuLaden } = useDaten();
+  const { ichId, insightStreaks, insightStatus, geladen, neuLaden } = useDaten();
   // Kasten 14 (Dezember 2026): Eine geplante Nachricht ging nicht hinaus. Der Chat zeigt, welche.
   const geplantOffen = useGescheiterteChats(ichId);
   /*
@@ -345,6 +353,11 @@ export const ChatListScreen = ({
             ? <EmptyState icon="flash-outline"
                 title={postfach.fehler ? 'Instants konnten nicht geladen werden' : 'Instants werden geladen …'}
                 text={postfach.fehler ? 'Ziehe nach unten, um es erneut zu versuchen.' : ''} />
+            : !gefiltert && !geladen
+            ? <BestandLaden kennung="chatliste" laden="Chats werden geladen" titel="Chats nicht geladen"
+                text="Deine Chats konnten nicht geladen werden." />
+            : !gefiltert && !query.trim()
+            ? <EmptyState icon="chatbubbles-outline" {...LEER[filter]} />
             : <EmptyState icon="search-outline" title="Keine Treffer"
                 text={`Für „${gefiltert ? instantSuche : query}“ wurde nichts gefunden.`} />
         }

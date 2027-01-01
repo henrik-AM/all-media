@@ -2,7 +2,7 @@ import { neueChatnachrichten, chatHinweisfilter, hinweisAn } from '../gemeinsam/
 import type { MitteilungsBereich as HinweisBereich } from '../gemeinsam/mitteilungseinstellungen';
 import { nachrichtTon } from './lib/toene';
 import { mitteilungVibrieren } from './lib/haptics';
-import React, { useEffect, useCallback, useContext, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useCallback, useContext, useMemo, useRef, useState } from 'react';
 import { AppState, BackHandler, Platform, StatusBar, StyleSheet, View } from 'react-native';
 import { Modal } from './components/SperrModal';
 import { BrowserRahmen } from './components/BrowserRahmen';
@@ -368,7 +368,8 @@ const Shell = ({ setNotice }: { setNotice: (text: string | null) => void }) => {
     setStoriesVideosAlle(f);
   };
 
-  useEffect(() => {
+  // Vor dem Zeichnen: sonst steht kurz „Noch keine Chats“ da, obwohl welche geladen sind.
+  useLayoutEffect(() => {
     if (!daten.geladen) return;
     setChats([...daten.chats, ...daten.archivierteChats]);
     setContacts(daten.contacts);

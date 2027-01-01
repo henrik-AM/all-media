@@ -6,28 +6,41 @@ import { EmptyState } from './EmptyState';
 import { useDaten } from '../contexts/DatenContext';
 import { useFarbthema, colors, radius, spacing, themenStyles, typography } from '../constants/design';
 
-/** Steht auf der eigenen Profilseite, solange das eigene Profil fehlt: lädt noch, oder ging schief. */
-export const ProfilLaden = () => {
+interface Props {
+  /** Anfang der testIDs: `<kennung>-laedt`, `<kennung>-nochmal`. */
+  kennung: string;
+  laden: string;
+  titel: string;
+  text: string;
+}
+
+/** Steht anstelle von Inhalten, solange der Bestand fehlt: lädt noch, oder ging schief. */
+export const BestandLaden = ({ kennung, laden, titel, text }: Props) => {
   useFarbthema();
   const { fehler, laedt, geladen, neuLaden } = useDaten();
-  // Fertig geladen und trotzdem kein Profil: auch das ist ein Fehler, kein ewiger Kreisel.
+  // Fertig geladen und trotzdem nichts da: auch das ist ein Fehler, kein ewiger Kreisel.
   if (laedt || !(fehler || geladen)) {
     return (
-      <View style={styles.mitte} testID="eigenes-profil-laedt" accessibilityRole="progressbar" accessibilityLabel="Profil wird geladen">
+      <View style={styles.mitte} testID={`${kennung}-laedt`} accessibilityRole="progressbar" accessibilityLabel={laden}>
         <ActivityIndicator color={colors.brand} />
-        <Text style={styles.text}>Profil wird geladen …</Text>
+        <Text style={styles.text}>{laden} …</Text>
       </View>
     );
   }
   return (
     <View>
-      <EmptyState icon="cloud-offline-outline" title="Profil nicht geladen" text="Dein Profil konnte nicht geladen werden." />
-      <Druck testID="eigenes-profil-nochmal" accessibilityRole="button" style={styles.knopf} onPress={() => void neuLaden()}>
+      <EmptyState icon="cloud-offline-outline" title={titel} text={text} />
+      <Druck testID={`${kennung}-nochmal`} accessibilityRole="button" style={styles.knopf} onPress={() => void neuLaden()}>
         <Text style={styles.knopfText}>Erneut versuchen</Text>
       </Druck>
     </View>
   );
 };
+
+/** Auf der eigenen Profilseite, solange das eigene Profil fehlt. */
+export const ProfilLaden = () => (
+  <BestandLaden kennung="eigenes-profil" laden="Profil wird geladen" titel="Profil nicht geladen" text="Dein Profil konnte nicht geladen werden." />
+);
 
 const styles = themenStyles((colors) => ({
   mitte: { paddingVertical: 56, alignItems: 'center', gap: spacing.sm },
