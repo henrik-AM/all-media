@@ -11,7 +11,7 @@ import {
 } from '../../lib/kameraRegeln';
 import { Text } from '../../components/AppText';
 import { Druck } from '../../components/Druck';
-import { Toast } from '../../components/Toast';
+import { Toast, useMeldung } from '../../components/Toast';
 import { FilterUeberlagerung } from '../../components/FilterBild';
 import { FilterBrenner, type Brenner } from '../../components/FilterBrenner';
 import { EinstellFeld, MediumEbene, ZielEbene, Zoomlineal, type Einstellung } from '../../components/KameraTeile';
@@ -139,9 +139,8 @@ export const CameraScreen = ({
   onMedium,
   onNotice: onNoticeAussen,
 }: Props) => {
-  const [meldung, setMeldung] = useState<string | null>(null);
-  const onNotice = imFenster ? setMeldung : onNoticeAussen;
-  const meldungWeg = useCallback(() => setMeldung(null), []);
+  const { meldung, melden, meldungWeg } = useMeldung();
+  const onNotice = imFenster ? melden : onNoticeAussen;
   useFarbthema();
   const insets = useSafeAreaInsets();
   const aktionen = useAktionen(onNotice);

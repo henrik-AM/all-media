@@ -670,27 +670,37 @@ export const ChatDetailScreen = ({
     useErsteNachrichtFrei(chat.id, ichId, wartet) &&
     !messages.some((m) => m.senderId === CURRENT_USER_ID || m.senderId === ichId);
 
-  // Nimmt das Gegenüber an, während der Chat offen ist, öffnet sich das Feld von selbst.
+  /*
+   * Eine Anfrage entscheidet sich auch, während der Chat offen ist: Das Gegenüber nimmt an, oder die
+   * eigene Antwort (Text, Foto, anderes Gerät) nimmt in der Datenbank an. Nach einer eigenen
+   * Nachricht wird sofort gefragt, sonst im Takt.
+   */
+  const anfrageOffen = wartet || chat.requestState === 'incoming';
+  const eigeneAntwort = chat.requestState === 'incoming'
+    ? messages.filter((m) => m.senderId === CURRENT_USER_ID || m.senderId === ichId).at(-1)?.id
+    : undefined;
   const zustandMelden = useRef(onZustandGeladen);
   zustandMelden.current = onZustandGeladen;
   useEffect(() => {
-    if (!wartet || !supabase || !ichId || istKanal || chat.isGroup) return;
+    if (!anfrageOffen || !supabase || !ichId || istKanal || chat.isGroup) return;
     let aus = false;
-    const uhr = setInterval(() => {
+    const fragen = () => {
       if (AppState.currentState !== 'active') return;
       ladeChatZustand(supabase, chat.id, ichId)
         .then((zustand) => {
-          if (!aus && zustand && zustand.requestState !== 'pending') zustandMelden.current?.(zustand);
+          if (!aus && zustand && zustand.requestState !== chat.requestState) zustandMelden.current?.(zustand);
         })
         .catch(() => {
           /* Der nächste Takt fragt wieder. */
         });
-    }, 10000);
+    };
+    if (eigeneAntwort) fragen();
+    const uhr = setInterval(fragen, 10000);
     return () => {
       aus = true;
       clearInterval(uhr);
     };
-  }, [wartet, supabase, ichId, istKanal, chat.id, chat.isGroup]);
+  }, [anfrageOffen, eigeneAntwort, chat.requestState, supabase, ichId, istKanal, chat.id, chat.isGroup]);
 
   const gesperrt =
     (wartet && !ersteFrei) ||

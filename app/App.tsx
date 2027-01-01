@@ -42,7 +42,7 @@ import { KarussellEditor } from './components/KarussellEditor';
 import { medienEditorZurueck } from './components/MedienEditor';
 import { BILD_NEUTRAL, neueId, type EntwurfMedium } from './lib/medienBearbeitung';
 import { UploadAnzeige } from './components/UploadAnzeige';
-import { Toast } from './components/Toast';
+import { Toast, useMeldung } from './components/Toast';
 import { CaptchaHost } from './components/CaptchaHost';
 import { BildschirmzeitSperre } from './components/BildschirmzeitSperre';
 import { BildschirmzeitProvider, useBildschirmzeit } from './contexts/BildschirmzeitContext';
@@ -3847,8 +3847,7 @@ const Root = () => {
    * ihnen ging ins Leere: "2,50 € gespendet" wurde gebucht und nie gezeigt
    * (28.09.2026, Kasten 6.5 im Pruefgeraet).
    */
-  const [notice, setNotice] = useState<string | null>(null);
-  const hideNotice = useCallback(() => setNotice(null), []);
+  const { meldung: notice, melden: setNotice, meldungWeg: hideNotice } = useMeldung();
 
   // Grundzustand beim Start: Handy-Lautstärke gilt, der Stummschalter auch
   // (Kasten 8.1 und 20.1, Begründung in lib/tonModus.ts).
