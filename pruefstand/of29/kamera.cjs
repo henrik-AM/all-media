@@ -20,7 +20,7 @@ async function auswerten(ausdruck) {
 }
 const lage = async (name) => {
   const [x, y] = LAGEN[name];
-  if (ANDROID) execFileSync(ADB, ['-e', 'emu', 'sensor', 'set', 'acceleration', `${-x * 9.81}:${-y * 9.81}:${name === 'flach' ? 9.81 : 0}`]);
+  if (ANDROID) execFileSync(ADB, ['-s', process.env.ANDROID_SERIE || 'emulator-5554', 'emu', 'sensor', 'set', 'acceleration', `${-x * 9.81}:${-y * 9.81}:${name === 'flach' ? 9.81 : 0}`]);
   else await auswerten(`globalThis.expo.modules.ExponentAccelerometer.emit('accelerometerDidUpdate', {x:${x},y:${y},z:0,timestamp:0}); 1`);
   await G.warte(900);
 };
@@ -28,6 +28,12 @@ const e = async (id, ms = 8000) => { const x = await G.finde(id, ms); if (!x) th
 const mitte = (x) => [x.x + x.b / 2, x.y + x.h / 2];
 const schneiden = (a, b) => a.x < b.x + b.b - 2 && b.x < a.x + a.b - 2 && a.y < b.y + b.h - 2 && b.y < a.y + a.h - 2;
 const TEILE = ['kamera-einstellungen', 'kamera-modus', 'kamera-galerie', 'kamera-ausloeser', 'kamera-drehen', 'kamera-zoom'];
+/** Auf Android einzelne Schritte: `input swipe` verliert unter Last den letzten Weg (gemessen in linealtreu). */
+const ziehen = (x1, y1, x2, y2) => {
+  if (!ANDROID) return wisch(x1, y1, x2, y2);
+  const f = (art, t) => G.adb('shell', 'input', 'motionevent', art, String(Math.round(x1 + (x2 - x1) * t)), String(Math.round(y1 + (y2 - y1) * t)));
+  f('DOWN', 0); for (const t of [0.3, 0.7, 1]) f('MOVE', t); f('UP', 1);
+};
 const wisch = (x1, y1, x2, y2) => { const a = [x1, y1, x2, y2].map((n) => String(Math.round(n))); if (ANDROID) G.adb('shell', 'input', 'swipe', ...a, '900'); else G.axe('swipe', '--start-x', a[0], '--start-y', a[1], '--end-x', a[2], '--end-y', a[3], '--duration', '0.9'); };
 /** Wert des Lineals, wie ihn die Bedienhilfen nennen: „1×“ oder Prozent. */
 const zoomText = async () => (await e('kamera-zoom')).text;
@@ -72,9 +78,9 @@ const gruppen = {
     for (const name of ['hoch', 'links', 'rechts']) {
       await lage(name); const l = await e('kamera-zoom'), [x, y] = mitte(l), lang = Math.max(l.b, l.h);
       const ort = (a) => name === 'hoch' ? [x + a * lang, y] : name === 'links' ? [x, y + a * lang] : [x, y - a * lang];
-      wisch(...ort(-0.3), ...ort(0.3)); await G.warte(700); const hoch = Number.parseInt(await zoomText().then((t) => t.match(/(\d+) Prozent/)?.[1] ?? '0'), 10); G.bild(`zoom-${name}`);
+      ziehen(...ort(-0.3), ...ort(0.3)); await G.warte(700); const hoch = Number.parseInt(await zoomText().then((t) => t.match(/(\d+) Prozent/)?.[1] ?? '0'), 10); G.bild(`zoom-${name}`);
       pruefe(`${name}: Ziehen nach rechts zoomt hinein`, hoch > 65 && hoch < 95, `${hoch} · ${await zoomText()}`);
-      wisch(...ort(0.3), ...ort(-0.6)); await G.warte(700); pruefe(`${name}: Ziehen nach links zurück auf 1×`, /1×/.test(await zoomText()), await zoomText());
+      ziehen(...ort(0.3), ...ort(-0.6)); await G.warte(700); pruefe(`${name}: Ziehen nach links zurück auf 1×`, /1×/.test(await zoomText()), await zoomText());
     }
   },
   /** Foto ansehen, Zielfrage, Verwerfen in jeder Lage. Der Emulator malt sein Foto immer hochkant, darum hier kein Seitenverhältnis. */
@@ -125,6 +131,18 @@ const gruppen = {
   async wechsel() {
     if (ANDROID) return; await lage('hoch'); await kamera(['WideAngleCamera', 'UltraWideCamera', 'DualWideCamera']); await G.warte(700);
     const l = await e('kamera-zoom'), a = mitte(await e('kamera-ausloeser')); G.punkt(l.x + l.b * 0.1, l.y + l.h / 2); G.punkt(...a); const m = await G.finde('medium-weiter', 15000); pruefe('Foto direkt nach dem Wechsel auf 0,6', !!m, G.liste()); if (m) { await G.tipp('medium-verwerfen'); const n = await e('kamera-zoom'); await G.warte(900); G.punkt(n.x + n.b * 0.3, n.y + n.h / 2); await G.warte(700); } // zurück auf 1 für die nächste Gruppe
+  },
+  /** Lineal sechsmal hochkant, Finger in gemessenen Schritten statt `input swipe`: zeigt, ob die App oder der Wisch Weg verliert. */
+  async linealtreu() {
+    if (!ANDROID) return; await lage('hoch'); const l = await e('kamera-zoom'), y = l.y + l.h / 2, x = (p) => l.x + l.b * p; const aus = [];
+    const finger = (art, p) => G.adb('shell', 'input', 'motionevent', art, String(Math.round(x(p))), String(Math.round(y)));
+    for (let i = 0; i < 6; i++) {
+      finger('DOWN', 0.2); for (const p of [0.4, 0.6, 0.8]) finger('MOVE', p); finger('UP', 0.8); await G.warte(400); const a = await zoomText();
+      finger('DOWN', 0.8); for (const p of [0.5, 0.2, 0.01]) finger('MOVE', p); finger('UP', 0.01); await G.warte(400); const b = await zoomText();
+      wisch(x(0.2), y, x(0.8), y); await G.warte(600); wisch(x(0.8), y, x(-0.1), y); await G.warte(700); aus.push([a, b, await zoomText()].map((t) => t.replace('Zoom, ', ''))); if (!/1×/.test(aus[i][2])) { G.punkt(x(0.01), y); await G.warte(500); }
+    }
+    console.log('     Schritte hinein | Schritte zurück | input swipe zurück: ' + JSON.stringify(aus));
+    pruefe('Sechsmal: Schritte treffen 80 % und 1×', aus.every(([a, b]) => /(79|80|81) Prozent/.test(a) && /1×/.test(b)), JSON.stringify(aus));
   },
   /** Kamera ohne Leisten: aus dem Erstellen-Menü und im Fenster über dem Chat. Schließen muss in jeder Lage gehen. */
   async fenster() {
