@@ -746,7 +746,10 @@ export const CameraScreen = ({
   const dreh = { transform: [{ rotate: grad === 180 ? '180deg' : '0deg' }] };
   const seitlich = { left: rand.links + spacing.lg, right: rand.rechts + spacing.lg };
   const kopf = rand.oben + (embedded && !liegt ? 0 : spacing.sm);
-  const nebenKnoepfen = { left: rand.links + spacing.lg, right: rand.rechts + 120 };
+  // Der Auslöser bleibt am unteren Ende des Geräts, egal wie herum es liegt.
+  const links = ebeneGrad === -90;
+  const knopfSeite = links ? { left: rand.links + spacing.lg } : { right: rand.rechts + spacing.lg };
+  const nebenKnoepfen = { left: rand.links + (links ? 120 : spacing.lg), right: rand.rechts + (links ? spacing.lg : 120) };
   const MODUS = { photo: 'Foto', video: 'Video' } as const;
 
   return (
@@ -900,7 +903,7 @@ export const CameraScreen = ({
           </View>
         )}
 
-        <View style={querLage ? [styles.knoepfeQuer, { top: kopf + 48, right: rand.rechts + spacing.lg }] : styles.knoepfe}>
+        <View style={querLage ? [styles.knoepfeQuer, { top: kopf + 48 }, knopfSeite] : styles.knoepfe}>
           <Druck style={styles.seite} onPress={() => void ausGalerie()} disabled={gesperrt} accessibilityLabel="Aus der Galerie wählen" testID="kamera-galerie">
             <Ionicons name="image-outline" size={22} color={colors.white} style={dreh} />
           </Druck>
