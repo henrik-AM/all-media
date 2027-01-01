@@ -1,7 +1,7 @@
 /**
  * OF Allein 25: Wie schnell steht ein langes Unterthema im Browser am Ende, und bleibt es dabei nie leer?
  * Stufen abwechselnd im selben Fenster: STUFEN="10/50/10 50/50/10" (Zeilen je Schritt / Pause / Anfang). MAL=6 GROESSE=handy|desktop BREMSE=1|4.
- * Nur zum Messen; die Stufen wirken über localStorage, solange ChatDetailScreen sie liest. cwd = <worktree>/app.
+ * Nur zum Messen. Die Stufen wirkten über einen Messeinbau in ChatDetailScreen (localStorage mb/up/ini), der wieder entfernt ist; ohne ihn misst jede Stufe den eingebauten Stand. cwd = <worktree>/app.
  */
 const { randomUUID } = require('node:crypto'), path = require('node:path');
 const A = require(path.join(process.cwd(), 'test/expo-web-adapter.cjs')); const { id, BASIS, KONTO, sql } = A, ICH = KONTO.pruef.id, DU = KONTO.partner.id;
