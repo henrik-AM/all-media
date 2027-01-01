@@ -49,6 +49,7 @@
     ["expo-modules-jsi","58.0.23","MIT","https://github.com/expo/expo",6],
     ["expo-network","58.0.6","MIT","https://github.com/expo/expo",6],
     ["expo-secure-store","58.0.3","MIT","https://github.com/expo/expo",6],
+    ["expo-sensors","58.0.5","MIT","https://github.com/expo/expo",6],
     ["expo-sharing","58.0.23","MIT","https://github.com/expo/expo",6],
     ["expo-status-bar","58.0.5","MIT","https://github.com/expo/expo",6],
     ["expo-structured-headers","58.0.1","MIT","https://github.com/expo/expo",6],
