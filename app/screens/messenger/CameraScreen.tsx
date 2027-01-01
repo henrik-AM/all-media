@@ -5,8 +5,9 @@ import { ActivityIndicator, Linking, PanResponder, Platform, StatusBar, View, ty
 import { webVideoGeht, webVideoStarten, type WebAufnahme } from '../../lib/webVideoAufnahme';
 import { webKameraLesen, webKameraStellen, webVorne, type WebKamera } from '../../lib/webKamera';
 import { fotoAufbereiten } from '../../lib/aufnahmeBild';
+import { useGeraeteLage } from '../../lib/geraeteLage';
 import {
-  blitzWahl, rahmen, symbolGrad, TIMER, ULTRAWEIT, VERHAELTNISSE, zoomGriff, zoomMarken, zoomRasten, zoomStart, zoomWert,
+  blitzWahl, ebene, raender, rahmen, TIMER, VERHAELTNISSE, weitLinse, zoomGriff, zoomHalten, zoomMarken, zoomRasten, zoomStart, zoomWert,
   type Blitz, type KameraMedium, type Verhaeltnis, type ZoomArt,
 } from '../../lib/kameraRegeln';
 import { Text } from '../../components/AppText';
@@ -195,7 +196,7 @@ export const CameraScreen = ({
   const [sekunden, setSekunden] = useState(0);
   const [zaehler, setZaehler] = useState<number | null>(null);
   const zaehlung = useRef(0);
-  const [grad, setGrad] = useState(0);
+  const grad = useGeraeteLage(laeuft);
   /** Der laufende Auslöseversuch; 0 = keiner. Ein Ref, damit auch zwei schnelle Drücke nur einen starten. */
   const versuch = useRef(0);
   const [startet, setStartet] = useState(false);
@@ -259,16 +260,19 @@ export const CameraScreen = ({
 
   /* ------------------------------------------------ Was die Kamera kann */
   const [webKamera, setWebKamera] = useState<WebKamera | null>(null);
-  const [ultraweit, setUltraweit] = useState(false);
+  /** Objektiv für alles unter 1×; null, solange keines gemeldet ist. */
+  const [weite, setWeite] = useState<string | null>(null);
   const zoomArt = useMemo<ZoomArt | null>(() => {
     if (Platform.OS === 'web') return webKamera?.zoom ? { art: 'web', ...webKamera.zoom } : null;
-    return Platform.OS === 'ios' ? { art: 'ios', weit: ultraweit && !vorne } : { art: 'android' };
+    return Platform.OS === 'ios' ? { art: 'ios', weit: !!weite && !vorne } : { art: 'android' };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [webKamera?.zoom?.min, webKamera?.zoom?.max, ultraweit, vorne]);
+  }, [webKamera?.zoom?.min, webKamera?.zoom?.max, !!weite, vorne]);
   const [stellung, setStellung] = useState(0);
   const zoomSchluessel = zoomArt ? JSON.stringify(zoomArt) : '';
-  useEffect(() => { if (zoomArt) setStellung(zoomStart(zoomArt)); }, [zoomSchluessel]); // eslint-disable-line react-hooks/exhaustive-deps
-  const zoom = zoomArt ? zoomWert(zoomArt, stellung) : null;
+  /** Ist das weite Objektiv an? Ein Ref genügt: Er ändert sich nur zusammen mit der Stellung. */
+  const warWeit = useRef(false);
+  useEffect(() => { if (zoomArt) { warWeit.current = false; setStellung(zoomStart(zoomArt)); } }, [zoomSchluessel]); // eslint-disable-line react-hooks/exhaustive-deps
+  const zoom = zoomArt ? zoomWert(zoomArt, stellung, warWeit.current) : null;
 
   // Der Browser nennt Zoom, Licht und Größe erst, wenn der Strom läuft.
   const webStufe = Number.parseInt(videoStufe, 10);
@@ -326,8 +330,8 @@ export const CameraScreen = ({
     const art = zoomStand.current.zoomArt;
     if (!art) return;
     // Das Objektiv wechselt während einer Aufnahme nicht: der Schnitt bräche sie ab.
-    const neu = laeuft && art.art === 'ios' && art.weit && zoomWert(art, p).weit !== zoomWert(art, zoomStand.current.stellung).weit
-      ? zoomStand.current.stellung : Math.min(1, Math.max(0, p));
+    const neu = Math.min(1, Math.max(0, laeuft ? zoomHalten(art, p, warWeit.current) : p));
+    warWeit.current = zoomWert(art, neu, warWeit.current).weit;
     setStellung(neu);
   };
   const stellenRef = useRef(stellen);
@@ -723,10 +727,26 @@ export const CameraScreen = ({
     filterJetzt !== 'keiner' && filterZu(filterJetzt).label,
   ].filter(Boolean) as string[];
 
-  const dreh = { transform: [{ rotate: `${grad}deg` }] };
   const uhrText = `${Math.floor(sekunden / 60)}:${String(sekunden % 60).padStart(2, '0')}`;
   // Eingebettet endet die Bühne an der unteren Leiste, sonst am Bildschirmrand.
   const unten = embedded && !medium ? 0 : insets.bottom;
+  /*
+   * OF Allein 29: Quer gehalten dreht sich die ganze Bedienung, nicht nur ihre
+   * Symbole. Die App bleibt aufs Hochformat festgelegt; die Vorschau dreht nicht
+   * mit, sie zeigt die Welt ohnehin aufrecht. Hat sich das Fenster schon selbst
+   * gedreht (großes Android-Gerät, iPad), ist die Bühne quer und hier nichts zu tun.
+   */
+  const liegt = Math.abs(grad) === 90 && !quer;
+  const ebeneGrad = liegt ? grad : 0;
+  const querLage = quer || liegt;
+  const flaeche = [ebene(buehne.w, buehne.h, ebeneGrad), liegt && { transform: [{ rotate: `${grad}deg` }] }];
+  const rand = raender(platzOben, unten, ebeneGrad);
+  const randVoll = raender(insets.top, unten, ebeneGrad);
+  // Auf dem Kopf gehalten drehen nur die Symbole.
+  const dreh = { transform: [{ rotate: grad === 180 ? '180deg' : '0deg' }] };
+  const seitlich = { left: rand.links + spacing.lg, right: rand.rechts + spacing.lg };
+  const kopf = rand.oben + (embedded && !liegt ? 0 : spacing.sm);
+  const nebenKnoepfen = { left: rand.links + spacing.lg, right: rand.rechts + 120 };
   const MODUS = { photo: 'Foto', video: 'Video' } as const;
 
   return (
@@ -737,7 +757,7 @@ export const CameraScreen = ({
       {/* Uhrzeit und Akku stehen auf dem Kamerabild. */}
       <StatusBar barStyle="light-content" />
       {/* Das Bild: liegt hinter allem und reicht bis an die Ränder. */}
-      <View style={[styles.bild, { left: bild.x, top: bild.y, width: bild.w, height: bild.h }]} testID="kamera-bild">
+      <View style={[styles.bild, { left: bild.x, top: bild.y, width: bild.w, height: bild.h }]} testID="kamera-bild" collapsable={false}>
         {kameraAn && !umbau && bild.w > 0 && (
           /*
            * 9.8: Die Vorschau bleibt während der Aufnahme stehen. Bis zum
@@ -760,11 +780,10 @@ export const CameraScreen = ({
             // Android: die Vorschau soll denselben Ausschnitt zeigen wie das 16:9-Video.
             ratio={Platform.OS === 'android' && mode === 'video' ? '16:9' : undefined}
             zoom={Platform.OS === 'web' ? undefined : zoom?.wert ?? 0}
-            selectedLens={Platform.OS === 'ios' && zoom?.weit ? ULTRAWEIT : undefined}
-            onAvailableLensesChanged={(e) => setUltraweit(e.lenses.some((l) => l.deviceType === ULTRAWEIT))}
+            selectedLens={Platform.OS === 'ios' && zoom?.weit ? weite ?? undefined : undefined}
+            onAvailableLensesChanged={(e) => setWeite(weitLinse(e.lenses.map((l) => l.deviceType)))}
             // 9.1: quer gehalten wird quer aufgenommen, auch wenn die Oberfläche hochkant bleibt.
             responsiveOrientationWhenOrientationLocked
-            onResponsiveOrientationChanged={(e) => setGrad((g) => symbolGrad(e.orientation, g))}
             // E16-10 (Q53): Vorgabe aus „Medienqualität“, hier änderbar.
             videoQuality={videoStufe}
             // Wirkt auf iOS nur zusammen mit dem Codec in recordAsync.
@@ -785,6 +804,8 @@ export const CameraScreen = ({
         onTouchEnd={(e) => { if (!e.nativeEvent.touches.length && (feldAuf || modiAuf)) { setFeldAuf(false); setModiAuf(false); } }}
       />
 
+      {/* Alles Folgende dreht sich mit dem Gerät. */}
+      <View style={[styles.ebene, flaeche]} pointerEvents="box-none" testID="kamera-ebene" collapsable={false}>
       {erlaubnis && !erlaubnis.granted && !medium && (
         <View style={[styles.voll, styles.frage]} pointerEvents="box-none">
           <Ionicons name="camera-outline" size={34} color="rgba(255,255,255,0.4)" />
@@ -800,7 +821,7 @@ export const CameraScreen = ({
       )}
 
       {/* Oben: Schließen, Stand und der eine Einstellknopf. */}
-      <View style={[styles.oben, { top: platzOben + (embedded ? 0 : spacing.sm) }]} pointerEvents="box-none">
+      <View style={[styles.oben, seitlich, { top: kopf }]} pointerEvents="box-none">
         {embedded ? <View style={styles.rund0} /> : (
           <Druck style={styles.rund} onPress={onClose} disabled={gesperrt} hitSlop={8} accessibilityLabel="Kamera schließen" testID="kamera-schliessen">
             <Ionicons name="close" size={24} color={colors.white} style={dreh} />
@@ -835,13 +856,13 @@ export const CameraScreen = ({
       )}
 
       {/* Unten (quer: rechts): Modus, Zoom, Auslöser. */}
-      <View style={[quer ? styles.untenQuer : styles.unten, !quer && { paddingBottom: unten + spacing.lg }]} pointerEvents="box-none">
+      <View style={querLage ? styles.untenQuer : [styles.unten, { paddingBottom: unten + spacing.lg }]} pointerEvents="box-none">
         {feldAuf ? (
-          <View style={quer && styles.feldQuer}>
-            <EinstellFeld zeilen={zeilen} hoechstens={Math.max(150, buehne.h - platzOben - (quer ? 80 : 220) - unten)} onZu={() => setFeldAuf(false)} />
+          <View style={querLage && [styles.feldQuer, nebenKnoepfen]}>
+            <EinstellFeld zeilen={zeilen} hoechstens={Math.max(150, (liegt ? buehne.w : buehne.h) - rand.oben - (querLage ? 80 : 220) - rand.unten)} onZu={() => setFeldAuf(false)} />
           </View>
         ) : (
-          <View style={[styles.reihe, quer && styles.reiheQuer]} pointerEvents="box-none">
+          <View style={[styles.reihe, querLage && [styles.reiheQuer, nebenKnoepfen]]} pointerEvents="box-none">
             <View>
               {modiAuf && (
                 <View style={styles.modiListe} testID="kamera-modi">
@@ -871,6 +892,7 @@ export const CameraScreen = ({
                 text={zoom.text}
                 offenesEnde={zoomArt.art !== 'web'}
                 gesperrt={busy}
+                grad={ebeneGrad}
                 onStellung={(p) => stellen(zoomRasten(zoomArt, p))}
                 onLos={rasten}
               />
@@ -878,7 +900,7 @@ export const CameraScreen = ({
           </View>
         )}
 
-        <View style={quer ? [styles.knoepfeQuer, { top: platzOben + (embedded ? 0 : spacing.sm) + 48 }] : styles.knoepfe}>
+        <View style={querLage ? [styles.knoepfeQuer, { top: kopf + 48, right: rand.rechts + spacing.lg }] : styles.knoepfe}>
           <Druck style={styles.seite} onPress={() => void ausGalerie()} disabled={gesperrt} accessibilityLabel="Aus der Galerie wählen" testID="kamera-galerie">
             <Ionicons name="image-outline" size={22} color={colors.white} style={dreh} />
           </Druck>
@@ -900,11 +922,13 @@ export const CameraScreen = ({
       </View>
 
       {medium && !zielFrage && !bearbeitet && (
-        <MediumEbene medium={medium} unten={unten} wartet={wartet} onVerwerfen={verwerfen} onBearbeiten={bearbeitbar ? () => setBearbeitet(true) : undefined} onWeiter={() => void weiter()} />
+        <MediumEbene medium={medium} rand={randVoll} wartet={wartet} onVerwerfen={verwerfen} onBearbeiten={bearbeitbar ? () => setBearbeitet(true) : undefined} onWeiter={() => void weiter()} />
       )}
       {medium && zielFrage && (
-        <ZielEbene medium={medium} ziele={ziele} oben={insets.top} unten={unten} wartet={wartet} ruht={insightOffen} onZurueck={() => setZielFrage(false)} onZiel={(k) => void zielGewaehlt(k)} />
+        <ZielEbene medium={medium} ziele={ziele} rand={randVoll} quer={querLage} wartet={wartet} ruht={insightOffen} onZurueck={() => setZielFrage(false)} onZiel={(k) => void zielGewaehlt(k)} />
       )}
+      </View>
+      {/* Editor und Blätter bleiben hochkant: Ihre Gesten rechnen in Bildschirmrichtung. */}
       {medium && bearbeitet && (
         <MedienEditor medium={alsEntwurf(medium)} oben={platzOben} unten={unten} onAbbrechen={() => setBearbeitet(false)} onFertig={bearbeitungUebernehmen} />
       )}
@@ -927,6 +951,7 @@ const styles = themenStyles((colors) => ({
   container: { flex: 1, backgroundColor: '#0B0B0C', overflow: 'hidden' },
   voll: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 },
   mitte: { alignItems: 'center', justifyContent: 'center' },
+  ebene: { position: 'absolute' },
   bild: { position: 'absolute', overflow: 'hidden', backgroundColor: '#000' },
 
   frage: { alignItems: 'center', justifyContent: 'center', gap: spacing.md, paddingHorizontal: spacing.xl, paddingBottom: 90 },
@@ -934,7 +959,7 @@ const styles = themenStyles((colors) => ({
   erlaubnisKnopf: { paddingHorizontal: 18, paddingVertical: 9, borderRadius: radius.pill, backgroundColor: colors.brand },
   erlaubnisText: { ...typography.small, color: '#FFFFFF', fontWeight: '700' },
 
-  oben: { position: 'absolute', left: spacing.lg, right: spacing.lg, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
+  oben: { position: 'absolute', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
   rund0: { width: 40, height: 40 },
   rund: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.45)' },
   rundAn: { backgroundColor: '#FFFFFF' },
@@ -947,8 +972,8 @@ const styles = themenStyles((colors) => ({
   unten: { position: 'absolute', left: 0, right: 0, bottom: 0, gap: spacing.md, paddingHorizontal: spacing.lg },
   untenQuer: { ...{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 } as const },
   reihe: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' },
-  reiheQuer: { position: 'absolute', left: spacing.lg, right: 120, bottom: spacing.lg },
-  feldQuer: { position: 'absolute', left: spacing.lg, right: 120, bottom: spacing.lg },
+  reiheQuer: { position: 'absolute', bottom: spacing.lg },
+  feldQuer: { position: 'absolute', bottom: spacing.lg },
   /* Kasten 9.4: nur der gewählte Modus steht da, die übrigen klappen darüber auf. */
   modiListe: { position: 'absolute', left: 0, bottom: 44, gap: 6 },
   modus: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, minWidth: 84, height: 38, paddingHorizontal: 16, borderRadius: radius.pill, backgroundColor: 'rgba(0,0,0,0.6)' },
@@ -957,7 +982,7 @@ const styles = themenStyles((colors) => ({
   modusTextAn: { color: '#0B0B0C' },
 
   knoepfe: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around' },
-  knoepfeQuer: { position: 'absolute', right: spacing.lg, bottom: spacing.lg, width: 72, alignItems: 'center', justifyContent: 'space-evenly' },
+  knoepfeQuer: { position: 'absolute', bottom: spacing.lg, width: 72, alignItems: 'center', justifyContent: 'space-evenly' },
   seite: { width: 46, height: 46, borderRadius: 23, backgroundColor: 'rgba(0,0,0,0.45)', alignItems: 'center', justifyContent: 'center' },
   ausloeser: { width: 70, height: 70, borderRadius: 35, borderWidth: 4, borderColor: '#FFFFFF', padding: 4 },
   ausloeserInnen: { flex: 1, borderRadius: 27, backgroundColor: '#FFFFFF' },

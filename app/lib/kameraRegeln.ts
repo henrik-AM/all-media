@@ -6,8 +6,11 @@
  * ZOOM. expo-camera 58 nimmt einen Wert von 0 bis 1 und rechnet ihn im Gerät um:
  * iPhone  faktor = weit * (max / weit) ^ wert   (CameraSessionManager.updateZoom)
  * Android faktor = max(1, wert * max)            (ExpoCameraView.setCameraZoom)
- * `max` erfährt die App nicht. Zahlen stehen deshalb nur dort, wo sie sicher
- * stimmen: 1 (Wert 0) und auf dem iPhone 0,5 (Ultraweitwinkel als Objektiv).
+ * `weit` ist 1, bei der Standardkamera neuerer iPhones 2 (dort beginnt das
+ * Hauptobjektiv). `max` erfährt die App nicht. Zahlen stehen deshalb nur dort, wo
+ * sie sicher stimmen: 1 (Wert 0) und auf dem iPhone 0,5 (weitLinse, Wert 0).
+ * Dazwischen vergrößert die App das weite Objektiv, mit „etwa“ (OF Allein 29).
+ * Android kommt mit expo-camera nicht unter 1.
  * Im Browser nennt die Kamera ihren Bereich selbst, dort stimmen alle Stufen.
  */
 import type { Bild, Quelle, Schnitt } from './medienBearbeitung';
@@ -16,7 +19,15 @@ export type Verhaeltnis = 'voll' | '4:3' | '16:9' | '1:1';
 export type Blitz = 'off' | 'on' | 'auto';
 export const VERHAELTNISSE: Verhaeltnis[] = ['voll', '4:3', '16:9', '1:1'];
 export const TIMER = [0, 3, 10] as const;
-export const ULTRAWEIT = 'AVCaptureDeviceTypeBuiltInUltraWideCamera';
+const ULTRAWEIT = 'AVCaptureDeviceTypeBuiltInUltraWideCamera';
+/**
+ * Womit das iPhone unter 1 filmt; null ohne Ultraweitwinkel. Die Verbundkameras
+ * zuerst: Auf neueren Geräten sind sie schon die Standardkamera (DeviceDiscovery,
+ * macroBackCamera), dann baut der Wechsel bei 1 die Sitzung nicht um.
+ */
+export const weitLinse = (typen: string[]): string | null =>
+  !typen.includes(ULTRAWEIT) ? null
+    : ['AVCaptureDeviceTypeBuiltInTripleCamera', 'AVCaptureDeviceTypeBuiltInDualWideCamera', ULTRAWEIT].find((t) => typen.includes(t)) ?? null;
 
 export interface Rahmen { x: number; y: number; w: number; h: number }
 
@@ -61,7 +72,14 @@ export type ZoomArt =
   | { art: 'android' }
   | { art: 'web'; min: number; max: number };
 
-const EINS_IOS = 0.2;
+const EINS_IOS = 0.3;
+/** So weit zurück muss die Stellung unter 1, bevor das Objektiv wechselt; sonst flattert es an der Grenze. */
+const SPIEL = 0.02;
+/**
+ * Angenommener Höchstfaktor des weiten Objektivs. Eher hoch: Liegt das Gerät
+ * darunter, endet der weite Bereich kurz vor 1, statt darüber hinauszuschießen.
+ */
+const MAX_WEIT = 150;
 const zahl = (n: number) => String(n).replace('.', ',');
 const basis = (z: { min: number; max: number }) => (z.min <= 1 && z.max >= 1 ? 1 : z.min);
 
@@ -75,8 +93,8 @@ export function zoomMarken(z: ZoomArt): Marke[] {
 }
 export const zoomStart = (z: ZoomArt) => zoomMarken(z).find((m) => m.text === '1')?.p ?? 0;
 
-/** Stellung des Lineals (0–1) in das, was die Kamera bekommt. */
-export function zoomWert(z: ZoomArt, stellung: number): { wert: number; weit: boolean; text: string } {
+/** Stellung des Lineals (0–1) in das, was die Kamera bekommt. `warWeit`: Das weite Objektiv ist gerade an. */
+export function zoomWert(z: ZoomArt, stellung: number, warWeit = false): { wert: number; weit: boolean; text: string } {
   const p = Math.min(1, Math.max(0, stellung));
   if (z.art === 'web') {
     const wert = z.min * Math.pow(z.max / z.min, p);
@@ -87,17 +105,30 @@ export function zoomWert(z: ZoomArt, stellung: number): { wert: number; weit: bo
     return { wert: p === 0 ? 0 : 0.06 * Math.pow(1 / 0.06, p), weit: false, text: p === 0 ? '1×' : '' };
   }
   const eins = z.weit ? EINS_IOS : 0;
-  if (z.weit && p < eins / 2) return { wert: 0, weit: true, text: '0,5×' };
+  if (z.weit && p < eins - (warWeit ? 0 : SPIEL)) {
+    const faktor = Math.pow(2, p / eins);
+    return { wert: Math.log(faktor) / Math.log(MAX_WEIT), weit: true, text: p === 0 ? '0,5×' : `etwa ${zahl(Math.round(faktor * 5) / 10)}×` };
+  }
   // Halber Weg im Gerät: der ganze ginge weit über 100fach und wäre nur Matsch.
   const t = Math.max(0, (p - eins) / (1 - eins));
   return { wert: 0.5 * t, weit: false, text: t === 0 ? '1×' : '' };
 }
 
+/** Während einer Aufnahme bleibt das Objektiv: Die Stellung hält an seiner Grenze an. */
+export function zoomHalten(z: ZoomArt, p: number, weit: boolean) {
+  if (z.art !== 'ios' || !z.weit) return p;
+  return weit ? Math.min(p, EINS_IOS - 0.001) : Math.max(p, EINS_IOS);
+}
+
 /** Zwei Finger: aus Stellung beim Aufsetzen und Abstandsfaktor die neue Stellung. */
 export function zoomGriff(z: ZoomArt, start: number, faktor: number) {
   if (!(faktor > 0)) return start;
-  const spanne = z.art === 'web' ? Math.log(z.max / z.min) : Math.log(10) / (z.art === 'ios' && z.weit ? 1 - EINS_IOS : 1);
-  return Math.min(1, Math.max(0, start + Math.log(faktor) / spanne));
+  // Unter und über 1 ist das Lineal verschieden gedehnt: über den Logarithmus des Faktors rechnen, 0 ist 1×.
+  const eins = z.art === 'ios' && z.weit ? EINS_IOS : 0;
+  const unten = eins ? Math.LN2 / eins : 0;
+  const oben = z.art === 'web' ? Math.log(z.max / z.min) : Math.LN10 / (1 - eins);
+  const l = Math.log(faktor) + (start < eins ? (start - eins) * unten : (start - eins) * oben);
+  return Math.min(1, Math.max(0, eins + (l < 0 && unten ? l / unten : l / oben)));
 }
 
 /** Nahe an einer beschrifteten Stufe rastet das Lineal ein. */
@@ -116,10 +147,33 @@ export function blitzWahl(os: string, video: boolean, vorne: boolean, webLicht: 
   return vorne && os === 'android' ? ['off', 'on'] : ['off', 'on', 'auto'];
 }
 
-/** Drehung der Symbole, wenn das iPhone bei gesperrter Ausrichtung quer liegt. */
-export function symbolGrad(haltung: string, bisher: number) {
-  return ({ portrait: 0, landscapeLeft: 90, landscapeRight: -90, portraitUpsideDown: 180 } as Record<string, number>)[haltung] ?? bisher;
+/**
+ * Wie das Gerät gehalten wird, aus der Schwerkraft in g: Grad, um die sich die
+ * Bedienung dreht. Flach oder schräg gilt die bisherige Lage. Android misst mit
+ * umgekehrtem Vorzeichen. Die Schwelle ist die von expo-camera auf iOS, damit
+ * Bedienung und Foto zusammen kippen.
+ */
+export function lageGrad(x: number, y: number, os: string, bisher: number) {
+  const s = os === 'android' ? -1 : 1;
+  if (x * s >= 0.75) return -90;
+  if (x * s <= -0.75) return 90;
+  if (y * s <= -0.75) return 0;
+  return y * s >= 0.75 ? 180 : bisher;
 }
+
+export interface Raender { oben: number; rechts: number; unten: number; links: number }
+/** Fläche der Bedienung auf der Bühne; quer gehalten mit vertauschten Seiten um die Mitte gedreht. */
+export function ebene(w: number, h: number, grad: number) {
+  return Math.abs(grad) === 90 ? { left: (w - h) / 2, top: (h - w) / 2, width: h, height: w } : { left: 0, top: 0, width: w, height: h };
+}
+/** Die Ränder des Geräts, von der gedrehten Bedienung aus gesehen. */
+export function raender(oben: number, unten: number, grad: number): Raender {
+  if (grad === 90) return { oben: 0, rechts: unten, unten: 0, links: oben };
+  if (grad === -90) return { oben: 0, rechts: oben, unten: 0, links: unten };
+  return { oben, rechts: 0, unten, links: 0 };
+}
+/** Ein Fingerweg auf dem Bildschirm, gemessen entlang der gedrehten Bedienung. */
+export const wegEntlang = (dx: number, dy: number, grad: number) => (grad === 90 ? dy : grad === -90 ? -dy : dx);
 
 export interface KameraMedium {
   uri: string;

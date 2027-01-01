@@ -13,7 +13,7 @@ import { Druck } from './Druck';
 import { FilterUeberlagerung } from './FilterBild';
 import { Videoflaeche } from './Videoflaeche';
 import { radius, spacing, typography } from '../constants/design';
-import type { KameraMedium, Marke } from '../lib/kameraRegeln';
+import { wegEntlang, type KameraMedium, type Marke, type Raender } from '../lib/kameraRegeln';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 const WEISS = '#FFFFFF';
@@ -22,15 +22,17 @@ const FLAECHE = 'rgba(0,0,0,0.45)';
 export const LINEAL_BREITE = 168;
 
 /** Lineal mit rotem Zeiger. Antippen einer Zahl springt dorthin, Ziehen läuft stufenlos. */
-export const Zoomlineal = ({ marken, stellung, text, offenesEnde, gesperrt, onStellung, onLos }: {
+export const Zoomlineal = ({ marken, stellung, text, offenesEnde, gesperrt, grad = 0, onStellung, onLos }: {
   marken: Marke[]; stellung: number; text: string;
   /** Am rechten Ende steht „+“ statt einer Zahl, weil das Gerät seinen Faktor nicht nennt. */
   offenesEnde: boolean;
   gesperrt?: boolean;
+  /** Drehung der Bedienung: Der Fingerweg kommt in Bildschirmrichtung. */
+  grad?: number;
   onStellung: (p: number) => void; onLos: () => void;
 }) => {
-  const stand = useRef({ onStellung, onLos, gesperrt, x0: 0 });
-  Object.assign(stand.current, { onStellung, onLos, gesperrt });
+  const stand = useRef({ onStellung, onLos, gesperrt, grad, x0: 0 });
+  Object.assign(stand.current, { onStellung, onLos, gesperrt, grad });
   const zug = useRef(PanResponder.create({
     onStartShouldSetPanResponder: () => !stand.current.gesperrt,
     onMoveShouldSetPanResponder: () => !stand.current.gesperrt,
@@ -39,7 +41,7 @@ export const Zoomlineal = ({ marken, stellung, text, offenesEnde, gesperrt, onSt
       stand.current.x0 = e.nativeEvent.locationX;
       stand.current.onStellung(e.nativeEvent.locationX / LINEAL_BREITE);
     },
-    onPanResponderMove: (_e, g) => stand.current.onStellung((stand.current.x0 + g.dx) / LINEAL_BREITE),
+    onPanResponderMove: (_e, g) => stand.current.onStellung((stand.current.x0 + wegEntlang(g.dx, g.dy, stand.current.grad)) / LINEAL_BREITE),
     onPanResponderRelease: () => stand.current.onLos(),
     onPanResponderTerminate: () => stand.current.onLos(),
   })).current;
@@ -132,14 +134,14 @@ export const MediumBild = ({ medium, ruht }: { medium: KameraMedium; /** Ein Bla
 };
 
 /** 9.9: die Aufnahme im Vollbild, mit Verwerfen und Weiter. */
-export const MediumEbene = ({ medium, unten, wartet, onVerwerfen, onBearbeiten, onWeiter }: {
-  medium: KameraMedium; unten: number; wartet: string | null; onVerwerfen: () => void; onWeiter: () => void;
+export const MediumEbene = ({ medium, rand, wartet, onVerwerfen, onBearbeiten, onWeiter }: {
+  medium: KameraMedium; rand: Raender; wartet: string | null; onVerwerfen: () => void; onWeiter: () => void;
   /** Nur auf dem Weg zu einem Beitrag, Reel oder Querformat-Video (OF Allein 16). */
   onBearbeiten?: () => void;
 }) => (
   <View style={teile.ebene} testID="medium-ebene">
     <MediumBild medium={medium} />
-    <View style={[teile.fuss, { paddingBottom: unten + spacing.lg }]}>
+    <View style={[teile.fuss, { paddingBottom: rand.unten + spacing.lg, paddingLeft: rand.links + spacing.lg, paddingRight: rand.rechts + spacing.lg }]}>
       <Druck style={teile.knopf} onPress={onVerwerfen} disabled={!!wartet} testID="medium-verwerfen" accessibilityLabel="Aufnahme verwerfen">
         <Ionicons name="trash-outline" size={19} color={WEISS} />
         {/* Zu dritt passen die Knöpfe nur ohne diese Aufschrift nebeneinander. */}
@@ -159,27 +161,31 @@ export const MediumEbene = ({ medium, unten, wartet, onVerwerfen, onBearbeiten, 
   </View>
 );
 
-/** 9.10: was mit der Aufnahme geschehen soll, bildschirmfüllend. Zurück führt zur Aufnahme. */
-export const ZielEbene = ({ medium, ziele, oben, unten, wartet, ruht, onZurueck, onZiel }: {
-  medium: KameraMedium; ziele: { key: string; label: string; icon: IconName }[]; oben: number; unten: number; wartet: string | null;
+/** 9.10: was mit der Aufnahme geschehen soll, bildschirmfüllend. Zurück führt zur Aufnahme. Quer stehen Bild und Ziele nebeneinander. */
+export const ZielEbene = ({ medium, ziele, rand, quer, wartet, ruht, onZurueck, onZiel }: {
+  medium: KameraMedium; ziele: { key: string; label: string; icon: IconName }[]; rand: Raender; quer?: boolean; wartet: string | null;
   ruht?: boolean; onZurueck: () => void; onZiel: (key: string) => void;
 }) => (
-  <View style={[teile.ebene, { paddingTop: oben, paddingBottom: unten + spacing.lg }]} testID="ziel-ebene">
+  <View style={[teile.ebene, { paddingTop: rand.oben, paddingBottom: rand.unten + spacing.lg, paddingLeft: rand.links, paddingRight: rand.rechts }]} testID="ziel-ebene">
     <View style={teile.kopf}>
       <Druck onPress={onZurueck} disabled={!!wartet} hitSlop={10} accessibilityLabel="Zurück" testID="ziel-zurueck">
         <Ionicons name="arrow-back" size={26} color={WEISS} />
       </Druck>
       <Text style={teile.titel}>Was möchtest du damit machen?</Text>
     </View>
-    <View style={{ flex: 1, padding: spacing.lg }}><MediumBild medium={medium} ruht={ruht} /></View>
-    {ziele.map((z) => (
-      <Druck key={z.key} testID={`ziel-${z.key}`} style={[teile.ziel, !!wartet && { opacity: 0.5 }]} disabled={!!wartet} onPress={() => onZiel(z.key)}>
-        <Ionicons name={z.icon} size={22} color={WEISS} />
-        <Text style={teile.zielText}>{z.label}</Text>
-        <Ionicons name="chevron-forward" size={18} color="rgba(255,255,255,0.5)" />
-      </Druck>
-    ))}
-    {!!wartet && <Text style={teile.wartet}>{wartet}</Text>}
+    <View style={{ flex: 1, flexDirection: quer ? 'row' : 'column' }}>
+      <View style={{ flex: 1, padding: spacing.lg }}><MediumBild medium={medium} ruht={ruht} /></View>
+      <View style={quer && teile.zieleQuer}>
+        {ziele.map((z) => (
+          <Druck key={z.key} testID={`ziel-${z.key}`} style={[teile.ziel, !!wartet && { opacity: 0.5 }]} disabled={!!wartet} onPress={() => onZiel(z.key)}>
+            <Ionicons name={z.icon} size={22} color={WEISS} />
+            <Text style={teile.zielText}>{z.label}</Text>
+            <Ionicons name="chevron-forward" size={18} color="rgba(255,255,255,0.5)" />
+          </Druck>
+        ))}
+        {!!wartet && <Text style={teile.wartet}>{wartet}</Text>}
+      </View>
+    </View>
   </View>
 );
 
@@ -212,6 +218,7 @@ const teile = StyleSheet.create({
   hauptText: { color: '#0B0B0C' },
   kopf: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg, paddingTop: spacing.sm },
   titel: { ...typography.h2, color: WEISS, flex: 1 },
+  zieleQuer: { flex: 1, justifyContent: 'center' },
   ziel: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginHorizontal: spacing.lg, marginBottom: spacing.sm, paddingHorizontal: spacing.lg, height: 58, borderRadius: radius.lg, backgroundColor: 'rgba(255,255,255,0.12)' },
   zielText: { ...typography.h3, color: WEISS, flex: 1 },
   wartet: { ...typography.small, color: WEISS, textAlign: 'center' },

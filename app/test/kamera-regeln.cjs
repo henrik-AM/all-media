@@ -53,7 +53,44 @@ gleich('Blitz Android vorne Foto ohne Automatik', K.blitzWahl('android', false, 
 gleich('Video hinten: aus/an', K.blitzWahl('ios', true, false, false), ['off', 'on']);
 gleich('Video vorne: kein Licht', K.blitzWahl('ios', true, true, false), []);
 gleich('Browser ohne Licht: nichts', K.blitzWahl('web', false, false, false), []);
-gleich('Symbole folgen der Haltung', ['portrait', 'landscapeLeft', 'landscapeRight'].map((h) => K.symbolGrad(h, 5)), [0, 90, -90]);
-gleich('Unbekannte Haltung dreht nichts', K.symbolGrad('flach', 90), 90);
+// OF Allein 29: stufenlos zwischen 0,5 und 1. Nachgerechnet wie CameraSessionManager.updateZoom, als Vielfaches des Hauptobjektivs.
+const IOS = { art: 'ios', weit: true }, E = K.zoomStart(IOS);
+const TYP = 'AVCaptureDeviceTypeBuiltIn';
+/** neu = Standardkamera ist schon die Verbundkamera (Hauptobjektiv ab Faktor 2); max = Höchstfaktor des Geräts. */
+const bild = ({ wert, weit }, neu, max) => { const min = weit ? 1 : neu ? 2 : 1; return (min * Math.pow(max / min, wert)) / (weit || neu ? 2 : 1); };
+for (const max of [60, 124, 190]) for (const neu of [true, false]) {
+  const name = `iPhone ${neu ? 'neu' : 'alt'}, max ${max}`;
+  let vor = 0, ok = true, war = true, unter = [];
+  for (let p = 0; p <= 1.0001; p += 0.005) { const w = K.zoomWert(IOS, p, war); war = w.weit; const b = bild(w, neu, max); if (b < vor * 0.93 || b < 0.4999 || w.wert < 0 || w.wert > 1) ok = false; vor = b; if (w.weit) unter.push(b); }
+  pruefe(`${name}: von 0,5 an stufenlos, Sprung an der 1 höchstens 7 % zurück`, ok);
+  pruefe(`${name}: 0,5 ist genau 0,5, 1 ist genau 1`, nah(bild(K.zoomWert(IOS, 0), neu, max), 0.5, 1e-9) && nah(bild(K.zoomWert(IOS, E), neu, max), 1, 1e-9));
+  pruefe(`${name}: 0,6 · 0,7 · 0,8 sind erreichbar`, [0.6, 0.7, 0.8].every((z) => unter.some((b) => nah(b, z, 0.01))), unter.map((b) => b.toFixed(2)).join(' '));
+  pruefe(`${name}: weit endet zwischen 0,85 und 1,07`, unter.at(-1) > 0.85 && unter.at(-1) < 1.07, unter.at(-1));
+}
+gleich('Beschriftung dazwischen ist als ungefähr gekennzeichnet', K.zoomWert(IOS, E * Math.log2(1.2)).text, 'etwa 0,6×');
+pruefe('Objektiv flattert an der 1 nicht', !K.zoomWert(IOS, E - 0.01, false).weit && K.zoomWert(IOS, E - 0.01, true).weit && K.zoomWert(IOS, E - 0.03, false).weit && !K.zoomWert(IOS, E, true).weit);
+gleich('Im Spiel vor der Grenze steht genau 1×', K.zoomWert(IOS, E - 0.01, false), { wert: 0, weit: false, text: '1×' });
+pruefe('Aufnahme im Weiten bleibt weit', K.zoomWert(IOS, K.zoomHalten(IOS, 0.9, true), true).weit && K.zoomHalten(IOS, 0.1, true) === 0.1);
+pruefe('Aufnahme mit Hauptobjektiv bleibt dort', !K.zoomWert(IOS, K.zoomHalten(IOS, 0, false), false).weit && K.zoomHalten(IOS, 0.8, false) === 0.8);
+gleich('Ohne Ultraweit hält nichts an', K.zoomHalten({ art: 'ios', weit: false }, 0.1, false), 0.1);
+pruefe('Zwei Finger: halber Abstand führt von 1 auf 0,5', nah(K.zoomGriff(IOS, E, 0.5), 0, 1e-9) && nah(K.zoomGriff(IOS, 0, 2), E, 1e-9));
+pruefe('Zwei Finger über die 1 hinweg, hin und zurück', nah(K.zoomGriff(IOS, K.zoomGriff(IOS, 0.1, 4), 1 / 4), 0.1, 1e-9) && K.zoomGriff(IOS, 0.1, 4) > E);
+gleich('Ohne Ultraweitwinkel kein weites Objektiv', K.weitLinse([TYP + 'WideAngleCamera', TYP + 'DualCamera']), null);
+gleich('Dreifachkamera vor Ultraweit', K.weitLinse([TYP + 'UltraWideCamera', TYP + 'TripleCamera', TYP + 'DualWideCamera']), TYP + 'TripleCamera');
+gleich('Zweifachkamera vor Ultraweit', K.weitLinse([TYP + 'UltraWideCamera', TYP + 'DualWideCamera']), TYP + 'DualWideCamera');
+gleich('Sonst Ultraweit selbst', K.weitLinse([TYP + 'UltraWideCamera', TYP + 'WideAngleCamera']), TYP + 'UltraWideCamera');
+
+// OF Allein 29: Lage des Geräts. iPhone: links gekippt (Ladebuchse rechts) heißt x = -1; Android misst umgekehrt.
+gleich('iPhone: hoch, links, rechts, kopf', [[0, -1], [-1, 0], [1, 0], [0, 1]].map(([x, y]) => K.lageGrad(x, y, 'ios', 5)), [0, 90, -90, 180]);
+gleich('Android: dieselben Lagen', [[0, 1], [1, 0], [-1, 0], [0, -1]].map(([x, y]) => K.lageGrad(x, y, 'android', 5)), [0, 90, -90, 180]);
+gleich('Flach oder schräg: bisherige Lage', [[0, 0], [0.6, -0.6], [-0.7, -0.7]].map(([x, y]) => K.lageGrad(x, y, 'ios', 90)), [90, 90, 90]);
+for (const grad of [0, 90, -90]) {
+  const f = K.ebene(390, 844, grad), m = [f.left + f.width / 2, f.top + f.height / 2];
+  pruefe(`Ebene ${grad}°: deckt gedreht genau die Bühne`, nah(m[0], 195) && nah(m[1], 422) && (grad ? f.width === 844 && f.height === 390 : f.width === 390 && f.height === 844), JSON.stringify(f));
+}
+gleich('Ränder links gekippt: oben liegt links', K.raender(60, 34, 90), { oben: 0, rechts: 34, unten: 0, links: 60 });
+gleich('Ränder rechts gekippt: oben liegt rechts', K.raender(60, 34, -90), { oben: 0, rechts: 60, unten: 0, links: 34 });
+gleich('Ränder hoch', K.raender(60, 34, 0), { oben: 60, rechts: 0, unten: 34, links: 0 });
+gleich('Fingerweg entlang der Bedienung', [0, 90, -90].map((g) => K.wegEntlang(3, 7, g)), [3, 7, -7]);
 console.log(`\n  ${gut} von ${alle} Prüfungen bestanden`);
 process.exit(gut === alle ? 0 : 1);

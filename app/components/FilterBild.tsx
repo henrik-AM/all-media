@@ -36,14 +36,21 @@ export const FilterBild = ({ uri, filter, style, passform = 'cover' }: Props) =>
 const MISCHT = Platform.OS !== 'android' || Number(Platform.Version) >= 29;
 
 /**
+ * OF Allein 29: echtes S/W auch im laufenden Sucher. Der Simulator hat keine Kamera,
+ * am iPhone ist es noch nicht gesehen. Steht dort eine graue Fläche statt des Bildes,
+ * hier auf `Platform.OS === 'web'` zurückstellen, dann gilt wieder die Tönung.
+ */
+const SUCHER_MISCHT = Platform.OS !== 'android';
+
+/**
  * Die Farbschicht. Sie mischt sich nur mit Geschwistern im selben Elternteil:
  * Es muss `collapsable={false}` tragen, und dazwischen darf keine Hülle liegen,
  * sonst steht dort eine graue Fläche statt des Bildes.
  */
 export const FilterTon = ({ filter, sucher }: { filter?: string | null; sucher?: boolean }) => {
   // Android zeichnet den Sucher in eine eigene Ebene des Systems, an der der Mischmodus
-  // vorbeigeht. Für iOS ist es am Gerät nicht belegt, darum auch dort die Tönung.
-  const t = filterTon(filterZu(filter), MISCHT && !(sucher && Platform.OS !== 'web'));
+  // vorbeigeht. Auf dem iPhone ist er eine gewöhnliche Ebene (AVCaptureVideoPreviewLayer).
+  const t = filterTon(filterZu(filter), MISCHT && !(sucher && !SUCHER_MISCHT));
   if (!t.staerke) return null;
   return (
     <View
