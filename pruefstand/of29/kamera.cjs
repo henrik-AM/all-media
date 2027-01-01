@@ -144,6 +144,15 @@ const gruppen = {
     console.log('     Schritte hinein | Schritte zurück | input swipe zurück: ' + JSON.stringify(aus));
     pruefe('Sechsmal: Schritte treffen 80 % und 1×', aus.every(([a, b]) => /(79|80|81) Prozent/.test(a) && /1×/.test(b)), JSON.stringify(aus));
   },
+  /** Gegenprüfung 2: Baut das Gerät um, wartet der Auslöser auf die Meldung der Objektive; ein abgebrochener Countdown stört den nächsten Versuch nicht. */
+  async umbau() {
+    if (ANDROID) return; await lage('hoch'); const ALT = ['WideAngleCamera', 'UltraWideCamera']; await kamera(ALT); await G.warte(700);
+    const l = await e('kamera-zoom'), y = l.y + l.h / 2, a = mitte(await e('kamera-ausloeser'));
+    G.punkt(l.x + l.b * 0.1, y); await kamera(ALT); G.punkt(l.x + l.b * 0.3, y); await kamera(ALT); await G.warte(300);
+    G.punkt(l.x + l.b * 0.1, y); G.punkt(...a); await G.warte(1900); pruefe('Umbau läuft noch: nichts aufgenommen', !(await G.finde('medium-weiter', 300))); await kamera(ALT); pruefe('Umbau gemeldet: Foto kommt', !!(await G.finde('medium-weiter', 8000)), G.liste()); await G.tipp('medium-verwerfen'); await G.warte(1000);
+    await G.tipp('kamera-einstellungen'); await G.tipp('kamera-timer-3'); await G.tipp('kamera-feld-zu'); G.punkt(...a); await G.warte(500); G.punkt(...a); await G.warte(200); G.punkt(...a); pruefe('Abgebrochen und neu ausgelöst: genau ein Foto', !!(await G.finde('medium-weiter', 12000))); await G.tipp('medium-verwerfen'); await G.warte(3500); pruefe('Danach kein zweites', !(await G.finde('medium-weiter', 500)) && !!(await G.finde('kamera-ausloeser', 2000)));
+    await G.tipp('kamera-einstellungen'); await G.tipp('kamera-timer-0'); await G.tipp('kamera-feld-zu'); const n = await e('kamera-zoom'); G.punkt(n.x + n.b * 0.3, n.y + n.h / 2); await G.warte(500);
+  },
   /** Kamera ohne Leisten: aus dem Erstellen-Menü und im Fenster über dem Chat. Schließen muss in jeder Lage gehen. */
   async fenster() {
     for (const [ort, auf] of [['erstellen', async () => { await G.tipp('bereich-videos'); await G.tipp('ansicht-profile'); await G.tipp('profil-erstellen'); await G.tipp('erstellen-punkt-post'); }],

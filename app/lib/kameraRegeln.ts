@@ -157,8 +157,8 @@ export function blitzWahl(os: string, video: boolean, vorne: boolean, webLicht: 
 export function lageGrad(x: number, y: number, z: number, os: string, bisher: number) {
   if (os === 'android') {
     if (4 * (x * x + y * y) < z * z) return bisher;
-    if (Math.abs(x) > Math.abs(y) * 1.1) return x > 0 ? 90 : -90;
-    return Math.abs(y) > Math.abs(x) * 1.1 ? (y > 0 ? 0 : 180) : bisher;
+    if (Math.abs(x) > Math.abs(y)) return x > 0 ? 90 : -90;
+    return y > 0 ? 0 : 180;
   }
   if (x >= 0.75) return -90;
   if (x <= -0.75) return 90;
