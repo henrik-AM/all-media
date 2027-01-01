@@ -124,7 +124,7 @@ const gruppen = {
   /** Gegenprüfung 1: Auslösen direkt nach dem Objektivwechsel klappt; der Auslöser wartet ihn ab. */
   async wechsel() {
     if (ANDROID) return; await lage('hoch'); await kamera(['WideAngleCamera', 'UltraWideCamera', 'DualWideCamera']); await G.warte(700);
-    const l = await e('kamera-zoom'), a = mitte(await e('kamera-ausloeser')); G.punkt(l.x + l.b * 0.1, l.y + l.h / 2); G.punkt(...a); const m = await G.finde('medium-weiter', 15000); pruefe('Foto direkt nach dem Wechsel auf 0,6', !!m, G.liste()); if (m) await G.tipp('medium-verwerfen');
+    const l = await e('kamera-zoom'), a = mitte(await e('kamera-ausloeser')); G.punkt(l.x + l.b * 0.1, l.y + l.h / 2); G.punkt(...a); const m = await G.finde('medium-weiter', 15000); pruefe('Foto direkt nach dem Wechsel auf 0,6', !!m, G.liste()); if (m) { await G.tipp('medium-verwerfen'); const n = await e('kamera-zoom'); await G.warte(900); G.punkt(n.x + n.b * 0.3, n.y + n.h / 2); await G.warte(700); } // zurück auf 1 für die nächste Gruppe
   },
   /** Kamera ohne Leisten: aus dem Erstellen-Menü und im Fenster über dem Chat. Schließen muss in jeder Lage gehen. */
   async fenster() {
