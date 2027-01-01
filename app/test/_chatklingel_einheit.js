@@ -195,7 +195,8 @@ function offenerChat(client, db) {
     const aus = ChatAbgleich.klingelHoeren(client, 'chat:anmeldung', () => {});
     await warte(1200);
     pruefe('Nach einem vorübergehenden Sitzungsfehler folgt ein privater Join mit Sitzungstoken',
-      abrufe === 2 && token === 'abonnement' && client.kanaele.length === 1 && client.kanaele[0].privat);
+      abrufe === 2 && token === 'abonnement' && client.kanaele.length === 2 &&
+      client.kanaele[0].weg && !client.kanaele[0].statusFn && client.kanaele[1].privat);
     aus();
   }
 

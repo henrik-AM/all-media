@@ -202,13 +202,8 @@
       }
     }
 
-    function abonnieren() {
-      if (aus) return;
-      var aktuell = client.channel(thema, { config: { private: true } });
-      kanal = aktuell;
-      aktuell.on('broadcast', { event: 'klingel' }, function (ereignis) {
-        if (kanal === aktuell) klingeln(ereignis);
-      });
+    function abonnieren(aktuell) {
+      if (aus || kanal !== aktuell) return;
       aktuell.subscribe(function (status) {
         if (aus || kanal !== aktuell) return;
         var verbunden = status === 'SUBSCRIBED';
@@ -227,24 +222,42 @@
       });
     }
 
+    function startFehlgeschlagen(aktuell) {
+      if (aus || kanal !== aktuell) return;
+      clearTimeout(uhr);
+      uhr = null;
+      kuvert = false;
+      zustand(false);
+      entfernen().then(wiederVerbinden);
+    }
+
     function verbinden() {
       if (aus) return;
-      Promise.resolve().then(function () {
-        if (aus) return;
+      try {
+        var aktuell = client.channel(thema, { config: { private: true } });
+        kanal = aktuell;
+        aktuell.on('broadcast', { event: 'klingel' }, function (ereignis) {
+          if (kanal === aktuell) klingeln(ereignis);
+        });
         // Ältere Browser-SDKs brauchen das Sitzungstoken vor dem privaten Join.
         if (client.auth && client.realtime && typeof client.auth.getSession === 'function' &&
             typeof client.realtime.setAuth === 'function') {
-          return client.auth.getSession().then(function (r) {
-            if (aus) return;
+          Promise.resolve().then(function () {
+            if (aus || kanal !== aktuell) return;
+            return client.auth.getSession();
+          }).then(function (r) {
+            if (aus || kanal !== aktuell) return;
             if (r.error || !r.data || !r.data.session || !r.data.session.access_token) throw Error('Keine Klingelsitzung');
             return client.realtime.setAuth(r.data.session.access_token);
+          }).then(function () {
+            abonnieren(aktuell);
+          }).catch(function () {
+            startFehlgeschlagen(aktuell);
           });
-        }
-      }).then(abonnieren).catch(function () {
-        if (aus) return;
-        zustand(false);
-        entfernen().then(wiederVerbinden);
-      });
+        } else abonnieren(aktuell);
+      } catch (_) {
+        startFehlgeschlagen(kanal);
+      }
     }
 
     verbinden();
