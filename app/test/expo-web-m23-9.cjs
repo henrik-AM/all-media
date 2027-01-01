@@ -187,7 +187,7 @@ const gruppen = {
   /** 9.8 (Website), 9.9: Video aufnehmen, ansehen, verwerfen. */
   async video(g) {
     const [ctx, s] = await start(g); await kamera(s);
-    await id(s, 'kamera-modus').click(); await id(s, 'kamera-modus-video').click(); await stelle(s, 'blitz', 'on'); await zu(s); await s.waitForTimeout(500);
+    await id(s, 'kamera-modus').click(); await id(s, 'kamera-modus-video').click(); await stelle(s, 'blitz', 'on'); await stelle(s, 'stil', 'sw'); await zu(s); await s.waitForTimeout(500);
     const b = await kasten(s, 'kamera-bild'); pruefe('Videovorschau hat das Verhältnis der Aufnahme', nah(b.width / b.height, 1280 / 720), JSON.stringify(b));
     const n = await s.evaluate(() => window.__kamera.gestellt.length);
     await id(s, 'kamera-ausloeser').click(); await id(s, 'kamera-laeuft').waitFor(); await s.waitForTimeout(2500);
@@ -198,6 +198,12 @@ const gruppen = {
     pruefe('Video läuft im Vollbild, volle Größe', v && v.w === 1280 && v.h === 720, JSON.stringify(v));
     await id(s, 'medium-weiter').click(); await id(s, 'ziel-ebene').waitFor();
     pruefe('Video: Chat wird nicht angeboten, Story und Insight schon', !(await sichtbar(id(s, 'ziel-chat'))) && await sichtbar(id(s, 'ziel-story')) && await sichtbar(id(s, 'ziel-insight')));
+    // OF Allein 25: Der Sendedialog zeigte ein Video als leeres Bild.
+    await id(s, 'ziel-insight').click(); const dialog = id(s, 'insight-vorschau-video'); await dialog.waitFor(); await s.waitForTimeout(1200); const foto = (await dialog.screenshot()).toString('base64');
+    const farbe = await s.evaluate(async (b) => { const i = new Image(); i.src = 'data:image/png;base64,' + b; await i.decode(); const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const x = c.getContext('2d'); x.drawImage(i, 0, 0); let weit = 0, hell = 0, dunkel = 255; const d = x.getImageData(0, 0, c.width, c.height).data; for (let n = 0; n < d.length; n += 4) if (n % (c.width * 4) > 80 && n % (c.width * 4) < c.width * 4 - 80 && n > c.width * 80 && n < d.length - c.width * 80) { weit = Math.max(weit, Math.max(d[n], d[n + 1], d[n + 2]) - Math.min(d[n], d[n + 1], d[n + 2])); hell = Math.max(hell, d[n]); dunkel = Math.min(dunkel, d[n]); } return { weit, hell, dunkel }; }, foto);
+    pruefe('Insight-Dialog: S/W-Video ist zu sehen und ohne Farbe', farbe.hell - farbe.dunkel > 25 && farbe.weit <= 6, JSON.stringify(farbe));
+    const spieler = () => s.evaluate(() => ['medium-bild', 'insight-vorschau-video'].map((n) => { const v = [...document.querySelectorAll(`[data-testid="${n}"] video`)].pop(); return v ? v.paused : null; })); const lage = await spieler(); pruefe('Nur die Dialogvorschau läuft', lage[0] === true && lage[1] === false, JSON.stringify(lage)); await s.screenshot({ path: `${process.env.BILDER}/insight-dialog-${g}.png` });
+    await s.keyboard.press('Escape'); await s.waitForTimeout(600); pruefe('Dialog zu: Das Video dahinter läuft weiter', (await spieler())[0] === false, JSON.stringify(await spieler()));
     await s.keyboard.press('Escape'); await s.waitForTimeout(300); pruefe('Escape: zurück zum Video', await sichtbar(id(s, 'medium-ebene')));
     await s.keyboard.press('Escape'); pruefe('Escape: zurück zur Kamera', await bereit(s).then(() => true, () => false));
     return ctx;
@@ -219,6 +225,7 @@ const gruppen = {
     pruefe('Festes Ziel: keine Zielfrage', !(await sichtbar(id(s, 'ziel-ebene'))));
     pruefe('Gesendet: Kamera zu, Chat da', !!(await warteAuf(async () => !(await sichtbar(id(s, 'medium-ebene'))) && await sichtbar(id(s, 'chat-eingabe')))));
     const grau = await warteAuf(() => s.evaluate(() => { for (const i of [...document.querySelectorAll('img')].reverse()) if (i.naturalWidth && Math.abs(i.naturalWidth / i.naturalHeight - 2.4) < 0.1) { const c = document.createElement('canvas'); c.width = c.height = 1; const x = c.getContext('2d'); try { x.drawImage(i, 0, 0, 1, 1); return [...x.getImageData(0, 0, 1, 1).data].slice(0, 3); } catch { return null; } } return null; }));
+    pruefe('S/W: Das rote Bild ist in Vorschau und gesendeter Datei grau', !!grau && [grau, gezeigt].every((f) => Math.max(...f) - Math.min(...f) <= 3), JSON.stringify([grau, gezeigt]));
     pruefe('Gesendetes Bild trägt den Filter wie gezeigt', grau && gezeigt[1] > 60 && grau.every((w, i) => Math.abs(w - gezeigt[i]) < 12), JSON.stringify([grau, gezeigt]));
     await s.screenshot({ path: `${process.env.BILDER}/chat-${g}.png` });
     return ctx;

@@ -774,7 +774,7 @@ export const CameraScreen = ({
         )}
         {/* Der Filter liegt schon ueber dem Sucher, nicht erst ueber der
             fertigen Aufnahme — sonst waehlt man blind. */}
-        {kameraAn && <FilterUeberlagerung filter={filterJetzt} />}
+        {kameraAn && <FilterUeberlagerung filter={filterJetzt} sucher />}
       </View>
 
       {/* Fläche für zwei Finger; ein Tippen daneben schließt offene Felder. */}
@@ -903,7 +903,7 @@ export const CameraScreen = ({
         <MediumEbene medium={medium} unten={unten} wartet={wartet} onVerwerfen={verwerfen} onBearbeiten={bearbeitbar ? () => setBearbeitet(true) : undefined} onWeiter={() => void weiter()} />
       )}
       {medium && zielFrage && (
-        <ZielEbene medium={medium} ziele={ziele} oben={insets.top} unten={unten} wartet={wartet} onZurueck={() => setZielFrage(false)} onZiel={(k) => void zielGewaehlt(k)} />
+        <ZielEbene medium={medium} ziele={ziele} oben={insets.top} unten={unten} wartet={wartet} ruht={insightOffen} onZurueck={() => setZielFrage(false)} onZiel={(k) => void zielGewaehlt(k)} />
       )}
       {medium && bearbeitet && (
         <MedienEditor medium={alsEntwurf(medium)} oben={platzOben} unten={unten} onAbbrechen={() => setBearbeitet(false)} onFertig={bearbeitungUebernehmen} />
@@ -914,6 +914,7 @@ export const CameraScreen = ({
       <InsightSheet
         visible={insightOffen && !!medium}
         uri={medium?.uri ?? null}
+        video={medium?.typ === 'video'}
         filter={medium?.filter ?? 'keiner'}
         onClose={() => setInsightOffen(false)}
         onSenden={insightSenden}

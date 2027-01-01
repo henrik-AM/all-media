@@ -31,7 +31,9 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Avatar } from './Avatar';
 import { Druck } from './Druck';
 import { SheetRahmen } from './SheetRahmen';
-import { FilterBild } from './FilterBild';
+import { FilterBild, FilterUeberlagerung } from './FilterBild';
+import { Videoflaeche } from './Videoflaeche';
+import { spielbareAdresse } from './KameraTeile';
 import { useFarbthema, colors, radius, spacing, themenStyles, typography } from '../constants/design';
 import { useDaten } from '../contexts/DatenContext';
 
@@ -66,12 +68,14 @@ interface Props {
   visible: boolean;
   /** Die Aufnahme, um die es geht. */
   uri: string | null;
+  /** Ein Video läuft in der Vorschau stumm; als Bild bliebe sie schwarz. */
+  video?: boolean;
   filter: string;
   onClose: () => void;
   onSenden: (wahl: InsightWahl) => void;
 }
 
-export const InsightSheet = ({ visible, uri, filter, onClose, onSenden }: Props) => {
+export const InsightSheet = ({ visible, uri, video, filter, onClose, onSenden }: Props) => {
   useFarbthema();
   const { contacts, users, insightZiele, insightStreaks } = useDaten();
 
@@ -163,7 +167,12 @@ export const InsightSheet = ({ visible, uri, filter, onClose, onSenden }: Props)
       }
     >
       <ScrollView contentContainerStyle={styles.inhalt} keyboardShouldPersistTaps="handled">
-        {uri ? (
+        {uri && video ? (
+          <View style={[styles.vorschau, styles.film]} collapsable={false} testID="insight-vorschau-video">
+            <Videoflaeche id="insight-vorschau" quelle={spielbareAdresse(uri)} laeuft={visible} schleife stumm fuellen="cover" style={StyleSheet.absoluteFill as any} />
+            <FilterUeberlagerung filter={filter} />
+          </View>
+        ) : uri ? (
           <FilterBild uri={uri} filter={filter} style={styles.vorschau} passform="cover" />
         ) : null}
 
@@ -254,6 +263,7 @@ export const InsightSheet = ({ visible, uri, filter, onClose, onSenden }: Props)
 const styles = themenStyles((colors) => ({
   inhalt: { paddingHorizontal: spacing.lg, paddingBottom: spacing.xl, gap: spacing.md },
   vorschau: { height: 190, borderRadius: radius.lg },
+  film: { overflow: 'hidden', backgroundColor: '#000' },
   block: { gap: spacing.sm },
   blockTitel: { ...typography.name, color: colors.text2 },
   pillen: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },

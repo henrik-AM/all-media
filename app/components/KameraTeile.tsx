@@ -114,16 +114,16 @@ export const EinstellFeld = ({ zeilen, hoechstens, onZu }: { zeilen: Einstellung
 export const spielbareAdresse = (uri: string) => (/^(blob|data):/.test(uri) ? `${uri.split('#')[0]}#aufnahme.mp4` : uri);
 
 /** Foto oder Video ganz und unbeschnitten; der Filter liegt nur auf dem Bild, nicht auf den Rändern. */
-export const MediumBild = ({ medium }: { medium: KameraMedium }) => {
+export const MediumBild = ({ medium, ruht }: { medium: KameraMedium; /** Ein Blatt liegt darüber: Das Video steht, sonst liefen zwei. */ ruht?: boolean }) => {
   const [flaeche, setFlaeche] = useState({ w: 0, h: 0 });
   const r = medium.breite && medium.hoehe ? medium.breite / medium.hoehe : 0;
   const w = r ? Math.min(flaeche.w, flaeche.h * r) : flaeche.w;
   const h = r ? w / r : flaeche.h;
   return (
     <View style={teile.mitte} onLayout={(e) => setFlaeche({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
-      <View style={{ width: w, height: h }} testID="medium-bild">
+      <View style={{ width: w, height: h, backgroundColor: '#000' }} testID="medium-bild" collapsable={false}>
         {medium.typ === 'video'
-          ? <Videoflaeche id="kamera-aufnahme" quelle={spielbareAdresse(medium.uri)} laeuft schleife stumm={false} fuellen="contain" style={StyleSheet.absoluteFill as any} />
+          ? <Videoflaeche id="kamera-aufnahme" quelle={spielbareAdresse(medium.uri)} laeuft={!ruht} schleife stumm={false} fuellen="contain" style={StyleSheet.absoluteFill as any} />
           : <Image source={{ uri: medium.uri }} style={StyleSheet.absoluteFill as any} resizeMode="contain" accessibilityLabel="Deine Aufnahme" />}
         <FilterUeberlagerung filter={medium.filter} />
       </View>
@@ -160,9 +160,9 @@ export const MediumEbene = ({ medium, unten, wartet, onVerwerfen, onBearbeiten, 
 );
 
 /** 9.10: was mit der Aufnahme geschehen soll, bildschirmfüllend. Zurück führt zur Aufnahme. */
-export const ZielEbene = ({ medium, ziele, oben, unten, wartet, onZurueck, onZiel }: {
+export const ZielEbene = ({ medium, ziele, oben, unten, wartet, ruht, onZurueck, onZiel }: {
   medium: KameraMedium; ziele: { key: string; label: string; icon: IconName }[]; oben: number; unten: number; wartet: string | null;
-  onZurueck: () => void; onZiel: (key: string) => void;
+  ruht?: boolean; onZurueck: () => void; onZiel: (key: string) => void;
 }) => (
   <View style={[teile.ebene, { paddingTop: oben, paddingBottom: unten + spacing.lg }]} testID="ziel-ebene">
     <View style={teile.kopf}>
@@ -171,7 +171,7 @@ export const ZielEbene = ({ medium, ziele, oben, unten, wartet, onZurueck, onZie
       </Druck>
       <Text style={teile.titel}>Was möchtest du damit machen?</Text>
     </View>
-    <View style={{ flex: 1, padding: spacing.lg }}><MediumBild medium={medium} /></View>
+    <View style={{ flex: 1, padding: spacing.lg }}><MediumBild medium={medium} ruht={ruht} /></View>
     {ziele.map((z) => (
       <Druck key={z.key} testID={`ziel-${z.key}`} style={[teile.ziel, !!wartet && { opacity: 0.5 }]} disabled={!!wartet} onPress={() => onZiel(z.key)}>
         <Ionicons name={z.icon} size={22} color={WEISS} />

@@ -17,6 +17,7 @@ import React, { useState } from 'react';
 import { LayoutChangeEvent, Platform, StyleSheet, View } from 'react-native';
 import { Text } from './AppText';
 import { filterZu } from '../constants/filter';
+import { FilterTon } from './FilterBild';
 import { StoryOverlays } from '../types';
 import { MarkierterText } from './MarkierterText';
 const MarkierungRegel = require('../../gemeinsam/markierung') as typeof import('../../gemeinsam/markierung');
@@ -54,14 +55,14 @@ export const StoryOverlaySchicht = ({ overlays, onMarkierung, ohneFilter, ohneTe
   const faktor = breite / BEZUG_BREITE;
 
   return (
+    <>
+    {/* Außerhalb der Hülle: Die Farbschicht mischt sich nur mit Geschwistern. */}
+    {!ohneFilter && <FilterTon filter={o.filter} />}
     <View
       style={StyleSheet.absoluteFill}
       pointerEvents="box-none"
       onLayout={(e: LayoutChangeEvent) => setBreite(e.nativeEvent.layout.width || BEZUG_BREITE)}
     >
-      {!ohneFilter && f.staerke > 0 && (
-        <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: f.ton, opacity: f.staerke }]} />
-      )}
       {!ohneFilter && Boolean(f.ecken) && (
         <View pointerEvents="none" style={StyleSheet.absoluteFill}>
           <View style={[styles.kante, styles.oben, { opacity: f.ecken }]} />
@@ -107,6 +108,7 @@ export const StoryOverlaySchicht = ({ overlays, onMarkierung, ohneFilter, ohneTe
         </View>
       ))}
     </View>
+    </>
   );
 };
 

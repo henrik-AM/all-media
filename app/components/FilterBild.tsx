@@ -7,13 +7,12 @@
  * als beim Ansehen, und niemand könnte sagen, welche Fassung die richtige
  * ist.
  *
- * Wie die Filter gebaut sind und warum es keine echten Bildfilter sind,
- * steht in constants/filter.ts.
+ * Wie die Filter gebaut sind, steht in constants/filter.ts.
  */
 
 import React from 'react';
-import { Image, StyleSheet, View, ViewStyle } from 'react-native';
-import { filterZu } from '../constants/filter';
+import { Image, Platform, StyleSheet, View, ViewStyle } from 'react-native';
+import { filterTon, filterZu } from '../constants/filter';
 
 interface Props {
   uri: string;
@@ -26,25 +25,42 @@ interface Props {
 
 export const FilterBild = ({ uri, filter, style, passform = 'cover' }: Props) => {
   return (
-    <View style={[styles.rahmen, style]}>
+    <View style={[styles.rahmen, style]} collapsable={false}>
       <Image source={{ uri }} style={styles.bild} resizeMode={passform} />
       <FilterUeberlagerung filter={filter} />
     </View>
   );
 };
 
-export const FilterUeberlagerung = ({ filter }: { filter?: string | null }) => {
+/** Android kennt Mischmodi erst ab Version 10. */
+const MISCHT = Platform.OS !== 'android' || Number(Platform.Version) >= 29;
+
+/**
+ * Die Farbschicht. Sie mischt sich nur mit Geschwistern im selben Elternteil:
+ * Es muss `collapsable={false}` tragen, und dazwischen darf keine Hülle liegen,
+ * sonst steht dort eine graue Fläche statt des Bildes.
+ */
+export const FilterTon = ({ filter, sucher }: { filter?: string | null; sucher?: boolean }) => {
+  // Android zeichnet den Sucher in eine eigene Ebene des Systems, an der der Mischmodus
+  // vorbeigeht. Für iOS ist es am Gerät nicht belegt, darum auch dort die Tönung.
+  const t = filterTon(filterZu(filter), MISCHT && !(sucher && Platform.OS !== 'web'));
+  if (!t.staerke) return null;
+  return (
+    <View
+      pointerEvents="none"
+      testID="filter-ton"
+      style={[StyleSheet.absoluteFill as any, { backgroundColor: t.ton }, t.staerke < 1 && { opacity: t.staerke }, !!t.modus && { mixBlendMode: t.modus }]}
+    />
+  );
+};
+
+/** `sucher`: liegt über dem laufenden Kamerabild. */
+export const FilterUeberlagerung = ({ filter, sucher }: { filter?: string | null; sucher?: boolean }) => {
   const f = filterZu(filter);
   return (
+    <>
+    <FilterTon filter={filter} sucher={sucher} />
     <View pointerEvents="none" style={StyleSheet.absoluteFill} testID="kamera-filter-ueberlagerung">
-
-      {f.staerke > 0 && (
-        <View
-          pointerEvents="none"
-          style={[StyleSheet.absoluteFill as any, { backgroundColor: f.ton, opacity: f.staerke }]}
-        />
-      )}
-
       {/*
        * Die Abdunkelung der Ecken. Vier schmale Streifen statt eines echten
        * Verlaufs: ein Verlauf bräuchte expo-linear-gradient, und die vier
@@ -59,6 +75,7 @@ export const FilterUeberlagerung = ({ filter }: { filter?: string | null }) => {
         </View>
       )}
     </View>
+    </>
   );
 };
 

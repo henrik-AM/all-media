@@ -20,6 +20,7 @@ export const FilterBrenner = forwardRef<Brenner>(function FilterBrenner(_props, 
       const g = c.getContext('2d')!;
       g.drawImage(bild, 0, 0);
       for (const f of flaechen) {
+        g.globalCompositeOperation = f.modus ?? 'source-over';
         g.globalAlpha = f.deckung;
         g.fillStyle = f.farbe;
         g.fillRect(f.x * c.width, f.y * c.height, f.w * c.width, f.h * c.height);

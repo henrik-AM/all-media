@@ -124,7 +124,7 @@ export const VideoFeedScreen = ({
     [videos, keinInteresse, startBei, einzelZiel]
   );
 
-  const { springen, onScrollToIndexFailed, abbrechen } = useListensprung(liste, sichtbareVideos);
+  const { springen, onScrollToIndexFailed, abbrechen, nachmessen, griffe } = useListensprung(liste, sichtbareVideos);
   useEffect(() => {
     if (!startBei) return;
     if (!sichtbareVideos.some((v) => v.id === startBei)) return;
@@ -592,6 +592,8 @@ export const VideoFeedScreen = ({
         ref={liste}
         {...stelle}
         onScrollBeginDrag={() => { stelle.onScrollBeginDrag(); abbrechen(); }}
+        onContentSizeChange={(b, h) => { stelle.onContentSizeChange(b, h); nachmessen(); }}
+        {...griffe}
         initialNumToRender={zuerst}
         data={sichtbareVideos}
         renderItem={renderVideo}
