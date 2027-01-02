@@ -278,10 +278,17 @@ export const CameraScreen = ({
   const zoomSchluessel = zoomArt ? JSON.stringify(zoomArt) : '';
   /** Ist das weite Objektiv an? Ein Ref genügt: Er ändert sich nur zusammen mit der Stellung. */
   const warWeit = useRef(false);
-  /** Der letzte Objektivwechsel: wann, ob danach die Objektive gemeldet wurden, und ob dieses Gerät dabei umbaut. */
-  const wechsel = useRef({ seit: 0, offen: false, umbau: 'unklar' as keyof typeof UMBAU_MS });
+  /** Objektivwechsel: wann der letzte, wie viele noch ohne Meldung sind (jeder Umbau meldet sich einmal), und ob dieses Gerät dabei umbaut. */
+  const wechsel = useRef({ seit: 0, offen: 0, weit: false, umbau: 'unklar' as keyof typeof UMBAU_MS });
   useEffect(() => { if (zoomArt) { warWeit.current = false; setStellung(zoomStart(zoomArt)); } }, [zoomSchluessel]); // eslint-disable-line react-hooks/exhaustive-deps
   const zoom = zoomArt ? zoomWert(zoomArt, stellung, warWeit.current) : null;
+  const objektivWeit = !!zoom?.weit;
+  // Erst hier zählen, nicht beim Ziehen: Nur was gezeichnet wurde, hat die Kamera bekommen.
+  useEffect(() => {
+    const w = wechsel.current;
+    if (w.weit === objektivWeit) return;
+    w.weit = objektivWeit; w.seit = Date.now(); w.offen++;
+  }, [objektivWeit]);
 
   // Der Browser nennt Zoom, Licht und Größe erst, wenn der Strom läuft.
   const webStufe = Number.parseInt(videoStufe, 10);
@@ -340,9 +347,7 @@ export const CameraScreen = ({
     if (!art) return;
     // Das Objektiv wechselt während einer Aufnahme nicht: der Schnitt bräche sie ab.
     const neu = Math.min(1, Math.max(0, laeuft || startet ? zoomHalten(art, p, warWeit.current) : p));
-    const weit = zoomWert(art, neu, warWeit.current).weit;
-    if (weit !== warWeit.current) { wechsel.current.seit = Date.now(); wechsel.current.offen = true; }
-    warWeit.current = weit;
+    warWeit.current = zoomWert(art, neu, warWeit.current).weit;
     setStellung(neu);
   };
   const stellenRef = useRef(stellen);
@@ -478,7 +483,7 @@ export const CameraScreen = ({
     const w = wechsel.current;
     while (w.offen && Date.now() - w.seit < UMBAU_MS[w.umbau]) await new Promise((r) => setTimeout(r, 50));
     if (w.offen && w.umbau === 'unklar') w.umbau = 'nein';
-    w.offen = false;
+    w.offen = 0;
     if (!(await aufBereitWarten()) || !kamera.current) {
       if (weg.current) return;
       return onNotice('Die Kamera startet nicht. Schließe andere Apps, die sie nutzen, und versuche es noch einmal.');
@@ -801,7 +806,7 @@ export const CameraScreen = ({
             zoom={Platform.OS === 'web' ? undefined : zoom?.wert ?? 0}
             selectedLens={Platform.OS === 'ios' && zoom?.weit ? weite ?? undefined : undefined}
             onAvailableLensesChanged={(e) => {
-              if (wechsel.current.offen) { wechsel.current.offen = false; wechsel.current.umbau = 'ja'; }
+              if (wechsel.current.offen) { wechsel.current.offen--; wechsel.current.umbau = 'ja'; }
               setWeite(weitLinse(e.lenses.map((l) => l.deviceType)));
             }}
             // 9.1: quer gehalten wird quer aufgenommen, auch wenn die Oberfläche hochkant bleibt.
