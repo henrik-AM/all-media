@@ -94,7 +94,7 @@ const gruppen = {
       await lage(name); await G.tipp('kamera-galerie'); await G.warte(3500); G.bild(`auswahl-${name}`);
       const ja = G.elemente().find((x) => /^(Erlauben|Vollen Zugriff erlauben|Zugriff auf alle Fotos erlauben|Allow|Allow all|OK)$/.test(x.text)); if (ja) { G.punkt(...mitte(ja)); await G.warte(3000); }
       if (ANDROID) { const k = G.elemente().filter((x) => /(Photo|Foto|Media) taken|aufgenommen/i.test(x.text)).sort((a, b) => a.y - b.y || a.x - b.x)[0]; if (!k) throw Error('Auswahl: ' + G.liste()); G.punkt(...mitte(k)); await G.warte(1500); const f = G.elemente().find((x) => /^(Done|Fertig|Add|Hinzufügen)/.test(x.text)); if (f) G.punkt(...mitte(f)); }
-      else G.punkt(66, 360);
+      else G.punkt(66, 215);
       const m = await e('medium-bild', 25000); await G.warte(600);
       pruefe(`${name}: Querbild liegt der Länge nach`, m.h > m.b * 1.2 && (m.h > B.h * 0.95 || m.b > B.b * 0.95), JSON.stringify(m)); await ansehen(name, 'galerie');
     }
@@ -171,7 +171,7 @@ const gruppen = {
     await lage('hoch'); await G.tipp('kamera-modus'); await G.tipp('kamera-modus-video'); await G.warte(2500);
     for (const [von, zu] of [['hoch', 'links'], ['links', 'links'], ['rechts', 'rechts']]) {
       await lage(von); const k = mitte(await e('kamera-ausloeser')); G.punkt(...k); await G.warte(2500); await lage(zu); G.bild(`video-laeuft-${von}-${zu}`); await G.warte(800); G.punkt(...k);
-      await e('medium-bild', 25000); await G.warte(1200); const w = await e('medium-weiter'); pruefe(`Video ${von} begonnen, ${zu} beendet: danach gilt die neue Lage`, w.h > w.b, JSON.stringify(w)); G.bild(`video-${von}-${zu}`); await G.tipp('medium-verwerfen'); await G.warte(2500);
+      await e('medium-bild', 25000); await G.warte(1200); const w = await e('medium-weiter'); pruefe(`Video ${von} begonnen, ${zu} beendet: danach gilt die neue Lage`, w.h > w.b, JSON.stringify(w)); G.bild(`video-${von}-${zu}`); if (von === zu) { await G.tipp('medium-weiter'); await G.warte(1500); G.bild(`video-ziel-${zu}`); await G.tipp('ziel-zurueck'); } await G.tipp('medium-verwerfen'); await G.warte(2500);
     }
     await lage('hoch'); await G.tipp('kamera-modus'); await G.tipp('kamera-modus-photo');
   },

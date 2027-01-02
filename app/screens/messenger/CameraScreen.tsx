@@ -536,7 +536,7 @@ export const CameraScreen = ({
         if (!ios || Date.now() - beginn > 1000) throw e;
         video = await sicht.recordAsync(grenzen);
       }
-      if (video?.uri && !weg.current) uebernehmen({ uri: video.uri, typ: 'video', sekunden: Math.min(grenze, (Date.now() - beginn) / 1000) });
+      if (video?.uri && !weg.current) uebernehmen({ uri: video.uri, typ: 'video', sekunden: Math.min(grenze, (Date.now() - beginn) / 1000), geraetefest: Platform.OS === 'android' });
     } catch {
       if (!weg.current) onNotice('Die Aufnahme ist fehlgeschlagen');
     } finally {
@@ -638,7 +638,7 @@ export const CameraScreen = ({
   });
   const bearbeitungUebernehmen = (e: EntwurfMedium) => {
     if (medium?.original && medium.uri !== e.url) freigeben(medium.uri);
-    mediumSetzen({ uri: e.url, typ: e.typ, mime: e.mime, sekunden: e.sekunden, bytes: e.bytes, breite: e.breite, hoehe: e.hoehe, filter: 'keiner', original: e.original, bild: e.bild, schnitt: e.schnitt });
+    mediumSetzen({ uri: e.url, typ: e.typ, geraetefest: medium?.geraetefest, mime: e.mime, sekunden: e.sekunden, bytes: e.bytes, breite: e.breite, hoehe: e.hoehe, filter: 'keiner', original: e.original, bild: e.bild, schnitt: e.schnitt });
     setBearbeitet(false);
   };
 
@@ -949,10 +949,10 @@ export const CameraScreen = ({
       </View>
 
       {medium && !zielFrage && !bearbeitet && (
-        <MediumEbene medium={medium} rand={randVoll} wartet={wartet} onVerwerfen={verwerfen} onBearbeiten={bearbeitbar ? () => setBearbeitet(true) : undefined} onWeiter={() => void weiter()} />
+        <MediumEbene medium={medium} grad={ebeneGrad} rand={randVoll} wartet={wartet} onVerwerfen={verwerfen} onBearbeiten={bearbeitbar ? () => setBearbeitet(true) : undefined} onWeiter={() => void weiter()} />
       )}
       {medium && zielFrage && (
-        <ZielEbene medium={medium} ziele={ziele} rand={randVoll} quer={querLage} wartet={wartet} ruht={insightOffen} onZurueck={() => setZielFrage(false)} onZiel={(k) => void zielGewaehlt(k)} />
+        <ZielEbene medium={medium} grad={ebeneGrad} ziele={ziele} rand={randVoll} quer={querLage} wartet={wartet} ruht={insightOffen} onZurueck={() => setZielFrage(false)} onZiel={(k) => void zielGewaehlt(k)} />
       )}
       </View>
       {/* Editor und Blätter bleiben hochkant: Ihre Gesten rechnen in Bildschirmrichtung. */}

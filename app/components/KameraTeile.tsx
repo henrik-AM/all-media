@@ -118,14 +118,16 @@ export const EinstellFeld = ({ zeilen, hoechstens, onZu }: { zeilen: Einstellung
 export const spielbareAdresse = (uri: string) => (/^(blob|data):/.test(uri) ? `${uri.split('#')[0]}#aufnahme.mp4` : uri);
 
 /** Foto oder Video ganz und unbeschnitten; der Filter liegt nur auf dem Bild, nicht auf den Rändern. */
-export const MediumBild = ({ medium, ruht }: { medium: KameraMedium; /** Ein Blatt liegt darüber: Das Video steht, sonst liefen zwei. */ ruht?: boolean }) => {
+export const MediumBild = ({ medium, grad = 0, ruht }: { medium: KameraMedium; /** So weit ist die Ebene gedreht; ein gerätefestes Video dreht sich zurück. */ grad?: number; /** Ein Blatt liegt darüber: Das Video steht, sonst liefen zwei. */ ruht?: boolean }) => {
   const [flaeche, setFlaeche] = useState({ w: 0, h: 0 });
   const r = medium.breite && medium.hoehe ? medium.breite / medium.hoehe : 0;
-  const w = r ? Math.min(flaeche.w, flaeche.h * r) : flaeche.w;
-  const h = r ? w / r : flaeche.h;
+  const gegen = medium.geraetefest ? -grad : 0;
+  const platz = Math.abs(gegen) === 90 ? { w: flaeche.h, h: flaeche.w } : flaeche;
+  const w = r ? Math.min(platz.w, platz.h * r) : platz.w;
+  const h = r ? w / r : platz.h;
   return (
     <View style={teile.mitte} onLayout={(e) => setFlaeche({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
-      <View style={{ width: w, height: h, backgroundColor: '#000' }} testID="medium-bild" collapsable={false}>
+      <View style={[{ width: w, height: h, backgroundColor: '#000' }, !!gegen && { transform: [{ rotate: `${gegen}deg` }] }]} testID="medium-bild" collapsable={false}>
         {medium.typ === 'video'
           ? <Videoflaeche id="kamera-aufnahme" quelle={spielbareAdresse(medium.uri)} laeuft={!ruht} schleife stumm={false} fuellen="contain" style={StyleSheet.absoluteFill as any} />
           : <Image source={{ uri: medium.uri }} style={StyleSheet.absoluteFill as any} resizeMode="contain" accessibilityLabel="Deine Aufnahme" />}
@@ -136,13 +138,13 @@ export const MediumBild = ({ medium, ruht }: { medium: KameraMedium; /** Ein Bla
 };
 
 /** 9.9: die Aufnahme im Vollbild, mit Verwerfen und Weiter. */
-export const MediumEbene = ({ medium, rand, wartet, onVerwerfen, onBearbeiten, onWeiter }: {
-  medium: KameraMedium; rand: Raender; wartet: string | null; onVerwerfen: () => void; onWeiter: () => void;
+export const MediumEbene = ({ medium, grad, rand, wartet, onVerwerfen, onBearbeiten, onWeiter }: {
+  medium: KameraMedium; grad: number; rand: Raender; wartet: string | null; onVerwerfen: () => void; onWeiter: () => void;
   /** Nur auf dem Weg zu einem Beitrag, Reel oder Querformat-Video (OF Allein 16). */
   onBearbeiten?: () => void;
 }) => (
   <View style={teile.ebene} testID="medium-ebene">
-    <MediumBild medium={medium} />
+    <MediumBild medium={medium} grad={grad} />
     <View style={[teile.fuss, { paddingBottom: rand.unten + spacing.lg, paddingLeft: rand.links + spacing.lg, paddingRight: rand.rechts + spacing.lg }]}>
       <Druck style={teile.knopf} onPress={onVerwerfen} disabled={!!wartet} testID="medium-verwerfen" accessibilityLabel="Aufnahme verwerfen">
         <Ionicons name="trash-outline" size={19} color={WEISS} />
@@ -164,8 +166,8 @@ export const MediumEbene = ({ medium, rand, wartet, onVerwerfen, onBearbeiten, o
 );
 
 /** 9.10: was mit der Aufnahme geschehen soll, bildschirmfüllend. Zurück führt zur Aufnahme. Quer stehen Bild und Ziele nebeneinander. */
-export const ZielEbene = ({ medium, ziele, rand, quer, wartet, ruht, onZurueck, onZiel }: {
-  medium: KameraMedium; ziele: { key: string; label: string; icon: IconName }[]; rand: Raender; quer?: boolean; wartet: string | null;
+export const ZielEbene = ({ medium, grad, ziele, rand, quer, wartet, ruht, onZurueck, onZiel }: {
+  medium: KameraMedium; grad: number; ziele: { key: string; label: string; icon: IconName }[]; rand: Raender; quer?: boolean; wartet: string | null;
   ruht?: boolean; onZurueck: () => void; onZiel: (key: string) => void;
 }) => (
   <View style={[teile.ebene, { paddingTop: rand.oben, paddingBottom: rand.unten + spacing.lg, paddingLeft: rand.links, paddingRight: rand.rechts }]} testID="ziel-ebene">
@@ -176,7 +178,7 @@ export const ZielEbene = ({ medium, ziele, rand, quer, wartet, ruht, onZurueck, 
       <Text style={teile.titel}>Was möchtest du damit machen?</Text>
     </View>
     <View style={{ flex: 1, flexDirection: quer ? 'row' : 'column' }}>
-      <View style={{ flex: 1, padding: spacing.lg }}><MediumBild medium={medium} ruht={ruht} /></View>
+      <View style={{ flex: 1, padding: spacing.lg }}><MediumBild medium={medium} grad={grad} ruht={ruht} /></View>
       <View style={quer && teile.zieleQuer}>
         {ziele.map((z) => (
           <Druck key={z.key} testID={`ziel-${z.key}`} style={[teile.ziel, !!wartet && { opacity: 0.5 }]} disabled={!!wartet} onPress={() => onZiel(z.key)}>

@@ -189,6 +189,8 @@ export interface KameraMedium {
   hoehe?: number;
   filter: string;
   mime?: string;
+  /** Android: Eigene Videos speichert expo-camera immer hochkant, auch quer gefilmte. Sie drehen sich in der Ansicht darum nicht mit. */
+  geraetefest?: boolean;
   /** OF Allein 16: Rezept und Ausgangsdatei, wenn die Aufnahme bearbeitet wurde. */
   original?: Quelle;
   bild?: Bild;
